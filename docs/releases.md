@@ -34,6 +34,14 @@ A daemon release is not an archive. It is the raw `.mjs` files `tsdown` emits in
 them, and a detached signature over the manifest bytes. Swapping a release is swapping those files;
 its integrity is the signature plus the per-file hashes.
 
+### Adding a bundle file
+
+Don't, without a migration. Every released daemon downloads exactly these three files and refuses
+a manifest that lists any other set (`fetch-release.ts`, `verify-manifest.ts`), so a release with
+a fourth file fails self-update on every installed box as a bad download. New code that runs as
+its own process goes inside an existing file behind a flag instead: the manager tools are
+`flux-mcp.mjs --manager` (ADR 0025). `test/built-daemon.test.ts` pins the set.
+
 ## The manifest
 
 `manifest.json` describes one release: its version and the SHA-256 of each file it ships.

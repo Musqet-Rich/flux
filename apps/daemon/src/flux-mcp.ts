@@ -1,24 +1,28 @@
 #!/usr/bin/env node
 import { guards } from '@flux/protocol';
-import { connect } from 'node:net';
 import { createInterface } from 'node:readline';
 
 import { DaemonError } from './daemon-error.ts';
 import { helpLookup } from './help/help-lookup.ts';
 import { manual } from './help/manual.ts';
+import { managerTools } from './manager-tools.ts';
+import { mcpControl } from './mcp-control.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
 // flux_compact, flux_file_send (ADR 0036) and flux_help to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. Spawned by the agent per session with FLUX_CONTROL_SOCKET
-// and FLUX_SESSION in env.
+// and FLUX_SESSION in env. Started with --manager it serves the manager tools instead
+// (manager-tools.ts, ADR 0025): one file carries both servers so a release needs no extra asset.
 
 const { isString, isRecord, isArrayOf, isOneOf } = guards;
 
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
+const manager = process.argv.slice(2).includes('--manager');
+const control = mcpControl(socketPath);
 
-const tools = [
+const floorTools = [
   {
     name: 'flux_ask',
     description:
@@ -101,53 +105,6 @@ const tools = [
   },
 ];
 
-// One connection per call: the socket is local and calls are rare. One line back, accumulated
-// by hand: readline would re-emit the socket's errors on an Interface nobody listens to, and
-// would say nothing if the daemon closed without replying.
-const control = (request: Record<string, unknown>): Promise<unknown> =>
-  new Promise((resolve, reject) => {
-    const client = connect(socketPath);
-    let buffer = '';
-    let settled = false;
-    const settle = (outcome: () => void): void => {
-      if (settled) return;
-      settled = true;
-      client.end();
-      outcome();
-    };
-    const fail = (message: string): void => {
-      settle(() => {
-        reject(new DaemonError('internal', message));
-      });
-    };
-    client.on('error', (error) => {
-      fail(`flux daemon unreachable: ${error.message}`);
-    });
-    client.on('connect', () => {
-      client.write(`${JSON.stringify(request)}\n`);
-    });
-    client.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString();
-      const end = buffer.indexOf('\n');
-      if (end === -1) return;
-      let reply: unknown;
-      try {
-        reply = JSON.parse(buffer.slice(0, end));
-      } catch {
-        fail('flux daemon sent an unreadable reply');
-        return;
-      }
-      if (isRecord(reply) && reply['ok'] === true) {
-        settle(() => {
-          resolve(reply['result']);
-        });
-      } else fail(isRecord(reply) && isString(reply['error']) ? reply['error'] : 'bad reply');
-    });
-    client.on('close', () => {
-      fail('flux daemon closed without replying');
-    });
-  });
-
 // What the agent reads back from flux_file_send: the stored name and size, so it can tell the
 // operator what to look for in the chat.
 const offered = (result: unknown): string => {
@@ -157,7 +114,7 @@ const offered = (result: unknown): string => {
   return `Offered ${file['name']}${size} to the operator; it is in the chat to download.`;
 };
 
-const callTool = async (name: unknown, args: unknown): Promise<string> => {
+const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
   const input = isRecord(args) ? args : {};
   if (name === 'flux_ask' && isString(input['question'])) {
     const options = isArrayOf(input['options'], isString) ? { options: input['options'] } : {};
@@ -188,6 +145,9 @@ const callTool = async (name: unknown, args: unknown): Promise<string> => {
   throw new DaemonError('bad_params', `unknown tool ${String(name)}`);
 };
 
+const tools = manager ? managerTools.tools : floorTools;
+const callTool = manager ? managerTools.callTool(control, session) : callFloorTool;
+
 const respond = (id: unknown, body: Record<string, unknown>): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...body })}\n`);
 };
@@ -196,7 +156,7 @@ const simple: Record<string, () => unknown> = {
   initialize: () => ({
     protocolVersion: '2024-11-05',
     capabilities: { tools: {} },
-    serverInfo: { name: 'flux', version: '1' },
+    serverInfo: { name: manager ? 'flux-manager' : 'flux', version: '1' },
   }),
   ping: () => ({}),
   'tools/list': () => ({ tools }),

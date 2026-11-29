@@ -241,6 +241,29 @@ test('read returns a digest of recent activity and audits manager.acted read', a
   });
 });
 
+test('read appends the newest assistant message in full, even beyond the window', async () => {
+  const { handle, log } = setup();
+  const report = `Done. ${'detail '.repeat(60)}the end`;
+  log.append('s2', { type: 'msg.assistant', payload: { text: `line one\n${report}` } });
+  for (let i = 0; i < 5; i += 1) {
+    log.append('s2', {
+      type: 'tool.start',
+      payload: { toolId: `t${String(i)}`, name: 'Bash', input: {}, summary: 'Bash: ls' },
+    });
+  }
+  const result = await handle({ type: 'session.read', session: 'mgr', target: 's2', limit: 3 });
+  const digest = (result as { digest: string }).digest;
+  expect(digest).not.toContain('assistant: line one');
+  expect(digest).toContain(`last assistant message (seq 1, in full):\nline one\n${report}`);
+});
+
+test('read with no assistant message adds no last-message section', async () => {
+  const { handle, log } = setup();
+  log.append('s2', { type: 'msg.user', payload: { text: 'hello' } });
+  const result = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
+  expect((result as { digest: string }).digest).toBe('user: hello');
+});
+
 test('the mutating and reading verbs reject the caller targeting itself', async () => {
   const { handle } = setup();
   await expect(

@@ -49,6 +49,22 @@ const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
 
 const readCap = 40;
 
+// The newest assistant message rides along with the digest, unclipped up to this many characters:
+// it is usually the turn's report, the part a manager most needs, and the 120-character line
+// clip below cuts it off.
+const lastReplyCap = 20_000;
+
+const lastReply = (log: EventLog, target: string): string => {
+  const event = log.lastOfType(target, 'msg.assistant');
+  if (event === null || !fluxEvent.isKnown(event) || event.type !== 'msg.assistant') return '';
+  const text = event.payload.text;
+  const body =
+    text.length > lastReplyCap
+      ? `${text.slice(0, lastReplyCap)}\n… (${String(text.length - lastReplyCap)} more characters)`
+      : text;
+  return `\n\nlast assistant message (seq ${String(event.seq)}, in full):\n${body}`;
+};
+
 // Flatten and cap a line so a busy session's read digest stays small enough to supervise from.
 const clip = (text: string): string => {
   const flat = text.replaceAll('\n', ' ');
@@ -185,7 +201,9 @@ const readTarget = (
   const since = Math.max(0, last - limit);
   const events = options.log.read(target.session, since, limit).events;
   const lines = events.map((e) => digestLine(e)).filter((line): line is string => line !== null);
-  const digest = lines.length === 0 ? '(no recent activity)' : lines.join('\n');
+  const digest =
+    (lines.length === 0 ? '(no recent activity)' : lines.join('\n')) +
+    lastReply(options.log, target.session);
   audit(target.session, 'read', `read ${lines.length} of the last ${events.length} events`);
   return { digest, count: lines.length };
 };
