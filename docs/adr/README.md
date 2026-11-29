@@ -47,3 +47,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0039 | The delete refusal names the commits it would lose, on no remote and no kept branch                | accepted |
 | 0040 | The relay pings every socket and drops the ones that stop answering                                | accepted |
 | 0041 | The daemon gives up a relay whose pings stop                                                       | accepted |
+| 0042 | Manager hierarchy: a chain of command with event-driven upward routing and a tree for navigation   | proposed |
