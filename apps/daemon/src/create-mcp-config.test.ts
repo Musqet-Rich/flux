@@ -6,10 +6,9 @@ import { expect, test } from 'vitest';
 
 import { createMcpConfig } from './create-mcp-config.ts';
 
-// Under Vitest this module is the .ts source, so the entries are the .ts siblings (the built
-// daemon's .mjs siblings are covered by test/built-daemon.test.ts). They must exist.
+// Under Vitest this module is the .ts source, so the entry is the .ts sibling (the built daemon's
+// .mjs sibling is covered by test/built-daemon.test.ts). It must exist.
 const fluxEntry = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
-const managerEntry = fileURLToPath(new URL('./flux-manager-mcp.ts', import.meta.url));
 
 const fluxServer = {
   command: process.execPath,
@@ -29,17 +28,16 @@ test('a non-manager session gets a single flux server, byte-identical to today',
   expect(raw).toBe(`${JSON.stringify({ mcpServers: { flux: fluxServer } }, null, 2)}\n`);
 });
 
-test('a manager session also gets the flux-manager server', async () => {
+test('a manager session also gets the flux-manager server: the same entry with --manager', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'flux-mcp-cfg-'));
   const configFor = createMcpConfig({ dataDir, controlSocket: '/tmp/x.sock' });
   const config: unknown = JSON.parse(await readFile(configFor('s1', true), 'utf8'));
-  await access(managerEntry);
   expect(config).toEqual({
     mcpServers: {
       flux: fluxServer,
       'flux-manager': {
         command: process.execPath,
-        args: [managerEntry],
+        args: [fluxEntry, '--manager'],
         env: { FLUX_CONTROL_SOCKET: '/tmp/x.sock', FLUX_SESSION: 's1' },
       },
     },

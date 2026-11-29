@@ -18,10 +18,11 @@ const readVersion = (): string => {
 };
 const version = readVersion();
 
-// Four entries: `flux` (dist/index.mjs), the MCP server the agent spawns per session
-// (dist/flux-mcp.mjs; create-mcp-config.ts resolves it as a sibling of index.mjs), the manager
-// MCP server a manager session spawns (dist/flux-manager-mcp.mjs; ADR 0025, resolved the same
-// way) and the pi extension pi loads per session (dist/flux-pi-extension.mjs; pi-extension-path.ts).
+// Three entries, one per release asset: `flux` (dist/index.mjs), the MCP server the agent spawns
+// per session (dist/flux-mcp.mjs; create-mcp-config.ts resolves it as a sibling of index.mjs, and a
+// manager session runs it a second time with --manager, ADR 0025) and the pi extension pi loads per
+// session (dist/flux-pi-extension.mjs; pi-extension-path.ts). Adding an entry means adding a release
+// asset, which older daemons refuse (docs/releases.md § Adding a bundle file).
 // They are separate builds rather than one multi-entry build so each is a single ESM file with no shared
 // chunk (engineering.md § Toolchain). `@flux/protocol` is bundled in so the built daemon has no
 // runtime dependency on the workspace; node built-ins stay external. Each build cleans only its
@@ -37,6 +38,5 @@ const single = (name: string, source: string): UserConfig => ({
 export default defineConfig([
   single('index', 'src/index.ts'),
   single('flux-mcp', 'src/flux-mcp.ts'),
-  single('flux-manager-mcp', 'src/flux-manager-mcp.ts'),
   single('flux-pi-extension', 'src/pi/flux-pi-extension.ts'),
 ]);

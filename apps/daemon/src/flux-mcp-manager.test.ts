@@ -9,12 +9,12 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { ControlRequest, ControlSocket } from './create-control-socket.ts';
 import { createControlSocket } from './create-control-socket.ts';
 
-// The real manager MCP binary as a child process, speaking JSON-RPC over stdio against a real
+// The real flux-mcp binary started with --manager as a child process, speaking JSON-RPC over stdio against a real
 // control socket whose handler the test controls (mirrors flux-mcp.test.ts). Every forwarded
 // control request must pass the socket's own guard, so this also proves the tools build valid
 // requests.
 
-const binary = fileURLToPath(new URL('./flux-manager-mcp.ts', import.meta.url));
+const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 let socketPath: string;
 let control: ControlSocket;
 let requests: ControlRequest[];
@@ -60,7 +60,7 @@ interface Server {
 }
 
 const start = (): Server => {
-  const child = spawn(process.execPath, [binary], {
+  const child = spawn(process.execPath, [binary, '--manager'], {
     env: { ...process.env, FLUX_CONTROL_SOCKET: socketPath, FLUX_SESSION: 'm1' },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
