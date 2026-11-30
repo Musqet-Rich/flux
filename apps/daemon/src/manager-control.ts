@@ -31,8 +31,9 @@ export interface ManagerControlOptions {
   supervisor: (record: SessionRecord) => SessionSupervisor;
   emit: (event: FluxEvent) => void;
   // The shared create op (create-session-handlers.ts), emitting `session.created` as it does on the
-  // wire; returns the new session's summary.
-  openSession: (params: OpenParams) => Promise<SessionSummary>;
+  // wire; returns the new session's summary. `opener` (the calling manager, ADR 0042 § 9) is written
+  // with the row, so it is there even if the create fails after the insert.
+  openSession: (params: OpenParams, opener: string) => Promise<SessionSummary>;
   // The shared archive op (session-lifecycle.ts): closes the agent and hides the session.
   archiveSession: (session: string) => Promise<void>;
   // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034).
@@ -93,6 +94,11 @@ const digestLine = (event: FluxEvent): string | null => {
   if (event.type === 'notify')
     return `notify (${event.payload.level}): ${clipLine(event.payload.summary)}`;
   if (event.type === 'ask') return `ask: ${clipLine(event.payload.question)}`;
+  if (event.type === 'ask.answered') return managerAsks.answeredLine(event);
+  if (event.type === 'manager.answered') {
+    const { actor, askId, detail } = event.payload;
+    return `manager ${actor} answered ask ${askId}: ${detail}`;
+  }
   if (event.type === 'file.offered') return `offered file: ${event.payload.attachment.name}`;
   if (event.type === 'session.state') return `state: ${event.payload.state}`;
   return null;
@@ -170,8 +176,7 @@ const openTarget = async (
     ...(request.base === undefined ? {} : { base: request.base }),
     ...(request.title === undefined ? {} : { title: request.title }),
   };
-  const summary = await options.openSession(params);
-  options.sessions.setOpener(summary.session, request.session);
+  const summary = await options.openSession(params, request.session);
   audit(summary.session, 'open', `${summary.harness} on ${summary.branch}`);
   return { session: summary.session, title: summary.title };
 };

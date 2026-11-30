@@ -45,9 +45,8 @@ const setup = () => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   sessions.create({ ...base, session: 'mgr', worktree: '/w/mgr', manager: true });
   sessions.create({ ...base, session: 'other', worktree: '/w/other', manager: true });
-  sessions.create({ ...base, session: 'kid', worktree: '/w/kid' });
+  sessions.create({ ...base, session: 'kid', worktree: '/w/kid', opener: 'mgr' });
   sessions.create({ ...base, session: 'own', worktree: '/w/own' });
-  sessions.setOpener('kid', 'mgr');
   const asks = createAskRegistry();
   const sends: string[] = [];
   const emitted: FluxEvent[] = [];
@@ -78,7 +77,7 @@ const setup = () => {
     const askId = asks.openFor(session).at(-1)?.askId ?? '';
     return { askId, answered };
   };
-  return { handle, log, asks, sends, emitted, ask };
+  return { handle, log, sessions, asks, sends, emitted, ask };
 };
 
 const types = (emitted: FluxEvent[], session: string): string[] =>
@@ -279,4 +278,60 @@ test('a manager cannot answer its own ask', async () => {
     handle({ type: 'session.answer', session: 'mgr', target: 'mgr', askId, answer: 'y' }),
   ).rejects.toThrow(/cannot target its own session/u);
   asks.close();
+});
+
+// A daemon restart settles a dangling ask as aborted (ADR 0017), but a log cut short before that
+// row holds an ask with no answer at all: it is not pending, so it is reported as settled.
+test('an ask whose answer was lost to a restart is already_answered, as settled', async () => {
+  const { handle, log } = setup();
+  log.append('kid', { type: 'ask', payload: { askId: 'lost', question: 'q', timeoutAt: 't' } });
+  await expect(
+    handle({ type: 'session.answer', session: 'mgr', target: 'kid', askId: 'lost', answer: 'x' }),
+  ).rejects.toThrow(/^already_answered: ask lost was already settled$/u);
+});
+
+test('an answer to an archived or unknown session is refused', async () => {
+  const { handle, sessions, emitted } = setup();
+  sessions.setArchived('kid', true);
+  await expect(
+    handle({ type: 'session.answer', session: 'mgr', target: 'kid', askId: 'a', answer: 'x' }),
+  ).rejects.toMatchObject({ code: 'bad_params', message: 'session kid is archived' });
+  await expect(
+    handle({ type: 'session.answer', session: 'mgr', target: 'ghost', askId: 'a', answer: 'x' }),
+  ).rejects.toMatchObject({ code: 'not_found', message: 'no session ghost' });
+  expect(emitted).toEqual([]);
+});
+
+// The read digest says an ask was answered and by whom, so a manager reading later can tell.
+test('the read digest shows each settled ask and who settled it', async () => {
+  const { handle, asks, ask } = setup();
+  const first = ask('kid', 'Deploy?');
+  await handle({
+    type: 'session.answer',
+    session: 'mgr',
+    target: 'kid',
+    askId: first.askId,
+    answer: 'yes',
+  });
+  await first.answered;
+  const second = ask('kid', 'Region?');
+  asks.answer(second.askId, 'eu');
+  await second.answered;
+  const third = ask('kid', 'Still there?');
+  asks.abort(third.askId);
+  await third.answered;
+  const read = (await handle({ type: 'session.read', session: 'mgr', target: 'kid' })) as {
+    digest: string;
+  };
+  expect(read.digest).toContain(
+    [
+      'ask: Deploy?',
+      'ask answered by manager mgr: yes',
+      `manager mgr answered ask ${first.askId}: yes`,
+      'ask: Region?',
+      'ask answered by the operator: eu',
+      'ask: Still there?',
+      'ask aborted',
+    ].join('\n'),
+  );
 });

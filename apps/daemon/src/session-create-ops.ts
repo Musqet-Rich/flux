@@ -63,9 +63,15 @@ const help = async (
 };
 
 export const sessionCreateOps = {
+  // `opener` is the manager session opening it (ADR 0042 § 9); the wire's create passes none.
   fromParams: (
     ctx: HandlerContext,
     params: RpcMethods['sessions.create']['params'],
-  ): Promise<SessionSummary> => createSession(ctx, resolveParams(ctx, params)),
+    opener?: string,
+  ): Promise<SessionSummary> =>
+    createSession(ctx, {
+      ...resolveParams(ctx, params),
+      ...(opener === undefined ? {} : { opener }),
+    }),
   help,
 };

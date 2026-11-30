@@ -177,17 +177,13 @@ test('persists the manager flag and re-reads it across a restart, absent when of
 test('records the opener, re-reads it across a restart, and leaves it absent when unset', () => {
   const db = openDatabase(':memory:');
   const store = createSessionStore({ db, lastSeq: () => 0 });
-  store.create({ ...input, session: 'child' });
+  store.create({ ...input, session: 'child', opener: 'boss' });
   store.create({ ...input, session: 'own' });
-  store.setOpener('child', 'boss');
   expect(store.get('child').opener).toBe('boss');
   expect('opener' in store.get('own')).toBe(false);
   // Daemon-internal (ADR 0042 § 9): never on the wire summary.
   expect(store.list().some((s) => 'opener' in s)).toBe(false);
   expect(createSessionStore({ db, lastSeq: () => 0 }).get('child').opener).toBe('boss');
-  expect(() => {
-    store.setOpener('ghost', 'boss');
-  }).toThrow(/no session/u);
 });
 
 test('reads a stored tool policy that no longer parses as none, not a failure', () => {

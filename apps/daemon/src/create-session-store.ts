@@ -51,6 +51,10 @@ export interface NewSession {
   tools?: AgentTools;
   // The resolved Agent `manager` flag (ADR 0025); omitted (never false) for an ordinary Agent.
   manager?: boolean;
+  // The manager session opening this one with `flux_session_open` (ADR 0042 § 9); omitted when the
+  // operator opens it. Written with the row, so a create that fails after the insert still leaves
+  // the session answerable by its opener.
+  opener?: string;
 }
 
 export interface SessionStore {
@@ -69,8 +73,6 @@ export interface SessionStore {
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
   setArchived: (session: string, archived: boolean) => void;
-  // Recorded once, by the manager open op, right after the create.
-  setOpener: (session: string, opener: string) => void;
 }
 
 export interface SessionStoreOptions {
@@ -127,10 +129,9 @@ const stateOf = (value: unknown): SessionState => {
 };
 
 const columns =
-  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at';
+  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener';
 // `head` is never inserted: a session starts on its branch, and the column is set once HEAD moves.
-// `opener` likewise: the manager open op sets it after the shared create (ADR 0042 § 9).
-const readColumns = `${columns}, head, opener`;
+const readColumns = `${columns}, head`;
 
 // The insert's bound values in column order; optional fields become NULL when unset. The tool
 // policy is serialised to JSON text.
@@ -149,6 +150,7 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   i.manager === true ? 1 : null,
   ts,
   ts,
+  i.opener ?? null,
 ];
 
 const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord => ({
@@ -195,7 +197,7 @@ const prepareStatements = (db: DatabaseSync) => {
     db.prepare(`UPDATE sessions SET ${column} = ?, updated_at = ? WHERE session = ?`);
   return {
     insert: db.prepare(
-      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?)`,
+      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?, ?)`,
     ),
     select: db.prepare(`SELECT ${readColumns} FROM sessions WHERE session = ?`),
     selectAll: db.prepare(`SELECT ${readColumns} FROM sessions ORDER BY updated_at DESC`),
@@ -206,7 +208,6 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
-    opener: update('opener'),
   };
 };
 
@@ -245,9 +246,6 @@ const setters = (
   },
   setArchived: (session, archived) => {
     set(st.archived, session, archived ? 1 : 0);
-  },
-  setOpener: (session, opener) => {
-    set(st.opener, session, opener);
   },
 });
 

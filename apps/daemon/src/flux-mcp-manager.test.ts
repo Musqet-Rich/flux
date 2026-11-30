@@ -36,7 +36,10 @@ beforeEach(async () => {
               state: 'waiting_user',
               repo: '/r',
               branch: 'b',
-              asks: [{ askId: 'a1', question: 'Deploy now?\nIt is late.' }],
+              asks: [
+                { askId: 'a1', question: 'Deploy now?\nIt is late.' },
+                { askId: 'a2', question: 'Which region?', options: ['eu', 'us'] },
+              ],
             },
             // A row with no asks, as an older daemon's list would carry it.
             { session: 's3', title: 'Idle', harness: 'pi', state: 'idle', repo: '/r', branch: 'c' },
@@ -107,7 +110,7 @@ test('advertises the six manager tools and forwards list and open', async () => 
   ]);
   const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\ns3  idle  pi  c  Idle',
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_session_open',
@@ -168,6 +171,32 @@ test('forwards send, close, read and answer to the control socket with readable 
     { type: 'session.read', session: 'm1', target: 's2', limit: 5 },
     { type: 'session.answer', session: 'm1', target: 's2', askId: 'a1', answer: 'yes' },
   ]);
+  server.close();
+});
+
+// An empty or blank answer is refused by the tool with a clear message, never sent.
+test('flux_session_answer refuses an empty or blank answer before any request', async () => {
+  const server = start();
+  const refusal = {
+    content: [
+      {
+        type: 'text',
+        text: 'answer must not be empty: give the session a reply (one of its options, if it offered some)',
+      },
+    ],
+    isError: true,
+  };
+  const empty = await server.call('tools/call', {
+    name: 'flux_session_answer',
+    arguments: { target: 's2', askId: 'a1', answer: '' },
+  });
+  expect(empty['result']).toEqual(refusal);
+  const blank = await server.call('tools/call', {
+    name: 'flux_session_answer',
+    arguments: { target: 's2', askId: 'a1', answer: '   ' },
+  });
+  expect(blank['result']).toEqual(refusal);
+  expect(requests).toEqual([]);
   server.close();
 });
 

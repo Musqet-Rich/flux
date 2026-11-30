@@ -56,6 +56,7 @@ const answer = (
   target: SessionRecord,
 ): { answered: string } => {
   const { askId } = request;
+  if (target.archived) throw new DaemonError('bad_params', `session ${target.session} is archived`);
   if (!mayAnswer(request.session, target)) {
     throw new DaemonError(
       'bad_params',
@@ -112,10 +113,17 @@ const readSection = (asks: AskRegistry, caller: string, target: SessionRecord): 
   return `\n\nwaiting on ${open.length === 1 ? 'an answer' : 'answers'} (${how}):\n${lines.join('\n')}`;
 };
 
+// The read digest's line for a settled ask: how it was settled, then the answer when there was one.
+const answeredLine = (event: Answered): string => {
+  const { answer: text } = event.payload;
+  return `ask ${describe(event)}${text === '' ? '' : `: ${clipLine(text)}`}`;
+};
+
 // One value export per file (engineering.md § Code style).
 export const managerAsks: {
   answer: typeof answer;
   refuseSend: typeof refuseSend;
   listed: typeof listed;
   readSection: typeof readSection;
-} = { answer, refuseSend, listed, readSection };
+  answeredLine: typeof answeredLine;
+} = { answer, refuseSend, listed, readSection, answeredLine };

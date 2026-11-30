@@ -18,7 +18,7 @@ const tools = [
   {
     name: 'flux_sessions_list',
     description:
-      'List every session in the fleet: id, title, harness, state, repo and branch, and under each session any question it is waiting on (its askId and question). Read-only: it changes nothing and is not audited.',
+      'List every session in the fleet: id, title, harness, state, repo and branch, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -95,6 +95,7 @@ const tools = [
 interface ListedAsk {
   askId: string;
   question: string;
+  options?: string[];
 }
 
 interface ListedSession {
@@ -108,7 +109,16 @@ interface ListedSession {
 }
 
 const isAsk = (v: unknown): v is ListedAsk =>
-  isRecord(v) && isString(v['askId']) && isString(v['question']);
+  isRecord(v) &&
+  isString(v['askId']) &&
+  isString(v['question']) &&
+  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString));
+
+// One line per ask: its id, the question and any options, each part clipped.
+const renderAsk = (a: ListedAsk): string => {
+  const options = a.options === undefined ? '' : ` [options: ${clipLine(a.options.join(' | '))}]`;
+  return `    waiting on ask ${a.askId}: ${clipLine(a.question)}${options}`;
+};
 
 const isListed = (v: unknown): v is ListedSession =>
   isRecord(v) &&
@@ -123,7 +133,7 @@ const isListed = (v: unknown): v is ListedSession =>
 // A session's line, then one indented line per question it is waiting on.
 const renderSession = (s: ListedSession): string => {
   const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}`;
-  const asks = (s.asks ?? []).map((a) => `    waiting on ask ${a.askId}: ${clipLine(a.question)}`);
+  const asks = (s.asks ?? []).map((a) => renderAsk(a));
   return [line, ...asks].join('\n');
 };
 
@@ -173,6 +183,12 @@ const answerAsk = async (
   const { target, askId, answer } = input;
   if (!isString(target) || !isString(askId) || !isString(answer)) {
     throw new DaemonError('bad_params', 'target, askId and answer are required');
+  }
+  if (answer.trim() === '') {
+    throw new DaemonError(
+      'bad_params',
+      'answer must not be empty: give the session a reply (one of its options, if it offered some)',
+    );
   }
   await control({ type: 'session.answer', session, target, askId, answer });
   return `Answered ask ${askId} on ${target}`;

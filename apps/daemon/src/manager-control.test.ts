@@ -39,13 +39,13 @@ const fakeSupervisor =
     state: () => 'running',
   });
 
-// Creates the row as the real create op does, so the open op can record its opener on it.
+// Creates the row as the real create op does, its opener written with it.
 const fakeOpen =
   (opened: OpenParams[], sessions: SessionStore) =>
-  (params: OpenParams): Promise<SessionSummary> => {
+  (params: OpenParams, opener: string): Promise<SessionSummary> => {
     opened.push(params);
     const { title, branch, repo, harness } = params;
-    sessions.create({ ...base, session: 'opened-1', worktree: '/w/opened-1' });
+    sessions.create({ ...base, session: 'opened-1', worktree: '/w/opened-1', opener });
     return Promise.resolve({
       session: 'opened-1',
       title: title ?? branch,
