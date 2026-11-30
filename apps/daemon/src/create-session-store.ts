@@ -24,6 +24,10 @@ export interface SessionRecord extends SessionSummary {
   // (create-control-handler.ts) is stable across a restart even if the Agent is later edited.
   // Daemon-internal, not on the wire summary; absent (never false) when the Agent is not a manager.
   manager?: boolean;
+  // The manager session that opened this one with `flux_session_open` (ADR 0042 § 9), so a plain
+  // manager may answer only the asks of sessions it opened. Daemon-internal, not on the wire
+  // summary; absent when the operator opened it.
+  opener?: string;
   agentSessionId: string | null;
   archived: boolean;
 }
@@ -47,6 +51,10 @@ export interface NewSession {
   tools?: AgentTools;
   // The resolved Agent `manager` flag (ADR 0025); omitted (never false) for an ordinary Agent.
   manager?: boolean;
+  // The manager session opening this one with `flux_session_open` (ADR 0042 § 9); omitted when the
+  // operator opens it. Written with the row, so a create that fails after the insert still leaves
+  // the session answerable by its opener.
+  opener?: string;
 }
 
 export interface SessionStore {
@@ -121,7 +129,7 @@ const stateOf = (value: unknown): SessionState => {
 };
 
 const columns =
-  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at';
+  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener';
 // `head` is never inserted: a session starts on its branch, and the column is set once HEAD moves.
 const readColumns = `${columns}, head`;
 
@@ -142,6 +150,7 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   i.manager === true ? 1 : null,
   ts,
   ts,
+  i.opener ?? null,
 ];
 
 const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord => ({
@@ -157,6 +166,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord 
   ...(stringOrUndefined(row['role']) === undefined ? {} : { role: String(row['role']) }),
   ...toolsField(row['tools']),
   ...(row['manager'] === 1 ? { manager: true } : {}),
+  ...(stringOrUndefined(row['opener']) === undefined ? {} : { opener: String(row['opener']) }),
   agentSessionId: typeof row['agent_session_id'] === 'string' ? row['agent_session_id'] : null,
   state: stateOf(row['state']),
   archived: row['archived'] === 1,
@@ -187,7 +197,7 @@ const prepareStatements = (db: DatabaseSync) => {
     db.prepare(`UPDATE sessions SET ${column} = ?, updated_at = ? WHERE session = ?`);
   return {
     insert: db.prepare(
-      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?)`,
+      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?, ?)`,
     ),
     select: db.prepare(`SELECT ${readColumns} FROM sessions WHERE session = ?`),
     selectAll: db.prepare(`SELECT ${readColumns} FROM sessions ORDER BY updated_at DESC`),

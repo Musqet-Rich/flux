@@ -1,32 +1,39 @@
 import type { AgentSpec, FluxEvent, RpcMethods, SessionSummary } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { clipLine } from './clip-line.ts';
+import type { AskRegistry } from './create-ask-registry.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { EventLog } from './create-event-log.ts';
 import type { SessionRecord, SessionStore } from './create-session-store.ts';
 import type { SessionSupervisor } from './create-session-supervisor.ts';
 import { DaemonError } from './daemon-error.ts';
+import { managerAsks } from './manager-asks.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
 
 // The manager surface (ADR 0025): a session marked `manager` may list / open / send / close / read
-// OTHER sessions. Every verb is authorised against the CALLER's persisted `manager` flag (§5), so a
-// hand-crafted control frame from a non-manager is rejected even though the socket is local. The
+// OTHER sessions, and answer the open asks of sessions it opened (ADR 0042 § 9, manager-asks.ts).
+// Every verb is authorised against the CALLER's persisted `manager` flag (§5), so a hand-crafted
+// control frame from a non-manager is rejected even though the socket is local. The
 // four mutating verbs are audited to the TARGET session's log as `manager.acted` (§4); `list` is
 // read-only and not audited. Lifecycle is not duplicated here: open and close call the same ops the
-// RPC session-handlers use.
+// RPC session-handlers use. An answer is audited as `manager.answered`, by the ask's own handler
+// once the answer is logged (create-control-handler.ts).
 
 type OpenParams = RpcMethods['sessions.create']['params'];
 type ManagerAction = 'open' | 'send' | 'close' | 'read';
 type Audit = (target: string, action: ManagerAction, detail: string) => void;
 
 export interface ManagerControlOptions {
+  asks: AskRegistry;
   log: EventLog;
   sessions: SessionStore;
   supervisor: (record: SessionRecord) => SessionSupervisor;
   emit: (event: FluxEvent) => void;
   // The shared create op (create-session-handlers.ts), emitting `session.created` as it does on the
-  // wire; returns the new session's summary.
-  openSession: (params: OpenParams) => Promise<SessionSummary>;
+  // wire; returns the new session's summary. `opener` (the calling manager, ADR 0042 § 9) is written
+  // with the row, so it is there even if the create fails after the insert.
+  openSession: (params: OpenParams, opener: string) => Promise<SessionSummary>;
   // The shared archive op (session-lifecycle.ts): closes the agent and hides the session.
   archiveSession: (session: string) => Promise<void>;
   // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034).
@@ -37,7 +44,15 @@ export interface ManagerControlOptions {
 
 export type ManagerRequest = Extract<
   ControlRequest,
-  { type: 'sessions.list' | 'session.open' | 'session.send' | 'session.close' | 'session.read' }
+  {
+    type:
+      | 'sessions.list'
+      | 'session.open'
+      | 'session.send'
+      | 'session.close'
+      | 'session.read'
+      | 'session.answer';
+  }
 >;
 
 const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
@@ -45,7 +60,8 @@ const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
   request.type === 'session.open' ||
   request.type === 'session.send' ||
   request.type === 'session.close' ||
-  request.type === 'session.read';
+  request.type === 'session.read' ||
+  request.type === 'session.answer';
 
 const readCap = 40;
 
@@ -65,25 +81,24 @@ const lastReply = (log: EventLog, target: string): string => {
   return `\n\nlast assistant message (seq ${String(event.seq)}, in full):\n${body}`;
 };
 
-// Flatten and cap a line so a busy session's read digest stays small enough to supervise from.
-const clip = (text: string): string => {
-  const flat = text.replaceAll('\n', ' ');
-  return flat.length > 120 ? `${flat.slice(0, 117)}…` : flat;
-};
-
 // One line of a target's activity, roles and short text, for the read digest; null for events that
 // do not belong in a supervision summary. If-chains, not a switch, keep the union narrowing without
 // listing every event type the daemon knows.
 const digestLine = (event: FluxEvent): string | null => {
   if (!fluxEvent.isKnown(event)) return null;
-  if (event.type === 'msg.user') return `user: ${clip(event.payload.text)}`;
-  if (event.type === 'msg.assistant') return `assistant: ${clip(event.payload.text)}`;
+  if (event.type === 'msg.user') return `user: ${clipLine(event.payload.text)}`;
+  if (event.type === 'msg.assistant') return `assistant: ${clipLine(event.payload.text)}`;
   if (event.type === 'tool.start' || event.type === 'tool.end') {
-    return `tool: ${clip(event.payload.summary)}`;
+    return `tool: ${clipLine(event.payload.summary)}`;
   }
   if (event.type === 'notify')
-    return `notify (${event.payload.level}): ${clip(event.payload.summary)}`;
-  if (event.type === 'ask') return `ask: ${clip(event.payload.question)}`;
+    return `notify (${event.payload.level}): ${clipLine(event.payload.summary)}`;
+  if (event.type === 'ask') return `ask: ${clipLine(event.payload.question)}`;
+  if (event.type === 'ask.answered') return managerAsks.answeredLine(event);
+  if (event.type === 'manager.answered') {
+    const { actor, askId, detail } = event.payload;
+    return `manager ${actor} answered ask ${askId}: ${detail}`;
+  }
   if (event.type === 'file.offered') return `offered file: ${event.payload.attachment.name}`;
   if (event.type === 'session.state') return `state: ${event.payload.state}`;
   return null;
@@ -100,14 +115,16 @@ const makeAudit =
     );
   };
 
-const listFleet = (sessions: SessionStore): unknown => ({
-  sessions: sessions.list().map((s) => ({
+// Each session's open asks ride along (ADR 0042 § 9), so a manager sees who is waiting.
+const listFleet = (options: ManagerControlOptions): unknown => ({
+  sessions: options.sessions.list().map((s) => ({
     session: s.session,
     title: s.title,
     harness: s.harness,
     state: s.state,
     repo: s.repo,
     branch: s.branch,
+    asks: managerAsks.listed(options.asks, s.session),
   })),
 });
 
@@ -122,14 +139,17 @@ const handleManagerRequest = async (
     throw new DaemonError('bad_params', `session ${request.session} is not a manager`);
   }
   const audit = makeAudit(options, request.session);
-  if (request.type === 'sessions.list') return listFleet(options.sessions);
+  if (request.type === 'sessions.list') return listFleet(options);
   if (request.type === 'session.open') return openTarget(options, request, audit);
   if (request.target === request.session) {
     throw new DaemonError('bad_params', 'a manager cannot target its own session');
   }
   const target = options.sessions.get(request.target);
-  if (request.type === 'session.send') return sendToTarget(options, target, request.text, audit);
+  if (request.type === 'session.send') return sendToTarget(options, request, target, audit);
   if (request.type === 'session.close') return closeTarget(options, target, audit);
+  if (request.type === 'session.answer') {
+    return managerAsks.answer(options.asks, options.log, request, target);
+  }
   return readTarget(options, request, target, audit);
 };
 
@@ -156,24 +176,26 @@ const openTarget = async (
     ...(request.base === undefined ? {} : { base: request.base }),
     ...(request.title === undefined ? {} : { title: request.title }),
   };
-  const summary = await options.openSession(params);
+  const summary = await options.openSession(params, request.session);
   audit(summary.session, 'open', `${summary.harness} on ${summary.branch}`);
   return { session: summary.session, title: summary.title };
 };
 
 const sendToTarget = async (
   options: ManagerControlOptions,
+  request: Extract<ManagerRequest, { type: 'session.send' }>,
   target: SessionRecord,
-  text: string,
   audit: Audit,
 ): Promise<unknown> => {
+  const { text } = request;
   if (target.archived) throw new DaemonError('bad_params', `session ${target.session} is archived`);
+  managerAsks.refuseSend(options.asks, request.session, target);
   // A bare `/clear` is the clear here as on `agent.send` (ADR 0034): handed to the worker it
   // would run the harness's own, leaving the box resuming the old context at the next spawn.
   const { seq } = sessionLifecycle.isClearCommand(text)
     ? await options.clearSession(target.session)
     : { seq: await options.supervisor(target).send(text) };
-  audit(target.session, 'send', clip(text));
+  audit(target.session, 'send', clipLine(text));
   return { seq };
 };
 
@@ -203,7 +225,8 @@ const readTarget = (
   const lines = events.map((e) => digestLine(e)).filter((line): line is string => line !== null);
   const digest =
     (lines.length === 0 ? '(no recent activity)' : lines.join('\n')) +
-    lastReply(options.log, target.session);
+    lastReply(options.log, target.session) +
+    managerAsks.readSection(options.asks, request.session, target);
   audit(target.session, 'read', `read ${lines.length} of the last ${events.length} events`);
   return { digest, count: lines.length };
 };
@@ -212,4 +235,5 @@ const readTarget = (
 export const managerControl: {
   is: typeof isManagerRequest;
   handle: typeof handleManagerRequest;
-} = { is: isManagerRequest, handle: handleManagerRequest };
+  clip: typeof clipLine;
+} = { is: isManagerRequest, handle: handleManagerRequest, clip: clipLine };

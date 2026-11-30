@@ -203,7 +203,7 @@ test('clear settles a pending ask through the registry, an orphan in the log, th
   ask('live');
   // The control handler's side of a live ask: it logs the answer once the registry settles it.
   const handled = ctx.asks
-    .ask('live', 60_000)
+    .ask({ askId: 'live', session: 's3', question: 'go?' }, 60_000)
     .then((answer) =>
       log.append('s3', { type: 'ask.answered', payload: { askId: 'live', ...answer } }),
     );

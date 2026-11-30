@@ -26,7 +26,7 @@ const floorTools = [
   {
     name: 'flux_ask',
     description:
-      'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. Returns the answer text, or an empty string if nobody answered in time.',
+      'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. A managing session that opened yours may answer instead of the operator; the result then starts by saying so. Returns the answer text, or an empty string if nobody answered in time.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -114,12 +114,22 @@ const offered = (result: unknown): string => {
   return `Offered ${file['name']}${size} to the operator; it is in the chat to download.`;
 };
 
+// What the agent reads back from flux_ask: the answer, prefixed when a manager session gave it
+// (ADR 0042 § 9) so the agent never mistakes it for the operator's own word.
+const answered = (result: unknown): string => {
+  if (!isRecord(result) || !isString(result['answer'])) return '';
+  const by = result['manager'];
+  if (!isString(by)) return result['answer'];
+  return `Answered by manager session ${by}, not the operator: ${result['answer']}`;
+};
+
 const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
   const input = isRecord(args) ? args : {};
   if (name === 'flux_ask' && isString(input['question'])) {
     const options = isArrayOf(input['options'], isString) ? { options: input['options'] } : {};
-    const result = await control({ type: 'ask', session, question: input['question'], ...options });
-    return isRecord(result) && isString(result['answer']) ? result['answer'] : '';
+    return answered(
+      await control({ type: 'ask', session, question: input['question'], ...options }),
+    );
   }
   if (name === 'flux_notify' && isString(input['summary'])) {
     const level = isOneOf(input['level'], ['info', 'done', 'blocked']) ? input['level'] : 'info';

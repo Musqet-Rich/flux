@@ -202,7 +202,12 @@ type FluxEvent =
   | Envelope<'ask', { askId: string; question: string; options?: string[]; timeoutAt: string }>
   | Envelope<
       'ask.answered',
-      { askId: string; answer: string; by: 'device' | 'timeout' | 'aborted' }
+      {
+        askId: string;
+        answer: string;
+        by: 'device' | 'timeout' | 'aborted';
+        manager?: string; // the manager session that answered with flux_session_answer; `by` is 'device' then
+      }
     > // aborted: the agent gave up waiting (operator interrupt), answer is ''
   | Envelope<'notify', { level: 'info' | 'done' | 'blocked'; summary: string }>
   | Envelope<'file.offered', { attachment: Attachment; note?: string }> // the agent offered a file to download (flux_file_send, ADR 0036)
@@ -258,6 +263,15 @@ type FluxEvent =
         detail: string; // one-line description of what the manager did
       }
     > // a manager agent acted on another session; appended to the target session's log
+  | Envelope<
+      'manager.answered',
+      {
+        actor: string; // the manager session that answered
+        target: string; // the session that asked
+        askId: string; // the ask it settled
+        detail: string; // one-line copy of the answer
+      }
+    > // a manager answered another session's ask (flux_session_answer, ADR 0042 § 9); on the asking session's log
 
   // escape hatch
   | Envelope<'raw', { agent: string; data: unknown }>
@@ -315,6 +329,7 @@ Rules:
 - `pr.published` is logged when the agent opens a pull request itself and when the operator opens one through `git.pr`, so a session's PR is always the latest `pr.published` in its log. `repo` and `identifier` are empty strings when the URL is not a GitHub pull request URL.
 - `hook.failed` is logged only for a hook whose outcome is not `success`; `stderr` is capped at 2 KiB by the adapter. `exitCode` is absent when the agent did not report one.
 - `manager.acted` is appended to the **target** session's log each time a manager agent (ADR 0025) successfully runs a mutating verb against another session: `open` (on the newly created session), `send`, `close` (archive) or `read`. `list` is read-only, has no single target and is not audited, so it is not an `action` value. `actor` is the manager's own session; `detail` is a short human-readable line. It is additive (§ 8): a daemon that predates it never emits it, and a device that predates it renders it as an opaque row.
+- `manager.answered` is appended to the asking session's log, straight after its `ask.answered`, when a manager agent answers that session's open `ask` with `flux_session_answer` (ADR 0042 § 9). That `ask.answered` keeps `by: 'device'` and carries the optional `manager` (the answering manager's session), so a device that predates the field still reads a valid answer from a device. The answer is a new event type rather than a new `manager.acted` action because that `action` guard is a strict enum: a device that predates a new value would reject the whole `events.sync` page, while an unknown type renders as an opaque row (§ 8). `actor` is the manager's own session, `target` the asking session, `askId` the ask it settled, `detail` a one-line copy of the answer. The first answer to an ask wins, whoever gives it (a device, a manager, the timeout); a later `agent.answer` gets `not_found`, a later `flux_session_answer` `already_answered`.
 - `agent.spec` is what the agent reports it is running, as against the configured `model`/`effort` on `SessionSummary` (§ 7), which are what the session was asked for: `model` is the model id as the harness names it on its stream (Claude Code's `message_start` lines, the resolved id rather than the configured name on `init`; pi's assistant `message_end`; opencode names none), and `effort` is the level when the box can learn it — for Claude Code, from the newest assistant line of the transcript it writes under its projects directory, read at each turn's end, since its stream never says (ADR 0028), or from its confirmation of the operator's `/effort <level>`, logged at once (ADR 0031); absent when unknown, which is not the same as none: a row without an effort never unsays the effort on record. The box logs a row only when the pair differs from the last one in the session's log (a model alone differing by its model only), so the latest `agent.spec` in a log is the current spec and a session's first turn typically logs one row at its first model call (model alone) and one at its end (model and effort, once the transcript has a line). The device shows it as a chip in the toolbar and keeps it out of the timeline. Additive (§ 8): a daemon that predates it never emits it, and a device that predates it renders it as an opaque row.
 - `file.offered` is logged when the agent offers the operator a file with `flux_file_send` (ADR 0036). The box has already copied the file into the session's attachments (§ 7, `attach.*`; under `<dataDir>/attachments/<session>/`, never a worktree), so `attachment.id` is read back with `attach.read` exactly as an inbound one is, and later edits to the source do not change it. `attachment.mime` is typed from the file's extension (`application/octet-stream` when unknown) and `attachment.image` says whether the device may show a thumbnail; `note` is the agent's line about the file, absent when it gave none. It is top-level, like `ask` and `notify`, and pushes nothing. Additive (§ 8): a daemon that predates it never emits it, and a device that predates it renders it as an opaque row.
 
@@ -542,6 +557,8 @@ Error codes: `bad_params`, `not_found`, `not_paired`, `agent_unavailable`, `git_
 The `daemon.update` method, the `update.progress` / `update.failed` ephemerals and the `unsupported` error code (self-update, ADR 0022) are all additive: a new method, two new session-less ephemerals and a new error string, none of which change an existing shape, so `protocol` stays 2. `daemon.checkUpdate` (update discovery + the verify-only dry-run, ADR 0021/0022) is additive in the same way — one new method, no existing shape changed — so a PWA served after it ships may hit an older self-updated daemon that lacks it; that daemon answers `not_found`, which the PWA treats as "cannot check" and degrades, never a hard failure.
 
 The `manager.acted` event and the optional `AgentSpec.manager` boolean (the manager agent, ADR 0025) are additive in the same way — one new event type and one new optional field, no existing shape changed — so `protocol` stays 2. The manager surface adds **no** RPC method: it is control-socket-only, agent↔daemon. A device that predates the event renders it as an opaque row (§ 8); a daemon that predates the field ignores it (guards check the fields they know).
+
+The `manager.answered` event and the optional `ask.answered.manager` field (`flux_session_answer`, ADR 0042 § 9) are additive in the same way: one new event type and one new optional field, no existing enum gains a value (`ask.answered.by` stays `'device'` for a manager's answer, and `manager.acted.action` keeps its four values), so `protocol` stays 2. No RPC method is added: the tool reaches the box over the control socket. A cached device that predates them shows a manager's answer as answered from a device, and the `manager.answered` row as an opaque row, until it reloads; its guards accept both (the `ask.answered` guard checks only the fields it knows, and an unknown event type passes `fluxEvent.is`), so its sync never fails. A daemon that predates them never emits either.
 
 The `file.offered` event and the `offerBytes` limit (the agent offering a file, ADR 0036) are additive in the same way: one new event type, no RPC method (the tool reaches the box over the control socket and the device reads the file with the existing `attach.read`), no existing shape changed, so `protocol` stays 2. A device that predates the event renders it as an opaque row; a daemon that predates it never emits it.
 

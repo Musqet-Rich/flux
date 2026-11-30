@@ -33,6 +33,7 @@ const schema = `
     role TEXT,
     tools TEXT,
     manager INTEGER,
+    opener TEXT,
     agent_session_id TEXT,
     state TEXT NOT NULL,
     archived INTEGER NOT NULL DEFAULT 0,
@@ -95,6 +96,7 @@ const addedColumns = [
   { table: 'sessions', column: 'tools', type: 'TEXT' },
   { table: 'sessions', column: 'manager', type: 'INTEGER' },
   { table: 'sessions', column: 'head', type: 'TEXT' },
+  { table: 'sessions', column: 'opener', type: 'TEXT' },
   { table: 'attachments', column: 'offered', type: 'INTEGER' },
 ];
 

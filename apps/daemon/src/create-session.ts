@@ -24,6 +24,8 @@ export interface SessionSpec {
   harness: HarnessKind;
   title?: string;
   resolution: AgentResolution;
+  // The manager session opening this one (ADR 0042 § 9), written with the row.
+  opener?: string;
 }
 
 export const createSession = async (
@@ -48,6 +50,7 @@ export const createSession = async (
     base,
     harness: spec.harness,
     ...spec.resolution,
+    ...(spec.opener === undefined ? {} : { opener: spec.opener }),
   });
   const { title } = record;
   ctx.log.append(session, {

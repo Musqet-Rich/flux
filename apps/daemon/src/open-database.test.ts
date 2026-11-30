@@ -104,7 +104,7 @@ test('migrates a pre-harness session.created row on open so the event log reads 
   );
   old.close();
   const db = openDatabase(path);
-  expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(1);
+  expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(2);
   expect(createEventLog({ db }).read('s', 0).events[0]?.payload).toEqual({
     repo: '/r',
     worktree: '/w',
@@ -112,5 +112,30 @@ test('migrates a pre-harness session.created row on open so the event log reads 
     base: 'abc',
     harness: 'claude',
   });
+  db.close();
+});
+
+// A box from before the opener column (ADR 0042 § 9), migrated to version 1, with a session a
+// manager opened: opening adds the column and migration 002 finds the opener from the log.
+test('adds sessions.opener to an older box and backfills it from the manager open event', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'flux-db-'));
+  const path = join(dir, 'flux.sqlite');
+  const old = new DatabaseSync(path);
+  old.exec(
+    'CREATE TABLE sessions (session TEXT PRIMARY KEY, title TEXT NOT NULL, repo TEXT NOT NULL, worktree TEXT NOT NULL, branch TEXT NOT NULL, base TEXT NOT NULL, agent TEXT NOT NULL, agent_session_id TEXT, state TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)',
+  );
+  old.exec(
+    "INSERT INTO sessions (session, title, repo, worktree, branch, base, agent, state, created_at, updated_at) VALUES ('kid', 't', '/r', '/w', 'b', 'base', 'claude', 'idle', 'now', 'now')",
+  );
+  old.exec(
+    'CREATE TABLE events (session TEXT NOT NULL, seq INTEGER NOT NULL, ts TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (session, seq)) WITHOUT ROWID',
+  );
+  old.exec(
+    `INSERT INTO events VALUES ('kid', 1, 't', 'manager.acted', '{"actor":"boss","action":"open","target":"kid","detail":"claude on b"}')`,
+  );
+  old.exec('PRAGMA user_version = 1');
+  old.close();
+  const db = openDatabase(path);
+  expect(db.prepare('SELECT opener FROM sessions').get()?.['opener']).toBe('boss');
   db.close();
 });

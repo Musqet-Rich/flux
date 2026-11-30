@@ -6,7 +6,7 @@ import { createControlHandler } from './create-control-handler.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
-import type { SessionRecord } from './create-session-store.ts';
+import type { SessionRecord, SessionStore } from './create-session-store.ts';
 import type { SessionSupervisor } from './create-session-supervisor.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -39,11 +39,13 @@ const fakeSupervisor =
     state: () => 'running',
   });
 
+// Creates the row as the real create op does, its opener written with it.
 const fakeOpen =
-  (opened: OpenParams[]) =>
-  (params: OpenParams): Promise<SessionSummary> => {
+  (opened: OpenParams[], sessions: SessionStore) =>
+  (params: OpenParams, opener: string): Promise<SessionSummary> => {
     opened.push(params);
     const { title, branch, repo, harness } = params;
+    sessions.create({ ...base, session: 'opened-1', worktree: '/w/opened-1', opener });
     return Promise.resolve({
       session: 'opened-1',
       title: title ?? branch,
@@ -72,10 +74,11 @@ const setup = (agents: AgentSpec[] = []) => {
   const opened: OpenParams[] = [];
   const archived: string[] = [];
   const cleared: string[] = [];
+  const asks = createAskRegistry();
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
+    asks,
     // No file is offered on these paths (flux_file_send has its own test with a real store).
     attachments: {
       offer: () => Promise.reject(new Error('unused')),
@@ -88,7 +91,7 @@ const setup = (agents: AgentSpec[] = []) => {
     },
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
-    openSession: fakeOpen(opened),
+    openSession: fakeOpen(opened, sessions),
     archiveSession: (session) => {
       archived.push(session);
       sessions.setArchived(session, true);
@@ -100,22 +103,23 @@ const setup = (agents: AgentSpec[] = []) => {
     },
     getAgents: () => agents,
   });
-  return { handle, log, sessions, emitted, sends, opened, archived, cleared };
+  return { handle, log, sessions, asks, emitted, sends, opened, archived, cleared };
 };
 
 const acted = (emitted: { type: string }[]): number =>
   emitted.filter((e) => e.type === 'manager.acted').length;
 
-// Each of the five verbs, once, built with the given caller session.
+// Each of the six verbs, once, built with the given caller session.
 const verbs = (caller: string): ControlRequest[] => [
   { type: 'sessions.list', session: caller },
   { type: 'session.open', session: caller, repo: '/r', branch: 'x', harness: 'claude' },
   { type: 'session.send', session: caller, target: 's2', text: 'hi' },
   { type: 'session.close', session: caller, target: 's2' },
   { type: 'session.read', session: caller, target: 's2' },
+  { type: 'session.answer', session: caller, target: 's2', askId: 'a1', answer: 'yes' },
 ];
 
-test('a non-manager caller is rejected on every one of the five verbs', async () => {
+test('a non-manager caller is rejected on every one of the six verbs', async () => {
   const { handle, emitted } = setup();
   await Promise.all(
     verbs('plain').map((request) => expect(handle(request)).rejects.toThrow(/not a manager/u)),
@@ -157,6 +161,19 @@ test('open calls the create op and audits manager.acted open to the new session'
     session: 'opened-1',
     payload: { actor: 'mgr', action: 'open', target: 'opened-1' },
   });
+});
+
+test('open records the manager as the new session opener (ADR 0042 § 9)', async () => {
+  const { handle, sessions } = setup();
+  await handle({
+    type: 'session.open',
+    session: 'mgr',
+    repo: '/r',
+    branch: 'f',
+    harness: 'claude',
+  });
+  expect(sessions.get('opened-1').opener).toBe('mgr');
+  expect('opener' in sessions.get('s2')).toBe(false);
 });
 
 test('open refuses to launch a manager Agent (§6)', async () => {
