@@ -1,84 +1,10 @@
 import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import type { Answer } from './create-ask-registry.ts';
-import { createAskRegistry } from './create-ask-registry.ts';
-import { createControlHandler } from './create-control-handler.ts';
-import { createEventLog } from './create-event-log.ts';
-import { createSessionStore } from './create-session-store.ts';
-import type { SessionRecord } from './create-session-store.ts';
-import type { SessionSupervisor } from './create-session-supervisor.ts';
-import { openDatabase } from './open-database.ts';
+import { managerAsksHarness as setup } from '../test/manager-asks-harness.ts';
 
-// The manager tools' side of `flux_ask` (ADR 0042 § 9), driven through the real control handler:
-// a session asks with `flux_ask` exactly as an agent would, and a manager lists, reads, sends to
-// and answers it. `mgr` opened `kid`; `other` is a manager that opened nothing; `own` is a session
-// the operator opened.
-
-const base = {
-  title: 't',
-  repo: '/r',
-  branch: 'b',
-  base: 'HEAD',
-  harness: 'claude' as const,
-};
-
-const unused = (): Promise<never> => Promise.reject(new Error('unused'));
-
-const fakeSupervisor =
-  (sends: string[]) =>
-  (record: SessionRecord): SessionSupervisor => ({
-    send: (text) => {
-      sends.push(`${record.session}: ${text}`);
-      return Promise.resolve(1);
-    },
-    waiting: () => {},
-    interrupt: () => {},
-    close: () => Promise.resolve(),
-    kill: () => {},
-    state: () => 'idle',
-  });
-
-const setup = () => {
-  const db = openDatabase(':memory:');
-  const log = createEventLog({ db });
-  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
-  sessions.create({ ...base, session: 'mgr', worktree: '/w/mgr', manager: true });
-  sessions.create({ ...base, session: 'other', worktree: '/w/other', manager: true });
-  sessions.create({ ...base, session: 'kid', worktree: '/w/kid', opener: 'mgr' });
-  sessions.create({ ...base, session: 'own', worktree: '/w/own' });
-  const asks = createAskRegistry();
-  const sends: string[] = [];
-  const emitted: FluxEvent[] = [];
-  const handle = createControlHandler({
-    log,
-    sessions,
-    asks,
-    attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
-    supervisor: fakeSupervisor(sends),
-    emit: (event) => {
-      emitted.push(event);
-    },
-    pairingUrl: () => 'u',
-    revokeDevice: () => Promise.resolve(),
-    openSession: unused,
-    archiveSession: () => Promise.resolve(),
-    clearSession: () => Promise.resolve({ seq: 1 }),
-    getAgents: () => [],
-  });
-  // The session asks as its agent would; resolves with what the agent is told.
-  const ask = (session: string, question: string, options?: string[]) => {
-    const answered = handle({
-      type: 'ask',
-      session,
-      question,
-      ...(options === undefined ? {} : { options }),
-    }) as Promise<Answer>;
-    const askId = asks.openFor(session).at(-1)?.askId ?? '';
-    return { askId, answered };
-  };
-  return { handle, log, sessions, asks, sends, emitted, ask };
-};
+// The manager tools' answer rules for `flux_ask` (ADR 0042 § 9); the harness drives the real
+// control handler. `mgr` opened `kid`; `other` opened nothing; `own` the operator opened.
 
 const types = (emitted: FluxEvent[], session: string): string[] =>
   emitted.filter((e) => e.session === session).map((e) => e.type);
@@ -210,67 +136,6 @@ test('a manager may answer only sessions it opened', async () => {
   asks.close();
 });
 
-test('a send to a session with an open ask is refused for every manager, naming the ask', async () => {
-  const { handle, asks, sends, emitted, ask } = setup();
-  const { askId } = ask('kid', 'Which database?');
-  await expect(
-    handle({ type: 'session.send', session: 'mgr', target: 'kid', text: 'carry on' }),
-  ).rejects.toThrow(new RegExp(`waiting on an answer to ask ${askId}.*flux_session_answer`, 'u'));
-  await expect(
-    handle({ type: 'session.send', session: 'other', target: 'kid', text: 'carry on' }),
-  ).rejects.toThrow(new RegExp(`ask ${askId}.*you may not answer it: tell the operator`, 'u'));
-  // A bare `/clear` is a send too.
-  await expect(
-    handle({ type: 'session.send', session: 'mgr', target: 'kid', text: '/clear' }),
-  ).rejects.toThrow(/waiting on an answer/u);
-  expect(sends).toEqual([]);
-  expect(emitted.filter((e) => e.type === 'manager.acted')).toEqual([]);
-  // Once it is answered, sends go through again.
-  asks.answer(askId, 'postgres');
-  await handle({ type: 'session.send', session: 'mgr', target: 'kid', text: 'carry on' });
-  expect(sends).toEqual(['kid: carry on']);
-});
-
-test('the list shows each session open asks, with options', async () => {
-  const { handle, asks, ask } = setup();
-  const { askId } = ask('kid', 'Deploy?', ['yes', 'no']);
-  const result = (await handle({ type: 'sessions.list', session: 'other' })) as {
-    sessions: { session: string; asks: unknown[] }[];
-  };
-  expect(result.sessions.find((s) => s.session === 'kid')?.asks).toEqual([
-    { askId, question: 'Deploy?', options: ['yes', 'no'] },
-  ]);
-  expect(result.sessions.find((s) => s.session === 'own')?.asks).toEqual([]);
-  asks.close();
-});
-
-test('the read ends with the open asks in full, and says who may answer', async () => {
-  const { handle, asks, ask } = setup();
-  const long = `Pick one. ${'context '.repeat(30)}end`;
-  const first = ask('kid', long, ['a', 'b']);
-  const second = ask('kid', 'And this?');
-  const mine = (await handle({ type: 'session.read', session: 'mgr', target: 'kid' })) as {
-    digest: string;
-  };
-  expect(mine.digest).toContain(
-    `waiting on answers (you opened this session, so answer with flux_session_answer):\nask ${first.askId}: ${long}\noptions: a | b\nask ${second.askId}: And this?`,
-  );
-  const theirs = (await handle({ type: 'session.read', session: 'other', target: 'kid' })) as {
-    digest: string;
-  };
-  expect(theirs.digest).toContain('you did not open this session, so tell the operator');
-  asks.answer(second.askId, 'x');
-  const one = (await handle({ type: 'session.read', session: 'mgr', target: 'kid' })) as {
-    digest: string;
-  };
-  expect(one.digest).toContain('waiting on an answer (');
-  asks.close();
-  const none = (await handle({ type: 'session.read', session: 'mgr', target: 'kid' })) as {
-    digest: string;
-  };
-  expect(none.digest).not.toContain('waiting on');
-});
-
 test('a manager cannot answer its own ask', async () => {
   const { handle, asks, ask } = setup();
   const { askId } = ask('mgr', 'Me?');
@@ -300,38 +165,4 @@ test('an answer to an archived or unknown session is refused', async () => {
     handle({ type: 'session.answer', session: 'mgr', target: 'ghost', askId: 'a', answer: 'x' }),
   ).rejects.toMatchObject({ code: 'not_found', message: 'no session ghost' });
   expect(emitted).toEqual([]);
-});
-
-// The read digest says an ask was answered and by whom, so a manager reading later can tell.
-test('the read digest shows each settled ask and who settled it', async () => {
-  const { handle, asks, ask } = setup();
-  const first = ask('kid', 'Deploy?');
-  await handle({
-    type: 'session.answer',
-    session: 'mgr',
-    target: 'kid',
-    askId: first.askId,
-    answer: 'yes',
-  });
-  await first.answered;
-  const second = ask('kid', 'Region?');
-  asks.answer(second.askId, 'eu');
-  await second.answered;
-  const third = ask('kid', 'Still there?');
-  asks.abort(third.askId);
-  await third.answered;
-  const read = (await handle({ type: 'session.read', session: 'mgr', target: 'kid' })) as {
-    digest: string;
-  };
-  expect(read.digest).toContain(
-    [
-      'ask: Deploy?',
-      'ask answered by manager mgr: yes',
-      `manager mgr answered ask ${first.askId}: yes`,
-      'ask: Region?',
-      'ask answered by the operator: eu',
-      'ask: Still there?',
-      'ask aborted',
-    ].join('\n'),
-  );
 });
