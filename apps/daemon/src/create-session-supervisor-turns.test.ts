@@ -1,6 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
-import { statSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -210,4 +210,31 @@ test('an archive while the sequence prepares the notes file: no sequence is kept
   expect(h.held.sequence('s1')).toBeNull();
   expect(h.sent()).toEqual(['go']);
   expect(h.spawns).toHaveLength(1);
+});
+
+const assistants = (emitted: FluxEvent[]): number =>
+  emitted.filter((e) => e.type === 'msg.assistant').length;
+
+test('a harness turn with no requesting line, ending while idle during the prep, lets the nudge go', async () => {
+  const steps = join(mkdtempSync(join(tmpdir(), 'flux-steps-')), 'steps');
+  const h = await setup({ FLUX_FAKE_STEP_FILE: steps }, 30_000, 'compact-no-op');
+  await h.send('go');
+  await until(() => h.idles() === 1);
+  // A turn the harness started opens (init, a synthetic assistant line, real capture), never
+  // showing the session running; the operator's write arrives while it is open.
+  appendFileSync(steps, 'open\n');
+  await until(() => assistants(h.emitted) === 2);
+  const seq = await h.send('carry on');
+  expect(h.supervisor.holds(seq)).toBe(true);
+  expect(h.sent()).toEqual(['go']);
+  // Its result ends it while the session is still reported idle: the nudge goes then.
+  appendFileSync(steps, 'close\n');
+  await until(() => h.idles() === 2);
+  expect(h.sent()).toEqual([
+    'go',
+    nudgeTexts.nudge(19_645),
+    `/compact ${nudgeTexts.staleFocus}`,
+    'carry on',
+  ]);
+  await h.supervisor.close();
 });

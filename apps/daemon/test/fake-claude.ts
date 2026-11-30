@@ -11,9 +11,12 @@
 // starting with it; FLUX_FAKE_QUEUE_PREFIX leaves an input starting with it unanswered until the
 // next input comes, then plays both, as Claude runs a write queued behind a turn;
 // FLUX_FAKE_SELF_TURNS plays that many more turns unprompted after the first, as a background
-// task's notification would.
+// task's notification would; FLUX_FAKE_STEP_FILE names a file whose lines, as a test appends them,
+// play the fixture's first `/compact`-kind turn unprompted: `open` all of it but its `result`,
+// `close` the `result`, so a test controls when a harness-started turn opens and ends.
 // Node 24 runs this .ts directly (type stripping), so it needs no build step.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const argsFile = process.env['FLUX_FAKE_ARGS_FILE'];
@@ -74,6 +77,27 @@ const next = (text: string): string[] => {
   if (text.startsWith('/compact')) return compactTurns[playedCompact++ % compactTurns.length] ?? [];
   return otherTurns[playedOther++ % otherTurns.length] ?? [];
 };
+
+const stepFile = process.env['FLUX_FAKE_STEP_FILE'];
+let stepsDone = 0;
+const playSteps = (path: string): void => {
+  const steps = existsSync(path)
+    ? readFileSync(path, 'utf8')
+        .split('\n')
+        .filter((s) => s !== '')
+    : [];
+  const turn = compactTurns[0] ?? [];
+  for (; stepsDone < steps.length; stepsDone += 1) {
+    const out = steps[stepsDone] === 'open' ? turn.slice(0, -1) : turn.slice(-1);
+    process.stdout.write(`${out.join('\n')}\n`);
+  }
+};
+// Watched, not polled: the directory, since the file may not exist yet.
+if (stepFile !== undefined) {
+  watch(dirname(stepFile), () => {
+    playSteps(stepFile);
+  }).unref();
+}
 
 const input = createInterface({ input: process.stdin });
 input.on('line', (line) => {

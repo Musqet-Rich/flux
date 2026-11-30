@@ -90,6 +90,9 @@ const begin = async (s: Seq): Promise<boolean> => {
   if (!s.host.started()) return sendNudge(s, run);
   run.waitTurn = true;
   persist(s, run);
+  // The wait is bounded like any step: past the limit the agent is interrupted, and its exit
+  // sends the nudge to the next process.
+  armStep(s, run);
   return true;
 };
 

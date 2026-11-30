@@ -60,6 +60,8 @@ export interface ContextSequence {
   hold: (write: HeldWrite, start: boolean) => Promise<void>;
   line: (mapped: Mapped) => void;
   inSequence: () => boolean;
+  // A sequence is under way, from its start until its held writes have gone.
+  active: () => boolean;
   seen: (level: ContextLevel) => void;
   turnEnded: (end: TurnEnd) => Promise<boolean>;
   // `unstarted`: the process never started, so nothing it was sent reached an agent.

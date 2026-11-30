@@ -203,6 +203,7 @@ export const createContextSequence = (
       });
     },
     inSequence,
+    active: () => s.run !== null,
     seen: (level) => {
       if (s.run !== null && inSequence()) s.run.seen = contextLevel.max(s.run.seen, level);
     },

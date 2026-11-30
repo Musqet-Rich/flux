@@ -296,3 +296,17 @@ test("a harness turn's flux_compact before the nudge records its focus without l
   await h.sequence.turnEnded(ended);
   expect(h.delivered.at(-1)?.prompt).toBe('/compact read .flux/state.md first');
 });
+
+test('the wait for a harness turn before the nudge is bounded by the step limit', async () => {
+  vi.useFakeTimers();
+  const h = sequenceHarness({ stepMs: 100, commandMs: 30_000 });
+  h.read(200_000);
+  h.setStarted(true);
+  await holdWrite(h, 'carry on', operator, true);
+  expect(h.delivered).toEqual([]);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.interrupts).toHaveLength(1);
+  // The interrupted agent's exit sends the nudge to the next process.
+  expect(await h.sequence.exited('other')).toBe(true);
+  expect(h.delivered.map((d) => d.prompt)).toEqual([nudgeTexts.nudge(200_000)]);
+});

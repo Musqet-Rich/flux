@@ -62,11 +62,13 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
   }
 };
 
-// The check once per turn, as it ends; a stream that says so again while idle is not one. A
-// nudge sequence may keep the session reported running, sending its next step.
+// The check once per turn, as it ends; a stream that says so again while idle is not one, unless
+// a nudge sequence is under way: it may be waiting on that turn (one the harness started with no
+// `status: requesting`, so the session never showed it running). A nudge sequence may keep the
+// session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
-  if (ctx.state === 'idle') return;
+  if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
   const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored })) ?? false;
