@@ -6,7 +6,7 @@ import { renderLaunchAgent } from './render-launch-agent.ts';
 const config: ServiceConfig = {
   host: 'launchd',
   isRoot: false,
-  user: 'rich',
+  user: 'user',
   home: '/Users/user',
   node: '/opt/homebrew/bin/node',
   entry: '/Users/user/flux/apps/daemon/dist/index.mjs',
