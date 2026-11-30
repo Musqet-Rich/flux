@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises';
 import type { LocalCommit, Unpushed } from './create-git-service.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
+import { dropHeldWrites } from './drop-held-writes.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { inside } from './inside.ts';
 import { settleAsks } from './settle-asks.ts';
@@ -36,6 +37,8 @@ type Ctx = Pick<
   | 'closeSupervisor'
   | 'forgetAgentSession'
   | 'context'
+  | 'held'
+  | 'comments'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -50,6 +53,16 @@ const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' 
 // logged (by their control handlers) while the supervisor is still live and before anything
 // this closing logs; the socket drop that follows the agent's exit then finds nothing pending.
 // One turn of the event loop lets those handlers finish, as the daemon's own stop does.
+// Writes held by a nudge sequence (ADR 0042 § 20) are dropped first, never delivered: a restart
+// or clear waits for the next send, and an archive ends the session. After a restart or clear the
+// operator's next send skips the nudge once, so stopping is the way to say "send it now".
+const dropHeld = (ctx: Ctx, session: string, reason: 'archive' | 'restart' | 'clear'): void => {
+  const active = ctx.held.sequence(session) !== null || ctx.held.held(session).length > 0;
+  if (!active) return;
+  dropHeldWrites(ctx, session, reason);
+  if (reason !== 'archive') ctx.held.setSkipNudge(session, true);
+};
+
 const closeAgent = async (ctx: Ctx, session: string): Promise<void> => {
   settleAsks(ctx.log, session, ctx.asks.abort);
   await ctx.closeSupervisor(session);
@@ -125,6 +138,7 @@ const removeWorktree = async (
 
 const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, never>> => {
   const record = ctx.sessions.get(params.session);
+  dropHeld(ctx, record.session, 'archive');
   await closeAgent(ctx, record.session);
   if (params.removeWorktree === true) {
     await removeWorktree(ctx, record, params.discard === true, params.deleteBranch === true);
@@ -153,6 +167,7 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
 // for a send that was the clear (below) and answers with its seq.
 const clear = async (ctx: Ctx, session: string): Promise<{ seq: number }> => {
   ctx.sessions.get(session);
+  dropHeld(ctx, session, 'clear');
   ctx.sessions.setAgentSessionId(session, null);
   await closeAgent(ctx, session);
   ctx.sessions.setAgentSessionId(session, null);
@@ -192,6 +207,7 @@ const restart = async (ctx: Ctx, params: RestartParams): Promise<Record<string, 
     if (effort !== undefined) ctx.sessions.setEffort(params.session, effort);
   };
   write();
+  dropHeld(ctx, params.session, 'restart');
   await closeAgent(ctx, params.session);
   write();
   // Another model may have another window: the level is not judged against the old one until

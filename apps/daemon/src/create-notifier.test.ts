@@ -1,6 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
+import type { IdleNote } from './context-pushes.ts';
 import { createDeviceStore } from './create-device-store.ts';
 import { createNotifier } from './create-notifier.ts';
 import { createPushStore } from './create-push-store.ts';
@@ -32,7 +33,7 @@ const event = (type: FluxEvent['type'], payload: unknown, session = 's1'): FluxE
 const setup = async (
   statusFor: (url: string) => number,
   muted: string[] = [],
-  idleNote?: (session: string) => string | null,
+  idleNote?: (session: string) => IdleNote | null,
 ) => {
   const db = openDatabase(':memory:');
   await createDeviceStore({ db }).identity();
@@ -92,9 +93,9 @@ test('a push of its own goes to every subscription as given', async () => {
 // The note rides on the idle push only, asked once as a turn goes idle.
 test('the idle push asks for its note, and nothing else does', async () => {
   const asked: string[] = [];
-  const note = (session: string): string => {
+  const note = (session: string): IdleNote => {
     asked.push(session);
-    return 'Context is 320k tokens (red).';
+    return { text: 'Context is 320k tokens (red).', force: false };
   };
   const { posted, notifier } = await setup(() => 201, [], note);
   await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }));
@@ -117,4 +118,19 @@ test('a muted idle push still takes its note', async () => {
   await notifier.notify(event('session.state', { state: 'idle' }));
   expect(asked).toEqual(['s1']);
   expect(posted).toHaveLength(0);
+});
+
+// ADR 0042 § 20: a push folded into the idle push (a failed compaction while the operator was in
+// the exchange) forces it out even with idle pushes muted, once.
+test('a forced note sends the idle push even with idle pushes muted', async () => {
+  const note = vi
+    .fn<(session: string) => IdleNote | null>()
+    .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
+    .mockReturnValue(null);
+  const { posted, notifier } = await setup(() => 201, ['idle'], note);
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  expect(posted).toHaveLength(2);
 });

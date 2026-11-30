@@ -43,6 +43,11 @@ const schema = `
     context_window INTEGER,
     context_notified TEXT,
     compacted_at TEXT,
+    context_nudged TEXT,
+    context_pushed TEXT,
+    compacted_tokens INTEGER,
+    context_rearm INTEGER,
+    skip_nudge INTEGER,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -89,6 +94,25 @@ const schema = `
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS attachments_session ON attachments (session);
+  CREATE TABLE IF NOT EXISTS context_sequences (
+    session TEXT PRIMARY KEY,
+    phase TEXT NOT NULL,
+    landed INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS held_writes (
+    session TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    sender TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    files TEXT NOT NULL,
+    PRIMARY KEY (session, seq)
+  );
+  CREATE TABLE IF NOT EXISTS context_skips (
+    session TEXT NOT NULL,
+    from_seq INTEGER NOT NULL,
+    to_seq INTEGER NOT NULL
+  );
   CREATE INDEX IF NOT EXISTS attachments_stale ON attachments (complete, created_at);
 `;
 
@@ -111,6 +135,12 @@ const addedColumns = [
   { table: 'sessions', column: 'context_window', type: 'INTEGER' },
   { table: 'sessions', column: 'context_notified', type: 'TEXT' },
   { table: 'sessions', column: 'compacted_at', type: 'TEXT' },
+  // The nudge before the next write, and its held writes (ADR 0042 § 20, create-held-store.ts).
+  { table: 'sessions', column: 'context_nudged', type: 'TEXT' },
+  { table: 'sessions', column: 'context_pushed', type: 'TEXT' },
+  { table: 'sessions', column: 'compacted_tokens', type: 'INTEGER' },
+  { table: 'sessions', column: 'context_rearm', type: 'INTEGER' },
+  { table: 'sessions', column: 'skip_nudge', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

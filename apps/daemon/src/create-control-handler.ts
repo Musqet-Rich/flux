@@ -7,6 +7,7 @@ import type { Answer } from './create-ask-registry.ts';
 import type { AttachmentStore } from './create-attachment-store.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { EventInput } from './create-event-log.ts';
+import { DaemonError } from './daemon-error.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
 import { managerControl } from './manager-control.ts';
 
@@ -129,17 +130,22 @@ export const createControlHandler = (
     // The manager verbs authorise the caller themselves (ADR 0025 §5) before touching any session.
     if (managerControl.is(request)) return managerControl.handle(options, request);
     const record = options.sessions.get(request.session);
+    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and file offer during its
+    // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or
+    // rung while it saves its notes and compacts, and no open ask sits behind the held writes.
+    const supervisor = options.supervisor(record);
+    if (request.type === 'compact') {
+      await supervisor.compact(request.focus);
+      return {};
+    }
+    const refused = supervisor.refusal(request.type);
+    if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
       const { level, summary } = request;
       append(record.session, { type: 'notify', payload: { level, summary } });
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);
-    if (request.type === 'compact') {
-      const text = request.focus === undefined ? '/compact' : `/compact ${request.focus}`;
-      await options.supervisor(record).send(text);
-      return {};
-    }
     return ask(options, record.session, request, signal);
   };
 };

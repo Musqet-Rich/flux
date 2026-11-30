@@ -58,6 +58,10 @@ beforeEach(async () => {
       }
       if (request.type === 'session.open')
         return Promise.resolve({ session: 'new1', title: 'Sub' });
+      // A send to the big session is held while it compacts (ADR 0042 § 20).
+      if (request.type === 'session.send' && request.target === 's4') {
+        return Promise.resolve({ seq: 8, deferred: 'context', contextTokens: 312_400 });
+      }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
       if (request.type === 'session.read') return Promise.resolve({ digest: 'user: hi', count: 1 });
       return Promise.resolve({});
@@ -146,6 +150,18 @@ test('advertises the six manager tools and forwards list and open', async () => 
     },
     { type: 'session.open', session: 'm1', repo: '/r', branch: 'oc', harness: 'opencode' },
   ]);
+  server.close();
+});
+
+test('a send held while its target compacts says so, and that it need not be resent', async () => {
+  const server = start();
+  const held = await server.call('tools/call', {
+    name: 'flux_session_send',
+    arguments: { target: 's4', text: 'go' },
+  });
+  expect(text(held)).toBe(
+    'Held for s4 (seq 8): the session is saving its notes and compacting first (its context is 312k tokens). Your message is delivered when that is done; you need not resend it.',
+  );
   server.close();
 });
 

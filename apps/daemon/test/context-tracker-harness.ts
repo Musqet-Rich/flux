@@ -19,6 +19,7 @@ const now = new Date('2026-11-30T10:00:00.000Z');
 
 export interface ContextTrackerHarness {
   db: DatabaseSync;
+  log: ReturnType<typeof createEventLog>;
   sessions: SessionStore;
   settings: SettingsStore;
   tracker: ContextTracker;
@@ -61,5 +62,5 @@ export const contextTrackerHarness = (existing?: DatabaseSync): ContextTrackerHa
   });
   const summary = (session: string): SessionSummary | undefined =>
     sessions.list().find((s) => s.session === session);
-  return { db, sessions, settings, tracker, frames, pushes, summary };
+  return { db, log, sessions, settings, tracker, frames, pushes, summary };
 };

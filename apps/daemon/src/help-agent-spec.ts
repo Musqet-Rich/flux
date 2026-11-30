@@ -9,7 +9,8 @@ import type { AgentSpec, AgentTools } from '@flux/protocol';
 // path can apply them without narrowing. The `deny` mode strips the agent's own Bash/Edit/Write;
 // the Flux-tools floor (incl. flux_help) survives every mode (ADR 0023 § 5), so it can still reach
 // the operator and look things up, and WebFetch/WebSearch stay available for the repository
-// fallback the role describes.
+// fallback the role describes. MultiEdit and NotebookEdit are denied too (ADR 0042 § 20), so no
+// tool that writes a file is left and a nudge sequence goes straight to its compaction.
 export const helpAgentSpec: AgentSpec & { role: string; tools: AgentTools } = {
   name: 'Help',
   harness: 'claude',
@@ -20,5 +21,5 @@ export const helpAgentSpec: AgentSpec & { role: string; tools: AgentTools } = {
     'repository at https://github.com/Musqet-Rich/flux — use WebFetch to read a specific file or ' +
     'page there, and WebSearch only to find where something lives — then answer plainly. You ' +
     'cannot change their machine.',
-  tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write'] },
+  tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
 };

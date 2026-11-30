@@ -4,17 +4,24 @@
 // end of stdin ends the process. Flags are accepted and ignored so the real spawn args work.
 // FLUX_FAKE_FIXTURE names the fixture; FLUX_FAKE_EXIT_AFTER_TURNS makes it die early;
 // FLUX_FAKE_ARGS_FILE records the spawn args for the spawn test.
+// For the nudge sequence (ADR 0042 § 20): FLUX_FAKE_BY_KIND plays the fixture's `/compact` turns
+// (those with no model call) for `/compact` inputs and its other turns for the rest, each in
+// order; FLUX_FAKE_INPUTS_FILE appends each input's text as a JSON line; FLUX_FAKE_HANG_PREFIX
+// leaves an input starting with it unanswered; FLUX_FAKE_SELF_TURNS plays that many more turns
+// unprompted after the first, as a background task's notification would.
 // Node 24 runs this .ts directly (type stripping), so it needs no build step.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const argsFile = process.env['FLUX_FAKE_ARGS_FILE'];
 if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.slice(2)));
 
-const typeOf = (line: string): unknown => {
+const parse = (line: string): Record<string, unknown> | null => {
   const parsed: unknown = JSON.parse(line);
-  return typeof parsed === 'object' && parsed !== null && 'type' in parsed ? parsed.type : null;
+  return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown>) : null;
 };
+
+const typeOf = (line: string): unknown => parse(line)?.['type'] ?? null;
 
 const fixture = process.env['FLUX_FAKE_FIXTURE'];
 if (fixture === undefined) {
@@ -33,15 +40,44 @@ for (const line of lines) {
     current = [];
   }
 }
+const byKind = process.env['FLUX_FAKE_BY_KIND'] === '1';
+const isCompactTurn = (turn: string[]): boolean => !turn.some((l) => l.includes('"message_start"'));
+const compactTurns = turns.filter((t) => isCompactTurn(t));
+const otherTurns = turns.filter((t) => !isCompactTurn(t));
 const exitAfter = Number(process.env['FLUX_FAKE_EXIT_AFTER_TURNS'] ?? Number.POSITIVE_INFINITY);
+const inputsFile = process.env['FLUX_FAKE_INPUTS_FILE'];
+const hangPrefix = process.env['FLUX_FAKE_HANG_PREFIX'];
+let selfTurns = Number(process.env['FLUX_FAKE_SELF_TURNS'] ?? 0);
 let played = 0;
+let playedCompact = 0;
+let playedOther = 0;
+
+const textOf = (line: string): string => {
+  const message = parse(line)?.['message'];
+  const content =
+    typeof message === 'object' && message !== null
+      ? (message as { content?: unknown }).content
+      : '';
+  if (typeof content === 'string') return content;
+  const first = Array.isArray(content) ? (content[0] as { text?: unknown } | undefined) : undefined;
+  return typeof first?.text === 'string' ? first.text : '';
+};
+
+const next = (text: string): string[] => {
+  if (!byKind) return turns[played % turns.length] ?? [];
+  if (text.startsWith('/compact')) return compactTurns[playedCompact++ % compactTurns.length] ?? [];
+  return otherTurns[playedOther++ % otherTurns.length] ?? [];
+};
 
 const input = createInterface({ input: process.stdin });
 input.on('line', (line) => {
   if (line.trim() === '' || typeOf(line) !== 'user') return;
-  const turn = turns[played % turns.length] ?? [];
+  const text = textOf(line);
+  if (inputsFile !== undefined) appendFileSync(inputsFile, `${JSON.stringify(text)}\n`);
+  if (hangPrefix !== undefined && text.startsWith(hangPrefix)) return;
+  process.stdout.write(`${next(text).join('\n')}\n`);
   played += 1;
-  process.stdout.write(`${turn.join('\n')}\n`);
+  for (; selfTurns > 0; selfTurns -= 1) process.stdout.write(`${next('').join('\n')}\n`);
   if (played >= exitAfter) process.exit(1);
 });
 input.on('close', () => {

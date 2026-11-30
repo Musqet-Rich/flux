@@ -43,7 +43,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -56,7 +56,7 @@ const tools = [
   {
     name: 'flux_session_close',
     description:
-      "Archive ANOTHER session. Archiving is REVERSIBLE — the operator can reopen it — and never deletes the worktree, branch or history. There is no delete. `target` is that session's id.",
+      "Archive ANOTHER session. Archiving is REVERSIBLE — the operator can reopen it — and never deletes the worktree, branch or history. There is no delete. `target` is that session's id. Refused while that session holds a message from the operator that it has not yet been given.",
     inputSchema: {
       type: 'object',
       properties: { target: { type: 'string', description: "The other session's id." } },
@@ -203,6 +203,18 @@ const answerAsk = async (
   return `Answered ask ${askId} on ${target}`;
 };
 
+// A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
+// size that caused it: it is delivered after, not now.
+const sentText = (target: string, result: unknown): string => {
+  const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
+  if (!isRecord(result) || result['deferred'] !== 'context')
+    return `Sent to ${target} (seq ${seq})`;
+  const tokens = isInteger(result['contextTokens'])
+    ? ` (its context is ${Math.round(result['contextTokens'] / 1000)}k tokens)`
+    : '';
+  return `Held for ${target} (seq ${seq}): the session is saving its notes and compacting first${tokens}. Your message is delivered when that is done; you need not resend it.`;
+};
+
 const callTool =
   (control: Control, session: string) =>
   async (name: unknown, args: unknown): Promise<string> => {
@@ -217,8 +229,7 @@ const callTool =
         target: input['target'],
         text: input['text'],
       });
-      const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
-      return `Sent to ${input['target']} (seq ${seq})`;
+      return sentText(input['target'], result);
     }
     if (name === 'flux_session_close' && isString(input['target'])) {
       await control({ type: 'session.close', session, target: input['target'] });

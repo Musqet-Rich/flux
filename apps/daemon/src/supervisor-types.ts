@@ -1,0 +1,138 @@
+import type { CodeRef, Ephemeral, FluxEvent, SessionState } from '@flux/protocol';
+
+import type { AgentProcess } from './claude/spawn-claude.ts';
+import type { CommentStore } from './create-comment-store.ts';
+import type { ContextTracker } from './create-context-tracker.ts';
+import type { EventInput, EventLog } from './create-event-log.ts';
+import type { GitService } from './create-git-service.ts';
+import type { HeldStore } from './create-held-store.ts';
+import type { SessionRecord, SessionStore } from './create-session-store.ts';
+import type { PromptInput } from './render-prompt.ts';
+
+// The session supervisor's types (create-session-supervisor.ts), kept apart so the supervisor
+// stays readable; it re-exports them for the adapters that already import them from there.
+
+// The reply shape is named through the prompt's input rather than imported from render-reply.ts
+// to stay inside the per-file import budget.
+export type Reply = NonNullable<PromptInput['reply']>;
+
+export interface SpawnRequest {
+  cwd: string;
+  session: string;
+  resume?: string;
+  // The effort to ask for: the session's configured one (ADR 0023 § 3) until the operator sets
+  // another in-band (ADR 0031), kept on the record so every later spawn asks for it too.
+  effort?: string;
+}
+
+// What one agent line means to the supervisor, whichever agent produced it.
+export interface Mapped {
+  events: EventInput[];
+  delta?: string;
+  agentSessionId?: string;
+  running?: boolean;
+  turnEnded?: boolean;
+  // The turn ended on an error (an API error, a usage limit): a nudge sequence's compaction that
+  // ends so is errored, not failed (ADR 0042 § 20).
+  turnError?: boolean;
+  filesChanged?: boolean;
+  // Ephemeral signals (protocol.md § 6): the thinking indicator and a git state change.
+  thinking?: { active: boolean; estimatedTokens?: number };
+  vcsChanged?: string;
+  // The prompt size of one model call and the model that took it, for the status bar's context
+  // reading. The supervisor names the window (context-window.ts); the mappers stay pure.
+  context?: { tokens: number; model: string };
+  // A successful main-agent compaction (ADR 0042 § 20), with the size after it when the harness
+  // says; the next reading is the real post-compaction size.
+  compacted?: { postTokens?: number };
+  // A main-agent compaction is running or reported its result, whether or not it succeeded: the
+  // turn is a `/compact` turn, not one the harness started (ADR 0042 § 20).
+  compacting?: boolean;
+  // What the agent says it is running, whenever it says so (protocol.md § 5 `agent.spec`); the
+  // supervisor logs it when it differs from the last one logged, so the mappers need no memory.
+  spec?: RunningSpec;
+  // An effort the operator set in-band and the agent confirmed (ADR 0031): the supervisor keeps
+  // it on the record, so the next spawn, whatever its cause, asks for it.
+  chosen?: { effort: string };
+}
+
+export interface RunningSpec {
+  model: string;
+  effort?: string;
+}
+
+export interface AgentAdapter {
+  // Null for a line that is not JSON; the supervisor drops those.
+  mapLine: (line: string) => Mapped | null;
+  // Forget in-flight state when the process is gone.
+  reset: () => void;
+}
+
+// A stored attachment as the message carries it: what the log records plus where it is.
+export interface AttachedRecord {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  path: string;
+}
+
+// Who wrote a message: the operator from a device, a manager (its session, ADR 0025), or
+// anything else (a create's first prompt, the daemon). An operator write marks its turn, so a red
+// crossing in it is not pushed to the phone of someone already at the session (ADR 0042 § 20).
+export type SendFrom = 'operator' | 'other' | { manager: string };
+
+// What the control handler may be refused during a nudge sequence (ADR 0042 § 20): the agent's
+// ask, notify and file offer, and a plain manager's send, open and close.
+export type SequenceTool = 'ask' | 'notify' | 'offer' | 'manager';
+
+export interface SessionSupervisor {
+  // `reply` is the message this one answers, already read from the log by the caller;
+  // `attachments` are the files stored for it (create-attachment-store.ts); `draftOf` the dropped
+  // held write it resends (ADR 0042 § 20).
+  send: (
+    text: string,
+    refs?: CodeRef[],
+    commentIds?: string[],
+    reply?: Reply | null,
+    attachments?: AttachedRecord[],
+    from?: SendFrom,
+    draftOf?: number,
+  ) => Promise<number>;
+  // A flux_ask in flight: waiting_user while true, back to running when answered. `from` is who
+  // answered: the operator's answer marks the turn as theirs, as their write would.
+  waiting: (on: boolean, from?: SendFrom) => void;
+  interrupt: () => void;
+  close: () => Promise<void>;
+  // The agent's group is SIGKILLed now, nothing awaited (a shutdown that cannot wait).
+  kill: () => void;
+  state: () => SessionState;
+  // The nudge sequence (ADR 0042 § 20): whether the message at `seq` is held, whether an operator
+  // write is, why a tool is refused now (null when it is not), whether a `flux_compact` was only
+  // recorded, and, after a self-update, delivering the writes a stopped daemon held.
+  holds: (seq: number) => boolean;
+  holdsOperator: () => boolean;
+  refusal: (tool: SequenceTool) => string | null;
+  compact: (focus?: string) => Promise<void>;
+  resume: () => Promise<void>;
+}
+
+export interface SupervisorOptions {
+  record: SessionRecord;
+  log: EventLog;
+  sessions: SessionStore;
+  git: GitService;
+  spawn: (request: SpawnRequest) => AgentProcess;
+  adapter: AgentAdapter;
+  emit: (event: FluxEvent) => void;
+  emitEphemeral: (message: Ephemeral) => void;
+  // Context size (ADR 0042 § 20); absent in tests that do not exercise it.
+  context?: ContextTracker;
+  // Held writes and the nudge sequence (ADR 0042 § 20); with `context`, the session is nudged.
+  held?: HeldStore;
+  comments?: Pick<CommentStore, 'unmark'>;
+}
+
+// A types-only module still needs a runtime export named as the file for the module shape rule
+// and for the coverage table; this is that export.
+export const supervisorTypes = { version: 1 } as const;

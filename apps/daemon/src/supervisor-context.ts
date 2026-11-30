@@ -1,0 +1,116 @@
+import type { ChangedFile, FluxEvent, SessionState } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
+
+import type { AgentProcess } from './claude/spawn-claude.ts';
+import type { ContextSequence } from './create-context-sequence.ts';
+import type { EventInput, EventLog } from './create-event-log.ts';
+import type { RunningSpec, SendFrom, SupervisorOptions } from './supervisor-types.ts';
+
+// A session supervisor's state and its smallest moves (create-session-supervisor.ts): logging,
+// the reported state, where HEAD is, and the context size stamped on a turn's end.
+
+export interface Context extends SupervisorOptions {
+  session: string;
+  worktree: string;
+  // Where HEAD was last found, checked against the worktree whenever the agent, or the operator
+  // on the box between agents, may have moved it, so the device's label follows a `git switch`.
+  head: string;
+  // The check a message with no agent to go to is waiting on; shared, so two messages arriving
+  // together are logged in the order they came.
+  spawnCheck: Promise<void> | null;
+  state: SessionState;
+  agentSessionId: string | null;
+  // The last `agent.spec` in the log, so a repeat from the agent (every `message_start` names
+  // the model) is not a row, across daemon restarts too. Null until the agent first says.
+  spec: RunningSpec | null;
+  // The effort the next spawn asks for: the record's, updated as the operator chooses.
+  effort: string | undefined;
+  agent: AgentProcess | null;
+  closing: boolean;
+  // Counts closes, so a message that was being prepared (its refs read, its head check run)
+  // when one came can tell, and is refused rather than spawning an agent behind it.
+  closes: number;
+  // Lines are handled strictly in order even though some handlers await git.
+  queue: Promise<void>;
+  // The turn running now was started by an operator write, or answered by the operator.
+  operatorTurn: boolean;
+  // Who wrote each message sent while a turn ran, oldest first: each may join that turn or start
+  // the next, so the running turn counts as the operator's while any of them is, and the turn
+  // after it takes the first one's mark as it ends.
+  queued: SendFrom[];
+  // The turn running (or about to start) was started by a message the daemon sent, and whether a
+  // line has shown it starting: a turn the session started itself is checked as it ends.
+  fromSend: boolean;
+  started: boolean;
+  // The operator interrupted: the exit that follows is theirs, not a crash.
+  interrupting: boolean;
+  sequence: ContextSequence | null;
+}
+
+const changedFile = (file: { path: string; status: string; from?: string }): ChangedFile => {
+  const status = file.status === '?' ? 'A' : file.status;
+  return {
+    path: file.path,
+    status: status === 'A' || status === 'D' || status === 'R' ? status : 'M',
+    ...(file.from === undefined ? {} : { from: file.from }),
+  };
+};
+
+// A spec with no effort says the effort is unknown, not that there is none: a fresh process
+// restating the model before its transcript has a line does not unsay the effort on record.
+const restates = (next: RunningSpec, last: RunningSpec | null): boolean =>
+  last !== null &&
+  next.model === last.model &&
+  (next.effort === undefined || next.effort === last.effort);
+
+const lastSpec = (log: EventLog, session: string): RunningSpec | null => {
+  const event = log.lastOfType(session, 'agent.spec');
+  return event !== null && fluxEvent.isKnown(event) && event.type === 'agent.spec'
+    ? event.payload
+    : null;
+};
+
+const append = (ctx: Context, input: EventInput): FluxEvent => {
+  const event = ctx.log.append(ctx.session, input);
+  ctx.emit(event);
+  return event;
+};
+
+const setState = (ctx: Context, next: SessionState, reason?: string): void => {
+  if (ctx.state === next) return;
+  ctx.state = next;
+  ctx.sessions.setState(ctx.session, next);
+  const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
+  append(ctx, { type: 'session.state', payload });
+};
+
+// A worktree git cannot read (gone from disk) leaves the record as it was.
+const checkHead = async (ctx: Context): Promise<void> => {
+  const head = await ctx.git.head(ctx.worktree).catch(() => null);
+  if (head === null || head === ctx.head) return;
+  ctx.head = head;
+  ctx.sessions.setHead(ctx.session, head);
+  append(ctx, { type: 'session.head', payload: { head } });
+};
+
+// The main agent's `turn.ended` carries the session's context size as the turn ended, never the
+// turn's summed usage (ADR 0042 § 20); asking for it also sends open devices the size.
+const stamped = (ctx: Context, event: EventInput): EventInput => {
+  if (event.type !== 'turn.ended' || event.parent !== undefined || ctx.context === undefined) {
+    return event;
+  }
+  const contextTokens = ctx.context.turnEnded(ctx.session);
+  return contextTokens === undefined
+    ? event
+    : { ...event, payload: { ...event.payload, contextTokens } };
+};
+
+export const supervisorContext: {
+  changedFile: typeof changedFile;
+  restates: typeof restates;
+  lastSpec: typeof lastSpec;
+  append: typeof append;
+  setState: typeof setState;
+  checkHead: typeof checkHead;
+  stamped: typeof stamped;
+} = { changedFile, restates, lastSpec, append, setState, checkHead, stamped };

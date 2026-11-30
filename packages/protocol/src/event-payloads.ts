@@ -85,6 +85,13 @@ export interface EventPayloads {
     replyTo?: number;
     // Files the operator attached, stored on the box (`attach.end`); absent when there are none.
     attachments?: Attachment[];
+    // Held, not yet delivered (ADR 0042 § 20): the session is saving its notes and compacting
+    // first, and delivers the held writes after as one turn, or drops each with a
+    // `write.dropped`. Absent on a message delivered as it arrived.
+    deferred?: boolean;
+    // The `seq` of a dropped write this one resends from its draft, so other devices clear the
+    // same offer (ADR 0042 § 20).
+    draftOf?: number;
   };
   'msg.assistant': { text: string };
   'tool.start': { toolId: string; name: string; input: unknown; summary: string };
@@ -173,6 +180,11 @@ export interface EventPayloads {
   // action, because that guard is a strict enum and a device that predates a new value would
   // reject the whole sync page; an unknown type renders as an opaque row instead (protocol.md § 8).
   'manager.answered': { actor: string; target: string; askId: string; detail: string };
+  // A held write (`msg.user` with `deferred`, ADR 0042 § 20) that will never be delivered: `seq`
+  // names it, `by` who sent it (`operator`, or `manager` with the manager session in `manager`;
+  // open set), `reason` why (`interrupt`, `restart`, `clear`, `archive`, `daemon restarted`; open
+  // set). A device offers the operator's back as a draft, and reverses its `comment.sent`.
+  'write.dropped': { seq: number; by: string; manager?: string; reason: string };
   raw: { agent: string; data: unknown };
 }
 
@@ -225,7 +237,9 @@ export const eventPayloads: PayloadGuards = {
     isOptional(v['refs'], (r): r is CodeRef[] => isArrayOf(r, isCodeRef)) &&
     isOptional(v['commentIds'], isStrings) &&
     isOptional(v['replyTo'], (n): n is number => isInteger(n, 1)) &&
-    isOptional(v['attachments'], (a): a is Attachment[] => isArrayOf(a, attachment.is)),
+    isOptional(v['attachments'], (a): a is Attachment[] => isArrayOf(a, attachment.is)) &&
+    isOptional(v['deferred'], isBoolean) &&
+    isOptional(v['draftOf'], (n): n is number => isInteger(n, 1)),
   'msg.assistant': (v): v is EventPayloads['msg.assistant'] => isRecord(v) && isString(v['text']),
   'tool.start': (v): v is EventPayloads['tool.start'] =>
     isRecord(v) &&
@@ -321,5 +335,11 @@ export const eventPayloads: PayloadGuards = {
     isString(v['target']) &&
     isString(v['askId']) &&
     isString(v['detail']),
+  'write.dropped': (v): v is EventPayloads['write.dropped'] =>
+    isRecord(v) &&
+    isInteger(v['seq'], 1) &&
+    isString(v['by']) &&
+    isOptional(v['manager'], isString) &&
+    isString(v['reason']),
   raw: (v): v is EventPayloads['raw'] => isRecord(v) && isString(v['agent']) && 'data' in v,
 };

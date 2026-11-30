@@ -82,7 +82,7 @@ test('an operator at the session gets no push and no ring; their idle push names
   tracker.reading('s1', 320_000, undefined, true);
   expect(pushes).toEqual([]);
   expect(frames).toEqual([frame(320_000, 'red')]);
-  expect(tracker.idleNote('s1')).toBe('Context is 320k tokens (red).');
+  expect(tracker.idleNote('s1')).toEqual({ text: 'Context is 320k tokens (red).', force: false });
   expect(tracker.idleNote('s1')).toBeNull();
   // The crossing is done: a later reading in a turn nobody is at does not push it again.
   tracker.reading('s1', 330_000, undefined, false);

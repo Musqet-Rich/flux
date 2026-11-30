@@ -16,6 +16,21 @@ import { openDatabase } from './open-database.ts';
 
 const day = 24 * 60 * 60 * 1000;
 
+// Asked only whether a nudge sequence refuses the offer (ADR 0042 § 20); none runs here.
+const idleSupervisor: ReturnType<Parameters<typeof createControlHandler>[0]['supervisor']> = {
+  send: () => Promise.reject(new Error('unused')),
+  waiting: () => {},
+  interrupt: () => {},
+  close: () => Promise.resolve(),
+  kill: () => {},
+  state: () => 'idle',
+  holds: () => false,
+  holdsOperator: () => false,
+  refusal: () => null,
+  compact: () => Promise.resolve(),
+  resume: () => Promise.resolve(),
+};
+
 // `refuse` stands in for a log that will not take the row (a full disk, say).
 const setup = async (refuse = false) => {
   const root = await mkdtemp(join(tmpdir(), 'flux-control-offer-'));
@@ -48,9 +63,7 @@ const setup = async (refuse = false) => {
     sessions,
     asks: createAskRegistry(),
     attachments,
-    supervisor: () => {
-      throw new Error('unused');
-    },
+    supervisor: () => idleSupervisor,
     emit: (event) => {
       emitted.push(event.type);
     },

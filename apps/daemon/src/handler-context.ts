@@ -45,6 +45,8 @@ export interface HandlerContext {
   // Context size and levels (ADR 0042 § 20): re-levelled on a threshold change, a clear or a
   // restart that changes the model.
   context: Services['context'];
+  // Held writes (ADR 0042 § 20): dropped by a clear, a restart or an archive.
+  held: Services['held'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];

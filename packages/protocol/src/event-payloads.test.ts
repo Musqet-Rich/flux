@@ -62,6 +62,10 @@ const cases: [EventType, unknown, boolean][] = [
   ['msg.user', { text: 'hi', commentIds: [1] }, false],
   ['msg.user', { text: 'hi', replyTo: 3 }, true],
   ['msg.user', { text: 'hi', replyTo: 0 }, false],
+  ['msg.user', { text: 'hi', deferred: true }, true],
+  ['msg.user', { text: 'hi', deferred: 'yes' }, false],
+  ['msg.user', { text: 'hi', draftOf: 4 }, true],
+  ['msg.user', { text: 'hi', draftOf: 0 }, false],
   ['msg.user', { text: 'hi', replyTo: '3' }, false],
   ['msg.user', { text: 1 }, false],
   [
@@ -237,6 +241,12 @@ const cases: [EventType, unknown, boolean][] = [
   ['manager.answered', { actor: 's1', target: 's2', askId: 3, detail: 'yes' }, false],
   ['manager.answered', { actor: 's1', target: 1, askId: 'a', detail: 'yes' }, false],
   ['manager.answered', { actor: 1, target: 's2', askId: 'a', detail: 'yes' }, false],
+  ['write.dropped', { seq: 4, by: 'operator', reason: 'interrupt' }, true],
+  ['write.dropped', { seq: 4, by: 'manager', manager: 'm1', reason: 'archive' }, true],
+  ['write.dropped', { seq: 0, by: 'operator', reason: 'interrupt' }, false],
+  ['write.dropped', { seq: 4, by: 1, reason: 'interrupt' }, false],
+  ['write.dropped', { seq: 4, by: 'manager', manager: 1, reason: 'archive' }, false],
+  ['write.dropped', { seq: 4, by: 'operator' }, false],
   ['raw', { agent: 'claude', data: { anything: true } }, true],
   ['raw', { agent: 'claude' }, false],
 ];

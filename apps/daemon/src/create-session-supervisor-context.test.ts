@@ -85,7 +85,10 @@ test("an operator's turn is not pushed, and the mark ends with the turn", async 
   ]);
   await supervisor.send('an operator write', [], [], null, [], 'operator');
   await until(() => ended().length > 0);
-  expect(tracker()?.idleNote('s1')).toBe('Context is 320k tokens (red).');
+  expect(tracker()?.idleNote('s1')).toEqual({
+    text: 'Context is 320k tokens (red).',
+    force: false,
+  });
   await until(() => pushes.length > 0);
   expect(pushes[0]?.summary).toContain('330k');
   await supervisor.close();
@@ -113,7 +116,10 @@ test('a red push in a turn nobody is at is followed by an idle push that names t
   await supervisor.send('a manager write');
   await until(() => ended().length > 0);
   expect(pushes.map((p) => p.type)).toEqual(['context-red']);
-  expect(tracker()?.idleNote('s1')).toBe('Context is 320k tokens (red).');
+  expect(tracker()?.idleNote('s1')).toEqual({
+    text: 'Context is 320k tokens (red).',
+    force: false,
+  });
   await supervisor.close();
 });
 

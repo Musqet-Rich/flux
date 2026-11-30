@@ -152,7 +152,7 @@ test('seedDefaults adds the Help Agent once, never duplicates, and survives a re
       name: 'Help',
       harness: 'claude',
       role: expect.stringContaining('flux help agent'),
-      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write'] },
+      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
     },
   ]);
   // A second init does not duplicate, and the seeded Agent survives a reopen.
@@ -175,4 +175,31 @@ test('seedDefaults never clobbers an operator Help, and never resurrects a delet
   fresh.setAgents([]);
   fresh.seedDefaults();
   expect(fresh.getAgents()).toEqual([]);
+});
+
+// ADR 0042 § 20: a saved Help Agent still on the old seed's deny list gets MultiEdit and
+// NotebookEdit at start, so it is read-only and a nudge sequence skips its notes turn; one the
+// operator edited is judged as it stands.
+test('seedDefaults upgrades a Help Agent still on the old deny list, and only that', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  store.seedDefaults();
+  const old = { mode: 'deny' as const, list: ['Write', 'Bash', 'Edit'] };
+  const edited = { mode: 'deny' as const, list: ['Bash', 'Edit'] };
+  store.setAgents([
+    { name: 'Help', harness: 'claude', tools: old },
+    { name: 'Other', tools: old },
+  ]);
+  store.seedDefaults();
+  expect(store.getAgents()).toEqual([
+    {
+      name: 'Help',
+      harness: 'claude',
+      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
+    },
+    { name: 'Other', tools: old },
+  ]);
+  store.setAgents([{ name: 'Help', tools: edited }]);
+  store.seedDefaults();
+  expect(store.getAgents()).toEqual([{ name: 'Help', tools: edited }]);
 });

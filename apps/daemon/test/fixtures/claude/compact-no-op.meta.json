@@ -1,0 +1,42 @@
+{
+  "code": 0,
+  "signal": null,
+  "args": [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--dangerously-skip-permissions",
+    "--model",
+    "claude-haiku-4-5",
+    "--setting-sources",
+    "project"
+  ],
+  "agent": "Claude Code",
+  "version": "2.1.332",
+  "capturedAt": "2026-11-30",
+  "input": [
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "/compact"
+      }
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Reply with the single word ok."
+      }
+    }
+  ],
+  "source": "Every stdout line of one real `claude` process (the daemon's base flags, only project settings, an empty scratch directory) sent `/compact` as its first input, with nothing to compact, then a one-word turn after the `result`. The no-op `/compact` emits only an `init`, a synthetic assistant line (model `<synthetic>`) saying `Error: No messages to compact`, and a `result` with `num_turns` 0 and `is_error` false: no compacting status, no boundary and no `message_start`. Captured by a scratch script; nothing edited (ADR 0042 \u00a7 20).",
+  "droppedLines": {
+    "count": 0,
+    "reason": "none"
+  }
+}

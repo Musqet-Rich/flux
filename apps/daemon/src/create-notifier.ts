@@ -1,6 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
 import { base64url, fluxEvent } from '@flux/protocol';
 
+import type { IdleNote } from './context-pushes.ts';
 import type { PushStore } from './create-push-store.ts';
 import type { VapidKeys } from './web-push/vapid-token.ts';
 import { sendPush } from './web-push/send-push.ts';
@@ -27,8 +28,9 @@ export interface NotifierOptions {
   subject: string;
   enabled?: (kind: NotifyKind) => boolean;
   // A line added to a session's idle push, once, such as the context size of a red crossing in
-  // the turn (create-context-tracker.ts).
-  idleNote?: (session: string) => string | null;
+  // the turn (create-context-tracker.ts). A forced one is sent even with idle pushes off: it
+  // carries a push folded into this one (ADR 0042 § 20).
+  idleNote?: (session: string) => IdleNote | null;
   fetch?: typeof fetch;
 }
 
@@ -47,7 +49,7 @@ const messageFor = (
   event: FluxEvent,
   wasRunning: (session: string) => boolean,
   enabled: (kind: NotifyKind) => boolean,
-  idleNote: (session: string) => string | null,
+  idleNote: (session: string) => IdleNote | null,
 ): PushMessage | null => {
   if (!fluxEvent.isKnown(event)) return null;
   const base = { session: event.session, type: event.type };
@@ -62,8 +64,8 @@ const messageFor = (
   ) {
     // Taken whether or not the push is sent, so a note never rides a later turn's idle push.
     const note = idleNote(event.session);
-    if (!enabled('idle')) return null;
-    return { ...base, summary: note === null ? 'Agent finished' : `Agent finished. ${note}` };
+    if (!enabled('idle') && note?.force !== true) return null;
+    return { ...base, summary: note === null ? 'Agent finished' : `Agent finished. ${note.text}` };
   }
   return null;
 };

@@ -36,6 +36,11 @@ const fakeSupervisor =
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'idle',
+    holds: () => false,
+    holdsOperator: () => false,
+    refusal: () => null,
+    compact: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
   });
 
 interface Harness {

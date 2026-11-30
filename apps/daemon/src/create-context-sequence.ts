@@ -1,0 +1,164 @@
+import { contextLevel } from './context-level.ts';
+import { dropHeldWrites } from './drop-held-writes.ts';
+import { nudgeTexts } from './nudge-texts.ts';
+import type {
+  Admission,
+  ContextSequence,
+  Run,
+  Seq,
+  SequenceHost,
+  SequenceLimits,
+  TurnEnd,
+} from './sequence-run.ts';
+import { sequenceRun } from './sequence-run.ts';
+import { sequenceSteps } from './sequence-steps.ts';
+import type { Mapped, SendFrom, SequenceTool } from './supervisor-types.ts';
+
+export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-run.ts';
+
+// The nudge before the next write (ADR 0042 § 20), one per supervisor. When a write would start a
+// Claude session's next turn while its level is above `nudged`, the write is held and the session
+// is sent one message asking it to save its notes to `.flux/state.md` and compact; when that turn
+// ends the daemon sends `/compact` itself, and when the compaction ends the held writes go out
+// (any held slash command alone first, then the rest as one turn). A turn the session started
+// itself that ends over a threshold runs the same sequence at once, with nothing held. The
+// session is reported `running` from the start to the end of the last turn the daemon sends, so
+// there is one idle, with its push and ring.
+
+const { afterNudge, begin, causes, deliverNext, endCompaction } = sequenceSteps;
+const { clear, eligible, finish, levelNow, persist } = sequenceRun;
+
+const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
+  if (run.phase === 'nudge') {
+    clear(run);
+    await afterNudge(s, run);
+    return true;
+  }
+  if (run.phase === 'compact') {
+    // A turn with a model call and no compaction lines is one the harness started ahead of it.
+    if (!run.compacting && run.reading) return true;
+    if (run.landed) return endCompaction(s, run, 'succeeded', '');
+    return endCompaction(s, run, end.errored ? 'errored' : 'failed', causes.boundary);
+  }
+  if (run.phase === 'deliver') return deliverNext(s, run);
+  finish(s, run);
+  return false;
+};
+
+// A turn the session started itself, ending over a threshold with nothing pending behind it,
+// runs the sequence at once.
+const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
+  if (end.fromSend || end.unconsumed || !eligible(s)) return false;
+  if (!s.host.tracker.nudgeDue(s.host.session)) return false;
+  if (s.host.held.held(s.host.session).length > 0) return false;
+  await begin(s);
+  return true;
+};
+
+// The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is
+// persisted to whoever closed it; an interrupt drops the held writes and skips the next nudge;
+// anything else (a crash, or a step limit) carries the sequence on, so the held writes go out.
+const exited = async (s: Seq, cause: 'close' | 'interrupt' | 'other'): Promise<boolean> => {
+  const run = s.run;
+  if (run === null) return false;
+  clear(run);
+  if (cause === 'close') {
+    s.run = null;
+    return false;
+  }
+  if (cause === 'interrupt') {
+    if (run.phase !== 'batch') {
+      dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
+      s.host.held.setSkipNudge(s.host.session, true);
+    }
+    if (run.from > 0) s.host.held.addSkip(s.host.session, run.from, s.host.lastSeq());
+    finish(s, run);
+    return false;
+  }
+  if (run.phase === 'nudge' && run.limit) {
+    await afterNudge(s, run);
+    return true;
+  }
+  if (run.phase === 'nudge' || run.phase === 'compact') {
+    if (run.landed) return endCompaction(s, run, 'succeeded', '');
+    return endCompaction(s, run, 'failed', run.limit ? causes.limit : causes.crash);
+  }
+  if (run.phase === 'deliver') return deliverNext(s, run);
+  finish(s, run);
+  return false;
+};
+
+const refusal = (run: Run | null, tool: SequenceTool): string | null => {
+  if (run === null || run.phase === 'batch') return null;
+  if (run.phase === 'nudge') return nudgeTexts.notNow;
+  return tool === 'ask' ? nudgeTexts.notNowAsk : null;
+};
+
+const admit = (s: Seq, text: string, from: SendFrom, startsTurn: boolean): Admission => {
+  if (s.run !== null && s.run.phase !== 'batch') return 'hold';
+  const { held, session, tracker } = s.host;
+  const skip = from === 'operator' && held.skipNudge(session);
+  if (skip) held.setSkipNudge(session, false);
+  if (!startsTurn || skip || nudgeTexts.isSetting(text) || !eligible(s)) return 'pass';
+  return tracker.nudgeDue(session) ? 'start' : 'pass';
+};
+
+// After a self-update: the held writes go out once settling is done, directly if the compaction
+// had landed, or after the sequence runs again from the nudge.
+const resume = async (s: Seq): Promise<void> => {
+  const row = s.host.held.sequence(s.host.session);
+  if (row === null && s.host.held.held(s.host.session).length === 0) return;
+  if (row !== null && (row.landed || row.phase === 'deliver')) {
+    const run = sequenceRun.fresh('deliver', levelNow(s));
+    s.run = run;
+    await deliverNext(s, run);
+    return;
+  }
+  await begin(s);
+};
+
+const line = (run: Run | null, mapped: Mapped, landed: () => void): void => {
+  if (run === null) return;
+  if (mapped.compacting === true || mapped.compacted !== undefined) run.compacting = true;
+  if (mapped.context !== undefined) run.reading = true;
+  if (mapped.compacted !== undefined && (run.phase === 'nudge' || run.phase === 'compact')) {
+    run.landed = true;
+    landed();
+  }
+};
+
+export const createContextSequence = (
+  host: SequenceHost,
+  limits: SequenceLimits = sequenceRun.defaultLimits,
+): ContextSequence => {
+  const s: Seq = { host, limits, run: null };
+  const inSequence = (): boolean => s.run?.phase === 'nudge' || s.run?.phase === 'compact';
+  return {
+    admit: (text, from, startsTurn) => admit(s, text, from, startsTurn),
+    hold: async (write, start) => {
+      host.held.hold(host.session, write);
+      if (start) await begin(s);
+    },
+    line: (mapped) => {
+      line(s.run, mapped, () => {
+        if (s.run !== null) persist(s, s.run);
+      });
+    },
+    inSequence,
+    seen: (level) => {
+      if (s.run !== null && inSequence()) s.run.seen = contextLevel.max(s.run.seen, level);
+    },
+    turnEnded: (end) => (s.run === null ? selfStart(s, end) : turnEnded(s, s.run, end)),
+    exited: (cause) => exited(s, cause),
+    refusal: (tool) => refusal(s.run, tool),
+    compact: (focus) => {
+      if (!inSequence() || s.run === null) return false;
+      if (!s.run.focusRecorded) s.run.focus = focus ?? null;
+      s.run.focusRecorded = true;
+      return true;
+    },
+    holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
+    holdsOperator: () => host.held.held(host.session).some((w) => w.sender.kind === 'operator'),
+    resume: () => resume(s),
+  };
+};

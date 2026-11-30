@@ -57,7 +57,13 @@ export interface SessionHarness {
   configDir: string;
   // A fresh supervisor over the stored record, the way the pool makes one after a close.
   reopen: () => SessionSupervisor;
+  db: ReturnType<typeof openDatabase>;
 }
+
+// What the nudge sequence needs (ADR 0042 § 20), built over the harness's own database.
+export type NudgeParts = (
+  db: ReturnType<typeof openDatabase>,
+) => Pick<SupervisorOptions, 'held' | 'comments'>;
 
 // On the worktree's own branch, as a created session is, so the supervisor's check of HEAD
 // after a turn finds nothing moved unless a test moved it.
@@ -74,12 +80,14 @@ const createRecord = async (sessions: SessionStore, worktree: string): Promise<S
 
 // `adapter` replaces the real Claude read side, for tests of what the supervisor does with a
 // mapping the fixtures cannot produce; `command` replaces the fixture-replaying fake; `context`
-// is built over the harness's own session store, for the context tests (ADR 0042 § 20).
+// is built over the harness's own session store, for the context tests (ADR 0042 § 20); `nudge`
+// hands the supervisor the held-write store too, so a session over a threshold is nudged.
 export const sessionHarness = async (
   extraEnv: NodeJS.ProcessEnv = {},
   adapter?: AgentAdapter,
   command = fake,
   context?: (sessions: SessionStore) => NonNullable<SupervisorOptions['context']>,
+  nudge?: NudgeParts,
 ): Promise<SessionHarness> => {
   const worktree = await tempWorktree();
   // A sibling of the worktree, never made: the transcript read finds nothing there unless a
@@ -94,6 +102,7 @@ export const sessionHarness = async (
   const spawns: SpawnRequest[] = [];
   const agents: AgentProcess[] = [];
   const tracker = context?.(sessions);
+  const parts = nudge?.(db) ?? {};
   const build = (r: typeof record): SessionSupervisor =>
     createSessionSupervisor({
       record: r,
@@ -102,13 +111,10 @@ export const sessionHarness = async (
       git: createGitService(),
       adapter: adapter ?? claudeAdapter(worktree, { configDir }),
       spawn: spawner({ spawns, agents }, command, extraEnv),
-      emit: (event) => {
-        emitted.push(event);
-      },
-      emitEphemeral: (message) => {
-        ephemeral.push(message);
-      },
+      emit: (event) => void emitted.push(event),
+      emitEphemeral: (message) => void ephemeral.push(message),
       ...(tracker === undefined ? {} : { context: tracker }),
+      ...parts,
     });
   const supervisor = build(record);
   const reopen = (): SessionSupervisor => build(sessions.get(record.session));
@@ -123,5 +129,6 @@ export const sessionHarness = async (
     worktree,
     configDir,
     reopen,
+    db,
   };
 };
