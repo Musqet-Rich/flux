@@ -10,7 +10,7 @@ test('a red push is followed by a note for the same turn idle push, once', () =>
   const { tracker, pushes } = contextTrackerHarness();
   tracker.reading('s1', 320_000, undefined, false);
   expect(pushes.map((p) => p.type)).toEqual(['context-red']);
-  expect(tracker.idleNote('s1')).toBe('Context is 320k tokens (red).');
+  expect(tracker.idleNote('s1')).toEqual({ text: 'Context is 320k tokens (red).', force: false });
   expect(tracker.idleNote('s1')).toBeNull();
   expect(tracker.idleNote('s2')).toBeNull();
 });

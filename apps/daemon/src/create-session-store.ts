@@ -43,7 +43,11 @@ export interface SessionRecord extends SessionSummary {
 // shown, a compaction's `postTokens` while the first reading after it is pending; `held` is the
 // size before that compaction, which every rule reads meanwhile, and `level` stays its level.
 // `window` is the model's, when known; `notified` is the highest level already acted on (pushed,
-// or raised silently), lowered only by the rules in § 20.
+// or raised silently), lowered only by the rules in § 20. `nudged` is the highest level a nudge
+// sequence has acted on, `pushed` the highest level the phone has been told of. `baseline` is the
+// size after the last compaction (or a sequence's failed one), from which growth of 50k re-arms a
+// column still at a level, once each (`rearm`), so a compaction landing near a threshold never
+// leaves the session to grow unflagged.
 export interface ContextState {
   tokens: number | null;
   held: number | null;
@@ -51,6 +55,10 @@ export interface ContextState {
   window: number | null;
   notified: ContextLevel;
   compactedAt: string | null;
+  nudged: ContextLevel;
+  pushed: ContextLevel;
+  baseline: number | null;
+  rearm: { notified: boolean; nudged: boolean };
 }
 
 export interface NewSession {
@@ -156,7 +164,7 @@ const stateOf = (value: unknown): SessionState => {
 const columns =
   'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener';
 const contextColumns =
-  'context_tokens, context_held, context_level, context_window, context_notified, compacted_at';
+  'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
 const readColumns = `${columns}, head, ${contextColumns}`;
@@ -165,6 +173,15 @@ const intOrNull = (value: unknown): number | null => (typeof value === 'number' 
 
 const levelOf = (value: unknown): ContextLevel => (contextLevel.isLevel(value) ? value : 'ok');
 
+// The two re-arms as bits: 1 for `notified`, 2 for `nudged`.
+const rearmOf = (value: unknown): ContextState['rearm'] => {
+  const bits = typeof value === 'number' ? value : 0;
+  return { notified: (bits & 1) === 1, nudged: (bits & 2) === 2 };
+};
+
+const rearmBits = (rearm: ContextState['rearm']): number =>
+  (rearm.notified ? 1 : 0) + (rearm.nudged ? 2 : 0);
+
 const contextOf = (row: Record<string, unknown>): ContextState => ({
   tokens: intOrNull(row['context_tokens']),
   held: intOrNull(row['context_held']),
@@ -172,6 +189,10 @@ const contextOf = (row: Record<string, unknown>): ContextState => ({
   window: intOrNull(row['context_window']),
   notified: levelOf(row['context_notified']),
   compactedAt: stringOrUndefined(row['compacted_at']) ?? null,
+  nudged: levelOf(row['context_nudged']),
+  pushed: levelOf(row['context_pushed']),
+  baseline: intOrNull(row['compacted_tokens']),
+  rearm: rearmOf(row['context_rearm']),
 });
 
 // The summary's view of the columns: a size and its level only once there is a reading.
@@ -311,6 +332,20 @@ const setters = (
   },
 });
 
+// The context columns' bound values, in `contextColumns` order.
+const contextValues = (c: ContextState): (string | number | null)[] => [
+  c.tokens,
+  c.held,
+  c.level,
+  c.window,
+  c.notified,
+  c.compactedAt,
+  c.nudged,
+  c.pushed,
+  c.baseline,
+  rearmBits(c.rearm),
+];
+
 export const createSessionStore = (options: SessionStoreOptions): SessionStore => {
   const { db, lastSeq } = options;
   const now = options.now ?? ((): Date => new Date());
@@ -349,8 +384,7 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
     ...setters(st, set),
     context,
     setContext: (session, c) => {
-      const values = [c.tokens, c.held, c.level, c.window, c.notified, c.compactedAt];
-      const changed = st.context.run(...values, session).changes;
+      const changed = st.context.run(...contextValues(c), session).changes;
       if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
     },
   };

@@ -61,7 +61,11 @@ test('saved agents round-trip through settings and a duplicate name is bad_param
   const seeded = ((await call(d, 'settings.get', {})) as { agents: unknown[] }).agents;
   expect(seeded).toHaveLength(1);
   expect(seeded).toMatchObject([
-    { name: 'Help', harness: 'claude', tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write'] } },
+    {
+      name: 'Help',
+      harness: 'claude',
+      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
+    },
   ]);
   const saved = await call(d, 'settings.set', {
     agents: [{ name: 'reviewer', harness: 'claude', model: 'opus', role: 'be terse' }],

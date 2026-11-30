@@ -20,7 +20,7 @@ const setup = async () => {
   await mkdir(worktreesDir, { recursive: true });
   const db = openDatabase(':memory:');
   const stores = openStores(db, root, join(root, 'data', 'attachments'));
-  const { log, sessions, attachments, context } = stores;
+  const { log, sessions, attachments, context, held, comments } = stores;
   const git = createGitService();
   const closed: string[] = [];
   const forgotten: string[] = [];
@@ -31,6 +31,8 @@ const setup = async () => {
     asks: createAskRegistry(),
     attachments,
     context,
+    held,
+    comments,
     worktreesDir,
     closeSupervisor: (session: string) => {
       closed.push(session);
@@ -239,6 +241,47 @@ test('clear forgets the context size; a restart that changes the model forgets t
   await sessionLifecycle.clear(ctx, 's8');
   expect(sessions.get('s8')).not.toHaveProperty('contextTokens');
   expect(sessions.context('s8')).toMatchObject({ tokens: null, level: 'ok', notified: 'ok' });
+});
+
+// ADR 0042 § 20: a restart, a clear or an archive drops every write a nudge sequence holds, the
+// operator's included; after a restart or clear the operator's next send skips the nudge once.
+test('restart, clear and archive drop the held writes; only the first two skip the next nudge', async () => {
+  const { worktreesDir, ctx, log, create } = await setup();
+  const hold = (session: string): number => {
+    const { seq } = log.append(session, {
+      type: 'msg.user',
+      payload: { text: 'go', deferred: true },
+    });
+    ctx.held.hold(session, {
+      seq,
+      sender: { kind: 'operator' },
+      kind: 'write',
+      prompt: 'go',
+      files: [],
+    });
+    ctx.held.setSequence(session, { phase: 'nudge', landed: false });
+    return seq;
+  };
+  await create('s9', join(worktreesDir, 's9'));
+  await create('s10', join(worktreesDir, 's10'));
+  await create('s11', join(worktreesDir, 's11'));
+  const seqs = ['s9', 's10', 's11'].map((s) => hold(s));
+  await sessionLifecycle.restart(ctx, { session: 's9' });
+  await sessionLifecycle.clear(ctx, 's10');
+  await sessionLifecycle.archive(ctx, { session: 's11' });
+  const dropped = (session: string) =>
+    log
+      .read(session, 0)
+      .events.filter((e) => e.type === 'write.dropped')
+      .map((e) => e.payload);
+  expect(dropped('s9')).toEqual([{ seq: seqs[0], by: 'operator', reason: 'restart' }]);
+  expect(dropped('s10')).toEqual([{ seq: seqs[1], by: 'operator', reason: 'clear' }]);
+  expect(dropped('s11')).toEqual([{ seq: seqs[2], by: 'operator', reason: 'archive' }]);
+  expect(ctx.held.sessions()).toEqual([]);
+  expect(['s9', 's10', 's11'].map((s) => ctx.held.skipNudge(s))).toEqual([true, true, false]);
+  // Nothing held, nothing dropped and no skip.
+  await sessionLifecycle.restart(ctx, { session: 's9' });
+  expect(dropped('s9')).toHaveLength(1);
 });
 
 // The message that is the clear (ADR 0034): `/clear` alone, whitespace around it forgiven, and

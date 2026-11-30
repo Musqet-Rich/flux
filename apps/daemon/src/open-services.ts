@@ -14,7 +14,7 @@ import { acquireDaemonLock } from './acquire-daemon-lock.ts';
 import { openDatabase } from './open-database.ts';
 import type { Stores } from './open-stores.ts';
 import { openStores } from './open-stores.ts';
-import type { Settled } from './settle-orphans.ts';
+import type { Settled, SettleOrphansOptions } from './settle-orphans.ts';
 import { settleOrphans } from './settle-orphans.ts';
 
 // Everything under the data directory plus the process-local services, opened together: the
@@ -32,7 +32,8 @@ export interface Services extends Stores {
   git: GitService;
   // Refuses (`conflict`) while another daemon holds the directory (ADR 0017).
   lock: () => DaemonLock;
-  settle: () => Settled;
+  // `push` sends the `restarted` push when held writes are dropped (ADR 0042 § 20).
+  settle: (push?: NonNullable<SettleOrphansOptions['heldWrites']>['push']) => Settled;
   close: () => void;
 }
 
@@ -58,7 +59,13 @@ export const openServices = (options: ServicesOptions): Services => {
     asks,
     git: createGitService(),
     lock: () => acquireDaemonLock(options.dataDir),
-    settle: () => settleOrphans(stores),
+    settle: (push) =>
+      settleOrphans({
+        ...stores,
+        ...(push === undefined
+          ? {}
+          : { heldWrites: { ...stores, dataDir: options.dataDir, push, now: new Date() } }),
+      }),
     close: () => {
       asks.close();
       db.close();

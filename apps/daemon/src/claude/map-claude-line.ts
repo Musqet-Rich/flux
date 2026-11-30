@@ -102,7 +102,8 @@ const toolResult = (line: ClaudeLine & { kind: 'tool_result' }, pending: Pending
 
 const result = (line: ClaudeLine & { kind: 'result' }, pending: Pending): Mapped => {
   if (line.parent === undefined) pending.compactResults?.clear();
-  return turnEnded(line);
+  const mapped = turnEnded(line);
+  return line.isError ? { ...mapped, turnError: true } : mapped;
 };
 
 const turnEnded = (line: ClaudeLine & { kind: 'result' }): Mapped => ({
@@ -193,7 +194,7 @@ const compact = (line: ClaudeLine, pending: Pending): Mapped | null => {
   if (line.kind === 'compact_status') {
     pending.compactResults ??= new Map();
     pending.compactResults.set(agent, line.result);
-    return { events: [] };
+    return { events: [], compacting: true };
   }
   if (line.kind !== 'compact_boundary') return null;
   const { trigger, preTokens, postTokens, durationMs } = line;
@@ -230,11 +231,19 @@ const mapBody = (line: ClaudeLine, pending: Pending, cwd: string): Mapped => {
   // one each call actually ran (`claude-haiku-4-5-20251001`, and a `/model` mid-session shows
   // there). Only the latter is the running spec: the two differ for any dated model, and the
   // transcript's effort belongs to the resolved id.
-  if (line.kind === 'init') return { events: [], agentSessionId: line.sessionId };
+  if (line.kind === 'init') {
+    return { events: [], agentSessionId: line.sessionId, turnStart: true };
+  }
   if (line.kind === 'user_text') {
     return { events: [{ type: 'msg.user', payload: { text: line.text } }] };
   }
-  if (line.kind === 'status') return { events: [], running: line.status === 'requesting' };
+  // A `compacting` status opens a `/compact` turn (or Claude's own compaction): the nudge
+  // sequence tells its compact turn from one the harness started by it (ADR 0042 § 20).
+  if (line.kind === 'status') {
+    return line.status === 'compacting'
+      ? { events: [], compacting: true }
+      : { events: [], running: line.status === 'requesting' };
+  }
   if (line.kind === 'delta') return { events: [], delta: line.text };
   if (line.kind === 'assistant') return assistant(line, pending, cwd);
   // The level itself is the adapter's to act on (claude-adapter.ts); the timeline shows the reply.
@@ -254,7 +263,10 @@ const mapBody = (line: ClaudeLine, pending: Pending, cwd: string): Mapped => {
   }
   const mapped = thinking(line, pending) ?? signal(line, pending) ?? compact(line, pending);
   if (mapped !== null) return mapped;
-  return raw(line.kind === 'other' ? line.data : line);
+  const data = line.kind === 'other' ? line.data : line;
+  // A hook starting (logged raw as before) shows a turn on its way (ADR 0042 § 20).
+  const hook = isRecord(data) && data['subtype'] === 'hook_started';
+  return hook ? { ...raw(data), hookStarted: true } : raw(data);
 };
 
 const underParent = (mapped: Mapped, parent: string): Mapped => {

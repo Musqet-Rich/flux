@@ -21,6 +21,9 @@ export interface CommentStore {
   get: (session: string, commentIds: string[]) => Comment[];
   pending: (session: string) => Comment[];
   markSent: (commentIds: string[], seq: number) => void;
+  // Pending again: the message they went with was a held write that was dropped (ADR 0042 § 20),
+  // so they fold back into the next send, as the device's own pending set does.
+  unmark: (commentIds: string[]) => void;
 }
 
 const toComment = (row: Record<string, unknown>): Comment => {
@@ -65,6 +68,9 @@ export const createCommentStore = (db: DatabaseSync): CommentStore => {
     pending: (session) => pendingFor.all(session).map((row) => toComment(row)),
     markSent: (commentIds, seq) => {
       for (const id of commentIds) sent.run(seq, id);
+    },
+    unmark: (commentIds) => {
+      for (const id of commentIds) sent.run(null, id);
     },
   };
 };

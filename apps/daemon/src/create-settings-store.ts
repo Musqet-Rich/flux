@@ -34,6 +34,19 @@ export interface SettingsStoreOptions {
   reposDir: string;
 }
 
+// The seeded Help Agent's deny list before ADR 0042 § 20 added MultiEdit and NotebookEdit. A
+// saved Help Agent still holding exactly it is upgraded at start; one the operator edited is left
+// as it stands, and judged as it is.
+const oldHelpDeny = ['Bash', 'Edit', 'Write'];
+
+const upgradeHelpAgent = (agent: AgentSpec): AgentSpec => {
+  const list = agent.tools?.mode === 'deny' ? (agent.tools.list ?? []) : [];
+  const old = list.length === oldHelpDeny.length && oldHelpDeny.every((t) => list.includes(t));
+  return agent.name === helpAgentSpec.name && old
+    ? { ...agent, tools: helpAgentSpec.tools }
+    : agent;
+};
+
 const key = 'flux';
 // The thresholds stay out of the `flux` row: a daemon from before them rejects a row with keys it
 // does not know and falls back to the defaults for every setting, so a rollback would lose them.
@@ -173,6 +186,11 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
       return agents;
     },
     seedDefaults: () => {
+      const saved = getAgents();
+      const upgraded = saved.map((agent) => upgradeHelpAgent(agent));
+      if (upgraded.some((agent, i) => agent !== saved[i])) {
+        upsert.run(agentsKey, JSON.stringify(upgraded));
+      }
       if (select.get(seededKey) !== undefined) return;
       upsert.run(seededKey, '1');
       const agents = getAgents();

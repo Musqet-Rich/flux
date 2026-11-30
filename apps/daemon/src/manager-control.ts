@@ -40,6 +40,9 @@ export interface ManagerControlOptions {
   clearSession: (session: string) => Promise<{ seq: number }>;
   // The saved Agents, to refuse opening a manager (§6).
   getAgents: () => AgentSpec[];
+  // The seq ranges of each session's nudge and compact turns (ADR 0042 § 20), skipped by a read
+  // so it still shows the last real reply; absent in tests that do not exercise them.
+  held?: { skips: (session: string) => [number, number][] };
 }
 
 export type ManagerRequest = Extract<
@@ -70,8 +73,28 @@ const readCap = 40;
 // clip below cuts it off.
 const lastReplyCap = 20_000;
 
-const lastReply = (log: EventLog, target: string): string => {
+// The newest assistant message outside the nudge and compact turns (ADR 0042 § 20): the reply to
+// a nudge is the agent's notes about itself, not its last real reply.
+const lastReal = (
+  log: EventLog,
+  target: string,
+  skipped: (seq: number) => boolean,
+): FluxEvent | null => {
   const event = log.lastOfType(target, 'msg.assistant');
+  if (event === null || !skipped(event.seq)) return event;
+  let found: FluxEvent | null = null;
+  let since = 0;
+  for (;;) {
+    const page = log.read(target, since);
+    for (const e of page.events) if (e.type === 'msg.assistant' && !skipped(e.seq)) found = e;
+    const last = page.events.at(-1);
+    if (page.complete || last === undefined) return found;
+    since = last.seq;
+  }
+};
+
+const lastReply = (log: EventLog, target: string, skipped: (seq: number) => boolean): string => {
+  const event = lastReal(log, target, skipped);
   if (event === null || !fluxEvent.isKnown(event) || event.type !== 'msg.assistant') return '';
   const text = event.payload.text;
   const body =
@@ -100,6 +123,11 @@ const digestLine = (event: FluxEvent): string | null => {
     return `manager ${actor} answered ask ${askId}: ${detail}`;
   }
   if (event.type === 'file.offered') return `offered file: ${event.payload.attachment.name}`;
+  if (event.type === 'write.dropped') {
+    const { seq, by, manager, reason } = event.payload;
+    const sender = manager === undefined ? by : `manager ${manager}`;
+    return `dropped unsent: message ${seq} from ${sender} (${reason})`;
+  }
   if (event.type === 'session.state') return `state: ${event.payload.state}`;
   return null;
 };
@@ -165,6 +193,7 @@ const handleManagerRequest = async (
   }
   const audit = makeAudit(options, request.session);
   if (request.type === 'sessions.list') return listFleet(options);
+  refuseInSequence(options, caller, request.type);
   if (request.type === 'session.open') return openTarget(options, request, audit);
   if (request.target === request.session) {
     throw new DaemonError('bad_params', 'a manager cannot target its own session');
@@ -176,6 +205,28 @@ const handleManagerRequest = async (
     return managerAsks.answer(options.asks, options.log, request, target);
   }
   return readTarget(options, request, target, audit);
+};
+
+// While the manager is itself saving its notes and compacting (ADR 0042 § 20), its send, open and
+// close are refused, so it does nothing else in those turns.
+const refuseInSequence = (
+  options: ManagerControlOptions,
+  caller: SessionRecord,
+  type: ManagerRequest['type'],
+): void => {
+  if (type !== 'session.open' && type !== 'session.send' && type !== 'session.close') return;
+  const refused = options.supervisor(caller).refusal('manager');
+  if (refused !== null) throw new DaemonError('conflict', refused);
+};
+
+// Only the operator can drop the operator's words (ADR 0042 § 20): a manager's close or `/clear`
+// of a session holding an operator write is refused.
+const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecord): void => {
+  if (!options.supervisor(target).holdsOperator()) return;
+  throw new DaemonError(
+    'conflict',
+    `operator_write_held: session ${target.session} is holding the operator's message while it compacts; only the operator can drop it`,
+  );
 };
 
 // A manager cannot open another manager (§6): a named Agent flagged `manager` is refused before any
@@ -217,11 +268,20 @@ const sendToTarget = async (
   managerAsks.refuseSend(options.asks, request.session, target);
   // A bare `/clear` is the clear here as on `agent.send` (ADR 0034): handed to the worker it
   // would run the harness's own, leaving the box resuming the old context at the next spawn.
-  const { seq } = sessionLifecycle.isClearCommand(text)
-    ? await options.clearSession(target.session)
-    : { seq: await options.supervisor(target).send(text) };
+  if (sessionLifecycle.isClearCommand(text)) {
+    refuseOperatorHeld(options, target);
+    const { seq } = await options.clearSession(target.session);
+    audit(target.session, 'send', clipLine(text));
+    return { seq };
+  }
+  const supervisor = options.supervisor(target);
+  const seq = await supervisor.send(text, [], [], null, [], { manager: request.session });
   audit(target.session, 'send', clipLine(text));
-  return { seq };
+  // Held while the session saves its notes and compacts (ADR 0042 § 20): delivered after, and
+  // the manager is told so, with the size that caused it.
+  if (!supervisor.holds(seq)) return { seq };
+  const { contextTokens } = options.sessions.get(target.session);
+  return { seq, deferred: 'context', ...(contextTokens === undefined ? {} : { contextTokens }) };
 };
 
 const closeTarget = async (
@@ -232,6 +292,7 @@ const closeTarget = async (
   if (target.archived) {
     throw new DaemonError('bad_params', `session ${target.session} is already archived`);
   }
+  refuseOperatorHeld(options, target);
   await options.archiveSession(target.session);
   audit(target.session, 'close', `archived ${target.title}`);
   return { archived: target.session };
@@ -246,12 +307,17 @@ const readTarget = (
   const limit = request.limit ?? readCap;
   const last = options.log.lastSeq(target.session);
   const since = Math.max(0, last - limit);
+  const skips = options.held?.skips(target.session) ?? [];
+  const skipped = (seq: number): boolean => skips.some(([from, to]) => seq >= from && seq <= to);
   const events = options.log.read(target.session, since, limit).events;
-  const lines = events.map((e) => digestLine(e)).filter((line): line is string => line !== null);
+  const lines = events
+    .filter((e) => !skipped(e.seq))
+    .map((e) => digestLine(e))
+    .filter((line): line is string => line !== null);
   const digest =
     contextLine(target) +
     (lines.length === 0 ? '(no recent activity)' : lines.join('\n')) +
-    lastReply(options.log, target.session) +
+    lastReply(options.log, target.session, skipped) +
     managerAsks.readSection(options.asks, request.session, target);
   audit(target.session, 'read', `read ${lines.length} of the last ${events.length} events`);
   return { digest, count: lines.length, ...contextOf(target) };

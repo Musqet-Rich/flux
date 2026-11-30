@@ -84,6 +84,8 @@ interface Parts {
   gate: PairingGate;
   agents: HarnessKind[];
   shell: ShellRunner;
+  // Sends the `restarted` push when a start drops held writes (ADR 0042 § 20).
+  push: Notifier['push'];
 }
 
 // Store first so a device that is already gone from trust cannot re-handshake while its channel
@@ -108,7 +110,15 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
   try {
     // First-run seed of the default Agents (Help); idempotent, daemon-only (ADR 0008).
     parts.services.settings.seedDefaults();
-    const settled = parts.services.settle();
+    const settled = parts.services.settle(parts.push);
+    // Writes a self-update left held are delivered once settling is done (ADR 0042 § 20).
+    for (const session of settled.resume ?? []) {
+      const record = parts.services.sessions.get(session);
+      parts.supervisors
+        .get(record)
+        .resume()
+        .catch(() => {});
+    }
     await parts.control.listen();
     parts.transport.start();
     return settled;
@@ -304,6 +314,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     handlers,
     onDeviceGone: shell.disconnect,
   });
-  const daemon = assemble({ services, supervisors, transport, control, gate, agents, shell });
+  const push = notifier.push;
+  const daemon = assemble({ services, supervisors, transport, control, gate, agents, shell, push });
   return daemon;
 };

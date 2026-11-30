@@ -105,7 +105,8 @@ const sendMessage = async (
   const ids = params.attachments ?? [];
   const files = attached(ctx, params.session, ids);
   const supervisor = ctx.supervisor(record);
-  const seq = await supervisor.send(params.text, refs, commentIds, reply, files, 'operator');
+  const { text, draftOf } = params;
+  const seq = await supervisor.send(text, refs, commentIds, reply, files, 'operator', draftOf);
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);

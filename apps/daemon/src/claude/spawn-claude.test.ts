@@ -61,6 +61,16 @@ test('reports an unexpected exit', async () => {
   expect(await agent.close()).toBe(1);
 });
 
+test('reports an agent that never started as an exit with no code', async () => {
+  const agent = spawnClaude({ cwd: tmpdir(), command: join(tmpdir(), 'flux-no-such-binary') });
+  const exit = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
+  });
+  expect(await exit).toBeNull();
+  expect(agent.started?.()).toBe(false);
+  expect(await agent.close()).toBeNull();
+});
+
 // The stubborn agent prints `ready` once its SIGTERM handler is installed.
 const ready = (agent: AgentProcess): Promise<string> =>
   new Promise((resolve) => {

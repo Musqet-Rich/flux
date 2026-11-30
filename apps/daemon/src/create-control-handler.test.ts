@@ -13,7 +13,7 @@ import { openDatabase } from './open-database.ts';
 // A supervisor that records what it is sent and every waiting change, with who answered.
 const recording = () => {
   const waiting: boolean[] = [];
-  const answeredBy: (string | undefined)[] = [];
+  const answeredBy: unknown[] = [];
   const sends: string[] = [];
   const supervisor: SessionSupervisor = {
     send: (text) => {
@@ -28,6 +28,14 @@ const recording = () => {
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'running',
+    holds: () => false,
+    holdsOperator: () => false,
+    refusal: () => null,
+    compact: (focus) => {
+      sends.push(focus === undefined ? '/compact' : `/compact ${focus}`);
+      return Promise.resolve();
+    },
+    resume: () => Promise.resolve(),
   };
   return { supervisor, waiting, answeredBy, sends };
 };

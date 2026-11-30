@@ -37,6 +37,11 @@ const fakeSupervisor =
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'running',
+    holds: () => false,
+    holdsOperator: () => false,
+    refusal: () => null,
+    compact: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
   });
 
 // Creates the row as the real create op does, its opener written with it.
@@ -284,6 +289,10 @@ test('list and read carry the context size, level and last compaction when known
     window: null,
     notified: 'red' as const,
     compactedAt: '2026-11-30T10:00:00.000Z',
+    nudged: 'ok' as const,
+    pushed: 'red' as const,
+    baseline: null,
+    rearm: { notified: false, nudged: false },
   };
   sessions.setContext('s2', known);
   const listed = await handle({ type: 'sessions.list', session: 'mgr' });

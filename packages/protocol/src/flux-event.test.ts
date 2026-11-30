@@ -77,6 +77,7 @@ test('lists every event type from protocol.md § 5', () => {
       'compact.boundary',
       'manager.acted',
       'manager.answered',
+      'write.dropped',
       'agent.spec',
       'raw',
     ].toSorted(),
