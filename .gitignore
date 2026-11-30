@@ -13,3 +13,6 @@ test-results/
 *.key.pem
 *.key
 !*.pub.pem
+# Local words the fixture scrubber removes (apps/daemon/test/scrub-fixtures.ts); kept out of the
+# public repository by design.
+.flux-scrub-words

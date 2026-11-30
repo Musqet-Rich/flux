@@ -145,7 +145,9 @@ test('optional fields may be present or absent, never wrong', () => {
   // An old daemon omits `version`; a current one sends the string; a non-string is refused.
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], version: '1.0.0' })).toBe(true);
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], version: 1 })).toBe(false);
-  expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], home: '/Users/r' })).toBe(true);
+  expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], home: '/Users/user' })).toBe(
+    true,
+  );
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], home: 1 })).toBe(false);
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], context: true })).toBe(true);
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], context: 1 })).toBe(false);

@@ -39,18 +39,18 @@ const toolbar = async (
 };
 
 test('the place is the repository under ~ with the current branch, the worktree on its title', async () => {
-  const { box, wrapper } = await toolbar({ ...base, worktree: '/Users/rich/.flux/worktrees/s1' });
+  const { box, wrapper } = await toolbar({ ...base, worktree: '/Users/user/.flux/worktrees/s1' });
   const where = wrapper.find('.where');
   expect(where.text()).toBe('/repos/r (flux/one)');
-  box.store.state.home = '/Users/rich';
+  box.store.state.home = '/Users/user';
   box.store.state.sessions = [
-    { ...base, repo: '/Users/rich/code/flux', worktree: '/Users/rich/.flux/worktrees/s1' },
+    { ...base, repo: '/Users/user/code/flux', worktree: '/Users/user/.flux/worktrees/s1' },
   ];
   await wrapper.vm.$nextTick();
   expect(where.text()).toBe('~/code/flux (flux/one)');
   expect(where.attributes('title')).toBe('Worktree ~/.flux/worktrees/s1');
   // The box moved the branch on: the label follows the summary's head, nothing else is told.
-  box.store.state.sessions = [{ ...base, repo: '/Users/rich/code/flux', head: 'feat/moved' }];
+  box.store.state.sessions = [{ ...base, repo: '/Users/user/code/flux', head: 'feat/moved' }];
   await wrapper.vm.$nextTick();
   expect(where.find('.branch').text()).toBe('(feat/moved)');
   expect(where.attributes('title')).toBeUndefined();

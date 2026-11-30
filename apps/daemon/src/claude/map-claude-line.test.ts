@@ -11,7 +11,7 @@ import { parseStreamLine } from './parse-stream-line.ts';
 const fixture = new URL('../../test/fixtures/claude/session-two-turns.jsonl', import.meta.url);
 const noise = new URL('../../test/fixtures/claude/session-hooks-and-stream.jsonl', import.meta.url);
 const cwd =
-  '/private/tmp/claude-501/-Users-richhenderson-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/fixture-repo';
+  '/private/tmp/claude-501/-home-user-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/fixture-repo';
 
 const replay = (source = fixture): { mapped: Mapped[]; events: EventInput[] } => {
   const pending: Pending = { tools: new Map(), thinking: null, agents: new Map() };
@@ -107,8 +107,8 @@ test('thinking, tasks, a push and a published PR are surfaced from the raw log',
   ]);
   expect(events.find((e) => e.type === 'pr.published')?.payload).toEqual({
     provider: 'github',
-    url: 'https://github.com/Musqet-Rich/flux/pull/19',
-    repo: 'Musqet-Rich/flux',
+    url: 'https://github.com/Acme/flux/pull/19',
+    repo: 'Acme/flux',
     identifier: '19',
     action: 'created',
   });

@@ -1,8 +1,9 @@
 // Captures a real `claude -p --input-format stream-json` run that is sent one user message
 // whose content is a text block plus an image block, so the daemon's image-attachment path is
 // verified against the real binary (engineering.md § Testing: fixtures, never hand-edited).
+// The outputs then go through the mechanical scrub (../../scrub-fixtures.ts), part of capturing.
 // Usage: node capture.mjs <outDir>
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -93,5 +94,10 @@ child.on('exit', (code, signal) => {
       2,
     ) + '\n',
   );
+  const scrub = new URL('../../scrub-fixtures.ts', import.meta.url).pathname;
+  const files = ['jsonl', 'stderr.txt', 'meta.json'].map((ext) =>
+    join(outDir, `session-image-block.${ext}`),
+  );
+  spawnSync(process.execPath, [scrub, ...files], { stdio: 'inherit' });
   console.log('exit', code, signal, 'stdout bytes', out.length);
 });

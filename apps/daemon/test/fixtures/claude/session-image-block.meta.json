@@ -26,7 +26,7 @@
       "content": [
         {
           "type": "text",
-          "text": "What single colour is the attached image? Answer with just the colour word, nothing else.\n\nAttached: /private/tmp/claude-501/-Users-richhenderson-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/attachments-capture/work/red.png (image/png, 75 B)"
+          "text": "What single colour is the attached image? Answer with just the colour word, nothing else.\n\nAttached: /private/tmp/claude-501/-home-user-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/attachments-capture/work/red.png (image/png, 75 B)"
         },
         {
           "type": "image",

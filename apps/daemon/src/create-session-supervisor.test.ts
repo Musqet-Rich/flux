@@ -267,7 +267,7 @@ test('the running spec is logged once until it changes', async () => {
 // The transcript the fake agent's init line points at (its cwd slugged under the config dir,
 // its session id), planted from the captured transcript so the turn's end finds an effort.
 const fixtureCwd =
-  '/private/tmp/claude-501/-Users-richhenderson-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/fixture-repo';
+  '/private/tmp/claude-501/-home-user-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/fixture-repo';
 const plantTranscript = (configDir: string): void => {
   const path = transcriptPath(fixtureCwd, '86845ede-f4a6-4fc1-a5fb-b6aa1705796b', configDir);
   mkdirSync(dirname(path), { recursive: true });

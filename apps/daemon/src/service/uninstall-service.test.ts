@@ -73,7 +73,7 @@ test('systemd as non-root with nothing staged removes nothing', async () => {
 });
 
 test('launchd unloads and removes the present LaunchAgent', async () => {
-  const mac: ServiceConfig = { ...linux, host: 'launchd', isRoot: false, home: '/Users/rich' };
+  const mac: ServiceConfig = { ...linux, host: 'launchd', isRoot: false, home: '/Users/user' };
   const macPaths = servicePaths(mac);
   const { io, log } = fakeIo(new Set([macPaths.launchAgent]));
   await uninstallService(mac, io);
@@ -82,7 +82,7 @@ test('launchd unloads and removes the present LaunchAgent', async () => {
 });
 
 test('launchd with no plist present removes nothing', async () => {
-  const mac: ServiceConfig = { ...linux, host: 'launchd', isRoot: false, home: '/Users/rich' };
+  const mac: ServiceConfig = { ...linux, host: 'launchd', isRoot: false, home: '/Users/user' };
   const { io, log } = fakeIo(new Set());
   await uninstallService(mac, io);
   expect(log.removes).toEqual([]);
