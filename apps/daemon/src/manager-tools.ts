@@ -1,5 +1,6 @@
 import { guards } from '@flux/protocol';
 
+import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
 
@@ -11,13 +12,13 @@ import type { Control } from './mcp-control.ts';
 // of their own: a fourth release asset would fail every older daemon's exact-file-set manifest
 // check, so no box could update onto it (docs/releases.md).
 
-const { isString, isRecord, isInteger, isOneOf } = guards;
+const { isString, isRecord, isInteger, isOneOf, isOptional, isArrayOf } = guards;
 
 const tools = [
   {
     name: 'flux_sessions_list',
     description:
-      'List every session in the fleet: id, title, harness, state, repo and branch. Read-only — it changes nothing and is not audited.',
+      'List every session in the fleet: id, title, harness, state, repo and branch, and under each session any question it is waiting on (its askId and question). Read-only: it changes nothing and is not audited.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -42,7 +43,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -65,7 +66,7 @@ const tools = [
   {
     name: 'flux_session_read',
     description:
-      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), enough to supervise it without its whole history. `target` is that session's id; `limit` defaults to 40.",
+      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. `target` is that session's id; `limit` defaults to 40.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -75,7 +76,26 @@ const tools = [
       required: ['target'],
     },
   },
+  {
+    name: 'flux_session_answer',
+    description:
+      "Answer a question ANOTHER session is waiting on (its flux_ask). You may answer only sessions you opened; for any other, tell the operator. `target` is that session's id, `askId` the ask's id from flux_sessions_list or flux_session_read, `answer` your reply (one of the options, if it gave some). The first answer wins: if the operator, a timeout or anything else settled it first, you get already_answered.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: "The other session's id." },
+        askId: { type: 'string', description: 'The id of the ask to answer.' },
+        answer: { type: 'string', description: 'Your answer.' },
+      },
+      required: ['target', 'askId', 'answer'],
+    },
+  },
 ];
+
+interface ListedAsk {
+  askId: string;
+  question: string;
+}
 
 interface ListedSession {
   session: string;
@@ -84,7 +104,11 @@ interface ListedSession {
   state: string;
   repo: string;
   branch: string;
+  asks?: ListedAsk[];
 }
+
+const isAsk = (v: unknown): v is ListedAsk =>
+  isRecord(v) && isString(v['askId']) && isString(v['question']);
 
 const isListed = (v: unknown): v is ListedSession =>
   isRecord(v) &&
@@ -93,15 +117,21 @@ const isListed = (v: unknown): v is ListedSession =>
   isString(v['harness']) &&
   isString(v['state']) &&
   isString(v['repo']) &&
-  isString(v['branch']);
+  isString(v['branch']) &&
+  isOptional(v['asks'], (a): a is ListedAsk[] => isArrayOf(a, isAsk));
+
+// A session's line, then one indented line per question it is waiting on.
+const renderSession = (s: ListedSession): string => {
+  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}`;
+  const asks = (s.asks ?? []).map((a) => `    waiting on ask ${a.askId}: ${clipLine(a.question)}`);
+  return [line, ...asks].join('\n');
+};
 
 const renderList = (result: unknown): string => {
   const list = isRecord(result) && Array.isArray(result['sessions']) ? result['sessions'] : [];
   const rows = list.filter((s): s is ListedSession => isListed(s));
   if (rows.length === 0) return 'No sessions.';
-  return rows
-    .map((s) => `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}`)
-    .join('\n');
+  return rows.map((s) => renderSession(s)).join('\n');
 };
 
 // Only the fields that were provided are forwarded, so an omitted optional stays omitted rather
@@ -135,6 +165,19 @@ const openSession = async (
   return `Opened session ${id}${title === '' ? '' : ` (${title})`}`;
 };
 
+const answerAsk = async (
+  control: Control,
+  session: string,
+  input: Record<string, unknown>,
+): Promise<string> => {
+  const { target, askId, answer } = input;
+  if (!isString(target) || !isString(askId) || !isString(answer)) {
+    throw new DaemonError('bad_params', 'target, askId and answer are required');
+  }
+  await control({ type: 'session.answer', session, target, askId, answer });
+  return `Answered ask ${askId} on ${target}`;
+};
+
 const callTool =
   (control: Control, session: string) =>
   async (name: unknown, args: unknown): Promise<string> => {
@@ -156,6 +199,7 @@ const callTool =
       await control({ type: 'session.close', session, target: input['target'] });
       return `Archived ${input['target']} (reversible; the operator can reopen it)`;
     }
+    if (name === 'flux_session_answer') return answerAsk(control, session, input);
     if (name === 'flux_session_read' && isString(input['target'])) {
       const limit = isInteger(input['limit'], 1) ? { limit: input['limit'] } : {};
       const result = await control({

@@ -98,7 +98,14 @@ export interface EventPayloads {
   // configured `model`/`effort` on `SessionSummary`, which are what the session was asked for.
   'agent.spec': { model: string; effort?: string };
   ask: { askId: string; question: string; options?: string[]; timeoutAt: string };
-  'ask.answered': { askId: string; answer: string; by: 'device' | 'timeout' | 'aborted' };
+  // `manager` is the manager session that answered through `flux_session_answer` (ADR 0042 § 9);
+  // `by` stays `device` then, so a device that predates the field still reads a valid answer.
+  'ask.answered': {
+    askId: string;
+    answer: string;
+    by: 'device' | 'timeout' | 'aborted';
+    manager?: string;
+  };
   notify: { level: 'info' | 'done' | 'blocked'; summary: string };
   // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
   // at the call, stored with the session's attachments and read back with `attach.read`; `note`
@@ -151,6 +158,12 @@ export interface EventPayloads {
     target: string;
     detail: string;
   };
+  // A manager answered an open `ask` of another session (`flux_session_answer`, ADR 0042 § 9):
+  // `actor` is the manager's own session, `target` the session that asked, `askId` the ask it
+  // settled, `detail` a one-line copy of the answer. A new type rather than a `manager.acted`
+  // action, because that guard is a strict enum and a device that predates a new value would
+  // reject the whole sync page; an unknown type renders as an opaque row instead (protocol.md § 8).
+  'manager.answered': { actor: string; target: string; askId: string; detail: string };
   raw: { agent: string; data: unknown };
 }
 
@@ -234,7 +247,8 @@ export const eventPayloads: PayloadGuards = {
     isRecord(v) &&
     isString(v['askId']) &&
     isString(v['answer']) &&
-    isOneOf(v['by'], ['device', 'timeout', 'aborted']),
+    isOneOf(v['by'], ['device', 'timeout', 'aborted']) &&
+    isOptional(v['manager'], isString),
   notify: (v): v is EventPayloads['notify'] =>
     isRecord(v) && isOneOf(v['level'], ['info', 'done', 'blocked']) && isString(v['summary']),
   'file.offered': (v): v is EventPayloads['file.offered'] =>
@@ -290,6 +304,12 @@ export const eventPayloads: PayloadGuards = {
     isString(v['actor']) &&
     isOneOf(v['action'], ['open', 'send', 'close', 'read']) &&
     isString(v['target']) &&
+    isString(v['detail']),
+  'manager.answered': (v): v is EventPayloads['manager.answered'] =>
+    isRecord(v) &&
+    isString(v['actor']) &&
+    isString(v['target']) &&
+    isString(v['askId']) &&
     isString(v['detail']),
   raw: (v): v is EventPayloads['raw'] => isRecord(v) && isString(v['agent']) && 'data' in v,
 };

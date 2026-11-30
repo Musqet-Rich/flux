@@ -23,6 +23,12 @@ interface Migration {
 // before then has `agent` and no `harness`, so it fails `fluxEvent.is()` on read and throws
 // `stored event N is invalid` (create-event-log.ts). Rewrite the JSON payload in place; the
 // `$.agent IS NOT NULL` guard makes it a no-op on rows that already carry `harness`.
+//
+// 002: the `opener` column (ADR 0042 § 9) records which manager opened each session, so a plain
+// manager may answer only the asks of sessions it opened. A session opened before the column has
+// none, so it is found from the `manager.acted` `open` event the manager tools have always
+// appended to the new session's own log (ADR 0025 § 4). Only rows with no opener are touched, and
+// a session no manager opened stays NULL, so a re-run changes nothing.
 const migrations: readonly Migration[] = [
   {
     version: 1,
@@ -30,6 +36,15 @@ const migrations: readonly Migration[] = [
     up: (db) => {
       db.exec(
         "UPDATE events SET payload = json_remove(json_set(payload, '$.harness', json_extract(payload, '$.agent')), '$.agent') WHERE type = 'session.created' AND json_extract(payload, '$.agent') IS NOT NULL",
+      );
+    },
+  },
+  {
+    version: 2,
+    name: 'sessions.opener from manager.acted open events',
+    up: (db) => {
+      db.exec(
+        "UPDATE sessions SET opener = (SELECT json_extract(e.payload, '$.actor') FROM events e WHERE e.session = sessions.session AND e.type = 'manager.acted' AND json_extract(e.payload, '$.action') = 'open' AND json_extract(e.payload, '$.target') = sessions.session ORDER BY e.seq LIMIT 1) WHERE opener IS NULL",
       );
     },
   },

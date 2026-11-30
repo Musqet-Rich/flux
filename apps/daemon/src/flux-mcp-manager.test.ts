@@ -33,10 +33,13 @@ beforeEach(async () => {
               session: 's2',
               title: 'Worker',
               harness: 'claude',
-              state: 'idle',
+              state: 'waiting_user',
               repo: '/r',
               branch: 'b',
+              asks: [{ askId: 'a1', question: 'Deploy now?\nIt is late.' }],
             },
+            // A row with no asks, as an older daemon's list would carry it.
+            { session: 's3', title: 'Idle', harness: 'pi', state: 'idle', repo: '/r', branch: 'c' },
           ],
         });
       }
@@ -88,7 +91,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the five manager tools and forwards list and open', async () => {
+test('advertises the six manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -100,10 +103,12 @@ test('advertises the five manager tools and forwards list and open', async () =>
     'flux_session_send',
     'flux_session_close',
     'flux_session_read',
+    'flux_session_answer',
   ]);
   const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
-  expect(text(listed)).toContain('s2');
-  expect(text(listed)).toContain('Worker');
+  expect(text(listed)).toBe(
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\ns3  idle  pi  c  Idle',
+  );
   const opened = await server.call('tools/call', {
     name: 'flux_session_open',
     arguments: { repo: '/r', branch: 'feat', harness: 'claude', title: 'Sub' },
@@ -130,7 +135,7 @@ test('advertises the five manager tools and forwards list and open', async () =>
   server.close();
 });
 
-test('forwards send, close and read to the control socket with readable results', async () => {
+test('forwards send, close, read and answer to the control socket with readable results', async () => {
   const server = start();
   const sent = await server.call('tools/call', {
     name: 'flux_session_send',
@@ -147,10 +152,21 @@ test('forwards send, close and read to the control socket with readable results'
     arguments: { target: 's2', limit: 5 },
   });
   expect(text(read)).toBe('user: hi');
+  const answered = await server.call('tools/call', {
+    name: 'flux_session_answer',
+    arguments: { target: 's2', askId: 'a1', answer: 'yes' },
+  });
+  expect(text(answered)).toBe('Answered ask a1 on s2');
+  const malformed = await server.call('tools/call', {
+    name: 'flux_session_answer',
+    arguments: { target: 's2', askId: 'a1' },
+  });
+  expect(malformed['result']).toMatchObject({ isError: true });
   expect(requests).toEqual([
     { type: 'session.send', session: 'm1', target: 's2', text: 'go' },
     { type: 'session.close', session: 'm1', target: 's2' },
     { type: 'session.read', session: 'm1', target: 's2', limit: 5 },
+    { type: 'session.answer', session: 'm1', target: 's2', askId: 'a1', answer: 'yes' },
   ]);
   server.close();
 });

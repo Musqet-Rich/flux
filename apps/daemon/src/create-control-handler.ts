@@ -3,7 +3,7 @@ import { attachment } from '@flux/protocol';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import type { AskRegistry } from './create-ask-registry.ts';
+import type { Answer } from './create-ask-registry.ts';
 import type { AttachmentStore } from './create-attachment-store.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { EventInput } from './create-event-log.ts';
@@ -15,11 +15,10 @@ import { managerControl } from './manager-control.ts';
 // sends `/compact` to the agent as a queued user turn (self-compaction, ADR 0008); `offer` copies
 // a file in as an attachment and logs `file.offered` for the operator to download (ADR 0036,
 // flux_file_send); `pair` mints a pairing URL; `devices.rm` revokes a device; the manager verbs
-// (ADR 0025) list/open/send/close/read other sessions, each authorised against the caller's
+// (ADR 0025) list/open/send/close/read/answer other sessions, each authorised against the caller's
 // persisted `manager` flag.
 
 export interface ControlHandlerOptions extends ManagerControlOptions {
-  asks: AskRegistry;
   attachments: Pick<AttachmentStore, 'offer' | 'remove' | 'markSent'>;
   pairingUrl: () => string;
   revokeDevice: (deviceId: string) => Promise<void>;
@@ -70,6 +69,47 @@ const offer = async (
   return { attachment: shown };
 };
 
+type AskRequest = Extract<ControlRequest, { type: 'ask' }>;
+
+// `ask` logs the question, parks the session in waiting_user until the first answer (a device, a
+// manager, ADR 0042 § 9) or the timeout, then logs the answer.
+const ask = async (
+  options: ControlHandlerOptions,
+  session: string,
+  request: AskRequest,
+  signal?: AbortSignal,
+): Promise<Answer> => {
+  const append = (input: EventInput): void => {
+    options.emit(options.log.append(session, input));
+  };
+  const askId = crypto.randomUUID();
+  const timeoutMs = request.timeoutMs ?? options.askTimeoutMs ?? defaultAskTimeoutMs;
+  const timeoutAt = new Date(Date.now() + timeoutMs).toISOString();
+  const supervisor = options.supervisor(options.sessions.get(session));
+  const { question } = request;
+  const choices = request.options === undefined ? {} : { options: request.options };
+  append({ type: 'ask', payload: { askId, question, ...choices, timeoutAt } });
+  supervisor.waiting(true);
+  const open = { askId, session, question, ...choices };
+  const answer = await options.asks.ask(open, timeoutMs, signal);
+  supervisor.waiting(false);
+  append({ type: 'ask.answered', payload: { askId, ...answer } });
+  // A manager's answer (ADR 0042 § 9) is audited after the answer itself, on the asking
+  // session's log, so the timeline reads the answer and then who gave it.
+  if (answer.manager !== undefined) {
+    append({
+      type: 'manager.answered',
+      payload: {
+        actor: answer.manager,
+        target: session,
+        askId,
+        detail: managerControl.clip(answer.answer),
+      },
+    });
+  }
+  return answer;
+};
+
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
@@ -96,26 +136,6 @@ export const createControlHandler = (
       await options.supervisor(record).send(text);
       return {};
     }
-    const askId = crypto.randomUUID();
-    const timeoutMs = request.timeoutMs ?? options.askTimeoutMs ?? defaultAskTimeoutMs;
-    const timeoutAt = new Date(Date.now() + timeoutMs).toISOString();
-    const supervisor = options.supervisor(record);
-    append(record.session, {
-      type: 'ask',
-      payload: {
-        askId,
-        question: request.question,
-        ...(request.options === undefined ? {} : { options: request.options }),
-        timeoutAt,
-      },
-    });
-    supervisor.waiting(true);
-    const answer = await options.asks.ask(askId, timeoutMs, signal);
-    supervisor.waiting(false);
-    append(record.session, {
-      type: 'ask.answered',
-      payload: { askId, answer: answer.answer, by: answer.by },
-    });
-    return answer;
+    return ask(options, record.session, request, signal);
   };
 };
