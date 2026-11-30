@@ -3,6 +3,7 @@ import type { EventPayloads, FluxEvent } from '@flux/protocol';
 import { computed, nextTick, ref, watch } from 'vue';
 
 import { useTailScroll } from '../composables/useTailScroll.ts';
+import type { HeldState } from '../store/held-writes.ts';
 import AskCard from './AskCard.vue';
 import type { FetchFile } from './event-view.ts';
 import EventItem from './EventItem.vue';
@@ -20,20 +21,25 @@ import LiveBubble from './LiveBubble.vue';
 // answer, a chat switch, after the parent has trimmed), to `keep` the tail as the composer grows
 // and to `reset` the tail state.
 
-const props = defineProps<{
-  rows: FluxEvent[];
-  earlier: number;
-  quoteOf: (event: FluxEvent) => string | null | undefined;
-  thumbs: Record<string, string>;
-  // Fetches a file the agent offered, for its card's Download and Share (ADR 0036).
-  fetchFile: FetchFile;
-  // Main's chat: the live bubble shows and the pill follows streaming text; a subagent's has none.
-  onMain: boolean;
-  streaming: string;
-  thinking: string | null;
-  compacting: boolean;
-  ask: EventPayloads['ask'] | null;
-}>();
+const props = withDefaults(
+  defineProps<{
+    rows: FluxEvent[];
+    earlier: number;
+    quoteOf: (event: FluxEvent) => string | null | undefined;
+    // A message the box holds while the session compacts, or dropped (ADR 0042 § 20).
+    heldOf?: (event: FluxEvent) => HeldState | null;
+    thumbs: Record<string, string>;
+    // Fetches a file the agent offered, for its card's Download and Share (ADR 0036).
+    fetchFile: FetchFile;
+    // Main's chat: the live bubble shows and the pill follows streaming text; a subagent's has none.
+    onMain: boolean;
+    streaming: string;
+    thinking: string | null;
+    compacting: boolean;
+    ask: EventPayloads['ask'] | null;
+  }>(),
+  { heldOf: () => null },
+);
 const emit = defineEmits<{
   task: [toolUseId: string];
   reply: [seq: number];
@@ -150,6 +156,7 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
           v-else
           :event="entry.row"
           :quote="quoteOf(entry.row) ?? null"
+          :held="heldOf(entry.row)"
           :thumbs="thumbs"
           :fetch-file="fetchFile"
           @task="$emit('task', $event)"

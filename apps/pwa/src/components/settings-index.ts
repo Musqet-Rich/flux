@@ -92,6 +92,11 @@ const entries: readonly SettingsEntry[] = [
     'flux-notify',
     'notify me when push notifications the agent asks a question goes idle reports done or blocked',
   ),
+  field(
+    'flux',
+    'flux-context',
+    'context size marks thresholds amber red above k tokens compact nudge warn window large',
+  ),
   field('flux', 'flux-versions', 'daemon version app version build release'),
   field(
     'flux',

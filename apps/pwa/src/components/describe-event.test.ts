@@ -178,3 +178,30 @@ test('a file the agent offered is an offered row with its note as the text', () 
   });
   expect(describeEvent(ev('file.offered', { attachment: file })).text).toBe('');
 });
+
+// ADR 0042: a manager answering the session's question, and a held message the box dropped,
+// each get a row of their own rather than the opaque one an older build shows.
+test('a manager answer names the manager, and a dropped write says whose and why', () => {
+  expect(
+    describeEvent(
+      ev('manager.answered', { actor: 'm1', target: 's1', askId: 'q1', detail: 'yes' }),
+    ),
+  ).toEqual({
+    kind: 'note',
+    text: 'Answered by manager session m1',
+    detail: undefined,
+    tone: null,
+  });
+  const dropped = (by: string, reason: string): string =>
+    describeEvent(ev('write.dropped', { seq: 4, by, reason })).text;
+  expect(dropped('operator', 'interrupt')).toBe(
+    'Your message was not delivered: the agent was stopped',
+  );
+  expect(dropped('manager', 'daemon restarted')).toBe(
+    "A manager's message was not delivered: the daemon restarted",
+  );
+  expect(dropped('robot', 'out of cheese')).toBe('A message was not delivered: out of cheese');
+  expect(describeEvent(ev('write.dropped', { seq: 4, by: 'operator', reason: 'clear' })).tone).toBe(
+    'warn',
+  );
+});

@@ -335,3 +335,19 @@ test('an offered-file card is a new card when the row names another file', async
   expect(item.find('.download').attributes('disabled')).toBeUndefined();
   expect(fetched).toEqual(['f1']);
 });
+
+// A message the box holds while the session compacts (ADR 0042 § 20) says so until it goes, and
+// one it dropped says it never went; any other row ignores the state.
+test('a held message is marked held, then dropped, then not at all once delivered', async () => {
+  const held = mount(EventItem, {
+    props: { event: ev('msg.user', { text: 'wait', deferred: true }), held: 'held' },
+  });
+  expect(held.find('.item').classes()).toContain('held');
+  expect(held.find('.held-line').text()).toBe('Held while the session compacts');
+  await held.setProps({ held: 'dropped' });
+  expect(held.find('.item').classes()).toContain('dropped');
+  expect(held.find('.held-line').text()).toBe('Not delivered');
+  await held.setProps({ held: null });
+  expect(held.find('.held-line').exists()).toBe(false);
+  expect(held.text()).toBe('wait');
+});

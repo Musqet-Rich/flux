@@ -79,3 +79,24 @@ test('a tap with the app open tells its window to open the daemon and the sessio
   expect(postMessage).toHaveBeenCalledWith({ type: 'flux.open', daemon: 'abc', session: 's1' });
   expect(openWindow).not.toHaveBeenCalled();
 });
+
+// The box's own push types (ADR 0042 § 20) get titles of their own; one this build does not know
+// still shows, under the default.
+test.each([
+  ['context-red', 'Context needs attention'],
+  ['restarted', 'Messages not delivered'],
+  ['something-new', 'Flux'],
+])('a %s push shows under %s', async (type, title) => {
+  showNotification.mockClear();
+  await settle((waitUntil) => {
+    listeners.get('push')?.({
+      data: { json: () => ({ session: 's1', type, summary: 'Context is 320k tokens.' }) },
+      waitUntil,
+    });
+  });
+  expect(showNotification).toHaveBeenCalledWith(title, {
+    body: 'Context is 320k tokens.',
+    tag: 'abc:s1',
+    data: { session: 's1' },
+  });
+});

@@ -11,12 +11,17 @@ import SettingsView from './SettingsView.vue';
 
 const open = async (): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
   const box = await pairedStore([], {
+    // A box that takes the context thresholds, so their fields are on screen too.
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
     'devices.list': () => [
       { deviceId: 'dev-1', name: 'phone', pairedAt: '2026-01-01T00:00:00Z', current: true },
     ],
     // One agent with a tool list, so every label the editor can show is on screen.
     'settings.get': () =>
-      settingsFixture({ agents: [{ name: 'Help', tools: { mode: 'allow', list: ['Read'] } }] }),
+      settingsFixture({
+        flux: { ...settingsFixture().flux, contextHighTokens: 150_000, contextRedTokens: 300_000 },
+        agents: [{ name: 'Help', tools: { mode: 'allow', list: ['Read'] } }],
+      }),
   });
   // Attached, so `isVisible` sees what `v-show` did.
   const wrapper = mount(SettingsView, { props: { store: box.store }, attachTo: document.body });

@@ -24,6 +24,7 @@ import gearSix from '@phosphor-icons/core/regular/gear-six.svg?path';
 import gitCommit from '@phosphor-icons/core/regular/git-commit.svg?path';
 import gitDiff from '@phosphor-icons/core/regular/git-diff.svg?path';
 import gitPullRequest from '@phosphor-icons/core/regular/git-pull-request.svg?path';
+import hourglassMedium from '@phosphor-icons/core/regular/hourglass-medium.svg?path';
 import link from '@phosphor-icons/core/regular/link.svg?path';
 import linkBreak from '@phosphor-icons/core/regular/link-break.svg?path';
 import paperPlaneRight from '@phosphor-icons/core/regular/paper-plane-right.svg?path';
@@ -69,6 +70,7 @@ export const icons = {
   file,
   forward: caretRight,
   from: arrowLeft,
+  held: hourglassMedium,
   help: question,
   menu: dotsThree,
   pair: link,
@@ -80,6 +82,7 @@ export const icons = {
   refresh: arrowsClockwise,
   renew: arrowClockwise,
   reply: arrowBendUpLeft,
+  restore: arrowCounterClockwise,
   reopen: arrowCounterClockwise,
   retry: arrowClockwise,
   runner: terminalWindow,

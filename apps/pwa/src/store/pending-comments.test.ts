@@ -45,3 +45,21 @@ test('the fold returns a new value for a change and the old one for none', () =>
   expect(sent).not.toBe(added);
   expect([...sent.added.keys()]).toEqual([]);
 });
+
+// A held message the box dropped (ADR 0042 § 20) gives its comments back: the box put them back
+// to pending, and they go with the next message.
+test('a dropped write reverses its comment.sent, and a drop with none changes nothing', () => {
+  const events = [
+    ev(1, 'comment.added', { commentId: 'a', ref, text: 'A' }),
+    ev(2, 'comment.added', { commentId: 'b', ref, text: 'B' }),
+    ev(3, 'msg.user', { text: 'x', commentIds: ['a'], deferred: true }),
+    ev(4, 'comment.sent', { commentIds: ['a'], msgSeq: 3 }),
+  ];
+  expect(pendingComments(events).map((c) => c.commentId)).toEqual(['b']);
+  const dropped = [...events, ev(5, 'write.dropped', { seq: 3, by: 'operator', reason: 'clear' })];
+  expect(pendingComments(dropped).map((c) => c.commentId)).toEqual(['b', 'a']);
+  const acc = logFold.run(dropped, fold);
+  expect(fold.step(acc, ev(6, 'write.dropped', { seq: 3, by: 'operator', reason: 'clear' }))).toBe(
+    acc,
+  );
+});

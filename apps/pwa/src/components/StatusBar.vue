@@ -20,8 +20,11 @@ const props = withDefaults(
     rateWindows: RateWindow[];
     // The open session's context window, or null off a session or before the first model call.
     context?: SessionContext | null;
+    // The box's level for that size (`SessionSummary.contextLevel`, ADR 0042 § 20); null from a
+    // daemon before it, when the share of the window colours the reading instead.
+    level?: string | null;
   }>(),
-  { context: null },
+  { context: null, level: null },
 );
 defineEmits<{ enablePush: []; dismiss: [] }>();
 
@@ -50,8 +53,11 @@ onUnmounted(() => {
   if (timer !== null) clearInterval(timer);
 });
 
-// `ctx 239k` always, plus `· 24%` when the box knew the model's window; the percentage warns in
-// amber from 70% and red from 90% (the tokens the tools already use, base.css).
+// `ctx 239k` always, plus `· 24%` when the box knew the model's window. The colour is the box's
+// level when it sends one: amber above its high threshold, red above its red one, as on the
+// tab. From a daemon before levels, the percentage warns in amber from 70% and red from 90% (the
+// tokens the tools already use, base.css).
+const boxColours: Record<string, string> = { high: 'amber', red: 'red' };
 const ctxLevel = (pct: number): string => {
   if (pct >= 90) return 'red';
   if (pct >= 70) return 'amber';
@@ -62,9 +68,10 @@ const ctx = computed(() => {
   const c = props.context;
   if (c === null) return null;
   const tokens = c.tokens >= 1000 ? `${Math.round(c.tokens / 1000)}k` : String(c.tokens);
-  if (c.window === null || c.window <= 0) return { text: `ctx ${tokens}`, level: '' };
+  const boxLevel = props.level === null ? null : (boxColours[props.level] ?? '');
+  if (c.window === null || c.window <= 0) return { text: `ctx ${tokens}`, level: boxLevel ?? '' };
   const pct = Math.round((c.tokens / c.window) * 100);
-  return { text: `ctx ${tokens} · ${pct}%`, level: ctxLevel(pct) };
+  return { text: `ctx ${tokens} · ${pct}%`, level: boxLevel ?? ctxLevel(pct) };
 });
 
 // The agent names its windows on the wire (`five_hour`, `seven_day`, ...). The two known ones

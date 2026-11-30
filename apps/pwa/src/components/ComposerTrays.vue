@@ -2,13 +2,16 @@
 import { computed } from 'vue';
 
 import type { ReplyTarget } from '../composables/useMessageReply.ts';
+import type { DraftOffer as Offer } from '../store/held-writes.ts';
 import type { PendingComment } from '../store/pending-comments.ts';
 import type { PendingAttachment } from '../store/store-state.ts';
 import AttachmentChips from './AttachmentChips.vue';
 import CommentTray from './CommentTray.vue';
+import DraftOffer from './DraftOffer.vue';
 import Icon from './Icon.vue';
 
-// What goes with the next message, in the rows above the box: the comments waiting for it
+// What goes with the next message, in the rows above the box: the operator's dropped messages on
+// offer as drafts (DraftOffer, ADR 0042 § 20), the comments waiting for it
 // (CommentTray), the message it answers when the operator picked Reply on a bubble, and the
 // files attached to it (AttachmentChips). Each row can be withdrawn from here; the Composer
 // owns the data and the sending.
@@ -17,8 +20,11 @@ const props = defineProps<{
   comments: PendingComment[];
   reply: ReplyTarget | null;
   attachments: PendingAttachment[];
+  offers: Offer[];
 }>();
 defineEmits<{
+  restore: [offer: Offer];
+  dismiss: [seq: number];
   removeComment: [commentId: string];
   unreply: [];
   removeAttachment: [key: string];
@@ -32,6 +38,11 @@ const replyWho = computed(() => (props.reply?.from === 'user' ? 'you' : 'the age
 </script>
 
 <template>
+  <DraftOffer
+    :offers="offers"
+    @restore="$emit('restore', $event)"
+    @dismiss="$emit('dismiss', $event)"
+  />
   <CommentTray :comments="comments" @remove="$emit('removeComment', $event)" />
   <div v-if="reply !== null" class="reply">
     <span class="who">Replying to {{ replyWho }}</span>

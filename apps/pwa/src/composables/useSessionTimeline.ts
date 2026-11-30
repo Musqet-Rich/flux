@@ -3,6 +3,8 @@ import { fluxEvent } from '@flux/protocol';
 import type { ComputedRef, Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 
+import type { DraftOffer, HeldState } from '../store/held-writes.ts';
+import { heldWrites } from '../store/held-writes.ts';
 import type { LogFold } from '../store/log-fold.ts';
 import { openAsk } from '../store/open-ask.ts';
 import type { PendingComment } from '../store/pending-comments.ts';
@@ -117,6 +119,11 @@ export interface SessionTimeline extends MessageReply, RowWindow {
   awaitingCompaction: ComputedRef<boolean>;
   // The operator's comments not yet sent (store/pending-comments), for the composer's tray.
   comments: ComputedRef<PendingComment[]>;
+  // Whether a `msg.user` row is a write the box still holds, or one it dropped (store/held-writes,
+  // ADR 0042 § 20); null for one delivered as usual.
+  heldOf: (event: FluxEvent) => HeldState | null;
+  // The operator's dropped writes on offer as drafts, oldest first, before any device's dismissal.
+  offers: ComputedRef<DraftOffer[]>;
   select: (view: string | null) => void;
 }
 
@@ -167,6 +174,8 @@ export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionT
   const awaitingCompaction = useLogFold(events, awaitingCompactFold);
   const pending = useLogFold(events, pendingComments);
   const comments = computed(() => [...pending.value.added.values()]);
+  const held = useLogFold(events, heldWrites.fold);
+  const offers = computed(() => [...held.value.offers.values()].toSorted((a, b) => a.seq - b.seq));
   return {
     ...useMessageReply(events),
     ...rowWindow,
@@ -177,6 +186,9 @@ export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionT
     ask,
     awaitingCompaction,
     comments,
+    heldOf: (event) =>
+      event.type === 'msg.user' ? heldWrites.stateOf(held.value, event.seq) : null,
+    offers,
     select: (next) => {
       view.value = next;
       rowWindow.trim();
