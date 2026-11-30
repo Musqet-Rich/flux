@@ -172,3 +172,18 @@ test('a read skips the nudge and compact turns, and its last reply is the last r
   expect(digest).not.toContain('Flux: your context');
   expect(digest).toContain('last assistant message (seq 2, in full):\nbuilt it');
 });
+
+test('a read shows each dropped write and who sent it, so a manager knows to send again', async () => {
+  const h = setup();
+  const seq = h.log.append('s2', { type: 'msg.user', payload: { text: 'go', deferred: true } }).seq;
+  const dropped = { seq, by: 'manager', manager: 'mgr', reason: 'interrupt' };
+  h.log.append('s2', { type: 'write.dropped', payload: dropped });
+  h.log.append('s2', {
+    type: 'write.dropped',
+    payload: { seq: 9, by: 'operator', reason: 'clear' },
+  });
+  const result = await h.handle({ type: 'session.read', session: 'mgr', target: 's2' });
+  const { digest } = result as { digest: string };
+  expect(digest).toContain(`dropped unsent: message ${seq} from manager mgr (interrupt)`);
+  expect(digest).toContain('dropped unsent: message 9 from operator (clear)');
+});

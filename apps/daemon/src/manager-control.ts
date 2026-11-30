@@ -123,6 +123,11 @@ const digestLine = (event: FluxEvent): string | null => {
     return `manager ${actor} answered ask ${askId}: ${detail}`;
   }
   if (event.type === 'file.offered') return `offered file: ${event.payload.attachment.name}`;
+  if (event.type === 'write.dropped') {
+    const { seq, by, manager, reason } = event.payload;
+    const sender = manager === undefined ? by : `manager ${manager}`;
+    return `dropped unsent: message ${seq} from ${sender} (${reason})`;
+  }
   if (event.type === 'session.state') return `state: ${event.payload.state}`;
   return null;
 };

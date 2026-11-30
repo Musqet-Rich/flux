@@ -56,7 +56,7 @@ const tools = [
   {
     name: 'flux_session_close',
     description:
-      "Archive ANOTHER session. Archiving is REVERSIBLE — the operator can reopen it — and never deletes the worktree, branch or history. There is no delete. `target` is that session's id. Refused while that session holds a message from the operator that it has not yet been given.",
+      "Archive ANOTHER session. Archiving is REVERSIBLE (the operator can reopen it) and never deletes the worktree, branch or history. There is no delete. `target` is that session's id. Refused while that session holds a message from the operator that it has not yet been given.",
     inputSchema: {
       type: 'object',
       properties: { target: { type: 'string', description: "The other session's id." } },
