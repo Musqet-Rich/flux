@@ -55,6 +55,13 @@ test('extra words go in any case, keeping the case, but not inside another word'
   );
 });
 
+test('a phrase goes whole before a shorter word inside it', () => {
+  const words = ['Zanzibar', 'zanzibar-person'];
+  expect(
+    scrubRecording('github.com/Zanzibar-Person/flux and Zanzibar', { home: '', user: '', words }),
+  ).toBe('github.com/Acme/flux and Acme');
+});
+
 test('emails and credential shapes are redacted, dates and ids are not', () => {
   const text = `{"a":"x@y.example.org","b":"sk-${filler}","access_token":"${filler}","when":"2026-12-30T02:33:44.356Z","session_id":"73ccd0c9-0938-49eb-9548-e002f2d31a8d"}`; // secrets-allow: a filler built at run time
   expect(scrub(text)).toBe(

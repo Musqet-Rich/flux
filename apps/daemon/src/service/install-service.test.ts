@@ -87,7 +87,7 @@ test('a failing systemctl step is a DaemonError', async () => {
 });
 
 test('launchd writes the LaunchAgent, reloads a stale copy and loads it', async () => {
-  const mac: ServiceConfig = { ...linux, host: 'launchd', isRoot: false, home: '/Users/rich' };
+  const mac: ServiceConfig = { ...linux, host: 'launchd', isRoot: false, home: '/Users/user' };
   const macPaths = servicePaths(mac);
   const { io, log } = fakeIo(new Set(), new Map());
   const lines = await installService(mac, io);

@@ -9,7 +9,8 @@ import { scrubConnectors } from './scrub-connectors.ts';
 //   - the capturing user's home directory and any other `/Users/<name>` or `/home/<name>`
 //     (and Claude Code's `-Users-<name>` folder spelling), made `/home/user`;
 //   - the capturing user's login name as a word (an `ls -l` owner column), made `user`;
-//   - each extra word (an organisation name, say), case kept, made `acme`;
+//   - each extra word or phrase (an organisation name, a repository owner), case kept, made
+//     `acme`, longest first;
 //   - email addresses and credential shapes.
 // Session ids and other non-secret ids are left alone: tests depend on them.
 
@@ -50,8 +51,13 @@ const scrubWords = (text: string, options: ScrubOptions): string => {
   if (options.user !== '' && options.user !== recordingPatterns.placeholderUser) {
     out = out.replaceAll(wordPattern(options.user), recordingPatterns.placeholderUser);
   }
-  for (const word of options.words.filter((w) => w.trim() !== '')) {
-    out = out.replaceAll(wordPattern(word.trim()), (found) =>
+  // Longest first, so a phrase such as `name-person` goes whole before its `name` alone would.
+  const words = options.words
+    .map((w) => w.trim())
+    .filter((w) => w !== '')
+    .toSorted((a, b) => b.length - a.length);
+  for (const word of words) {
+    out = out.replaceAll(wordPattern(word), (found) =>
       caseLike(found, recordingPatterns.placeholderWord),
     );
   }

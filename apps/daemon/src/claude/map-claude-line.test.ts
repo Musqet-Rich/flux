@@ -107,8 +107,8 @@ test('thinking, tasks, a push and a published PR are surfaced from the raw log',
   ]);
   expect(events.find((e) => e.type === 'pr.published')?.payload).toEqual({
     provider: 'github',
-    url: 'https://github.com/Acme-Rich/flux/pull/19',
-    repo: 'Acme-Rich/flux',
+    url: 'https://github.com/Acme/flux/pull/19',
+    repo: 'Acme/flux',
     identifier: '19',
     action: 'created',
   });

@@ -4,7 +4,8 @@ import { recordingPatterns } from './recording-patterns.ts';
 
 // What a recording still leaks after the scrub: home directories, claude.ai connector names,
 // email addresses, credential shapes and banned words. A banned word is given as the sha256 of
-// its lowercase spelling so the caller need not spell it. A leak is reported by kind and line
+// its lowercase spelling so the caller need not spell it; a hyphenated pair (`owner-name`) can be
+// banned the same way. A leak is reported by kind and line
 // only, never by value, so a failing run does not print what it found into a public CI log.
 
 export interface Leak {
@@ -48,9 +49,17 @@ const wordLeaks = (text: string, banned: ReadonlySet<string>): { kind: string; a
     }
     return hit;
   };
-  return [...text.toLowerCase().matchAll(/[a-z0-9]+/gu)]
-    .filter((m) => isBanned(m[0]))
-    .map((m) => ({ kind: 'banned word', at: m.index }));
+  const lower = text.toLowerCase();
+  // Single runs, and each pair of runs joined by one hyphen (`owner-name`), so a hyphenated
+  // phrase can be banned without banning either of its words on its own.
+  const runs = [...lower.matchAll(/[a-z0-9]+/gu)].map((m) => ({ at: m.index, word: m[0] }));
+  const pairs = [...lower.matchAll(/(?<![a-z0-9])(?=([a-z0-9]+-[a-z0-9]+))/gu)].map((m) => ({
+    at: m.index,
+    word: m[1] ?? '',
+  }));
+  return [...runs, ...pairs]
+    .filter((r) => isBanned(r.word))
+    .map((r) => ({ kind: 'banned word', at: r.at }));
 };
 
 export const recordingLeaks = (text: string, banned: ReadonlySet<string>): Leak[] =>

@@ -65,8 +65,8 @@ test('the signal session parses thinking, tasks, the push and the PR', () => {
   expect(signals.find((l) => l?.kind === 'pr_published')).toEqual({
     kind: 'pr_published',
     provider: 'github',
-    url: 'https://github.com/Acme-Rich/flux/pull/19',
-    repo: 'Acme-Rich/flux',
+    url: 'https://github.com/Acme/flux/pull/19',
+    repo: 'Acme/flux',
     identifier: '19',
     action: 'created',
   });

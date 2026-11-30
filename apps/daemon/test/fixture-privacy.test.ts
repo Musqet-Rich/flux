@@ -12,12 +12,17 @@ import { recordingLeaks } from './recording-leaks.ts';
 
 // Hashed banned words: the sha256 of each word's lowercase spelling, so this public repository
 // does not spell the words it bans. A recording is split into runs of letters and digits, and
-// any run whose hash is listed here fails the guard. Add a word with
+// any run, or pair of runs joined by one hyphen, whose hash is listed here fails the guard. Add a
+// word or pair with
 //   printf '%s' word | shasum -a 256
 const bannedWordHashes = new Set([
   'ccac4f0ddd0eb3d5a7dbdea746ca8902631033beac278a97707876d72b95c440', // secrets-allow: a sha256 of a banned word
   '1091c4cde9008747e48d699ff6c9b9740447c01c80955019784036d72d904da3', // secrets-allow: a sha256 of a banned word
   'b80d71ffb64a8fc8bbac4cfff89a7b6fa144f8d0ae03aea5ca329bb925672a15', // secrets-allow: a sha256 of a banned word
+  'f29ec32ce8a81b4a45fceed1702a0af4d55d6d847fcc15ae3c2efed9482b355a', // secrets-allow: a sha256 of a banned word
+  // Hyphenated pairs: the repository owner, and what is left of it if only its first word goes.
+  '166e89837a5f74897c264df2a71b8a564ba2d62c4b904d83b2c9dc141f9bb86f', // secrets-allow: a sha256 of a banned pair
+  '3e3fb50f5e5c2c6629a31f0fcdf66673e66884a2392706d8ffba8c0a949eeea9', // secrets-allow: a sha256 of a banned pair
 ]);
 
 const fixtures = fileURLToPath(new URL('fixtures/', import.meta.url));
@@ -53,6 +58,13 @@ test('the guard refuses a banned word by its hash, in any case, and reports the 
   expect(recordingLeaks(text, new Set([sha256('zanzibar')]))).toEqual([
     { kind: 'banned word', line: 2 },
     { kind: 'banned word', line: 2 },
+  ]);
+});
+
+test('the guard refuses a banned hyphenated pair without banning either word alone', () => {
+  const text = '{"repo":"zanzibar-person/flux"}\n{"text":"a person and zanzibar, apart"}\n';
+  expect(recordingLeaks(text, new Set([sha256('zanzibar-person')]))).toEqual([
+    { kind: 'banned word', line: 1 },
   ]);
 });
 
