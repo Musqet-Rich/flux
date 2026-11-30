@@ -80,7 +80,12 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     ctx.agentSessionId = mapped.agentSessionId;
     ctx.sessions.setAgentSessionId(ctx.session, ctx.agentSessionId);
   }
-  if (mapped.running === true || mapped.context !== undefined || mapped.compacting === true) {
+  if (
+    mapped.turnStart === true ||
+    mapped.running === true ||
+    mapped.context !== undefined ||
+    mapped.compacting === true
+  ) {
     supervisorTurns.started(ctx);
   }
   if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);
@@ -116,11 +121,11 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
 
 type ExitCause = 'close' | 'interrupt' | 'unstarted' | 'other';
 
-// Only the operator's interrupt drops a folded push with the idle push it rode on: they stopped
-// the turn themselves. Any other end with no idle push to follow pushes it on its own.
+// An end someone caused (an interrupt, restart, clear, archive or close) drops a folded push with
+// the idle push it rode on; a crash or any exit nobody caused pushes it on its own (§ 20).
 const exitEnd = (carriesOn: boolean, cause: ExitCause) => {
   if (carriesOn) return 'carries' as const;
-  return cause === 'interrupt' ? ('caused' as const) : ('crash' as const);
+  return cause === 'interrupt' || cause === 'close' ? ('caused' as const) : ('crash' as const);
 };
 
 const exitReason = (code: number | null, cause: ExitCause): string => {
@@ -131,7 +136,7 @@ const exitReason = (code: number | null, cause: ExitCause): string => {
 // A nudge sequence may carry on past the exit (a crash nobody caused, a step's time limit),
 // keeping the session reported running; any other exit ends it. The tracker hears after the
 // sequence, so a failure the sequence folded into the idle push is kept for it when the sequence
-// carries on, and otherwise pushed on its own unless the operator interrupted.
+// carries on, dropped after an end someone caused, and otherwise pushed on its own.
 const handleExit = async (
   ctx: Context,
   code: number | null,

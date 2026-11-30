@@ -30,8 +30,16 @@ const sender = (write: HeldWrite) => {
   return { by: write.sender.kind };
 };
 
-export const dropHeldWrites = (deps: DropDeps, session: string, reason: string): HeldWrite[] => {
-  const dropped = deps.held.held(session);
+// `only` names the writes to drop (those sent to an agent that never took them); without it every
+// held write goes, and the sequence's record with them.
+export const dropHeldWrites = (
+  deps: DropDeps,
+  session: string,
+  reason: string,
+  only?: number[],
+): HeldWrite[] => {
+  const all = deps.held.held(session);
+  const dropped = only === undefined ? all : all.filter((w) => only.includes(w.seq));
   for (const write of dropped) {
     const payload = { seq: write.seq, ...sender(write), reason };
     const event = deps.log.append(session, { type: 'write.dropped', payload });
@@ -40,6 +48,10 @@ export const dropHeldWrites = (deps: DropDeps, session: string, reason: string):
       const ids = commentIdsOf(deps.log, session, write.seq);
       if (ids.length > 0) deps.comments.unmark(ids);
     }
+  }
+  if (only !== undefined) {
+    for (const write of dropped) deps.held.unhold(session, write.seq);
+    return dropped;
   }
   deps.held.release(session);
   deps.held.setSequence(session, null);

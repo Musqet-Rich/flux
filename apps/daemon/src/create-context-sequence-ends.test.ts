@@ -1,9 +1,12 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { sequenceHarness } from '../test/sequence-host.ts';
 import { createAskRegistry } from './create-ask-registry.ts';
 import type { HeldWrite } from './create-held-store.ts';
 import { DaemonError } from './daemon-error.ts';
+import { createContextSequence } from './create-context-sequence.ts';
 import { managerControl } from './manager-control.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 
@@ -213,13 +216,15 @@ test('an agent that never started takes no held write: each is dropped, never lo
   expect(h.host.held.sequence('s1')).toBeNull();
 });
 
-test('a nudge sent to an agent that never started drops what is held, not a compaction failure', async () => {
+test('a nudge sent to an agent that never started: the write never sent stays held and goes next', async () => {
   const { h, seq } = await started();
-  expect(await h.sequence.exited('unstarted')).toBe(false);
-  expect(h.emitted.map((e) => e.payload)).toEqual([
-    { seq, by: 'operator', reason: 'delivery failed' },
-  ]);
-  expect(h.tracker.pushes).toEqual([]);
+  expect(await h.sequence.exited('unstarted')).toBe(true);
+  expect(h.emitted).toEqual([]);
+  expect(h.delivered.at(-1)?.prompt).toBe('carry on');
+  expect(h.tracker.tracker.idleNote('s1')?.text).toBe(
+    'Compaction failed (the agent could not be started). Context is 200k tokens.',
+  );
+  expect(h.sequence.holds(seq)).toBe(true);
 });
 
 test('a batch taken by the agent is unheld at its first line', async () => {
@@ -227,6 +232,9 @@ test('a batch taken by the agent is unheld at its first line', async () => {
   await h.sequence.turnEnded(ended);
   compactLines(h);
   await h.sequence.turnEnded(ended);
+  // A line that is not the turn's own (a rate-limit notice) shows nothing taken.
+  h.sequence.line({ events: [{ type: 'rate_limit', payload: { windows: [] } }] });
+  expect(h.sequence.holds(seq)).toBe(true);
   h.sequence.line({ events: [], turnStart: true });
   expect(h.sequence.holds(seq)).toBe(false);
   // A crash after that carries no held write to drop.
@@ -248,4 +256,43 @@ test('a turn the harness started while the notes file was prepared runs first; t
   expect(h.sequence.refusal('notify')).toBe(nudgeTexts.notNow);
   await h.sequence.turnEnded(ended);
   expect(h.delivered.at(-1)?.prompt).toBe(`/compact ${nudgeTexts.staleFocus}`);
+});
+
+test('a turn that ends while the notes file is prepared does not advance the sequence', async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  const holding = holdWrite(h, 'carry on', operator, true);
+  expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
+  await holding;
+  expect(h.delivered.map((d) => d.prompt)).toEqual([nudgeTexts.nudge(200_000)]);
+});
+
+test('a close keeps nothing already sent held: no resend after a restart, and no drop', async () => {
+  const { h, seq } = await started();
+  await h.sequence.turnEnded(ended);
+  compactLines(h);
+  await h.sequence.turnEnded(ended);
+  expect(h.sequence.holds(seq)).toBe(true);
+  expect(await h.sequence.exited('close')).toBe(false);
+  expect(h.sequence.holds(seq)).toBe(false);
+  expect(h.emitted).toEqual([]);
+  const sent = h.delivered.length;
+  await createContextSequence(h.host).resume();
+  expect(h.delivered).toHaveLength(sent);
+});
+
+test("a harness turn's flux_compact before the nudge records its focus without locking it", async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  h.setStarted(true);
+  await holdWrite(h, 'carry on', operator, true);
+  expect(h.sequence.compact('from the harness turn')).toBe(true);
+  await h.sequence.turnEnded({ ...ended, fromSend: false });
+  // The notes turn writes its notes, and its own call is the one that counts.
+  await mkdir(join(h.host.worktree, '.flux'), { recursive: true });
+  await writeFile(join(h.host.worktree, '.flux', 'state.md'), 'notes');
+  expect(h.sequence.compact('read .flux/state.md first')).toBe(true);
+  expect(h.sequence.compact('a second call')).toBe(true);
+  await h.sequence.turnEnded(ended);
+  expect(h.delivered.at(-1)?.prompt).toBe('/compact read .flux/state.md first');
 });

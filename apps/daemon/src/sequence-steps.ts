@@ -17,6 +17,14 @@ const { abandon, arm, armStep, clear, finish, levelNow, persist, skipTo, taken, 
 // Nothing could be sent (the agent cannot be spawned): the sequence ends, and every held write is
 // dropped as for any write that will never be delivered, so each sender is told and the operator
 // is offered theirs back as a draft. The step's rows are skipped first, never the drops.
+// Held writes sent to an agent that went before taking them: dropped, each sender told, never
+// resent. Writes not yet sent stay held.
+const dropInFlight = (s: Seq, run: Run): void => {
+  if (run.inFlight.length === 0) return;
+  dropHeldWrites(s.host.drops, s.host.session, 'delivery failed', run.inFlight);
+  run.inFlight = [];
+};
+
 const undeliverable = (s: Seq, run: Run): false => {
   clear(run);
   run.inFlight = [];
@@ -170,15 +178,16 @@ const endCompaction = async (
 const causes = {
   boundary: 'no compaction boundary',
   crash: 'the agent crashed',
+  unstarted: 'the agent could not be started',
   limit: "the daemon's 10-minute limit",
 };
 
 export const sequenceSteps: {
   begin: typeof begin;
   sendNudge: typeof sendNudge;
-  undeliverable: typeof undeliverable;
+  dropInFlight: typeof dropInFlight;
   afterNudge: typeof afterNudge;
   deliverNext: typeof deliverNext;
   endCompaction: typeof endCompaction;
   causes: typeof causes;
-} = { begin, sendNudge, undeliverable, afterNudge, deliverNext, endCompaction, causes };
+} = { begin, sendNudge, dropInFlight, afterNudge, deliverNext, endCompaction, causes };

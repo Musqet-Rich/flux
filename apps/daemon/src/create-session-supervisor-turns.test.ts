@@ -54,10 +54,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const setup = async (env: NodeJS.ProcessEnv = {}, commandMs = 30_000) => {
+const setup = async (
+  env: NodeJS.ProcessEnv = {},
+  commandMs = 30_000,
+  fixture = 'compact-manual',
+) => {
   const settings = { ...nudgeSettings };
   const limits = { stepMs: 600_000, commandMs };
-  const h = await nudgeHarness('compact-manual', env, settings, { limits, settleMs });
+  const h = await nudgeHarness(fixture, env, settings, { limits, settleMs });
   const idles = (): number => states(h.emitted).filter((s) => s === 'idle').length;
   const send = (text: string) => h.supervisor.send(text, [], [], null, [], 'operator');
   // Red lowered under the size and the session levelled again, so its next write is due a nudge.
@@ -156,6 +160,22 @@ test('an agent that cannot be started ends the session saying so', async () => {
   await h.supervisor.send('go');
   await until(() => h.supervisor.state() === 'ended');
   expect(reasons(h.emitted).at(-1)).toBe('agent could not be started');
+  await h.supervisor.close();
+});
+
+const turnEnds = (emitted: FluxEvent[]): number =>
+  emitted.filter((e) => e.type === 'turn.ended').length;
+
+test('a turn that opens with init alone (a no-op /compact, real capture) claims the write pending behind it', async () => {
+  fakeTimers();
+  const h = await setup({}, 30_000, 'compact-no-op');
+  await h.send('go');
+  await h.send('/compact');
+  await until(() => turnEnds(h.emitted) === 2);
+  // Its turn was the pending write's, so nothing is left pending: the next write is checked.
+  const next = await h.send('next');
+  expect(h.supervisor.holds(next)).toBe(true);
+  await h.supervisor.close();
 });
 
 test("a write's log row and its delivery stay in the same order when one carries an image", async () => {

@@ -25,7 +25,7 @@ export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-r
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
 // there is one idle, with its push and ring.
 
-const { afterNudge, begin, causes, deliverNext, endCompaction, sendNudge, undeliverable } =
+const { afterNudge, begin, causes, deliverNext, dropInFlight, endCompaction, sendNudge } =
   sequenceSteps;
 const { abandon, clear, eligible, finish, levelNow, persist, skipTo, taken, waiting } = sequenceRun;
 
@@ -45,8 +45,30 @@ const cutAround = (s: Seq, seq: number): void => {
 
 const heldNow = (s: Seq): number => waiting(s, s.run).length;
 
+// The sequence has started but not yet sent its nudge (the notes file being prepared, or a
+// harness turn running first).
+const preparing = (run: Run): boolean => run.phase === 'nudge' && run.step === 0 && !run.waitTurn;
+
+const crashCause = (run: Run, cause: string): string => {
+  if (run.limit) return causes.limit;
+  return cause === 'unstarted' ? causes.unstarted : causes.crash;
+};
+
+// Only a turn's own lines show the agent took what it was sent, never a background task's notice
+// or a rate-limit line.
+const turnLine = (m: Mapped): boolean =>
+  m.turnStart === true ||
+  m.running === true ||
+  m.compacting === true ||
+  m.context !== undefined ||
+  m.turnEnded === true ||
+  m.events.some((e) => e.type === 'msg.assistant' || e.type === 'tool.start');
+
 const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
   taken(s, run);
+  // A turn that ends while the notes file is still being prepared is the harness's: `begin` sends
+  // the nudge once it is ready, so nothing advances here.
+  if (preparing(run)) return true;
   if (run.phase === 'nudge') {
     clear(run);
     // The turn the harness started before the nudge went has ended: the nudge goes now.
@@ -81,8 +103,11 @@ const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
 // persisted to whoever closed it; an interrupt drops the held writes and skips the next nudge;
 // anything else (a crash, or a step limit) carries the sequence on, so the held writes go out.
 // Either way the rows of the step it was on are skipped first, never the drops logged after.
-// A process that never started, or one that went before taking the held writes sent to it, ends
-// the sequence with those writes dropped, so each sender is told (never a silent loss or a resend).
+// Held writes sent to a process that went before taking them (one that never started included)
+// are dropped, each sender told, never resent; writes not yet sent stay held and follow the crash
+// path. A close keeps nothing it already sent: those writes are no longer held, so nothing resends
+// or drops them later. While the notes file is still being prepared, `begin` sends the nudge to
+// the next process.
 const exited = async (
   s: Seq,
   cause: 'close' | 'interrupt' | 'unstarted' | 'other',
@@ -91,6 +116,7 @@ const exited = async (
   if (run === null) return false;
   clear(run);
   if (cause === 'close') {
+    taken(s, run);
     abandon(s, run);
     return false;
   }
@@ -103,12 +129,13 @@ const exited = async (
     finish(s, run);
     return false;
   }
-  if (cause === 'unstarted' || run.inFlight.length > 0) return undeliverable(s, run);
+  dropInFlight(s, run);
+  if (preparing(run)) return true;
   if (run.phase === 'nudge' && run.waitTurn) return sendNudge(s, run);
   if (run.phase === 'nudge' && run.limit) return afterNudge(s, run);
   if (run.phase === 'nudge' || run.phase === 'compact') {
     if (run.landed) return endCompaction(s, run, 'succeeded', '');
-    return endCompaction(s, run, 'failed', run.limit ? causes.limit : causes.crash);
+    return endCompaction(s, run, 'failed', crashCause(run, cause));
   }
   if (run.phase === 'deliver' || heldNow(s) > 0) return deliverNext(s, run);
   finish(s, run);
@@ -119,7 +146,7 @@ const exited = async (
 // harness-started turn inside the sequence.
 const refusal = (run: Run | null, tool: SequenceTool): string | null => {
   if (run === null || run.phase === 'batch') return null;
-  if (run.phase === 'nudge' && !run.waitTurn) return nudgeTexts.notNow;
+  if (run.phase === 'nudge' && run.step !== 0) return nudgeTexts.notNow;
   return tool === 'ask' ? nudgeTexts.notNowAsk : null;
 };
 
@@ -170,7 +197,7 @@ export const createContextSequence = (
       if (start) await begin(s);
     },
     line: (mapped) => {
-      if (s.run !== null && s.run.inFlight.length > 0) taken(s, s.run);
+      if (s.run !== null && s.run.inFlight.length > 0 && turnLine(mapped)) taken(s, s.run);
       line(s.run, mapped, () => {
         if (s.run !== null) persist(s, s.run);
       });
@@ -182,10 +209,12 @@ export const createContextSequence = (
     turnEnded: (end) => (s.run === null ? selfStart(s, end) : turnEnded(s, s.run, end)),
     exited: (cause) => exited(s, cause),
     refusal: (tool) => refusal(s.run, tool),
+    // Before the nudge goes, a harness turn's flux_compact records its focus without locking it,
+    // so the notes turn's own call still counts; it never compacts by itself in the sequence.
     compact: (focus) => {
       if (!inSequence() || s.run === null) return false;
       if (!s.run.focusRecorded) s.run.focus = focus ?? null;
-      s.run.focusRecorded = true;
+      if (s.run.phase !== 'nudge' || s.run.step !== 0) s.run.focusRecorded = true;
       return true;
     },
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
