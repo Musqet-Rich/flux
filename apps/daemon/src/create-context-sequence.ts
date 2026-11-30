@@ -25,8 +25,9 @@ export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-r
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
 // there is one idle, with its push and ring.
 
-const { afterNudge, begin, causes, deliverNext, endCompaction } = sequenceSteps;
-const { abandon, clear, eligible, finish, levelNow, persist, skipTo } = sequenceRun;
+const { afterNudge, begin, causes, deliverNext, endCompaction, sendNudge, undeliverable } =
+  sequenceSteps;
+const { abandon, clear, eligible, finish, levelNow, persist, skipTo, taken, waiting } = sequenceRun;
 
 // The compaction step waits past a turn the harness started: of the rows so far only the
 // `/compact` row itself is skipped, and the step's range starts again after them, judged afresh.
@@ -42,12 +43,14 @@ const cutAround = (s: Seq, seq: number): void => {
   if (s.run !== null && s.run.from > 0) s.run.exclude.push(seq);
 };
 
-const heldNow = (s: Seq): number => s.host.held.held(s.host.session).length;
+const heldNow = (s: Seq): number => waiting(s, s.run).length;
 
 const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
+  taken(s, run);
   if (run.phase === 'nudge') {
     clear(run);
-    return afterNudge(s, run);
+    // The turn the harness started before the nudge went has ended: the nudge goes now.
+    return run.waitTurn ? sendNudge(s, run) : afterNudge(s, run);
   }
   if (run.phase === 'compact') {
     // A turn with a model call and no compaction lines is one the harness started ahead of it:
@@ -78,7 +81,12 @@ const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
 // persisted to whoever closed it; an interrupt drops the held writes and skips the next nudge;
 // anything else (a crash, or a step limit) carries the sequence on, so the held writes go out.
 // Either way the rows of the step it was on are skipped first, never the drops logged after.
-const exited = async (s: Seq, cause: 'close' | 'interrupt' | 'other'): Promise<boolean> => {
+// A process that never started, or one that went before taking the held writes sent to it, ends
+// the sequence with those writes dropped, so each sender is told (never a silent loss or a resend).
+const exited = async (
+  s: Seq,
+  cause: 'close' | 'interrupt' | 'unstarted' | 'other',
+): Promise<boolean> => {
   const run = s.run;
   if (run === null) return false;
   clear(run);
@@ -89,10 +97,14 @@ const exited = async (s: Seq, cause: 'close' | 'interrupt' | 'other'): Promise<b
   if (cause === 'interrupt') {
     skipTo(s, run, s.host.lastSeq());
     if (run.phase !== 'batch') s.host.held.setSkipNudge(s.host.session, true);
-    if (heldNow(s) > 0) dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
+    if (s.host.held.held(s.host.session).length > 0) {
+      dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
+    }
     finish(s, run);
     return false;
   }
+  if (cause === 'unstarted' || run.inFlight.length > 0) return undeliverable(s, run);
+  if (run.phase === 'nudge' && run.waitTurn) return sendNudge(s, run);
   if (run.phase === 'nudge' && run.limit) return afterNudge(s, run);
   if (run.phase === 'nudge' || run.phase === 'compact') {
     if (run.landed) return endCompaction(s, run, 'succeeded', '');
@@ -103,9 +115,11 @@ const exited = async (s: Seq, cause: 'close' | 'interrupt' | 'other'): Promise<b
   return false;
 };
 
+// Before the nudge goes (a harness turn running first), only the ask is refused, as in any
+// harness-started turn inside the sequence.
 const refusal = (run: Run | null, tool: SequenceTool): string | null => {
   if (run === null || run.phase === 'batch') return null;
-  if (run.phase === 'nudge') return nudgeTexts.notNow;
+  if (run.phase === 'nudge' && !run.waitTurn) return nudgeTexts.notNow;
   return tool === 'ask' ? nudgeTexts.notNowAsk : null;
 };
 
@@ -156,6 +170,7 @@ export const createContextSequence = (
       if (start) await begin(s);
     },
     line: (mapped) => {
+      if (s.run !== null && s.run.inFlight.length > 0) taken(s, s.run);
       line(s.run, mapped, () => {
         if (s.run !== null) persist(s, s.run);
       });

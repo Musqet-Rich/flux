@@ -460,7 +460,7 @@ test('message_start carries the model as the running spec; init, the configured 
   const pending: Pending = { tools: new Map(), thinking: null, agents: new Map() };
   expect(
     mapClaudeLine({ kind: 'init', sessionId: 'sid', model: 'claude-fable-5', cwd }, pending, cwd),
-  ).toEqual({ events: [], agentSessionId: 'sid' });
+  ).toEqual({ events: [], agentSessionId: 'sid', turnStart: true });
   expect(
     mapClaudeLine({ kind: 'context', tokens: 5, model: 'claude-opus-5' }, pending, cwd),
   ).toEqual({

@@ -196,3 +196,56 @@ test("a step's timer that fired just before the step moved on does nothing", asy
   await Promise.all(h.queued.map((work) => work()));
   expect(h.interrupts).toEqual([]);
 });
+
+test('an agent that never started takes no held write: each is dropped, never lost or resent', async () => {
+  const { h, seq } = await started();
+  await h.sequence.turnEnded(ended);
+  compactLines(h);
+  // The batch goes to a process that, it turns out, never started.
+  expect(await h.sequence.turnEnded(ended)).toBe(true);
+  expect(h.delivered.at(-1)?.prompt).toBe('carry on');
+  expect(h.sequence.holds(seq)).toBe(true);
+  expect(await h.sequence.exited('unstarted')).toBe(false);
+  expect(h.emitted.map((e) => e.payload)).toEqual([
+    { seq, by: 'operator', reason: 'delivery failed' },
+  ]);
+  expect(h.sequence.holds(seq)).toBe(false);
+  expect(h.host.held.sequence('s1')).toBeNull();
+});
+
+test('a nudge sent to an agent that never started drops what is held, not a compaction failure', async () => {
+  const { h, seq } = await started();
+  expect(await h.sequence.exited('unstarted')).toBe(false);
+  expect(h.emitted.map((e) => e.payload)).toEqual([
+    { seq, by: 'operator', reason: 'delivery failed' },
+  ]);
+  expect(h.tracker.pushes).toEqual([]);
+});
+
+test('a batch taken by the agent is unheld at its first line', async () => {
+  const { h, seq } = await started();
+  await h.sequence.turnEnded(ended);
+  compactLines(h);
+  await h.sequence.turnEnded(ended);
+  h.sequence.line({ events: [], turnStart: true });
+  expect(h.sequence.holds(seq)).toBe(false);
+  // A crash after that carries no held write to drop.
+  expect(await h.sequence.exited('other')).toBe(false);
+  expect(h.emitted).toEqual([]);
+});
+
+test('a turn the harness started while the notes file was prepared runs first; the nudge goes at its end', async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  h.setStarted(true);
+  await holdWrite(h, 'carry on', operator, true);
+  expect(h.delivered).toEqual([]);
+  // In that turn only the ask is refused, as in any harness-started turn in the sequence.
+  expect(h.sequence.refusal('notify')).toBeNull();
+  expect(h.sequence.refusal('ask')).toBe(nudgeTexts.notNowAsk);
+  expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
+  expect(h.delivered.map((d) => d.prompt)).toEqual([nudgeTexts.nudge(200_000)]);
+  expect(h.sequence.refusal('notify')).toBe(nudgeTexts.notNow);
+  await h.sequence.turnEnded(ended);
+  expect(h.delivered.at(-1)?.prompt).toBe(`/compact ${nudgeTexts.staleFocus}`);
+});

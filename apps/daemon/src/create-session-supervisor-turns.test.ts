@@ -1,10 +1,13 @@
 import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import { statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { nudgeHarness, nudgeSettings } from '../test/nudge-harness.ts';
+import { sessionHarness } from '../test/session-harness.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 
 // Which write starts a turn, through the real supervisor and the fake agent replaying a real
@@ -24,6 +27,11 @@ const until = (check: () => boolean): Promise<void> =>
 const states = (emitted: FluxEvent[]): string[] =>
   emitted.flatMap((e) =>
     fluxEvent.isKnown(e) && e.type === 'session.state' ? [e.payload.state] : [],
+  );
+
+const reasons = (emitted: FluxEvent[]): string[] =>
+  emitted.flatMap((e) =>
+    fluxEvent.isKnown(e) && e.type === 'session.state' ? [e.payload.reason ?? ''] : [],
   );
 
 const texts = (emitted: FluxEvent[]): string[] =>
@@ -132,6 +140,7 @@ test('a write sent while an earlier one is still pending passes straight through
 });
 
 test('two writes queued behind a turn run as turns of their own, and neither is checked as self-started', async () => {
+  fakeTimers();
   const h = await setup();
   await h.send('go');
   await h.send('A');
@@ -140,6 +149,13 @@ test('two writes queued behind a turn run as turns of their own, and neither is 
   expect(h.sent()).toEqual(['go', 'A', 'B']);
   expect(h.held.sequence('s1')).toBeNull();
   await h.supervisor.close();
+});
+
+test('an agent that cannot be started ends the session saying so', async () => {
+  const h = await sessionHarness({}, undefined, join(tmpdir(), 'flux-no-such-claude'));
+  await h.supervisor.send('go');
+  await until(() => h.supervisor.state() === 'ended');
+  expect(reasons(h.emitted).at(-1)).toBe('agent could not be started');
 });
 
 test("a write's log row and its delivery stay in the same order when one carries an image", async () => {

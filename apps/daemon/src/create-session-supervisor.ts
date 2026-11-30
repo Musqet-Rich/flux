@@ -83,6 +83,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
   if (mapped.running === true || mapped.context !== undefined || mapped.compacting === true) {
     supervisorTurns.started(ctx);
   }
+  if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);
   if (mapped.running === true) setState(ctx, 'running');
   if (mapped.delta !== undefined) {
     const forSeq = ctx.log.lastSeq(ctx.session) + 1;
@@ -113,25 +114,40 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
   if (mapped.turnEnded === true) await turnEnded(ctx, mapped);
 };
 
-const exitEnd = (carriesOn: boolean, cause: 'close' | 'interrupt' | 'other') => {
+type ExitCause = 'close' | 'interrupt' | 'unstarted' | 'other';
+
+// Only the operator's interrupt drops a folded push with the idle push it rode on: they stopped
+// the turn themselves. Any other end with no idle push to follow pushes it on its own.
+const exitEnd = (carriesOn: boolean, cause: ExitCause) => {
   if (carriesOn) return 'carries' as const;
-  return cause === 'other' ? ('crash' as const) : ('caused' as const);
+  return cause === 'interrupt' ? ('caused' as const) : ('crash' as const);
+};
+
+const exitReason = (code: number | null, cause: ExitCause): string => {
+  if (cause === 'unstarted') return 'agent could not be started';
+  return code === null ? 'agent killed' : `agent exited with ${code}`;
 };
 
 // A nudge sequence may carry on past the exit (a crash nobody caused, a step's time limit),
 // keeping the session reported running; any other exit ends it. The tracker hears after the
 // sequence, so a failure the sequence folded into the idle push is kept for it when the sequence
-// carries on, pushed on its own after a crash, and dropped after an interrupt or close.
-const handleExit = async (ctx: Context, code: number | null, stderr: string): Promise<void> => {
+// carries on, and otherwise pushed on its own unless the operator interrupted.
+const handleExit = async (
+  ctx: Context,
+  code: number | null,
+  stderr: string,
+  unstarted: boolean,
+): Promise<void> => {
   ctx.agent = null;
   supervisorTurns.reset(ctx);
   ctx.adapter.reset();
-  const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : 'other';
+  const other = unstarted ? 'unstarted' : 'other';
+  const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : other;
   ctx.interrupting = false;
   const carriesOn = (await ctx.sequence?.exited(cause)) ?? false;
   ctx.context?.exited(ctx.session, exitEnd(carriesOn, cause));
   if (!ctx.closing && !carriesOn) {
-    const why = code === null ? 'agent killed' : `agent exited with ${code}`;
+    const why = exitReason(code, cause);
     setState(ctx, 'ended', stderr === '' ? why : `${why}: ${stderr}`);
   }
 };
@@ -146,7 +162,8 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
   });
   agent.onExit((code) => {
     const stderr = agent.stderr();
-    ctx.queue = ctx.queue.then(() => handleExit(ctx, code, stderr));
+    const unstarted = agent.started?.() === false;
+    ctx.queue = ctx.queue.then(() => handleExit(ctx, code, stderr, unstarted));
   });
   ctx.agent = agent;
   return agent;

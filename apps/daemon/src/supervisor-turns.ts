@@ -5,22 +5,30 @@ import type { SendFrom } from './supervisor-types.ts';
 // turn that ends was started by a write, and who is at the session now.
 //
 // A write sent while a turn runs is pending: Claude may run it as a turn of its own after that one,
-// or fold it into it. A turn that starts with no idle send behind it takes the oldest pending write
-// as its own. While anything is pending a new write passes straight through and a turn's end is
-// not checked as self-started, so nothing is ever sent ahead of a pending write. When a turn ends
-// with writes still pending and no turn starts within the settle window, they were folded in and
-// are forgotten, so the bookkeeping always comes back to a known state. Wrong guesses err towards
-// a write let through unchecked or a turn checked as self-started, never towards a nudge or
-// `/compact` bound to the wrong turn.
+// or fold it into it. A turn opens with its first line (Claude's `init`, a `status: requesting`, a
+// reading or a compaction line); one that opens with no idle send behind it takes the oldest
+// pending write as its own. While anything is pending a new write passes straight through and a
+// turn's end is not checked as self-started, so nothing is sent ahead of a pending write. When a
+// turn ends with writes still pending, they are forgotten as folded in only if no turn opens within
+// the settle window (30 seconds), which a hook starting restarts, so the bookkeeping always comes
+// back to a known state. Wrong guesses let a write through unchecked or check a turn as
+// self-started; a nudge can be bound to the wrong turn only if a pending write's turn shows no
+// line at all for the whole window.
 
-const defaultSettleMs = 5000;
+const defaultSettleMs = 30_000;
 
-const clearSettle = (ctx: Context): void => {
+// The part of the supervisor's state this works on.
+export type TurnState = Pick<
+  Context,
+  'state' | 'queued' | 'fromSend' | 'started' | 'operatorTurn' | 'settle' | 'settleMs' | 'queue'
+>;
+
+const clearSettle = (ctx: TurnState): void => {
   if (ctx.settle !== null) clearTimeout(ctx.settle);
   ctx.settle = null;
 };
 
-const forget = (ctx: Context, timer: ReturnType<typeof setTimeout>): Promise<void> => {
+const forget = (ctx: TurnState, timer: ReturnType<typeof setTimeout>): Promise<void> => {
   if (ctx.settle === timer && !ctx.started) {
     ctx.settle = null;
     ctx.queued = [];
@@ -28,9 +36,9 @@ const forget = (ctx: Context, timer: ReturnType<typeof setTimeout>): Promise<voi
   return Promise.resolve();
 };
 
-// Run on the line queue, so it never interleaves with a line; a turn that started meanwhile has
-// already cleared it.
-const armSettle = (ctx: Context): void => {
+// (Re)starts the window. When it runs out, the forgetting runs on the line queue, so it never
+// interleaves with a line; a turn that opened meanwhile has already cleared the window.
+const armSettle = (ctx: TurnState): void => {
   clearSettle(ctx);
   const timer = setTimeout(() => {
     ctx.queue = ctx.queue.catch(() => {}).then(() => forget(ctx, timer));
@@ -40,10 +48,10 @@ const armSettle = (ctx: Context): void => {
 };
 
 // No turn is running or waiting on an answer, and no write is pending.
-const startsTurn = (ctx: Context): boolean =>
+const startsTurn = (ctx: TurnState): boolean =>
   ctx.state !== 'running' && ctx.state !== 'waiting_user' && ctx.queued.length === 0;
 
-const markWrite = (ctx: Context, from: SendFrom, starts: boolean): void => {
+const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean): void => {
   if (!starts) {
     ctx.queued.push(from);
     // Sent between turns: its own turn may be a moment away, so the window starts again.
@@ -58,7 +66,7 @@ const markWrite = (ctx: Context, from: SendFrom, starts: boolean): void => {
 };
 
 // The first line of a turn.
-const started = (ctx: Context): void => {
+const started = (ctx: TurnState): void => {
   if (ctx.started) return;
   ctx.started = true;
   clearSettle(ctx);
@@ -67,8 +75,13 @@ const started = (ctx: Context): void => {
   ctx.fromSend = true;
 };
 
+// A hook starting between turns: a turn is on its way, so the window starts again.
+const stirring = (ctx: TurnState): void => {
+  if (ctx.settle !== null) armSettle(ctx);
+};
+
 // A turn ended: whether a write started it, and whether one is still pending behind it.
-const ended = (ctx: Context): { fromSend: boolean; unconsumed: boolean } => {
+const ended = (ctx: TurnState): { fromSend: boolean; unconsumed: boolean } => {
   const out = { fromSend: ctx.fromSend, unconsumed: ctx.queued.length > 0 };
   ctx.operatorTurn = false;
   ctx.fromSend = false;
@@ -78,7 +91,7 @@ const ended = (ctx: Context): { fromSend: boolean; unconsumed: boolean } => {
 };
 
 // The process is gone: nothing it was sent is pending any more.
-const reset = (ctx: Context): void => {
+const reset = (ctx: TurnState): void => {
   clearSettle(ctx);
   ctx.operatorTurn = false;
   ctx.queued = [];
@@ -86,13 +99,14 @@ const reset = (ctx: Context): void => {
   ctx.started = false;
 };
 
-const operatorAt = (ctx: Context): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
+const operatorAt = (ctx: TurnState): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
 
 export const supervisorTurns: {
   startsTurn: typeof startsTurn;
   markWrite: typeof markWrite;
   started: typeof started;
+  stirring: typeof stirring;
   ended: typeof ended;
   reset: typeof reset;
   operatorAt: typeof operatorAt;
-} = { startsTurn, markWrite, started, ended, reset, operatorAt };
+} = { startsTurn, markWrite, started, stirring, ended, reset, operatorAt };

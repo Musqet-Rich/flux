@@ -49,6 +49,10 @@ export interface Mapped {
   // A main-agent compaction is running or reported its result, whether or not it succeeded: the
   // turn is a `/compact` turn, not one the harness started (ADR 0042 § 20).
   compacting?: boolean;
+  // A turn's first line (Claude's `init`, once per turn), and a line that shows one on its way (a
+  // hook starting), for telling which turn is whose (supervisor-turns.ts, ADR 0042 § 20).
+  turnStart?: boolean;
+  hookStarted?: boolean;
   // What the agent says it is running, whenever it says so (protocol.md § 5 `agent.spec`); the
   // supervisor logs it when it differs from the last one logged, so the mappers need no memory.
   spec?: RunningSpec;

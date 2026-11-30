@@ -141,7 +141,7 @@ const withLevels = (
 
 test('message_start names the model; the effort is read when the turn ends', () => {
   const { adapter, asked } = withLevels({ 'sid-1': 'high' });
-  expect(adapter.mapLine(init())).toEqual({ events: [], agentSessionId: 'sid-1' });
+  expect(adapter.mapLine(init())).toEqual({ events: [], agentSessionId: 'sid-1', turnStart: true });
   // A fresh session: nothing has been read yet, so the spec is the model alone.
   expect(adapter.mapLine(messageStart('claude-fable-5-1'))?.spec).toEqual({
     model: 'claude-fable-5-1',

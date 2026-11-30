@@ -79,3 +79,13 @@ test('a result that is an error ends the turn as errored', () => {
   const mapped = mapClaudeLine({ kind: 'result', isError: true }, fresh(), cwd);
   expect(mapped).toMatchObject({ turnEnded: true, turnError: true });
 });
+
+// ADR 0042 § 20: which turn is whose. Each turn opens with `init`, and a hook starting shows a
+// turn on its way; the hook line is still logged as the raw row it always was.
+test('init opens a turn and a hook starting shows one coming, from a real capture', () => {
+  const mapped = replay('session-two-turns');
+  expect(mapped.filter((m) => m.turnStart === true)).toHaveLength(2);
+  const hooks = mapped.filter((m) => m.hookStarted === true);
+  expect(hooks).toHaveLength(2);
+  expect(hooks.map((m) => m.events[0]?.type)).toEqual(['raw', 'raw']);
+});

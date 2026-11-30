@@ -27,6 +27,9 @@ export interface AgentProcess {
   kill: () => void;
   // The tail of what the agent wrote to stderr, for the reason a session ended.
   stderr: () => string;
+  // False once the process is known never to have started (its binary missing), so nothing it
+  // was sent reached an agent; absent where the harness cannot tell.
+  started?: () => boolean;
 }
 
 export interface SpawnClaudeOptions {
@@ -156,5 +159,6 @@ export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
     },
     // Claude's stderr is not captured (ADR 0007): its failures arrive as `result` lines.
     stderr: () => '',
+    started: () => child.pid !== undefined,
   };
 };

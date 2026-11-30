@@ -231,7 +231,9 @@ const mapBody = (line: ClaudeLine, pending: Pending, cwd: string): Mapped => {
   // one each call actually ran (`claude-haiku-4-5-20251001`, and a `/model` mid-session shows
   // there). Only the latter is the running spec: the two differ for any dated model, and the
   // transcript's effort belongs to the resolved id.
-  if (line.kind === 'init') return { events: [], agentSessionId: line.sessionId };
+  if (line.kind === 'init') {
+    return { events: [], agentSessionId: line.sessionId, turnStart: true };
+  }
   if (line.kind === 'user_text') {
     return { events: [{ type: 'msg.user', payload: { text: line.text } }] };
   }
@@ -261,7 +263,10 @@ const mapBody = (line: ClaudeLine, pending: Pending, cwd: string): Mapped => {
   }
   const mapped = thinking(line, pending) ?? signal(line, pending) ?? compact(line, pending);
   if (mapped !== null) return mapped;
-  return raw(line.kind === 'other' ? line.data : line);
+  const data = line.kind === 'other' ? line.data : line;
+  // A hook starting (logged raw as before) shows a turn on its way (ADR 0042 § 20).
+  const hook = isRecord(data) && data['subtype'] === 'hook_started';
+  return hook ? { ...raw(data), hookStarted: true } : raw(data);
 };
 
 const underParent = (mapped: Mapped, parent: string): Mapped => {

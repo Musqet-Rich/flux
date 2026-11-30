@@ -11,12 +11,15 @@ import { sequenceRun } from './sequence-run.ts';
 // A nudge sequence's steps (create-context-sequence.ts): the nudge, the compaction the daemon
 // sends itself, and the held writes after it.
 
-const { abandon, arm, armStep, clear, finish, levelNow, persist, skipTo } = sequenceRun;
+const { abandon, arm, armStep, clear, finish, levelNow, persist, skipTo, taken, waiting } =
+  sequenceRun;
 
 // Nothing could be sent (the agent cannot be spawned): the sequence ends, and every held write is
 // dropped as for any write that will never be delivered, so each sender is told and the operator
 // is offered theirs back as a draft. The step's rows are skipped first, never the drops.
 const undeliverable = (s: Seq, run: Run): false => {
+  clear(run);
+  run.inFlight = [];
   skipTo(s, run, s.host.lastSeq());
   dropHeldWrites(s.host.drops, s.host.session, 'delivery failed');
   finish(s, run);
@@ -54,22 +57,32 @@ const sendCompact = (s: Seq, run: Run, focus: string): Promise<boolean> => {
   return sendStep(s, run, `/compact ${focus}`);
 };
 
+// The nudge, or for a session with no tool that writes a file the compaction at once.
+const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
+  run.waitTurn = false;
+  const record = s.host.record();
+  if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
+  persist(s, run);
+  return sendStep(s, run, nudgeTexts.nudge(record.contextTokens ?? 0));
+};
+
 // True while the sequence runs on. An archive or restart while git ran leaves no sequence row and
-// spawns no agent for it.
+// spawns no agent for it; a turn the harness started meanwhile runs first, and the nudge goes as
+// it ends, so that turn's end is never taken for the nudge's.
 const begin = async (s: Seq): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
   s.run = run;
   const closes = s.host.closes();
-  const record = s.host.record();
   await notesFile.exclude(s.host.worktree);
   run.notes = await notesFile.stamp(s.host.worktree);
   if (s.host.closes() !== closes || s.run !== run) {
     abandon(s, run);
     return false;
   }
-  if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
+  if (!s.host.started()) return sendNudge(s, run);
+  run.waitTurn = true;
   persist(s, run);
-  return sendStep(s, run, nudgeTexts.nudge(record.contextTokens ?? 0));
+  return true;
 };
 
 // The notes turn ended (or ran past its limit): the compaction goes out whatever the turn did,
@@ -83,7 +96,7 @@ const afterNudge = async (s: Seq, run: Run): Promise<boolean> => {
   return sendCompact(s, run, focus);
 };
 
-// Held writes sent as one input, each unheld once it is. Writes arriving while it is prepared are
+// Held writes sent as one input, each unheld once a line shows the agent took it. Writes arriving while it is prepared are
 // held too (the phase is `deliver` until it is sent) and go after its turn.
 const sendHeld = async (
   s: Seq,
@@ -92,17 +105,16 @@ const sendHeld = async (
   out: Batch,
   startsTurn: boolean,
 ): Promise<boolean> => {
-  const { held, session } = s.host;
   if (!(await sendOrEnd(s, run, out, startsTurn))) return false;
-  for (const write of writes) held.unhold(session, write.seq);
-  run.phase = held.held(session).length > 0 ? 'deliver' : 'batch';
+  run.inFlight = writes.map((w) => w.seq);
+  run.phase = waiting(s, run).length > 0 ? 'deliver' : 'batch';
   return true;
 };
 
 // The next held command alone, then the held writes as one turn; false when nothing is left or
 // nothing could be sent, the sequence then ended.
 const deliverNext = async (s: Seq, run: Run, startsTurn = true): Promise<boolean> => {
-  const all = s.host.held.held(s.host.session);
+  const all = waiting(s, run);
   const command = all.find((w) => w.kind === 'command');
   const writes = all.filter((w) => w.kind === 'write');
   clear(run);
@@ -125,6 +137,7 @@ const deliverNext = async (s: Seq, run: Run, startsTurn = true): Promise<boolean
 // next, so the session stays running until the last turn ends.
 const afterCommand = async (s: Seq, run: Run): Promise<void> => {
   if (s.host.started()) return;
+  taken(s, run);
   const closes = s.host.closes();
   if (!(await deliverNext(s, run)) && s.host.closes() === closes) s.host.idle();
 };
@@ -162,8 +175,10 @@ const causes = {
 
 export const sequenceSteps: {
   begin: typeof begin;
+  sendNudge: typeof sendNudge;
+  undeliverable: typeof undeliverable;
   afterNudge: typeof afterNudge;
   deliverNext: typeof deliverNext;
   endCompaction: typeof endCompaction;
   causes: typeof causes;
-} = { begin, afterNudge, deliverNext, endCompaction, causes };
+} = { begin, sendNudge, undeliverable, afterNudge, deliverNext, endCompaction, causes };

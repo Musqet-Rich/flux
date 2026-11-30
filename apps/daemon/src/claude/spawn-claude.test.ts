@@ -67,6 +67,7 @@ test('reports an agent that never started as an exit with no code', async () => 
     agent.onExit(resolve);
   });
   expect(await exit).toBeNull();
+  expect(agent.started?.()).toBe(false);
   expect(await agent.close()).toBeNull();
 });
 

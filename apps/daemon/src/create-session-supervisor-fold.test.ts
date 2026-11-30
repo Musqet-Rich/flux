@@ -131,10 +131,10 @@ test('an interrupt during the batch drops the folded failure: the operator stopp
   expect(h.tracker()?.idleNote('s1')).toBeNull();
 });
 
-test('a close during the batch drops the folded failure too', async () => {
+test('a close during the batch (a restart, archive or daemon stop) pushes the folded failure alone', async () => {
   const h = await batchHanging();
   await h.supervisor.close();
-  expect(h.pushes).toEqual([]);
+  expect(h.pushes).toEqual([{ session: 's1', type: 'context-red', summary: crashed }]);
   expect(h.tracker()?.idleNote('s1')).toBeNull();
 });
 

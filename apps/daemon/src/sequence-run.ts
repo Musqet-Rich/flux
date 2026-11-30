@@ -62,7 +62,8 @@ export interface ContextSequence {
   inSequence: () => boolean;
   seen: (level: ContextLevel) => void;
   turnEnded: (end: TurnEnd) => Promise<boolean>;
-  exited: (cause: 'close' | 'interrupt' | 'other') => Promise<boolean>;
+  // `unstarted`: the process never started, so nothing it was sent reached an agent.
+  exited: (cause: 'close' | 'interrupt' | 'unstarted' | 'other') => Promise<boolean>;
   refusal: (tool: SequenceTool) => string | null;
   compact: (focus?: string) => boolean;
   holds: (seq: number) => boolean;
@@ -82,6 +83,10 @@ export interface Run {
   step: number;
   // Writes held during the open step range, whose rows stay readable.
   exclude: number[];
+  // Held writes sent but not yet shown taken (no line from the agent since), still held so an
+  // agent that never started can drop them; and whether the nudge waits for a turn already running.
+  inFlight: number[];
+  waitTurn: boolean;
   compacting: boolean;
   reading: boolean;
   limit: boolean;
@@ -106,6 +111,8 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   from: 0,
   step: 0,
   exclude: [],
+  inFlight: [],
+  waitTurn: false,
   compacting: false,
   reading: false,
   limit: false,
@@ -184,6 +191,16 @@ const abandon = (s: Seq, run: Run): void => {
   if (s.run === run) s.run = null;
 };
 
+// The held writes not yet sent.
+const waiting = (s: Seq, run: Run | null): HeldWrite[] =>
+  s.host.held.held(s.host.session).filter((w) => !(run?.inFlight.includes(w.seq) ?? false));
+
+// What was sent reached the agent (a line came, or a command's time ran out): no longer held.
+const taken = (s: Seq, run: Run): void => {
+  for (const seq of run.inFlight) s.host.held.unhold(s.host.session, seq);
+  run.inFlight = [];
+};
+
 const defaultLimits: SequenceLimits = { stepMs: 10 * 60_000, commandMs: 30_000 };
 
 export const sequenceRun: {
@@ -198,6 +215,8 @@ export const sequenceRun: {
   finish: typeof finish;
   abandon: typeof abandon;
   skipTo: typeof skipTo;
+  waiting: typeof waiting;
+  taken: typeof taken;
 } = {
   defaultLimits,
   fresh: freshRun,
@@ -210,4 +229,6 @@ export const sequenceRun: {
   finish,
   abandon,
   skipTo,
+  waiting,
+  taken,
 };
