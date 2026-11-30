@@ -9,8 +9,9 @@ import { DaemonError } from './daemon-error.ts';
 import { helpAgentSpec } from './help-agent-spec.ts';
 
 // The box's runtime settings (protocol.md § 7, `settings.get`/`settings.set`), one JSON row in
-// the `settings` table. Anything not stored falls back to the defaults below, so a fresh box
-// behaves exactly as before the operator touched anything.
+// the `settings` table, with the context thresholds (ADR 0042 § 20) in a row of their own. Anything
+// not stored falls back to the defaults below, so a fresh box behaves exactly as before the
+// operator touched anything.
 
 export interface SettingsStore {
   get: () => FluxSettings;
@@ -34,6 +35,9 @@ export interface SettingsStoreOptions {
 }
 
 const key = 'flux';
+// The thresholds stay out of the `flux` row: a daemon from before them rejects a row with keys it
+// does not know and falls back to the defaults for every setting, so a rollback would lose them.
+const thresholdsKey = 'context_thresholds';
 const agentsKey = 'agents';
 const seededKey = 'defaults_seeded';
 
@@ -55,6 +59,25 @@ const parse = (value: unknown): Partial<FluxSettings> => {
   } catch {
     return {};
   }
+};
+
+const parseThresholds = (value: unknown): Partial<FluxSettings> => {
+  const stored = parse(value);
+  return {
+    ...(stored.contextHighTokens === undefined
+      ? {}
+      : { contextHighTokens: stored.contextHighTokens }),
+    ...(stored.contextRedTokens === undefined ? {} : { contextRedTokens: stored.contextRedTokens }),
+  };
+};
+
+// The `flux` row in exactly the shape every daemon reads; the thresholds go in their own row.
+const split = (next: FluxSettings): { flux: string; thresholds: string } => {
+  const { contextHighTokens, contextRedTokens, ...flux } = next;
+  return {
+    flux: JSON.stringify(flux),
+    thresholds: JSON.stringify({ contextHighTokens, contextRedTokens }),
+  };
 };
 
 // The saved-Agents row, validated whole through the protocol guard; an unknown key or a bad
@@ -124,7 +147,11 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
   const base = defaults(options.reposDir);
-  const get = (): FluxSettings => merge(base, parse(select.get(key)?.['value']));
+  const value = (row: string): unknown => select.get(row)?.['value'];
+  // A `flux` row holding thresholds (an unreleased build of this change) still reads; the
+  // thresholds row wins over it.
+  const get = (): FluxSettings =>
+    merge(base, { ...parse(value(key)), ...parseThresholds(value(thresholdsKey)) });
   const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
   return {
     get,
@@ -135,7 +162,9 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
     set: (patch) => {
       checkThresholds(get(), patch);
       const next = merge(get(), cleanReposDir(patch));
-      upsert.run(key, JSON.stringify(next));
+      const rows = split(next);
+      upsert.run(key, rows.flux);
+      upsert.run(thresholdsKey, rows.thresholds);
       return next;
     },
     getAgents,
