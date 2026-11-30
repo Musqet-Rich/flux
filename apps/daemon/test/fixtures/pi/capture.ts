@@ -2,13 +2,15 @@
 // Captures raw `pi --mode rpc` stdout into fixture files (see README.md).
 //   node capture.ts <scenario> <outDir>
 // Spawns pi the way the daemon does, plays a fake control socket for the Flux tools, and writes
-// <scenario>.jsonl (stdout as emitted), <scenario>.stderr.txt and <scenario>.meta.json.
+// <scenario>.jsonl (stdout as emitted), <scenario>.stderr.txt and <scenario>.meta.json, then
+// runs the mechanical scrub (../../scrub-fixtures.ts) over them, as part of capturing.
 // Real pi, real provider, real money: keep the prompts small.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { finished } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const [scenario = '', outDir = ''] = process.argv.slice(2);
@@ -121,7 +123,9 @@ const child = spawn(pi, args, {
   stdio: ['pipe', 'pipe', 'pipe'],
 });
 const out = createWriteStream(join(outDir, `${scenario}.jsonl`));
-child.stderr.pipe(createWriteStream(join(outDir, `${scenario}.stderr.txt`)));
+const errOut = createWriteStream(join(outDir, `${scenario}.stderr.txt`));
+child.stderr.pipe(errOut);
+const scrub = fileURLToPath(new URL('../../scrub-fixtures.ts', import.meta.url));
 
 let buffer = '';
 let aborted = false;
@@ -151,10 +155,16 @@ child.stdout.on('data', (chunk: Buffer) => {
     if (event.type === 'agent_settled' || rejected) setTimeout(() => child.stdin.end(), 500);
   }
 });
-child.on('exit', (code, signal) => {
+child.on('close', async (code, signal) => {
   const meta = { code, signal, args: args.filter((a) => !a.startsWith('/')) };
   writeFileSync(join(outDir, `${scenario}.meta.json`), `${JSON.stringify(meta, null, 2)}\n`);
   console.error('exit', code, signal);
+  out.end();
+  await Promise.all([finished(out), finished(errOut)]);
+  const files = ['jsonl', 'stderr.txt', 'meta.json'].map((ext) =>
+    join(outDir, `${scenario}.${ext}`),
+  );
+  spawnSync(process.execPath, [scrub, ...files], { stdio: 'inherit' });
   server.close();
   process.exit(0);
 });

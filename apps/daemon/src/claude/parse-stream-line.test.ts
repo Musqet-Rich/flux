@@ -65,8 +65,8 @@ test('the signal session parses thinking, tasks, the push and the PR', () => {
   expect(signals.find((l) => l?.kind === 'pr_published')).toEqual({
     kind: 'pr_published',
     provider: 'github',
-    url: 'https://github.com/Musqet-Rich/flux/pull/19',
-    repo: 'Musqet-Rich/flux',
+    url: 'https://github.com/Acme-Rich/flux/pull/19',
+    repo: 'Acme-Rich/flux',
     identifier: '19',
     action: 'created',
   });
@@ -126,7 +126,7 @@ test('init carries the agent session id, the model and the cwd the agent slugs',
     kind: 'init',
     sessionId: '86845ede-f4a6-4fc1-a5fb-b6aa1705796b',
     model: 'claude-fable-5',
-    cwd: '/private/tmp/claude-501/-Users-richhenderson-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/fixture-repo',
+    cwd: '/private/tmp/claude-501/-home-user-code-flux/73ccd0c9-0938-49eb-9548-e002f2d31a8d/scratchpad/fixture-repo',
   });
   expect(
     parseStreamLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 'x' })),
