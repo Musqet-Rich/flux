@@ -182,12 +182,33 @@ test('the run accumulator resets between runs on the same process', () => {
   expect(state.tools.size).toBe(0);
 });
 
-// ADR 0042 § 20: pi's compaction counts only when its end is neither aborted nor to be retried.
+// ADR 0042 § 20: pi's compaction counts when its end is not aborted and names no error. The
+// shapes are pi's own `compaction_end` emits (its agent-session.js).
 test.each([
   [{ reason: 'threshold' }, {}],
   [{ reason: 'threshold', aborted: false, willRetry: false }, {}],
-  [{ reason: 'threshold', aborted: true }, undefined],
-  [{ reason: 'overflow', willRetry: true }, undefined],
+  // A successful overflow compaction: the interrupted turn is retried after it.
+  [{ reason: 'overflow', aborted: false, willRetry: true }, {}],
+  [{ reason: 'threshold', aborted: true, willRetry: false }, undefined],
+  // Every failure: neither aborted nor retried, with an error.
+  [
+    {
+      reason: 'threshold',
+      aborted: false,
+      willRetry: false,
+      errorMessage: 'Auto-compaction failed: boom',
+    },
+    undefined,
+  ],
+  [
+    {
+      reason: 'overflow',
+      aborted: false,
+      willRetry: false,
+      errorMessage: 'Context overflow recovery failed: boom',
+    },
+    undefined,
+  ],
 ])('compaction_end %o is a compaction: %o', (fields, compacted) => {
   const mapped = mapPiLine({ kind: 'notice', event: 'compaction_end', fields }, pending(), cwd);
   expect(mapped.events).toEqual([
