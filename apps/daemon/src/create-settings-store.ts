@@ -4,12 +4,14 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 import { helpAgentSpec } from './help-agent-spec.ts';
 
 // The box's runtime settings (protocol.md § 7, `settings.get`/`settings.set`), one JSON row in
-// the `settings` table. Anything not stored falls back to the defaults below, so a fresh box
-// behaves exactly as before the operator touched anything.
+// the `settings` table, with the context thresholds (ADR 0042 § 20) in a row of their own. Anything
+// not stored falls back to the defaults below, so a fresh box behaves exactly as before the
+// operator touched anything.
 
 export interface SettingsStore {
   get: () => FluxSettings;
@@ -33,6 +35,9 @@ export interface SettingsStoreOptions {
 }
 
 const key = 'flux';
+// The thresholds stay out of the `flux` row: a daemon from before them rejects a row with keys it
+// does not know and falls back to the defaults for every setting, so a rollback would lose them.
+const thresholdsKey = 'context_thresholds';
 const agentsKey = 'agents';
 const seededKey = 'defaults_seeded';
 
@@ -42,6 +47,8 @@ const defaults = (reposDir: string): FluxSettings => ({
   notifyOnAsk: true,
   notifyOnIdle: true,
   notifyOnDone: true,
+  contextHighTokens: contextLevel.defaults.high,
+  contextRedTokens: contextLevel.defaults.red,
 });
 
 const parse = (value: unknown): Partial<FluxSettings> => {
@@ -52,6 +59,25 @@ const parse = (value: unknown): Partial<FluxSettings> => {
   } catch {
     return {};
   }
+};
+
+const parseThresholds = (value: unknown): Partial<FluxSettings> => {
+  const stored = parse(value);
+  return {
+    ...(stored.contextHighTokens === undefined
+      ? {}
+      : { contextHighTokens: stored.contextHighTokens }),
+    ...(stored.contextRedTokens === undefined ? {} : { contextRedTokens: stored.contextRedTokens }),
+  };
+};
+
+// The `flux` row in exactly the shape every daemon reads; the thresholds go in their own row.
+const split = (next: FluxSettings): { flux: string; thresholds: string } => {
+  const { contextHighTokens, contextRedTokens, ...flux } = next;
+  return {
+    flux: JSON.stringify(flux),
+    thresholds: JSON.stringify({ contextHighTokens, contextRedTokens }),
+  };
 };
 
 // The saved-Agents row, validated whole through the protocol guard; an unknown key or a bad
@@ -73,7 +99,27 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
   notifyOnAsk: patch.notifyOnAsk ?? base.notifyOnAsk,
   notifyOnIdle: patch.notifyOnIdle ?? base.notifyOnIdle,
   notifyOnDone: patch.notifyOnDone ?? base.notifyOnDone,
+  contextHighTokens:
+    patch.contextHighTokens ?? base.contextHighTokens ?? contextLevel.defaults.high,
+  contextRedTokens: patch.contextRedTokens ?? base.contextRedTokens ?? contextLevel.defaults.red,
 });
+
+// The floors keep both levels meaningful: high at least 50k, red above high and at least 120k
+// (so a manager's later compaction trigger, red less 20k, never falls below 100k). A patch that
+// sets one is judged against the stored value of the other (ADR 0042 § 20).
+const minHigh = 50_000;
+const minRed = 120_000;
+
+const checkThresholds = (stored: FluxSettings, patch: Partial<FluxSettings>): void => {
+  const high = patch.contextHighTokens ?? stored.contextHighTokens ?? contextLevel.defaults.high;
+  const red = patch.contextRedTokens ?? stored.contextRedTokens ?? contextLevel.defaults.red;
+  if (high < minHigh)
+    throw new DaemonError('bad_params', 'contextHighTokens must be at least 50000');
+  if (red < minRed) throw new DaemonError('bad_params', 'contextRedTokens must be at least 120000');
+  if (red <= high) {
+    throw new DaemonError('bad_params', 'contextRedTokens must be above contextHighTokens');
+  }
+};
 
 const isDirectory = (path: string): boolean => {
   try {
@@ -101,16 +147,24 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
   const base = defaults(options.reposDir);
-  const get = (): FluxSettings => merge(base, parse(select.get(key)?.['value']));
+  const value = (row: string): unknown => select.get(row)?.['value'];
+  // A `flux` row holding thresholds (an unreleased build of this change) still reads; the
+  // thresholds row wins over it.
+  const get = (): FluxSettings =>
+    merge(base, { ...parse(value(key)), ...parseThresholds(value(thresholdsKey)) });
   const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
   return {
     get,
     check: (patch) => {
       cleanReposDir(patch);
+      checkThresholds(get(), patch);
     },
     set: (patch) => {
+      checkThresholds(get(), patch);
       const next = merge(get(), cleanReposDir(patch));
-      upsert.run(key, JSON.stringify(next));
+      const rows = split(next);
+      upsert.run(key, rows.flux);
+      upsert.run(thresholdsKey, rows.thresholds);
       return next;
     },
     getAgents,

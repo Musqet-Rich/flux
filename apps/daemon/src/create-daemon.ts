@@ -6,7 +6,7 @@ import { attachControl } from './attach-control.ts';
 import type { HostTransport, ShellRunner, TransportStatus } from './connect-relay.ts';
 import { connectRelay, createShellRunner } from './connect-relay.ts';
 import { createUpdateService } from './create-update-service.ts';
-import type { NotifierOptions } from './create-notifier.ts';
+import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
 import type { PairingGate } from './create-pairing-gate.ts';
 import { createPairingGate } from './create-pairing-gate.ts';
@@ -175,6 +175,16 @@ const notifyEnabled =
     return kind === 'idle' ? flux.notifyOnIdle : flux.notifyOnDone;
   };
 
+// The push notifier: the operator's toggles, read per event, and the context tracker's line
+// for an idle push (ADR 0042 § 20).
+const openNotifier = (services: Services, subject: string): Promise<Notifier> =>
+  createNotifier({
+    push: services.push,
+    subject,
+    enabled: notifyEnabled(services),
+    idleNote: services.context.idleNote,
+  });
+
 const env = (config: DaemonConfig) => ({
   relayUrl: config.relayUrl,
   dataDir: config.dataDir,
@@ -193,14 +203,17 @@ const emitter =
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
 // session-less ephemeral broadcast, and the command runner (ADR 0026) that broadcasts through it.
+// The context tracker (ADR 0042 § 20) sends its frames and its push through the same two.
 const signals = (
-  notifier: { notify: (event: FluxEvent) => Promise<void> },
+  notifier: Pick<Notifier, 'notify' | 'push'>,
   transport: () => HostTransport,
   reposDir: string,
+  context: Services['context'],
 ) => {
   const emitEphemeral = (data: Ephemeral): void =>
     void transport().broadcast({ kind: 'ephemeral', data });
   const shell = createShellRunner({ reposDir, emitEphemeral });
+  context.connect({ emitEphemeral, push: notifier.push });
   return { emit: emitter(notifier, transport), emitEphemeral, shell };
 };
 
@@ -249,13 +262,13 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
 });
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
-  const { dataDir, relayUrl, pushSubject: subject } = config;
+  const { dataDir, relayUrl, reposDir, pushSubject: subject } = config;
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
-  const { push } = services;
-  const notifier = await createNotifier({ push, subject, enabled: notifyEnabled(services) });
-  const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config.reposDir);
+  const { context } = services;
+  const notifier = await openNotifier(services, subject);
+  const { emit, emitEphemeral, shell } = signals(notifier, () => transport, reposDir, context);
   const control = attachControl({
     ...services,
     dataDir,

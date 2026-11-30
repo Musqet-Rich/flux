@@ -10,6 +10,17 @@ export type Ephemeral =
   | { type: 'agent.thinking'; session: string; active: boolean; estimatedTokens?: number }
   | { type: 'agent.context'; session: string; tokens: number; model: string; window?: number }
   | { type: 'vcs.changed'; session: string; kind: string }
+  // The session's context size and level changed, or a turn ended (ADR 0042 § 20). Live only:
+  // a device that missed one reads both from its next `SessionSummary`. `contextTokens` is absent
+  // once a `/clear` leaves no size; `contextLevel` is loose like the summary's; `ring` is set
+  // only on a rise from a reading that pushed `context-red`.
+  | {
+      type: 'session.context';
+      session: string;
+      contextTokens?: number;
+      contextLevel: string;
+      ring?: true;
+    }
   | { type: 'device.revoked'; deviceId: string }
   // Self-update progress and failure (ADR 0022), session-less like `device.revoked`: the daemon
   // reports each phase as it fetches, verifies, installs and restarts, or the reason it aborted.
@@ -81,6 +92,12 @@ const is = (v: unknown): v is Ephemeral => {
       return isInteger(v['tokens']) && isString(v['model']) && isOptional(v['window'], isInteger);
     case 'vcs.changed':
       return isString(v['kind']);
+    case 'session.context':
+      return (
+        isOptional(v['contextTokens'], isInteger) &&
+        isString(v['contextLevel']) &&
+        (v['ring'] === undefined || v['ring'] === true)
+      );
     default:
       return false;
   }

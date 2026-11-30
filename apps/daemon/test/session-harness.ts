@@ -11,6 +11,7 @@ import type {
   AgentAdapter,
   SessionSupervisor,
   SpawnRequest,
+  SupervisorOptions,
 } from '../src/create-session-supervisor.ts';
 import { createSessionSupervisor } from '../src/create-session-supervisor.ts';
 import type { EventLog } from '../src/create-event-log.ts';
@@ -72,11 +73,13 @@ const createRecord = async (sessions: SessionStore, worktree: string): Promise<S
   });
 
 // `adapter` replaces the real Claude read side, for tests of what the supervisor does with a
-// mapping the fixtures cannot produce; `command` replaces the fixture-replaying fake.
+// mapping the fixtures cannot produce; `command` replaces the fixture-replaying fake; `context`
+// is built over the harness's own session store, for the context tests (ADR 0042 § 20).
 export const sessionHarness = async (
   extraEnv: NodeJS.ProcessEnv = {},
   adapter?: AgentAdapter,
   command = fake,
+  context?: (sessions: SessionStore) => NonNullable<SupervisorOptions['context']>,
 ): Promise<SessionHarness> => {
   const worktree = await tempWorktree();
   // A sibling of the worktree, never made: the transcript read finds nothing there unless a
@@ -90,6 +93,7 @@ export const sessionHarness = async (
   const ephemeral: Ephemeral[] = [];
   const spawns: SpawnRequest[] = [];
   const agents: AgentProcess[] = [];
+  const tracker = context?.(sessions);
   const build = (r: typeof record): SessionSupervisor =>
     createSessionSupervisor({
       record: r,
@@ -104,6 +108,7 @@ export const sessionHarness = async (
       emitEphemeral: (message) => {
         ephemeral.push(message);
       },
+      ...(tracker === undefined ? {} : { context: tracker }),
     });
   const supervisor = build(record);
   const reopen = (): SessionSupervisor => build(sessions.get(record.session));

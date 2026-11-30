@@ -43,6 +43,16 @@ beforeEach(async () => {
             },
             // A row with no asks, as an older daemon's list would carry it.
             { session: 's3', title: 'Idle', harness: 'pi', state: 'idle', repo: '/r', branch: 'c' },
+            {
+              session: 's4',
+              title: 'Big',
+              harness: 'claude',
+              state: 'running',
+              repo: '/r',
+              branch: 'd',
+              contextTokens: 312_400,
+              contextLevel: 'red',
+            },
           ],
         });
       }
@@ -109,8 +119,9 @@ test('advertises the six manager tools and forwards list and open', async () => 
     'flux_session_answer',
   ]);
   const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
+  // ADR 0042 § 20: the size and level ride on the line when the box has them.
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle',
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_session_open',

@@ -18,7 +18,7 @@ const tools = [
   {
     name: 'flux_sessions_list',
     description:
-      'List every session in the fleet: id, title, harness, state, repo and branch, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
+      'List every session in the fleet: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -66,7 +66,7 @@ const tools = [
   {
     name: 'flux_session_read',
     description:
-      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. `target` is that session's id; `limit` defaults to 40.",
+      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. It opens with the session's context size, level (ok, high or red) and last compaction when known. `target` is that session's id; `limit` defaults to 40.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -106,6 +106,8 @@ interface ListedSession {
   repo: string;
   branch: string;
   asks?: ListedAsk[];
+  contextTokens?: unknown;
+  contextLevel?: unknown;
 }
 
 const isAsk = (v: unknown): v is ListedAsk =>
@@ -130,9 +132,16 @@ const isListed = (v: unknown): v is ListedSession =>
   isString(v['branch']) &&
   isOptional(v['asks'], (a): a is ListedAsk[] => isArrayOf(a, isAsk));
 
+// `ctx 160k high` when the box has a size (ADR 0042 § 20); nothing for a session without one.
+const context = (s: ListedSession): string => {
+  if (!isInteger(s.contextTokens)) return '';
+  const level = isString(s.contextLevel) ? ` ${s.contextLevel}` : '';
+  return `  ctx ${String(Math.round(s.contextTokens / 1000))}k${level}`;
+};
+
 // A session's line, then one indented line per question it is waiting on.
 const renderSession = (s: ListedSession): string => {
-  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}`;
+  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}`;
   const asks = (s.asks ?? []).map((a) => renderAsk(a));
   return [line, ...asks].join('\n');
 };

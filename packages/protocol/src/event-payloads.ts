@@ -24,6 +24,11 @@ export type HarnessKind = (typeof harnessKinds)[number];
 const sessionStates = ['idle', 'running', 'waiting_user', 'ended'] as const;
 export type SessionState = (typeof sessionStates)[number];
 
+// A session's context level (ADR 0042 § 20): `high` above `flux.contextHighTokens` (shown amber),
+// `red` above `flux.contextRedTokens`. The values the box sends today; every wire field carrying
+// one is a loose string, so a later value never fails a cached device's guard.
+export type ContextLevel = 'ok' | 'high' | 'red';
+
 export interface TokenUsage {
   input: number;
   output: number;
@@ -90,6 +95,10 @@ export interface EventPayloads {
     numTurns?: number;
     stopReason?: string;
     usage?: TokenUsage;
+    // The session's context size as the turn ended: the prompt size of its last main-agent model
+    // call (`agent.context`), never `usage`, which sums the turn's calls. Absent when the box
+    // has no reading (opencode, or no call yet since a `/clear`).
+    contextTokens?: number;
   };
   rate_limit: { windows: RateWindow[] };
   // What the agent reports it is running (ADR 0028): the model id as the harness names it on
@@ -232,7 +241,8 @@ export const eventPayloads: PayloadGuards = {
     isOptional(v['durationMs'], isInteger) &&
     isOptional(v['numTurns'], isInteger) &&
     isOptional(v['stopReason'], isString) &&
-    isOptional(v['usage'], isTokenUsage),
+    isOptional(v['usage'], isTokenUsage) &&
+    isOptional(v['contextTokens'], isInteger),
   rate_limit: (v): v is EventPayloads['rate_limit'] =>
     isRecord(v) && isArrayOf(v['windows'], isRateWindow),
   'agent.spec': (v): v is EventPayloads['agent.spec'] =>

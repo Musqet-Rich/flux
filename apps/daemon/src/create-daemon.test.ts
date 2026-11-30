@@ -86,6 +86,17 @@ const replyRoundTrip = async (d: Dev, session: string, repo: string): Promise<vo
   expect(events.find((e) => e.seq === replied.seq)?.payload).toEqual({ text: 'and', replyTo: 2 });
 };
 
+const firstHello = {
+  protocol: 2,
+  daemon: 'flux@test',
+  sessions: [],
+  vapidPublicKey: expect.stringMatching(/^B[\w-]{86}$/u),
+  agents: ['claude'],
+  version: expect.any(String),
+  home: expect.any(String),
+  context: true,
+};
+
 test('pair, create a session, talk to the agent, sync the log', async () => {
   const { repo } = await setup();
   const d = await device();
@@ -93,15 +104,7 @@ test('pair, create a session, talk to the agent, sync the log', async () => {
   const deviceId = await pair(d);
   expect(deviceId).toEqual(expect.any(String));
   expect(daemon.devices()).toHaveLength(1);
-  expect(await call(d, 'hello', { protocol: 2 })).toEqual({
-    protocol: 2,
-    daemon: 'flux@test',
-    sessions: [],
-    vapidPublicKey: expect.stringMatching(/^B[\w-]{86}$/u),
-    agents: ['claude'],
-    version: expect.any(String),
-    home: expect.any(String),
-  });
+  expect(await call(d, 'hello', { protocol: 2 })).toEqual(firstHello);
   expect(await call(d, 'repos.list', {})).toEqual({
     repos: [{ path: repo, name: 'app', branches: ['main'] }],
   });
@@ -277,6 +280,8 @@ test('settings: runtime values persist, env is read-only, harness config files a
       notifyOnAsk: true,
       notifyOnIdle: true,
       notifyOnDone: true,
+      contextHighTokens: 150_000,
+      contextRedTokens: 300_000,
     },
     env: {
       relayUrl: relay.url,

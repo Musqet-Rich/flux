@@ -13,6 +13,7 @@ export { ephemeral } from './ephemeral.ts';
 export type {
   ChangedFile,
   CodeRef,
+  ContextLevel,
   EventPayloads,
   EventType,
   HarnessKind,

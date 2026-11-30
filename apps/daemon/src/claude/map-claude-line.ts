@@ -20,9 +20,12 @@ export interface Pending {
   thinking: number | null;
   // `subagent_type` by Agent call id, for a task_started line that does not name it itself.
   agents: Map<string, string>;
-  // The `compact_result` from the compaction's status line, kept until its `compact_boundary`
-  // arrives so the one event carries both the token delta and the outcome.
-  compactResult?: string;
+  // The `compact_result` from a compaction's status line, kept until its `compact_boundary`
+  // arrives so the one event carries both the token delta and the outcome. Keyed by agent (the
+  // main agent is `''`, a subagent its parent call), so a subagent's status never names the
+  // main agent's result; cleared at each main-agent `result`, so a boundary with no status in
+  // its own turn counts as successful (ADR 0042 § 20).
+  compactResults?: Map<string, string>;
 }
 
 // Hook stderr is for the timeline, not an archive (protocol.md § 5).
@@ -97,7 +100,12 @@ const toolResult = (line: ClaudeLine & { kind: 'tool_result' }, pending: Pending
   return { events, filesChanged };
 };
 
-const result = (line: ClaudeLine & { kind: 'result' }): Mapped => ({
+const result = (line: ClaudeLine & { kind: 'result' }, pending: Pending): Mapped => {
+  if (line.parent === undefined) pending.compactResults?.clear();
+  return turnEnded(line);
+};
+
+const turnEnded = (line: ClaudeLine & { kind: 'result' }): Mapped => ({
   turnEnded: true,
   events: [
     {
@@ -178,17 +186,22 @@ const signal = (line: ClaudeLine, pending: Pending): Mapped | null => {
 // Claude's compaction is two lines: a status line carrying `compact_result` (kept on `pending`)
 // and the `compact_boundary` with the token delta, which emits the one event with the result the
 // status line named (defaulting to success when no such line was seen).
+// A successful main-agent boundary is also the session's compaction (`compacted`); a subagent's
+// is its own, and `underParent` drops the signal.
 const compact = (line: ClaudeLine, pending: Pending): Mapped | null => {
+  const agent = line.parent ?? '';
   if (line.kind === 'compact_status') {
-    pending.compactResult = line.result;
+    pending.compactResults ??= new Map();
+    pending.compactResults.set(agent, line.result);
     return { events: [] };
   }
   if (line.kind !== 'compact_boundary') return null;
   const { trigger, preTokens, postTokens, durationMs } = line;
-  const outcome = pending.compactResult ?? 'success';
-  delete pending.compactResult;
+  const outcome = pending.compactResults?.get(agent) ?? 'success';
+  pending.compactResults?.delete(agent);
   const payload = { trigger, preTokens, postTokens, durationMs, result: outcome };
-  return { events: [{ type: 'compact.boundary', payload }] };
+  const events: EventInput[] = [{ type: 'compact.boundary', payload }];
+  return outcome === 'failure' ? { events } : { events, compacted: { postTokens } };
 };
 
 // Thinking is ephemeral: on at the block's start, a token count on each report, off at the
@@ -229,7 +242,7 @@ const mapBody = (line: ClaudeLine, pending: Pending, cwd: string): Mapped => {
     return { events: [{ type: 'msg.assistant', payload: { text: line.text } }] };
   }
   if (line.kind === 'tool_result') return toolResult(line, pending);
-  if (line.kind === 'result') return result(line);
+  if (line.kind === 'result') return result(line, pending);
   if (line.kind === 'rate_limit') {
     return { events: [{ type: 'rate_limit', payload: { windows: rateWindows(line.windows) } }] };
   }

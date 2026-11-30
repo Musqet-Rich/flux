@@ -30,6 +30,17 @@ test.each([
   [{ flux: { ...flux, defaultHarness: 'gpt' }, env, harnessConfig, agents }, false],
   [{ flux: { ...flux, notifyOnDone: 'no' }, env, harnessConfig, agents }, false],
   [{ flux: { ...flux, reposDir: 1 }, env, harnessConfig, agents }, false],
+  // The context thresholds are optional, so a daemon from before them still passes.
+  [
+    {
+      flux: { ...flux, contextHighTokens: 150_000, contextRedTokens: 300_000 },
+      env,
+      harnessConfig,
+    },
+    true,
+  ],
+  [{ flux: { ...flux, contextHighTokens: 0 }, env, harnessConfig }, false],
+  [{ flux: { ...flux, contextRedTokens: '300k' }, env, harnessConfig }, false],
   [{ flux, env: { ...env, claudeCommand: undefined }, harnessConfig, agents }, false],
   [{ flux, env, harnessConfig: { claudeMd: '' }, agents }, false],
   // `agents` is optional on the wire: a daemon built before it shipped omits it and still passes.
@@ -82,6 +93,9 @@ test.each([
   [{ flux: { notifyOnAsk: 1 } }, false],
   [{ flux: { notifyOnIdle: 'yes' } }, false],
   [{ flux: { notifyOnDone: 0 } }, false],
+  [{ flux: { contextHighTokens: 200_000, contextRedTokens: 400_000 } }, true],
+  [{ flux: { contextRedTokens: 1.5 } }, false],
+  [{ flux: { contextHighTokens: -1 } }, false],
   [{ flux: 'all' }, false],
   [{ harnessConfig: { claudeMd: 1 } }, false],
   [{ harnessConfig: { settingsJson: {} } }, false],

@@ -11,6 +11,9 @@ import { sendPush } from './web-push/send-push.ts';
 
 export interface Notifier {
   notify: (event: FluxEvent) => Promise<void>;
+  // A push that is not an event's, such as `context-red` (create-context-tracker.ts), sent as
+  // given; the caller has already applied its own rule for whether to send.
+  push: (message: PushMessage) => Promise<void>;
   // base64url of the raw VAPID public key, handed to devices in `hello`.
   vapidPublicKey: string;
 }
@@ -23,12 +26,17 @@ export interface NotifierOptions {
   push: PushStore;
   subject: string;
   enabled?: (kind: NotifyKind) => boolean;
+  // A line added to a session's idle push, once, such as the context size of a red crossing in
+  // the turn (create-context-tracker.ts).
+  idleNote?: (session: string) => string | null;
   fetch?: typeof fetch;
 }
 
+// `type` is an event type, or a push type of its own (`context-red`); an older service worker
+// shows an unknown one under its default title.
 export interface PushMessage {
   session: string;
-  type: FluxEvent['type'];
+  type: string;
   summary: string;
 }
 
@@ -39,6 +47,7 @@ const messageFor = (
   event: FluxEvent,
   wasRunning: (session: string) => boolean,
   enabled: (kind: NotifyKind) => boolean,
+  idleNote: (session: string) => string | null,
 ): PushMessage | null => {
   if (!fluxEvent.isKnown(event)) return null;
   const base = { session: event.session, type: event.type };
@@ -49,10 +58,12 @@ const messageFor = (
   if (
     event.type === 'session.state' &&
     event.payload.state === 'idle' &&
-    wasRunning(event.session) &&
-    enabled('idle')
+    wasRunning(event.session)
   ) {
-    return { ...base, summary: 'Agent finished' };
+    // Taken whether or not the push is sent, so a note never rides a later turn's idle push.
+    const note = idleNote(event.session);
+    if (!enabled('idle')) return null;
+    return { ...base, summary: note === null ? 'Agent finished' : `Agent finished. ${note}` };
   }
   return null;
 };
@@ -60,6 +71,23 @@ const messageFor = (
 export const createNotifier = async (options: NotifierOptions): Promise<Notifier> => {
   const vapid: VapidKeys = await options.push.vapid();
   const enabled = options.enabled ?? ((): boolean => true);
+  const idleNote = options.idleNote ?? ((): null => null);
+  const fetchOption = options.fetch === undefined ? {} : { fetch: options.fetch };
+  const send = async (message: PushMessage): Promise<void> => {
+    const payload = text.encode(JSON.stringify(message));
+    await Promise.all(
+      options.push.all().map(async (target) => {
+        const outcome = await sendPush({
+          target,
+          payload,
+          vapid,
+          subject: options.subject,
+          ...fetchOption,
+        });
+        if (outcome === 'gone') options.push.remove(target.endpoint);
+      }),
+    );
+  };
   const running = new Set<string>();
   const track = (event: FluxEvent): boolean => {
     const was = running.has(event.session);
@@ -73,22 +101,10 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
     vapidPublicKey: base64url.encode(vapid.publicKey),
     notify: async (event) => {
       const was = track(event);
-      const message = messageFor(event, () => was, enabled);
+      const message = messageFor(event, () => was, enabled, idleNote);
       if (message === null) return;
-      const payload = text.encode(JSON.stringify(message));
-      const fetchOption = options.fetch === undefined ? {} : { fetch: options.fetch };
-      await Promise.all(
-        options.push.all().map(async (target) => {
-          const outcome = await sendPush({
-            target,
-            payload,
-            vapid,
-            subject: options.subject,
-            ...fetchOption,
-          });
-          if (outcome === 'gone') options.push.remove(target.endpoint);
-        }),
-      );
+      await send(message);
     },
+    push: send,
   };
 };
