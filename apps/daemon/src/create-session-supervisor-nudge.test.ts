@@ -38,7 +38,7 @@ test('an operator write over a threshold waits for a notes turn and a compaction
   const h = await setup('compact-manual');
   await h.supervisor.send('Reply with the single word ok.', [], [], null, [], 'operator');
   await until(() => h.idles() === 1);
-  expect(h.sessions.context('s1')).toMatchObject({ tokens: 22_512, level: 'high', nudged: 'ok' });
+  expect(h.sessions.context('s1')).toMatchObject({ tokens: 19_535, level: 'high', nudged: 'ok' });
   const seq = await h.supervisor.send('carry on', [], [], null, [], 'operator');
   expect(h.supervisor.holds(seq)).toBe(true);
   expect(h.supervisor.holdsOperator()).toBe(true);
@@ -51,7 +51,7 @@ test('an operator write over a threshold waits for a notes turn and a compaction
   // so), then the held write: one idle for the whole exchange.
   expect(h.sent()).toEqual([
     'Reply with the single word ok.',
-    nudgeTexts.nudge(22_512),
+    nudgeTexts.nudge(19_535),
     `/compact ${nudgeTexts.staleFocus}`,
     'carry on',
   ]);
@@ -60,10 +60,10 @@ test('an operator write over a threshold waits for a notes turn and a compaction
   expect(h.held.sequence('s1')).toBeNull();
   // The first reading after the compaction, less the held write's own input, is the baseline.
   expect(h.sessions.context('s1')).toMatchObject({
-    tokens: 22_512,
+    tokens: 19_535,
     held: null,
     nudged: 'high',
-    baseline: 22_512 - nudgeTexts.estimate('carry on', []),
+    baseline: 19_535 - nudgeTexts.estimate('carry on', []),
     rearm: { notified: true, nudged: true },
   });
   expect(h.sessions.context('s1').compactedAt).not.toBeNull();
@@ -82,11 +82,11 @@ test('a turn the session started itself ends over a threshold, so the sequence r
   await until(() => h.idles() === 2);
   // The operator's own turn is not checked; the background turn after it is, and the operator
   // hears one idle once its compaction is done.
-  expect(h.sent()).toEqual(['go', nudgeTexts.nudge(31_748), `/compact ${nudgeTexts.staleFocus}`]);
+  expect(h.sent()).toEqual(['go', nudgeTexts.nudge(19_996), `/compact ${nudgeTexts.staleFocus}`]);
   expect(states(h.emitted)).toEqual(['running', 'idle', 'running', 'idle']);
   // The notes turn's reading is the size the compaction started from; the boundary's own figure
   // is shown until the next reading.
-  expect(h.sessions.context('s1')).toMatchObject({ nudged: 'high', tokens: 8_183, held: 22_512 });
+  expect(h.sessions.context('s1')).toMatchObject({ nudged: 'high', tokens: 2_871, held: 19_535 });
   await h.supervisor.close();
 });
 
@@ -102,13 +102,13 @@ test("a compaction that does nothing fails: a manager's held write still goes, a
     {
       session: 's1',
       type: 'context-red',
-      summary: 'Compaction failed (no compaction boundary). Context is 23k tokens.',
+      summary: 'Compaction failed (no compaction boundary). Context is 20k tokens.',
     },
   ]);
   // Growth of 50k from where it failed nudges and pushes again, once.
   expect(h.sessions.context('s1')).toMatchObject({
     nudged: 'high',
-    baseline: 22_622,
+    baseline: 19_645,
     pushed: 'high',
   });
   expect(h.supervisor.holds(seq)).toBe(false);
@@ -123,7 +123,7 @@ test("with the operator's write held, a failed compaction is folded into the exc
   await until(() => h.idles() === 2);
   expect(h.pushes).toEqual([]);
   expect(h.tracker()?.idleNote('s1')).toEqual({
-    text: 'Compaction failed (no compaction boundary). Context is 23k tokens.',
+    text: 'Compaction failed (no compaction boundary). Context is 20k tokens.',
     force: true,
   });
   await h.supervisor.close();
@@ -155,6 +155,6 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   expect(h.log.read('s1', again - 1, 1).events[0]?.payload).toEqual({ text: 'carry on' });
   expect(h.held.skipNudge('s1')).toBe(false);
   await until(() => h.sent().at(-1) === 'carry on');
-  expect(h.sent()).toEqual(['go', nudgeTexts.nudge(22_512), 'carry on']);
+  expect(h.sent()).toEqual(['go', nudgeTexts.nudge(19_535), 'carry on']);
   await h.supervisor.close();
 });

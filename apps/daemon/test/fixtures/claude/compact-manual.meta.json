@@ -13,7 +13,12 @@
     "--model",
     "claude-haiku-4-5",
     "--setting-sources",
-    "project"
+    "project",
+    "--safe-mode",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-session-persistence"
   ],
   "agent": "Claude Code",
   "version": "2.1.332",
@@ -41,7 +46,7 @@
       }
     }
   ],
-  "source": "Every stdout line of one real `claude` process (the daemon's base flags, only project settings so no operator hooks, an empty scratch directory) fed three stream-json user messages, each written after the previous `result` line: a one-word turn, a `/compact` with focus, and another one-word turn. The `/compact` turn emits no `message_start`: a `system/status` `compacting` line, a status line with `compact_result: success`, an `init`, the `compact_boundary` (trigger `manual`), the summary as a top-level `user` line, the local command's output as another, and a `result` with `num_turns` 0. The turn after it carries the first main-agent reading after the compaction. Captured by a scratch script; nothing edited (ADR 0042 \u00a7 20).",
+  "source": "Every stdout line of one real `claude` process (the daemon's base flags plus `--safe-mode`, an empty MCP config with `--strict-mcp-config`, no session persistence, and the environment ENABLE_CLAUDEAI_MCP_SERVERS=false, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, MAX_THINKING_TOKENS=0, so no user skills, plugins, MCP servers, claude.ai connectors, auto-memory or transcript path appear; an empty scratch directory under /tmp) fed three stream-json user messages, each written after the previous `result` line: a one-word turn, a `/compact` with focus, and another one-word turn. The `/compact` turn emits no `message_start`: a `system/status` `compacting` line, a status line with `compact_result: success`, an `init`, the `compact_boundary` (trigger `manual`), the summary as a top-level `user` line, the local command's output as another, and a `result` with `num_turns` 0. The turn after it carries the first main-agent reading after the compaction. Captured by a scratch script; nothing edited (ADR 0042 \u00a7 20).",
   "droppedLines": {
     "count": 0,
     "reason": "none"

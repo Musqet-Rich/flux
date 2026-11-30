@@ -59,7 +59,7 @@ test('a real /compact turn shows its compaction lines and no model call; a plain
   expect(compactTurn.filter((m) => m.compacting === true)).toHaveLength(2);
   expect(compactTurn.some((m) => m.context !== undefined)).toBe(false);
   const compactions = compactTurn.filter((m) => m.compacted !== undefined).map((m) => m.compacted);
-  expect(compactions).toEqual([{ postTokens: 8183 }]);
+  expect(compactions).toEqual([{ postTokens: 2871 }]);
   expect(mapped.slice(0, first).some((m) => m.compacting === true)).toBe(false);
   expect(mapped.some((m) => m.turnError === true)).toBe(false);
 });

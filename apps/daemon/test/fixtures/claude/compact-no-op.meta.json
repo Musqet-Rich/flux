@@ -13,7 +13,12 @@
     "--model",
     "claude-haiku-4-5",
     "--setting-sources",
-    "project"
+    "project",
+    "--safe-mode",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-session-persistence"
   ],
   "agent": "Claude Code",
   "version": "2.1.332",
@@ -34,7 +39,7 @@
       }
     }
   ],
-  "source": "Every stdout line of one real `claude` process (the daemon's base flags, only project settings, an empty scratch directory) sent `/compact` as its first input, with nothing to compact, then a one-word turn after the `result`. The no-op `/compact` emits only an `init`, a synthetic assistant line (model `<synthetic>`) saying `Error: No messages to compact`, and a `result` with `num_turns` 0 and `is_error` false: no compacting status, no boundary and no `message_start`. Captured by a scratch script; nothing edited (ADR 0042 \u00a7 20).",
+  "source": "Every stdout line of one real `claude` process (the daemon's base flags plus `--safe-mode`, an empty MCP config with `--strict-mcp-config`, no session persistence, and the environment ENABLE_CLAUDEAI_MCP_SERVERS=false, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, MAX_THINKING_TOKENS=0, so no user skills, plugins, MCP servers, claude.ai connectors, auto-memory or transcript path appear; an empty scratch directory under /tmp) sent `/compact` as its first input, with nothing to compact, then a one-word turn after the `result`. The no-op `/compact` emits only an `init`, a synthetic assistant line (model `<synthetic>`) saying `Error: No messages to compact`, and a `result` with `num_turns` 0 and `is_error` false: no compacting status, no boundary and no `message_start`. Captured by a scratch script; nothing edited (ADR 0042 \u00a7 20).",
   "droppedLines": {
     "count": 0,
     "reason": "none"
