@@ -62,8 +62,10 @@ export interface ContextTracker {
   windowCleared: (session: string) => void;
   // A threshold changed: every session is levelled again at once, silently.
   relevelAll: () => void;
-  // The agent process exited: a note for an idle push that will not come is dropped.
-  exited: (session: string) => void;
+  // The agent process exited: a note for an idle push that will not come is dropped. One carrying
+  // a folded push is kept when a nudge sequence carries on past the exit (its idle push will
+  // come), and otherwise pushed on its own, so a folded failure always reaches the phone.
+  exited: (session: string, carriesOn?: boolean) => void;
   // A line for the session's idle push, once (context-pushes.ts).
   idleNote: (session: string) => IdleNote | null;
 }
@@ -368,8 +370,8 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
     relevelAll: () => {
       relevelAll(tr);
     },
-    exited: (session) => {
-      pushes.notes.delete(session);
+    exited: (session, carriesOn = false) => {
+      contextPushes.exited(pushes, session, carriesOn);
     },
     idleNote: (session) => {
       const note = pushes.notes.get(session) ?? null;

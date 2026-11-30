@@ -8,6 +8,7 @@ import type { GitService } from './create-git-service.ts';
 import type { HeldStore } from './create-held-store.ts';
 import type { SessionRecord, SessionStore } from './create-session-store.ts';
 import type { PromptInput } from './render-prompt.ts';
+import type { SequenceLimits } from './sequence-run.ts';
 
 // The session supervisor's types (create-session-supervisor.ts), kept apart so the supervisor
 // stays readable; it re-exports them for the adapters that already import them from there.
@@ -131,6 +132,8 @@ export interface SupervisorOptions {
   // Held writes and the nudge sequence (ADR 0042 § 20); with `context`, the session is nudged.
   held?: HeldStore;
   comments?: Pick<CommentStore, 'unmark'>;
+  // The sequence's step and command limits; the defaults unless a test shortens them.
+  sequenceLimits?: SequenceLimits;
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule

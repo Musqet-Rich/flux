@@ -66,6 +66,14 @@ const sequence = (s: PushState, session: string, summary: string, fold: boolean)
   return 'pushed';
 };
 
+// The session's process exited (create-context-tracker.ts `exited`).
+const exited = (s: PushState, session: string, carriesOn: boolean): void => {
+  const pending = s.notes.get(session);
+  if (pending === undefined || (pending.force && carriesOn)) return;
+  s.notes.delete(session);
+  if (pending.force) void s.push?.({ session, type: 'context-red', summary: pending.text });
+};
+
 const failed = (cause: string, tokens: number): string =>
   `Compaction failed (${cause}). Context is ${thousands(tokens)} tokens.`;
 
@@ -75,7 +83,8 @@ const stillRed = (tokens: number): string =>
 export const contextPushes: {
   crossing: typeof crossing;
   sequence: typeof sequence;
+  exited: typeof exited;
   failed: typeof failed;
   stillRed: typeof stillRed;
   thousands: typeof thousands;
-} = { crossing, sequence, failed, stillRed, thousands };
+} = { crossing, sequence, exited, failed, stillRed, thousands };

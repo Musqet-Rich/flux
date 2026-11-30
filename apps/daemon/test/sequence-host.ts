@@ -32,10 +32,58 @@ export interface SequenceHarness {
   idles: number[];
   emitted: FluxEvent[];
   setStarted: (on: boolean) => void;
+  // The next delivery throws, as a spawn that fails would.
+  failNext: () => void;
+  // Counts a close, as the supervisor's archive or restart does.
+  close: () => void;
   // Sets the size `s1` was last read at, as a reading outside any sequence would.
   read: (tokens: number) => void;
   tracker: ReturnType<typeof contextTrackerHarness>;
 }
+
+// The supervisor's side, recording what it is asked to do; `flags` lets a test say a turn started,
+// make the next delivery fail, or count a close.
+interface Flags {
+  started: boolean;
+  fail: boolean;
+  closes: number;
+}
+
+type Recorded = Pick<SequenceHarness, 'delivered' | 'interrupts' | 'idles' | 'emitted'>;
+
+const hostOf = (
+  t: ReturnType<typeof contextTrackerHarness>,
+  worktree: string,
+  flags: Flags,
+  rec: Recorded,
+): SequenceHost => {
+  const { log } = t;
+  const held = createHeldStore(t.db);
+  return {
+    session: 's1',
+    worktree,
+    record: () => t.sessions.get('s1'),
+    held,
+    tracker: t.tracker,
+    lastSeq: () => log.lastSeq('s1'),
+    logUser: (text) => log.append('s1', { type: 'msg.user', payload: { text } }),
+    deliver: (prompt, _files, from, starts) => {
+      if (flags.fail) {
+        flags.fail = false;
+        return Promise.reject(new TypeError('spawn failed'));
+      }
+      rec.delivered.push({ prompt, from, starts });
+      flags.started = false;
+      return Promise.resolve(true);
+    },
+    closes: () => flags.closes,
+    interrupt: () => void rec.interrupts.push(log.lastSeq('s1')),
+    started: () => flags.started,
+    idle: () => void rec.idles.push(log.lastSeq('s1')),
+    serial: (work) => void work(),
+    drops: { log, held, comments: createCommentStore(t.db), emit: (e) => void rec.emitted.push(e) },
+  };
+};
 
 export const sequenceHarness = (
   limits?: SequenceLimits,
@@ -46,40 +94,16 @@ export const sequenceHarness = (
   t.db
     .prepare('UPDATE sessions SET worktree = ?, tools = ? WHERE session = ?')
     .run(worktree, tools === undefined ? null : JSON.stringify(tools), 's1');
-  const held = createHeldStore(t.db);
-  const log = t.log;
-  const delivered: Delivered[] = [];
-  const interrupts: number[] = [];
-  const idles: number[] = [];
-  const emitted: FluxEvent[] = [];
-  let started = false;
-  const host: SequenceHost = {
-    session: 's1',
-    worktree,
-    record: () => t.sessions.get('s1'),
-    held,
-    tracker: t.tracker,
-    lastSeq: () => log.lastSeq('s1'),
-    logUser: (text) => log.append('s1', { type: 'msg.user', payload: { text } }),
-    deliver: (prompt, _files, from, starts) => {
-      delivered.push({ prompt, from, starts });
-      started = false;
-      return Promise.resolve();
-    },
-    interrupt: () => void interrupts.push(log.lastSeq('s1')),
-    started: () => started,
-    idle: () => void idles.push(log.lastSeq('s1')),
-    serial: (work) => void work(),
-    drops: { log, held, comments: createCommentStore(t.db), emit: (e) => void emitted.push(e) },
-  };
+  const flags: Flags = { started: false, fail: false, closes: 0 };
+  const rec: Recorded = { delivered: [], interrupts: [], idles: [], emitted: [] };
+  const host = hostOf(t, worktree, flags, rec);
   return {
     sequence: createContextSequence(host, limits ?? { stepMs: 600_000, commandMs: 30_000 }),
     host,
-    delivered,
-    interrupts,
-    idles,
-    emitted,
-    setStarted: (on) => void (started = on),
+    ...rec,
+    setStarted: (on) => void (flags.started = on),
+    failNext: () => void (flags.fail = true),
+    close: () => void (flags.closes += 1),
     read: (tokens) => {
       t.tracker.reading('s1', tokens, undefined, false);
     },

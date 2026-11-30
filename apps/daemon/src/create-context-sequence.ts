@@ -26,7 +26,24 @@ export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-r
 // there is one idle, with its push and ring.
 
 const { afterNudge, begin, causes, deliverNext, endCompaction } = sequenceSteps;
-const { clear, eligible, finish, levelNow, persist } = sequenceRun;
+const { clear, eligible, finish, levelNow, persist, skipTo } = sequenceRun;
+
+// The compaction step waits past a turn the harness started: of the rows so far only the
+// `/compact` row itself is skipped, and the step's range starts again after them, judged afresh.
+const waitOn = (s: Seq, run: Run): void => {
+  skipTo(s, run, run.from === run.step ? run.step : 0);
+  run.from = s.host.lastSeq() + 1;
+  run.reading = false;
+  run.compacting = false;
+};
+
+// A write held during a step's turn stays readable: the step's range is cut around its row.
+const cutAround = (s: Seq, seq: number): void => {
+  const run = s.run;
+  if (run === null || run.from === 0 || seq < run.from) return;
+  skipTo(s, run, seq - 1);
+  run.from = seq + 1;
+};
 
 const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
   if (run.phase === 'nudge') {
@@ -35,8 +52,12 @@ const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
     return true;
   }
   if (run.phase === 'compact') {
-    // A turn with a model call and no compaction lines is one the harness started ahead of it.
-    if (!run.compacting && run.reading) return true;
+    // A turn with a model call and no compaction lines is one the harness started ahead of it:
+    // its rows stay readable, and the step waits on for the compaction's own turn.
+    if (!run.compacting && run.reading) {
+      waitOn(s, run);
+      return true;
+    }
     if (run.landed) return endCompaction(s, run, 'succeeded', '');
     return endCompaction(s, run, end.errored ? 'errored' : 'failed', causes.boundary);
   }
@@ -71,7 +92,7 @@ const exited = async (s: Seq, cause: 'close' | 'interrupt' | 'other'): Promise<b
       dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
       s.host.held.setSkipNudge(s.host.session, true);
     }
-    if (run.from > 0) s.host.held.addSkip(s.host.session, run.from, s.host.lastSeq());
+    skipTo(s, run, s.host.lastSeq());
     finish(s, run);
     return false;
   }
@@ -137,6 +158,7 @@ export const createContextSequence = (
     admit: (text, from, startsTurn) => admit(s, text, from, startsTurn),
     hold: async (write, start) => {
       host.held.hold(host.session, write);
+      cutAround(s, write.seq);
       if (start) await begin(s);
     },
     line: (mapped) => {

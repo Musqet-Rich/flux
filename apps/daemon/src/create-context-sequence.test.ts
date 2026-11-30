@@ -226,3 +226,29 @@ test('an interrupt drops what is held and skips the next nudge', async () => {
   expect(h.host.held.skips('s1')).toHaveLength(1);
   expect(h.sequence.holds(1)).toBe(false);
 });
+
+test('held writes that cannot be sent are dropped, each sender told, the operator offered a draft', async () => {
+  const h = await started();
+  await h.sequence.hold(write(3, 'and this', manager), false);
+  await h.sequence.turnEnded(ended);
+  h.failNext();
+  expect(await compactTurn(h)).toBe(false);
+  expect(h.emitted.map((e) => e.payload)).toEqual([
+    { seq: 1, by: 'operator', reason: 'delivery failed' },
+    { seq: 3, by: 'manager', manager: 'm1', reason: 'delivery failed' },
+  ]);
+  expect(h.host.held.held('s1')).toEqual([]);
+  expect(h.host.held.sequence('s1')).toBeNull();
+  expect(h.sequence.refusal('ask')).toBeNull();
+});
+
+test('a close while the notes file is prepared: no sequence row, nothing sent', async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  const holding = h.sequence.hold(write(1, 'carry on', operator), true);
+  h.close();
+  await holding;
+  expect(h.delivered).toEqual([]);
+  expect(h.host.held.sequence('s1')).toBeNull();
+  expect(h.sequence.inSequence()).toBe(false);
+});

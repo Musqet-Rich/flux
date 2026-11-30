@@ -67,9 +67,14 @@ test('an operator write over a threshold waits for a notes turn and a compaction
     rearm: { notified: true, nudged: true },
   });
   expect(h.sessions.context('s1').compactedAt).not.toBeNull();
-  const nudge = ofType(h.emitted, 'msg.user').find((e) => e.seq > seq);
+  // Only the nudge turn and the compact turn are skipped by a read; the held write's own row and
+  // its reply are not.
+  const [nudge, compact] = ofType(h.emitted, 'msg.user').filter((e) => e.seq > seq);
   const ended = ofType(h.emitted, 'turn.ended').filter((e) => e.seq > seq);
-  expect(h.held.skips('s1')).toEqual([[nudge?.seq, ended[1]?.seq]]);
+  expect(h.held.skips('s1')).toEqual([
+    [nudge?.seq, ended[0]?.seq],
+    [compact?.seq, ended[1]?.seq],
+  ]);
   expect(h.pushes).toEqual([]);
   const exclude = await readFile(join(h.worktree, '.git', 'info', 'exclude'), 'utf8');
   expect(exclude.split('\n')).toContain('/.flux/');

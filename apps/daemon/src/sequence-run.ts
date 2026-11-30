@@ -20,13 +20,16 @@ export interface SequenceHost {
   tracker: ContextTracker;
   lastSeq: () => number;
   logUser: (text: string) => FluxEvent;
-  // Sends a turn's input; `startsTurn` when nothing is running, so the turn is this send's.
+  // Sends a turn's input; `startsTurn` when nothing is running, so the turn is this send's. False
+  // when the session closed while the input was prepared, so nothing was sent.
   deliver: (
     prompt: string,
     files: AttachedRecord[],
     from: SendFrom,
     startsTurn: boolean,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
+  // Counts the supervisor's closes, so a step that awaited can tell the session closed meanwhile.
+  closes: () => number;
   // Kills the agent: a step ran past its limit.
   interrupt: () => void;
   // Whether a turn has started since the last turn ended, and reporting the session idle, for a
@@ -74,7 +77,9 @@ export interface Run {
   focus: string | null;
   focusRecorded: boolean;
   notes: NotesStamp | null;
+  // Where the current step's skipped range starts (0 when none is open), and its own `msg.user`.
   from: number;
+  step: number;
   compacting: boolean;
   reading: boolean;
   limit: boolean;
@@ -95,6 +100,7 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   focusRecorded: false,
   notes: null,
   from: 0,
+  step: 0,
   compacting: false,
   reading: false,
   limit: false,
@@ -145,6 +151,21 @@ const finish = (s: Seq, run: Run): void => {
   s.run = null;
 };
 
+// The session closed under a step (an archive or restart while it awaited): the run stops here and
+// what is persisted is left to whoever closed it.
+const abandon = (s: Seq, run: Run): void => {
+  clear(run);
+  if (s.run === run) s.run = null;
+};
+
+// The step's own rows so far, up to `to`, are skipped by `flux_session_read` (ADR 0042 § 20). A
+// step's range starts at its own `msg.user` and is cut around a write held during it and a turn
+// the harness started inside it, so those stay readable.
+const skipTo = (s: Seq, run: Run, to: number): void => {
+  if (run.from > 0 && to >= run.from) s.host.held.addSkip(s.host.session, run.from, to);
+  run.from = 0;
+};
+
 const defaultLimits: SequenceLimits = { stepMs: 10 * 60_000, commandMs: 30_000 };
 
 export const sequenceRun: {
@@ -157,4 +178,18 @@ export const sequenceRun: {
   armStep: typeof armStep;
   persist: typeof persist;
   finish: typeof finish;
-} = { defaultLimits, fresh: freshRun, levelNow, eligible, clear, arm, armStep, persist, finish };
+  abandon: typeof abandon;
+  skipTo: typeof skipTo;
+} = {
+  defaultLimits,
+  fresh: freshRun,
+  levelNow,
+  eligible,
+  clear,
+  arm,
+  armStep,
+  persist,
+  finish,
+  abandon,
+  skipTo,
+};

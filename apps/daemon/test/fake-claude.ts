@@ -7,8 +7,9 @@
 // For the nudge sequence (ADR 0042 § 20): FLUX_FAKE_BY_KIND plays the fixture's `/compact` turns
 // (those with no model call) for `/compact` inputs and its other turns for the rest, each in
 // order; FLUX_FAKE_INPUTS_FILE appends each input's text as a JSON line; FLUX_FAKE_HANG_PREFIX
-// leaves an input starting with it unanswered; FLUX_FAKE_SELF_TURNS plays that many more turns
-// unprompted after the first, as a background task's notification would.
+// leaves an input starting with it unanswered; FLUX_FAKE_EXIT_PREFIX crashes (exit 1) on an input
+// starting with it; FLUX_FAKE_SELF_TURNS plays that many more turns unprompted after the first, as
+// a background task's notification would.
 // Node 24 runs this .ts directly (type stripping), so it needs no build step.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -47,6 +48,7 @@ const otherTurns = turns.filter((t) => !isCompactTurn(t));
 const exitAfter = Number(process.env['FLUX_FAKE_EXIT_AFTER_TURNS'] ?? Number.POSITIVE_INFINITY);
 const inputsFile = process.env['FLUX_FAKE_INPUTS_FILE'];
 const hangPrefix = process.env['FLUX_FAKE_HANG_PREFIX'];
+const exitPrefix = process.env['FLUX_FAKE_EXIT_PREFIX'];
 let selfTurns = Number(process.env['FLUX_FAKE_SELF_TURNS'] ?? 0);
 let played = 0;
 let playedCompact = 0;
@@ -74,6 +76,7 @@ input.on('line', (line) => {
   if (line.trim() === '' || typeOf(line) !== 'user') return;
   const text = textOf(line);
   if (inputsFile !== undefined) appendFileSync(inputsFile, `${JSON.stringify(text)}\n`);
+  if (exitPrefix !== undefined && text.startsWith(exitPrefix)) process.exit(1);
   if (hangPrefix !== undefined && text.startsWith(hangPrefix)) return;
   process.stdout.write(`${next(text).join('\n')}\n`);
   played += 1;

@@ -1,6 +1,7 @@
 import type { Attachment, CodeRef } from '@flux/protocol';
 import { attachment } from '@flux/protocol';
 
+import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
 import type { AgentProcess } from './claude/spawn-claude.ts';
@@ -53,12 +54,12 @@ const markWrite = (ctx: Context, from: SendFrom, startsTurn: boolean): void => {
   ctx.started = false;
 };
 
-// No turn is running and nothing sent is still waiting to start one, so a write starts a turn.
+// A write starts a turn unless one is running or waiting on an answer. Nothing sent before the
+// session was last reported idle is counted as still waiting to start a turn (Claude may have
+// folded it into the turn that ended), so the next write after an idle is always treated as
+// turn-starting, and checked: the safe direction when unsure (ADR 0042 § 20).
 const startsTurn = (ctx: Context): boolean =>
-  ctx.state !== 'running' &&
-  ctx.state !== 'waiting_user' &&
-  ctx.queued.length === 0 &&
-  !(ctx.fromSend && !ctx.started);
+  ctx.state !== 'running' && ctx.state !== 'waiting_user';
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
 // tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
@@ -82,16 +83,19 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 };
 
 // The check once per turn, as it ends; a stream that says so again while idle is not one. A
-// nudge sequence may keep the session reported running, sending its next step.
+// nudge sequence may keep the session reported running, sending its next step. Every turn end
+// resets the bookkeeping to a known state: writes sent during the turn either joined it or start
+// the next, which is then checked as one the session started itself, so nothing drifts when
+// Claude folds a write in or a held command starts no turn.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   const fromSend = ctx.fromSend;
-  const next = ctx.queued.shift();
-  ctx.operatorTurn = next === 'operator';
-  ctx.fromSend = next !== undefined;
+  const unconsumed = ctx.queued.length > 0;
+  ctx.operatorTurn = ctx.queued.includes('operator');
+  ctx.queued = [];
+  ctx.fromSend = false;
   ctx.started = false;
   if (ctx.state === 'idle') return;
   await checkHead(ctx);
-  const unconsumed = ctx.queued.length > 0 || ctx.fromSend;
   const errored = mapped.turnError === true;
   const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored })) ?? false;
   if (!keep) setState(ctx, 'idle');
@@ -138,7 +142,9 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
 };
 
 // A nudge sequence may carry on past the exit (a crash nobody caused, a step's time limit),
-// keeping the session reported running; any other exit ends it.
+// keeping the session reported running; any other exit ends it. The tracker hears after the
+// sequence, so a failure the sequence folded into the idle push is kept for it when the sequence
+// carries on, and pushed on its own when no idle push will come.
 const handleExit = async (ctx: Context, code: number | null, stderr: string): Promise<void> => {
   ctx.agent = null;
   ctx.operatorTurn = false;
@@ -149,7 +155,7 @@ const handleExit = async (ctx: Context, code: number | null, stderr: string): Pr
   const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : 'other';
   ctx.interrupting = false;
   const carriesOn = (await ctx.sequence?.exited(cause)) ?? false;
-  ctx.context?.exited(ctx.session);
+  ctx.context?.exited(ctx.session, carriesOn);
   if (!ctx.closing && !carriesOn) {
     const why = code === null ? 'agent killed' : `agent exited with ${code}`;
     setState(ctx, 'ended', stderr === '' ? why : `${why}: ${stderr}`);
@@ -173,16 +179,17 @@ const ensureAgent = (ctx: Context): AgentProcess => {
 };
 
 // One turn's input to the agent, whoever wrote it: a write delivered as it arrived, or a nudge
-// sequence's step or held writes. A `/model` naming one may move to a model with another window
+// sequence's step or held writes. Synchronous, so a write's log row and its delivery are never
+// separated by another write's. A `/model` naming one may move to a model with another window
 // (ADR 0042 § 20).
-const deliver = async (
+const deliver = (
   ctx: Context,
   prompt: string,
+  images: ImageBlock[],
   files: AttachedRecord[],
   from: SendFrom,
   starts: boolean,
-): Promise<void> => {
-  const images = await attachmentImages(files);
+): void => {
   markWrite(ctx, from, starts);
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
@@ -241,9 +248,13 @@ const senderOf = (from: SendFrom) => {
 const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const { closes } = ctx;
   const { text, refs, reply, attachments } = out;
-  const contents = await Promise.all(refs.map((ref) => fileContent(ctx, ref)));
-  // Refused before the head check as well as after it, so a close that came while the refs
-  // were read does not have the check write to a session being archived.
+  const [contents, images] = await Promise.all([
+    Promise.all(refs.map((ref) => fileContent(ctx, ref))),
+    attachmentImages(attachments),
+  ]);
+  // Refused before the head check as well as after it, so a close that came while the refs and
+  // images were read does not have the check write to a session being archived. After the last
+  // check nothing is awaited until the write is logged and sent (or held).
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
@@ -260,7 +271,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
   if (admission === 'pass') {
-    await deliver(ctx, prompt, attachments, out.from, startsTurn(ctx));
+    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx));
     return event.seq;
   }
   const kind = nudgeTexts.kindOf(text);
@@ -272,25 +283,36 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
 const sequenceOf = (ctx: Context): ContextSequence | null => {
   const { context, held } = ctx;
   if (context === undefined || held === undefined) return null;
-  return createContextSequence({
-    session: ctx.session,
-    worktree: ctx.worktree,
-    held,
-    tracker: context,
-    drops: { log: ctx.log, held, comments: ctx.comments ?? { unmark: () => {} }, emit: ctx.emit },
-    record: () => ctx.sessions.get(ctx.session),
-    lastSeq: () => ctx.log.lastSeq(ctx.session),
-    logUser: (text) => append(ctx, { type: 'msg.user', payload: { text } }),
-    deliver: (prompt, files, from, starts) => deliver(ctx, prompt, files, from, starts),
-    interrupt: () => ctx.agent?.interrupt(),
-    started: () => ctx.started,
-    idle: () => {
-      setState(ctx, 'idle');
+  return createContextSequence(
+    {
+      session: ctx.session,
+      worktree: ctx.worktree,
+      held,
+      tracker: context,
+      drops: { log: ctx.log, held, comments: ctx.comments ?? { unmark: () => {} }, emit: ctx.emit },
+      record: () => ctx.sessions.get(ctx.session),
+      lastSeq: () => ctx.log.lastSeq(ctx.session),
+      logUser: (text) => append(ctx, { type: 'msg.user', payload: { text } }),
+      // Nothing is sent, and no agent spawned, if the session closed while the images were read.
+      deliver: async (prompt, files, from, starts) => {
+        const { closes } = ctx;
+        const images = await attachmentImages(files);
+        if (ctx.closes !== closes) return false;
+        deliver(ctx, prompt, images, files, from, starts);
+        return true;
+      },
+      closes: () => ctx.closes,
+      interrupt: () => ctx.agent?.interrupt(),
+      started: () => ctx.started,
+      idle: () => {
+        setState(ctx, 'idle');
+      },
+      serial: (work) => {
+        ctx.queue = ctx.queue.catch(() => {}).then(work);
+      },
     },
-    serial: (work) => {
-      ctx.queue = ctx.queue.catch(() => {}).then(work);
-    },
-  });
+    ctx.sequenceLimits,
+  );
 };
 
 const initial = (options: SupervisorOptions): Context => {
