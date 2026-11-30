@@ -26,8 +26,8 @@ export interface NotifierOptions {
   push: PushStore;
   subject: string;
   enabled?: (kind: NotifyKind) => boolean;
-  // A line added to a session's idle push, once, such as the context size of a red crossing
-  // that was not pushed because the operator was at the session (create-context-tracker.ts).
+  // A line added to a session's idle push, once, such as the context size of a red crossing in
+  // the turn (create-context-tracker.ts).
   idleNote?: (session: string) => string | null;
   fetch?: typeof fetch;
 }
@@ -58,10 +58,11 @@ const messageFor = (
   if (
     event.type === 'session.state' &&
     event.payload.state === 'idle' &&
-    wasRunning(event.session) &&
-    enabled('idle')
+    wasRunning(event.session)
   ) {
+    // Taken whether or not the push is sent, so a note never rides a later turn's idle push.
     const note = idleNote(event.session);
+    if (!enabled('idle')) return null;
     return { ...base, summary: note === null ? 'Agent finished' : `Agent finished. ${note}` };
   }
   return null;

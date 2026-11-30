@@ -21,7 +21,8 @@ export interface ContextTracker {
   // The sinks exist only once the notifier and the transport do; until then nothing is sent.
   connect: (sinks: ContextSinks) => void;
   // One main-agent model call's prompt size, the model's window when known, and whether the turn
-  // it belongs to was started or joined by an operator write.
+  // it belongs to is the operator's (their write started or may have joined it, or they answered
+  // its ask).
   reading: (session: string, tokens: number, window: number | undefined, operator: boolean) => void;
   // A successful main-agent compaction; `postTokens` when the harness reports it.
   compacted: (session: string, postTokens?: number) => void;
@@ -34,8 +35,11 @@ export interface ContextTracker {
   windowCleared: (session: string) => void;
   // A threshold changed: every session is levelled again at once, silently.
   relevelAll: () => void;
-  // A line for the session's idle push, once: a red crossing not pushed because the operator was
-  // at the session is named there instead.
+  // The agent process exited: a note for an idle push that will not come is dropped.
+  exited: (session: string) => void;
+  // A line for the session's idle push, once: the size of a red crossing in the turn, so the
+  // idle push that replaces the red one on the lock screen (both are tagged by session) still
+  // says it, and an operator at the session, who was not pushed, is told there.
   idleNote: (session: string) => string | null;
 }
 
@@ -64,35 +68,45 @@ interface Tracker {
   options: ContextTrackerOptions;
   sinks: ContextSinks | null;
   notes: Map<string, string>;
+  // Sessions whose stored window a `/model` or a restart onto another model dropped, until their
+  // next reading: only for them is a rise the new window alone makes silent. A session that never
+  // stored one (its first reading, or the first after an upgrade) is judged by the new window.
+  modelChanged: Set<string>;
 }
 
 const emit = (tr: Tracker, session: string, c: ContextState, ring = false): void => {
   tr.sinks?.emitEphemeral(frame(session, c, ring));
 };
 
-// A reading is judged against the window in force before it (the 20% rule too), so a rise only its new window
-// produces (after `/model` or a restart) is silent; a level the new window lowers lowers
-// `notified` straight to it, as a threshold change would.
-const judge = (c: ContextState, tokens: number, window: number | null, t: Thresholds) => {
-  const before = contextLevel.of(tokens, t, c.window);
+// A reading is judged against the window in force before it (the 20% rule too), so a rise only its
+// new window produces (after `/model` or a restart onto another model) is silent; a level the new
+// window lowers lowers `notified` straight to it, as a threshold change would. `prior` is that
+// window: the stored one, or the new one when none was ever stored.
+const judge = (
+  c: ContextState,
+  tokens: number,
+  window: number | null,
+  prior: number | null,
+  t: Thresholds,
+) => {
+  const before = contextLevel.of(tokens, t, prior);
   const after = contextLevel.of(tokens, t, window);
-  let notified = contextLevel.lowered(c.notified, tokens, t, c.window);
+  let notified = contextLevel.lowered(c.notified, tokens, t, prior);
   const crossed = before === 'red' && notified !== 'red';
-  if (window !== c.window && contextLevel.rank(after) < contextLevel.rank(before)) {
+  if (window !== prior && contextLevel.rank(after) < contextLevel.rank(before)) {
     notified = contextLevel.min(notified, after);
   }
   return { after, notified: contextLevel.max(notified, after), crossed };
 };
 
 // Pushed once, unless every notify toggle is off (nobody wants the phone told anything) or the
-// operator is at the session, whose mark tells them; then the idle push names it, if it is sent.
+// operator is at the session, whose mark tells them. Either way the turn's idle push names it, if
+// it is sent: it replaces the red push on the lock screen, so it must say it too.
 const crossRed = (tr: Tracker, session: string, tokens: number, red: number, operator: boolean) => {
   const flux = tr.options.settings.get();
+  if (flux.notifyOnIdle) tr.notes.set(session, `Context is ${thousands(tokens)} tokens (red).`);
   if (!flux.notifyOnAsk && !flux.notifyOnIdle && !flux.notifyOnDone) return false;
-  if (operator) {
-    if (flux.notifyOnIdle) tr.notes.set(session, `Context is ${thousands(tokens)} tokens (red).`);
-    return false;
-  }
+  if (operator) return false;
   const summary = `Context is ${thousands(tokens)} tokens, past the ${thousands(red)} red line. Compact or clear the session.`;
   void tr.sinks?.push({ session, type: 'context-red', summary });
   return true;
@@ -108,8 +122,10 @@ const reading = (
   const { sessions } = tr.options;
   const c = sessions.context(session);
   const t = thresholdsOf(tr.options.settings.get());
-  const { after, notified, crossed } = judge(c, tokens, window, t);
-  const red = contextLevel.effective(t, c.window).red;
+  const prior = c.window ?? (tr.modelChanged.has(session) ? null : window);
+  tr.modelChanged.delete(session);
+  const { after, notified, crossed } = judge(c, tokens, window, prior, t);
+  const red = contextLevel.effective(t, prior).red;
   // Archived sessions are levelled but never pushed (ADR 0042 § 20).
   const ring =
     crossed && !sessions.get(session).archived && crossRed(tr, session, tokens, red, operator);
@@ -124,6 +140,8 @@ const compacted = (tr: Tracker, session: string, postTokens: number | undefined)
   const { sessions } = tr.options;
   const c = sessions.context(session);
   const now = (tr.options.now ?? (() => new Date()))();
+  // A note from before the compaction no longer describes the session.
+  tr.notes.delete(session);
   sessions.setContext(session, {
     ...c,
     held: c.held ?? c.tokens,
@@ -154,6 +172,7 @@ const windowCleared = (tr: Tracker, session: string): void => {
   const level = contextLevel.of(c.held ?? c.tokens, t, null);
   const notified = contextLevel.min(c.notified, level);
   sessions.setContext(session, { ...c, window: null, level, notified });
+  tr.modelChanged.add(session);
   if (level !== c.level) emit(tr, session, { ...c, level });
 };
 
@@ -172,7 +191,7 @@ const relevelAll = (tr: Tracker): void => {
 };
 
 export const createContextTracker = (options: ContextTrackerOptions): ContextTracker => {
-  const tr: Tracker = { options, sinks: null, notes: new Map() };
+  const tr: Tracker = { options, sinks: null, notes: new Map(), modelChanged: new Set() };
   return {
     connect: (sinks) => {
       tr.sinks = sinks;
@@ -192,6 +211,9 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
     },
     relevelAll: () => {
       relevelAll(tr);
+    },
+    exited: (session) => {
+      tr.notes.delete(session);
     },
     idleNote: (session) => {
       const note = tr.notes.get(session) ?? null;

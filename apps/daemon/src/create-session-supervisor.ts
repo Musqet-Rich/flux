@@ -99,8 +99,9 @@ export interface SessionSupervisor {
     attachments?: AttachedRecord[],
     from?: SendFrom,
   ) => Promise<number>;
-  // A flux_ask in flight: waiting_user while true, back to running when answered.
-  waiting: (on: boolean) => void;
+  // A flux_ask in flight: waiting_user while true, back to running when answered. `from` is who
+  // answered: the operator's answer marks the turn as theirs, as their write would.
+  waiting: (on: boolean, from?: SendFrom) => void;
   interrupt: () => void;
   close: () => Promise<void>;
   // The agent's group is SIGKILLed now, nothing awaited (a shutdown that cannot wait).
@@ -144,8 +145,12 @@ interface Context extends SupervisorOptions {
   closes: number;
   // Lines are handled strictly in order even though some handlers await git.
   queue: Promise<void>;
-  // An operator wrote into the turn running now, or the one about to start; cleared as it ends.
+  // The turn running now was started by an operator write, or answered by the operator.
   operatorTurn: boolean;
+  // Who wrote each message sent while a turn ran, oldest first: each may join that turn or start
+  // the next, so the running turn counts as the operator's while any of them is, and the turn
+  // after it takes the first one's mark as it ends.
+  queued: SendFrom[];
 }
 
 const changedFile = (file: { path: string; status: string; from?: string }): ChangedFile => {
@@ -206,6 +211,18 @@ const stamped = (ctx: Context, event: EventInput): EventInput => {
     : { ...event, payload: { ...event.payload, contextTokens } };
 };
 
+const operatorAt = (ctx: Context): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
+
+// A write while a turn runs waits for it (or joins it); any other starts a turn of its own.
+const markWrite = (ctx: Context, from: SendFrom): void => {
+  if (ctx.state === 'running' || ctx.state === 'waiting_user') {
+    ctx.queued.push(from);
+    return;
+  }
+  ctx.operatorTurn = from === 'operator';
+  ctx.queued = [];
+};
+
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
 // tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
 const observeContext = (ctx: Context, mapped: Mapped): void => {
@@ -217,7 +234,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
       ...mapped.context,
       ...(window === undefined ? {} : { window }),
     });
-    ctx.context?.reading(ctx.session, mapped.context.tokens, window, ctx.operatorTurn);
+    ctx.context?.reading(ctx.session, mapped.context.tokens, window, operatorAt(ctx));
   }
   if (mapped.compacted !== undefined) {
     ctx.context?.compacted(ctx.session, mapped.compacted.postTokens);
@@ -258,7 +275,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     append(ctx, { type: 'files.changed', payload: { files } });
   }
   // The check once per turn, as it ends; a stream that says so again while idle is not one.
-  if (mapped.turnEnded === true) ctx.operatorTurn = false;
+  if (mapped.turnEnded === true) ctx.operatorTurn = ctx.queued.shift() === 'operator';
   if (mapped.turnEnded === true && ctx.state !== 'idle') {
     await checkHead(ctx);
     setState(ctx, 'idle');
@@ -269,6 +286,8 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
 const handleExit = (ctx: Context, code: number | null, stderr: string): Promise<void> => {
   ctx.agent = null;
   ctx.operatorTurn = false;
+  ctx.queued = [];
+  ctx.context?.exited(ctx.session);
   ctx.adapter.reset();
   if (!ctx.closing) {
     const why = code === null ? 'agent killed' : `agent exited with ${code}`;
@@ -352,7 +371,7 @@ const send = async (
   };
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
-  if (from === 'operator') ctx.operatorTurn = true;
+  markWrite(ctx, from);
   // A `/model` naming one may move to a model with another window (ADR 0042 § 20).
   if (/^\/model\s+\S/u.test(text.trim())) ctx.context?.windowCleared(ctx.session);
   ensureAgent(ctx).send(prompt, images);
@@ -375,6 +394,7 @@ const initial = (options: SupervisorOptions): Context => ({
   closes: 0,
   queue: Promise.resolve(),
   operatorTurn: false,
+  queued: [],
 });
 
 export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {
@@ -384,8 +404,9 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       send(ctx, text, refs, commentIds, reply, attachments, from),
     // An answer that lands after close (the ask's connection dropping with the agent) must not
     // put a closed session back to running.
-    waiting: (on) => {
+    waiting: (on, from = 'other') => {
       if (ctx.closing) return;
+      if (!on && from === 'operator') ctx.operatorTurn = true;
       setState(ctx, on ? 'waiting_user' : 'running');
     },
     interrupt: () => {

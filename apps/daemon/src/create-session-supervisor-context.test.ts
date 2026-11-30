@@ -105,3 +105,57 @@ test('a compaction is recorded, and a `/model` naming one clears the stored wind
   expect(sessions.context('s1').window).toBeNull();
   await supervisor.close();
 });
+
+// The red push and the turn's idle push share a lock-screen tag, so the idle push that replaces
+// it names the size too, even with nobody at the session.
+test('a red push in a turn nobody is at is followed by an idle push that names the size', async () => {
+  const { supervisor, ended, pushes, tracker } = await setup(turn(320_000));
+  await supervisor.send('a manager write');
+  await until(() => ended().length > 0);
+  expect(pushes.map((p) => p.type)).toEqual(['context-red']);
+  expect(tracker()?.idleNote('s1')).toBe('Context is 320k tokens (red).');
+  await supervisor.close();
+});
+
+// An operator write queued behind a running turn is theirs in the turn it starts, not cleared
+// by the end of the turn it waited behind.
+test('an operator write queued during a turn marks the turn it starts', async () => {
+  const { supervisor, pushes } = await setup([
+    ...turn(100_000),
+    ...turn(320_000),
+    // The turn after it is nobody's: the mark went with the write.
+    { events: [], context: { tokens: 100_000, model: 'claude-opus-5' } },
+    { events: [], context: { tokens: 330_000, model: 'claude-opus-5' } },
+  ]);
+  await supervisor.send('a manager write');
+  await supervisor.send('an operator write', [], [], null, [], 'operator');
+  await until(() => pushes.length > 0);
+  // The 320k crossing was in the operator's turn, so only the later one is pushed.
+  expect(pushes.map((p) => p.summary)).toEqual([expect.stringContaining('330k')]);
+  await supervisor.close();
+});
+
+test("the operator's answer to an ask puts them at the session; a manager's does not", async () => {
+  const operator = await setup(turn(320_000));
+  await operator.supervisor.send('a manager write');
+  operator.supervisor.waiting(true);
+  operator.supervisor.waiting(false, 'operator');
+  await until(() => operator.ended().length > 0);
+  expect(operator.pushes).toEqual([]);
+  await operator.supervisor.close();
+  const manager = await setup(turn(320_000));
+  await manager.supervisor.send('a manager write');
+  manager.supervisor.waiting(true);
+  manager.supervisor.waiting(false, 'other');
+  await until(() => manager.ended().length > 0);
+  expect(manager.pushes.map((p) => p.type)).toEqual(['context-red']);
+  await manager.supervisor.close();
+});
+
+test('the agent exiting drops a pending size note', async () => {
+  const { supervisor, ended, tracker } = await setup(turn(320_000));
+  await supervisor.send('a manager write');
+  await until(() => ended().length > 0);
+  await supervisor.close();
+  expect(tracker()?.idleNote('s1')).toBeNull();
+});

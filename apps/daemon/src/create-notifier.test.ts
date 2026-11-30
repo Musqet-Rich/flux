@@ -89,7 +89,7 @@ test('a push of its own goes to every subscription as given', async () => {
   expect(posted).toHaveLength(2);
 });
 
-// The note rides on the idle push only, asked once per idle push sent.
+// The note rides on the idle push only, asked once as a turn goes idle.
 test('the idle push asks for its note, and nothing else does', async () => {
   const asked: string[] = [];
   const note = (session: string): string => {
@@ -102,4 +102,19 @@ test('the idle push asks for its note, and nothing else does', async () => {
   await notifier.notify(event('session.state', { state: 'idle' }));
   expect(asked).toEqual(['s1']);
   expect(posted).toHaveLength(4);
+});
+
+// With the idle push muted the note is still taken as the turn goes idle, so it cannot ride a
+// later turn's idle push once the trigger is back on.
+test('a muted idle push still takes its note', async () => {
+  const asked: string[] = [];
+  const note = (session: string): null => {
+    asked.push(session);
+    return null;
+  };
+  const { posted, notifier } = await setup(() => 201, ['idle'], note);
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  expect(asked).toEqual(['s1']);
+  expect(posted).toHaveLength(0);
 });

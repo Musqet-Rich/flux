@@ -1,9 +1,8 @@
-import type { Ephemeral } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
+import { contextTrackerHarness } from '../test/context-tracker-harness.ts';
 import { createContextTracker } from './create-context-tracker.ts';
 import { createEventLog } from './create-event-log.ts';
-import type { PushMessage } from './create-notifier.ts';
 import { createSessionStore } from './create-session-store.ts';
 import { createSettingsStore } from './create-settings-store.ts';
 import { openDatabase } from './open-database.ts';
@@ -11,39 +10,7 @@ import { openDatabase } from './open-database.ts';
 // ADR 0042 § 20, the visibility half: every rule against the real session and settings stores,
 // with the frames and pushes the tracker sends collected.
 
-const now = new Date('2026-11-30T10:00:00.000Z');
-
-const setup = () => {
-  const db = openDatabase(':memory:');
-  const log = createEventLog({ db });
-  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
-  const settings = createSettingsStore({ db, reposDir: '/r' });
-  for (const session of ['s1', 's2']) {
-    sessions.create({
-      session,
-      title: session,
-      repo: '/r',
-      worktree: `/w/${session}`,
-      branch: 'b',
-      base: 'HEAD',
-      harness: 'claude',
-    });
-  }
-  const frames: Ephemeral[] = [];
-  const pushes: PushMessage[] = [];
-  const tracker = createContextTracker({ sessions, settings, now: () => now });
-  tracker.connect({
-    emitEphemeral: (message) => {
-      frames.push(message);
-    },
-    push: (message) => {
-      pushes.push(message);
-      return Promise.resolve();
-    },
-  });
-  const summary = (session: string) => sessions.list().find((s) => s.session === session);
-  return { sessions, settings, tracker, frames, pushes, summary };
-};
+const setup = () => contextTrackerHarness();
 
 const frame = (contextTokens: number | undefined, contextLevel: string, ring = false) => ({
   type: 'session.context',
@@ -158,10 +125,12 @@ test('a known window caps both thresholds', () => {
   expect(pushes[0]?.summary).toContain('past the 180k red line');
 });
 
-// A rise only the reading's new window produces (after /model or a restart) is silent; a level
-// the new window lowers lowers `notified` with it.
+// A rise only the reading's new window produces (after /model or a restart onto another model)
+// is silent; a level the new window lowers lowers `notified` with it.
 test('a rise from the new window alone is silent; a fall from it lowers what was done', () => {
   const { tracker, pushes, summary } = setup();
+  tracker.reading('s1', 185_000, 1_000_000, false);
+  tracker.windowCleared('s1');
   tracker.reading('s1', 185_000, 200_000, false);
   expect(summary('s1')?.contextLevel).toBe('red');
   expect(pushes).toEqual([]);
