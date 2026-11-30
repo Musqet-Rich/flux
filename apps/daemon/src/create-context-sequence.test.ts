@@ -211,7 +211,7 @@ test('a held command with no writes behind it ends the exchange if it starts no 
   await h.sequence.turnEnded(ended);
   await compactTurn(h);
   expect(h.delivered.at(-1)?.prompt).toBe('/code-review');
-  vi.advanceTimersByTime(30_000);
+  await vi.advanceTimersByTimeAsync(30_000);
   expect(h.idles).toHaveLength(1);
   expect(h.host.held.sequence('s1')).toBeNull();
 });

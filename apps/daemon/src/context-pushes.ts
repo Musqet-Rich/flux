@@ -66,12 +66,21 @@ const sequence = (s: PushState, session: string, summary: string, fold: boolean)
   return 'pushed';
 };
 
-// The session's process exited (create-context-tracker.ts `exited`).
-const exited = (s: PushState, session: string, carriesOn: boolean): void => {
+// How the session's process went, for a note waiting on its idle push: a nudge sequence carries
+// on past it (the idle push will come), it crashed or ran past a step's limit with nobody causing
+// it, or someone caused it (an interrupt, restart, clear, archive or close).
+export type ExitEnd = 'carries' | 'crash' | 'caused';
+
+// The session's process exited (create-context-tracker.ts `exited`). A folded push is kept when
+// the sequence carries on, pushed on its own after a crash, and dropped with the rest after an end
+// someone caused, who knows already.
+const exited = (s: PushState, session: string, end: ExitEnd): void => {
   const pending = s.notes.get(session);
-  if (pending === undefined || (pending.force && carriesOn)) return;
+  if (pending === undefined || (pending.force && end === 'carries')) return;
   s.notes.delete(session);
-  if (pending.force) void s.push?.({ session, type: 'context-red', summary: pending.text });
+  if (pending.force && end === 'crash') {
+    void s.push?.({ session, type: 'context-red', summary: pending.text });
+  }
 };
 
 const failed = (cause: string, tokens: number): string =>

@@ -132,8 +132,10 @@ export interface SupervisorOptions {
   // Held writes and the nudge sequence (ADR 0042 § 20); with `context`, the session is nudged.
   held?: HeldStore;
   comments?: Pick<CommentStore, 'unmark'>;
-  // The sequence's step and command limits; the defaults unless a test shortens them.
+  // The sequence's step and command limits, and how long after a turn's end a pending write may
+  // still start its own turn (supervisor-turns.ts); the defaults unless a test shortens them.
   sequenceLimits?: SequenceLimits;
+  settleMs?: number;
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule

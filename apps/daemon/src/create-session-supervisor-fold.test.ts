@@ -24,8 +24,8 @@ const states = (emitted: FluxEvent[]): string[] =>
   );
 
 const setup = async (env: NodeJS.ProcessEnv) => {
-  const limits = { stepMs: 200, commandMs: 30_000 };
-  const h = await nudgeHarness('compact-manual', env, nudgeSettings, limits);
+  const limits = { stepMs: 1000, commandMs: 30_000 };
+  const h = await nudgeHarness('compact-manual', env, nudgeSettings, { limits });
   const idles = (): number => states(h.emitted).filter((s) => s === 'idle').length;
   const send = (text: string) => h.supervisor.send(text, [], [], null, [], 'operator');
   return { ...h, idles, send };
@@ -110,4 +110,39 @@ test("a write held during the notes turn, and the held writes' reply, stay reada
   const users = seqsOf(h.emitted, 'msg.user');
   expect(skippedOf(skips, users)).toEqual(users.slice(2).filter((seq) => seq !== second));
   await h.supervisor.close();
+});
+
+// The compaction failed with the operator's write held, so its push waits in the batch's idle
+// push; the batch's turn never ends on its own.
+const batchHanging = async (): Promise<Awaited<ReturnType<typeof setup>>> => {
+  const h = await setup({ FLUX_FAKE_EXIT_PREFIX: '/compact', FLUX_FAKE_HANG_PREFIX: 'carry on' });
+  await h.send('go');
+  await until(() => h.idles() === 1);
+  await h.send('carry on');
+  await until(() => h.sent().filter((t) => t === 'carry on').length === 1);
+  return h;
+};
+
+test('an interrupt during the batch drops the folded failure: the operator stopped it themselves', async () => {
+  const h = await batchHanging();
+  h.supervisor.interrupt();
+  await until(() => states(h.emitted).at(-1) === 'ended');
+  expect(h.pushes).toEqual([]);
+  expect(h.tracker()?.idleNote('s1')).toBeNull();
+});
+
+test('a close during the batch drops the folded failure too', async () => {
+  const h = await batchHanging();
+  await h.supervisor.close();
+  expect(h.pushes).toEqual([]);
+  expect(h.tracker()?.idleNote('s1')).toBeNull();
+});
+
+test('a crash during the batch pushes the folded failure on its own', async () => {
+  const h = await setup({ FLUX_FAKE_HANG_PREFIX: '/compact', FLUX_FAKE_EXIT_PREFIX: 'carry on' });
+  await h.send('go');
+  await until(() => h.idles() === 1);
+  await h.send('carry on');
+  await until(() => states(h.emitted).at(-1) === 'ended');
+  expect(h.pushes).toEqual([{ session: 's1', type: 'context-red', summary: limited }]);
 });

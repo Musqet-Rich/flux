@@ -2,7 +2,7 @@ import type { ContextLevel, Ephemeral, FluxSettings } from '@flux/protocol';
 
 import type { Thresholds } from './context-level.ts';
 import { contextLevel } from './context-level.ts';
-import type { IdleNote, Outcome, PushState } from './context-pushes.ts';
+import type { ExitEnd, IdleNote, Outcome, PushState } from './context-pushes.ts';
 import { contextPushes } from './context-pushes.ts';
 import { contextRearm } from './context-rearm.ts';
 import type { PushMessage } from './create-notifier.ts';
@@ -64,8 +64,8 @@ export interface ContextTracker {
   relevelAll: () => void;
   // The agent process exited: a note for an idle push that will not come is dropped. One carrying
   // a folded push is kept when a nudge sequence carries on past the exit (its idle push will
-  // come), and otherwise pushed on its own, so a folded failure always reaches the phone.
-  exited: (session: string, carriesOn?: boolean) => void;
+  // come), and pushed on its own after a crash nobody caused (context-pushes.ts).
+  exited: (session: string, end?: ExitEnd) => void;
   // A line for the session's idle push, once (context-pushes.ts).
   idleNote: (session: string) => IdleNote | null;
 }
@@ -370,8 +370,8 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
     relevelAll: () => {
       relevelAll(tr);
     },
-    exited: (session, carriesOn = false) => {
-      contextPushes.exited(pushes, session, carriesOn);
+    exited: (session, end = 'caused') => {
+      contextPushes.exited(pushes, session, end);
     },
     idleNote: (session) => {
       const note = pushes.notes.get(session) ?? null;

@@ -34,14 +34,16 @@ export interface Context extends SupervisorOptions {
   queue: Promise<void>;
   // The turn running now was started by an operator write, or answered by the operator.
   operatorTurn: boolean;
-  // Who wrote each message sent while a turn ran, oldest first: each may join that turn or start
-  // the next, so the running turn counts as the operator's while any of them is, and the turn
-  // after it takes the first one's mark as it ends.
+  // Who wrote each write still pending (supervisor-turns.ts), oldest first: sent while a turn ran,
+  // each may join that turn or start one of its own, so the running turn counts as the operator's
+  // while any of them is, and a turn that starts with no send behind it takes the oldest.
   queued: SendFrom[];
-  // The turn running (or about to start) was started by a message the daemon sent, and whether a
-  // line has shown it starting: a turn the session started itself is checked as it ends.
+  // The turn running (or about to start) was started by a write, and whether a line has shown it
+  // starting: a turn the session started itself is checked as it ends.
   fromSend: boolean;
   started: boolean;
+  // After a turn ends with writes pending: forgets them if no turn starts in time.
+  settle: ReturnType<typeof setTimeout> | null;
   // The operator interrupted: the exit that follows is theirs, not a crash.
   interrupting: boolean;
   sequence: ContextSequence | null;

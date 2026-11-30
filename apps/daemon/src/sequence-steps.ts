@@ -13,26 +13,50 @@ import { sequenceRun } from './sequence-run.ts';
 
 const { abandon, arm, armStep, clear, finish, levelNow, persist, skipTo } = sequenceRun;
 
+// Nothing could be sent (the agent cannot be spawned): the sequence ends, and every held write is
+// dropped as for any write that will never be delivered, so each sender is told and the operator
+// is offered theirs back as a draft. The step's rows are skipped first, never the drops.
+const undeliverable = (s: Seq, run: Run): false => {
+  skipTo(s, run, s.host.lastSeq());
+  dropHeldWrites(s.host.drops, s.host.session, 'delivery failed');
+  finish(s, run);
+  return false;
+};
+
+// One input sent; false when nothing went, the sequence then ended: the session closed while the
+// input was prepared, or sending failed.
+const sendOrEnd = async (s: Seq, run: Run, out: Batch, startsTurn: boolean): Promise<boolean> => {
+  try {
+    if (await s.host.deliver(out.prompt, out.files, out.from, startsTurn)) return true;
+  } catch {
+    return undeliverable(s, run);
+  }
+  abandon(s, run);
+  return false;
+};
+
 // A step's own message, logged and sent; its limit starts once it is sent. The limit flag is the
 // step's own, so a later crash is never taken for an earlier step's limit.
-const sendStep = async (s: Seq, run: Run, text: string): Promise<void> => {
+const sendStep = async (s: Seq, run: Run, text: string): Promise<boolean> => {
   run.limit = false;
   run.from = s.host.logUser(text).seq;
   run.step = run.from;
-  if (await s.host.deliver(text, [], 'other', true)) armStep(s, run);
-  else abandon(s, run);
+  if (!(await sendOrEnd(s, run, { prompt: text, files: [], from: 'other' }, true))) return false;
+  armStep(s, run);
+  return true;
 };
 
-const sendCompact = async (s: Seq, run: Run, focus: string): Promise<void> => {
+const sendCompact = (s: Seq, run: Run, focus: string): Promise<boolean> => {
   run.phase = 'compact';
   run.compacting = false;
   run.reading = false;
   persist(s, run);
-  await sendStep(s, run, `/compact ${focus}`);
+  return sendStep(s, run, `/compact ${focus}`);
 };
 
-// An archive or restart while git ran leaves no sequence row and spawns no agent for it.
-const begin = async (s: Seq): Promise<void> => {
+// True while the sequence runs on. An archive or restart while git ran leaves no sequence row and
+// spawns no agent for it.
+const begin = async (s: Seq): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
   s.run = run;
   const closes = s.host.closes();
@@ -41,30 +65,26 @@ const begin = async (s: Seq): Promise<void> => {
   run.notes = await notesFile.stamp(s.host.worktree);
   if (s.host.closes() !== closes || s.run !== run) {
     abandon(s, run);
-    return;
+    return false;
   }
-  if (notesFile.readOnly(record.tools)) {
-    await sendCompact(s, run, nudgeTexts.staleFocus);
-    return;
-  }
+  if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
   persist(s, run);
-  await sendStep(s, run, nudgeTexts.nudge(record.contextTokens ?? 0));
+  return sendStep(s, run, nudgeTexts.nudge(record.contextTokens ?? 0));
 };
 
 // The notes turn ended (or ran past its limit): the compaction goes out whatever the turn did,
 // with the focus it recorded only if it wrote its notes.
-const afterNudge = async (s: Seq, run: Run): Promise<void> => {
+const afterNudge = async (s: Seq, run: Run): Promise<boolean> => {
   skipTo(s, run, s.host.lastSeq());
   const after = await notesFile.stamp(s.host.worktree);
   const focus = notesFile.changed(run.notes, after)
     ? (run.focus ?? nudgeTexts.defaultFocus)
     : nudgeTexts.staleFocus;
-  await sendCompact(s, run, focus);
+  return sendCompact(s, run, focus);
 };
 
-// Held writes sent as one input, each unheld once it is. If sending fails (the agent cannot be
-// spawned), every held write is dropped as for any write that will never be delivered, so each
-// sender is told and the operator is offered theirs back as a draft. False when nothing went.
+// Held writes sent as one input, each unheld once it is. Writes arriving while it is prepared are
+// held too (the phase is `deliver` until it is sent) and go after its turn.
 const sendHeld = async (
   s: Seq,
   run: Run,
@@ -73,56 +93,40 @@ const sendHeld = async (
   startsTurn: boolean,
 ): Promise<boolean> => {
   const { held, session } = s.host;
-  try {
-    if (!(await s.host.deliver(out.prompt, out.files, out.from, startsTurn))) {
-      abandon(s, run);
-      return false;
-    }
-  } catch {
-    dropHeldWrites(s.host.drops, session, 'delivery failed');
-    finish(s, run);
-    return false;
-  }
+  if (!(await sendOrEnd(s, run, out, startsTurn))) return false;
   for (const write of writes) held.unhold(session, write.seq);
+  run.phase = held.held(session).length > 0 ? 'deliver' : 'batch';
   return true;
 };
 
-// The next held command alone, then the held writes as one turn; false when nothing is left.
+// The next held command alone, then the held writes as one turn; false when nothing is left or
+// nothing could be sent, the sequence then ended.
 const deliverNext = async (s: Seq, run: Run, startsTurn = true): Promise<boolean> => {
   const all = s.host.held.held(s.host.session);
   const command = all.find((w) => w.kind === 'command');
   const writes = all.filter((w) => w.kind === 'write');
   clear(run);
+  run.phase = 'deliver';
   if (command !== undefined) {
-    run.phase = all.length > 1 ? 'deliver' : 'batch';
     const out = { ...command, from: heldBatch.fromOf(command.sender) };
     if (!(await sendHeld(s, run, [command], out, startsTurn))) return false;
-    if (writes.length > 0) arm(s, run, s.limits.commandMs, () => deliverLater(s, run));
-    else if (run.phase === 'batch') arm(s, run, s.limits.commandMs, () => noTurnFrom(s, run));
+    arm(s, run, s.limits.commandMs, () => afterCommand(s, run));
     return true;
   }
   if (writes.length === 0) {
     finish(s, run);
     return false;
   }
-  run.phase = 'batch';
   return sendHeld(s, run, writes, heldBatch.batch(writes), startsTurn);
 };
 
-// The next held command, or the batch, 30 seconds after the last, so a steer never waits long. It
-// starts a turn of its own unless the command's turn is still running.
-const deliverLater = async (s: Seq, run: Run): Promise<void> => {
-  if (s.run !== run) return;
-  await deliverNext(s, run, !s.host.started());
-};
-
-// A held command that started no turn (a local command with no `result`) ends the sequence.
-const noTurnFrom = (s: Seq, run: Run): Promise<void> => {
-  if (s.run === run && !s.host.started()) {
-    finish(s, run);
-    s.host.idle();
-  }
-  return Promise.resolve();
+// 30 seconds after a held command, if it started no turn (a local command with no `result`), what
+// is held next goes, or the exchange ends. If its turn is running, that turn's end sends what is
+// next, so the session stays running until the last turn ends.
+const afterCommand = async (s: Seq, run: Run): Promise<void> => {
+  if (s.host.started()) return;
+  const closes = s.host.closes();
+  if (!(await deliverNext(s, run)) && s.host.closes() === closes) s.host.idle();
 };
 
 type Outcome = 'succeeded' | 'failed' | 'errored';

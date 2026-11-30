@@ -80,10 +80,14 @@ export interface Run {
   // Where the current step's skipped range starts (0 when none is open), and its own `msg.user`.
   from: number;
   step: number;
+  // Writes held during the open step range, whose rows stay readable.
+  exclude: number[];
   compacting: boolean;
   reading: boolean;
   limit: boolean;
   timer: ReturnType<typeof setTimeout> | null;
+  // Bumped whenever the timer is cleared, so a timer that fired just before is ignored.
+  gen: number;
 }
 
 export interface Seq {
@@ -101,10 +105,12 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   notes: null,
   from: 0,
   step: 0,
+  exclude: [],
   compacting: false,
   reading: false,
   limit: false,
   timer: null,
+  gen: 0,
 });
 
 const levelNow = (s: Seq): ContextLevel => {
@@ -120,13 +126,17 @@ const eligible = (s: Seq): boolean => {
 const clear = (run: Run): void => {
   if (run.timer !== null) clearTimeout(run.timer);
   run.timer = null;
+  run.gen += 1;
 };
 
+// A timer for this step only: by the time its work reaches the line queue the step may have
+// moved on, and then it does nothing.
 const arm = (s: Seq, run: Run, ms: number, fire: () => Promise<void>): void => {
   clear(run);
+  const gen = run.gen;
   run.timer = setTimeout(() => {
     run.timer = null;
-    s.host.serial(fire);
+    s.host.serial(() => (s.run === run && run.gen === gen ? fire() : Promise.resolve()));
   }, ms);
   run.timer.unref();
 };
@@ -151,19 +161,27 @@ const finish = (s: Seq, run: Run): void => {
   s.run = null;
 };
 
-// The session closed under a step (an archive or restart while it awaited): the run stops here and
-// what is persisted is left to whoever closed it.
-const abandon = (s: Seq, run: Run): void => {
-  clear(run);
-  if (s.run === run) s.run = null;
+// The step's own rows so far, up to `to`, are skipped by `flux_session_read` (ADR 0042 § 20). A
+// step's range starts at its own `msg.user`; a write held during it is cut out, and a turn the
+// harness started inside it is left out (create-context-sequence.ts `waitOn`), so those stay
+// readable.
+const skipTo = (s: Seq, run: Run, to: number): void => {
+  let from = run.from;
+  const cuts = [...run.exclude.filter((seq) => seq >= from && seq <= to), to + 1];
+  for (const cut of from > 0 ? cuts.toSorted((a, b) => a - b) : []) {
+    if (cut > from) s.host.held.addSkip(s.host.session, from, cut - 1);
+    from = cut + 1;
+  }
+  run.from = 0;
+  run.exclude = [];
 };
 
-// The step's own rows so far, up to `to`, are skipped by `flux_session_read` (ADR 0042 § 20). A
-// step's range starts at its own `msg.user` and is cut around a write held during it and a turn
-// the harness started inside it, so those stay readable.
-const skipTo = (s: Seq, run: Run, to: number): void => {
-  if (run.from > 0 && to >= run.from) s.host.held.addSkip(s.host.session, run.from, to);
-  run.from = 0;
+// The session closed under a step (an archive or restart, while it awaited or ran): the run stops
+// here, its rows so far are skipped, and what is persisted is left to whoever closed it.
+const abandon = (s: Seq, run: Run): void => {
+  clear(run);
+  skipTo(s, run, s.host.lastSeq());
+  if (s.run === run) s.run = null;
 };
 
 const defaultLimits: SequenceLimits = { stepMs: 10 * 60_000, commandMs: 30_000 };

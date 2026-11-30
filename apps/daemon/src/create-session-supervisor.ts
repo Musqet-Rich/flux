@@ -4,7 +4,6 @@ import { attachment } from '@flux/protocol';
 import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
-import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { ContextSequence } from './create-context-sequence.ts';
 import { createContextSequence } from './create-context-sequence.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -12,6 +11,7 @@ import { nudgeTexts } from './nudge-texts.ts';
 import { renderPrompt } from './render-prompt.ts';
 import type { Context } from './supervisor-context.ts';
 import { supervisorContext } from './supervisor-context.ts';
+import { supervisorTurns } from './supervisor-turns.ts';
 import type {
   AttachedRecord,
   Mapped,
@@ -39,27 +39,7 @@ export type {
 // sequence (create-context-sequence.ts) may hold a write and send its own steps first.
 const { append, changedFile, checkHead, lastSpec, restates, setState, stamped } = supervisorContext;
 
-const operatorAt = (ctx: Context): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
-
-// A write while a turn runs waits for it (or joins it); any other starts a turn of its own. A
-// nudge sequence's own sends at a turn end start a turn while the session is reported running.
-const markWrite = (ctx: Context, from: SendFrom, startsTurn: boolean): void => {
-  if (!startsTurn) {
-    ctx.queued.push(from);
-    return;
-  }
-  ctx.operatorTurn = from === 'operator';
-  ctx.queued = [];
-  ctx.fromSend = true;
-  ctx.started = false;
-};
-
-// A write starts a turn unless one is running or waiting on an answer. Nothing sent before the
-// session was last reported idle is counted as still waiting to start a turn (Claude may have
-// folded it into the turn that ended), so the next write after an idle is always treated as
-// turn-starting, and checked: the safe direction when unsure (ADR 0042 § 20).
-const startsTurn = (ctx: Context): boolean =>
-  ctx.state !== 'running' && ctx.state !== 'waiting_user';
+const { markWrite, operatorAt, startsTurn } = supervisorTurns;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
 // tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
@@ -83,17 +63,9 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 };
 
 // The check once per turn, as it ends; a stream that says so again while idle is not one. A
-// nudge sequence may keep the session reported running, sending its next step. Every turn end
-// resets the bookkeeping to a known state: writes sent during the turn either joined it or start
-// the next, which is then checked as one the session started itself, so nothing drifts when
-// Claude folds a write in or a held command starts no turn.
+// nudge sequence may keep the session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
-  const fromSend = ctx.fromSend;
-  const unconsumed = ctx.queued.length > 0;
-  ctx.operatorTurn = ctx.queued.includes('operator');
-  ctx.queued = [];
-  ctx.fromSend = false;
-  ctx.started = false;
+  const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   if (ctx.state === 'idle') return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
@@ -109,7 +81,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     ctx.sessions.setAgentSessionId(ctx.session, ctx.agentSessionId);
   }
   if (mapped.running === true || mapped.context !== undefined || mapped.compacting === true) {
-    ctx.started = true;
+    supervisorTurns.started(ctx);
   }
   if (mapped.running === true) setState(ctx, 'running');
   if (mapped.delta !== undefined) {
@@ -141,28 +113,30 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
   if (mapped.turnEnded === true) await turnEnded(ctx, mapped);
 };
 
+const exitEnd = (carriesOn: boolean, cause: 'close' | 'interrupt' | 'other') => {
+  if (carriesOn) return 'carries' as const;
+  return cause === 'other' ? ('crash' as const) : ('caused' as const);
+};
+
 // A nudge sequence may carry on past the exit (a crash nobody caused, a step's time limit),
 // keeping the session reported running; any other exit ends it. The tracker hears after the
 // sequence, so a failure the sequence folded into the idle push is kept for it when the sequence
-// carries on, and pushed on its own when no idle push will come.
+// carries on, pushed on its own after a crash, and dropped after an interrupt or close.
 const handleExit = async (ctx: Context, code: number | null, stderr: string): Promise<void> => {
   ctx.agent = null;
-  ctx.operatorTurn = false;
-  ctx.queued = [];
-  ctx.fromSend = false;
-  ctx.started = false;
+  supervisorTurns.reset(ctx);
   ctx.adapter.reset();
   const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : 'other';
   ctx.interrupting = false;
   const carriesOn = (await ctx.sequence?.exited(cause)) ?? false;
-  ctx.context?.exited(ctx.session, carriesOn);
+  ctx.context?.exited(ctx.session, exitEnd(carriesOn, cause));
   if (!ctx.closing && !carriesOn) {
     const why = code === null ? 'agent killed' : `agent exited with ${code}`;
     setState(ctx, 'ended', stderr === '' ? why : `${why}: ${stderr}`);
   }
 };
 
-const ensureAgent = (ctx: Context): AgentProcess => {
+const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
   if (ctx.agent !== null) return ctx.agent;
   const resume = ctx.agentSessionId === null ? {} : { resume: ctx.agentSessionId };
   const effort = ctx.effort === undefined ? {} : { effort: ctx.effort };
@@ -334,6 +308,7 @@ const initial = (options: SupervisorOptions): Context => {
     queued: [],
     fromSend: false,
     started: false,
+    settle: null,
     interrupting: false,
     sequence: null,
   };

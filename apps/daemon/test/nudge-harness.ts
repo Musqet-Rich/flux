@@ -15,8 +15,8 @@ import { sessionHarness } from './session-harness.ts';
 // The session harness with the nudge sequence wired (ADR 0042 § 20): the real supervisor, Claude
 // adapter, tracker and held-write store, against the fake agent replaying a real capture by kind
 // (its `/compact` turns for `/compact` inputs, its other turns for the rest), with every input the
-// agent read and every push the tracker sent collected. `limits` shortens the sequence's step and
-// command limits. The stores are stateless over the one database, so the ones returned are the
+// agent read and every push the tracker sent collected. `times` shortens the sequence's step and
+// command limits and the settle window. The stores are stateless over the one database, so the ones returned are the
 // supervisor's in all but identity.
 
 type Push = Parameters<Parameters<ContextTracker['connect']>[0]['push']>[0];
@@ -52,7 +52,7 @@ export const nudgeHarness = async (
   name: string,
   env: NodeJS.ProcessEnv = {},
   settings = nudgeSettings,
-  limits?: SequenceLimits,
+  times: { limits?: SequenceLimits; settleMs?: number } = {},
 ): Promise<NudgeHarness> => {
   const inputs = join(mkdtempSync(join(tmpdir(), 'flux-nudge-')), 'inputs.jsonl');
   const pushes: Push[] = [];
@@ -77,7 +77,8 @@ export const nudgeHarness = async (
     (db) => ({
       held: createHeldStore(db),
       comments: createCommentStore(db),
-      ...(limits === undefined ? {} : { sequenceLimits: limits }),
+      ...(times.limits === undefined ? {} : { sequenceLimits: times.limits }),
+      ...(times.settleMs === undefined ? {} : { settleMs: times.settleMs }),
     }),
   );
   return {

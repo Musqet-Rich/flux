@@ -26,7 +26,7 @@ export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-r
 // there is one idle, with its push and ring.
 
 const { afterNudge, begin, causes, deliverNext, endCompaction } = sequenceSteps;
-const { clear, eligible, finish, levelNow, persist, skipTo } = sequenceRun;
+const { abandon, clear, eligible, finish, levelNow, persist, skipTo } = sequenceRun;
 
 // The compaction step waits past a turn the harness started: of the rows so far only the
 // `/compact` row itself is skipped, and the step's range starts again after them, judged afresh.
@@ -37,19 +37,17 @@ const waitOn = (s: Seq, run: Run): void => {
   run.compacting = false;
 };
 
-// A write held during a step's turn stays readable: the step's range is cut around its row.
+// A write held during a step's turn stays readable: its row is cut out of the step's range.
 const cutAround = (s: Seq, seq: number): void => {
-  const run = s.run;
-  if (run === null || run.from === 0 || seq < run.from) return;
-  skipTo(s, run, seq - 1);
-  run.from = seq + 1;
+  if (s.run !== null && s.run.from > 0) s.run.exclude.push(seq);
 };
+
+const heldNow = (s: Seq): number => s.host.held.held(s.host.session).length;
 
 const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
   if (run.phase === 'nudge') {
     clear(run);
-    await afterNudge(s, run);
-    return true;
+    return afterNudge(s, run);
   }
   if (run.phase === 'compact') {
     // A turn with a model call and no compaction lines is one the harness started ahead of it:
@@ -61,7 +59,8 @@ const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
     if (run.landed) return endCompaction(s, run, 'succeeded', '');
     return endCompaction(s, run, end.errored ? 'errored' : 'failed', causes.boundary);
   }
-  if (run.phase === 'deliver') return deliverNext(s, run);
+  // A write held while the batch was being sent goes after the batch's turn.
+  if (run.phase === 'deliver' || heldNow(s) > 0) return deliverNext(s, run);
   finish(s, run);
   return false;
 };
@@ -71,40 +70,35 @@ const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
 const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
   if (end.fromSend || end.unconsumed || !eligible(s)) return false;
   if (!s.host.tracker.nudgeDue(s.host.session)) return false;
-  if (s.host.held.held(s.host.session).length > 0) return false;
-  await begin(s);
-  return true;
+  if (heldNow(s) > 0) return false;
+  return begin(s);
 };
 
 // The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is
 // persisted to whoever closed it; an interrupt drops the held writes and skips the next nudge;
 // anything else (a crash, or a step limit) carries the sequence on, so the held writes go out.
+// Either way the rows of the step it was on are skipped first, never the drops logged after.
 const exited = async (s: Seq, cause: 'close' | 'interrupt' | 'other'): Promise<boolean> => {
   const run = s.run;
   if (run === null) return false;
   clear(run);
   if (cause === 'close') {
-    s.run = null;
+    abandon(s, run);
     return false;
   }
   if (cause === 'interrupt') {
-    if (run.phase !== 'batch') {
-      dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
-      s.host.held.setSkipNudge(s.host.session, true);
-    }
     skipTo(s, run, s.host.lastSeq());
+    if (run.phase !== 'batch') s.host.held.setSkipNudge(s.host.session, true);
+    if (heldNow(s) > 0) dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
     finish(s, run);
     return false;
   }
-  if (run.phase === 'nudge' && run.limit) {
-    await afterNudge(s, run);
-    return true;
-  }
+  if (run.phase === 'nudge' && run.limit) return afterNudge(s, run);
   if (run.phase === 'nudge' || run.phase === 'compact') {
     if (run.landed) return endCompaction(s, run, 'succeeded', '');
     return endCompaction(s, run, 'failed', run.limit ? causes.limit : causes.crash);
   }
-  if (run.phase === 'deliver') return deliverNext(s, run);
+  if (run.phase === 'deliver' || heldNow(s) > 0) return deliverNext(s, run);
   finish(s, run);
   return false;
 };

@@ -1,4 +1,5 @@
 import type { AgentTools } from '@flux/protocol';
+import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 
@@ -96,6 +97,26 @@ const content = (text: string, images: ImageBlock[]): unknown =>
         })),
       ];
 
+// A process that never started (its binary missing) emits `error` and never `exit`: it is reported
+// as an exit with no code, so whatever waits on it (a turn, a nudge sequence) ends.
+const exitOf = (
+  child: ChildProcess,
+  listeners: ((code: number | null) => void)[],
+): Promise<number | null> =>
+  new Promise((resolve) => {
+    let done = false;
+    const end = (code: number | null): void => {
+      if (done) return;
+      done = true;
+      for (const listener of listeners) listener(code);
+      resolve(code);
+    };
+    child.once('exit', end);
+    child.on('error', () => {
+      if (child.pid === undefined) end(null);
+    });
+  });
+
 export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
   const child = spawn(options.command ?? 'claude', claudeArgs(options), {
     cwd: options.cwd,
@@ -106,15 +127,9 @@ export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
   });
   const lineListeners: ((line: string) => void)[] = [];
   const exitListeners: ((code: number | null) => void)[] = [];
-  const exited = new Promise<number | null>((resolve) => {
-    child.once('exit', (code) => {
-      for (const listener of exitListeners) listener(code);
-      resolve(code);
-    });
-  });
+  const exited = exitOf(child, exitListeners);
   // An EPIPE on stdin after the agent died is reported through `exit`, not as a crash here.
   child.stdin.on('error', () => {});
-  child.on('error', () => {});
   const lines = createInterface({ input: child.stdout });
   lines.on('line', (line) => {
     if (line.trim() === '') return;

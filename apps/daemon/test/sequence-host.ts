@@ -36,6 +36,9 @@ export interface SequenceHarness {
   failNext: () => void;
   // Counts a close, as the supervisor's archive or restart does.
   close: () => void;
+  // Work for the line queue waits in `queued` until a test runs it, as it would behind a line.
+  deferSerial: () => void;
+  queued: (() => Promise<void>)[];
   // Sets the size `s1` was last read at, as a reading outside any sequence would.
   read: (tokens: number) => void;
   tracker: ReturnType<typeof contextTrackerHarness>;
@@ -47,9 +50,10 @@ interface Flags {
   started: boolean;
   fail: boolean;
   closes: number;
+  defer: boolean;
 }
 
-type Recorded = Pick<SequenceHarness, 'delivered' | 'interrupts' | 'idles' | 'emitted'>;
+type Recorded = Pick<SequenceHarness, 'delivered' | 'interrupts' | 'idles' | 'emitted' | 'queued'>;
 
 const hostOf = (
   t: ReturnType<typeof contextTrackerHarness>,
@@ -80,7 +84,10 @@ const hostOf = (
     interrupt: () => void rec.interrupts.push(log.lastSeq('s1')),
     started: () => flags.started,
     idle: () => void rec.idles.push(log.lastSeq('s1')),
-    serial: (work) => void work(),
+    serial: (work) => {
+      if (flags.defer) rec.queued.push(work);
+      else void work();
+    },
     drops: { log, held, comments: createCommentStore(t.db), emit: (e) => void rec.emitted.push(e) },
   };
 };
@@ -94,8 +101,8 @@ export const sequenceHarness = (
   t.db
     .prepare('UPDATE sessions SET worktree = ?, tools = ? WHERE session = ?')
     .run(worktree, tools === undefined ? null : JSON.stringify(tools), 's1');
-  const flags: Flags = { started: false, fail: false, closes: 0 };
-  const rec: Recorded = { delivered: [], interrupts: [], idles: [], emitted: [] };
+  const flags: Flags = { started: false, fail: false, closes: 0, defer: false };
+  const rec: Recorded = { delivered: [], interrupts: [], idles: [], emitted: [], queued: [] };
   const host = hostOf(t, worktree, flags, rec);
   return {
     sequence: createContextSequence(host, limits ?? { stepMs: 600_000, commandMs: 30_000 }),
@@ -104,6 +111,7 @@ export const sequenceHarness = (
     setStarted: (on) => void (flags.started = on),
     failNext: () => void (flags.fail = true),
     close: () => void (flags.closes += 1),
+    deferSerial: () => void (flags.defer = true),
     read: (tokens) => {
       t.tracker.reading('s1', tokens, undefined, false);
     },

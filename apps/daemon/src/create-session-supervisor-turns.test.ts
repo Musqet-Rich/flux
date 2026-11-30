@@ -2,7 +2,7 @@ import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { nudgeHarness, nudgeSettings } from '../test/nudge-harness.ts';
 import { nudgeTexts } from './nudge-texts.ts';
@@ -29,10 +29,27 @@ const states = (emitted: FluxEvent[]): string[] =>
 const texts = (emitted: FluxEvent[]): string[] =>
   emitted.flatMap((e) => (fluxEvent.isKnown(e) && e.type === 'msg.user' ? [e.payload.text] : []));
 
+const settleMs = 500;
+
+// The settle window runs out: only the timers are faked, so the agent's process and the polling
+// above go on as they are.
+const settled = async (): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(settleMs);
+};
+
+// For the tests that wait it out.
+const fakeTimers = (): void => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const setup = async (env: NodeJS.ProcessEnv = {}, commandMs = 30_000) => {
   const settings = { ...nudgeSettings };
   const limits = { stepMs: 600_000, commandMs };
-  const h = await nudgeHarness('compact-manual', env, settings, limits);
+  const h = await nudgeHarness('compact-manual', env, settings, { limits, settleMs });
   const idles = (): number => states(h.emitted).filter((s) => s === 'idle').length;
   const send = (text: string) => h.supervisor.send(text, [], [], null, [], 'operator');
   // Red lowered under the size and the session levelled again, so its next write is due a nudge.
@@ -46,13 +63,15 @@ const setup = async (env: NodeJS.ProcessEnv = {}, commandMs = 30_000) => {
 const png = fileURLToPath(new URL('../test/red.png', import.meta.url));
 const image = { id: 'a1', name: 'red.png', mime: 'image/png', size: statSync(png).size, path: png };
 
-test('a write Claude folds into the running turn leaves nothing waiting: the next write is checked', async () => {
+test('a write Claude folds into the running turn is forgotten once no turn starts: the next is checked', async () => {
+  fakeTimers();
   const h = await setup({ FLUX_FAKE_HANG_PREFIX: 'also:' });
   // The second arrives while the first's turn runs, and makes no turn of its own.
   await h.send('go');
   expect(h.supervisor.state()).toBe('running');
   await h.send('also: and this');
   await until(() => h.idles() === 1);
+  await settled();
   const seq = await h.send('carry on');
   expect(h.supervisor.holds(seq)).toBe(true);
   await until(() => h.idles() === 2);
@@ -87,6 +106,39 @@ test('a held command that starts no turn: the writes behind it start their own, 
   expect(h.supervisor.holds(next)).toBe(true);
   await until(() => h.idles() === 3);
   expect(h.sent().at(-1)).toBe('next');
+  await h.supervisor.close();
+});
+
+test('a write sent while an earlier one is still pending passes straight through, never held', async () => {
+  fakeTimers();
+  const h = await setup({ FLUX_FAKE_QUEUE_PREFIX: 'queued:' });
+  await h.send('go');
+  // Sent during the first turn; Claude runs it as a turn of its own, but only later.
+  await h.send('queued: A');
+  await until(() => h.idles() === 1);
+  // The session is idle and over a threshold, but A has not started yet: B is not held, so no
+  // nudge goes in behind A to be taken for A's turn.
+  const b = await h.send('B');
+  expect(h.supervisor.holds(b)).toBe(false);
+  // T1, then A's turn and B's, each ending idle.
+  await until(() => h.idles() === 3);
+  expect(h.sent()).toEqual(['go', 'queued: A', 'B']);
+  // Nothing is left pending: the next write is checked.
+  await settled();
+  const next = await h.send('next');
+  expect(h.supervisor.holds(next)).toBe(true);
+  await until(() => h.sent().at(-1) === 'next');
+  await h.supervisor.close();
+});
+
+test('two writes queued behind a turn run as turns of their own, and neither is checked as self-started', async () => {
+  const h = await setup();
+  await h.send('go');
+  await h.send('A');
+  await h.send('B');
+  await until(() => h.idles() === 3);
+  expect(h.sent()).toEqual(['go', 'A', 'B']);
+  expect(h.held.sequence('s1')).toBeNull();
   await h.supervisor.close();
 });
 
