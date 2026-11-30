@@ -186,10 +186,14 @@ test('the context thresholds show only for a box that takes them, and save as a 
   await red.setValue('140');
   expect(wrapper.find('.problem').text()).toBe('Red must be above amber.');
   expect(submit.attributes('disabled')).toBeDefined();
+  expect(red.attributes('aria-invalid')).toBe('true');
+  expect(high.attributes('aria-describedby')).toBe('flux-context-problem');
   await red.setValue('');
   expect(wrapper.find('.problem').text()).toBe('Enter both thresholds in thousands of tokens.');
   await red.setValue('400');
   expect(wrapper.find('.problem').exists()).toBe(false);
+  expect(red.attributes('aria-invalid')).toBe('false');
+  expect(red.attributes('aria-describedby')).toBeUndefined();
   expect(submit.attributes('disabled')).toBeUndefined();
   await wrapper.find('form').trigger('submit');
   await until(() => box.calls('settings.set').length === 1);
@@ -209,6 +213,35 @@ test('a box from before context tracking shows no thresholds and never sends the
   await flushPromises();
   expect(wrapper.find('#flux-context-high').exists()).toBe(false);
   await wrapper.find('#flux-repos').setValue('/srv/repos');
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ flux: { reposDir: '/srv/repos' } }]);
+  box.store.stop();
+});
+
+// Values off the thousand (set by another device, or the box's own) read rounded, and stand for
+// the box's numbers while untouched, so 200,400 against 200,600 is not refused as equal.
+test('thresholds off the thousand are judged as stored, not as shown', async () => {
+  let current: Settings = settingsFixture({
+    flux: { ...settingsFixture().flux, contextHighTokens: 200_400, contextRedTokens: 200_600 },
+  });
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    'settings.get': () => current,
+    'settings.set': (p) => {
+      current = { ...current, flux: { ...current.flux, ...p.flux } };
+      return current;
+    },
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await until(() => box.store.state.contextSettings);
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find<HTMLInputElement>('#flux-context-high').element.value).toBe('200');
+  expect(wrapper.find<HTMLInputElement>('#flux-context-red').element.value).toBe('201');
+  expect(wrapper.find('.problem').exists()).toBe(false);
+  await wrapper.find('#flux-repos').setValue('/srv/repos');
+  expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeUndefined();
   await wrapper.find('form').trigger('submit');
   await until(() => box.calls('settings.set').length === 1);
   expect(box.calls('settings.set')).toEqual([{ flux: { reposDir: '/srv/repos' } }]);

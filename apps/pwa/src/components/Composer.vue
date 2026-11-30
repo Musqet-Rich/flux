@@ -113,13 +113,18 @@ const send = async (): Promise<void> => {
   if (props.reply !== null) emit('unreply');
 };
 
-// Restored or dismissed here, an offer is gone from this device; resent from anywhere, from all.
+// Dismissed here, an offer is gone from this device; resent from anywhere, from all. One restored
+// into the box is hidden while the box holds it, and back if the draft is lost (a reload, or
+// the box emptied), since the draft lives in memory only.
 const shownOffers = computed(() =>
-  props.offers.filter((o) => !props.store.draftDismissed(props.session, o.seq)),
+  props.offers.filter(
+    (o) => !props.store.draftDismissed(props.session, o.seq) && draft.value.draftOf !== o.seq,
+  ),
 );
-const restore = async (offer: DraftOffer): Promise<void> => {
-  await props.store.restoreDraft(props.session, offer);
-  box.value?.focus();
+// One restored write at a time: its send carries one `draftOf`.
+const restoring = computed(() => draft.value.draftOf !== undefined);
+const restore = (offer: DraftOffer): void => {
+  if (props.store.restoreDraft(props.session, offer)) box.value?.focus();
 };
 // A restored draft emptied by hand is no longer that message's resend.
 watch(
@@ -253,6 +258,7 @@ const sendHint = computed(
       :reply="reply"
       :attachments="draft.attachments"
       :offers="shownOffers"
+      :restoring="restoring"
       @restore="restore"
       @dismiss="store.dismissDraft(session, $event)"
       @remove-comment="remove"

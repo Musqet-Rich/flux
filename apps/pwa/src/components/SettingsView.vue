@@ -18,7 +18,9 @@ defineEmits<{ back: [] }>();
 
 const query = ref('');
 const trimmed = computed(() => query.value.trim());
-const visible = computed(() => settingsIndex.search(trimmed.value));
+// The context thresholds are on screen only for a box that takes them (`hello.context`).
+const absent = computed(() => new Set(props.store.state.contextSettings ? [] : ['flux-context']));
+const visible = computed(() => settingsIndex.search(trimmed.value, absent.value));
 
 const clear = (): void => {
   query.value = '';

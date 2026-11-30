@@ -21,6 +21,8 @@ const props = defineProps<{
   reply: ReplyTarget | null;
   attachments: PendingAttachment[];
   offers: Offer[];
+  // The box already holds a restored message, so no other can be restored until it goes.
+  restoring: boolean;
 }>();
 defineEmits<{
   restore: [offer: Offer];
@@ -40,6 +42,7 @@ const replyWho = computed(() => (props.reply?.from === 'user' ? 'you' : 'the age
 <template>
   <DraftOffer
     :offers="offers"
+    :restoring="restoring"
     @restore="$emit('restore', $event)"
     @dismiss="$emit('dismiss', $event)"
   />

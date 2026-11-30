@@ -12,7 +12,8 @@ import { logFold } from './log-fold.ts';
 
 // The operator's held message the box dropped (ADR 0042 § 20), offered back as a draft: Restore
 // puts its text and files in the composer, and the send says which message it resends, with the
-// comments the drop gave back; Restore and Dismiss take the offer off this device for good.
+// comments the drop gave back. Dismiss takes the offer off this device for good; Restore does not,
+// since the composer draft is memory only and a reload would lose it.
 
 const ref = { path: 'a.ts', rev: 'worktree', range: { startLine: 1, endLine: 1 } };
 const file = { id: 'att-1', name: 'shot.png', mime: 'image/png', size: 4, image: true };
@@ -56,14 +57,17 @@ test('a restored draft carries its text and files, and its send names the droppe
   const { store, calls } = await setup();
   expect(offersOf(store)).toEqual([offered]);
   store.composer('s1').text = 'and the docs';
-  expect(await store.restoreDraft('s1', offered)).toBe(true);
+  expect(store.restoreDraft('s1', offered)).toBe(true);
   const draft = store.composer('s1');
   expect(draft.text).toBe('fix it\n\nand the docs');
   expect(draft.attachments.map((a) => [a.id, a.status, a.kept])).toEqual([
     ['att-1', 'ready', true],
   ]);
   expect(draft.draftOf).toBe(2);
-  expect(store.draftDismissed('s1', 2)).toBe(true);
+  expect(store.draftDismissed('s1', 2)).toBe(false);
+  // A second restore while the box holds one changes nothing.
+  expect(store.restoreDraft('s1', { ...offered, seq: 9, text: 'other' })).toBe(false);
+  expect(store.composer('s1').draftOf).toBe(2);
   expect(await store.send('s1', draft.text)).toBe(true);
   expect(calls('agent.send')).toEqual([
     {
@@ -80,7 +84,7 @@ test('a restored draft carries its text and files, and its send names the droppe
 
 test('taking a restored file off the composer leaves it on the box', async () => {
   const { store, calls } = await setup();
-  await store.restoreDraft('s1', offered);
+  store.restoreDraft('s1', offered);
   store.removeAttachment('s1', firstChip(store));
   expect(store.composer('s1').attachments).toEqual([]);
   expect(calls('attach.delete')).toEqual([]);
@@ -102,6 +106,21 @@ test('a dismissal is kept in device storage, and is for that daemon and session'
   first.store.stop();
   const second = await setup(storage);
   expect(second.store.state.dismissedDrafts).toEqual(kept);
+  expect(second.store.draftDismissed('s1', 2)).toBe(false);
+  second.store.stop();
+});
+
+// The restored draft lives in memory: the next store on the same storage (a reload, iOS killing
+// the page) has an empty composer and offers the message again.
+test('a restore stores nothing, so a reload offers the message again', async () => {
+  const storage = createMemoryStorage();
+  const first = await setup(storage);
+  first.store.restoreDraft('s1', offered);
+  first.store.stop();
+  expect(await storage.get(droppedDrafts.storageKey)).toBeUndefined();
+  const second = await setup(storage);
+  expect(offersOf(second.store)).toEqual([offered]);
+  expect(second.store.composer('s1').draftOf).toBeUndefined();
   expect(second.store.draftDismissed('s1', 2)).toBe(false);
   second.store.stop();
 });

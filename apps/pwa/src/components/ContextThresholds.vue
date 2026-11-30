@@ -32,9 +32,14 @@ watch(
   },
 );
 
+// A field left as the box sent it stands for the box's own number, not its rounding, so a value
+// another device set off the thousand (200,400 against 200,600) never reads as a refusal.
+const tokensOf = (text: string, stored: number): number | null =>
+  text === String(t.toThousands(stored)) ? stored : t.fromThousands(text);
 const problem = computed(() =>
-  t.problem(t.fromThousands(highText.value), t.fromThousands(redText.value)),
+  t.problem(tokensOf(highText.value, props.high), tokensOf(redText.value, props.red)),
 );
+const invalid = computed(() => problem.value !== null);
 watch(problem, (p) => emit('problem', p), { immediate: true });
 
 const typed = (which: 'high' | 'red', text: string): void => {
@@ -63,6 +68,8 @@ const onInput = (which: 'high' | 'red', event: Event): void => {
         step="1"
         :value="highText"
         :disabled="disabled"
+        :aria-invalid="invalid"
+        :aria-describedby="invalid ? 'flux-context-problem' : undefined"
         @input="onInput('high', $event)"
       />
       <span class="unit">k tokens</span>
@@ -77,11 +84,15 @@ const onInput = (which: 'high' | 'red', event: Event): void => {
         step="1"
         :value="redText"
         :disabled="disabled"
+        :aria-invalid="invalid"
+        :aria-describedby="invalid ? 'flux-context-problem' : undefined"
         @input="onInput('red', $event)"
       />
       <span class="unit">k tokens</span>
     </label>
-    <p v-if="problem !== null" class="problem" role="alert">{{ problem }}</p>
+    <p v-if="problem !== null" id="flux-context-problem" class="problem" role="alert">
+      {{ problem }}
+    </p>
   </fieldset>
 </template>
 

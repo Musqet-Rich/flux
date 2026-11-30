@@ -58,6 +58,8 @@ test('a dropped write reverses its comment.sent, and a drop with none changes no
   expect(pendingComments(events).map((c) => c.commentId)).toEqual(['b']);
   const dropped = [...events, ev(5, 'write.dropped', { seq: 3, by: 'operator', reason: 'clear' })];
   expect(pendingComments(dropped).map((c) => c.commentId)).toEqual(['b', 'a']);
+  const byManager = [...events, ev(5, 'write.dropped', { seq: 3, by: 'manager', reason: 'clear' })];
+  expect(pendingComments(byManager).map((c) => c.commentId)).toEqual(['b']);
   const acc = logFold.run(dropped, fold);
   expect(fold.step(acc, ev(6, 'write.dropped', { seq: 3, by: 'operator', reason: 'clear' }))).toBe(
     acc,

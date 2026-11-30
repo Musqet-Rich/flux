@@ -53,7 +53,8 @@ export const pendingComments: LogFold<Pending> = {
     } else if (event.type === 'comment.sent') {
       if (!take(acc, event.payload.commentIds, event.payload.msgSeq)) return acc;
     } else if (event.type === 'write.dropped') {
-      if (!restore(acc, event.payload.seq)) return acc;
+      // Only the operator's comments ride a write, and only theirs go back to pending on the box.
+      if (event.payload.by !== 'operator' || !restore(acc, event.payload.seq)) return acc;
     } else return acc;
     return { added, sent };
   },

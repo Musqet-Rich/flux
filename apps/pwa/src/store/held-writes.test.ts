@@ -51,16 +51,56 @@ test("the nudge turn's end delivers nothing, and an idle ends any hold", () => {
   expect(states([...log, ev(4, 'session.state', { state: 'idle' })], [1])).toEqual([null]);
 });
 
-// A write held after the box sent `/compact` waits for the batch after it, so only an idle, or
-// a later `/compact`, lets it go.
-test('a write held after the compact went is not delivered by that turn', () => {
+// The box sends what is held when the compact turn ends, a write held during that turn included
+// (apps/daemon/src/sequence-steps.ts `deliverNext`).
+test('a write held after the compact went goes in the same batch', () => {
   const log = [
     ev(1, 'msg.user', { text: 'first', deferred: true }),
     ev(2, 'msg.user', { text: '/compact' }),
     ev(3, 'msg.user', { text: 'second', deferred: true }),
+  ];
+  expect(states(log, [1, 3])).toEqual(['held', 'held']);
+  expect(states([...log, ev(4, 'turn.ended', {})], [1, 3])).toEqual([null, null]);
+});
+
+// A held slash command goes alone, one per turn, before the writes; a write held behind it goes
+// with the batch after the command's turn.
+test('held commands go one turn at a time, then the writes', () => {
+  const log = [
+    ev(1, 'msg.user', { text: 'first', deferred: true }),
+    ev(2, 'msg.user', { text: '/model opus', deferred: true }),
+    ev(3, 'msg.user', { text: '/compact', deferred: true }),
+    ev(4, 'msg.user', { text: 'Flux: save your notes' }),
+    ev(5, 'turn.ended', {}),
+    ev(6, 'msg.user', { text: '/compact Keep the plan' }),
+    ev(7, 'turn.ended', {}),
+  ];
+  expect(states(log.slice(0, 5), [1, 2, 3])).toEqual(['held', 'held', 'held']);
+  expect(states(log, [1, 2, 3])).toEqual(['held', null, 'held']);
+  const later = [...log, ev(8, 'msg.user', { text: 'second', deferred: true })];
+  const commandDone = [...later, ev(9, 'turn.ended', {})];
+  expect(states(commandDone, [1, 3, 8])).toEqual(['held', null, 'held']);
+  expect(states([...commandDone, ev(10, 'turn.ended', {})], [1, 8])).toEqual([null, null]);
+});
+
+// An idle ends the sequence, so a turn ending in the next one sends nothing until its own
+// `/compact`; so does a nudge starting a new one without an idle between.
+test('a new sequence waits for its own compaction', () => {
+  const afterIdle = [
+    ev(1, 'msg.user', { text: '/compact' }),
+    ev(2, 'turn.ended', {}),
+    ev(3, 'session.state', { state: 'idle' }),
+    ev(4, 'msg.user', { text: 'next', deferred: true }),
+    ev(5, 'turn.ended', {}),
+  ];
+  expect(states(afterIdle, [4])).toEqual(['held']);
+  const afterNudge = [
+    ev(1, 'msg.user', { text: '/compact' }),
+    ev(2, 'msg.user', { text: 'next', deferred: true }),
+    ev(3, 'msg.user', { text: 'Flux: save your notes' }),
     ev(4, 'turn.ended', {}),
   ];
-  expect(states(log, [1, 3])).toEqual([null, 'held']);
+  expect(states(afterNudge, [2])).toEqual(['held']);
 });
 
 test("an operator's held `/compact` is a held write, not the box's compaction", () => {
@@ -108,4 +148,6 @@ test('a step that changes nothing keeps the value, and one that does makes a new
   expect(held).not.toBe(first);
   expect(step(held, ev(6, 'msg.user', { text: '/compact' }))).toBe(held);
   expect(step(held, ev(7, 'msg.user', { text: 'x', draftOf: 99 }))).toBe(held);
+  const empty = init();
+  expect(step(empty, ev(8, 'session.state', { state: 'idle' }))).toBe(empty);
 });

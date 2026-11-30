@@ -3,9 +3,11 @@ import type { ComposerDraft, PendingAttachment, StoreInternals } from './store-s
 
 // The drafts offered back for the operator's dropped writes (held-writes.ts, ADR 0042 § 20), on
 // this device's side: putting one back in the composer, and dismissing one. Every device shows
-// an offer until some device resends it; a dismissal, or a restore, takes it off this device
-// only, so it is kept here, in the device's own storage under `storageKey`, like the folded
-// strips (folded-strips.ts), and survives a reload. Keyed by daemon, session and seq, since two
+// an offer until some device resends it. A dismissal takes it off this device only, so it is
+// kept here, in the device's own storage under `storageKey`, like the folded strips
+// (folded-strips.ts), and survives a reload. A restore is not a dismissal: the composer draft is
+// memory only, so the offer is merely hidden while the draft holds it (`draftOf`), and comes back
+// if a reload, or emptying the box, loses the draft. Keyed by daemon, session and seq, since two
 // daemons may each have a session of the same id; the list keeps the newest `limit`.
 
 const storageKey = 'dismissedDrafts';
@@ -55,19 +57,16 @@ const chips = (offer: DraftOffer): PendingAttachment[] =>
   }));
 
 // Puts the dropped write back in the composer, ahead of anything already typed there, and marks
-// the draft as its resend (`draftOf`), so the send clears the offer on every device.
-const restore = async (
-  i: StoreInternals,
-  draft: ComposerDraft,
-  session: string,
-  offer: DraftOffer,
-): Promise<void> => {
+// the draft as its resend (`draftOf`), so the send clears the offer on every device. One at a
+// time: a draft already holding another restored write is left alone (the composer says so).
+const restore = (draft: ComposerDraft, offer: DraftOffer): boolean => {
+  if (draft.draftOf !== undefined) return false;
   const typed = draft.text.trim();
   draft.text = typed === '' ? offer.text : `${offer.text}\n\n${typed}`;
   const present = new Set(draft.attachments.map((a) => a.id));
   draft.attachments.push(...chips(offer).filter((a) => !present.has(a.id)));
   draft.draftOf = offer.seq;
-  await dismiss(i, session, offer.seq);
+  return true;
 };
 
 export const droppedDrafts: {

@@ -7,12 +7,14 @@ import type { LogFold } from './log-fold.ts';
 // protocol.md § 5): each `msg.user` with `deferred`, until it is delivered or dropped, and the
 // drafts offered back for the operator's dropped ones.
 //
-// The box logs nothing when it delivers a held write, so delivery is read from what follows:
-// the compact step is over at the first `turn.ended` after the box's own `/compact` (a
-// top-level `msg.user` without `deferred`, logged after the held write), and the box then sends
-// what it held; and a `session.state` other than `running` ends the hold whatever happened,
-// since the box reports the session running from the hold until the delivered turn ends. A
-// `write.dropped` naming the write wins over both, whenever it lands.
+// The box logs nothing when it delivers a held write, so delivery is read from what follows,
+// mirroring its sequence (apps/daemon/src/sequence-steps.ts `deliverNext`). Once its own
+// `/compact` has gone (a top-level `msg.user` without `deferred`), each `turn.ended` sends what is
+// held at that moment: the first held slash command alone, while one is held, else every held
+// write as one turn, those held during the compact turn or behind a command included. A
+// `session.state` other than `running` ends every hold, since the box reports the session running
+// until the delivered turn ends, and ends the sequence; its nudge (a `msg.user` beginning
+// `Flux:`) starts the next one. A `write.dropped` naming the write wins, whenever it lands.
 //
 // A dropped write the operator sent is offered back as a draft, whole (its text and files; its
 // comments come back through pending-comments.ts), until a later message carries `draftOf` with
@@ -29,8 +31,10 @@ export interface DraftOffer {
 export type HeldState = 'held' | 'dropped';
 
 export interface HeldWrites {
-  // Held writes not yet delivered, by seq, with whether the box's `/compact` has gone since.
+  // Held writes not yet delivered, in arrival order, by seq, with whether each is a slash command.
   waiting: Map<number, boolean>;
+  // The box's `/compact` has gone in the sequence under way, so a turn's end sends what is held.
+  compacted: boolean;
   dropped: Set<number>;
   // Every held write's payload, for the offer should it be dropped.
   sent: Map<number, EventPayloads['msg.user']>;
@@ -42,16 +46,19 @@ const isCompact = (text: string): boolean => {
   return trimmed === '/compact' || trimmed.startsWith('/compact ');
 };
 
+// The box's own test for a command (apps/daemon/src/nudge-texts.ts `isCommand`).
+const isCommand = (text: string): boolean => /^\/\S+/u.test(text.trim());
+
 const onUser = (acc: HeldWrites, seq: number, payload: EventPayloads['msg.user']): boolean => {
   let changed = false;
   if (payload.draftOf !== undefined) changed = acc.offers.delete(payload.draftOf);
   if (payload.deferred === true) {
-    acc.waiting.set(seq, false);
+    acc.waiting.set(seq, isCommand(payload.text));
     acc.sent.set(seq, payload);
     return true;
   }
-  if (!isCompact(payload.text)) return changed;
-  for (const held of acc.waiting.keys()) acc.waiting.set(held, true);
+  if (isCompact(payload.text)) acc.compacted = true;
+  else if (payload.text.startsWith('Flux:')) acc.compacted = false;
   return changed;
 };
 
@@ -64,11 +71,14 @@ const onDropped = (acc: HeldWrites, payload: EventPayloads['write.dropped']): vo
   acc.offers.set(seq, { seq, text: held.text, attachments: held.attachments ?? [], reason });
 };
 
-// Delivers the writes that `pick` says the box has sent; false when none.
-const deliver = (acc: HeldWrites, pick: (compactSent: boolean) => boolean): boolean => {
-  const done = [...acc.waiting].filter(([, compactSent]) => pick(compactSent));
-  for (const [seq] of done) acc.waiting.delete(seq);
-  return done.length > 0;
+// What the box sends at a turn's end once it has compacted: the first held command alone, else
+// every held write; false when nothing was held.
+const sendNext = (acc: HeldWrites): boolean => {
+  if (!acc.compacted || acc.waiting.size === 0) return false;
+  const command = [...acc.waiting].find(([, isCmd]) => isCmd);
+  if (command === undefined) acc.waiting.clear();
+  else acc.waiting.delete(command[0]);
+  return true;
 };
 
 const step = (acc: HeldWrites, event: FluxEvent): boolean => {
@@ -78,16 +88,25 @@ const step = (acc: HeldWrites, event: FluxEvent): boolean => {
     onDropped(acc, event.payload);
     return true;
   }
-  if (event.type === 'turn.ended') return deliver(acc, (compactSent) => compactSent);
+  if (event.type === 'turn.ended') return sendNext(acc);
   if (event.type === 'session.state' && event.payload.state !== 'running') {
-    return deliver(acc, () => true);
+    acc.compacted = false;
+    const any = acc.waiting.size > 0;
+    acc.waiting.clear();
+    return any;
   }
   return false;
 };
 
 // A step that changes anything returns a fresh wrapper over the same collections (log-fold.ts).
 const fold: LogFold<HeldWrites> = {
-  init: () => ({ waiting: new Map(), dropped: new Set(), sent: new Map(), offers: new Map() }),
+  init: () => ({
+    waiting: new Map(),
+    compacted: false,
+    dropped: new Set(),
+    sent: new Map(),
+    offers: new Map(),
+  }),
   step: (acc, event) => (step(acc, event) ? { ...acc } : acc),
 };
 

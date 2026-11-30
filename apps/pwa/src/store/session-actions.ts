@@ -38,9 +38,10 @@ export interface SessionActions extends AttachmentActions {
   // the box has the message.
   send: (session: string, text: string, replyTo?: number) => Promise<boolean>;
   // A dropped write offered back as a draft (ADR 0042 § 20): `restoreDraft` puts it in the
-  // composer, marked so its send clears the offer everywhere; `dismissDraft` stops offering it
-  // on this device. Either takes the offer off this device's composer.
-  restoreDraft: (session: string, offer: DraftOffer) => Promise<boolean>;
+  // composer, marked so its send clears the offer everywhere, and says whether it did (not while
+  // the composer already holds a restored write); `dismissDraft` stops offering it on this
+  // device, for good.
+  restoreDraft: (session: string, offer: DraftOffer) => boolean;
   dismissDraft: (session: string, seq: number) => Promise<boolean>;
   draftDismissed: (session: string, seq: number) => boolean;
   clearSession: (session: string) => Promise<boolean>;
@@ -117,8 +118,7 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
   return {
     ...files,
     send: (session, text, replyTo) => send(i, files, session, text, replyTo),
-    restoreDraft: (session, offer) =>
-      boxLink.attempt(i, () => droppedDrafts.restore(i, files.composer(session), session, offer)),
+    restoreDraft: (session, offer) => droppedDrafts.restore(files.composer(session), offer),
     dismissDraft: (session, seq) =>
       boxLink.attempt(i, () => droppedDrafts.dismiss(i, session, seq)),
     draftDismissed: (session, seq) => droppedDrafts.dismissed(i, session, seq),
