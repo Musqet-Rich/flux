@@ -91,6 +91,9 @@ export interface PendingAttachment {
   status: 'uploading' | 'ready' | 'failed';
   progress: number;
   error: string | null;
+  // A file of a dropped message put back with its draft (dropped-drafts.ts): already on the box
+  // and shown by that message's row, so taking the chip off leaves it there.
+  kept?: boolean;
 }
 
 // The composer's unsent state per session: the text and the attachments, kept across
@@ -98,6 +101,9 @@ export interface PendingAttachment {
 export interface ComposerDraft {
   text: string;
   attachments: PendingAttachment[];
+  // The seq of the dropped write this draft was restored from (ADR 0042 § 20), sent as
+  // `agent.send.draftOf` so every device clears the offer; absent on any other draft.
+  draftOf?: number;
 }
 
 // Where an error came from decides how long it stays (store-errors.ts): an `action` error goes
@@ -180,6 +186,9 @@ export interface StoreState {
   // The box's home directory from `hello`, for showing its paths as `~/…`; null until connected,
   // or when talking to a daemon built before it sent one.
   home: string | null;
+  // The box takes the two context thresholds in its settings (`hello.context`, ADR 0042 § 20);
+  // false until connected and from a daemon before them, whose patch guard refuses the keys.
+  contextSettings: boolean;
   // The daemon self-update in progress, or idle (all null).
   update: DaemonUpdate;
   // The last update check Settings ran, or null before it opens (settings-actions.ts).
@@ -199,6 +208,8 @@ export interface StoreState {
   // The sessions whose agents strip is folded on this device (folded-strips.ts); none until
   // the operator folds one.
   foldedStrips: string[];
+  // The draft offers for dropped writes this device dismissed or restored (dropped-drafts.ts).
+  dismissedDrafts: string[];
   sessions: SessionSummary[];
   // Harnesses the box can run, from `hello`; a daemon that predates the field has claude only.
   agents: HarnessKind[];
@@ -299,6 +310,7 @@ export const storeState = (): StoreState =>
     daemon: null,
     daemonVersion: null,
     home: null,
+    contextSettings: false,
     update: { target: null, phase: null, failed: null },
     updateCheck: null,
     error: null,
@@ -308,6 +320,7 @@ export const storeState = (): StoreState =>
     switchKey: 'ctrlAlt',
     splitAt: 0.5,
     foldedStrips: [],
+    dismissedDrafts: [],
     sessions: [],
     agents: ['claude'],
     rateWindows: [],

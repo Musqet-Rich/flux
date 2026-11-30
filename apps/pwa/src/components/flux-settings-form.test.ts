@@ -128,7 +128,10 @@ test('shows an available release but disables the button when the box could not 
 });
 
 test('degrades to a quiet notice when the daemon is too old to check', async () => {
-  const box = await pairedStore([], { 'settings.get': () => settingsFixture() });
+  const box = await pairedStore([], {
+    'settings.get': () => settingsFixture(),
+    'settings.set': () => settingsFixture(),
+  });
   await box.store.refreshSettings();
   const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
   await until(() => box.store.state.updateCheck !== null);
@@ -155,5 +158,92 @@ test('an unsaved edit survives the other section saving', async () => {
   expect(wrapper.find<HTMLInputElement>('#flux-repos').element.value).toBe('/typing');
   expect(wrapper.findAll<HTMLInputElement>('.trigger input')[2]?.element.checked).toBe(true);
   expect(wrapper.find('button[type=submit]').text()).toBe('Save changes');
+  box.store.stop();
+});
+
+// ADR 0042 § 20: the context thresholds, in thousands of tokens, only from a box that takes them
+// (`hello.context`); both go together, and a pair the box would refuse keeps Save off.
+test('the context thresholds show only for a box that takes them, and save as a pair', async () => {
+  let current: Settings = settingsFixture({
+    flux: { ...settingsFixture().flux, contextHighTokens: 150_000, contextRedTokens: 300_000 },
+  });
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    'settings.get': () => current,
+    'settings.set': (p) => {
+      current = { ...current, flux: { ...current.flux, ...p.flux } };
+      return current;
+    },
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await until(() => box.store.state.contextSettings);
+  await box.store.refreshSettings();
+  await flushPromises();
+  const high = wrapper.find<HTMLInputElement>('#flux-context-high');
+  const red = wrapper.find<HTMLInputElement>('#flux-context-red');
+  const submit = wrapper.find('button[type=submit]');
+  expect([high.element.value, red.element.value]).toEqual(['150', '300']);
+  await red.setValue('140');
+  expect(wrapper.find('.problem').text()).toBe('Red must be above amber.');
+  expect(submit.attributes('disabled')).toBeDefined();
+  expect(red.attributes('aria-invalid')).toBe('true');
+  expect(high.attributes('aria-describedby')).toBe('flux-context-problem');
+  await red.setValue('');
+  expect(wrapper.find('.problem').text()).toBe('Enter both thresholds in thousands of tokens.');
+  await red.setValue('400');
+  expect(wrapper.find('.problem').exists()).toBe(false);
+  expect(red.attributes('aria-invalid')).toBe('false');
+  expect(red.attributes('aria-describedby')).toBeUndefined();
+  expect(submit.attributes('disabled')).toBeUndefined();
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([
+    { flux: { contextHighTokens: 150_000, contextRedTokens: 400_000 } },
+  ]);
+  box.store.stop();
+});
+
+test('a box from before context tracking shows no thresholds and never sends them', async () => {
+  const box = await pairedStore([], {
+    'settings.get': () => settingsFixture(),
+    'settings.set': () => settingsFixture(),
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find('#flux-context-high').exists()).toBe(false);
+  await wrapper.find('#flux-repos').setValue('/srv/repos');
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ flux: { reposDir: '/srv/repos' } }]);
+  box.store.stop();
+});
+
+// Values off the thousand (set by another device, or the box's own) read rounded, and stand for
+// the box's numbers while untouched, so 200,400 against 200,600 is not refused as equal.
+test('thresholds off the thousand are judged as stored, not as shown', async () => {
+  let current: Settings = settingsFixture({
+    flux: { ...settingsFixture().flux, contextHighTokens: 200_400, contextRedTokens: 200_600 },
+  });
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    'settings.get': () => current,
+    'settings.set': (p) => {
+      current = { ...current, flux: { ...current.flux, ...p.flux } };
+      return current;
+    },
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await until(() => box.store.state.contextSettings);
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find<HTMLInputElement>('#flux-context-high').element.value).toBe('200');
+  expect(wrapper.find<HTMLInputElement>('#flux-context-red').element.value).toBe('201');
+  expect(wrapper.find('.problem').exists()).toBe(false);
+  await wrapper.find('#flux-repos').setValue('/srv/repos');
+  expect(wrapper.find('button[type=submit]').attributes('disabled')).toBeUndefined();
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ flux: { reposDir: '/srv/repos' } }]);
   box.store.stop();
 });

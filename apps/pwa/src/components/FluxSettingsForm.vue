@@ -4,6 +4,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import type { Store } from '../store/create-store.ts';
 import { version as appVersion } from '../version.ts';
+import ContextThresholds from './ContextThresholds.vue';
+import { contextThresholds } from './context-thresholds.ts';
 import Icon from './Icon.vue';
 import { settingsIndex } from './settings-index.ts';
 
@@ -16,8 +18,12 @@ const props = defineProps<{ store: Store; visible: ReadonlySet<string> | null }>
 
 const show = (id: string): boolean => settingsIndex.isShown(props.visible, id);
 const formShown = computed(() =>
-  ['flux-repos', 'flux-harness', 'flux-notify'].some((id) => show(id)),
+  ['flux-repos', 'flux-harness', 'flux-notify', 'flux-context'].some((id) => show(id)),
 );
+// The context thresholds (ADR 0042 § 20) only from a box that takes them (`hello.context`): an
+// older one's patch guard refuses the keys.
+const thresholds = computed(() => props.store.state.contextSettings);
+const thresholdProblem = ref<string | null>(null);
 
 const form = ref<FluxSettings | null>(null);
 const busy = ref(false);
@@ -111,6 +117,8 @@ const fields = [
   'notifyOnAsk',
   'notifyOnIdle',
   'notifyOnDone',
+  'contextHighTokens',
+  'contextRedTokens',
 ] as const;
 
 // A field follows the box only while it has no unsaved edit (see HarnessConfigEditor).
@@ -137,11 +145,17 @@ const changed = computed((): Partial<FluxSettings> => {
   const current = form.value;
   const base = stored.value;
   if (current === null || base === null) return {};
-  return Object.fromEntries(
+  const diff: Partial<FluxSettings> = Object.fromEntries(
     fields.filter((field) => current[field] !== base[field]).map((f) => [f, current[f]]),
   );
+  // The box judges each threshold against the stored other, so both go together.
+  const { contextHighTokens, contextRedTokens } = current;
+  const either = 'contextHighTokens' in diff || 'contextRedTokens' in diff;
+  if (!either || contextHighTokens === undefined || contextRedTokens === undefined) return diff;
+  return { ...diff, contextHighTokens, contextRedTokens };
 });
 const dirty = computed(() => Object.keys(changed.value).length > 0);
+const blocked = computed(() => thresholds.value && thresholdProblem.value !== null);
 
 // Only harnesses the box found (`hello.agents`); the box refuses the others.
 const harnesses = computed((): HarnessKind[] => props.store.state.agents);
@@ -154,7 +168,7 @@ const triggers = [
 ] as const;
 
 const save = async (): Promise<void> => {
-  if (form.value === null) return;
+  if (form.value === null || blocked.value) return;
   busy.value = true;
   await props.store.saveSettings({ flux: changed.value });
   busy.value = false;
@@ -189,7 +203,17 @@ const save = async (): Promise<void> => {
           <span>{{ t.text }}</span>
         </label>
       </fieldset>
-      <button v-show="formShown" type="submit" :disabled="!dirty || busy">
+      <div v-if="thresholds" v-show="show('flux-context')" data-setting="flux-context">
+        <ContextThresholds
+          :high="form.contextHighTokens ?? contextThresholds.defaults.high"
+          :red="form.contextRedTokens ?? contextThresholds.defaults.red"
+          :disabled="busy"
+          @update:high="form.contextHighTokens = $event"
+          @update:red="form.contextRedTokens = $event"
+          @problem="thresholdProblem = $event"
+        />
+      </div>
+      <button v-show="formShown" type="submit" :disabled="!dirty || busy || blocked">
         <Icon name="save" /> {{ dirty ? 'Save changes' : 'Saved' }}
       </button>
     </template>

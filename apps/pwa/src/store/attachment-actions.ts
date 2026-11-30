@@ -120,7 +120,9 @@ const remove = (i: StoreInternals, session: string, key: string): void => {
   draft.attachments.splice(at, 1);
   i.files.delete(key);
   if (entry.preview !== null) URL.revokeObjectURL(entry.preview);
-  // An upload still running sees the file gone, stops and deletes its own attachment.
+  // An upload still running sees the file gone, stops and deletes its own attachment. A kept
+  // file belongs to a message already logged.
+  if (entry.kept === true) return;
   if (entry.status !== 'uploading' && entry.id !== null) discard(i, entry.id);
 };
 
@@ -139,6 +141,7 @@ const clear = (i: StoreInternals, session: string): void => {
   }
   draft.attachments = [];
   draft.text = '';
+  Reflect.deleteProperty(draft, 'draftOf');
 };
 
 // The ids of the attachments ready to go with the next message.

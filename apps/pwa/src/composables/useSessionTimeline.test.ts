@@ -125,3 +125,21 @@ test('a marker further back than the window keeps the window at its size', () =>
   expect(chat.timeline.value.length).toBe(300);
   expect(chat.earlier.value).toBe(100);
 });
+
+// ADR 0042 § 20: a held message reads as held until the box delivers or drops it, kept up as the
+// log grows, and the operator's dropped ones come out as offers, oldest first.
+test('held messages and the offers for dropped ones follow the log', () => {
+  const events = reactive<FluxEvent[]>([
+    event(1, 'msg.user', { text: 'a', deferred: true }),
+    event(2, 'msg.user', { text: 'b', deferred: true }),
+    event(3, 'msg.assistant', { text: 'noted' }),
+  ]);
+  const { heldOf, offers } = useSessionTimeline(() => events);
+  expect(events.map((e) => heldOf(e))).toEqual(['held', 'held', null]);
+  events.push(
+    event(4, 'write.dropped', { seq: 2, by: 'operator', reason: 'restart' }),
+    event(5, 'write.dropped', { seq: 1, by: 'operator', reason: 'restart' }),
+  );
+  expect(events.slice(0, 2).map((e) => heldOf(e))).toEqual(['dropped', 'dropped']);
+  expect(offers.value.map((o) => o.seq)).toEqual([1, 2]);
+});

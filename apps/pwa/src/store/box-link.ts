@@ -173,6 +173,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   void recordName(i, hello.daemon);
   i.state.daemonVersion = hello.version ?? null;
   i.state.home = hello.home ?? null;
+  i.state.contextSettings = hello.context === true;
   // A self-update succeeded when the box comes back on the version we asked it to install: the
   // channel dropped on its exit, reconnect brought the new `hello.version`, so clear the banner.
   if (i.state.update.target !== null && hello.version === i.state.update.target) {
@@ -288,6 +289,29 @@ const onShellExit = (
   if (i.state.runner.activeRunId === data.runId) i.state.runner.activeRunId = null;
 };
 
+// The box's judgement of a session's context size (ADR 0042 § 20): the tab's mark reads it off
+// the summary, the status bar's reading off the open log's view, and a frame with `ring` rings.
+// No log needs to be open: the mark is on every tab.
+const onContext = (
+  i: StoreInternals,
+  data: Extract<Ephemeral, { type: 'session.context' }>,
+): void => {
+  deviceChoices.sound.onFrame(i, data);
+  const { session, contextTokens, contextLevel } = data;
+  const summary = i.state.sessions.find((s) => s.session === session);
+  if (summary !== undefined) {
+    summary.contextLevel = contextLevel;
+    if (contextTokens === undefined) Reflect.deleteProperty(summary, 'contextTokens');
+    else summary.contextTokens = contextTokens;
+  }
+  const view = i.state.logs[session];
+  if (view === undefined) return;
+  view.context =
+    contextTokens === undefined
+      ? null
+      : { tokens: contextTokens, window: view.context?.window ?? null };
+};
+
 const onEphemeral = (i: StoreInternals, data: Ephemeral): void => {
   if (data.type === 'device.revoked') {
     if (data.deviceId === i.deviceId) void unpair(i, revokedReason(i));
@@ -312,6 +336,10 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral): void => {
   }
   if (data.type === 'update.failed') {
     i.state.update.failed = data.reason;
+    return;
+  }
+  if (data.type === 'session.context') {
+    onContext(i, data);
     return;
   }
   const log = i.logs.get(data.session);

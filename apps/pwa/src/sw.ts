@@ -52,10 +52,15 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isWorkerScope = (v: unknown): v is WorkerScope =>
   isRecord(v) && 'registration' in v && 'clients' in v;
 
+// The daemon's own push types sit beside the event types (ADR 0042 § 20): `context-red` when a
+// session's context crosses into red or its compaction fails, `restarted` when a daemon start
+// dropped held messages. A type this build does not know shows under the default title.
 const titles: Record<string, string> = {
   ask: 'Agent needs you',
   notify: 'Agent update',
   'session.state': 'Agent finished',
+  'context-red': 'Context needs attention',
+  restarted: 'Messages not delivered',
 };
 
 const parse = (event: PushEvent): Record<string, unknown> => {
