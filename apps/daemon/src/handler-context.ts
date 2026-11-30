@@ -42,6 +42,9 @@ export interface HandlerContext {
   attachments: Services['attachments'];
   push: Services['push'];
   settings: Services['settings'];
+  // Context size and levels (ADR 0042 § 20): re-levelled on a threshold change, a clear or a
+  // restart that changes the model.
+  context: Services['context'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];

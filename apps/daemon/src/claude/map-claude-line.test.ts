@@ -450,6 +450,7 @@ test('a failed compaction reflects the status line result on the boundary event'
     cwd,
   );
   expect(boundary.events[0]?.payload).toMatchObject({ result: 'failure' });
+  expect(boundary.compacted).toBeUndefined();
 });
 
 // The running model (protocol.md § 5 `agent.spec`): the resolved id on every message_start,

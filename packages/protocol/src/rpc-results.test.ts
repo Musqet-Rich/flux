@@ -147,6 +147,8 @@ test('optional fields may be present or absent, never wrong', () => {
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], version: 1 })).toBe(false);
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], home: '/Users/r' })).toBe(true);
   expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], home: 1 })).toBe(false);
+  expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], context: true })).toBe(true);
+  expect(rpcResults.hello({ protocol: 1, daemon: 'd', sessions: [], context: 1 })).toBe(false);
   expect(rpcResults['git.status']({ files: [{ path: 'b', status: 'R', from: 'a' }] })).toBe(true);
   expect(rpcResults['git.status']({ files: [{ path: 'b', status: 'R', from: 1 }] })).toBe(false);
   expect(rpcResults['devices.list']([{ ...device, name: 1 }])).toBe(false);
@@ -167,6 +169,12 @@ test('optional fields may be present or absent, never wrong', () => {
   expect(rpcResults['sessions.list']([{ ...summary, model: 'opus', effort: 'high' }])).toBe(true);
   expect(rpcResults['sessions.list']([{ ...summary, model: 1 }])).toBe(false);
   expect(rpcResults['sessions.list']([{ ...summary, effort: 1 }])).toBe(false);
+  // Context: an unknown level is still a string, so a later value never fails this guard.
+  const context = { contextTokens: 160_000, contextLevel: 'later', compactedAt: 'ts' };
+  expect(rpcResults['sessions.list']([{ ...summary, ...context }])).toBe(true);
+  expect(rpcResults['sessions.list']([{ ...summary, contextTokens: 1.5 }])).toBe(false);
+  expect(rpcResults['sessions.list']([{ ...summary, contextLevel: 1 }])).toBe(false);
+  expect(rpcResults['sessions.list']([{ ...summary, compactedAt: 1 }])).toBe(false);
 });
 
 // checkUpdate's nullable and non-empty-when-present fields (protocol.md § 7): a string or null

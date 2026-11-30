@@ -11,6 +11,7 @@ import { attachment, fluxEvent } from '@flux/protocol';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
 import type { AgentProcess } from './claude/spawn-claude.ts';
+import type { ContextTracker } from './create-context-tracker.ts';
 import type { EventInput, EventLog } from './create-event-log.ts';
 import type { GitService } from './create-git-service.ts';
 import type { SessionRecord, SessionStore } from './create-session-store.ts';
@@ -50,6 +51,9 @@ export interface Mapped {
   // The prompt size of one model call and the model that took it, for the status bar's context
   // reading. The supervisor names the window (context-window.ts); the mappers stay pure.
   context?: { tokens: number; model: string };
+  // A successful main-agent compaction (ADR 0042 § 20), with the size after it when the harness
+  // says; the next reading is the real post-compaction size.
+  compacted?: { postTokens?: number };
   // What the agent says it is running, whenever it says so (protocol.md § 5 `agent.spec`); the
   // supervisor logs it when it differs from the last one logged, so the mappers need no memory.
   spec?: RunningSpec;
@@ -79,6 +83,11 @@ export interface AttachedRecord {
   path: string;
 }
 
+// Who wrote a message: the operator from a device, or anything else (a manager, a create's
+// first prompt). An operator write marks its turn, so a red crossing in it is not pushed to the
+// phone of someone already at the session (ADR 0042 § 20).
+export type SendFrom = 'operator' | 'other';
+
 export interface SessionSupervisor {
   // `reply` is the message this one answers, already read from the log by the caller;
   // `attachments` are the files stored for it (create-attachment-store.ts).
@@ -88,6 +97,7 @@ export interface SessionSupervisor {
     commentIds?: string[],
     reply?: Reply | null,
     attachments?: AttachedRecord[],
+    from?: SendFrom,
   ) => Promise<number>;
   // A flux_ask in flight: waiting_user while true, back to running when answered.
   waiting: (on: boolean) => void;
@@ -107,6 +117,8 @@ export interface SupervisorOptions {
   adapter: AgentAdapter;
   emit: (event: FluxEvent) => void;
   emitEphemeral: (message: Ephemeral) => void;
+  // Context size (ADR 0042 § 20); absent in tests that do not exercise it.
+  context?: ContextTracker;
 }
 
 interface Context extends SupervisorOptions {
@@ -132,6 +144,8 @@ interface Context extends SupervisorOptions {
   closes: number;
   // Lines are handled strictly in order even though some handlers await git.
   queue: Promise<void>;
+  // An operator wrote into the turn running now, or the one about to start; cleared as it ends.
+  operatorTurn: boolean;
 }
 
 const changedFile = (file: { path: string; status: string; from?: string }): ChangedFile => {
@@ -180,6 +194,36 @@ const checkHead = async (ctx: Context): Promise<void> => {
   append(ctx, { type: 'session.head', payload: { head } });
 };
 
+// The main agent's `turn.ended` carries the session's context size as the turn ended, never the
+// turn's summed usage (ADR 0042 § 20); asking for it also sends open devices the size.
+const stamped = (ctx: Context, event: EventInput): EventInput => {
+  if (event.type !== 'turn.ended' || event.parent !== undefined || ctx.context === undefined) {
+    return event;
+  }
+  const contextTokens = ctx.context.turnEnded(ctx.session);
+  return contextTokens === undefined
+    ? event
+    : { ...event, payload: { ...event.payload, contextTokens } };
+};
+
+// A main-agent model call's prompt size goes to the devices as `agent.context` and to the
+// tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
+const observeContext = (ctx: Context, mapped: Mapped): void => {
+  if (mapped.context !== undefined) {
+    const window = contextWindow(mapped.context.model);
+    ctx.emitEphemeral({
+      type: 'agent.context',
+      session: ctx.session,
+      ...mapped.context,
+      ...(window === undefined ? {} : { window }),
+    });
+    ctx.context?.reading(ctx.session, mapped.context.tokens, window, ctx.operatorTurn);
+  }
+  if (mapped.compacted !== undefined) {
+    ctx.context?.compacted(ctx.session, mapped.compacted.postTokens);
+  }
+};
+
 const handleLine = async (ctx: Context, line: string): Promise<void> => {
   const mapped = ctx.adapter.mapLine(line);
   if (mapped === null) return;
@@ -199,16 +243,8 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     ctx.emitEphemeral({ type: 'vcs.changed', session: ctx.session, kind: mapped.vcsChanged });
     await checkHead(ctx);
   }
-  if (mapped.context !== undefined) {
-    const window = contextWindow(mapped.context.model);
-    ctx.emitEphemeral({
-      type: 'agent.context',
-      session: ctx.session,
-      ...mapped.context,
-      ...(window === undefined ? {} : { window }),
-    });
-  }
-  for (const event of mapped.events) append(ctx, event);
+  observeContext(ctx, mapped);
+  for (const event of mapped.events) append(ctx, stamped(ctx, event));
   if (mapped.chosen !== undefined && mapped.chosen.effort !== ctx.effort) {
     ctx.effort = mapped.chosen.effort;
     ctx.sessions.setEffort(ctx.session, ctx.effort);
@@ -222,6 +258,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     append(ctx, { type: 'files.changed', payload: { files } });
   }
   // The check once per turn, as it ends; a stream that says so again while idle is not one.
+  if (mapped.turnEnded === true) ctx.operatorTurn = false;
   if (mapped.turnEnded === true && ctx.state !== 'idle') {
     await checkHead(ctx);
     setState(ctx, 'idle');
@@ -231,6 +268,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
 // Returns a promise so it chains on the line queue like handleLine does.
 const handleExit = (ctx: Context, code: number | null, stderr: string): Promise<void> => {
   ctx.agent = null;
+  ctx.operatorTurn = false;
   ctx.adapter.reset();
   if (!ctx.closing) {
     const why = code === null ? 'agent killed' : `agent exited with ${code}`;
@@ -293,6 +331,7 @@ const send = async (
   commentIds: string[],
   reply: Reply | null,
   attachments: AttachedRecord[],
+  from: SendFrom,
 ): Promise<number> => {
   const { closes } = ctx;
   const [contents, images] = await Promise.all([
@@ -313,30 +352,36 @@ const send = async (
   };
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
+  if (from === 'operator') ctx.operatorTurn = true;
+  // A `/model` naming one may move to a model with another window (ADR 0042 § 20).
+  if (/^\/model\s+\S/u.test(text.trim())) ctx.context?.windowCleared(ctx.session);
   ensureAgent(ctx).send(prompt, images);
   setState(ctx, 'running');
   return event.seq;
 };
 
+const initial = (options: SupervisorOptions): Context => ({
+  ...options,
+  session: options.record.session,
+  worktree: options.record.worktree,
+  head: options.record.head ?? options.record.branch,
+  spawnCheck: null,
+  state: options.record.state,
+  agentSessionId: options.record.agentSessionId,
+  spec: lastSpec(options.log, options.record.session),
+  effort: options.record.effort,
+  agent: null,
+  closing: false,
+  closes: 0,
+  queue: Promise.resolve(),
+  operatorTurn: false,
+});
+
 export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {
-  const ctx: Context = {
-    ...options,
-    session: options.record.session,
-    worktree: options.record.worktree,
-    head: options.record.head ?? options.record.branch,
-    spawnCheck: null,
-    state: options.record.state,
-    agentSessionId: options.record.agentSessionId,
-    spec: lastSpec(options.log, options.record.session),
-    effort: options.record.effort,
-    agent: null,
-    closing: false,
-    closes: 0,
-    queue: Promise.resolve(),
-  };
+  const ctx = initial(options);
   return {
-    send: (text, refs = [], commentIds = [], reply = null, attachments = []) =>
-      send(ctx, text, refs, commentIds, reply, attachments),
+    send: (text, refs = [], commentIds = [], reply = null, attachments = [], from = 'other') =>
+      send(ctx, text, refs, commentIds, reply, attachments, from),
     // An answer that lands after close (the ask's connection dropping with the agent) must not
     // put a closed session back to running.
     waiting: (on) => {

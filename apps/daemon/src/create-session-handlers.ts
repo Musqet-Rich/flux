@@ -104,7 +104,8 @@ const sendMessage = async (
   const reply = params.replyTo === undefined ? null : quoted(ctx, params.session, params.replyTo);
   const ids = params.attachments ?? [];
   const files = attached(ctx, params.session, ids);
-  const seq = await ctx.supervisor(record).send(params.text, refs, commentIds, reply, files);
+  const supervisor = ctx.supervisor(record);
+  const seq = await supervisor.send(params.text, refs, commentIds, reply, files, 'operator');
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);
@@ -124,6 +125,7 @@ export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers => (
       agents: ctx.agents,
       version,
       home: ctx.home,
+      context: true,
     });
   },
   'events.sync': (p) => Promise.resolve(ctx.log.read(p.session, p.since)),

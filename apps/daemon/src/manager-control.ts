@@ -115,17 +115,42 @@ const makeAudit =
     );
   };
 
-// Each session's open asks ride along (ADR 0042 § 9), so a manager sees who is waiting.
+// A session's context size, level and last compaction (ADR 0042 § 20), each only when known, so
+// a plain manager sees a session growing before anyone pushes about it.
+const contextOf = (
+  s: SessionSummary,
+): Pick<SessionSummary, 'contextTokens' | 'contextLevel' | 'compactedAt'> => ({
+  ...(s.contextTokens === undefined ? {} : { contextTokens: s.contextTokens }),
+  ...(s.contextLevel === undefined ? {} : { contextLevel: s.contextLevel }),
+  ...(s.compactedAt === undefined ? {} : { compactedAt: s.compactedAt }),
+});
+
+const contextLine = (s: SessionSummary): string => {
+  const parts = [
+    ...(s.contextTokens === undefined ? [] : [`${String(s.contextTokens)} tokens`]),
+    ...(s.contextLevel === undefined ? [] : [`level ${s.contextLevel}`]),
+    ...(s.compactedAt === undefined ? [] : [`last compacted ${s.compactedAt}`]),
+  ];
+  return parts.length === 0 ? '' : `context: ${parts.join(', ')}\n`;
+};
+
+// Each session's open asks (ADR 0042 § 9) and context (§ 20) ride along, so a manager sees who
+// is waiting and who is growing.
 const listFleet = (options: ManagerControlOptions): unknown => ({
-  sessions: options.sessions.list().map((s) => ({
-    session: s.session,
-    title: s.title,
-    harness: s.harness,
-    state: s.state,
-    repo: s.repo,
-    branch: s.branch,
-    asks: managerAsks.listed(options.asks, s.session),
-  })),
+  sessions: options.sessions.list().map((s) =>
+    Object.assign(
+      {
+        session: s.session,
+        title: s.title,
+        harness: s.harness,
+        state: s.state,
+        repo: s.repo,
+        branch: s.branch,
+        asks: managerAsks.listed(options.asks, s.session),
+      },
+      contextOf(s),
+    ),
+  ),
 });
 
 // Authorise, then dispatch. `caller` is looked up by its session id (its FLUX_SESSION): a session
@@ -224,11 +249,12 @@ const readTarget = (
   const events = options.log.read(target.session, since, limit).events;
   const lines = events.map((e) => digestLine(e)).filter((line): line is string => line !== null);
   const digest =
+    contextLine(target) +
     (lines.length === 0 ? '(no recent activity)' : lines.join('\n')) +
     lastReply(options.log, target.session) +
     managerAsks.readSection(options.asks, request.session, target);
   audit(target.session, 'read', `read ${lines.length} of the last ${events.length} events`);
-  return { digest, count: lines.length };
+  return { digest, count: lines.length, ...contextOf(target) };
 };
 
 // One value export per file (engineering.md § Code style): the guard and the handler as one object.

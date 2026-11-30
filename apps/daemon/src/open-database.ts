@@ -37,6 +37,12 @@ const schema = `
     agent_session_id TEXT,
     state TEXT NOT NULL,
     archived INTEGER NOT NULL DEFAULT 0,
+    context_tokens INTEGER,
+    context_held INTEGER,
+    context_level TEXT,
+    context_window INTEGER,
+    context_notified TEXT,
+    compacted_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -98,6 +104,13 @@ const addedColumns = [
   { table: 'sessions', column: 'head', type: 'TEXT' },
   { table: 'sessions', column: 'opener', type: 'TEXT' },
   { table: 'attachments', column: 'offered', type: 'INTEGER' },
+  // Context size and what has been done about it (ADR 0042 § 20, create-context-tracker.ts).
+  { table: 'sessions', column: 'context_tokens', type: 'INTEGER' },
+  { table: 'sessions', column: 'context_held', type: 'INTEGER' },
+  { table: 'sessions', column: 'context_level', type: 'TEXT' },
+  { table: 'sessions', column: 'context_window', type: 'INTEGER' },
+  { table: 'sessions', column: 'context_notified', type: 'TEXT' },
+  { table: 'sessions', column: 'compacted_at', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

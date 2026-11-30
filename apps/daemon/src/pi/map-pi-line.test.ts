@@ -182,6 +182,20 @@ test('the run accumulator resets between runs on the same process', () => {
   expect(state.tools.size).toBe(0);
 });
 
+// ADR 0042 § 20: pi's compaction counts only when its end is neither aborted nor to be retried.
+test.each([
+  [{ reason: 'threshold' }, {}],
+  [{ reason: 'threshold', aborted: false, willRetry: false }, {}],
+  [{ reason: 'threshold', aborted: true }, undefined],
+  [{ reason: 'overflow', willRetry: true }, undefined],
+])('compaction_end %o is a compaction: %o', (fields, compacted) => {
+  const mapped = mapPiLine({ kind: 'notice', event: 'compaction_end', fields }, pending(), cwd);
+  expect(mapped.events).toEqual([
+    { type: 'raw', payload: { agent: 'pi', data: { event: 'compaction_end', ...fields } } },
+  ]);
+  expect(mapped.compacted).toEqual(compacted);
+});
+
 test('lines outside the fixtures: failed responses and unknown events are raw, a settled run without messages is a bare turn', () => {
   const state = pending();
   expect(

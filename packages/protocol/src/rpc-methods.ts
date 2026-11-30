@@ -38,6 +38,14 @@ export interface SessionSummary {
   // False once the worktree is gone from the box (removed on archive, or by hand); such a
   // session cannot be reopened.
   worktreeExists?: boolean;
+  // Context size (ADR 0042 § 20): the prompt size of the session's last main-agent model call,
+  // its level against the box's thresholds (a `ContextLevel` today, loose so a later value never
+  // fails a cached guard), and when it last compacted successfully. All absent from daemons
+  // before this shipped; the size and level are absent until the box has a reading (opencode
+  // never gives one), and `compactedAt` until a compaction succeeds.
+  contextTokens?: number;
+  contextLevel?: string;
+  compactedAt?: string;
 }
 
 export interface FileStatus {
@@ -108,6 +116,10 @@ export interface RpcMethods {
       // The box's home directory, so the device can show a path as `~/…`; absent from daemons
       // before this shipped.
       home?: string;
+      // The box tracks context size and takes the `flux.contextHighTokens`/`contextRedTokens`
+      // settings (ADR 0042 § 20); absent from daemons before this shipped, whose settings guard
+      // rejects those keys, so the device offers them only when this is true.
+      context?: boolean;
     };
   };
   'events.sync': {

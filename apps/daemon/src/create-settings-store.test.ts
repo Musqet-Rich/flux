@@ -13,6 +13,8 @@ const defaults = {
   notifyOnAsk: true,
   notifyOnIdle: true,
   notifyOnDone: true,
+  contextHighTokens: 150_000,
+  contextRedTokens: 300_000,
 };
 
 test('returns the defaults until something is set, then the stored values survive a reopen', async () => {
@@ -44,6 +46,25 @@ test('reposDir is resolved and must be a directory; check refuses what set would
   }).toThrow('absolute');
   store.check({ reposDir: dir, notifyOnAsk: false });
   expect(store.get().reposDir).toBe(dir);
+});
+
+// ADR 0042 § 20: high at least 50k, red above high and at least 120k, each judged against the
+// stored value of the one the patch leaves out; nothing is written when refused.
+test('context thresholds have floors and red stays above high, against the stored other', () => {
+  const store = createSettingsStore({ db: openDatabase(':memory:'), reposDir: '/r' });
+  expect(store.set({ contextHighTokens: 200_000, contextRedTokens: 400_000 })).toMatchObject({
+    contextHighTokens: 200_000,
+    contextRedTokens: 400_000,
+  });
+  expect(() => store.set({ contextHighTokens: 49_999 })).toThrow('at least 50000');
+  expect(() => store.set({ contextRedTokens: 119_999 })).toThrow('at least 120000');
+  // 120k red is fine alone, but not under the stored 200k high.
+  expect(() => {
+    store.check({ contextRedTokens: 150_000 });
+  }).toThrow('above contextHighTokens');
+  expect(() => store.set({ contextHighTokens: 400_000 })).toThrow('above contextHighTokens');
+  store.check({ contextHighTokens: 50_000, contextRedTokens: 120_000 });
+  expect(store.get().contextHighTokens).toBe(200_000);
 });
 
 test('refuses a relative repos directory and ignores an unreadable stored row', () => {

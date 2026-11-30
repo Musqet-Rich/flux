@@ -274,6 +274,34 @@ test('read appends the newest assistant message in full, even beyond the window'
   expect(digest).toContain(`last assistant message (seq 1, in full):\nline one\n${report}`);
 });
 
+// ADR 0042 § 20: a plain manager learns a session's size through its own tools.
+test('list and read carry the context size, level and last compaction when known', async () => {
+  const { handle, sessions, log } = setup();
+  const known = {
+    tokens: 312_400,
+    held: null,
+    level: 'red' as const,
+    window: null,
+    notified: 'red' as const,
+    compactedAt: '2026-11-30T10:00:00.000Z',
+  };
+  sessions.setContext('s2', known);
+  const listed = await handle({ type: 'sessions.list', session: 'mgr' });
+  const rows = (listed as { sessions: { session: string }[] }).sessions;
+  expect(rows.find((s) => s.session === 's2')).toMatchObject({
+    contextTokens: 312_400,
+    contextLevel: 'red',
+    compactedAt: '2026-11-30T10:00:00.000Z',
+  });
+  expect(rows.find((s) => s.session === 'plain')).not.toHaveProperty('contextTokens');
+  log.append('s2', { type: 'msg.user', payload: { text: 'hello' } });
+  const read = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
+  expect(read).toMatchObject({ contextTokens: 312_400, contextLevel: 'red' });
+  expect((read as { digest: string }).digest).toBe(
+    'context: 312400 tokens, level red, last compacted 2026-11-30T10:00:00.000Z\nuser: hello',
+  );
+});
+
 test('read with no assistant message adds no last-message section', async () => {
   const { handle, log } = setup();
   log.append('s2', { type: 'msg.user', payload: { text: 'hello' } });

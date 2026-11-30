@@ -134,6 +134,13 @@ const settled = (pending: PiPending): Mapped => {
   return mapped;
 };
 
+// pi's compaction succeeded only when its end is neither aborted nor about to be retried
+// (ADR 0042 § 20); it names no size after, so the next reading is the first one.
+const compactionDone = (line: PiLine & { kind: 'notice' }): boolean =>
+  line.event === 'compaction_end' &&
+  line.fields['aborted'] !== true &&
+  line.fields['willRetry'] !== true;
+
 // An if-chain rather than a switch, for the same reason as map-claude-line.ts.
 export const mapPiLine = (line: PiLine, pending: PiPending, cwd: string): Mapped => {
   if (line.kind === 'agent_start') return { events: [], running: true };
@@ -154,7 +161,8 @@ export const mapPiLine = (line: PiLine, pending: PiPending, cwd: string): Mapped
   }
   if (line.kind === 'notice') {
     const data = { event: line.event, ...line.fields };
-    return { events: [{ type: 'raw', payload: { agent: 'pi', data } }] };
+    const events: EventInput[] = [{ type: 'raw', payload: { agent: 'pi', data } }];
+    return compactionDone(line) ? { events, compacted: {} } : { events };
   }
   if (line.kind === 'ignored' || line.kind === 'user') return { events: [] };
   return { events: [{ type: 'raw', payload: { agent: 'pi', data: line.data } }] };

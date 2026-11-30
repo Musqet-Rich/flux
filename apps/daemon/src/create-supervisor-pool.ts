@@ -1,5 +1,6 @@
 import type { Ephemeral, FluxEvent } from '@flux/protocol';
 
+import type { ContextTracker } from './create-context-tracker.ts';
 import type { EventLog } from './create-event-log.ts';
 import type { GitService } from './create-git-service.ts';
 import type { SessionRecord, SessionStore } from './create-session-store.ts';
@@ -52,6 +53,8 @@ export interface SupervisorPoolOptions {
   env?: (session: string) => NodeJS.ProcessEnv;
   emit: (event: FluxEvent) => void;
   emitEphemeral: (message: Ephemeral) => void;
+  // Context size (ADR 0042 § 20), handed to every supervisor; absent in tests that skip it.
+  context?: ContextTracker;
   // How patiently an agent is closed (close-child.ts); the daemon's shutdown budget rests on it.
   closeGraceMs?: number;
 }

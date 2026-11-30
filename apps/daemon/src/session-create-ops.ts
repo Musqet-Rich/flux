@@ -58,7 +58,9 @@ const help = async (
     resolution: { role: helpAgentSpec.role, tools: helpAgentSpec.tools },
   });
   // Deliver the question as the first user turn, the same path `agent.send` uses.
-  await ctx.supervisor(ctx.sessions.get(summary.session)).send(question);
+  // The operator asked it from a device, so the turn is theirs (ADR 0042 § 20).
+  const supervisor = ctx.supervisor(ctx.sessions.get(summary.session));
+  await supervisor.send(question, [], [], null, [], 'operator');
   return summary;
 };
 

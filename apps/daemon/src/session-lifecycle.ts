@@ -35,6 +35,7 @@ type Ctx = Pick<
   | 'worktreesDir'
   | 'closeSupervisor'
   | 'forgetAgentSession'
+  | 'context'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -156,6 +157,8 @@ const clear = async (ctx: Ctx, session: string): Promise<{ seq: number }> => {
   await closeAgent(ctx, session);
   ctx.sessions.setAgentSessionId(session, null);
   ctx.forgetAgentSession(session);
+  // A fresh context has no size until its first model call, and both levels are armed again.
+  ctx.context.cleared(session);
   const marker = ctx.log.append(session, { type: 'session.cleared', payload: {} });
   return { seq: marker.seq };
 };
@@ -181,7 +184,7 @@ const setting = (value: string | null | undefined, name: string): string | null 
 // it: the closing agent may still confirm an effort set in-band (ADR 0031), which would
 // otherwise land over the one just asked for.
 const restart = async (ctx: Ctx, params: RestartParams): Promise<Record<string, never>> => {
-  ctx.sessions.get(params.session);
+  const before = ctx.sessions.get(params.session).model;
   const model = setting(params.model, 'model');
   const effort = setting(params.effort, 'effort');
   const write = (): void => {
@@ -191,6 +194,10 @@ const restart = async (ctx: Ctx, params: RestartParams): Promise<Record<string, 
   write();
   await closeAgent(ctx, params.session);
   write();
+  // Another model may have another window: the level is not judged against the old one until
+  // the next reading names the new (ADR 0042 § 20).
+  if (model !== undefined && (model ?? undefined) !== before)
+    ctx.context.windowCleared(params.session);
   return {};
 };
 

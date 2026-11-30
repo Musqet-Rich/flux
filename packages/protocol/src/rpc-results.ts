@@ -46,7 +46,10 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['createdAt'], isString) &&
   isString(v['updatedAt']) &&
   isOptional(v['archived'], isBoolean) &&
-  isOptional(v['worktreeExists'], isBoolean);
+  isOptional(v['worktreeExists'], isBoolean) &&
+  isOptional(v['contextTokens'], isInteger) &&
+  isOptional(v['contextLevel'], isString) &&
+  isOptional(v['compactedAt'], isString);
 
 const isTokenUsage = (v: unknown): v is TokenUsage =>
   isRecord(v) &&
@@ -111,7 +114,8 @@ export const rpcResults: ResultGuards = {
     isOptional(v['vapidPublicKey'], isString) &&
     isOptional(v['agents'], (a): a is HarnessKind[] => isArrayOf(a, isHarnessKind)) &&
     isOptional(v['version'], isString) &&
-    isOptional(v['home'], isString),
+    isOptional(v['home'], isString) &&
+    isOptional(v['context'], isBoolean),
   'events.sync': (v): v is RpcMethods['events.sync']['result'] =>
     isRecord(v) && isArrayOf(v['events'], fluxEvent.is) && isBoolean(v['complete']),
   'sessions.list': (v): v is SessionSummary[] => isArrayOf(v, isSessionSummary),

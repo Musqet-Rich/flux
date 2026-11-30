@@ -1,8 +1,15 @@
-import type { AgentTools, HarnessKind, SessionState, SessionSummary } from '@flux/protocol';
+import type {
+  AgentTools,
+  ContextLevel,
+  HarnessKind,
+  SessionState,
+  SessionSummary,
+} from '@flux/protocol';
 import { settings } from '@flux/protocol';
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 
 // Session rows (architecture.md § Daemon, Sessions). Small and boring on purpose: the event log
@@ -30,6 +37,20 @@ export interface SessionRecord extends SessionSummary {
   opener?: string;
   agentSessionId: string | null;
   archived: boolean;
+}
+
+// A session's context columns (ADR 0042 § 20, create-context-tracker.ts). `tokens` is the size
+// shown, a compaction's `postTokens` while the first reading after it is pending; `held` is the
+// size before that compaction, which every rule reads meanwhile, and `level` stays its level.
+// `window` is the model's, when known; `notified` is the highest level already acted on (pushed,
+// or raised silently), lowered only by the rules in § 20.
+export interface ContextState {
+  tokens: number | null;
+  held: number | null;
+  level: ContextLevel;
+  window: number | null;
+  notified: ContextLevel;
+  compactedAt: string | null;
 }
 
 export interface NewSession {
@@ -73,6 +94,10 @@ export interface SessionStore {
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
   setArchived: (session: string, archived: boolean) => void;
+  // The context columns, read and written whole; writing them leaves `updated_at` alone, since a
+  // reading on every model call is not activity the list should sort by.
+  context: (session: string) => ContextState;
+  setContext: (session: string, state: ContextState) => void;
 }
 
 export interface SessionStoreOptions {
@@ -130,8 +155,35 @@ const stateOf = (value: unknown): SessionState => {
 
 const columns =
   'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener';
-// `head` is never inserted: a session starts on its branch, and the column is set once HEAD moves.
-const readColumns = `${columns}, head`;
+const contextColumns =
+  'context_tokens, context_held, context_level, context_window, context_notified, compacted_at';
+// `head` and the context columns are never inserted: a session starts on its branch with no
+// reading, and each is set as it becomes known.
+const readColumns = `${columns}, head, ${contextColumns}`;
+
+const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+
+const levelOf = (value: unknown): ContextLevel => (contextLevel.isLevel(value) ? value : 'ok');
+
+const contextOf = (row: Record<string, unknown>): ContextState => ({
+  tokens: intOrNull(row['context_tokens']),
+  held: intOrNull(row['context_held']),
+  level: levelOf(row['context_level']),
+  window: intOrNull(row['context_window']),
+  notified: levelOf(row['context_notified']),
+  compactedAt: stringOrUndefined(row['compacted_at']) ?? null,
+});
+
+// The summary's view of the columns: a size and its level only once there is a reading.
+const contextFields = (
+  row: Record<string, unknown>,
+): Pick<SessionSummary, 'contextTokens' | 'contextLevel' | 'compactedAt'> => {
+  const c = contextOf(row);
+  return {
+    ...(c.tokens === null ? {} : { contextTokens: c.tokens, contextLevel: c.level }),
+    ...(c.compactedAt === null ? {} : { compactedAt: c.compactedAt }),
+  };
+};
 
 // The insert's bound values in column order; optional fields become NULL when unset. The tool
 // policy is serialised to JSON text.
@@ -173,6 +225,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord 
   lastSeq,
   createdAt: String(row['created_at']),
   updatedAt: String(row['updated_at']),
+  ...contextFields(row),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -190,6 +243,9 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   updatedAt: record.updatedAt,
   archived: record.archived,
   worktreeExists,
+  ...(record.contextTokens === undefined ? {} : { contextTokens: record.contextTokens }),
+  ...(record.contextLevel === undefined ? {} : { contextLevel: record.contextLevel }),
+  ...(record.compactedAt === undefined ? {} : { compactedAt: record.compactedAt }),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -208,6 +264,12 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
+    context: db.prepare(
+      `UPDATE sessions SET ${contextColumns
+        .split(', ')
+        .map((c) => `${c} = ?`)
+        .join(', ')} WHERE session = ?`,
+    ),
   };
 };
 
@@ -225,7 +287,7 @@ const setter =
 const setters = (
   st: Statements,
   set: ReturnType<typeof setter>,
-): Omit<SessionStore, 'create' | 'get' | 'list'> => ({
+): Omit<SessionStore, 'create' | 'get' | 'list' | 'context' | 'setContext'> => ({
   setState: (session, state) => {
     set(st.state, session, state);
   },
@@ -274,10 +336,22 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
     return toSummary(r, worktreeExists(r.worktree));
   };
 
+  const context = (session: string): ContextState => {
+    const row = st.select.get(session);
+    if (row === undefined) throw new DaemonError('not_found', `no session ${session}`);
+    return contextOf(row);
+  };
+
   return {
     create,
     get,
     list: () => st.selectAll.all().map((row) => summary(row)),
     ...setters(st, set),
+    context,
+    setContext: (session, c) => {
+      const values = [c.tokens, c.held, c.level, c.window, c.notified, c.compactedAt];
+      const changed = st.context.run(...values, session).changes;
+      if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
+    },
   };
 };

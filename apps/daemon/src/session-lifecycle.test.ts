@@ -19,7 +19,8 @@ const setup = async () => {
   const worktreesDir = join(root, 'data', 'worktrees');
   await mkdir(worktreesDir, { recursive: true });
   const db = openDatabase(':memory:');
-  const { log, sessions, attachments } = openStores(db, root, join(root, 'data', 'attachments'));
+  const stores = openStores(db, root, join(root, 'data', 'attachments'));
+  const { log, sessions, attachments, context } = stores;
   const git = createGitService();
   const closed: string[] = [];
   const forgotten: string[] = [];
@@ -29,6 +30,7 @@ const setup = async () => {
     log,
     asks: createAskRegistry(),
     attachments,
+    context,
     worktreesDir,
     closeSupervisor: (session: string) => {
       closed.push(session);
@@ -51,7 +53,7 @@ const setup = async () => {
       harness: 'claude',
     });
   };
-  return { root, repo, worktreesDir, ctx, git, sessions, log, closed, forgotten, create };
+  return { root, repo, worktreesDir, ctx, git, sessions, log, closed, forgotten, create, stores };
 };
 
 test("archiving keeps the session's attachments; deleting it takes the directory", async () => {
@@ -220,6 +222,23 @@ test('clear settles a pending ask through the registry, an orphan in the log, th
     ['session.cleared', {}],
   ]);
   expect(cleared).toEqual({ seq: log.lastSeq('s3') });
+});
+
+// ADR 0042 § 20: a clear leaves no size and re-arms both levels; a restart onto another model
+// drops the stored window, so the level is not judged against the old model's.
+test('clear forgets the context size; a restart that changes the model forgets the window', async () => {
+  const { worktreesDir, ctx, sessions, create } = await setup();
+  await create('s8', join(worktreesDir, 's8'));
+  sessions.setModel('s8', 'opus');
+  ctx.context.reading('s8', 190_000, 200_000, false);
+  expect(sessions.get('s8')).toMatchObject({ contextTokens: 190_000, contextLevel: 'red' });
+  await sessionLifecycle.restart(ctx, { session: 's8', model: 'opus', effort: 'high' });
+  expect(sessions.context('s8').window).toBe(200_000);
+  await sessionLifecycle.restart(ctx, { session: 's8', model: 'sonnet' });
+  expect(sessions.context('s8')).toMatchObject({ window: null, level: 'high' });
+  await sessionLifecycle.clear(ctx, 's8');
+  expect(sessions.get('s8')).not.toHaveProperty('contextTokens');
+  expect(sessions.context('s8')).toMatchObject({ tokens: null, level: 'ok', notified: 'ok' });
 });
 
 // The message that is the clear (ADR 0034): `/clear` alone, whitespace around it forgiven, and

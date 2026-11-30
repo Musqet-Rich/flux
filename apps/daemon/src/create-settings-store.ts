@@ -4,6 +4,7 @@ import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 import { helpAgentSpec } from './help-agent-spec.ts';
 
@@ -42,6 +43,8 @@ const defaults = (reposDir: string): FluxSettings => ({
   notifyOnAsk: true,
   notifyOnIdle: true,
   notifyOnDone: true,
+  contextHighTokens: contextLevel.defaults.high,
+  contextRedTokens: contextLevel.defaults.red,
 });
 
 const parse = (value: unknown): Partial<FluxSettings> => {
@@ -73,7 +76,27 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
   notifyOnAsk: patch.notifyOnAsk ?? base.notifyOnAsk,
   notifyOnIdle: patch.notifyOnIdle ?? base.notifyOnIdle,
   notifyOnDone: patch.notifyOnDone ?? base.notifyOnDone,
+  contextHighTokens:
+    patch.contextHighTokens ?? base.contextHighTokens ?? contextLevel.defaults.high,
+  contextRedTokens: patch.contextRedTokens ?? base.contextRedTokens ?? contextLevel.defaults.red,
 });
+
+// The floors keep both levels meaningful: high at least 50k, red above high and at least 120k
+// (so a manager's later compaction trigger, red less 20k, never falls below 100k). A patch that
+// sets one is judged against the stored value of the other (ADR 0042 § 20).
+const minHigh = 50_000;
+const minRed = 120_000;
+
+const checkThresholds = (stored: FluxSettings, patch: Partial<FluxSettings>): void => {
+  const high = patch.contextHighTokens ?? stored.contextHighTokens ?? contextLevel.defaults.high;
+  const red = patch.contextRedTokens ?? stored.contextRedTokens ?? contextLevel.defaults.red;
+  if (high < minHigh)
+    throw new DaemonError('bad_params', 'contextHighTokens must be at least 50000');
+  if (red < minRed) throw new DaemonError('bad_params', 'contextRedTokens must be at least 120000');
+  if (red <= high) {
+    throw new DaemonError('bad_params', 'contextRedTokens must be above contextHighTokens');
+  }
+};
 
 const isDirectory = (path: string): boolean => {
   try {
@@ -107,8 +130,10 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
     get,
     check: (patch) => {
       cleanReposDir(patch);
+      checkThresholds(get(), patch);
     },
     set: (patch) => {
+      checkThresholds(get(), patch);
       const next = merge(get(), cleanReposDir(patch));
       upsert.run(key, JSON.stringify(next));
       return next;
