@@ -182,8 +182,9 @@ export interface EventPayloads {
   'manager.answered': { actor: string; target: string; askId: string; detail: string };
   // A held write (`msg.user` with `deferred`, ADR 0042 § 20) that will never be delivered: `seq`
   // names it, `by` who sent it (`operator`, or `manager` with the manager session in `manager`;
-  // open set), `reason` why (`interrupt`, `restart`, `clear`, `archive`, `daemon restarted`; open
-  // set). A device offers the operator's back as a draft, and reverses its `comment.sent`.
+  // open set), `reason` why (`interrupt`, `restart`, `clear`, `archive`, `daemon restarted`,
+  // `delivery failed`; open set). A device offers the operator's back as a draft, and reverses its
+  // `comment.sent`.
   'write.dropped': { seq: number; by: string; manager?: string; reason: string };
   raw: { agent: string; data: unknown };
 }
