@@ -112,6 +112,15 @@ const text = (value: string): ToolResult => ({
   details: {},
 });
 
+// The answer as the model reads it, prefixed when a manager session gave it (ADR 0042 § 9), as
+// flux-mcp.ts does.
+const answered = (result: unknown): string => {
+  if (!isRecord(result) || typeof result['answer'] !== 'string') return '';
+  const by = result['manager'];
+  if (typeof by !== 'string') return result['answer'];
+  return `Answered by manager session ${by}, not the operator: ${result['answer']}`;
+};
+
 const ask = async (params: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
   const question = params['question'];
   if (typeof question !== 'string') throw new FluxPiError('question is required');
@@ -125,7 +134,7 @@ const ask = async (params: Record<string, unknown>, signal?: AbortSignal): Promi
     },
     signal,
   );
-  return text(isRecord(result) && typeof result['answer'] === 'string' ? result['answer'] : '');
+  return text(answered(result));
 };
 
 const notify = async (params: Record<string, unknown>): Promise<ToolResult> => {
@@ -188,7 +197,7 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
     name: 'flux_ask',
     label: 'Ask the operator',
     description:
-      'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. Returns the answer text, or an empty string if nobody answered in time.',
+      'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. A managing session that opened yours may answer instead of the operator; the result then starts by saying so. Returns the answer text, or an empty string if nobody answered in time.',
     promptSnippet: 'Ask the operator a question and wait for the answer',
     promptGuidelines: [
       'Use flux_ask for any material decision (design choices, destructive actions, ambiguous requirements) instead of guessing.',

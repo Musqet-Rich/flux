@@ -100,6 +100,20 @@ test('flux_ask blocks on the daemon and returns the answer; flux_notify returns 
   ]);
 });
 
+// A manager's answer (ADR 0042 § 9) is prefixed so the model knows the operator did not give it.
+test('flux_ask says when a manager session answered rather than the operator', async () => {
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(
+    () =>
+      `${JSON.stringify({ ok: true, result: { answer: 'blue', by: 'device', manager: 'm1' } })}\n`,
+  );
+  process.env['FLUX_SESSION'] = 's1';
+  const ask = await tools()['flux_ask']?.execute('t1', { question: 'Red or blue?' });
+  expect(ask).toEqual({
+    content: [{ type: 'text', text: 'Answered by manager session m1, not the operator: blue' }],
+    details: {},
+  });
+});
+
 // flux_file_send (ADR 0036) sends an `offer` with the path as given and the note when there is
 // one, and tells the model the stored name; the daemon's refusal reaches it as a thrown error.
 test('flux_file_send offers the file over the control socket', async () => {
