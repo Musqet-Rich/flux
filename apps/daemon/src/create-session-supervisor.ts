@@ -344,7 +344,11 @@ const sequenceOf = (ctx: Context): ContextSequence | null => {
         return true;
       },
       closes: () => ctx.closes,
-      interrupt: () => ctx.agent?.interrupt(),
+      // Only a step's time limit interrupts here: the router ends that turn as it stands.
+      interrupt: () => {
+        ctx.router?.limited(ctx.session);
+        ctx.agent?.interrupt();
+      },
       started: () => ctx.started,
       idle: () => {
         setState(ctx, 'idle');

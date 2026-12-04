@@ -158,3 +158,25 @@ test("a held batch's turn that never ends, its process gone mid-sequence, is a c
   c.deliverRunning([{ seq: nextSeq, from: next.from }]);
   expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'crashed', waking: true }]);
 });
+
+test("a held command's row the router never saw is read back, so its turn is not a crash", () => {
+  const t = routerHarness();
+  const row = { type: 'msg.user' as const, payload: { text: '/model sonnet', deferred: true } };
+  const { seq } = t.log.append('c', row);
+  t.setState('c', 'running');
+  t.append('c', 'turn.started', { provenance: ['manager:g'], writes: [seq] });
+  t.append('c', 'turn.started', { provenance: ['manager:g'] });
+  expect(t.routed('c')).toEqual([]);
+});
+
+test("a turn a nudge sequence's step limit kills ends as it stands, never as a crash", () => {
+  const t = routerHarness();
+  const c = liveTurns(t, 'c');
+  c.start();
+  t.router.limited('c');
+  c.step(t.self('save your notes'));
+  c.start();
+  t.router.limited('c');
+  t.setState('c', 'ended', 'agent killed');
+  expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'stopped' }]);
+});

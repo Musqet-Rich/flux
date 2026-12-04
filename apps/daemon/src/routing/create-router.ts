@@ -26,6 +26,8 @@ export interface Router {
   // The `msg.user` at `seq` is the operator's (the send path knows; the row doesn't say), so a
   // nudge sequence's own rows never read as the operator's.
   operatorWrote: (session: string, seq: number) => void;
+  // A nudge sequence's step limit is killing the session's running turn (§ 20): not a crash.
+  limited: (session: string) => void;
   // The session's agent was closed (any close, an idle one's included): nothing it was sent will
   // be taken now, so its tally goes.
   closed: (session: string) => void;
@@ -69,6 +71,9 @@ export const createRouter = (options: RouterOptions): Router => {
     },
     closed: (session) => {
       parts.closed(session);
+    },
+    limited: (session) => {
+      if (open()) parts.limited(session);
     },
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);

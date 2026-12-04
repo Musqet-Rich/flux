@@ -40,6 +40,8 @@ export interface TurnTally {
   askAfterLastNotify: boolean;
   // The operator interrupted the turn (§ 4): its end is theirs, never a crash.
   interrupted: boolean;
+  // A nudge sequence's step limit killed the turn (§ 20): its end is never a crash.
+  limited: boolean;
   // A turn is open: started and not yet ended.
   open: boolean;
 }
@@ -58,6 +60,7 @@ const fresh = (): TurnTally => ({
   after: '',
   askAfterLastNotify: false,
   interrupted: false,
+  limited: false,
   open: false,
 });
 
@@ -68,7 +71,7 @@ const begin = (t: TurnTally, provenance: string[], seq: number, listed: number[]
 const state = (t: TurnTally, next: string): TurnEnd => {
   if (next === 'running' && !t.open) begin(t, [], 0, []);
   if (!t.open || next === 'running' || next === 'waiting_user') return null;
-  if (next === 'ended') return t.interrupted ? 'idle' : 'crashed';
+  if (next === 'ended') return t.interrupted || t.limited ? 'idle' : 'crashed';
   return 'dropped';
 };
 
@@ -127,19 +130,22 @@ const dangling = (t: TurnTally, event: FluxEvent): boolean =>
   t.startSeq > 0 &&
   !isSelf(t);
 
-// How a dangling turn ends: the operator's interrupt; dropped when what started it was only held
-// slash commands (`/model`), which may emit no `result` and so no `turn.ended` before the nudge
-// sequence sends what is next (sequence-steps.ts `afterCommand`), whatever they printed; else a
-// crash, since it never ended (a process that crashed mid-batch while the sequence carries on
-// shows no `ended`).
-const danglingEnd = (t: TurnTally): TurnEnd => {
-  if (t.interrupted) return 'idle';
-  const listed = t.writes.filter((w) => t.listed.includes(w.seq));
-  const commands =
-    listed.length > 0 &&
-    listed.length === t.listed.length &&
-    listed.every((w) => w.deferred && nudgeTexts.isCommand(w.text));
-  return commands ? 'dropped' : 'crashed';
+// A `msg.user` row the tally never saw (logged before a daemon restart or before the chain gate
+// opened), read back from the log; null when the seq is not one.
+export type RowOf = (seq: number) => Pick<TallyWrite, 'text' | 'deferred'> | null;
+
+// How a dangling turn ends: the operator's interrupt, or a step limit's, ends it as it stands;
+// dropped when what started it was only held slash commands (`/model`), which may emit no `result`
+// and so no `turn.ended` before the nudge sequence sends what is next (sequence-steps.ts
+// `afterCommand`), whatever they printed; else a crash, since it never ended (a process that
+// crashed mid-batch while the sequence carries on shows no `ended`).
+const danglingEnd = (t: TurnTally, rowOf: RowOf): TurnEnd => {
+  if (t.interrupted || t.limited) return 'idle';
+  const isHeldCommand = (seq: number): boolean => {
+    const row = t.writes.find((w) => w.seq === seq) ?? rowOf(seq);
+    return row !== null && row.deferred && nudgeTexts.isCommand(row.text);
+  };
+  return t.listed.length > 0 && t.listed.every((seq) => isHeldCommand(seq)) ? 'dropped' : 'crashed';
 };
 
 // Nothing is open or waiting, so the tally may be forgotten.

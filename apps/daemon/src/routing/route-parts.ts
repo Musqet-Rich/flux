@@ -1,4 +1,5 @@
-import type { FluxEvent, KnownEvent } from '@flux/protocol';
+import type { EventPayloads, FluxEvent, KnownEvent } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
 
 import type { ReportMode, ReportStore } from '../chain-floor/create-report-store.ts';
 import type { EventLog } from '../create-event-log.ts';
@@ -8,7 +9,7 @@ import { entryText } from './entry-text.ts';
 import type { Draft, Drafts, TurnFacts } from './route-drafts.ts';
 import { routeDrafts } from './route-drafts.ts';
 import { routePlan } from './route-plan.ts';
-import type { TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
+import type { RowOf, TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, and the writes, each entry
@@ -27,6 +28,7 @@ export interface PartsOptions {
 export interface Parts {
   observe: (event: KnownEvent) => void;
   interrupted: (session: string) => void;
+  limited: (session: string) => void;
   operatorWrote: (session: string, seq: number) => void;
   closed: (session: string) => void;
 }
@@ -68,6 +70,16 @@ const modeOf = (o: PartsOptions, session: string, t: TurnTally, manager: string)
 
 // Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
 // nothing committed unbroadcast.
+// A `msg.user` row read back from the log by its seq.
+const rowOf =
+  (o: PartsOptions, session: string): RowOf =>
+  (seq) => {
+    const [event] = o.log.read(session, seq - 1, 1).events;
+    if (event === undefined || event.seq !== seq || !fluxEvent.isKnown(event)) return null;
+    if (event.type !== 'msg.user') return null;
+    return { text: event.payload.text, deferred: event.payload.deferred === true };
+  };
+
 const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
   const add = (draft: Draft, id: string): void => {
     let routed: FluxEvent | null = null;
@@ -108,6 +120,12 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
 const routesTurn = (o: PartsOptions, session: string, end: TurnEnd): boolean =>
   (end === 'idle' || end === 'crashed') && o.tree().get(session)?.chain !== true;
 
+// An ask is routed as it is raised, by the running turn's sources.
+const ask = (o: PartsOptions, session: string, t: TurnTally, payload: EventPayloads['ask']) => {
+  const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
+  write(o, session, routeDrafts.ask(plan, payload, operatorMessage(o, session, t)));
+};
+
 export const routeParts = (o: PartsOptions): Parts => {
   const tallies = new Map<string, TurnTally>();
   const tallyOf = (session: string): TurnTally => {
@@ -125,12 +143,10 @@ export const routeParts = (o: PartsOptions): Parts => {
     observe: (event) => {
       const { session } = event;
       const t = tallyOf(session);
-      if (turnTally.dangling(t, event)) route(session, t, turnTally.danglingEnd(t));
+      if (turnTally.dangling(t, event))
+        route(session, t, turnTally.danglingEnd(t, rowOf(o, session)));
       const end = turnTally.observe(t, event);
-      if (event.type === 'ask' && event.parent === undefined) {
-        const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
-        write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
-      }
+      if (event.type === 'ask' && event.parent === undefined) ask(o, session, t, event.payload);
       route(session, t, end);
       // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`),
       // except a nudge sequence's held writes, which it delivers to the next process.
@@ -145,6 +161,11 @@ export const routeParts = (o: PartsOptions): Parts => {
       if (t === undefined) return;
       t.writes = [];
       if (t.open) t.interrupted = true;
+    },
+    // A nudge sequence's step limit killed the running turn: it ends as it stands.
+    limited: (session) => {
+      const t = tallies.get(session);
+      if (t?.open === true) t.limited = true;
     },
     closed: (session) => {
       tallies.delete(session);
