@@ -23,7 +23,8 @@ export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-r
 // (any held slash command alone first, then the rest as one turn). A turn the session started
 // itself that ends over a threshold runs the same sequence at once, with nothing held. The
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
-// there is one idle, with its push and ring.
+// there is one idle, with its push and ring. A manager's `/compact` runs as the compaction step
+// alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end.
 
 const { afterNudge, begin, causes, deliverNext, dropInFlight, endCompaction, sendNudge } =
   sequenceSteps;
@@ -217,6 +218,10 @@ export const createContextSequence = (
       if (!s.run.focusRecorded) s.run.focus = focus ?? null;
       if (s.run.phase !== 'nudge' || s.run.step !== 0) s.run.focusRecorded = true;
       return true;
+    },
+    managerCompact: (text, seq) => {
+      if (s.run !== null || !eligible(s)) return null;
+      return sequenceSteps.managerCompact(s, text, seq);
     },
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
     holdsOperator: () => host.held.held(host.session).some((w) => w.sender.kind === 'operator'),

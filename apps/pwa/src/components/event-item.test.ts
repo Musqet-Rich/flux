@@ -351,3 +351,14 @@ test('a held message is marked held, then dropped, then not at all once delivere
   expect(held.find('.held-line').exists()).toBe(false);
   expect(held.text()).toBe('wait');
 });
+
+// The box's own message to the agent (ADR 0042 § 4) is a note with its text behind a tap, never
+// the operator's bubble with its menu.
+test("the box's own message is a disclosure, not a bubble", () => {
+  const item = mount(EventItem, {
+    props: { event: ev('msg.user', { text: '/compact keep the plan' }), self: true },
+  });
+  expect(item.find('.item').classes()).toContain('report');
+  expect(item.find('summary').text()).toBe('Flux · /compact keep the plan');
+  expect(item.find('.menu-root').exists()).toBe(false);
+});

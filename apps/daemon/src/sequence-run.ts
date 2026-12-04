@@ -70,6 +70,9 @@ export interface ContextSequence {
   exited: (cause: 'close' | 'interrupt' | 'unstarted' | 'other') => Promise<boolean>;
   refusal: (tool: SequenceTool) => string | null;
   compact: (focus?: string) => boolean;
+  // A manager's `/compact`, its row logged at `seq`, sent as a compaction step on its own; null
+  // when the session can't run one (not Claude, archived, no worktree) or one is under way.
+  managerCompact: (text: string, seq: number) => Promise<boolean> | null;
   holds: (seq: number) => boolean;
   holdsOperator: () => boolean;
   resume: () => Promise<void>;
@@ -94,6 +97,9 @@ export interface Run {
   // Started by the session's own turn, so a successful compaction with nothing held sends a
   // resume turn (#135).
   resume: boolean;
+  // A manager's `/compact` (ADR 0042 § 20): a compaction step on its own, with no nudge before it,
+  // whose end raises no level and pushes nothing, since the manager sent it and reads the outcome.
+  managerSent: boolean;
   compacting: boolean;
   reading: boolean;
   limit: boolean;
@@ -121,6 +127,7 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   inFlight: [],
   waitTurn: false,
   resume: false,
+  managerSent: false,
   compacting: false,
   reading: false,
   limit: false,
@@ -165,8 +172,10 @@ const armStep = (s: Seq, run: Run): void => {
   });
 };
 
+// A manager's `/compact` persists as delivering: after a self-update its held writes go out
+// directly, never behind a nudge nobody asked for.
 const persist = (s: Seq, run: Run): void => {
-  const phase = run.phase === 'batch' ? 'deliver' : run.phase;
+  const phase = run.phase === 'batch' || run.managerSent ? 'deliver' : run.phase;
   s.host.held.setSequence(s.host.session, { phase, landed: run.landed });
 };
 

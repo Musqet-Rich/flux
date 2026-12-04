@@ -250,7 +250,22 @@ interface Outgoing {
   from: SendFrom;
   draftOf?: number;
   compact?: boolean;
+  // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20).
+  step?: boolean;
 }
+
+// A manager's `/compact` goes only to a session with nothing in hand: idle or ended, no turn the
+// harness started, nothing sent still waiting for a turn (a `/compact` included) and no sequence
+// under way (ADR 0042 § 20). Judged after the last await, where the write is logged and sent.
+const refuseBusy = (ctx: Context): void => {
+  const idle = ctx.state === 'idle' || ctx.state === 'ended';
+  const busy = ctx.started || turnProvenance.hasUnconsumed(ctx) || ctx.sequence?.active() === true;
+  if (idle && !busy) return;
+  throw new DaemonError(
+    'conflict',
+    `session ${ctx.session} is busy; a manager's /compact goes only to an idle session, so send it once the session is idle`,
+  );
+};
 
 const senderOf = (from: SendFrom) => {
   if (typeof from === 'object') return { kind: 'manager' as const, manager: from.manager };
@@ -272,6 +287,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
+  if (out.step === true) refuseBusy(ctx);
   const admission = ctx.sequence?.admit(text, out.from, startsTurn(ctx)) ?? 'pass';
   const payload = {
     text,
@@ -285,6 +301,11 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
   if (admission === 'pass') {
+    const step = out.step === true ? ctx.sequence?.managerCompact(prompt, event.seq) : null;
+    if (step !== null && step !== undefined) {
+      await step;
+      return event.seq;
+    }
     const compact = out.compact === true ? { compact: true } : {};
     deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), compact);
     return event.seq;
@@ -430,7 +451,10 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
 // or refused and a `flux_compact` is sent as it always was.
 const sequenceMethods = (
   ctx: Context,
-): Pick<SessionSupervisor, 'holds' | 'holdsOperator' | 'refusal' | 'compact' | 'resume'> => ({
+): Pick<
+  SessionSupervisor,
+  'holds' | 'holdsOperator' | 'refusal' | 'compact' | 'managerCompact' | 'resume'
+> => ({
   holds: (seq) => ctx.sequence?.holds(seq) ?? false,
   holdsOperator: () => ctx.sequence?.holdsOperator() ?? false,
   refusal: (tool) => ctx.sequence?.refusal(tool) ?? null,
@@ -447,6 +471,16 @@ const sequenceMethods = (
       compact: true,
     });
   },
+  managerCompact: (text) =>
+    send(ctx, {
+      text,
+      refs: [],
+      commentIds: [],
+      reply: null,
+      attachments: [],
+      from: 'other',
+      step: true,
+    }),
   resume: async () => {
     await ctx.sequence?.resume();
   },

@@ -46,11 +46,12 @@ const sendOrEnd = async (s: Seq, run: Run, out: Batch, startsTurn: boolean): Pro
   return false;
 };
 
-// A step's own message, logged and sent; its limit starts once it is sent. The limit flag is the
-// step's own, so a later crash is never taken for an earlier step's limit.
-const sendStep = async (s: Seq, run: Run, text: string): Promise<boolean> => {
+// A step's own message, logged (unless its sender's row is logged already, `logged`) and sent; its
+// limit starts once it is sent. The limit flag is the step's own, so a later crash is never taken
+// for an earlier step's limit.
+const sendStep = async (s: Seq, run: Run, text: string, logged?: number): Promise<boolean> => {
   run.limit = false;
-  run.from = s.host.logUser(text).seq;
+  run.from = logged ?? s.host.logUser(text).seq;
   run.step = run.from;
   if (!(await sendOrEnd(s, run, { prompt: text, files: [], from: 'other' }, true))) return false;
   armStep(s, run);
@@ -63,6 +64,16 @@ const sendCompact = (s: Seq, run: Run, focus: string): Promise<boolean> => {
   run.reading = false;
   persist(s, run);
   return sendStep(s, run, `/compact ${focus}`);
+};
+
+// A manager's `/compact` (ADR 0042 § 20), its row `seq` logged by the send: the compaction step
+// alone, sent at once from idle, its turn `self`.
+const managerCompact = (s: Seq, text: string, seq: number): Promise<boolean> => {
+  const run = sequenceRun.fresh('compact', levelNow(s));
+  run.managerSent = true;
+  s.run = run;
+  persist(s, run);
+  return sendStep(s, run, text, seq);
 };
 
 // The nudge, or for a session with no tool that writes a file the compaction at once.
@@ -175,7 +186,7 @@ const endCompaction = async (
   const { held, session, tracker } = s.host;
   clear(run);
   const writes = held.held(session);
-  if (outcome !== 'errored') {
+  if (outcome !== 'errored' && !run.managerSent) {
     const fold = writes.length === 0 || writes.some((w) => w.sender.kind === 'operator');
     const seen = contextLevel.max(run.seen, levelNow(s));
     tracker.sequenceEnded(session, { outcome, seen, cause, fold });
@@ -197,10 +208,20 @@ const causes = {
 
 export const sequenceSteps: {
   begin: typeof begin;
+  managerCompact: typeof managerCompact;
   sendNudge: typeof sendNudge;
   dropInFlight: typeof dropInFlight;
   afterNudge: typeof afterNudge;
   deliverNext: typeof deliverNext;
   endCompaction: typeof endCompaction;
   causes: typeof causes;
-} = { begin, sendNudge, dropInFlight, afterNudge, deliverNext, endCompaction, causes };
+} = {
+  begin,
+  managerCompact,
+  sendNudge,
+  dropInFlight,
+  afterNudge,
+  deliverNext,
+  endCompaction,
+  causes,
+};

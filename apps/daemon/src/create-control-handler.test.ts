@@ -38,6 +38,7 @@ const recording = () => {
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => false,
+    managerCompact: () => Promise.resolve(0),
   };
   return { supervisor, waiting, answeredBy, sends };
 };

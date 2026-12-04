@@ -120,6 +120,10 @@ export interface SessionSupervisor {
   holdsOperator: () => boolean;
   refusal: (tool: SequenceTool) => string | null;
   compact: (focus?: string) => Promise<void>;
+  // A manager's `/compact` (ADR 0042 § 20), with its focus: tagged `self`, refused with `conflict`
+  // unless the session is idle with nothing waiting, and sent as a compaction step, so writes that
+  // arrive during it are held until it ends. Returns the row's seq.
+  managerCompact: (text: string) => Promise<number>;
   resume: () => Promise<void>;
   // Turn provenance (ADR 0042 § 4, turn-provenance.ts): the sources of the turn running now
   // (empty between turns), and whether any write sent is still waiting for a turn to take it.
