@@ -12,10 +12,11 @@ import { logFold } from './log-fold.ts';
 // first, but never at or before the previous turn's boundary (its `turn.started`, or the
 // `session.state` that ended it), so it can't reach back over another turn's rows. It ends at
 // the operator's first action (a message the turn did not take, or an answer to an ask), or past
-// the `session.state` that ends the turn. N counts the `wake` rows the turn consumed: those whose
-// next message is one of its writes, or logged since that boundary with no message after them;
-// null when none was. A message that cut a wake turn's span and that a later wake turn then
-// lists as its write was that later wake's text, not the operator's: the cut span is restored.
+// the `session.state` that ends the turn. N counts the `wake` rows the turn consumed: those logged
+// since that boundary, and those logged inside the turn before it that one of its writes came
+// after; null when none was. A message that cut a wake turn's span and that a later wake turn
+// then lists as its write was that later wake's text, not the operator's: the cut span is
+// restored, with any notify logged after the cut.
 
 export interface WakeTurn {
   // The `turn.started` seq, the span's key: never a row's, since that event is not drawn.
@@ -33,22 +34,36 @@ export interface WakeTurn {
 interface WakeRow {
   seq: number;
   entries: number;
-  // The first top-level message logged after it: its wake text, once there is one.
-  text: number | null;
+}
+
+interface Cut {
+  turn: WakeTurn;
+  by: number;
+  // Where its turn went on to end, null while it runs on.
+  end: number | null;
+  // A top-level `notify` was logged after the cut, before that end.
+  notified: boolean;
 }
 
 export interface WakeTurns {
   turns: WakeTurn[];
   open: WakeTurn | null;
   boundary: number;
-  // Wake rows no turn has consumed yet, from since the boundary before last.
+  // Wake rows no turn has consumed yet: those logged since the last turn started.
   wakes: WakeRow[];
-  // A wake turn's span cut by a message no turn had listed yet, and where its turn went on to
-  // end (null while it runs on).
-  cut: { turn: WakeTurn; by: number; end: number | null } | null;
-  // Bumped whenever `turns` or one of them changes, so a reader copies only then.
+  // A wake turn's span cut by a message no turn had listed yet.
+  cut: Cut | null;
+  // Changes whenever `turns` or one of them changes, so a reader copies only then. Drawn from
+  // one counter for every fold, so two sessions' folds, or a log refolded after a reconnect,
+  // never share a value.
   version: number;
 }
+
+let versions = 0;
+const nextVersion = (): number => {
+  versions += 1;
+  return versions;
+};
 
 const wakeOnly = (provenance: string[] | undefined): boolean => {
   const sources = (provenance ?? []).filter((source) => source !== 'self');
@@ -62,8 +77,8 @@ const close = (acc: WakeTurns, until: number, by: number | null): WakeTurns => {
     return acc;
   }
   acc.open.until = until;
-  const cut = by === null ? null : { turn: acc.open, by, end: null };
-  return { ...acc, open: null, cut, version: acc.version + 1 };
+  const cut = by === null ? null : { turn: acc.open, by, end: null, notified: false };
+  return { ...acc, open: null, cut, version: nextVersion() };
 };
 
 const ending = (event: FluxEvent): boolean =>
@@ -78,18 +93,18 @@ const isOperator = (acc: WakeTurns, event: FluxEvent): boolean =>
 
 const start = (acc: WakeTurns, seq: number, payload: EventPayloads['turn.started']): WakeTurns => {
   const writes = payload.writes ?? [];
-  const consumed = acc.wakes.filter((wake) =>
-    wake.text === null ? wake.seq > acc.boundary : writes.includes(wake.text),
+  // A wake row logged since the boundary leads to this turn; one logged inside the turn before
+  // does if this turn took a write logged after it, its wake text.
+  const consumed = acc.wakes.filter(
+    (wake) => wake.seq > acc.boundary || writes.some((write) => write > wake.seq),
   );
-  const wakes = acc.wakes.filter((wake) => !consumed.includes(wake) && wake.seq > acc.boundary);
-  const ended = { ...close(acc, seq, null), wakes, boundary: seq, cut: null };
-  const restore = acc.cut !== null && wakeOnly(payload.provenance) && writes.includes(acc.cut.by);
-  if (restore && acc.cut !== null) {
+  const ended = { ...close(acc, seq, null), wakes: [], boundary: seq, cut: null };
+  if (!wakeOnly(payload.provenance)) return ended;
+  if (acc.cut !== null && writes.includes(acc.cut.by)) {
     acc.cut.turn.until = acc.cut.end ?? seq;
     acc.cut.turn.writes.push(acc.cut.by);
+    acc.cut.turn.notified ||= acc.cut.notified;
   }
-  if (!wakeOnly(payload.provenance))
-    return restore ? { ...ended, version: ended.version + 1 } : ended;
   const firsts = [...writes, ...consumed.map((wake) => wake.seq)];
   const after = firsts.filter((first) => first > acc.boundary);
   const turn: WakeTurn = {
@@ -100,28 +115,40 @@ const start = (acc: WakeTurns, seq: number, payload: EventPayloads['turn.started
     writes: [...writes],
     notified: false,
   };
-  return { ...ended, turns: [...ended.turns, turn], open: turn, version: ended.version + 1 };
+  return { ...ended, turns: [...ended.turns, turn], open: turn, version: nextVersion() };
+};
+
+// A top-level notify marks the open span, or the cut one while its turn runs on, for a restore.
+const notified = (acc: WakeTurns): WakeTurns => {
+  if (acc.open === null) {
+    if (acc.cut !== null && acc.cut.end === null) acc.cut.notified = true;
+    return acc;
+  }
+  if (acc.open.notified) return acc;
+  acc.open.notified = true;
+  return { ...acc, version: nextVersion() };
 };
 
 const fold: LogFold<WakeTurns> = {
-  init: () => ({ turns: [], open: null, boundary: 0, wakes: [], cut: null, version: 0 }),
+  init: () => ({
+    turns: [],
+    open: null,
+    boundary: 0,
+    wakes: [],
+    cut: null,
+    version: nextVersion(),
+  }),
   step: (acc, event) => {
     if (event.parent !== undefined) return acc;
     if (logFold.isOf(event, 'turn.started')) return start(acc, event.seq, event.payload);
     if (logFold.isOf(event, 'wake')) {
-      const wake = { seq: event.seq, entries: event.payload.entries.length, text: null };
+      const wake = { seq: event.seq, entries: event.payload.entries.length };
       return { ...acc, wakes: [...acc.wakes, wake] };
     }
     if (ending(event)) return { ...close(acc, event.seq + 1, null), boundary: event.seq };
-    if (event.type === 'msg.user') {
-      for (const wake of acc.wakes) wake.text ??= event.seq;
-    }
     if (isOperator(acc, event))
       return close(acc, event.seq, event.type === 'msg.user' ? event.seq : null);
-    if (event.type === 'notify' && acc.open !== null && !acc.open.notified) {
-      acc.open.notified = true;
-      return { ...acc, version: acc.version + 1 };
-    }
+    if (event.type === 'notify') return notified(acc);
     return acc;
   },
 };

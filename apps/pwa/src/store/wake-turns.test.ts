@@ -69,6 +69,46 @@ test('an answer to an ask ends the span', () => {
   ]);
 });
 
+test("a manager's answer ends the span", () => {
+  const log = [
+    turn(1, ['wake']),
+    ev(2, 'manager.answered', { actor: 'm1', target: 's1', askId: 'a', detail: 'yes' }),
+  ];
+  expect(spans(log)).toEqual([
+    { seq: 1, from: 1, until: 2, entries: null, writes: [], notified: false },
+  ]);
+});
+
+test('a restored span keeps the notify logged after its cut, so its last reply shows', () => {
+  const log = [
+    turn(1, ['wake']),
+    user(2),
+    ev(3, 'msg.assistant', { text: 'working' }),
+    ev(4, 'notify', { level: 'done', summary: 'ok' }),
+    ev(5, 'msg.assistant', { text: 'done' }),
+    state(6, 'idle'),
+    turn(7, ['wake'], [2]),
+  ];
+  expect(spans(log)).toEqual([
+    { seq: 1, from: 1, until: 7, entries: null, writes: [2], notified: true },
+    { seq: 7, from: 7, until: null, entries: null, writes: [2], notified: false },
+  ]);
+});
+
+test("a wake row counts for the turn that takes a write after it, past an operator's message", () => {
+  const log = [
+    turn(1, ['operator']),
+    wake(2, 2),
+    user(3),
+    user(4),
+    state(5, 'idle'),
+    turn(6, ['wake'], [4]),
+  ];
+  expect(spans(log)).toEqual([
+    { seq: 6, from: 6, until: null, entries: 2, writes: [4], notified: false },
+  ]);
+});
+
 test("a wake's text logged mid-turn restores the span it cut, and counts its wake row", () => {
   const log = [
     wake(1, 1),

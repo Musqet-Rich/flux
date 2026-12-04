@@ -1,6 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 
 import { useSessionTimeline } from './useSessionTimeline.ts';
 
@@ -176,4 +176,23 @@ test("selfOf names a wake turn's text, and wakes are main's", () => {
   expect(wakes.value).toEqual([]);
   select(null);
   expect(wakes.value.map((turn) => turn.seq)).toEqual([3]);
+});
+
+// The session screen is reused across sessions: another session's log refolds from the start,
+// and its wake turns replace the last one's even when both folds changed as often.
+test("switching to another session's log hands over its wake turns", () => {
+  const first = [
+    event(1, 'msg.user', { text: 'a' }),
+    event(2, 'turn.started', { provenance: ['wake'], writes: [1] }),
+  ];
+  const second = [
+    event(5, 'msg.user', { text: 'b' }),
+    event(6, 'turn.started', { provenance: ['wake'], writes: [5] }),
+  ];
+  const log = ref(first);
+  const { wakes, selfOf } = useSessionTimeline(() => log.value);
+  expect(wakes.value.map((turn) => turn.seq)).toEqual([2]);
+  log.value = second;
+  expect(wakes.value.map((turn) => turn.seq)).toEqual([6]);
+  expect(selfOf(event(1, 'msg.user', { text: 'a' }))).toBe(false);
 });
