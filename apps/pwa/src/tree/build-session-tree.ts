@@ -1,0 +1,119 @@
+import { treeChip } from './tree-chip.ts';
+import type {
+  SessionTree,
+  TreeBranch,
+  TreeRole,
+  TreeRow,
+  TreeSession,
+  TreeView,
+} from './tree-types.ts';
+
+// The session tree (ADR 0042 § 17), pure over the session list and the device's view of it.
+//
+// - Archived sessions are left out: they stay on the archived screen.
+// - Rows keep a stable creation order, siblings included, so nothing moves under the thumb.
+// - The field marshal (the non-archived `chain` manager with no parent) heads the tree and is
+//   Home. Its generals and captains nest beneath it.
+// - Everything else sits under Unassigned, in the same order. A `chain` session that is not in
+//   the tree (an orphaned general, whose parent is archived or gone, § 15) heads its own branch
+//   there, its captains nested beneath. Every other session is a flat row, a child whose parent
+//   is archived included (§ 15). A second parentless `chain` manager, which the box refuses,
+//   is read as an orphaned general rather than a second Home.
+// - A general folds when the operator folds it, showing what is beneath as counts, unless a
+//   "needs you" is beneath, which keeps its branch open.
+//
+// The box refuses cycles and links to non-managers; the tree still terminates on them, a link
+// to a session that is not a live `chain` manager counting as no link, and a cycle heading its
+// own branch under Unassigned at its earliest session.
+
+interface TreeNode {
+  session: TreeSession;
+  role: TreeRole;
+  depth: number;
+  kids: TreeNode[];
+}
+
+interface Walk {
+  children: Map<string, TreeSession[]>;
+  placed: Set<string>;
+}
+
+// `createdAt` is absent from a daemon older than the field; the id alone still keeps rows put.
+const byCreation = (a: TreeSession, b: TreeSession): number =>
+  (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.session.localeCompare(b.session);
+
+const grow = (session: TreeSession, role: TreeRole, depth: number, walk: Walk): TreeNode => {
+  walk.placed.add(session.session);
+  const kids: TreeNode[] = [];
+  for (const child of walk.children.get(session.session) ?? []) {
+    if (walk.placed.has(child.session)) continue;
+    kids.push(grow(child, child.chain === true ? 'general' : 'captain', depth + 1, walk));
+  }
+  return { session, role, depth, kids };
+};
+
+const below = (node: TreeNode): TreeSession[] =>
+  node.kids.flatMap((kid) => [kid.session, ...below(kid)]);
+
+const fold = (node: TreeNode, view: TreeView): TreeBranch => {
+  const chips = below(node).map((session) => treeChip.of(session));
+  const counts = treeChip.count(chips);
+  const chosen = view.folded.has(node.session.session);
+  const forced = chosen && chips.includes(treeChip.needsYou);
+  return { folded: chosen && !forced, forced, counts, summary: treeChip.summary(counts) };
+};
+
+// What arrived since the operator last saw the session; a session not seen yet counts as read,
+// as on today's tabs, and nothing counts until an unread-eligible event lands.
+const unread = (session: TreeSession, view: TreeView): number => {
+  const seen = view.seen(session.session);
+  if (seen === undefined || (session.unreadSeq ?? session.lastSeq) <= seen) return 0;
+  return Math.max(0, session.lastSeq - seen);
+};
+
+const emit = (node: TreeNode, view: TreeView, out: TreeRow[]): TreeRow[] => {
+  const branch = node.role === 'general' ? fold(node, view) : null;
+  out.push({
+    session: node.session,
+    role: node.role,
+    depth: node.depth,
+    chip: treeChip.of(node.session),
+    status: node.session.lastStatus ?? null,
+    unread: unread(node.session, view),
+    branch,
+  });
+  if (branch?.folded !== true) for (const kid of node.kids) emit(kid, view, out);
+  return out;
+};
+
+const head = (session: TreeSession, walk: Walk): TreeNode =>
+  grow(session, session.chain === true ? 'general' : 'flat', 0, walk);
+
+export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeView): SessionTree => {
+  const live = sessions.filter((s) => s.archived !== true).toSorted(byCreation);
+  const managers = new Set(live.filter((s) => s.chain === true).map((s) => s.session));
+  const linked = (s: TreeSession): boolean => s.parent !== undefined && managers.has(s.parent);
+  const children = new Map<string, TreeSession[]>();
+  for (const s of live) {
+    if (s.parent !== undefined && linked(s)) {
+      children.set(s.parent, [...(children.get(s.parent) ?? []), s]);
+    }
+  }
+  const walk: Walk = { children, placed: new Set() };
+  const marshal = live.find((s) => s.chain === true && s.parent === undefined);
+  const tree = marshal === undefined ? null : grow(marshal, 'marshal', 0, walk);
+  const heads: TreeNode[] = [];
+  for (const s of live) if (!walk.placed.has(s.session) && !linked(s)) heads.push(head(s, walk));
+  for (const s of live) if (!walk.placed.has(s.session)) heads.push(head(s, walk));
+  const unassigned: TreeRow[] = [];
+  for (const node of heads.toSorted((a, b) => byCreation(a.session, b.session))) {
+    emit(node, view, unassigned);
+  }
+  return {
+    home: marshal?.session ?? null,
+    rows: tree === null ? [] : emit(tree, view, []),
+    unassigned,
+    heading: managers.size > 0,
+    needsYou: live.filter((s) => treeChip.of(s) === treeChip.needsYou).length,
+  };
+};
