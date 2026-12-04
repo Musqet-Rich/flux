@@ -5,6 +5,7 @@ import { clipLine } from '../clip-line.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord } from '../create-session-store.ts';
 import { managerAsks } from '../manager-asks.ts';
+import { chainScope } from './chain-scope.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { sessionContext } from './session-context.ts';
 
@@ -105,7 +106,12 @@ export const readTarget = (
     sessionContext.line(target) +
     (lines.length === 0 ? '(no recent activity)' : lines.join('\n')) +
     lastReply(options.log, target.session, skipped) +
-    managerAsks.readSection(options.asks, request.session, target);
+    managerAsks.readSection(
+      options.asks,
+      request.session,
+      target,
+      chainScope.answers(options.sessions, options.sessions.get(request.session), target),
+    );
   audit(target.session, 'read', `read ${lines.length} of the last ${events.length} events`);
   return { digest, count: lines.length, ...sessionContext.of(target) };
 };

@@ -9,6 +9,7 @@ import { helpAgentSpec } from './help-agent-spec.ts';
 import { inside } from './inside.ts';
 import { resolveAgent } from './resolve-agent.ts';
 import { resolveChain } from './resolve-chain.ts';
+import { placeSession } from './tree/place-session.ts';
 
 // The two RPC-facing create operations (ADR 0008/0023), over the `createSession` primitive
 // (create-session.ts). Bundled as one object so repo resolution is the caller's job without three
@@ -26,15 +27,10 @@ const resolveParams = (
   opener: string | undefined,
 ): SessionSpec => {
   const agent = resolveAgent(params, ctx.settings.getAgents());
-  const resolution = {
-    ...agent,
-    ...resolveChain(ctx, {
-      agent: params.agent,
-      harness: params.harness,
-      manager: agent.manager === true,
-      opener,
-    }),
-  };
+  const manager = agent.manager === true;
+  const chain = resolveChain(ctx, { agent: params.agent, harness: params.harness, manager });
+  const resolution = { ...agent, ...chain };
+  const placed = placeSession(ctx, { opener, manager, chain: chain.chain === true });
   const repo = inside(ctx.settings.get().reposDir, params.repo);
   return {
     repo,
@@ -43,6 +39,7 @@ const resolveParams = (
     harness: params.harness,
     ...(params.title === undefined ? {} : { title: params.title }),
     resolution,
+    ...placed,
   };
 };
 

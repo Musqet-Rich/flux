@@ -197,6 +197,16 @@ test('open refuses to launch a manager Agent (§6)', async () => {
   expect(acted(emitted)).toBe(0);
 });
 
+// ADR 0042 § 1: a `chain` caller's open is left to the tree rules at create, which let the field
+// marshal open a `chain` Agent.
+test('a chain caller’s open of a manager Agent goes on to the create op', async () => {
+  const { handle, opened, sessions } = setup([{ name: 'general', manager: true }]);
+  sessions.create({ ...base, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
+  const request = { repo: '/r', branch: 'x', harness: 'claude' as const, agent: 'general' };
+  await handle({ type: 'session.open', session: 'fm', ...request });
+  expect(opened).toEqual([request]);
+});
+
 test('send reaches the target supervisor and audits manager.acted send', async () => {
   const { handle, emitted, sends } = setup();
   const result = await handle({

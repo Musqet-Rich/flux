@@ -26,6 +26,8 @@ export interface SessionSpec {
   resolution: AgentResolution;
   // The manager session opening this one (ADR 0042 § 9), written with the row.
   opener?: string;
+  // The `chain` manager it reports to (ADR 0042 § 1, tree/place-session.ts), written with the row.
+  parent?: string;
 }
 
 export const createSession = async (
@@ -51,6 +53,7 @@ export const createSession = async (
     harness: spec.harness,
     ...spec.resolution,
     ...(spec.opener === undefined ? {} : { opener: spec.opener }),
+    ...(spec.parent === undefined ? {} : { parent: spec.parent }),
   });
   const { title } = record;
   ctx.log.append(session, {

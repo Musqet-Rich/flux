@@ -19,7 +19,13 @@ export interface AnswerRequest {
   answer: string;
 }
 
-const mayAnswer = (caller: string, target: SessionRecord): boolean => target.opener === caller;
+// `scoped`: the caller is a `chain` manager whose reach covers the target (ADR 0042 § 2,
+// manager/chain-scope.ts), which replaces "only the sessions it opened".
+const mayAnswer = (caller: string, target: SessionRecord, scoped: boolean): boolean =>
+  scoped || target.opener === caller;
+
+const whyMay = (caller: string, target: SessionRecord): string =>
+  target.opener === caller ? 'You opened it' : 'It is in your reach';
 
 type Answered = Extract<KnownEvent, { type: 'ask.answered' }>;
 const describe = (event: Answered): string => {
@@ -54,10 +60,11 @@ const answer = (
   log: EventLog,
   request: AnswerRequest,
   target: SessionRecord,
+  scoped = false,
 ): { answered: string } => {
   const { askId } = request;
   if (target.archived) throw new DaemonError('bad_params', `session ${target.session} is archived`);
-  if (!mayAnswer(request.session, target)) {
+  if (!mayAnswer(request.session, target, scoped)) {
     throw new DaemonError(
       'bad_params',
       `you did not open session ${target.session}, so you may not answer its asks: tell the operator it is waiting on ask ${askId}`,
@@ -79,11 +86,16 @@ const answer = (
 
 // Refused while the target has an open ask, for every manager. The error names the ask and says
 // what to do instead, so a plain manager is never left stuck.
-const refuseSend = (asks: AskRegistry, caller: string, target: SessionRecord): void => {
+const refuseSend = (
+  asks: AskRegistry,
+  caller: string,
+  target: SessionRecord,
+  scoped = false,
+): void => {
   const waiting = asks.openFor(target.session)[0];
   if (waiting === undefined) return;
-  const next = mayAnswer(caller, target)
-    ? `You opened it, so answer it with flux_session_answer (target ${target.session}, askId ${waiting.askId}).`
+  const next = mayAnswer(caller, target, scoped)
+    ? `${whyMay(caller, target)}, so answer it with flux_session_answer (target ${target.session}, askId ${waiting.askId}).`
     : 'You did not open it, so you may not answer it: tell the operator it is waiting.';
   throw new DaemonError(
     'conflict',
@@ -100,11 +112,16 @@ const listed = (asks: AskRegistry, session: string): Omit<OpenAsk, 'session'>[] 
     );
 
 // The read digest's section on open asks, each question in full; empty when there are none.
-const readSection = (asks: AskRegistry, caller: string, target: SessionRecord): string => {
+const readSection = (
+  asks: AskRegistry,
+  caller: string,
+  target: SessionRecord,
+  scoped = false,
+): string => {
   const open = asks.openFor(target.session);
   if (open.length === 0) return '';
-  const how = mayAnswer(caller, target)
-    ? 'you opened this session, so answer with flux_session_answer'
+  const how = mayAnswer(caller, target, scoped)
+    ? `${target.opener === caller ? 'you opened this session' : 'this session is in your reach'}, so answer with flux_session_answer`
     : 'you did not open this session, so tell the operator';
   const lines = open.map(
     (o) =>

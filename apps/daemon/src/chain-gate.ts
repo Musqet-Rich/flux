@@ -3,9 +3,9 @@
 // off no session is `chain` or has a `chain` parent, so nothing routes. Tests turn it on through
 // `DaemonConfig.chainGate`, carried on the handler context; `open` reads that override, else `on`.
 //
-// Do not flip `on` before the S2-03 slices that enforce "one root" and "only the field marshal
-// opens a `chain` Agent" have merged: until then `resolveChain` simply refuses any manager-opened
-// `chain` session, and nothing stops a second root.
+// S2-03 enforces the tree rules behind it (tree/: one root, only the field marshal opens a `chain`
+// Agent, live parent, no cycle, depth, 8 children) and narrows a `chain` manager's verbs to its
+// subtree (manager/chain-scope.ts). Flip it only in the last step 2 slice, once routing is built.
 const on = false;
 
 export const chainGate: {

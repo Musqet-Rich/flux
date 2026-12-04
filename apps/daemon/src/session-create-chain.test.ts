@@ -9,13 +9,19 @@ import { sessionCreateOps } from './session-create-ops.ts';
 
 // ADR 0042 § 1: a session is `chain` when its Agent is in `chainAgents` and the chain gate is on,
 // resolved at create and persisted; a `chain` session on a harness other than Claude is refused.
+// The tree rules (tree/) place it: one root, only the field marshal opens a `chain` Agent, and a
+// `chain` opener becomes the child's parent.
 
 const context = (chainGate: boolean) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const settings = createSettingsStore({ db, reposDir: '/r' });
-  settings.setAgents([{ name: 'marshal', manager: true }, { name: 'worker' }]);
+  settings.setAgents([
+    { name: 'marshal', manager: true },
+    { name: 'boss', manager: true },
+    { name: 'worker' },
+  ]);
   // Written straight to the store, stale: `worker` has manager off, which settings.set would drop.
   settings.setChainAgents(['marshal', 'worker']);
   const worktrees: string[] = [];
@@ -39,6 +45,8 @@ const context = (chainGate: boolean) => {
 };
 
 const params = { repo: 'app', branch: 'feat', harness: 'claude' as const };
+// A session row written straight to the store, for an opener the test needs to exist.
+const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
 
 test('with the gate on a chain manager Agent makes a persisted chain session; others are not', async () => {
   const { ctx, sessions } = context(true);
@@ -51,13 +59,59 @@ test('with the gate on a chain manager Agent makes a persisted chain session; ot
   expect(sessions.get(plain.session)).not.toHaveProperty('chain');
 });
 
-// Until S2-03 enforces one root and lets only the field marshal open a `chain` Agent.
-test('with the gate on a manager opening a chain Agent is refused before a worktree', () => {
-  const { ctx, worktrees } = context(true);
+// Only the field marshal may open a `chain` Agent (§ 1); a plain manager's opener is not `chain`.
+test('with the gate on a plain manager opening a chain Agent is refused before a worktree', () => {
+  const { ctx, sessions, worktrees } = context(true);
+  sessions.create({ ...row, session: 'boss', worktree: '/w/boss', manager: true });
   expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, 'boss')).toThrow(
-    expect.objectContaining({ code: 'bad_params' }),
+    /only the field marshal/u,
   );
   expect(worktrees).toEqual([]);
+});
+
+test('the field marshal opens a general, and each sets its child’s parent', async () => {
+  const { ctx, sessions } = context(true);
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const gen = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, fm.session);
+  expect(gen).toMatchObject({ chain: true, parent: fm.session });
+  const cap = await sessionCreateOps.fromParams(ctx, params, gen.session);
+  expect(sessions.get(cap.session)).toMatchObject({ parent: gen.session, opener: gen.session });
+  // A general may not open a general.
+  expect(() =>
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, gen.session),
+  ).toThrow(/only the field marshal/u);
+});
+
+test('a second field marshal is refused until the first is archived', async () => {
+  const { ctx, sessions, worktrees } = context(true);
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' })).toThrow(
+    expect.objectContaining({ code: 'conflict' }),
+  );
+  expect(worktrees).toHaveLength(1);
+  sessions.setArchived(fm.session, true);
+  await expect(
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+  ).resolves.toMatchObject({ chain: true });
+});
+
+test('a chain manager may not open a plain manager, nor a ninth live child', async () => {
+  const { ctx } = context(true);
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'boss' }, fm.session)).toThrow(
+    /plain manager/u,
+  );
+  const open = (): Promise<unknown> => sessionCreateOps.fromParams(ctx, params, fm.session);
+  await Promise.all(Array.from({ length: 8 }, () => open()));
+  expect(open).toThrow(/already has 8 children/u);
+});
+
+test('with the gate off a manager’s open sets no parent', async () => {
+  const { ctx, sessions } = context(false);
+  sessions.create({ ...row, session: 'boss', worktree: '/w/boss', manager: true });
+  const summary = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, 'boss');
+  expect(summary).not.toHaveProperty('parent');
+  expect(summary).not.toHaveProperty('chain');
 });
 
 test('with the gate on a chain session on another harness is refused before a worktree', () => {

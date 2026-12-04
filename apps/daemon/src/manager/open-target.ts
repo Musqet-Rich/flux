@@ -3,12 +3,14 @@ import type { Audit, ManagerControlOptions, ManagerRequest, OpenParams } from '.
 
 // A manager cannot open another manager (§6): a named Agent flagged `manager` is refused before any
 // worktree is made. An unknown name falls through to the create op, which rejects it as bad_params.
+// A `chain` caller's open is judged by the tree rules instead (ADR 0042 § 1, tree/place-session.ts):
+// the field marshal may open a `chain` Agent, and the child's parent is set to the caller.
 export const openTarget = async (
   options: ManagerControlOptions,
   request: Extract<ManagerRequest, { type: 'session.open' }>,
   audit: Audit,
 ): Promise<unknown> => {
-  if (request.agent !== undefined) {
+  if (request.agent !== undefined && options.sessions.get(request.session).chain !== true) {
     const named = options.getAgents().find((a) => a.name === request.agent);
     if (named?.manager === true) {
       throw new DaemonError('bad_params', 'a manager cannot open another manager');
