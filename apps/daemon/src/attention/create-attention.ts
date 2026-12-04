@@ -42,7 +42,7 @@ interface Parts {
 const runOf = (runs: Map<string, Run>, session: string): Run => {
   const found = runs.get(session);
   if (found !== undefined) return found;
-  const run = { inTurn: false, interrupted: false, wakeOnly: false };
+  const run = { inTurn: false, interrupted: false, asking: false, wakeOnly: false };
   runs.set(session, run);
   return run;
 };
@@ -60,7 +60,7 @@ const observeOne = (p: Parts, frames: AttentionFrames, event: KnownEvent): void 
   p.counts.observe(event, record.parent);
   const after = sessions.get(event.session);
   frames.attention(after);
-  if (created) frames.tree(after);
+  if (created && after.parent !== undefined) frames.tree(after);
   // A manager's turn end settles its deliveries (§ 7): its children's `with_manager` may clear.
   if (record.chain !== true || event.type !== 'session.state') return;
   for (const s of sessions.list()) if (s.parent === event.session) frames.attention(s);
@@ -94,14 +94,21 @@ export const createAttention = (options: {
       }
     },
     live: open,
+    // Only a turn in progress can be interrupted; a late tap must not hide the next turn's crash.
     interrupted: (session) => {
-      if (open()) runOf(parts.runs, session).interrupted = true;
+      const run = open() ? runOf(parts.runs, session) : null;
+      if (run?.inTurn === true) run.interrupted = true;
     },
+    // Called after the tree change has committed, so it never throws into its caller.
     treeChanged: () => {
       if (!open()) return;
-      for (const s of sessions.list()) {
-        frames.tree(s);
-        frames.attention(s);
+      try {
+        for (const s of sessions.list()) {
+          frames.tree(s);
+          frames.attention(s);
+        }
+      } catch (error) {
+        console.error(`flux daemon: tree frames failed: ${String(error)}`);
       }
     },
     counts,

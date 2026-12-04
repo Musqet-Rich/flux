@@ -13,6 +13,9 @@ test('with the chain gate closed nothing is written and no summary or frame chan
   expect(t.chips()).toEqual({ m: undefined, c: undefined, p: undefined });
   expect(t.summary('p').lastStatus).toBeUndefined();
   expect(t.frames).toEqual([]);
+  t.db.exec("UPDATE sessions SET needs_you = 1, last_status = 'old', unread_seq = 3");
+  expect(t.chips()).toEqual({ m: undefined, c: undefined, p: undefined });
+  expect(t.summary('p').lastStatus).toBeUndefined();
 });
 
 test('a flat session needs you on a blocked or an open ask, and an operator turn clears it', () => {
@@ -108,4 +111,78 @@ test('a digest delivery the manager then acted on is counted once', () => {
   t.append('c', 'manager.acted', acted);
   t.state('m', 'idle');
   expect(t.counts()).toEqual({ digest_acted: [{ manager: 'm', child: 'c' }] });
+});
+
+test('a stop tapped between turns never hides the next turn’s crash', () => {
+  const t = attentionHarness();
+  t.state('p', 'running');
+  t.state('p', 'idle');
+  t.attention.interrupted('p');
+  t.state('p', 'running');
+  t.state('p', 'ended');
+  expect(t.summary('p').attention).toBe('needs_you');
+});
+
+test('an escalated ask stops needing the operator once answered', () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.state('c', 'waiting_user');
+  t.append('c', 'escalated', { reason: 'stuck' });
+  expect(t.summary('c').attention).toBe('needs_you');
+  t.state('c', 'running');
+  expect(t.summary('c').attention).toBe('running');
+});
+
+test('leaving a crash clears only the needs you the crash set', () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.append('c', 'escalated', { reason: 'stuck' });
+  t.state('c', 'ended');
+  t.state('c', 'running');
+  expect(t.summary('c').attention).toBe('needs_you');
+  t.state('p', 'running');
+  t.state('p', 'ended');
+  t.state('p', 'running');
+  expect(t.summary('p').attention).toBe('running');
+});
+
+test('a wake that rides along a running turn leaves that turn unread', () => {
+  const t = attentionHarness();
+  t.append('m', 'turn.started', { provenance: ['operator'] });
+  t.state('m', 'running');
+  t.append('m', 'wake', { entries: [], superseded: [] });
+  const reply = t.append('m', 'msg.assistant', { text: 'for you' });
+  expect(t.summary('m').unreadSeq).toBe(reply);
+});
+
+test('a new session gets session.parent only when it has a parent', () => {
+  const t = attentionHarness();
+  const created = { repo: '/repos/app', worktree: '/w', branch: 'b', base: 'abc' } as const;
+  const row = { ...created, title: 't', harness: 'claude' } as const;
+  t.sessions.create({ ...row, session: 'n', parent: 'm' });
+  t.sessions.create({ ...row, session: 'q' });
+  t.append('q', 'session.created', { ...created, harness: 'claude' });
+  t.append('n', 'session.created', { ...created, harness: 'claude' });
+  const trees = t.frames.filter((f) => f.type === 'session.parent');
+  expect(trees).toEqual([{ type: 'session.parent', session: 'n', parent: 'm' }]);
+});
+
+test('only reports count as unparseable: a plain info is a progress note', () => {
+  const t = attentionHarness();
+  t.append('c', 'notify', { level: 'info', summary: 'halfway there' });
+  t.append('c', 'notify', { level: 'info', summary: 'needs: a key, soon' });
+  t.append('c', 'notify', { level: 'info', summary: report('fine', 'none') });
+  expect(t.counts()).toEqual({ unparseable: [{ manager: 'm', child: 'c' }] });
+});
+
+test('a digest that rode along a running turn is done with that turn', () => {
+  const t = attentionHarness();
+  const entry = { id: 'd1', manager: 'm', child: 'c', kind: 'done', waking: false, text: 'x' };
+  t.inbox.add(entry, () => {});
+  t.state('m', 'running');
+  t.inbox.start('m', ['d1'], () => t.append('m', 'wake', { entries: ['d1'], superseded: [] }));
+  t.state('m', 'idle');
+  t.state('m', 'running');
+  t.append('c', 'manager.acted', { actor: 'm', action: 'read', target: 'c', detail: 'read' });
+  expect(t.counts()).toEqual({});
 });

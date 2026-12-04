@@ -19,7 +19,7 @@ const fields = (row: Record<string, unknown>, state: SessionState): AttentionSum
     state,
     routed: typeof row['parent'] === 'string' && row['parent'] !== '',
     needsYou: row['needs_you'] === 1,
-    crashed: row['crashed'] === 1,
+    crashed: typeof row['crashed'] === 'number',
     down: row['down'] === 1,
     withManager: row['with_manager'] === 1,
   });

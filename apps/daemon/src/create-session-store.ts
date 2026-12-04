@@ -129,6 +129,9 @@ export interface SessionStoreOptions {
   now?: () => Date;
   // Whether a worktree path is still on disk; the default asks the filesystem.
   worktreeExists?: (path: string) => boolean;
+  // Whether the tree rows' data is on (ADR 0042 § 17, attention/): the chain gate, open and
+  // connected. Off by default, so the attention columns never reach a summary.
+  attentionLive?: () => boolean;
 }
 
 // The `agent` column predates ADR 0023 and stores the harness value (`claude`/`pi`); the value
@@ -257,7 +260,7 @@ const treeFields = (
   };
 };
 
-const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord => ({
+const toRecord = (row: Record<string, unknown>, lastSeq: number, live: boolean): SessionRecord => ({
   session: String(row['session']),
   title: String(row['title']),
   repo: String(row['repo']),
@@ -279,7 +282,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord 
   updatedAt: String(row['updated_at']),
   ...contextFields(row),
   ...treeFields(row),
-  ...attentionColumns.fields(row, stateOf(row['state'])),
+  ...(live ? attentionColumns.fields(row, stateOf(row['state'])) : {}),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -410,7 +413,7 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
   const st = prepareStatements(db);
   const set = setter(now);
   const record = (row: Record<string, unknown>): SessionRecord =>
-    toRecord(row, lastSeq(String(row['session'])));
+    toRecord(row, lastSeq(String(row['session'])), options.attentionLive?.() === true);
 
   const get = (session: string): SessionRecord => {
     const row = st.select.get(session);

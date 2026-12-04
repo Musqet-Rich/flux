@@ -38,10 +38,7 @@ export interface AttentionHarness {
   counts: () => Record<string, { manager: string; child: string }[]>;
 }
 
-export const attentionHarness = (gate = true): AttentionHarness => {
-  const db = openDatabase(':memory:');
-  const log = createEventLog({ db });
-  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
+const seed = (sessions: SessionStore): void => {
   for (const s of seeded) {
     sessions.create({
       title: s.session,
@@ -54,7 +51,20 @@ export const attentionHarness = (gate = true): AttentionHarness => {
       ...('chain' in s ? { manager: true } : {}),
     });
   }
+};
+
+export const attentionHarness = (gate = true): AttentionHarness => {
+  const db = openDatabase(':memory:');
+  const log = createEventLog({ db });
+  const live = { attention: (): boolean => false };
+  const sessions = createSessionStore({
+    db,
+    lastSeq: log.lastSeq,
+    attentionLive: () => live.attention(),
+  });
+  seed(sessions);
   const attention = createAttention({ db, sessions });
+  live.attention = attention.live;
   const frames: Ephemeral[] = [];
   attention.connect({
     emitEphemeral: (f) => {

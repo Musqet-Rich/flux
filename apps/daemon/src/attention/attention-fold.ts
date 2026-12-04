@@ -7,11 +7,15 @@ import { parseReport } from '../routing/parse-report.ts';
 // field-marshal `done` whose `needs:` is not exactly `none` (unparseable counts: when unsure,
 // wake), and anything escalated to the phone (§ 10). Cleared by the session's next `operator`
 // turn, its next `done` or `blocked`, for a routed one its manager's next send, and for a crash
-// its next `running`. An open ask is not latched: the chip reads it off `waiting_user`.
+// its next `running`, which clears only the "needs you" that crash set. An open ask is not
+// latched: the chip reads it off `waiting_user`, and an escalated one stops needing the operator
+// once answered, so leaving `waiting_user` clears the latch.
 
 export interface Latches {
   needsYou: boolean;
   crashed: boolean;
+  // The crash is what set `needsYou`, so leaving it clears it.
+  crashNeeds: boolean;
 }
 
 export interface FoldContext {
@@ -22,6 +26,8 @@ export interface FoldContext {
   // It was in a turn when this event came, and the operator had interrupted that turn.
   inTurn: boolean;
   interrupted: boolean;
+  // It was in `waiting_user`: an ask was open.
+  asking: boolean;
 }
 
 const notified = (l: Latches, level: string, summary: string, c: FoldContext): Latches => {
@@ -35,11 +41,15 @@ const clearedBy = (provenance: readonly string[], c: FoldContext): boolean =>
   (c.parent !== undefined && provenance.includes(`manager:${c.parent}`));
 
 const stateChanged = (l: Latches, state: string, c: FoldContext): Latches => {
+  if (state === 'running' && c.asking)
+    return { needsYou: false, crashed: false, crashNeeds: false };
   if (state === 'running' || state === 'waiting_user') {
-    return l.crashed ? { needsYou: false, crashed: false } : l;
+    if (!l.crashed) return l;
+    return { needsYou: l.needsYou && !l.crashNeeds, crashed: false, crashNeeds: false };
   }
   if (state !== 'ended' || !c.inTurn || c.interrupted) return l;
-  return { needsYou: l.needsYou || !c.routed, crashed: true };
+  const crashNeeds = !l.needsYou && !c.routed;
+  return { needsYou: l.needsYou || crashNeeds, crashed: true, crashNeeds };
 };
 
 export const attentionFold = (l: Latches, event: KnownEvent, c: FoldContext): Latches => {

@@ -13,6 +13,8 @@ import { attentionFold } from './attention-fold.ts';
 export interface Run {
   inTurn: boolean;
   interrupted: boolean;
+  // In `waiting_user`: an ask is open.
+  asking: boolean;
   // Inside a wake row: from a `wake` to the next turn that is not `wake`-only.
   wakeOnly: boolean;
 }
@@ -27,12 +29,16 @@ const audit = new Set([
   'turn.started',
 ]);
 
-// What the event says about the turn the session is in, after the latches have read it.
+// What the event says about the turn the session is in, after the latches have read it. An
+// interrupt is forgotten when a turn ends or starts, so it never hides a later turn's crash. A
+// `wake` opens a wake row only between turns: one logged inside a turn rode along with it.
 const advance = (run: Run, event: KnownEvent): void => {
   if (event.type === 'session.state') {
-    run.inTurn = event.payload.state === 'running' || event.payload.state === 'waiting_user';
-    if (!run.inTurn) run.interrupted = false;
-  } else if (event.type === 'wake') run.wakeOnly = true;
+    const inTurn = event.payload.state === 'running' || event.payload.state === 'waiting_user';
+    if (inTurn !== run.inTurn) run.interrupted = false;
+    run.inTurn = inTurn;
+    run.asking = event.payload.state === 'waiting_user';
+  } else if (event.type === 'wake' && !run.inTurn) run.wakeOnly = true;
   else if (event.type === 'turn.started') {
     const p = event.payload.provenance ?? [];
     run.wakeOnly = p.length > 0 && p.every((source) => source === 'wake');
@@ -56,13 +62,20 @@ export const attentionRow = (db: DatabaseSync) => {
   return (event: KnownEvent, record: SessionSummary, run: Run): void => {
     const row = select.get(event.session);
     if (row === undefined) return;
-    const was = { needsYou: row['needs_you'] === 1, crashed: row['crashed'] === 1 };
+    // `crashed` is 1, or 2 when the crash is what set `needs_you`.
+    const crashed = row['crashed'];
+    const was = {
+      needsYou: row['needs_you'] === 1,
+      crashed: crashed !== null,
+      crashNeeds: crashed === 2,
+    };
     const context = {
       routed: record.parent !== undefined,
       marshal: record.chain === true && record.parent === undefined,
       parent: record.parent,
       inTurn: run.inTurn,
       interrupted: run.interrupted,
+      asking: run.asking,
     };
     // A subagent's events are the agent's work, not its outcomes: they move no latch.
     const latches = event.parent === undefined ? attentionFold(was, event, context) : was;
@@ -70,7 +83,7 @@ export const attentionRow = (db: DatabaseSync) => {
     const eligible = !audit.has(event.type) && !run.wakeOnly;
     write.run(
       latches.needsYou ? 1 : 0,
-      latches.crashed ? 1 : null,
+      latches.crashed ? (latches.crashNeeds ? 2 : 1) : null,
       statusOf(event) ?? row['last_status'] ?? null,
       eligible ? event.seq : (row['unread_seq'] ?? null),
       event.session,

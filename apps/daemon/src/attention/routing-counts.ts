@@ -5,9 +5,12 @@ import { parseReport } from '../routing/parse-report.ts';
 
 // The § 6 counters (ADR 0042 §§ 6, 14), the evidence for or against a Haiku layer, one row per
 // occurrence in `routing_counts`:
-// - `unparseable`: a routed child's notify whose summary is not a report, against its manager;
+// - `unparseable`: a routed child's report that does not parse, against its manager: a `done` or
+//   `blocked`, or an `info` that carries `needs:` (§ 19's reporting `info`); a plain `info` is a
+//   progress note, not a report;
 // - `digest_acted`: a delivery carrying digest entries after which the manager, in the turn that
-//   delivery started, acted on (sent to, read, closed, answered) a child one of them was about.
+//   delivery started, acted on (sent to, read, closed, answered) a child one of them was about. A
+//   delivery that rides along with a turn already running belongs to that turn.
 // Read off the logged events alone: `wake` names the entries a delivery carried (S2-12 logs it).
 
 export interface RoutingCounts {
@@ -15,6 +18,11 @@ export interface RoutingCounts {
   observe: (event: KnownEvent, parent: string | undefined) => void;
   rows: (counter: string) => { manager: string; child: string }[];
 }
+
+const needsKey = /(^|\n|\/)\s*needs\s*:/iu;
+
+const unparseable = (n: { level: string; summary: string }): boolean =>
+  (n.level !== 'info' || needsKey.test(n.summary)) && parseReport(n.summary) === null;
 
 interface Delivery {
   children: Set<string>;
@@ -31,6 +39,7 @@ export const routingCounts = (db: DatabaseSync, now: () => Date): RoutingCounts 
   );
   const select = db.prepare('SELECT manager, child FROM routing_counts WHERE counter = ?');
   const deliveries = new Map<string, Delivery>();
+  const inTurn = new Set<string>();
   const count = (counter: string, manager: string, child: string): void => {
     insert.run(counter, manager, child, now().toISOString());
   };
@@ -42,9 +51,11 @@ export const routingCounts = (db: DatabaseSync, now: () => Date): RoutingCounts 
   const delivered = (manager: string, entries: readonly string[]): void => {
     const rows = digestChildren.all(manager, JSON.stringify(entries));
     const children = new Set(rows.map((r) => String(r['child'])));
-    if (children.size > 0) deliveries.set(manager, { children, started: false });
+    if (children.size > 0) deliveries.set(manager, { children, started: inTurn.has(manager) });
   };
   const stateOf = (manager: string, state: string): void => {
+    if (state === 'running' || state === 'waiting_user') inTurn.add(manager);
+    else inTurn.delete(manager);
     const d = deliveries.get(manager);
     if (d === undefined) return;
     if (state === 'running') d.started = true;
@@ -54,7 +65,7 @@ export const routingCounts = (db: DatabaseSync, now: () => Date): RoutingCounts 
     observe: (event, parent) => {
       const { session } = event;
       if (event.type === 'notify' && parent !== undefined && event.parent === undefined) {
-        if (parseReport(event.payload.summary) === null) count('unparseable', parent, session);
+        if (unparseable(event.payload)) count('unparseable', parent, session);
       } else if (event.type === 'wake') delivered(session, event.payload.entries);
       else if (event.type === 'session.state') stateOf(session, event.payload.state);
       else if (event.type === 'manager.acted' || event.type === 'manager.answered') {
