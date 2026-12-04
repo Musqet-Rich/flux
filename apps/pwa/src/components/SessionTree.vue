@@ -1,27 +1,28 @@
 <script setup lang="ts">
-import { reactive, watch } from 'vue';
+import { watch } from 'vue';
 
 import { useSeenSeqs } from '../composables/useSeenSeqs.ts';
 import { useSessionTree } from '../composables/useSessionTree.ts';
 import { useSwitchChord } from '../composables/useSwitchChord.ts';
+import { useTreeFolds } from '../composables/useTreeFolds.ts';
 import type { Store } from '../store/create-store.ts';
-import type { TreeAction } from '../tree/tree-action.ts';
-import type { TreeRow, TreeSession } from '../tree/tree-types.ts';
+import type { TreeSession } from '../tree/tree-types.ts';
 import DaemonPicker from './DaemonPicker.vue';
 import Icon from './Icon.vue';
 import SessionTreeRow from './SessionTreeRow.vue';
 
 // The session tree (ADR 0042 § 17), the same in the phone's drawer (TreeDrawer) and the wide
-// screen's sidebar (TreeSidebar): a header with the daemon picker (a daemon is the root of its tree) and New session;
-// the field marshal's tree, its row first as Home; the rest under an Unassigned heading, or,
-// with no `chain` manager, simply the session list; and a foot linking to Archived. The model
-// is build-session-tree.ts; this draws it and keeps the device's view: which generals are
-// folded, and where each session was last seen, both per daemon. A row's Release names its session and Resume
-// all names none, both meaning `sessions.release`, left to the host as `release`.
-// `attentionCapable` is the box's word that it sends `attention`; without it, chips fall back on
-// the session's state. The `row-extra` slot is drawn after each row's title. `badge` hands the
-// host the tree button's counts. With `hearsChord`, which the host gives only the tree it
-// shows, the device's switch chord steps along the rows shown, top to bottom (useSwitchChord).
+// screen's sidebar (TreeSidebar): a header with the daemon picker (a daemon is the root of its
+// tree) and New session; the field marshal's tree, its row first as Home; the rest under an
+// Unassigned heading, or, with no `chain` manager, simply the session list; and a foot linking to
+// Archived. The model is build-session-tree.ts; this draws it and keeps the device's view: which
+// generals are folded (useTreeFolds, one map for both hosts' trees), and where each session was
+// last seen, both per daemon. A row's Release names its session and Resume all names none, both
+// meaning `sessions.release`, left to the host as `release`. `attentionCapable` is the box's word
+// that it sends `attention`; without it, chips fall back on the session's state. The `row-extra`
+// slot is drawn after each row's title. `badge` hands the host the tree button's counts. With
+// `hearsChord`, which the host gives only the tree it shows, the device's switch chord steps along
+// the rows shown, top to bottom (useSwitchChord).
 
 const props = defineProps<{
   store: Store;
@@ -41,41 +42,14 @@ defineSlots<{ 'row-extra'?: (props: { session: TreeSession }) => unknown }>();
 const sessions = (): readonly TreeSession[] => props.store.state.sessions;
 const daemon = (): string | null => props.store.state.activeDaemon;
 const seen = useSeenSeqs(sessions, () => props.active, daemon);
-// The folded generals of each daemon; with none open there is nothing to fold.
-const foldedBy = reactive(new Map<string, Set<string>>());
-const folded = (): Set<string> => {
-  const id = daemon();
-  if (id === null) return new Set();
-  const known = foldedBy.get(id);
-  if (known !== undefined) return known;
-  const fresh = new Set<string>();
-  foldedBy.set(id, fresh);
-  return foldedBy.get(id) ?? fresh;
-};
+// Shared with the other host's tree (useTreeFolds).
+const { folded, fold } = useTreeFolds(props.store);
 const tree = useSessionTree(sessions, () => ({
   folded: folded(),
   seen,
   attentionCapable: props.attentionCapable ?? false,
 }));
 
-// A forced-open branch only drops its fold, so it does not collapse under the operator's thumb
-// once its needs-you clears.
-const fold = (row: TreeRow): void => {
-  const session = row.session.session;
-  const set = folded();
-  if (!set.delete(session) && row.branch?.forced !== true) set.add(session);
-};
-// A general gone from its own daemon's list leaves no fold behind; leaving a daemon blanks the
-// list with none open, which touches nothing.
-watch(
-  () => ({ id: daemon(), ids: sessions().map((s) => s.session) }),
-  ({ id, ids }) => {
-    if (id === null) return;
-    const live = new Set(ids);
-    const set = folded();
-    for (const session of set) if (!live.has(session)) set.delete(session);
-  },
-);
 // The tree button's badge, for the host that draws it, since the tree keeps `seen`: how many
 // sessions need the operator and how many have something unread.
 watch(
@@ -87,13 +61,15 @@ watch(
 );
 useSwitchChord(
   () => (props.hearsChord === true ? props.store.state.switchKey : 'off'),
-  () => [...tree.value.rows, ...tree.value.unassigned].map((row) => row.session.session),
+  () => tree.value,
+  sessions,
   () => props.active,
   (session) => {
     emit('select', session);
   },
 );
-const act = (session: string, action: TreeAction): void => {
+// `action` is a TreeAction (tree/tree-action.ts).
+const act = (session: string, action: string): void => {
   emit('release', action === 'release' ? session : null);
 };
 </script>

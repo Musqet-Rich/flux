@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import type { TreeSession } from '../tree/tree-types.ts';
@@ -205,7 +205,10 @@ test("shut by a wide screen that hid its opener, the focus goes to the sidebar's
   sidebar.id = 'sidebar-tree-button';
   document.body.append(sidebar);
   await trigger(wrapper).trigger('click');
-  (wrapper.element as HTMLElement).style.display = 'none';
+  // Hidden by the host: happy-dom draws no boxes, so the empty rect list says so.
+  vi.spyOn(trigger(wrapper).element, 'getClientRects').mockReturnValue(
+    [] as unknown as DOMRectList,
+  );
   await wrapper.setProps({ phone: false });
   await flushPromises();
   expect(document.activeElement).toBe(sidebar);

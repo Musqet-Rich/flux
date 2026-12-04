@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { usePhone } from '../composables/usePhone.ts';
 import { useSidebarFold } from '../composables/useSidebarFold.ts';
 import { useWide } from '../composables/useWide.ts';
 import type { Store } from '../store/create-store.ts';
+import { daemonLabels } from './daemon-labels.ts';
 import SessionTree from './SessionTree.vue';
 import TreeButton from './TreeButton.vue';
 
@@ -16,7 +17,10 @@ import TreeButton from './TreeButton.vue';
 // sidebar keeps to its rail while one is up, unsaved; the tree button opens it over that for
 // the while. From 64rem (useWide) the sidebar, the chat and the pane sit side by side. Hidden
 // on a phone, where TreeDrawer is the way; the tree stays mounted, folded or hidden, since it
-// keeps the unread counts and folds, and only the shown tree hears the switch chord.
+// keeps the unread counts, and only the shown tree hears the switch chord. On the rail the
+// button's name carries the open daemon's label, the tree's header and its picker being folded
+// away. A window narrowed to a phone's width with the focus in here hands it to the drawer's
+// tree button, the way to the same tree there.
 
 const props = defineProps<{
   store: Store;
@@ -40,6 +44,23 @@ const toggle = (): void => {
   else saved.value = !saved.value;
 };
 
+const daemon = computed(() => {
+  const { activeDaemon, daemons } = props.store.state;
+  if (!folded.value || activeDaemon === null) return null;
+  return daemonLabels(daemons).get(activeDaemon) ?? null;
+});
+
+const root = ref<HTMLElement | null>(null);
+watch(
+  phone,
+  async (on) => {
+    if (!on || root.value?.contains(document.activeElement) !== true) return;
+    await nextTick();
+    document.querySelector<HTMLElement>('#drawer-tree-button')?.focus();
+  },
+  { flush: 'sync' },
+);
+
 const needsYou = ref(0);
 const unread = ref(0);
 const badge = (count: number, unseen: number): void => {
@@ -51,12 +72,13 @@ const release = (): void => {};
 </script>
 
 <template>
-  <aside v-show="!phone" class="sidebar" :class="{ folded }">
+  <aside v-show="!phone" ref="root" class="sidebar" :class="{ folded }">
     <div class="rail">
       <TreeButton
         id="sidebar-tree-button"
         :needs-you="needsYou"
         :unread="unread"
+        :daemon="daemon"
         :aria-expanded="!folded"
         aria-controls="tree-sidebar"
         @click="toggle"

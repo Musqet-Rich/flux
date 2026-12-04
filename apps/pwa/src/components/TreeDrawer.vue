@@ -78,6 +78,7 @@ const release = (): void => {};
 <template>
   <div class="phone-tree">
     <TreeButton
+      id="drawer-tree-button"
       :needs-you="needsYou"
       :unread="unread"
       aria-haspopup="dialog"

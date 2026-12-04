@@ -7,11 +7,14 @@ import Icon from './Icon.vue';
 // screen's sidebar rail (TreeSidebar): the tree icon, badged with how many sessions need the
 // operator, or a dot instead when none does but something is unread, both counts on its name.
 // What it opens is the host's: its `aria-*` attributes and click fall through to the button.
+// `daemon`, the open daemon's label, joins its name where nothing else on screen shows it (the
+// sidebar folded to its rail).
 
-const props = defineProps<{ needsYou: number; unread: number }>();
+const props = defineProps<{ needsYou: number; unread: number; daemon?: string | null }>();
 
 const label = computed(() => {
   const parts = ['Session tree'];
+  if (props.daemon !== undefined && props.daemon !== null) parts.push(props.daemon);
   if (props.needsYou > 0) parts.push(`${String(props.needsYou)} need you`);
   if (props.unread > 0) parts.push(`${String(props.unread)} unread`);
   return parts.join(', ');

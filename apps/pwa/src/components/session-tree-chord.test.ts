@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
+import type { PairedStore } from '../../test/paired-store.ts';
 import { pairedStore } from '../../test/paired-store.ts';
 import type { TreeSession } from '../tree/tree-types.ts';
 import { escapeStack } from './escape-stack.ts';
@@ -33,12 +34,16 @@ const fleet = (): TreeSession[] => [
 const mountTree = async (active: string | null, hearsChord = true) => {
   const box = await pairedStore();
   box.store.state.sessions = fleet();
+  return mountOn(box, active, hearsChord);
+};
+
+const mountOn = (box: PairedStore, active: string | null, hearsChord = true) => {
   const wrapper = mount(SessionTree, { props: { store: box.store, active, hearsChord } });
   const done = (): void => {
     wrapper.unmount();
     box.store.stop();
   };
-  return { wrapper, done };
+  return { box, wrapper, done };
 };
 
 const press = (key: string): KeyboardEvent => {
@@ -76,6 +81,28 @@ test("a folded general's captains are skipped", async () => {
   await wrapper.get('button.caret').trigger('click');
   press('ArrowRight');
   expect(wrapper.emitted('select')).toEqual([['f']]);
+  done();
+});
+
+test('an open session hidden in a folded branch steps from its general', async () => {
+  const { wrapper, done } = await mountTree('c');
+  await wrapper.get('button.caret').trigger('click');
+  press('ArrowRight');
+  press('ArrowLeft');
+  expect(wrapper.emitted('select')).toEqual([['f'], ['m']]);
+  done();
+});
+
+test("a fold made in one host's tree holds in the other's", async () => {
+  const { box, wrapper, done } = await mountTree('m', false);
+  const other = mountOn(box, 'm');
+  await wrapper.get('button.caret').trigger('click');
+  await other.wrapper.vm.$nextTick();
+  expect(other.wrapper.find('[data-session="c"]').exists()).toBe(false);
+  press('ArrowRight');
+  press('ArrowRight');
+  expect(other.wrapper.emitted('select')).toEqual([['g'], ['g']]);
+  other.wrapper.unmount();
   done();
 });
 

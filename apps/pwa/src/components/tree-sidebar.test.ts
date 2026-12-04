@@ -25,16 +25,32 @@ const s = (session: string, extra: Partial<TreeSession> = {}): TreeSession => ({
 
 const foldKey = 'flux.sidebarFolded';
 
-// A window `width` px wide, for the 48rem and 64rem media queries.
+// The width, in px, each media query starts at.
+const breakpoints: Record<string, number> = {
+  '(min-width: 48rem)': 768,
+  '(min-width: 64rem)': 1024,
+};
+const matches = (query: string, width: number): boolean =>
+  width >= (breakpoints[query] ?? Number.POSITIVE_INFINITY);
+
+// A window `width` px wide; `resize` tells every query's listener of a new width.
+const listeners: [string, (event: MediaQueryListEvent) => void][] = [];
 const screen = (width: number): void => {
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query) =>
       ({
-        matches: width >= (query.includes('64rem') ? 1024 : 768),
-        addEventListener: () => {},
+        matches: matches(query, width),
+        addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+          listeners.push([query, listener]);
+        },
         removeEventListener: () => {},
       }) as unknown as MediaQueryList,
   );
+};
+const resize = (width: number): void => {
+  for (const [query, listener] of listeners) {
+    listener({ matches: matches(query, width) } as MediaQueryListEvent);
+  }
 };
 
 const mountSidebar = async (width: number, paned = false) => {
@@ -43,6 +59,7 @@ const mountSidebar = async (width: number, paned = false) => {
   box.store.state.sessions = [s('a', { state: 'waiting_user' })];
   const wrapper = mount(TreeSidebar, {
     props: { store: box.store, active: null, paned },
+    attachTo: document.body,
   });
   await flushPromises();
   const done = (): void => {
@@ -60,6 +77,7 @@ const open = (wrapper: Wrapper): boolean =>
 const button = (wrapper: Wrapper) => wrapper.get('#sidebar-tree-button');
 
 afterEach(() => {
+  listeners.length = 0;
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -73,6 +91,9 @@ test('wide, the tree is open; the button folds it to a rail that keeps the badge
   expect(open(wrapper)).toBe(false);
   expect(wrapper.classes()).toContain('folded');
   expect(button(wrapper).find('.badge').text()).toBe('1');
+  expect(button(wrapper).attributes('aria-label')).toBe('Session tree, box, 1 need you');
+  expect(button(wrapper).attributes('title')).toBe('Session tree, box, 1 need you');
+  await button(wrapper).trigger('click');
   expect(button(wrapper).attributes('aria-label')).toBe('Session tree, 1 need you');
   done();
 });
@@ -114,5 +135,18 @@ test('a phone hides it, its tree mounted but deaf to the chord', async () => {
   const { wrapper, done } = await mountSidebar(375);
   expect(wrapper.attributes('style')).toBe('display: none;');
   expect(wrapper.findComponent(SessionTree).props('hearsChord')).toBe(false);
+  done();
+});
+
+test("narrowed to a phone with the focus inside, it hands the focus to the drawer's button", async () => {
+  const { wrapper, done } = await mountSidebar(1280);
+  const drawer = document.createElement('button');
+  drawer.id = 'drawer-tree-button';
+  document.body.append(drawer);
+  (button(wrapper).element as HTMLElement).focus();
+  resize(375);
+  await flushPromises();
+  expect(document.activeElement).toBe(drawer);
+  drawer.remove();
   done();
 });
