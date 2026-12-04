@@ -1,4 +1,4 @@
-import type { FluxEvent } from '@flux/protocol';
+import type { Ephemeral, FluxEvent, Wire } from '@flux/protocol';
 import { base64url, fluxEvent } from '@flux/protocol';
 
 import type { IdleNote } from './context-pushes.ts';
@@ -25,6 +25,9 @@ export interface Notifier {
   // A push that is not an event's, such as `context-red` (create-context-tracker.ts), sent as
   // given; the caller has already applied its own rule for whether to send.
   push: (message: PushMessage) => Promise<void>;
+  // An ephemeral's live frame: a `session.context` frame the tracker marked `ring: true` (it
+  // pushed for it, ADR 0042 § 20) carries the same `alert` stamp as an event worth a push.
+  ephemeralFrame: (data: Ephemeral) => Wire;
   // base64url of the raw VAPID public key, handed to devices in `hello`.
   vapidPublicKey: string;
 }
@@ -80,6 +83,17 @@ const messageFor = (
   return null;
 };
 
+// The notifier's failures go to the console: nothing in the event path may see them.
+const failed = (error: unknown): void => {
+  console.error(`flux daemon: notifier: ${String(error)}`);
+};
+
+// A context frame the tracker marked `ring: true` carries the stamp; no other ephemeral does.
+const ephemeralFrame = (data: Ephemeral): Wire =>
+  data.type === 'session.context' && data.ring === true
+    ? { kind: 'ephemeral', data, alert: true }
+    : { kind: 'ephemeral', data };
+
 export const createNotifier = async (options: NotifierOptions): Promise<Notifier> => {
   const vapid: VapidKeys = await options.push.vapid();
   const enabled = options.enabled ?? ((): boolean => true);
@@ -111,12 +125,20 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
   };
   return {
     vapidPublicKey: base64url.encode(vapid.publicKey),
+    // A failure to judge or to send is logged, never thrown into the event path: the event is
+    // still broadcast, unstamped when it could not be judged.
     notify: (event) => {
-      const was = track(event);
-      const message = messageFor(event, () => was, enabled, idleNote);
-      if (message === null) return { alert: false, sent: Promise.resolve() };
-      return { alert: true, sent: send(message) };
+      try {
+        const was = track(event);
+        const message = messageFor(event, () => was, enabled, idleNote);
+        if (message === null) return { alert: false, sent: Promise.resolve() };
+        return { alert: true, sent: send(message).catch(failed) };
+      } catch (error) {
+        failed(error);
+        return { alert: false, sent: Promise.resolve() };
+      }
     },
     push: send,
+    ephemeralFrame,
   };
 };

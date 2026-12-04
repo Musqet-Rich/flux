@@ -355,6 +355,9 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void =
 
 const onStatus = (i: StoreInternals, status: StoreInternals['state']['status']): void => {
   i.state.status = status;
+  // Whoever answers the next hello may not stamp (a failed self-update rolled back, say): until
+  // it says so, the device judges its own ring (ADR 0042 § 13).
+  if (status !== 'connected') i.state.alerts = false;
   // The relay says the daemon is not there after all: it is away, not one that ignores us.
   if (status === 'no_host' && i.state.unknownDevice === 'unanswered') i.state.unknownDevice = null;
   // While pairing, the caller runs afterConnect once pair.request has been accepted; a hello

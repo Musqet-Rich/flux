@@ -32,7 +32,8 @@ const summary = (session: string, state: 'running' | 'idle'): SessionSummary => 
 // A box holding `r`, running, and `i`, idle. Every `settings.get` lands on `fetches`, a
 // reactive list so `until` can wait for one; `refuse.now` makes the box answer with an error.
 // `alerts` is the box's `hello.alerts`: it stamps the frames it would push for (ADR 0042 § 13).
-const box = async (settings: Settings, alerts: boolean) => {
+// `alerts.now` is read per hello, so a test can roll the box back to one that does not stamp.
+const box = async (settings: Settings, alerts: { now: boolean }) => {
   const fetches = reactive<string[]>([]);
   const refuse = { now: false };
   const handlers: Handlers = {
@@ -40,7 +41,7 @@ const box = async (settings: Settings, alerts: boolean) => {
       protocol: 1,
       daemon: 'box',
       sessions: [summary('r', 'running'), summary('i', 'idle')],
-      alerts,
+      alerts: alerts.now,
     }),
     'pair.request': () => ({ deviceId: 'dev-1' }),
     'settings.get': () => {
@@ -49,7 +50,7 @@ const box = async (settings: Settings, alerts: boolean) => {
       return settings;
     },
   };
-  return { relay: await createFakeRelay(handlers), fetches, refuse };
+  return { relay: await createFakeRelay(handlers), fetches, refuse, alerts };
 };
 
 // Emits an event for `session` and waits until the store has taken it in, since the fake relay
@@ -69,7 +70,7 @@ type Storage = ReturnType<typeof storeOptions>['storage'];
 
 // `storage` is given to bring a second store up on the first's, as the next page load would.
 const setup = async (storage?: Storage, settings = settingsFixture(), alerts = false) => {
-  const { relay, fetches, refuse } = await box(settings, alerts);
+  const { relay, fetches, refuse, alerts: stamps } = await box(settings, { now: alerts });
   const played = reactive<string[]>([]);
   const timers: (() => void)[] = [];
   const options = storeOptions({
@@ -107,6 +108,7 @@ const setup = async (storage?: Storage, settings = settingsFixture(), alerts = f
     quiet,
     fetches,
     refuse,
+    stamps,
   };
 };
 
@@ -229,5 +231,29 @@ test('from a box that stamps its frames, only the stamp rings', async () => {
   await relay.ephemeral({ ...red, contextLevel: 'amber' }, true);
   await until(() => store.state.sessions[1]?.contextLevel === 'amber');
   expect(played).toEqual(['ping', 'ping']);
+  store.stop();
+});
+
+// A box rolled back to one that does not stamp (a failed self-update): the flag goes with the
+// connection, so nothing waits on a stamp the box will never send, before or after its hello.
+test('a dropped connection forgets the stamp; a box without it gets the device rule', async () => {
+  const { store, relay, played, emit, fetches, stamps } = await setup(
+    undefined,
+    settingsFixture(),
+    true,
+  );
+  await until(() => store.state.alerts);
+  await store.setSound('ping');
+  played.length = 0;
+  stamps.now = false;
+  relay.hostLeave();
+  await until(() => store.state.status !== 'connected');
+  expect(store.state.alerts).toBe(false);
+  const before = fetches.length;
+  relay.hostJoin();
+  await until(() => fetches.length > before);
+  expect(store.state.alerts).toBe(false);
+  await emit('i', 'ask', { askId: 'a1', question: 'Which?', timeoutAt: 't' });
+  expect(played).toEqual(['ping']);
   store.stop();
 });

@@ -212,7 +212,9 @@ const env = (config: DaemonConfig) => ({
 const emitter =
   (notifier: Pick<Notifier, 'notify'>, transport: () => HostTransport) =>
   (event: FluxEvent): void => {
-    const { alert } = notifier.notify(event);
+    // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
+    const { alert, sent } = notifier.notify(event);
+    void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
   };
 
@@ -220,18 +222,14 @@ const emitter =
 // session-less ephemeral broadcast, and the command runner (ADR 0026) that broadcasts through it.
 // The context tracker (ADR 0042 § 20) sends its frames and its push through the same two.
 const signals = (
-  notifier: Pick<Notifier, 'notify' | 'push'>,
+  notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   reposDir: string,
   context: Services['context'],
 ) => {
-  // A context frame the tracker marked to ring carries the same stamp: the tracker pushed for it.
-  const emitEphemeral = (data: Ephemeral): void => {
-    const alert = data.type === 'session.context' && data.ring === true;
-    void transport().broadcast(
-      alert ? { kind: 'ephemeral', data, alert } : { kind: 'ephemeral', data },
-    );
-  };
+  // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
+  const emitEphemeral = (data: Ephemeral): void =>
+    void transport().broadcast(notifier.ephemeralFrame(data));
   const shell = createShellRunner({ reposDir, emitEphemeral });
   context.connect({ emitEphemeral, push: notifier.push });
   return { emit: emitter(notifier, transport), emitEphemeral, shell };

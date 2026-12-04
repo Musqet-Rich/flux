@@ -152,3 +152,48 @@ test('judges each event at once, subscribed or not', async () => {
   await Promise.all(judged.map(async (j) => j.sent));
   expect(posted).toEqual([]);
 });
+
+// ADR 0042 §§ 13, 20: the context frame the tracker marked to ring carries the stamp; no other
+// ephemeral does.
+test('a ringing context frame carries the alert stamp, and only that one', async () => {
+  const { notifier } = await setup(() => 201);
+  const red = { type: 'session.context', session: 's1', contextLevel: 'red' } as const;
+  expect(notifier.ephemeralFrame({ ...red, ring: true })).toEqual({
+    kind: 'ephemeral',
+    data: { ...red, ring: true },
+    alert: true,
+  });
+  expect(notifier.ephemeralFrame(red)).toEqual({ kind: 'ephemeral', data: red });
+  const typing = { type: 'typing', session: 's1', deviceId: 'd' } as const;
+  expect(notifier.ephemeralFrame(typing)).toEqual({ kind: 'ephemeral', data: typing });
+});
+
+const all = (): never => {
+  throw new TypeError('store gone');
+};
+
+// The notifier never throws into the event path: a settings read that fails leaves the event
+// unstamped (create-daemon.ts still broadcasts it), and a push store that fails is only logged.
+test('a failure to judge or to send is logged, never thrown', async () => {
+  const db = openDatabase(':memory:');
+  await createDeviceStore({ db }).identity();
+  const push = createPushStore(db);
+  const ask = event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' });
+  const unjudged = await createNotifier({
+    push,
+    subject: 'mailto:ops@example.com',
+    enabled: () => {
+      throw new TypeError('settings unreadable');
+    },
+  });
+  const judged = unjudged.notify(ask);
+  expect(judged.alert).toBe(false);
+  await expect(judged.sent).resolves.toBeUndefined();
+  const unsent = await createNotifier({
+    push: { ...push, all },
+    subject: 'mailto:ops@example.com',
+  });
+  const stamped = unsent.notify(ask);
+  expect(stamped.alert).toBe(true);
+  await expect(stamped.sent).resolves.toBeUndefined();
+});
