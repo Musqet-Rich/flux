@@ -31,13 +31,13 @@ const compactFixture = fileURLToPath(
   new URL('../test/fixtures/claude/compact-manual.jsonl', import.meta.url),
 );
 
-test('each turn edge logs who the turn is for, straight after its state row', async () => {
+// Which turn each row is for is the table's (create-session-supervisor-provenance-turns.test.ts);
+// these are where a row sits and what the supervisor answers between them.
+
+test('a turn edge logs its row straight after its state row, and nothing is left after', async () => {
   const h = await sessionHarness();
   await h.supervisor.send('hi', [], [], null, [], 'operator');
   await until(() => types(h.emitted).includes('turn.ended'));
-  await h.supervisor.send('more', [], [], null, [], { manager: 'm1' });
-  await until(() => types(h.emitted).filter((t) => t === 'turn.ended').length === 2);
-  expect(started(h.emitted)).toEqual([['operator'], ['manager:m1']]);
   expect(types(h.emitted).slice(0, 3)).toEqual(['msg.user', 'session.state', 'turn.started']);
   expect(h.supervisor.unconsumed()).toBe(false);
   expect(h.supervisor.provenance()).toEqual([]);
@@ -75,7 +75,6 @@ test("the agent's own /compact adds nothing to the turn it is sent in, and its o
   // Its own turn, after the calling one, opens with the compaction's lines and takes it.
   await until(() => types(h.emitted).includes('compact.boundary'));
   await until(() => h.supervisor.state() === 'idle');
-  expect(started(h.emitted)).toEqual([['manager:m1'], ['self']]);
   expect(h.supervisor.unconsumed()).toBe(false);
   await h.supervisor.close();
 });

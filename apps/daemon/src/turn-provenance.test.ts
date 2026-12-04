@@ -3,8 +3,9 @@ import { expect, test } from 'vitest';
 import type { Provenance } from './turn-provenance.ts';
 import { turnProvenance } from './turn-provenance.ts';
 
-// Turn provenance's rules (ADR 0042 § 4) on their own; create-session-supervisor-provenance.test.ts
-// has them through the real supervisor and the fake agents.
+// Turn provenance's rules (ADR 0042 § 4) on their own, for what the supervisor table
+// (create-session-supervisor-provenance-turns.test.ts) cannot pin down: which writes each turn
+// consumes, and which wait.
 
 const { edge, ended, hasUnconsumed, interrupted, opened, wrote } = turnProvenance;
 
@@ -29,20 +30,6 @@ test('each sender is named as its source; anything else is the daemon itself', (
   expect(turnProvenance.sourceOf(m1)).toBe('manager:m1');
   expect(turnProvenance.sourceOf('wake')).toBe('wake');
   expect(turnProvenance.sourceOf('other')).toBe('self');
-});
-
-test('a write that starts a turn is its provenance, carried and consumed at the edge', () => {
-  const s = at();
-  wrote(s, ['operator'], true);
-  expect(hasUnconsumed(s)).toBe(true);
-  expect(edge(s)).toEqual(['operator']);
-  expect(hasUnconsumed(s)).toBe(false);
-});
-
-test('a write carrying several senders gives the turn every one', () => {
-  const s = at();
-  wrote(s, [m1, 'operator'], true);
-  expect(edge(s)).toEqual(['manager:m1', 'operator']);
 });
 
 test('on a folding harness a write mid-turn joins the turn, consumed at its end', () => {
@@ -99,14 +86,6 @@ test('on a harness that runs a mid-turn write as its own turn (opencode), it wai
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-test('a write between turns, before the next is taken, waits for it', () => {
-  const s = runningTurn();
-  ended(s, false);
-  wrote(s, ['wake'], false);
-  expect(turnProvenance.current(s)).toEqual([]);
-  expect(edge(s)).toEqual(['wake']);
-});
-
 test("the oldest write waiting is the turn's own; the others add their sources and stay", () => {
   const s = at();
   wrote(s, [m1], false);
@@ -121,17 +100,6 @@ test("the oldest write waiting is the turn's own; the others add their sources a
 
 test('a turn the agent starts by itself carries nothing', () => {
   expect(edge(at())).toEqual([]);
-});
-
-test("the agent's own /compact joins no running turn and opens its own as self", () => {
-  const s = runningTurn();
-  wrote(s, ['other'], false, true);
-  expect(turnProvenance.current(s)).toEqual(['operator']);
-  ended(s, true);
-  expect(hasUnconsumed(s)).toBe(true);
-  expect(opened(s, true)).toEqual(['self']);
-  expect(turnProvenance.current(s)).toEqual(['self']);
-  expect(hasUnconsumed(s)).toBe(false);
 });
 
 test('a write crossing an edge behind the /compact: the compaction logs self, the write waits', () => {
@@ -183,17 +151,6 @@ test('the compaction opens as self even behind a folded write re-marked to wait'
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-// A stray edge (a late answer on an idle session) while a /compact waits: the turn's first line
-// logs its one row, whoever's it is.
-test('a stray edge with a /compact waiting defers to the compaction, which logs self', () => {
-  const s = at();
-  wrote(s, ['other'], false, true);
-  expect(edge(s)).toBeNull();
-  expect(hasUnconsumed(s)).toBe(true);
-  expect(opened(s, true)).toEqual(['self']);
-  expect(edge(s)).toBeNull();
-});
-
 test('a stray edge with a write ahead of the /compact: the compaction logs self, the write waits', () => {
   const s = runningTurn();
   wrote(s, [m1], false);
@@ -202,14 +159,6 @@ test('a stray edge with a write ahead of the /compact: the compaction logs self,
   expect(edge(s)).toBeNull();
   expect(opened(s, true)).toEqual(['self']);
   expect(hasUnconsumed(s)).toBe(true);
-});
-
-test('a stray edge before a /compact that did nothing: its first line logs what it took', () => {
-  const s = at();
-  wrote(s, ['other'], false, true);
-  expect(edge(s)).toBeNull();
-  expect(opened(s, false)).toEqual([]);
-  expect(hasUnconsumed(s)).toBe(false);
 });
 
 test('a stray edge with a write ahead of the /compact and no compaction lines is the write', () => {
