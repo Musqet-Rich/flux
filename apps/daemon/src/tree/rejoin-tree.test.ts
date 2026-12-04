@@ -89,6 +89,18 @@ test('a second root back as non-chain sends its live children to Unassigned, gen
   await expect(unarchive('cap')).resolves.not.toHaveProperty('parent');
 });
 
+test('a general stripped of chain takes its own captains to Unassigned too', async () => {
+  const { add, sessions, unarchive } = setup(true);
+  add('g1', { ...chain, parent: 'old' });
+  add('k', { parent: 'g1' });
+  await unarchive('old');
+  expect(treeIndex(sessions).roots()).toHaveLength(1);
+  const g1 = sessions.get('g1');
+  expect(g1).not.toHaveProperty('parent');
+  expect(g1).not.toHaveProperty('chain');
+  expect(sessions.get('k')).not.toHaveProperty('parent');
+});
+
 test('a general back in Unassigned is non-chain even with no live root', async () => {
   const { add, sessions, unarchive } = setup(true);
   sessions.setArchived('fm', true);
