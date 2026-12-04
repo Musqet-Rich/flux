@@ -17,7 +17,8 @@ import { menuKeys } from './menu-keys.ts';
 // focus on the list's first item, and the arrow keys walk it (menu-keys.ts); a Tab out of it
 // closes it. When the choices run out the menu closes, so it leaves no Escape closer or tap
 // listener behind. A pick that takes the menu away (an adopted orphan has nowhere else to go)
-// leaves the focus on the session's row in the tree, wherever the row has moved to.
+// leaves the focus on the session's row in the tree, wherever the row has moved to, or on its new
+// parent's row when that is folded; unless the operator has put the focus somewhere meanwhile.
 
 const props = defineProps<{ store: Store; session: TreeSession }>();
 
@@ -75,7 +76,11 @@ const pick = async (parent: string): Promise<void> => {
   await props.store.setParent(session, parent);
   await nextTick();
   if (trigger.value?.isConnected === true) return;
-  rowIn(tree, session)?.focus();
+  // Only when the focus went with the menu, not where the operator has since put it.
+  const at = document.activeElement;
+  if (at !== null && at !== document.body) return;
+  // Folded under its new parent, the row is not drawn: the parent's is.
+  (rowIn(tree, session) ?? rowIn(tree, parent))?.focus();
 };
 </script>
 

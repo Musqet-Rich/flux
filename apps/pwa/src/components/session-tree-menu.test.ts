@@ -33,9 +33,17 @@ const fleet = (flat: Partial<TreeSession> = {}): TreeSession[] => [
 ];
 
 // What the box lists after the re-parent: `f` under the general, by default.
-const mountTree = async (hierarchy: boolean, after: TreeSession[] = fleet({ parent: 'g' })) => {
+// `meanwhile` runs as the box takes the call, for an operator who moves on while it is in flight.
+const mountTree = async (
+  hierarchy: boolean,
+  after: TreeSession[] = fleet({ parent: 'g' }),
+  meanwhile = (): void => undefined,
+) => {
   const box = await pairedStore([], {
-    'sessions.setParent': () => ({ adopted: [], unassigned: [] }),
+    'sessions.setParent': () => {
+      meanwhile();
+      return { adopted: [], unassigned: [] };
+    },
     'sessions.list': () => after,
   });
   box.store.state.sessions = fleet();
@@ -108,6 +116,34 @@ test('a pick that takes the menu away leaves the focus on the row, moved into th
   await flushPromises();
   expect(document.activeElement).toBe(wrapper.get('[data-session="o"]').element);
   expect(menus(wrapper)).toEqual(['Menu for T c', 'Menu for T f']);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a pick into a folded general leaves the focus on the general', async () => {
+  const { box, wrapper } = await mountTree(true);
+  await wrapper.get('button[aria-label="Fold T g"]').trigger('click');
+  await reportTo(wrapper, 'T f');
+  await wrapper.get('[data-parent="g"]').trigger('click');
+  await until(() => parentOf(box.store, 'f') === 'g');
+  await flushPromises();
+  expect(wrapper.find('[data-session="f"]').exists()).toBe(false);
+  expect(document.activeElement).toBe(wrapper.get('[data-session="g"]').element);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+const focusHome = (): void => {
+  document.querySelector<HTMLElement>('[data-session="m"]')?.focus();
+};
+
+test('a pick leaves the focus where the operator put it while the call was in flight', async () => {
+  const { box, wrapper } = await mountTree(true, adopted(), focusHome);
+  await reportTo(wrapper, 'T o');
+  await wrapper.get('[data-parent="m"]').trigger('click');
+  await until(() => parentOf(box.store, 'o') === 'm');
+  await flushPromises();
+  expect(document.activeElement).toBe(wrapper.get('[data-session="m"]').element);
   wrapper.unmount();
   box.store.stop();
 });

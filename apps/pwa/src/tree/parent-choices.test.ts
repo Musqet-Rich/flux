@@ -44,13 +44,21 @@ test.each([
   expect(ids(parentChoices(fleet, placing))).toEqual(expected);
 });
 
-const children = (parent: string, count: number, archived = false): SessionSummary[] =>
-  Array.from({ length: count }, (_, n) =>
-    s(`${archived ? 'a' : ''}${parent}${String(n)}`, { parent, archived }),
-  );
+const children = (
+  prefix: string,
+  parent: string,
+  count: number,
+  archived = false,
+): SessionSummary[] =>
+  Array.from({ length: count }, (_, n) => s(`${prefix}${String(n)}`, { parent, archived }));
 
 test('a manager with 8 live children has no room; archived ones do not count', () => {
-  const full = [...fleet, ...children('g', 8), ...children('o', 7), ...children('o', 3, true)];
+  const full = [
+    ...fleet,
+    ...children('g', 'g', 8),
+    ...children('o', 'o', 7),
+    ...children('ao', 'o', 3, true),
+  ];
   expect(ids(parentChoices(full, { session: 'f', chain: false }))).toEqual(['m', 'o']);
 });
 
