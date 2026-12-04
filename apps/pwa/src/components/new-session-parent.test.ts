@@ -64,19 +64,33 @@ test('lists the managers, the field marshal alone for a chain Agent, none for a 
   expect(options(wrapper)).toEqual(['Unassigned', 'T m', 'T g']);
   await wrapper.get('#new-agent').setValue('general');
   expect(wrapper.get('label[for="new-parent"]').text()).toBe('Make a general under');
-  expect(options(wrapper)).toEqual(['None', 'T m']);
+  expect(options(wrapper)).toEqual(['T m']);
+  expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('m');
   await wrapper.get('#new-agent').setValue('boss');
   expect(wrapper.find('#new-parent').exists()).toBe(false);
   wrapper.unmount();
   box.store.stop();
 });
 
-test('sends the pick as parent, and a pick taken off the list as none', async () => {
+test('sends the pick as parent, kept while a plain manager Agent hides the picker', async () => {
+  const { box, wrapper } = await mountForm(true);
+  await wrapper.get('#new-parent').setValue('g');
+  await wrapper.get('#new-agent').setValue('boss');
+  await wrapper.get('#new-agent').setValue('');
+  expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('g');
+  await wrapper.get('#new-prompt').setValue('go');
+  await wrapper.get('form').trigger('submit');
+  await until(() => box.calls('agent.send').length === 1);
+  expect(box.calls('sessions.create')[0]).toMatchObject({ parent: 'g' });
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a chain Agent goes under the field marshal without a pick', async () => {
   const { box, wrapper } = await mountForm(true);
   await wrapper.get('#new-parent').setValue('g');
   await wrapper.get('#new-agent').setValue('general');
-  expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('');
-  await wrapper.get('#new-parent').setValue('m');
+  expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('m');
   await wrapper.get('#new-prompt').setValue('go');
   await wrapper.get('form').trigger('submit');
   await until(() => box.calls('agent.send').length === 1);

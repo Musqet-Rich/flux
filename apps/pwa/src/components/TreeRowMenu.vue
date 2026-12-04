@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { useDismiss } from '../composables/useDismiss.ts';
 import type { Store } from '../store/create-store.ts';
@@ -14,7 +14,10 @@ import { menuKeys } from './menu-keys.ts';
 // (`state.hierarchy`) and the session has somewhere to go. The same pattern as SessionMenu: a
 // button with `aria-haspopup="menu"` and a `role="menu"` list, closed by Escape (the focus back
 // on the button) or a tap elsewhere (useDismiss). Opening, and choosing Report to…, put the
-// focus on the list's first item, and the arrow keys walk it (menu-keys.ts).
+// focus on the list's first item, and the arrow keys walk it (menu-keys.ts); a Tab out of it
+// closes it. When the choices run out the menu closes, so it leaves no Escape closer or tap
+// listener behind. A pick that takes the menu away (an adopted orphan has nowhere else to go)
+// leaves the focus on the session's row in the tree, wherever the row has moved to.
 
 const props = defineProps<{ store: Store; session: TreeSession }>();
 
@@ -35,6 +38,12 @@ const menu = ref<HTMLElement | null>(null);
 const open = ref(false);
 const picking = ref(false);
 useDismiss(open, root, trigger);
+watch(
+  () => choices.value.length,
+  (count) => {
+    if (count === 0) open.value = false;
+  },
+);
 
 const focusFirst = async (): Promise<void> => {
   await nextTick();
@@ -49,15 +58,29 @@ const reportTo = (): void => {
   picking.value = true;
   void focusFirst();
 };
-const pick = (parent: string): void => {
+const leave = (event: FocusEvent): void => {
+  const to = event.relatedTarget;
+  if (to instanceof Node && root.value?.contains(to) !== true) open.value = false;
+};
+// The session's row button in `tree`, the same tree whichever list it now sits in.
+const rowIn = (tree: Element | null, session: string): HTMLElement | undefined =>
+  [...(tree?.querySelectorAll<HTMLElement>('button.open') ?? [])].find(
+    (b) => b.dataset['session'] === session,
+  );
+const pick = async (parent: string): Promise<void> => {
+  const { session } = props.session;
+  const tree = root.value?.closest('nav') ?? null;
   open.value = false;
   trigger.value?.focus();
-  void props.store.setParent(props.session.session, parent);
+  await props.store.setParent(session, parent);
+  await nextTick();
+  if (trigger.value?.isConnected === true) return;
+  rowIn(tree, session)?.focus();
 };
 </script>
 
 <template>
-  <div v-if="choices.length > 0" ref="root" class="menu-root">
+  <div v-if="choices.length > 0" ref="root" class="menu-root" @focusout="leave">
     <button
       ref="trigger"
       type="button"
@@ -86,7 +109,7 @@ const pick = (parent: string): void => {
           type="button"
           role="menuitem"
           :data-parent="c.session"
-          @click="pick(c.session)"
+          @click="void pick(c.session)"
         >
           <Icon :name="c.parent === undefined ? 'home' : 'general'" />{{ c.title }}
         </button>

@@ -13,7 +13,8 @@ import { specHints } from './spec-hints.ts';
 // and effort, name the branch (a new one is created from the repo's HEAD, an existing one is
 // checked out), write the first prompt. While the box takes the tree calls (`state.hierarchy`,
 // ADR 0042 § 17) a parent picker offers the managers the session may report to
-// (parent-choices.ts): for a `chain` Agent only the field marshal, as "Make a general under";
+// (parent-choices.ts): for a `chain` Agent only the field marshal, as "Make a general under",
+// with no "none", since a second root is refused;
 // none for a plain manager Agent, which the box refuses a parent.
 
 const props = defineProps<{ store: Store }>();
@@ -58,8 +59,11 @@ const parents = computed(() =>
 const parentPick = ref('');
 // The pick, while it is still on offer: an Agent change or the list moving can take it off.
 const parent = computed({
-  get: (): string =>
-    parents.value.some((p) => p.session === parentPick.value) ? parentPick.value : '',
+  get: (): string => {
+    if (parents.value.some((p) => p.session === parentPick.value)) return parentPick.value;
+    // A `chain` Agent with no parent would be a second root, which the box refuses.
+    return chainAgent.value ? (parents.value[0]?.session ?? '') : '';
+  },
   set: (session: string) => {
     parentPick.value = session;
   },
@@ -167,7 +171,7 @@ onMounted(() => {
       chainAgent ? 'Make a general under' : 'Reports to (optional)'
     }}</label>
     <select v-if="parents.length > 0" id="new-parent" v-model="parent" :disabled="busy">
-      <option value="">{{ chainAgent ? 'None' : 'Unassigned' }}</option>
+      <option v-if="!chainAgent" value="">Unassigned</option>
       <option v-for="p in parents" :key="p.session" :value="p.session">{{ p.title }}</option>
     </select>
     <label for="new-model">Model (optional)</label>

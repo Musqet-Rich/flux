@@ -45,9 +45,23 @@ test.each([
 });
 
 const children = (parent: string, count: number, archived = false): SessionSummary[] =>
-  Array.from({ length: count }, (_, n) => s(`${parent}${String(n)}`, { parent, archived }));
+  Array.from({ length: count }, (_, n) =>
+    s(`${archived ? 'a' : ''}${parent}${String(n)}`, { parent, archived }),
+  );
 
 test('a manager with 8 live children has no room; archived ones do not count', () => {
   const full = [...fleet, ...children('g', 8), ...children('o', 7), ...children('o', 3, true)];
   expect(ids(parentChoices(full, { session: 'f', chain: false }))).toEqual(['m', 'o']);
+});
+
+// The old field marshal `x` unarchived: flat, its orphan `o` still pointing at it.
+const back = [s('x'), ...fleet.slice(1)];
+
+test('an unarchived old field marshal never goes under its own orphans', () => {
+  expect(ids(parentChoices(back, { session: 'x', chain: false }))).toEqual(['m', 'g']);
+});
+
+test('a cycle in the links still ends the walk', () => {
+  const loop = [s('p', { chain: true, parent: 'q' }), s('q', { chain: true, parent: 'p' }), s('f')];
+  expect(ids(parentChoices(loop, { session: 'f', chain: false }))).toEqual(['p', 'q']);
 });

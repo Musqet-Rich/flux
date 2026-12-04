@@ -32,10 +32,11 @@ const fleet = (flat: Partial<TreeSession> = {}): TreeSession[] => [
   s('f', 5, flat),
 ];
 
-const mountTree = async (hierarchy: boolean) => {
+// What the box lists after the re-parent: `f` under the general, by default.
+const mountTree = async (hierarchy: boolean, after: TreeSession[] = fleet({ parent: 'g' })) => {
   const box = await pairedStore([], {
     'sessions.setParent': () => ({ adopted: [], unassigned: [] }),
-    'sessions.list': () => fleet({ parent: 'g' }),
+    'sessions.list': () => after,
   });
   box.store.state.sessions = fleet();
   box.store.state.hierarchy = hierarchy;
@@ -88,6 +89,25 @@ test('Report to… re-parents the session and reads the list again', async () =>
   await wrapper.get('[data-parent="g"]').trigger('click');
   await until(() => parentOf(box.store, 'f') === 'g');
   expect(box.calls('sessions.setParent')).toEqual([{ session: 'f', parent: 'g' }]);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+// The orphan adopted by the field marshal: a general under it, with nowhere else to go.
+const adopted = (): TreeSession[] => [
+  ...fleet().slice(0, 3),
+  s('o', 4, { chain: true, parent: 'm' }),
+  s('f', 5),
+];
+
+test('a pick that takes the menu away leaves the focus on the row, moved into the tree', async () => {
+  const { box, wrapper } = await mountTree(true, adopted());
+  await reportTo(wrapper, 'T o');
+  await wrapper.get('[data-parent="m"]').trigger('click');
+  await until(() => parentOf(box.store, 'o') === 'm');
+  await flushPromises();
+  expect(document.activeElement).toBe(wrapper.get('[data-session="o"]').element);
+  expect(menus(wrapper)).toEqual(['Menu for T c', 'Menu for T f']);
   wrapper.unmount();
   box.store.stop();
 });

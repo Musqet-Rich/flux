@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
 import type { TreeSession } from '../tree/tree-types.ts';
+import { escapeStack } from './escape-stack.ts';
 import TreeRowMenu from './TreeRowMenu.vue';
 
 // A tree row's menu (ADR 0042 § 17), from the keyboard: it opens on its first item, the arrow
@@ -105,5 +106,27 @@ test('Escape closes it and gives the button the focus', async () => {
   expect(wrapper.find('[role="menu"]').exists()).toBe(false);
   expect(document.activeElement).toBe(trigger.element);
   expect(box.calls('sessions.setParent')).toEqual([]);
+  done();
+});
+
+test('the choices running out close it, leaving no Escape closer behind', async () => {
+  const { box, wrapper, done } = await mountMenu();
+  await reportTo(wrapper);
+  expect(escapeStack.open()).toBe(true);
+  box.store.state.hierarchy = false;
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(escapeStack.open()).toBe(false);
+  done();
+});
+
+test('a Tab out of it closes it; a move within it does not', async () => {
+  const { wrapper, done } = await mountMenu();
+  await reportTo(wrapper);
+  const [first, second] = wrapper.findAll('[role="menuitem"]');
+  await first?.trigger('focusout', { relatedTarget: second?.element });
+  expect(wrapper.find('[role="menu"]').exists()).toBe(true);
+  await second?.trigger('focusout', { relatedTarget: document.body });
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
   done();
 });
