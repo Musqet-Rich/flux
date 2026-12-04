@@ -77,6 +77,7 @@ export const nudgeHarness = async (
     (db) => ({
       held: createHeldStore(db),
       comments: createCommentStore(db),
+      settings: { get: () => settings },
       ...(times.limits === undefined ? {} : { sequenceLimits: times.limits }),
       ...(times.settleMs === undefined ? {} : { settleMs: times.settleMs }),
     }),

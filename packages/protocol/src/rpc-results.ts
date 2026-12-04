@@ -53,7 +53,8 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['compactedAt'], isString) &&
   isOptional(v['parent'], isString) &&
   isOptional(v['chain'], isBoolean) &&
-  isOptional(v['down'], isBoolean);
+  isOptional(v['down'], isBoolean) &&
+  isOptional(v['meter'], isBoolean);
 
 const isTreeChange = (v: unknown): v is TreeChange =>
   isRecord(v) && isArrayOf(v['adopted'], isString) && isArrayOf(v['unassigned'], isString);
@@ -137,6 +138,7 @@ export const rpcResults: ResultGuards = {
   'sessions.rename': isEmpty,
   'sessions.setChain': isTreeChange,
   'sessions.setParent': isTreeChange,
+  'sessions.setMeter': isEmpty,
   'agent.send': (v): v is { seq: number } => isRecord(v) && isInteger(v['seq'], 1),
   'agent.answer': isEmpty,
   'agent.interrupt': isEmpty,

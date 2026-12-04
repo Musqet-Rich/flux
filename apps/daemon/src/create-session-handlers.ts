@@ -32,6 +32,7 @@ export type SessionHandlers = Pick<
   | 'sessions.clear'
   | 'sessions.restart'
   | 'sessions.rename'
+  | 'sessions.setMeter'
   | 'agent.send'
   | 'agent.answer'
   | 'agent.interrupt'
@@ -152,6 +153,7 @@ export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & Tr
   'sessions.restart': (p) => sessionLifecycle.restart(ctx, p),
   'sessions.rename': (p) => Promise.resolve(sessionLifecycle.rename(ctx, p.session, p.title)),
   ...createTreeHandlers(ctx),
+  'sessions.setMeter': (p) => Promise.resolve(sessionLifecycle.setMeter(ctx, p.session, p.on)),
   'agent.send': (p) => sendMessage(ctx, p),
   'agent.answer': (p) => {
     if (!ctx.asks.answer(p.askId, p.answer)) throw new DaemonError('not_found', 'no such ask');

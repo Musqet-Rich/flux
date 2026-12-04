@@ -49,6 +49,8 @@ export interface SessionActions extends AttachmentActions {
   restartSession: (session: string, spec: Spec) => Promise<boolean>;
   // The new title reaches the tab through `session.renamed`, so no refresh is needed.
   renameSession: (session: string, title: string) => Promise<boolean>;
+  // The session meter (protocol.md § 7): nothing is logged for it, so the list is read again.
+  setMeter: (session: string, on: boolean) => Promise<boolean>;
   archiveSession: (session: string) => Promise<boolean>;
   unarchiveSession: (session: string) => Promise<boolean>;
   deleteSession: (session: string, options: DeleteOptions) => Promise<DeleteOutcome>;
@@ -85,6 +87,11 @@ const archive = async (i: StoreInternals, session: string): Promise<void> => {
 
 const restart = async (i: StoreInternals, session: string, spec: Spec): Promise<void> => {
   await boxLink.call(i, 'sessions.restart', { session, ...spec });
+  await boxLink.refreshSessions(i);
+};
+
+const setMeter = async (i: StoreInternals, session: string, on: boolean): Promise<void> => {
+  await boxLink.call(i, 'sessions.setMeter', { session, on });
   await boxLink.refreshSessions(i);
 };
 
@@ -127,6 +134,7 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
     restartSession: (session, spec) => boxLink.attempt(i, () => restart(i, session, spec)),
     renameSession: (session, title) =>
       boxLink.attempt(i, () => boxLink.call(i, 'sessions.rename', { session, title })),
+    setMeter: (session, on) => boxLink.attempt(i, () => setMeter(i, session, on)),
     archiveSession: (session) => boxLink.attempt(i, () => archive(i, session)),
     unarchiveSession: (session) => boxLink.attempt(i, () => unarchive(i, session)),
     deleteSession: (session, options) => remove(i, session, options),
