@@ -192,6 +192,10 @@ export interface StoreState {
   // The box stamps `alert` on the live frames it would push for (`hello.alerts`, ADR 0042 § 13),
   // and the sound rings on that stamp alone; false until connected and from a daemon before it.
   alerts: boolean;
+  // The box computes the tree rows' chip, `status:` line and unread seq (`hello.attention`, ADR
+  // 0042 § 17), and the session tree reads `attention` alone; false until connected and from a
+  // daemon before it, when an open ask reads as "needs you". Hosts pass it to SessionTree.
+  attentionCapable: boolean;
   // The daemon self-update in progress, or idle (all null).
   update: DaemonUpdate;
   // The last update check Settings ran, or null before it opens (settings-actions.ts).
@@ -315,6 +319,7 @@ export const storeState = (): StoreState =>
     home: null,
     contextSettings: false,
     alerts: false,
+    attentionCapable: false,
     update: { target: null, phase: null, failed: null },
     updateCheck: null,
     error: null,
