@@ -189,7 +189,7 @@ const renderList = (result: unknown): string => {
 // Only the fields that were provided are forwarded, so an omitted optional stays omitted rather
 // than becoming a blank string the daemon guard would reject.
 const openFields = (input: Record<string, unknown>): Record<string, unknown> => {
-  const keys = ['agent', 'model', 'effort', 'base', 'title', 'report'] as const;
+  const keys = ['agent', 'model', 'effort', 'base', 'title'] as const;
   const out: Record<string, unknown> = {};
   for (const key of keys) if (isString(input[key]) && input[key] !== '') out[key] = input[key];
   return out;
@@ -211,6 +211,7 @@ const openSession = async (
     branch: input['branch'],
     harness,
     ...openFields(input),
+    ...chainTools.reportOf(input),
   });
   const id = isRecord(result) && isString(result['session']) ? result['session'] : '?';
   const title = isRecord(result) && isString(result['title']) ? result['title'] : '';

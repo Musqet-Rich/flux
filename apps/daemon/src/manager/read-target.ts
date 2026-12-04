@@ -7,6 +7,7 @@ import type { SessionRecord } from '../create-session-store.ts';
 import { managerAsks } from '../manager-asks.ts';
 import { briefRead } from './brief-read.ts';
 import { chainScope } from './chain-scope.ts';
+import { reportMode } from './report-mode.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { sessionContext } from './session-context.ts';
 
@@ -93,6 +94,8 @@ export const readTarget = (
   target: SessionRecord,
   audit: Audit,
 ): unknown => {
+  const chain = options.sessions.get(request.session).chain === true;
+  reportMode.refusePlain(chain, 'brief', request.brief);
   if (request.brief === true) return briefRead(options, target, audit);
   const limit = request.limit ?? readCap;
   const last = options.log.lastSeq(target.session);

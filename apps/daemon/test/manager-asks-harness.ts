@@ -25,8 +25,9 @@ const base = {
 
 const unused = (): Promise<never> => Promise.reject(new Error('unused'));
 
+// `holds` makes every send held, as while a session saves its notes and compacts (ADR 0042 § 20).
 const fakeSupervisor =
-  (sends: string[]) =>
+  (sends: string[], holds: boolean) =>
   (record: SessionRecord): SessionSupervisor => ({
     send: (text) => {
       sends.push(`${record.session}: ${text}`);
@@ -37,7 +38,7 @@ const fakeSupervisor =
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'idle',
-    holds: () => false,
+    holds: () => holds,
     holdsOperator: () => false,
     refusal: () => null,
     compact: () => Promise.resolve(),
@@ -61,7 +62,7 @@ interface Harness {
   ) => { askId: string; answered: Promise<Answer> };
 }
 
-export const managerAsksHarness = (): Harness => {
+export const managerAsksHarness = (opts: { holds?: boolean } = {}): Harness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -79,7 +80,7 @@ export const managerAsksHarness = (): Harness => {
     asks,
     reports,
     attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
-    supervisor: fakeSupervisor(sends),
+    supervisor: fakeSupervisor(sends, opts.holds === true),
     emit: (event) => {
       emitted.push(event);
     },

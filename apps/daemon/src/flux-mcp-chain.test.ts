@@ -62,6 +62,10 @@ const listed = async (args: string[]): Promise<Tool[]> =>
 const paramsOf = (tools: Tool[], name: string): string[] =>
   Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
 
+// One tool call to a chain manager's server.
+const tool = (name: string, input: Record<string, unknown>): Promise<unknown> =>
+  call(['--manager', '--chain'], 'tools/call', { name, arguments: input });
+
 test('the floor drops flux_ask for a chain manager and keeps the rest', async () => {
   const names = (await listed(['--chain'])).map((t) => t.name);
   expect(names).not.toContain('flux_ask');
@@ -81,9 +85,6 @@ test('a chain manager’s tools take report and brief; a plain manager’s are u
 });
 
 test('report and brief are forwarded to the box', async () => {
-  const args = ['--manager', '--chain'];
-  const tool = (name: string, input: Record<string, unknown>): Promise<unknown> =>
-    call(args, 'tools/call', { name, arguments: input });
   await tool('flux_session_send', { target: 'c1', text: 'go', report: 'batch' });
   await tool('flux_session_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
   await tool('flux_session_read', { target: 'c1', brief: true });
@@ -100,5 +101,19 @@ test('report and brief are forwarded to the box', async () => {
     },
     { type: 'session.read', session: 'fm', target: 'c1', brief: true },
     { type: 'session.broadcast', session: 'fm', text: 'go', targets: ['c1'], report: 'each' },
+  ]);
+});
+
+test('a bad report value is dropped the same way on open and on send', async () => {
+  await tool('flux_session_send', { target: 'c1', text: 'go', report: 'sometimes' });
+  await tool('flux_session_open', {
+    repo: '/r',
+    branch: 'b',
+    harness: 'claude',
+    report: 'sometimes',
+  });
+  expect(requests).toEqual([
+    { type: 'session.send', session: 'fm', target: 'c1', text: 'go' },
+    { type: 'session.open', session: 'fm', repo: '/r', branch: 'b', harness: 'claude' },
   ]);
 });

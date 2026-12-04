@@ -8,12 +8,24 @@ import { openTarget } from './open-target.ts';
 // The chain floor through the real control handler (ADR 0042 §§ 3, 6, 8): `fm` is the field
 // marshal and `cap` a captain under it; `mgr` (the harness's) is a plain 0025 manager.
 const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
-const setup = () => {
-  const h = managerAsksHarness();
+// `gen` is a general under `fm`, with nothing under it.
+const setup = (holds = false) => {
+  const h = managerAsksHarness({ holds });
   h.sessions.create({ ...row, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
   h.sessions.create({ ...row, session: 'cap', worktree: '/w/cap', parent: 'fm', opener: 'fm' });
+  h.sessions.create({
+    ...row,
+    session: 'gen',
+    worktree: '/w/gen',
+    manager: true,
+    chain: true,
+    parent: 'fm',
+  });
   return h;
 };
+
+const brief = (h: ReturnType<typeof setup>, session: string, target: string) =>
+  h.handle({ type: 'session.read', session, target, brief: true });
 
 test('a chain manager gets no flux_ask: the box refuses it before logging any question', async () => {
   const h = setup();
@@ -35,7 +47,7 @@ test('a chain send records its report mode, else the child’s default, else eac
   expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm', report: 'batch' });
   await h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'go' });
   expect(h.reports.sendOf('own', 1)).toEqual({ manager: 'fm', report: 'each' });
-  h.reports.setDefault('own', 'batch');
+  h.reports.setDefault('fm', 'own', 'batch');
   await h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'again' });
   expect(h.reports.sendOf('own', 1)).toEqual({ manager: 'fm', report: 'batch' });
 });
@@ -85,6 +97,7 @@ test('a brief read returns the state and the last report only, cut at 600 charac
     new RegExp(`^cap is idle; last report \\(done, seq ${String(seq)}\\): status: done needs`, 'u'),
   );
   expect(digest).toMatch(/x… \(\d+ more characters\)$/u);
+  expect(digest).toHaveLength(600);
   expect(digest).not.toContain('early');
 });
 
@@ -110,7 +123,9 @@ const opener = (h: ReturnType<typeof setup>, caller: string) => {
 test('a chain open sets the child’s default report; a plain manager may not name one', async () => {
   const h = setup();
   await opener(h, 'fm')('batch');
-  expect(h.reports.defaultOf('new')).toBe('batch');
+  expect(h.reports.defaultOf('fm', 'new')).toBe('batch');
+  // The default is the opener's: another manager sending to the child does not inherit it.
+  expect(h.reports.defaultOf('gen', 'new')).toBeUndefined();
   await expect(opener(h, 'mgr')('batch')).rejects.toThrow(/only for chain managers/u);
 });
 
@@ -120,4 +135,36 @@ test('a captain under a chain manager keeps flux_ask: its question is logged and
   expect(h.emitted.filter((e) => e.type === 'ask')).toHaveLength(1);
   await h.handle({ type: 'session.answer', session: 'fm', target: 'cap', askId, answer: 'main' });
   await expect(answered).resolves.toMatchObject({ answer: 'main' });
+});
+
+test('brief is refused for a plain manager and outside a general’s reach', async () => {
+  const h = setup();
+  await expect(brief(h, 'mgr', 'kid')).rejects.toThrow(/brief is only for chain managers/u);
+  await expect(brief(h, 'gen', 'cap')).rejects.toThrow(/outside your reach/u);
+  await expect(brief(h, 'fm', 'gen')).resolves.toMatchObject({
+    digest: 'gen is idle; no report yet',
+    count: 0,
+  });
+});
+
+test('a send held while its target compacts still records its report row', async () => {
+  const h = setup(true);
+  await expect(
+    h.handle({ type: 'session.send', session: 'fm', target: 'cap', text: 'go', report: 'batch' }),
+  ).resolves.toMatchObject({ deferred: 'context' });
+  expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm', report: 'batch' });
+});
+
+test('a plain manager’s broadcast naming report is refused once, before any copy is sent', async () => {
+  const h = setup();
+  await expect(
+    h.handle({
+      type: 'session.broadcast',
+      session: 'mgr',
+      text: 'go',
+      targets: ['kid', 'own'],
+      report: 'batch',
+    }),
+  ).rejects.toThrow(/report is only for chain managers/u);
+  expect(h.sends).toEqual([]);
 });

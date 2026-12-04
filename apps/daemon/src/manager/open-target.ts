@@ -15,7 +15,7 @@ export const openTarget = async (
   const gateOpen = options.chainOpen?.() ?? chainGate.on;
   const caller = options.sessions.get(request.session);
   const chainCaller = gateOpen && caller.chain === true;
-  reportMode.refusePlain(caller, request.report);
+  reportMode.refusePlain(chainCaller, 'report', request.report);
   if (request.agent !== undefined && !chainCaller) {
     const named = options.getAgents().find((a) => a.name === request.agent);
     if (named?.manager === true) {
@@ -33,7 +33,7 @@ export const openTarget = async (
     ...(request.title === undefined ? {} : { title: request.title }),
   };
   const summary = await options.openSession(params, request.session);
-  if (chainCaller) reportMode.opened(options, summary.session, request.report);
+  if (chainCaller) reportMode.opened(options, caller.session, summary.session, request.report);
   audit(summary.session, 'open', `${summary.harness} on ${summary.branch}`);
   return { session: summary.session, title: summary.title, repo: summary.repo };
 };
