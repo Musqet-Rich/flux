@@ -61,6 +61,9 @@ export interface HandlerContext {
   update: UpdateService;
   // Operator command runner (ADR 0026): one-off, ephemeral shell execution, keyed per device.
   shell: ShellRunner;
+  // A test's override of the chain gate (ADR 0042 § 1); read through `chainGate.open`, never
+  // directly, since absent means the gate constant.
+  chainGate?: boolean;
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule

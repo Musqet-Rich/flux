@@ -15,6 +15,8 @@ export interface AgentResolution {
   tools?: AgentTools;
   // The Agent's `manager` flag (ADR 0025); Agent-only (no inline override), omitted when off.
   manager?: boolean;
+  // Whether it is a `chain` manager (ADR 0042 § 1, resolve-chain.ts); omitted when not.
+  chain?: boolean;
 }
 
 export const resolveAgent = (

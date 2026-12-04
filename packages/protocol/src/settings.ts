@@ -71,6 +71,12 @@ export interface Settings {
   // Optional on the wire so a daemon built before this shipped, which omits it, still passes the
   // device's result guard; the box that has it always sends it, absent reads as no saved Agents.
   agents?: AgentSpec[];
+  // The saved Agents that run as `chain` managers (ADR 0042 § 1), by name. Top level rather than
+  // an `AgentSpec` field because `isAgentSpec` refuses unknown keys, so a device cached before it
+  // would fail every `settings.get` once a `chain` Agent was saved; this guard accepts unknown
+  // top-level keys. Each name must be a saved Agent with `manager` on; the box sends it only once
+  // `chain` can be set.
+  chainAgents?: string[];
 }
 
 export interface SettingsPatch {
@@ -78,6 +84,8 @@ export interface SettingsPatch {
   harnessConfig?: Partial<HarnessConfig>;
   // Replaces the whole saved-Agents list (patch semantics are per-collection, not per-element).
   agents?: AgentSpec[];
+  // Replaces the whole `chain` list (ADR 0042 § 1).
+  chainAgents?: string[];
 }
 
 const { isString, isBoolean, isInteger, isRecord, isArrayOf, isOneOf, isOptional } = guards;
@@ -135,6 +143,10 @@ const isAgentSpec = (v: unknown): v is AgentSpec =>
 const isAgentList = (v: unknown): v is AgentSpec[] =>
   isArrayOf(v, isAgentSpec) && new Set(v.map((a) => a.name)).size === v.length;
 
+// Agent names, unique, so a list cannot name the same Agent twice.
+const isNameList = (v: unknown): v is string[] =>
+  isArrayOf(v, isFilledString) && new Set(v).size === v.length;
+
 const isFlux = (v: unknown): v is FluxSettings =>
   isRecord(v) &&
   isString(v['reposDir']) &&
@@ -178,14 +190,16 @@ const is = (v: unknown): v is Settings =>
   isFlux(v['flux']) &&
   isEnv(v['env']) &&
   isHarnessConfig(v['harnessConfig']) &&
-  isOptional(v['agents'], isAgentList);
+  isOptional(v['agents'], isAgentList) &&
+  isOptional(v['chainAgents'], isNameList);
 
 const isPatch = (v: unknown): v is SettingsPatch =>
   isRecord(v) &&
-  onlyKeys(v, ['flux', 'harnessConfig', 'agents']) &&
+  onlyKeys(v, ['flux', 'harnessConfig', 'agents', 'chainAgents']) &&
   isOptional(v['flux'], isFluxPatch) &&
   isOptional(v['harnessConfig'], isHarnessConfigPatch) &&
-  isOptional(v['agents'], isAgentList);
+  isOptional(v['agents'], isAgentList) &&
+  isOptional(v['chainAgents'], isNameList);
 
 // `isTools` is exported so the box can re-validate a session's persisted tool policy (stored as
 // JSON text) when it reads a row back, the same guard the wire uses.

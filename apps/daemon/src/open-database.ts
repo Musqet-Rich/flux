@@ -48,6 +48,9 @@ const schema = `
     compacted_tokens INTEGER,
     context_rearm INTEGER,
     skip_nudge INTEGER,
+    parent TEXT,
+    chain INTEGER,
+    down INTEGER,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -141,6 +144,11 @@ const addedColumns = [
   { table: 'sessions', column: 'compacted_tokens', type: 'INTEGER' },
   { table: 'sessions', column: 'context_rearm', type: 'INTEGER' },
   { table: 'sessions', column: 'skip_nudge', type: 'INTEGER' },
+  // The manager tree (ADR 0042 § 1): the `chain` manager a session reports to, whether it is one,
+  // and whether its agent is down (§ 10).
+  { table: 'sessions', column: 'parent', type: 'TEXT' },
+  { table: 'sessions', column: 'chain', type: 'INTEGER' },
+  { table: 'sessions', column: 'down', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

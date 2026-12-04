@@ -143,6 +143,21 @@ test('saved agents round-trip whole and survive a reopen; a bad row reads as non
   expect(store.getAgents()).toEqual([]);
 });
 
+test('chain agents round-trip in their own row; a bad row reads as none (ADR 0042 § 1)', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  expect(store.getChainAgents()).toEqual([]);
+  store.setChainAgents(['marshal', 'general']);
+  expect(createSettingsStore({ db, reposDir: '/x' }).getChainAgents()).toEqual([
+    'marshal',
+    'general',
+  ]);
+  for (const bad of ['not json', '["a","a"]', '{}']) {
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('chain_agents', ?)").run(bad);
+    expect(store.getChainAgents()).toEqual([]);
+  }
+});
+
 test('seedDefaults adds the Help Agent once, never duplicates, and survives a reopen', () => {
   const db = openDatabase(':memory:');
   const store = createSettingsStore({ db, reposDir: defaults.reposDir });

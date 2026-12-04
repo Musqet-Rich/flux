@@ -75,6 +75,12 @@ test('adds the sessions.model and sessions.effort columns to a table created bef
   const row = db.prepare('SELECT model, effort FROM sessions').get();
   expect(row?.['model']).toBeNull();
   expect(row?.['effort']).toBeNull();
+  // So are the manager tree's (ADR 0042 § 1), null for every existing session.
+  expect(db.prepare('SELECT parent, chain, down FROM sessions').get()).toEqual({
+    parent: null,
+    chain: null,
+    down: null,
+  });
   db.close();
 });
 
