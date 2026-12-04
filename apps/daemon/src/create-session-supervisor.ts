@@ -91,9 +91,9 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     mapped.context !== undefined ||
     mapped.compacting === true
   ) {
-    // The agent's own `/compact` opening its turn while the session shows no edge (ADR 0042 § 4).
-    const own = !ctx.started && turnProvenance.opened(ctx, mapped.compacting === true);
-    if (own) turnStarted(ctx, ['self']);
+    // A turn's first line logs its `turn.started` when its edge could not (ADR 0042 § 4).
+    const row = ctx.started ? null : turnProvenance.opened(ctx, mapped.compacting === true);
+    if (row !== null) turnStarted(ctx, row);
     supervisorTurns.started(ctx);
   }
   if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);

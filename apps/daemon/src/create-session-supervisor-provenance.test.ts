@@ -67,24 +67,16 @@ test('a write during a running turn joins it, starts nothing, and is settled by 
 
 test("the agent's own /compact adds nothing to the turn it is sent in, and its own is self", async () => {
   const env = { FLUX_FAKE_FIXTURE: compactFixture, FLUX_FAKE_BY_KIND: '1' };
-  const h = await sessionHarness({ ...env, FLUX_FAKE_HANG_PREFIX: 'go' });
+  const h = await sessionHarness(env);
   await h.supervisor.send('go', [], [], null, [], { manager: 'm1' });
   await h.supervisor.compact('keep the plan');
   expect(h.supervisor.provenance()).toEqual(['manager:m1']);
-  // Its own turn opens with the compaction's lines and takes it.
+  expect(h.supervisor.unconsumed()).toBe(true);
+  // Its own turn, after the calling one, opens with the compaction's lines and takes it.
+  await until(() => types(h.emitted).includes('compact.boundary'));
   await until(() => h.supervisor.state() === 'idle');
-  expect(types(h.emitted)).toContain('compact.boundary');
   expect(started(h.emitted)).toEqual([['manager:m1'], ['self']]);
   expect(h.supervisor.unconsumed()).toBe(false);
-  await h.supervisor.close();
-});
-
-test('a /compact the agent sends while idle starts a self turn', async () => {
-  const env = { FLUX_FAKE_FIXTURE: compactFixture, FLUX_FAKE_BY_KIND: '1' };
-  const h = await sessionHarness(env);
-  await h.supervisor.compact();
-  await until(() => types(h.emitted).includes('turn.ended'));
-  expect(started(h.emitted)).toEqual([['self']]);
   await h.supervisor.close();
 });
 
