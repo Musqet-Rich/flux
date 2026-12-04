@@ -32,9 +32,10 @@ const rowOf =
   };
 
 // An answer reached the session (§ 19); the operator's reaches its ancestors' questions too. A
-// timeout or an abort reaches nobody.
+// timeout, an abort, or a manager whose scope no longer covers the session reaches nobody.
 const answered = (o: PartsOptions, session: string, p: EventPayloads['ask.answered']): void => {
   if (p.by !== 'device') return;
+  if (p.manager !== undefined && !o.covers(p.manager, session)) return;
   routeMarks.reached(o.marks, o.tree(), session, p.manager === undefined);
 };
 
@@ -59,7 +60,10 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   const t = st.tallies.get(session) ?? turnTally.fresh();
   st.tallies.set(session, t);
   if (turnTally.dangling(t, event)) {
-    route(o, st, event, turnTally.danglingEnd(t, rowOf(o, session)));
+    // It ended just before the `turn.started` that found it open, so a limit armed between the
+    // two still marks the new turn.
+    const at = { session, seq: event.seq - 1 };
+    route(o, st, at, turnTally.danglingEnd(t, rowOf(o, session)));
   }
   const end = turnTally.observe(t, event);
   if (event.type === 'ask' && event.parent === undefined) {

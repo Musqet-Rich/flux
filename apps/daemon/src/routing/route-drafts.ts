@@ -81,11 +81,12 @@ const limitedOf = (o: TurnOutcome): TurnOutcome => {
 };
 
 // An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` (a `needs:` counts) or a
-// crash, and for a `done` when its ancestor is armed, spending the arm.
+// crash, and for a `done` when its ancestor is armed, spending the arm. A § 19 repeat is digest.
 const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => {
   const [ancestor = ''] = f.plan.targets;
   const spent = f.armed && base.kind === 'done';
-  const waking = spent || ['blocked', 'needs', 'crashed'].includes(base.kind);
+  const asks = ['blocked', 'needs'].includes(base.kind) && base.asked !== 'repeat';
+  const waking = spent || asks || base.kind === 'crashed';
   const limit = f.tally.limited ? `, ${limitWords}` : '';
   const words = `${base.kind}, on the operator's turn${limit}`;
   const notes = [noteOf(ancestor, waking, words, base.text, extra)];

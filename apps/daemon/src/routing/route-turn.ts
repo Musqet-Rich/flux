@@ -31,13 +31,18 @@ const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
   for (const note of drafts.notes) add(note, o.newId());
 };
 
-// An in-scope manager's write the turn took reached the session: its question is answered (§ 19).
+// An in-scope manager's or the operator's write the turn took reached the session: its question
+// is answered (§ 19), the operator's reaching its ancestors' too. The operator's also clears when
+// it is sent (route-parts.ts), for an idle session; this catches one sent while a turn that then
+// asked was still running.
 const reachedBy = (o: PartsOptions, session: string, t: TurnTally): void => {
-  const reaching = writesOf(o, session, t).some((w) => {
+  const writes = writesOf(o, session, t);
+  const reaching = writes.some((w) => {
     const send = o.reports.sendOf(session, w.seq);
     return send !== undefined && o.covers(send.manager, session);
   });
-  if (reaching) routeMarks.reached(o.marks, o.tree(), session, false);
+  const operator = writes.some((w) => w.operator);
+  if (reaching || operator) routeMarks.reached(o.marks, o.tree(), session, operator);
 };
 
 // A `chain` manager's own turn (manager-outcome.ts): its subtree and inbox as they stand now.

@@ -11,6 +11,8 @@ export type Mark = 'pending' | 'armed';
 export interface RoutingMarks {
   has: (session: string, mark: Mark) => boolean;
   set: (session: string, mark: Mark, on: boolean) => void;
+  // Both flags go: the session was archived or unarchived, so nothing it asked is pending.
+  forget: (session: string) => void;
 }
 
 const columns: Record<Mark, string> = { pending: 'question_pending', armed: 'done_armed' };
@@ -24,11 +26,15 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
       `INSERT INTO routing_marks (session, ${column}) VALUES (?, ?)
         ON CONFLICT (session) DO UPDATE SET ${column} = excluded.${column}`,
     );
+  const forget = db.prepare('DELETE FROM routing_marks WHERE session = ?');
   const writes = { pending: write(columns.pending), armed: write(columns.armed) };
   return {
     has: (session, mark) => read.get(session)?.[columns[mark]] === 1,
     set: (session, mark, on) => {
       writes[mark].run(session, on ? 1 : 0);
+    },
+    forget: (session) => {
+      forget.run(session);
     },
   };
 };

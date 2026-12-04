@@ -34,6 +34,8 @@ export interface Router {
   // The session's agent was closed (any close, an idle one's included): nothing it was sent will
   // be taken now, so its tally goes.
   closed: (session: string) => void;
+  // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
+  forget: (session: string) => void;
 }
 
 export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
@@ -72,6 +74,9 @@ export const createRouter = (options: RouterOptions): Router => {
     },
     closed: (session) => {
       parts.closed(session);
+    },
+    forget: (session) => {
+      options.marks.forget(session);
     },
     limited: (session, since) => {
       if (open()) parts.limited(session, since);

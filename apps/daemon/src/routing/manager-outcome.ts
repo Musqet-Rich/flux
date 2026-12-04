@@ -29,7 +29,8 @@ const of = (o: TurnOutcome, t: TurnTally, m: ManagerFacts): TurnOutcome | null =
       t.reply?.text ?? '',
       t.notifies.map((n) => n.summary),
     );
-    return { ...o, kind: 'stopped', waking: true, text };
+    // Waking, unless its only question is a § 19 repeat the parent already holds.
+    return { ...o, kind: 'stopped', waking: o.asked !== 'repeat', text };
   }
   return o.kind === 'info' ? o : null;
 };
