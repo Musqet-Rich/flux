@@ -4,6 +4,7 @@ import { fluxEvent, guards } from '@flux/protocol';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { EventFilter, EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
+import { laterEvent } from './later-event.ts';
 
 // `flux_events_read` (ADR 0025's read surface, widened): a manager reads the fleet's logged
 // notify, reply and state events with their payloads in full, instead of querying the SQLite file
@@ -126,11 +127,6 @@ const titles = (sessions: SessionStore, target: string | undefined): Map<string,
     ? new Map(sessions.list().map((s) => [s.session, s.title]))
     : new Map([[target, sessions.get(target).title]]);
 
-// Newest first, ties as the fleet query breaks them (events-read-sql.ts).
-const orderKey = (e: FluxEvent): string =>
-  `${e.ts} ${e.session} ${String(e.seq).padStart(15, '0')}`;
-const newestFirst = (a: FluxEvent, b: FluxEvent): number => orderKey(b).localeCompare(orderKey(a));
-
 // The query as given, or with `only` (ADR 0042 § 2: a `chain` general's untargeted read covers just
 // its subtree) one query per session in it, merged.
 const newest = (log: EventLog, filter: EventFilter, only?: readonly string[]): FluxEvent[] =>
@@ -138,7 +134,7 @@ const newest = (log: EventLog, filter: EventFilter, only?: readonly string[]): F
     ? log.newest(filter)
     : only
         .flatMap((session) => log.newest({ ...filter, session }))
-        .toSorted(newestFirst)
+        .toSorted(laterEvent)
         .slice(0, filter.limit);
 
 // A `level` with no `kinds` means the notify events at that level alone. `only`, when given, keeps

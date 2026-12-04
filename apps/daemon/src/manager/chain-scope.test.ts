@@ -133,37 +133,55 @@ test('a general’s broadcast is refused for a sibling and sent inside its subtr
   expect(h.sends).toEqual(['cap: status?']);
 });
 
-// One notify on each of `cap`, a second captain `cap2` under `gen`, `own` and `orph`, read as each
-// kind of manager.
+// One notify from each session named, in order, with a second captain `cap2` under `gen` and an
+// empty general `gen2` under `fm`; `read` reads as the given manager.
 const notified = () => {
   const h = setup();
   h.sessions.create({ ...row, session: 'cap2', worktree: '/w/cap2', parent: 'gen' });
-  for (const session of ['cap', 'own', 'orph', 'cap2']) {
+  h.sessions.create({ ...row, session: 'gen2', worktree: '/w/gen2', ...chain, parent: 'fm' });
+  for (const session of ['cap', 'own', 'orph', 'cap2', 'fm', 'gen']) {
     h.log.append(session, {
       type: 'notify',
       payload: { level: 'info', summary: `from ${session}` },
     });
   }
-  const read = async (session: string, target?: string): Promise<string> => {
+  const read = async (session: string, target?: string, limit?: number): Promise<string> => {
     const result = (await h.handle({
       type: 'events.read',
       session,
       ...(target === undefined ? {} : { target }),
+      ...(limit === undefined ? {} : { limit }),
     })) as { text: string };
     return result.text;
   };
   return { h, read };
 };
 
-test('a general’s events read covers only its subtree', async () => {
+test('a general’s events read covers only itself and its subtree', async () => {
   const { read } = notified();
   const text = await read('gen');
   expect(text).toContain('your subtree');
-  // Both captains, oldest first, and nothing from outside.
-  expect(text).toMatch(/from cap\n[^]*from cap2/u);
+  // Both captains and itself, oldest first, and nothing from outside, its marshal included.
+  expect(text).toMatch(/from cap\n[^]*from cap2[^]*from gen/u);
   expect(text).not.toContain('from own');
+  expect(text).not.toContain('from fm');
   await expect(read('gen', 'cap')).resolves.toContain('from cap');
+  await expect(read('gen', 'gen')).resolves.toContain('from gen');
   await expect(read('gen', 'own')).rejects.toThrow(/outside your reach: you may read only/u);
+  await expect(read('gen', 'fm')).rejects.toThrow(/outside your reach/u);
+});
+
+test('a general’s merged read keeps the newest under its limit and says older ones match', async () => {
+  const { read } = notified();
+  const text = await read('gen', undefined, 2);
+  expect(text).toMatch(/from cap2[^]*from gen/u);
+  expect(text).not.toContain('from cap\n');
+  expect(text).toContain('Older events match too');
+});
+
+test('a general with an empty subtree gets no events, not the fleet’s', async () => {
+  const { read } = notified();
+  await expect(read('gen2')).resolves.toContain('No matching events.');
 });
 
 test('the field marshal and a plain manager read every session’s events', async () => {

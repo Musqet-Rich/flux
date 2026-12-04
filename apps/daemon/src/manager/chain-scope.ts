@@ -69,9 +69,12 @@ const listed = (sessions: SessionStore, caller: SessionRecord): SessionSummary[]
   return subtree(all, caller) ?? all;
 };
 
-// The session ids an untargeted read is narrowed to: a general's descendants, else undefined.
-const readable = (sessions: SessionStore, caller: SessionRecord): string[] | undefined =>
-  subtree(sessions.list(), caller)?.map((s) => s.session);
+// The session ids an untargeted read is narrowed to: a general itself and its descendants, else
+// undefined. Its own events are its own to read, as a plain manager's are.
+const readable = (sessions: SessionStore, caller: SessionRecord): string[] | undefined => {
+  const below = subtree(sessions.list(), caller);
+  return below === undefined ? undefined : [caller.session, ...below.map((s) => s.session)];
+};
 
 export const chainScope: {
   refuse: typeof refuseOutside;
