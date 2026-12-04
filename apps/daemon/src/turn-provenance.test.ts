@@ -66,15 +66,29 @@ test('a write the end of the turn overtook waits, and the next turn to open take
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-test("the binder's settle window forgets a folded write that no turn took", () => {
+test("the binder's settle window forgets every write no turn took, a /compact included", () => {
   const s = runningTurn();
   wrote(s, [m1], false);
+  wrote(s, ['other'], false, true);
   ended(s, true);
   turnProvenance.settled(s);
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-test('on a harness that runs a mid-turn write as its own turn, the write waits for that turn', () => {
+test('a write that starts a turn drops what the binder forgot, keeping a /compact', () => {
+  const s = runningTurn();
+  wrote(s, [m1], false);
+  wrote(s, ['other'], false, true);
+  ended(s, true);
+  // A nudge step, sent as a turn of its own: the binder no longer has the manager's write.
+  wrote(s, ['other'], true);
+  expect(edge(s)).toEqual(['self']);
+  expect(hasUnconsumed(s)).toBe(true);
+  expect(opened(s, true)).toBe(true);
+  expect(hasUnconsumed(s)).toBe(false);
+});
+
+test('on a harness that runs a mid-turn write as its own turn (opencode), it waits for that turn', () => {
   const s = runningTurn(false);
   wrote(s, [m1], false);
   expect(turnProvenance.current(s)).toEqual(['operator']);
@@ -131,12 +145,35 @@ test('a /compact first in line starts the turn at the edge as self; a write behi
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-test('a turn that opens without the compaction lines takes the /compact but is not self', () => {
+test('a /compact first in line that opens with no compaction lines did nothing: it takes nothing else', () => {
+  const s = runningTurn();
+  wrote(s, ['other'], false, true);
+  wrote(s, [m1], false);
+  ended(s, true);
+  expect(opened(s, false)).toBe(false);
+  expect(turnProvenance.current(s)).toEqual([]);
+  expect(hasUnconsumed(s)).toBe(true);
+  ended(s, true);
+  expect(opened(s, false)).toBe(false);
+  expect(turnProvenance.current(s)).toEqual(['manager:m1']);
+  expect(hasUnconsumed(s)).toBe(false);
+});
+
+test("a turn that opens with a write ahead of the /compact is the write's; the /compact waits", () => {
+  const s = at();
+  wrote(s, [m1], false);
+  wrote(s, ['other'], false, true);
+  expect(opened(s, true)).toBe(false);
+  expect(turnProvenance.current(s)).toEqual(['manager:m1']);
+  expect(hasUnconsumed(s)).toBe(true);
+});
+
+test('a stray edge with only the /compact waiting is not taken for its turn', () => {
   const s = at();
   wrote(s, ['other'], false, true);
-  expect(opened(s, false)).toBe(false);
-  expect(hasUnconsumed(s)).toBe(false);
-  expect(turnProvenance.current(s)).toEqual([]);
+  expect(edge(s)).toEqual([]);
+  expect(hasUnconsumed(s)).toBe(true);
+  expect(opened(s, true)).toBe(true);
 });
 
 test("an interrupt makes the running turn the operator's and discards what was sent", () => {

@@ -66,6 +66,15 @@ test("a slow hook start keeps a pending write pending, and its turn is still the
   expect(supervisorTurns.startsTurn(t)).toBe(true);
 });
 
+test('an interrupt forgets the pending write at once, as the provenance does', async () => {
+  const t = pendingBehind();
+  supervisorTurns.interrupted(t);
+  expect(t.settle).toBeNull();
+  expect(supervisorTurns.startsTurn(t)).toBe(true);
+  await elapse(t, 30_000);
+  expect(supervisorTurns.startsTurn(t)).toBe(true);
+});
+
 test('a hook starting with nothing pending changes nothing', () => {
   const t = fresh();
   supervisorTurns.stirring(t);

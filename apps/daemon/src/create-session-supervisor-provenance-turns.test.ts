@@ -7,7 +7,7 @@ import { piHarness } from '../test/pi-harness.ts';
 import { sessionHarness } from '../test/session-harness.ts';
 
 // Turn provenance (ADR 0042 § 4) where writes queue: a write Claude runs as its own turn after
-// the one it was sent in, pi's `followUp` turns, and a nudge sequence's turns, which the session
+// the one it was sent in, a pi `followUp` run that comes as a turn of its own, and a nudge sequence's turns, which the session
 // runs without leaving `running`.
 
 const until = (check: () => boolean): Promise<void> =>
@@ -44,11 +44,11 @@ test("a write Claude runs as its own turn after the one it was sent in is that t
   await h.supervisor.close();
 });
 
-test("a write sent to pi mid-run waits for the run it starts, and is not the running one's", async () => {
+test('a write sent to pi mid-run joins the running turn, and the run pi starts for it carries it', async () => {
   const h = await piHarness(['text-reply', 'text-reply']);
   await h.supervisor.send('hi', [], [], null, [], 'operator');
   await h.supervisor.send('and then', [], [], null, [], { manager: 'm1' });
-  expect(h.supervisor.provenance()).toEqual(['operator']);
+  expect(h.supervisor.provenance()).toEqual(['manager:m1', 'operator']);
   await until(() => count(h.emitted, 'turn.ended') === 2);
   await until(() => h.supervisor.state() === 'idle');
   expect(started(h.emitted)).toEqual([['operator'], ['manager:m1']]);

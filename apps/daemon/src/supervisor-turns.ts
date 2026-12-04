@@ -109,6 +109,12 @@ const reset = (ctx: TurnState): void => {
   ctx.started = false;
 };
 
+// The operator interrupted: whatever was pending will not be run (ADR 0042 § 4).
+const interrupted = (ctx: TurnState): void => {
+  clearSettle(ctx);
+  ctx.queued = [];
+};
+
 const operatorAt = (ctx: TurnState): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
 
 export const supervisorTurns: {
@@ -118,5 +124,6 @@ export const supervisorTurns: {
   stirring: typeof stirring;
   ended: typeof ended;
   reset: typeof reset;
+  interrupted: typeof interrupted;
   operatorAt: typeof operatorAt;
-} = { startsTurn, markWrite, started, stirring, ended, reset, operatorAt };
+} = { startsTurn, markWrite, started, stirring, ended, reset, interrupted, operatorAt };

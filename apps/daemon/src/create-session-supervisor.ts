@@ -349,9 +349,10 @@ const initial = (options: SupervisorOptions): Context => {
     started: false,
     settle: null,
     interrupting: false,
-    // Claude folds a write sent mid-turn into the running turn; pi runs it as one of its own
-    // after (`followUp`), and opencode runs a process per turn.
-    provenance: turnProvenance.fresh(options.record.harness === 'claude'),
+    // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
+    // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
+    // queues it as a run, and so a turn, of its own.
+    provenance: turnProvenance.fresh(options.record.harness !== 'opencode'),
     sequence: null,
   };
   ctx.sequence = sequenceOf(ctx);
@@ -405,6 +406,8 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
     interrupt: () => {
       if (ctx.agent === null) return;
       ctx.interrupting = true;
+      // pi aborts in place, its process kept, so the binder forgets what was pending as well.
+      supervisorTurns.interrupted(ctx);
       turnProvenance.interrupted(ctx);
       ctx.agent.interrupt();
     },

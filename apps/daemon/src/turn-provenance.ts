@@ -5,8 +5,9 @@ import type { SendFrom } from './supervisor-types.ts';
 // provenance is the set of sources of the writes it takes, logged on its `turn.started`.
 //
 // A write that starts a turn gives it its sources. On a harness that folds a write sent while a
-// turn runs into that turn (Claude, fixtures/claude/README-routing.md), the write joins it; on one
-// that runs it as a turn of its own after (pi's `followUp`), it waits for that turn. A turn takes
+// turn runs into that turn (Claude, fixtures/claude/README-routing.md; pi, whose `followUp` run
+// goes on inside the Flux turn that ends at `agent_settled`), the write joins it; on one that runs
+// it as a turn of its own after (opencode's queued run), it waits for that turn. A turn takes
 // its writes once, at its edge (`idle` or `ended` to `running`) or at its first line, whichever
 // comes first: the oldest write waiting is its own, and the sources of every other one waiting
 // are added too (the safe direction), those staying for the turns after. The agent's own
@@ -64,9 +65,10 @@ const wrote = (ctx: ProvenanceState, froms: SendFrom[], starts: boolean, compact
   const p = ctx.provenance;
   const sources = froms.map((from) => sourceOf(from));
   if (starts) {
+    // The binder forgets what was pending (supervisor-turns.ts `markWrite`), and so does this.
     p.turn = new Set(sources);
     p.taken = false;
-    p.unconsumed.push({ sources, kind: 'folded' });
+    p.unconsumed = [...p.unconsumed.filter((w) => isCompact(w)), { sources, kind: 'folded' }];
     return;
   }
   if (compact) {
@@ -96,12 +98,16 @@ const take = (p: Provenance): void => {
 };
 
 // A turn edge, or a turn the daemon starts while the session is already reported running (a nudge
-// sequence's step). A `/compact` first in line starts this turn, `{self}`, and a write queued
-// behind it waits for the turn after. Returns what the turn's `turn.started` carries.
+// sequence's step). A write that crosses the edge while the agent's own `/compact` is first in
+// line (sent after the calling turn ended, before the compaction's first line) is queued behind
+// it: this turn is the compaction's, `{self}`, and the write waits for the turn after. With no
+// write behind it (a stray edge, such as a late answer), the `/compact` waits for its own lines.
+// Returns what the turn's `turn.started` carries.
 const edge = (ctx: ProvenanceState): string[] => {
   const p = ctx.provenance;
-  const [first] = p.unconsumed;
-  if (!p.taken && p.turn.size === 0 && first !== undefined && isCompact(first)) {
+  const [first, ...behind] = p.unconsumed;
+  const compactFirst = first !== undefined && isCompact(first) && behind.length > 0;
+  if (!p.taken && p.turn.size === 0 && compactFirst) {
     p.unconsumed.shift();
     p.turn = new Set(['self']);
     p.taken = true;
@@ -110,20 +116,28 @@ const edge = (ctx: ProvenanceState): string[] => {
   return listed(p.turn);
 };
 
-// A turn's first line. One that opens with the compaction's lines while the agent's own `/compact`
-// waits is that compaction's turn: it takes the `/compact` alone, `{self}`, and true says to log
-// it. Any other turn takes its writes if its edge has not, a `/compact` waiting included (it was
-// folded, or failed with no compaction lines).
+// A turn's first line. With the agent's own `/compact` first in line, a turn that opens with the
+// compaction's lines is that compaction's, `{self}`, and true says to log it (a `/compact` turn
+// never shows the session running, so it crosses no edge). If its edge has not taken its writes:
+// with the `/compact` first in line it is one that did nothing (no compaction lines), which takes
+// nothing else, the writes behind it waiting; any other turn takes its writes.
 const opened = (ctx: ProvenanceState, compacting: boolean): boolean => {
   const p = ctx.provenance;
-  const at = p.unconsumed.findIndex((w) => isCompact(w));
-  if (at !== -1) p.unconsumed.splice(at, 1);
-  if (at !== -1 && compacting) {
+  const [first] = p.unconsumed;
+  const compactFirst = first !== undefined && isCompact(first);
+  if (compactFirst && compacting) {
+    p.unconsumed.shift();
     p.turn = new Set(['self']);
     p.taken = true;
     return true;
   }
-  if (!p.taken) take(p);
+  if (p.taken) return false;
+  if (compactFirst) {
+    p.unconsumed.shift();
+    p.taken = true;
+    return false;
+  }
+  take(p);
   return false;
 };
 
@@ -138,9 +152,10 @@ const ended = (ctx: ProvenanceState, pending: boolean): void => {
     : p.unconsumed.filter((w) => w.kind !== 'folded');
 };
 
-// The binder's settle window ran out with no turn: what was waiting was folded in after all.
+// The binder's settle window ran out with no turn: whatever was waiting, the agent's own
+// `/compact` included, was folded in or will start nothing.
 const settled = (ctx: ProvenanceState): void => {
-  ctx.provenance.unconsumed = ctx.provenance.unconsumed.filter((w) => isCompact(w));
+  ctx.provenance.unconsumed = [];
 };
 
 // The operator stopped the turn: it counts as theirs, and nothing sent is taken now.
