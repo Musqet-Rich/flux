@@ -5,6 +5,8 @@ import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
+import { managerEvents } from './manager-events.ts';
+
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
 // The Flux MCP server calls `ask`, `notify`, `compact` and `offer` (flux_file_send, ADR 0036)
 // on it from inside an agent session; `flux pair` calls `pair` and `flux devices rm` calls
@@ -38,6 +40,20 @@ export type ControlRequest =
   | { type: 'session.read'; session: string; target: string; limit?: number }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
   | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
+  // `flux_events_read`: logged events of one session (`target`) or all, filtered (manager-events.ts).
+  | {
+      type: 'events.read';
+      session: string;
+      target?: string;
+      kinds?: ('notify' | 'reply' | 'state')[];
+      level?: 'info' | 'done' | 'blocked';
+      since?: string;
+      limit?: number;
+    }
+  // `flux_session_broadcast` (manager-broadcast.ts): `text` to each of `targets`, or to every live
+  // session the caller opened.
+  | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
+  | { type: 'session.broadcast'; session: string; text: string; children: true }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -72,16 +88,24 @@ const isOpen = (v: Record<string, unknown>): boolean =>
   isOptional(v['base'], filled) &&
   isOptional(v['title'], isString);
 
+const isAsk = (v: Record<string, unknown>): boolean =>
+  isString(v['session']) &&
+  isString(v['question']) &&
+  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString)) &&
+  isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1));
+
+// `session.broadcast` carries exactly one of a list of targets and `children: true`.
+const isBroadcast = (v: Record<string, unknown>): boolean =>
+  filled(v['session']) &&
+  filled(v['text']) &&
+  ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
+    (v['children'] === true && v['targets'] === undefined));
+
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
     case 'ask':
-      return (
-        isString(v['session']) &&
-        isString(v['question']) &&
-        isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString)) &&
-        isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1))
-      );
+      return isAsk(v);
     case 'notify':
       return (
         isString(v['session']) &&
@@ -114,12 +138,14 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return (
         filled(v['session']) && filled(v['target']) && filled(v['askId']) && filled(v['answer'])
       );
+    case 'session.broadcast':
+      return isBroadcast(v);
     case 'pair':
       return true;
     case 'devices.rm':
       return isString(v['deviceId']);
     default:
-      return false;
+      return v['type'] === 'events.read' && managerEvents.is(v);
   }
 };
 

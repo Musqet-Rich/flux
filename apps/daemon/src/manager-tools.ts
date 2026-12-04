@@ -2,6 +2,8 @@ import { guards } from '@flux/protocol';
 
 import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
+import { managerBroadcast } from './manager-broadcast.ts';
+import { managerEventsTool } from './manager-events-tool.ts';
 import type { Control } from './mcp-control.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
@@ -24,11 +26,15 @@ const tools = [
   {
     name: 'flux_session_open',
     description:
-      'Open a NEW session for a sub-task, on its own worktree. `repo` and `branch` are required; `harness` is "claude", "pi" or "opencode". Optionally name a saved agent, a model, an effort, a base branch, or a title. You CANNOT open a manager session — that is refused. Returns the new session id.',
+      'Open a NEW session for a sub-task, on its own worktree. `repo` and `branch` are required; `harness` is "claude", "pi" or "opencode". `repo` may be a repository name (e.g. "flux"), matched against the repositories the box knows; an unknown or ambiguous name is refused with the candidates listed. Optionally name a saved agent, a model, an effort, a base branch, or a title. You CANNOT open a manager session — that is refused. Returns the new session id and the repository path it opened in.',
     inputSchema: {
       type: 'object',
       properties: {
-        repo: { type: 'string', description: 'Repository path or name under the box repos dir.' },
+        repo: {
+          type: 'string',
+          description:
+            'Repository path under the box repos dir, or its name (exact, or a unique prefix).',
+        },
         branch: { type: 'string', description: 'Branch to create or check out for the session.' },
         harness: { type: 'string', enum: ['claude', 'pi', 'opencode'] },
         agent: { type: 'string', description: 'Name of a saved Agent to seed model/effort/role.' },
@@ -88,6 +94,32 @@ const tools = [
         answer: { type: 'string', description: 'Your answer.' },
       },
       required: ['target', 'askId', 'answer'],
+    },
+  },
+  managerEventsTool.tool,
+  {
+    name: 'flux_session_broadcast',
+    description:
+      'Send the same prompt to SEVERAL other sessions in one call: either `targets`, a list of session ids (duplicates and your own id are dropped), or `children: true`, every unarchived session you opened. Give exactly one. At most 20 targets. Each target is handled exactly as flux_session_send would handle it (same refusals, `/clear` clears, may be held while it compacts), and one refused target does not stop the others. Returns one line per target (sent, held or refused with the reason) and the totals.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'The message to send to each session.' },
+        targets: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 20,
+          description: 'The session ids to send to. Omit when using children.',
+        },
+        children: {
+          type: 'boolean',
+          enum: [true],
+          description:
+            'true to send to every unarchived session you opened. Omit when using targets.',
+        },
+      },
+      required: ['text'],
     },
   },
 ];
@@ -181,7 +213,8 @@ const openSession = async (
   });
   const id = isRecord(result) && isString(result['session']) ? result['session'] : '?';
   const title = isRecord(result) && isString(result['title']) ? result['title'] : '';
-  return `Opened session ${id}${title === '' ? '' : ` (${title})`}`;
+  const repo = isRecord(result) && isString(result['repo']) ? ` in ${result['repo']}` : '';
+  return `Opened session ${id}${title === '' ? '' : ` (${title})`}${repo}`;
 };
 
 const answerAsk = async (
@@ -236,6 +269,8 @@ const callTool =
       return `Archived ${input['target']} (reversible; the operator can reopen it)`;
     }
     if (name === 'flux_session_answer') return answerAsk(control, session, input);
+    if (name === 'flux_events_read') return managerEventsTool.call(control, session, input);
+    if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);
     if (name === 'flux_session_read' && isString(input['target'])) {
       const limit = isInteger(input['limit'], 1) ? { limit: input['limit'] } : {};
       const result = await control({

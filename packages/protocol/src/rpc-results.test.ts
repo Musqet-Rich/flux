@@ -179,6 +179,15 @@ test('optional fields may be present or absent, never wrong', () => {
   expect(rpcResults['sessions.list']([{ ...summary, compactedAt: 1 }])).toBe(false);
 });
 
+// The manager tree (ADR 0042 § 1): optional, each of its own type.
+test('sessions.list accepts the tree fields and rejects the wrong types', () => {
+  const tree = { parent: 's0', chain: true, down: false };
+  expect(rpcResults['sessions.list']([{ ...summary, ...tree }])).toBe(true);
+  expect(rpcResults['sessions.list']([{ ...summary, parent: 1 }])).toBe(false);
+  expect(rpcResults['sessions.list']([{ ...summary, chain: 'yes' }])).toBe(false);
+  expect(rpcResults['sessions.list']([{ ...summary, down: 1 }])).toBe(false);
+});
+
 // checkUpdate's nullable and non-empty-when-present fields (protocol.md § 7): a string or null
 // `latest`/`verified`, an absent or non-empty `reason`, and the negative of each.
 test('daemon.checkUpdate accepts its nullable shape and rejects the wrong one', () => {

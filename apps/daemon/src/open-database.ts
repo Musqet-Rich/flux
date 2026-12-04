@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 
+import { eventsReadSql } from './events-read-sql.ts';
 import { runMigrations } from './run-migrations.ts';
 
 // One SQLite file for everything the daemon persists (ADR 0006). The schema is applied on every
@@ -48,6 +49,9 @@ const schema = `
     compacted_tokens INTEGER,
     context_rearm INTEGER,
     skip_nudge INTEGER,
+    parent TEXT,
+    chain INTEGER,
+    down INTEGER,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -141,6 +145,11 @@ const addedColumns = [
   { table: 'sessions', column: 'compacted_tokens', type: 'INTEGER' },
   { table: 'sessions', column: 'context_rearm', type: 'INTEGER' },
   { table: 'sessions', column: 'skip_nudge', type: 'INTEGER' },
+  // The manager tree (ADR 0042 § 1): the `chain` manager a session reports to, whether it is one,
+  // and whether its agent is down (§ 10).
+  { table: 'sessions', column: 'parent', type: 'TEXT' },
+  { table: 'sessions', column: 'chain', type: 'INTEGER' },
+  { table: 'sessions', column: 'down', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {
@@ -156,6 +165,8 @@ export const openDatabase = (path: string): DatabaseSync => {
   const db = new DatabaseSync(path);
   db.exec(schema);
   addMissingColumns(db);
+  // After the columns: the read indexes name events.parent, which an older table gains above.
+  db.exec(eventsReadSql.indexes);
   runMigrations(db);
   return db;
 };

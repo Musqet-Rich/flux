@@ -1,5 +1,7 @@
 import type { Device, FluxSettings, RpcMethods, Settings } from '@flux/protocol';
 
+import { chainAgentsPatch } from './chain-agents-patch.ts';
+import { chainGate } from './chain-gate.ts';
 import type { Peer } from './create-device-channels.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
@@ -35,6 +37,8 @@ const readSettings = async (ctx: HandlerContext): Promise<Settings> => ({
   env: ctx.env,
   harnessConfig: await ctx.harnessConfig.read(),
   agents: ctx.settings.getAgents(),
+  // Sent only once `chain` can be set (ADR 0042 § 1), so with the gate off the result is unchanged.
+  ...(chainGate.open(ctx) ? { chainAgents: ctx.settings.getChainAgents() } : {}),
 });
 
 // A threshold that moved re-levels every session at once (ADR 0042 § 20), silently: the
@@ -69,10 +73,12 @@ export const createSettingsHandlers = (ctx: HandlerContext): SettingsHandlers =>
     if (harness !== undefined && !ctx.agents.includes(harness)) {
       throw new DaemonError('agent_unavailable', `${harness} is not installed on the box`);
     }
+    const chainAgents = chainAgentsPatch(ctx, p);
     if (p.harnessConfig !== undefined) await ctx.harnessConfig.write(p.harnessConfig);
     if (p.flux !== undefined) setFlux(ctx, p.flux);
     // The protocol guard has already rejected a blank or duplicate Agent name as `bad_params`.
     if (p.agents !== undefined) ctx.settings.setAgents(p.agents);
+    if (chainAgents !== undefined) ctx.settings.setChainAgents(chainAgents);
     return readSettings(ctx);
   },
 });

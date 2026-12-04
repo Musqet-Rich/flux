@@ -49,7 +49,10 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['worktreeExists'], isBoolean) &&
   isOptional(v['contextTokens'], isInteger) &&
   isOptional(v['contextLevel'], isString) &&
-  isOptional(v['compactedAt'], isString);
+  isOptional(v['compactedAt'], isString) &&
+  isOptional(v['parent'], isString) &&
+  isOptional(v['chain'], isBoolean) &&
+  isOptional(v['down'], isBoolean);
 
 const isTokenUsage = (v: unknown): v is TokenUsage =>
   isRecord(v) &&

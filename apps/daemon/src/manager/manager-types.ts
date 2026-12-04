@@ -1,0 +1,49 @@
+import type { AgentSpec, FluxEvent, RpcMethods, SessionSummary } from '@flux/protocol';
+
+import type { AskRegistry } from '../create-ask-registry.ts';
+import type { ControlRequest } from '../create-control-socket.ts';
+import type { EventLog } from '../create-event-log.ts';
+import type { SessionRecord, SessionStore } from '../create-session-store.ts';
+import type { SessionSupervisor } from '../create-session-supervisor.ts';
+
+// The types every manager verb shares (ADR 0025; manager-control.ts dispatches).
+
+export type OpenParams = RpcMethods['sessions.create']['params'];
+export type ManagerAction = 'open' | 'send' | 'close' | 'read';
+export type Audit = (target: string, action: ManagerAction, detail: string) => void;
+
+export interface ManagerControlOptions {
+  asks: AskRegistry;
+  log: EventLog;
+  sessions: SessionStore;
+  supervisor: (record: SessionRecord) => SessionSupervisor;
+  emit: (event: FluxEvent) => void;
+  // The shared create op (create-session-handlers.ts), emitting `session.created` as it does on the
+  // wire; returns the new session's summary. `opener` (the calling manager, ADR 0042 § 9) is written
+  // with the row, so it is there even if the create fails after the insert.
+  openSession: (params: OpenParams, opener: string) => Promise<SessionSummary>;
+  // The shared archive op (session-lifecycle.ts): closes the agent and hides the session.
+  archiveSession: (session: string) => Promise<void>;
+  // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034).
+  clearSession: (session: string) => Promise<{ seq: number }>;
+  // The saved Agents, to refuse opening a manager (§6).
+  getAgents: () => AgentSpec[];
+  // The seq ranges of each session's nudge and compact turns (ADR 0042 § 20), skipped by a read
+  // so it still shows the last real reply; absent in tests that do not exercise them.
+  held?: { skips: (session: string) => [number, number][] };
+}
+
+export type ManagerRequest = Extract<
+  ControlRequest,
+  {
+    type:
+      | 'sessions.list'
+      | 'session.open'
+      | 'session.send'
+      | 'session.close'
+      | 'session.read'
+      | 'session.answer'
+      | 'events.read'
+      | 'session.broadcast';
+  }
+>;

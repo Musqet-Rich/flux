@@ -18,8 +18,10 @@ const props = defineProps<{ store: Store; session: string }>();
 const emit = defineEmits<{ closed: [] }>();
 
 const root = ref<HTMLElement | null>(null);
+const trigger = ref<HTMLElement | null>(null);
 const open = ref(false);
-useDismiss(open, root);
+// Escape gives the focus back to the menu button (useDismiss).
+useDismiss(open, root, trigger);
 const confirming = ref(false);
 const renaming = ref(false);
 const respeccing = ref(false);
@@ -106,6 +108,7 @@ const remove = async (options: DeleteOptions): Promise<void> => {
 <template>
   <div ref="root" class="menu-root">
     <button
+      ref="trigger"
       type="button"
       class="secondary icon-only"
       aria-haspopup="menu"
