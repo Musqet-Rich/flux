@@ -16,7 +16,8 @@ const settled = async (wrapper: ReturnType<typeof mount>): Promise<void> => {
   await flushPromises();
 };
 
-const setup = async (refusals = 0) => {
+// Mounted in a detached `div`; a test that moves the focus mounts it on the document.
+const setup = async (refusals = 0, attachTo: HTMLElement = document.createElement('div')) => {
   let refused = 0;
   const box = await pairedStore([], {
     'sessions.clear': () => ({}),
@@ -31,7 +32,7 @@ const setup = async (refusals = 0) => {
     },
     'sessions.list': () => [],
   });
-  const wrapper = mount(SessionMenu, { props: { store: box.store, session: 's1' } });
+  const wrapper = mount(SessionMenu, { props: { store: box.store, session: 's1' }, attachTo });
   return { ...box, wrapper };
 };
 
@@ -249,5 +250,56 @@ test('cancel or Escape closes the model & effort sheet without a call', async ()
   expect(wrapper.find('form.spec').exists()).toBe(false);
   expect(key.defaultPrevented).toBe(true);
   expect(calls('sessions.restart')).toEqual([]);
+  store.stop();
+});
+
+const tap = (target: Element): void => {
+  target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+};
+
+test('a tap outside or on the button closes the menu; a tap inside does not', async () => {
+  const { wrapper, store } = await setup();
+  const trigger = wrapper.find('button[aria-haspopup="menu"]');
+  await trigger.trigger('click');
+  tap(wrapper.find('[role="menu"]').element);
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(true);
+  tap(document.body);
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(trigger.attributes('aria-expanded')).toBe('false');
+  // The button's own tap is inside, so its click alone toggles the menu shut, not shut and
+  // opened again.
+  await trigger.trigger('click');
+  tap(trigger.element);
+  await trigger.trigger('click');
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(trigger.attributes('aria-expanded')).toBe('false');
+  store.stop();
+});
+
+test('Escape gives the focus back to the menu button, unless it was taken elsewhere', async () => {
+  const { store, wrapper } = await setup(0, document.body);
+  const elsewhere = document.createElement('input');
+  document.body.append(elsewhere);
+  const trigger = wrapper.find<HTMLButtonElement>('button[aria-haspopup="menu"]');
+  await trigger.trigger('click');
+  const item = wrapper.find<HTMLButtonElement>('[role="menuitem"]:nth-child(2)');
+  item.element.focus();
+  expect(document.activeElement).toBe(item.element);
+  const key = pressEscape();
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(key.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(trigger.element);
+  // Tabbed out of the open menu to another field: Escape still closes it, but leaves the focus.
+  await trigger.trigger('click');
+  elsewhere.focus();
+  pressEscape();
+  await flushPromises();
+  expect(wrapper.find('[role="menu"]').exists()).toBe(false);
+  expect(document.activeElement).toBe(elsewhere);
+  wrapper.unmount();
+  elsewhere.remove();
   store.stop();
 });

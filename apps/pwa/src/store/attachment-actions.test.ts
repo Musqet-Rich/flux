@@ -96,7 +96,7 @@ test('a removed attachment is deleted on the box; a failed one can be retried', 
   await until(() => draft.attachments[0]?.status === 'failed');
   expect(draft.attachments[0]?.error).toBe('attach.end refused');
   await until(() => calls('attach.delete').length === 1);
-  expect(calls('attach.delete')).toEqual([{ attachmentId: 'att-1' }]);
+  expect(calls('attach.delete')).toEqual([{ attachmentId: 'att-1', session: 's1' }]);
   const key = String(draft.attachments.map((a) => a.key)[0]);
   store.retryAttachment('s1', key);
   await until(() => calls('attach.begin').length === 2);
@@ -119,7 +119,7 @@ test('a ready attachment removed before sending is deleted on the box', async ()
   await until(() => draft.attachments[0]?.status === 'ready');
   store.removeAttachment('s1', String(draft.attachments.map((a) => a.key)[0]));
   await until(() => calls('attach.delete').length === 1);
-  expect(calls('attach.delete')).toEqual([{ attachmentId: 'att-1' }]);
+  expect(calls('attach.delete')).toEqual([{ attachmentId: 'att-1', session: 's1' }]);
   store.stop();
 });
 
@@ -144,7 +144,7 @@ test('an attachment removed while attach.end is in flight is deleted once the bo
     store.removeAttachment('s1', key);
   };
   await until(() => calls('attach.delete').length === 1);
-  expect(calls('attach.delete')).toEqual([{ attachmentId: 'att-1' }]);
+  expect(calls('attach.delete')).toEqual([{ attachmentId: 'att-1', session: 's1' }]);
   expect(draft.attachments).toEqual([]);
   expect(await store.send('s1', 'go')).toBe(true);
   expect(calls('agent.send')).toEqual([{ session: 's1', text: 'go' }]);
@@ -157,7 +157,9 @@ test('thumbnails are fetched once per image and dropped on leave', async () => {
   store.loadThumbnails('s1', sent);
   await until(() => store.state.thumbs['img-1'] !== undefined);
   expect(store.state.thumbs['img-1']).toMatch(/^blob:/u);
-  expect(calls('attach.read')).toEqual([{ attachmentId: 'img-1', offset: 0, length: 512 * 1024 }]);
+  expect(calls('attach.read')).toEqual([
+    { attachmentId: 'img-1', session: 's1', offset: 0, length: 512 * 1024 },
+  ]);
   store.leave('s1');
   expect(store.state.thumbs).toEqual({});
   store.leave('s1');

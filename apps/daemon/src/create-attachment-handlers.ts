@@ -5,7 +5,9 @@ import type { HandlerContext } from './handler-context.ts';
 
 // The `attach.*` methods of protocol.md § 7 (ADR 0020): a file arrives in sequential chunks
 // and is stored on the box; `agent.send` later names it by id. The store does the checking
-// (caps, order, hash, path safety); a handler only proves the session exists on `begin`.
+// (caps, order, hash, path safety, and on `read` and `delete` that a named session owns the
+// file); a handler only proves a session it is given exists. `read` and `delete` name one from
+// every current device; an older device's call without it still works (protocol.md § 8).
 
 export type AttachmentHandlers = Pick<
   {
@@ -27,9 +29,13 @@ export const createAttachmentHandlers = (ctx: HandlerContext): AttachmentHandler
     return {};
   },
   'attach.end': (p) => ctx.attachments.end(p.attachmentId, p.hash),
-  'attach.read': (p) => ctx.attachments.read(p.attachmentId, p.offset, p.length),
+  'attach.read': (p) => {
+    if (p.session !== undefined) ctx.sessions.get(p.session);
+    return ctx.attachments.read(p.attachmentId, p.offset, p.length, p.session);
+  },
   'attach.delete': async (p) => {
-    await ctx.attachments.remove(p.attachmentId);
+    if (p.session !== undefined) ctx.sessions.get(p.session);
+    await ctx.attachments.remove(p.attachmentId, p.session);
     return {};
   },
 });

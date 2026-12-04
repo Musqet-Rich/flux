@@ -5,6 +5,7 @@ import { useFocusChord } from '../composables/useFocusChord.ts';
 import { useSessionTimeline } from '../composables/useSessionTimeline.ts';
 import type { Store } from '../store/create-store.ts';
 import AgentStrip from './AgentStrip.vue';
+import type { FetchFile } from './event-view.ts';
 import Composer from './Composer.vue';
 import Icon from './Icon.vue';
 import SessionTimeline from './SessionTimeline.vue';
@@ -50,6 +51,9 @@ const {
   cancelReply,
   comments,
 } = chat;
+// A file in this timeline is this session's, so its read names the session (protocol.md § 7).
+const fetchFile: FetchFile = (a, onProgress) =>
+  props.store.fetchAttachment(props.session, a, onProgress);
 const streaming = computed(() => log.value?.streaming ?? '');
 const thinking = computed(() => log.value?.thinking ?? null);
 // "~1.2k tokens" once Claude has reported a count, plain "Thinking…" before that; null when the
@@ -190,7 +194,7 @@ watch(
       :quote-of="quoteOf"
       :held-of="heldOf"
       :thumbs="thumbs"
-      :fetch-file="store.fetchAttachment"
+      :fetch-file="fetchFile"
       :on-main="onMain"
       :streaming="streaming"
       :thinking="thinkingText"
