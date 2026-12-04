@@ -77,8 +77,9 @@ const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
 // True while the sequence runs on. An archive or restart while git ran leaves no sequence row and
 // spawns no agent for it; a turn the harness started meanwhile runs first, and the nudge goes as
 // it ends, so that turn's end is never taken for the nudge's.
-const begin = async (s: Seq): Promise<boolean> => {
+const begin = async (s: Seq, resume = false): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
+  run.resume = resume;
   s.run = run;
   const closes = s.host.closes();
   await notesFile.exclude(s.host.worktree);
@@ -153,6 +154,14 @@ const afterCommand = async (s: Seq, run: Run): Promise<void> => {
   if (!(await deliverNext(s, run)) && s.host.closes() === closes) s.host.idle();
 };
 
+// The resume turn after a compaction the session's own turn set off, with nothing held: its turn
+// runs as a batch, so its end is the exchange's end and writes meanwhile pass (#135).
+const sendResume = async (s: Seq, run: Run): Promise<boolean> => {
+  run.phase = 'batch';
+  s.host.logUser(nudgeTexts.resume);
+  return sendOrEnd(s, run, { prompt: nudgeTexts.resume, files: [], from: 'other' }, true);
+};
+
 type Outcome = 'succeeded' | 'failed' | 'errored';
 
 // The compaction step ended. An errored one (an API error, a usage limit) writes no column and
@@ -175,6 +184,7 @@ const endCompaction = async (
   skipTo(s, run, s.host.lastSeq());
   run.phase = 'deliver';
   persist(s, run);
+  if (outcome === 'succeeded' && run.resume && writes.length === 0) return sendResume(s, run);
   return deliverNext(s, run);
 };
 

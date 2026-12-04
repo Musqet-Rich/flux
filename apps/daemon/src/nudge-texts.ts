@@ -10,6 +10,11 @@ const nudge = (tokens: number): string =>
 
 const defaultFocus = 'read .flux/state.md first';
 
+// Sent after a compaction the session's own turn set off, when nothing is held to start the next
+// turn: without it the session would sit idle mid-task (#135).
+const resume =
+  'Flux: you have compacted. Read .flux/state.md and carry on with the task you were on. If you were waiting on an answer from the operator or a manager, end your turn without acting.';
+
 // The focus when the notes were not written in the nudge turn, so notes left by an earlier
 // sequence are never read back as current.
 const staleFocus =
@@ -70,6 +75,7 @@ const estimate = (prompt: string, files: { mime: string; size: number }[]): numb
 export const nudgeTexts: {
   nudge: typeof nudge;
   defaultFocus: string;
+  resume: string;
   staleFocus: string;
   notNow: string;
   notNowAsk: string;
@@ -77,4 +83,15 @@ export const nudgeTexts: {
   kindOf: typeof kindOf;
   isSetting: typeof isSetting;
   estimate: typeof estimate;
-} = { nudge, defaultFocus, staleFocus, notNow, notNowAsk, isCommand, kindOf, isSetting, estimate };
+} = {
+  nudge,
+  defaultFocus,
+  resume,
+  staleFocus,
+  notNow,
+  notNowAsk,
+  isCommand,
+  kindOf,
+  isSetting,
+  estimate,
+};

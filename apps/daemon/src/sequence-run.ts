@@ -89,6 +89,9 @@ export interface Run {
   // agent that never started can drop them; and whether the nudge waits for a turn already running.
   inFlight: number[];
   waitTurn: boolean;
+  // Started by the session's own turn, so a successful compaction with nothing held sends a
+  // resume turn (#135).
+  resume: boolean;
   compacting: boolean;
   reading: boolean;
   limit: boolean;
@@ -115,6 +118,7 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   exclude: [],
   inFlight: [],
   waitTurn: false,
+  resume: false,
   compacting: false,
   reading: false,
   limit: false,

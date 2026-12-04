@@ -85,13 +85,18 @@ test('a turn the session started itself ends over a threshold, so the sequence r
   const h = await setup('compact-manual', { FLUX_FAKE_SELF_TURNS: '1' });
   await h.supervisor.send('go', [], [], null, [], 'operator');
   await until(() => h.idles() === 2);
-  // The operator's own turn is not checked; the background turn after it is, and the operator
-  // hears one idle once its compaction is done.
-  expect(h.sent()).toEqual(['go', nudgeTexts.nudge(19_996), `/compact ${nudgeTexts.staleFocus}`]);
+  // The operator's own turn is not checked; the background turn after it is. Nothing was held, so
+  // the session is told to resume (#135), and the operator hears one idle once that turn ends.
+  expect(h.sent()).toEqual([
+    'go',
+    nudgeTexts.nudge(19_996),
+    `/compact ${nudgeTexts.staleFocus}`,
+    nudgeTexts.resume,
+  ]);
   expect(states(h.emitted)).toEqual(['running', 'idle', 'running', 'idle']);
-  // The notes turn's reading is the size the compaction started from; the boundary's own figure
-  // is shown until the next reading.
-  expect(h.sessions.context('s1')).toMatchObject({ nudged: 'high', tokens: 2_871, held: 19_535 });
+  // The resume turn makes its own reading (the fake replays the capture's), which replaces the
+  // compaction boundary's figure.
+  expect(h.sessions.context('s1')).toMatchObject({ nudged: 'high', tokens: 19_996, held: null });
   await h.supervisor.close();
 });
 
