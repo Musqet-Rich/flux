@@ -166,6 +166,29 @@ test('rejects manager verbs with a blank/missing session or target or wrong harn
   expect(seen).toHaveLength(0);
 });
 
+test('a broadcast carries text and exactly one of a target list and children: true', async () => {
+  const good = [
+    { type: 'session.broadcast', session: 'm', text: 'hi', targets: ['s2', 's3'] },
+    { type: 'session.broadcast', session: 'm', text: 'hi', targets: [] },
+    { type: 'session.broadcast', session: 'm', text: 'hi', children: true },
+  ];
+  const bad = [
+    { type: 'session.broadcast', session: 'm', text: 'hi' },
+    { type: 'session.broadcast', session: 'm', text: 'hi', targets: ['s2'], children: true },
+    { type: 'session.broadcast', session: 'm', text: 'hi', children: false },
+    { type: 'session.broadcast', session: 'm', text: 'hi', targets: ['s2', ''] },
+    { type: 'session.broadcast', session: 'm', text: '', targets: ['s2'] },
+    { type: 'session.broadcast', session: '', text: 'hi', children: true },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(rejected.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});
+
 test('a stale socket file is replaced on listen', async () => {
   await socket.close();
   const again = createControlSocket({ path, handle: () => Promise.resolve({}) });

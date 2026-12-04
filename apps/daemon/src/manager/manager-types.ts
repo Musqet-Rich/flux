@@ -43,6 +43,7 @@ export type ManagerRequest = Extract<
       | 'session.close'
       | 'session.read'
       | 'session.answer'
-      | 'events.read';
+      | 'events.read'
+      | 'session.broadcast';
   }
 >;
