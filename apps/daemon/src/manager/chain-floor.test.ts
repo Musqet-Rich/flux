@@ -19,3 +19,11 @@ test('a chain manager gets no flux_ask: the box refuses it before logging any qu
   );
   expect(h.emitted.filter((e) => e.type === 'ask')).toEqual([]);
 });
+
+test('a captain under a chain manager keeps flux_ask: its question is logged and answerable', async () => {
+  const h = setup();
+  const { askId, answered } = h.ask('cap', 'Which base?');
+  expect(h.emitted.filter((e) => e.type === 'ask')).toHaveLength(1);
+  await h.handle({ type: 'session.answer', session: 'fm', target: 'cap', askId, answer: 'main' });
+  await expect(answered).resolves.toMatchObject({ answer: 'main' });
+});
