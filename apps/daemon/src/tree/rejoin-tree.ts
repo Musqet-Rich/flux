@@ -1,5 +1,5 @@
 import { chainGate } from '../chain-gate.ts';
-import type { SessionRecord } from '../create-session-store.ts';
+import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { HandlerContext } from '../handler-context.ts';
 import { childCap } from './child-cap.ts';
 import type { TreeIndex } from './tree-index.ts';
@@ -11,8 +11,8 @@ import { treeIndex } from './tree-index.ts';
 //   A `down` parent keeps it: down is not archived, and § 10 escalates for it.
 // - It comes back non-chain if it went to Unassigned (it never silently becomes the field
 //   marshal; the operator adopts it), or if it was a root and another root exists.
-// - Coming back non-chain, its live children go to Unassigned: nothing sits under a non-chain
-//   parent.
+// - Coming back non-chain, its live children go to Unassigned, a general among them losing
+//   `chain` too: nothing sits under a non-chain parent, and nothing becomes a second root.
 // Only with the chain gate on: with it off nothing has a parent or is `chain`.
 
 const fits = (tree: TreeIndex, parent: string, session: string): boolean => {
@@ -24,6 +24,12 @@ const fits = (tree: TreeIndex, parent: string, session: string): boolean => {
   } catch {
     return false;
   }
+};
+
+// To Unassigned: no parent, and never `chain`, so it is never a root (the operator adopts it).
+const unassign = (sessions: SessionStore, child: { session: string; chain?: boolean }): void => {
+  sessions.clearParent(child.session);
+  if (child.chain === true) sessions.clearChain(child.session);
 };
 
 export const rejoinTree = (
@@ -38,5 +44,5 @@ export const rejoinTree = (
   const secondRoot = parent === undefined && tree.roots().some((s) => s.session !== session);
   if (record.chain !== true || !(unassigned || secondRoot)) return;
   ctx.sessions.clearChain(session);
-  for (const child of tree.liveChildren(session)) ctx.sessions.clearParent(child.session);
+  for (const child of tree.liveChildren(session)) unassign(ctx.sessions, child);
 };

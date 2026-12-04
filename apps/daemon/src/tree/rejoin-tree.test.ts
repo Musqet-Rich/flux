@@ -5,6 +5,7 @@ import { createSessionStore } from '../create-session-store.ts';
 import type { HandlerContext } from '../handler-context.ts';
 import { openDatabase } from '../open-database.ts';
 import { sessionLifecycle } from '../session-lifecycle.ts';
+import { treeIndex } from './tree-index.ts';
 
 // Unarchiving back into the manager tree (ADR 0042 § 15), through the real unarchive: `fm` is the
 // field marshal, `old` an archived one, and `full` a general with 8 live children. Every row's
@@ -72,12 +73,18 @@ test('a child whose parent has no room goes to Unassigned; one with room keeps i
   await expect(unarchive('cap')).resolves.toMatchObject({ parent: 'fm' });
 });
 
-test('a second root back as non-chain drops its live children to Unassigned, and takes no more', async () => {
+test('a second root back as non-chain sends its live children to Unassigned, generals non-chain', async () => {
   const { add, sessions, unarchive } = setup(true);
   add('orph', { ...chain, parent: 'old' });
   add('cap', { parent: 'old' }, true);
+  add('kid', { parent: 'old' });
   await expect(unarchive('old')).resolves.not.toHaveProperty('chain');
-  expect(sessions.get('orph')).not.toHaveProperty('parent');
+  // The general goes to Unassigned non-chain, so `fm` stays the one root; the captain just moves.
+  const orph = sessions.get('orph');
+  expect(orph).not.toHaveProperty('parent');
+  expect(orph).not.toHaveProperty('chain');
+  expect(sessions.get('kid')).not.toHaveProperty('parent');
+  expect(treeIndex(sessions).roots()).toHaveLength(1);
   // `old` is live again but not `chain`, so a captain of it comes back Unassigned.
   await expect(unarchive('cap')).resolves.not.toHaveProperty('parent');
 });
