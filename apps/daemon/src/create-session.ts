@@ -3,6 +3,7 @@ import type { HarnessKind, SessionSummary } from '@flux/protocol';
 import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
 import type { AgentResolution } from './resolve-agent.ts';
+import { recheckPlacement } from './tree/recheck-placement.ts';
 
 // Creating a session (protocol.md § 7, `sessions.create`): make the worktree, persist the row, log
 // `session.created`. Its own module so the manager surface (ADR 0025) and the Help path (ADR 0008,
@@ -26,7 +27,19 @@ export interface SessionSpec {
   resolution: AgentResolution;
   // The manager session opening this one (ADR 0042 § 9), written with the row.
   opener?: string;
+  // The `chain` manager it reports to (ADR 0042 § 1, tree/place-session.ts), written with the row.
+  parent?: string;
 }
+
+// One step of taking back a refused create: a failure is logged and the next step still runs, so
+// the caller always gets the tree rule's own error.
+const undoStep = async (what: string, step: () => Promise<void>): Promise<void> => {
+  try {
+    await step();
+  } catch (error) {
+    console.error(`flux daemon: refused create, ${what} failed: ${String(error)}`);
+  }
+};
 
 export const createSession = async (
   ctx: HandlerContext,
@@ -41,6 +54,20 @@ export const createSession = async (
   // `worktreesDir` is a normalised absolute path and `session` a UUID, so this is `join` here.
   const worktree = `${ctx.worktreesDir}/${session}`;
   await ctx.git.addWorktree(spec.repo, worktree, spec.branch, exists ? null : base);
+  // No await between this check and the insert; a refused create takes back what it just made.
+  try {
+    recheckPlacement(ctx, spec);
+  } catch (error) {
+    await undoStep(`removing worktree ${worktree}`, () =>
+      ctx.git.removeWorktree(spec.repo, worktree, true),
+    );
+    if (!exists) {
+      await undoStep(`deleting branch ${spec.branch}`, () =>
+        ctx.git.deleteBranch(spec.repo, spec.branch),
+      );
+    }
+    throw error;
+  }
   const record = ctx.sessions.create({
     session,
     title: spec.title ?? spec.branch,
@@ -51,6 +78,7 @@ export const createSession = async (
     harness: spec.harness,
     ...spec.resolution,
     ...(spec.opener === undefined ? {} : { opener: spec.opener }),
+    ...(spec.parent === undefined ? {} : { parent: spec.parent }),
   });
   const { title } = record;
   ctx.log.append(session, {

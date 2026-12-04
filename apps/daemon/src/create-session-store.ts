@@ -106,6 +106,10 @@ export interface SessionStore {
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
   setArchived: (session: string, archived: boolean) => void;
+  // A session's place in the manager tree (ADR 0042 § 15): its parent cleared (Unassigned) and its
+  // `chain` flag dropped, as an unarchive that would break the tree rules needs.
+  clearParent: (session: string) => void;
+  clearChain: (session: string) => void;
   // The context columns, read and written whole; writing them leaves `updated_at` alone, since a
   // reading on every model call is not activity the list should sort by.
   context: (session: string) => ContextState;
@@ -308,6 +312,8 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
+    parent: update('parent'),
+    chain: update('chain'),
     context: db.prepare(
       `UPDATE sessions SET ${contextColumns
         .split(', ')
@@ -352,6 +358,12 @@ const setters = (
   },
   setArchived: (session, archived) => {
     set(st.archived, session, archived ? 1 : 0);
+  },
+  clearParent: (session) => {
+    set(st.parent, session, null);
+  },
+  clearChain: (session) => {
+    set(st.chain, session, null);
   },
 });
 
