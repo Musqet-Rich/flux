@@ -35,7 +35,7 @@ const setup = async () => {
   await repoAt(join(elsewhere, 'linked-app'));
   await symlink(join(elsewhere, 'linked-app'), join(reposDir, 'linked-app'));
   await symlink(elsewhere, join(reposDir, 'musqet', 'out'));
-  // A bare repository, named by its path.
+  // A bare repository: opened by its path, but not a candidate (`repos.list` does not show it).
   await mkdir(join(reposDir, 'tools.git', 'objects'), { recursive: true });
   await writeFile(join(reposDir, 'tools.git', 'HEAD'), 'ref: refs/heads/main\n');
   const db = openDatabase(':memory:');
@@ -86,7 +86,7 @@ test('the repository of an archived session is a candidate', async () => {
 test('a plain directory is refused, listing the repositories found in it', async () => {
   const { ops, worktrees } = await setup();
   await expect(ops.openSession({ ...open, repo: 'musqet' }, 'mgr')).rejects.toThrow(
-    'pass one of these paths instead: musqet-mono, musqet/mob/musqet-build, musqet/muster',
+    /pass one of these paths instead: musqet-mono, musqet\/mob\/musqet-build, musqet\/muster$/u,
   );
   expect(worktrees).toEqual([]);
 });
@@ -94,7 +94,7 @@ test('a plain directory is refused, listing the repositories found in it', async
 test('an unknown name is refused before any worktree is made, the candidates listed', async () => {
   const { ops, worktrees } = await setup();
   await expect(ops.openSession({ ...open, repo: 'nope' }, 'mgr')).rejects.toThrow(
-    'known repositories: linked-app, musqet-mono, musqet/muster, tools.git',
+    /known repositories: linked-app, musqet-mono, musqet\/muster$/u,
   );
   expect(worktrees).toEqual([]);
 });
