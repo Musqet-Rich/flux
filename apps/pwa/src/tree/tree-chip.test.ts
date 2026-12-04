@@ -42,6 +42,16 @@ test.each([
   expect(treeChip.of(session(state, extra))).toBe(chip);
 });
 
+test.each([
+  // A box that sends `attention` and sent none for this session: no routing chip applies.
+  ['waiting_user', {}, 'idle'],
+  ['running', {}, 'running'],
+  ['waiting_user', { attention: 'with_manager' }, 'with-manager'],
+  ['waiting_user', { attention: 'needs_you' }, 'needs-you'],
+] as const)('from an attention-capable box, a %s session with %o is %s', (state, extra, chip) => {
+  expect(treeChip.of(session(state, extra), true)).toBe(chip);
+});
+
 test('counts chips in precedence order, and says them as one line', () => {
   const counts = treeChip.count(['running', 'idle', 'snoozed', 'running', 'needs-you', 'held']);
   expect(counts).toEqual([

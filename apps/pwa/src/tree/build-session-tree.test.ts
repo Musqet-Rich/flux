@@ -22,9 +22,14 @@ const s = (session: string, at: number, extra: Partial<TreeSession> = {}): TreeS
   ...extra,
 });
 
-const view = (folded: string[] = [], seen: Record<string, number> = {}): TreeView => ({
+const view = (
+  folded: string[] = [],
+  seen: Record<string, number> = {},
+  attentionCapable = false,
+): TreeView => ({
   folded: new Set(folded),
   seen: (session) => seen[session],
+  attentionCapable,
 });
 
 const shape = (rows: readonly TreeRow[]): string[] =>
@@ -135,6 +140,9 @@ test('a folded general shows counts of what is beneath it in place of its rows',
     ],
     summary: '1 with manager · 2 running',
   });
+  // Every session is in the tree, so there is no Unassigned heading.
+  expect(tree.unassigned).toEqual([]);
+  expect(tree.heading).toBe(false);
   // Folding the field marshal or a captain does nothing: only generals fold.
   expect(shape(buildSessionTree(sessions, view(['fm', 'c1'])).rows)).toHaveLength(6);
 });
@@ -162,6 +170,20 @@ test('a branch holding a "needs you" stays open when folded, and the badge count
   expect(tree.rows[1]?.branch).toMatchObject({ folded: false, forced: true });
   expect(tree.rows[4]?.branch).toMatchObject({ folded: true, forced: false, summary: '' });
   expect(tree.needsYou).toBe(2);
+});
+
+test('from an attention-capable box, an open ask with no attention is not "needs you"', () => {
+  const tree = buildSessionTree(
+    [
+      s('fm', 0, { chain: true }),
+      s('g', 1, { chain: true, parent: 'fm' }),
+      s('c', 2, { parent: 'g', state: 'waiting_user' }),
+    ],
+    view(['g'], {}, true),
+  );
+  expect(shape(tree.rows)).toEqual(['fm marshal idle', '  g general idle']);
+  expect(tree.rows[1]?.branch).toMatchObject({ folded: true, summary: '1 idle' });
+  expect(tree.needsYou).toBe(0);
 });
 
 test('bad links still end: a cycle heads its own branch, a link to a non-manager is none', () => {
@@ -200,7 +222,8 @@ test('unread counts what arrived since the session was seen, once something elig
     ['new', 0, null],
     ['plain', 4, null],
     ['audit-only', 0, null],
-    ['eligible', 4, 'PR open, CI running'],
+    // Seqs 8 and 9 are audit rows: only 6 and 7 count.
+    ['eligible', 2, 'PR open, CI running'],
     ['read', 0, null],
   ]);
 });

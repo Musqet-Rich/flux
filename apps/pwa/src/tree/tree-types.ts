@@ -50,6 +50,9 @@ export interface TreeView {
   folded: ReadonlySet<string>;
   // The last seq the operator saw each session at; undefined for one not seen yet.
   seen: (session: string) => number | undefined;
+  // The box sends `attention` (from its hello once the flag ships). False or absent: the chip
+  // falls back on the session's state, as for a box that predates it.
+  attentionCapable?: boolean;
 }
 
 export interface SessionTree {
@@ -60,7 +63,7 @@ export interface SessionTree {
   // Everything else that is not archived, in the same order and shape.
   unassigned: TreeRow[];
   // Whether the Unassigned rows sit under a heading: with no `chain` manager, they are simply
-  // the session list.
+  // the session list, and with no rows there is nothing to head.
   heading: boolean;
   // How many sessions show "needs you", folded or not: the tree button's badge.
   needsYou: number;

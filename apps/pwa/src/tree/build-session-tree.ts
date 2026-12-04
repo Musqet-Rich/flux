@@ -55,8 +55,11 @@ const grow = (session: TreeSession, role: TreeRole, depth: number, walk: Walk): 
 const below = (node: TreeNode): TreeSession[] =>
   node.kids.flatMap((kid) => [kid.session, ...below(kid)]);
 
+const chipOf = (session: TreeSession, view: TreeView): string =>
+  treeChip.of(session, view.attentionCapable ?? false);
+
 const fold = (node: TreeNode, view: TreeView): TreeBranch => {
-  const chips = below(node).map((session) => treeChip.of(session));
+  const chips = below(node).map((session) => chipOf(session, view));
   const counts = treeChip.count(chips);
   const chosen = view.folded.has(node.session.session);
   const forced = chosen && chips.includes(treeChip.needsYou);
@@ -64,11 +67,11 @@ const fold = (node: TreeNode, view: TreeView): TreeBranch => {
 };
 
 // What arrived since the operator last saw the session; a session not seen yet counts as read,
-// as on today's tabs, and nothing counts until an unread-eligible event lands.
+// as on today's tabs. Counted up to the last unread-eligible seq, so audit rows after it don't.
 const unread = (session: TreeSession, view: TreeView): number => {
   const seen = view.seen(session.session);
-  if (seen === undefined || (session.unreadSeq ?? session.lastSeq) <= seen) return 0;
-  return Math.max(0, session.lastSeq - seen);
+  const upTo = session.unreadSeq ?? session.lastSeq;
+  return seen === undefined || upTo <= seen ? 0 : upTo - seen;
 };
 
 const emit = (node: TreeNode, view: TreeView, out: TreeRow[]): TreeRow[] => {
@@ -77,7 +80,7 @@ const emit = (node: TreeNode, view: TreeView, out: TreeRow[]): TreeRow[] => {
     session: node.session,
     role: node.role,
     depth: node.depth,
-    chip: treeChip.of(node.session),
+    chip: chipOf(node.session, view),
     status: node.session.lastStatus ?? null,
     unread: unread(node.session, view),
     branch,
@@ -95,9 +98,10 @@ export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeVie
   const linked = (s: TreeSession): boolean => s.parent !== undefined && managers.has(s.parent);
   const children = new Map<string, TreeSession[]>();
   for (const s of live) {
-    if (s.parent !== undefined && linked(s)) {
-      children.set(s.parent, [...(children.get(s.parent) ?? []), s]);
-    }
+    if (s.parent === undefined || !linked(s)) continue;
+    const list = children.get(s.parent);
+    if (list === undefined) children.set(s.parent, [s]);
+    else list.push(s);
   }
   const walk: Walk = { children, placed: new Set() };
   const marshal = live.find((s) => s.chain === true && s.parent === undefined);
@@ -113,7 +117,7 @@ export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeVie
     home: marshal?.session ?? null,
     rows: tree === null ? [] : emit(tree, view, []),
     unassigned,
-    heading: managers.size > 0,
-    needsYou: live.filter((s) => treeChip.of(s) === treeChip.needsYou).length,
+    heading: managers.size > 0 && unassigned.length > 0,
+    needsYou: live.filter((s) => chipOf(s, view) === treeChip.needsYou).length,
   };
 };
