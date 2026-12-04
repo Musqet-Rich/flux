@@ -1,5 +1,6 @@
 import type { AgentSpec, FluxEvent, RpcMethods, SessionSummary } from '@flux/protocol';
 
+import type { ReportStore } from '../chain-floor/create-report-store.ts';
 import type { AskRegistry } from '../create-ask-registry.ts';
 import type { ControlRequest } from '../create-control-socket.ts';
 import type { EventLog } from '../create-event-log.ts';
@@ -33,6 +34,9 @@ export interface ManagerControlOptions {
   // The seq ranges of each session's nudge and compact turns (ADR 0042 § 20), skipped by a read
   // so it still shows the last real reply; absent in tests that do not exercise them.
   held?: { skips: (session: string) => [number, number][] };
+  // How a `chain` manager wants each child reported (ADR 0042 § 6), recorded at open and send;
+  // absent in tests that do not exercise it.
+  reports?: ReportStore;
 }
 
 export type ManagerRequest = Extract<

@@ -1,5 +1,6 @@
 import { guards } from '@flux/protocol';
 
+import { chainTools } from './chain-floor/chain-tools.ts';
 import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
@@ -188,7 +189,7 @@ const renderList = (result: unknown): string => {
 // Only the fields that were provided are forwarded, so an omitted optional stays omitted rather
 // than becoming a blank string the daemon guard would reject.
 const openFields = (input: Record<string, unknown>): Record<string, unknown> => {
-  const keys = ['agent', 'model', 'effort', 'base', 'title'] as const;
+  const keys = ['agent', 'model', 'effort', 'base', 'title', 'report'] as const;
   const out: Record<string, unknown> = {};
   for (const key of keys) if (isString(input[key]) && input[key] !== '') out[key] = input[key];
   return out;
@@ -261,6 +262,7 @@ const callTool =
         session,
         target: input['target'],
         text: input['text'],
+        ...chainTools.reportOf(input),
       });
       return sentText(input['target'], result);
     }
@@ -278,6 +280,7 @@ const callTool =
         session,
         target: input['target'],
         ...limit,
+        ...(input['brief'] === true ? { brief: true } : {}),
       });
       return isRecord(result) && isString(result['digest']) ? result['digest'] : '(no digest)';
     }
@@ -285,7 +288,11 @@ const callTool =
   };
 
 // One value export per file (engineering.md § Code style).
+// `listed(chain)`: the tools as served, with a `chain` manager's extra parameters (ADR 0042).
+const listed = (chain: boolean): typeof tools => chainTools.listed(tools, chain);
+
 export const managerTools: {
   tools: typeof tools;
+  listed: typeof listed;
   callTool: typeof callTool;
-} = { tools, callTool };
+} = { tools, listed, callTool };

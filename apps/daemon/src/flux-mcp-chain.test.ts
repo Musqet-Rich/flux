@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { ControlRequest, ControlSocket } from './create-control-socket.ts';
 import { createControlSocket } from './create-control-socket.ts';
 
-// The real flux-mcp binary started with --chain (ADR 0042 § 3), against a real control
+// The real flux-mcp binary started with --chain (ADR 0042 §§ 3, 6, 8), against a real control
 // socket, so every forwarded request also passes the socket's guard.
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
@@ -59,9 +59,46 @@ interface Tool {
 const listed = async (args: string[]): Promise<Tool[]> =>
   ((await call(args, 'tools/list')) as { tools: Tool[] }).tools;
 
+const paramsOf = (tools: Tool[], name: string): string[] =>
+  Object.keys(tools.find((t) => t.name === name)?.inputSchema.properties ?? {});
+
 test('the floor drops flux_ask for a chain manager and keeps the rest', async () => {
   const names = (await listed(['--chain'])).map((t) => t.name);
   expect(names).not.toContain('flux_ask');
   expect(names).toContain('flux_notify');
   expect((await listed([])).map((t) => t.name)).toContain('flux_ask');
+});
+
+test('a chain manager’s tools take report and brief; a plain manager’s are unchanged', async () => {
+  const chain = await listed(['--manager', '--chain']);
+  expect(paramsOf(chain, 'flux_session_open')).toContain('report');
+  expect(paramsOf(chain, 'flux_session_send')).toContain('report');
+  expect(paramsOf(chain, 'flux_session_broadcast')).toContain('report');
+  expect(paramsOf(chain, 'flux_session_read')).toContain('brief');
+  const plain = await listed(['--manager']);
+  expect(paramsOf(plain, 'flux_session_send')).toEqual(['target', 'text']);
+  expect(paramsOf(plain, 'flux_session_read')).toEqual(['target', 'limit']);
+});
+
+test('report and brief are forwarded to the box', async () => {
+  const args = ['--manager', '--chain'];
+  const tool = (name: string, input: Record<string, unknown>): Promise<unknown> =>
+    call(args, 'tools/call', { name, arguments: input });
+  await tool('flux_session_send', { target: 'c1', text: 'go', report: 'batch' });
+  await tool('flux_session_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
+  await tool('flux_session_read', { target: 'c1', brief: true });
+  await tool('flux_session_broadcast', { text: 'go', targets: ['c1'], report: 'each' });
+  expect(requests).toEqual([
+    { type: 'session.send', session: 'fm', target: 'c1', text: 'go', report: 'batch' },
+    {
+      type: 'session.open',
+      session: 'fm',
+      repo: '/r',
+      branch: 'b',
+      harness: 'claude',
+      report: 'batch',
+    },
+    { type: 'session.read', session: 'fm', target: 'c1', brief: true },
+    { type: 'session.broadcast', session: 'fm', text: 'go', targets: ['c1'], report: 'each' },
+  ]);
 });

@@ -1,6 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
 
 import type { Answer } from '../src/create-ask-registry.ts';
+import { createReportStore } from '../src/chain-floor/create-report-store.ts';
 import { createAskRegistry } from '../src/create-ask-registry.ts';
 import { createControlHandler } from '../src/create-control-handler.ts';
 import { createEventLog } from '../src/create-event-log.ts';
@@ -50,6 +51,7 @@ interface Harness {
   log: ReturnType<typeof createEventLog>;
   sessions: ReturnType<typeof createSessionStore>;
   asks: ReturnType<typeof createAskRegistry>;
+  reports: ReturnType<typeof createReportStore>;
   sends: string[];
   emitted: FluxEvent[];
   ask: (
@@ -68,12 +70,14 @@ export const managerAsksHarness = (): Harness => {
   sessions.create({ ...base, session: 'kid', worktree: '/w/kid', opener: 'mgr' });
   sessions.create({ ...base, session: 'own', worktree: '/w/own' });
   const asks = createAskRegistry();
+  const reports = createReportStore(db);
   const sends: string[] = [];
   const emitted: FluxEvent[] = [];
   const handle = createControlHandler({
     log,
     sessions,
     asks,
+    reports,
     attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
     supervisor: fakeSupervisor(sends),
     emit: (event) => {
@@ -97,5 +101,5 @@ export const managerAsksHarness = (): Harness => {
     const askId = asks.openFor(session).at(-1)?.askId ?? '';
     return { askId, answered };
   };
-  return { handle, log, sessions, asks, sends, emitted, ask };
+  return { handle, log, sessions, asks, reports, sends, emitted, ask };
 };

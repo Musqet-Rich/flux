@@ -142,6 +142,19 @@ const schema = `
     PRIMARY KEY (manager, id)
   );
   CREATE INDEX IF NOT EXISTS inbox_ask ON inbox (ask_id) WHERE ask_id IS NOT NULL;
+  -- How a chain manager wants a child reported (ADR 0042 § 6, chain-floor/create-report-store.ts):
+  -- the default its open set, and the mode each of its sends carried, by the send's msg.user seq.
+  CREATE TABLE IF NOT EXISTS report_defaults (
+    session TEXT PRIMARY KEY,
+    report TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS report_sends (
+    session TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    manager TEXT NOT NULL,
+    report TEXT NOT NULL,
+    PRIMARY KEY (session, seq)
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.

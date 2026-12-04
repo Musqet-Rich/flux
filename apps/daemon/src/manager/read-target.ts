@@ -5,6 +5,7 @@ import { clipLine } from '../clip-line.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord } from '../create-session-store.ts';
 import { managerAsks } from '../manager-asks.ts';
+import { briefRead } from './brief-read.ts';
 import { chainScope } from './chain-scope.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { sessionContext } from './session-context.ts';
@@ -92,6 +93,7 @@ export const readTarget = (
   target: SessionRecord,
   audit: Audit,
 ): unknown => {
+  if (request.brief === true) return briefRead(options, target, audit);
   const limit = request.limit ?? readCap;
   const last = options.log.lastSeq(target.session);
   const since = Math.max(0, last - limit);
