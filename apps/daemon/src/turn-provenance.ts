@@ -146,9 +146,10 @@ const edge = (ctx: ProvenanceState): string[] | null => {
 // A turn that opens with the compaction's lines while the agent's own `/compact` waits (wherever:
 // a folded write held at a pending end may be ahead of it) is that compaction's, `{self}`, logged
 // here unless its edge logged it already. Otherwise the turn takes its writes if nothing has; one
-// that opens with a `/compact` first in line is a `/compact` that did nothing, which takes nothing
-// else and is logged here; any other is logged here only if its edge left that to it.
-const opened = (ctx: ProvenanceState, compacting: boolean): string[] | null => {
+// that opens with a `/compact` first in line, or with one waiting while the session is not
+// `running` (no edge came), is a `/compact` that did nothing, which takes nothing else and is
+// logged here; any other is logged here only if its edge left that to it.
+const opened = (ctx: ProvenanceState, compacting: boolean, running: boolean): string[] | null => {
   const p = ctx.provenance;
   const at = p.unconsumed.findIndex((w) => isCompact(w));
   if (compacting && at !== -1) {
@@ -158,9 +159,11 @@ const opened = (ctx: ProvenanceState, compacting: boolean): string[] | null => {
     p.taken = true;
     return logged(p);
   }
-  // A `/compact` turn never shows the session running, so one that did nothing is logged here too.
-  if (at === 0 && !p.taken) {
-    p.unconsumed.shift();
+  // A `/compact` turn never shows the session running, so one that did nothing is logged here too:
+  // a turn that opens with its `/compact` first in line, or anywhere while no edge has come (a
+  // write folded ahead of it then waits for a turn of its own).
+  if (at !== -1 && !p.taken && (at === 0 || !running)) {
+    p.unconsumed.splice(at, 1);
     p.taken = true;
     return logged(p);
   }

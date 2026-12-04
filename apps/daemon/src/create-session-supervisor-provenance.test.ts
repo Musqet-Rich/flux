@@ -67,12 +67,12 @@ test('a write during a running turn joins it, starts nothing, and is settled by 
 
 test("the agent's own /compact adds nothing to the turn it is sent in, and its own is self", async () => {
   const env = { FLUX_FAKE_FIXTURE: compactFixture, FLUX_FAKE_BY_KIND: '1' };
-  const h = await sessionHarness(env);
+  const h = await sessionHarness({ ...env, FLUX_FAKE_HANG_PREFIX: 'go' });
   await h.supervisor.send('go', [], [], null, [], { manager: 'm1' });
   await h.supervisor.compact('keep the plan');
   expect(h.supervisor.provenance()).toEqual(['manager:m1']);
   expect(h.supervisor.unconsumed()).toBe(true);
-  // Its own turn, after the calling one, opens with the compaction's lines and takes it.
+  // Its own lines take it (here inside the calling turn, which the fake leaves unanswered).
   await until(() => types(h.emitted).includes('compact.boundary'));
   await until(() => h.supervisor.state() === 'idle');
   expect(h.supervisor.unconsumed()).toBe(false);

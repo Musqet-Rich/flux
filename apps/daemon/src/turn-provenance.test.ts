@@ -48,7 +48,7 @@ test('a write the end of the turn overtook waits, and the next turn to open take
   wrote(s, [m1], false);
   ended(s, true);
   expect(hasUnconsumed(s)).toBe(true);
-  expect(opened(s, false)).toBeNull();
+  expect(opened(s, false, false)).toBeNull();
   expect(turnProvenance.current(s)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(false);
 });
@@ -72,7 +72,7 @@ test('a write that starts a turn drops what the binder forgot, keeping a /compac
   expect(edge(s)).toEqual(['self']);
   expect(hasUnconsumed(s)).toBe(true);
   // The /compact's lines in that turn log no second row.
-  expect(opened(s, true)).toBeNull();
+  expect(opened(s, true, false)).toBeNull();
   expect(hasUnconsumed(s)).toBe(false);
 });
 
@@ -81,7 +81,7 @@ test('on a harness that runs a mid-turn write as its own turn (opencode), it wai
   wrote(s, [m1], false);
   expect(turnProvenance.current(s)).toEqual(['operator']);
   ended(s, true);
-  opened(s, false);
+  opened(s, false, false);
   expect(edge(s)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(false);
 });
@@ -93,7 +93,7 @@ test("the oldest write waiting is the turn's own; the others add their sources a
   expect(edge(s)).toEqual(['manager:m1', 'operator']);
   expect(hasUnconsumed(s)).toBe(true);
   ended(s, true);
-  opened(s, false);
+  opened(s, false, false);
   expect(edge(s)).toEqual(['operator']);
   expect(hasUnconsumed(s)).toBe(false);
 });
@@ -107,7 +107,7 @@ test('a write crossing an edge behind the /compact: the compaction logs self, th
   wrote(s, ['other'], false, true);
   wrote(s, ['operator'], false);
   expect(edge(s)).toBeNull();
-  expect(opened(s, true)).toEqual(['self']);
+  expect(opened(s, true, false)).toEqual(['self']);
   ended(s, true);
   expect(hasUnconsumed(s)).toBe(true);
   expect(edge(s)).toEqual(['operator']);
@@ -119,22 +119,37 @@ test('a /compact first in line that opens with no compaction lines did nothing: 
   wrote(s, ['other'], false, true);
   wrote(s, [m1], false);
   ended(s, true);
-  expect(opened(s, false)).toEqual([]);
+  expect(opened(s, false, false)).toEqual([]);
   expect(edge(s)).toBeNull();
   expect(hasUnconsumed(s)).toBe(true);
   ended(s, true);
-  expect(opened(s, false)).toBeNull();
+  expect(opened(s, false, false)).toBeNull();
   expect(turnProvenance.current(s)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-test("a turn that opens with no compaction lines and a write ahead of the /compact is the write's", () => {
+test("with the session running, a turn with no compaction lines and a write ahead of the /compact is the write's", () => {
+  // Its edge came (the write's own), so it is no /compact turn.
   const s = at();
   wrote(s, [m1], false);
   wrote(s, ['other'], false, true);
-  expect(opened(s, false)).toBeNull();
+  expect(opened(s, false, true)).toBeNull();
   expect(turnProvenance.current(s)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(true);
+});
+
+test('with no edge, a turn with no compaction lines while a /compact waits behind a write is that /compact', () => {
+  // A /compact turn shows no `requesting`: one that did nothing logs [] and the write waits.
+  const s = runningTurn();
+  wrote(s, [m1], false);
+  wrote(s, ['other'], false, true);
+  ended(s, true);
+  expect(opened(s, false, false)).toEqual([]);
+  expect(hasUnconsumed(s)).toBe(true);
+  ended(s, true);
+  expect(opened(s, false, false)).toBeNull();
+  expect(edge(s)).toEqual(['manager:m1']);
+  expect(hasUnconsumed(s)).toBe(false);
 });
 
 test('the compaction opens as self even behind a folded write re-marked to wait', () => {
@@ -143,10 +158,10 @@ test('the compaction opens as self even behind a folded write re-marked to wait'
   wrote(s, [m1], false);
   wrote(s, ['other'], false, true);
   ended(s, true);
-  expect(opened(s, true)).toEqual(['self']);
+  expect(opened(s, true, false)).toEqual(['self']);
   // W still waits, for its own turn or the settle window.
   ended(s, true);
-  expect(opened(s, false)).toBeNull();
+  expect(opened(s, false, false)).toBeNull();
   expect(turnProvenance.current(s)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(false);
 });
@@ -157,7 +172,7 @@ test('a stray edge with a write ahead of the /compact: the compaction logs self,
   wrote(s, ['other'], false, true);
   ended(s, true);
   expect(edge(s)).toBeNull();
-  expect(opened(s, true)).toEqual(['self']);
+  expect(opened(s, true, false)).toEqual(['self']);
   expect(hasUnconsumed(s)).toBe(true);
 });
 
@@ -166,7 +181,7 @@ test('a stray edge with a write ahead of the /compact and no compaction lines is
   wrote(s, [m1], false);
   wrote(s, ['other'], false, true);
   expect(edge(s)).toBeNull();
-  expect(opened(s, false)).toEqual(['manager:m1']);
+  expect(opened(s, false, true)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(true);
 });
 

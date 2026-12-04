@@ -92,7 +92,9 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     mapped.compacting === true
   ) {
     // A turn's first line logs its `turn.started` when its edge could not (ADR 0042 § 4).
-    const row = ctx.started ? null : turnProvenance.opened(ctx, mapped.compacting === true);
+    const running = ctx.state === 'running' || ctx.state === 'waiting_user';
+    const compacting = mapped.compacting === true;
+    const row = ctx.started ? null : turnProvenance.opened(ctx, compacting, running);
     if (row !== null) turnStarted(ctx, row);
     supervisorTurns.started(ctx);
   }

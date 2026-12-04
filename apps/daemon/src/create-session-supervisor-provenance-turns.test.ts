@@ -161,6 +161,7 @@ const scenarios: [string, () => Promise<Run>, string[][]][] = [
       await h.supervisor.send('go', [], [], null, [], 'operator');
       await h.supervisor.send('W', [], [], null, [], m1);
       await until(() => ends(h.emitted) === 1);
+      await until(() => h.supervisor.state() === 'idle');
       await h.supervisor.compact();
       await until(() => ends(h.emitted) === 3);
       return { emitted: h.emitted, close: () => h.supervisor.close() };
@@ -182,6 +183,18 @@ const scenarios: [string, () => Promise<Run>, string[][]][] = [
     async () => {
       const h = await sessionHarness(byKind('compact-no-op'));
       await h.supervisor.send('go', [], [], null, [], 'operator');
+      await h.supervisor.compact();
+      await until(() => ends(h.emitted) === 2);
+      return { emitted: h.emitted, close: () => h.supervisor.close() };
+    },
+    [['operator'], []],
+  ],
+  [
+    'a /compact that does nothing behind a write folded into the turn it was sent in',
+    async () => {
+      const h = await sessionHarness(byKind('compact-no-op', { FLUX_FAKE_HANG_PREFIX: 'W' }));
+      await h.supervisor.send('go', [], [], null, [], 'operator');
+      await h.supervisor.send('W', [], [], null, [], m1);
       await h.supervisor.compact();
       await until(() => ends(h.emitted) === 2);
       return { emitted: h.emitted, close: () => h.supervisor.close() };
