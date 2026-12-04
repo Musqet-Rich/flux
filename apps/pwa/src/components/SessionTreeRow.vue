@@ -2,12 +2,14 @@
 import { computed } from 'vue';
 
 import type { IconName } from '../icons/icons.ts';
+import type { Store } from '../store/create-store.ts';
 import type { TreeAction } from '../tree/tree-action.ts';
 import { treeAction } from '../tree/tree-action.ts';
 import { treeChip } from '../tree/tree-chip.ts';
 import type { TreeRow } from '../tree/tree-types.ts';
 import { contextMark } from './context-mark.ts';
 import Icon from './Icon.vue';
+import TreeRowMenu from './TreeRowMenu.vue';
 
 // One row of the session tree (ADR 0042 § 17): the role by indentation and an icon, the title,
 // the context mark (§ 20), the unread count, one state chip, and the last report's `status:` on
@@ -18,9 +20,10 @@ import Icon from './Icon.vue';
 // A held or paused row offers Release, a manager paused since restart Resume all
 // (tree-action.ts). The row's button is named by its content, so a screen reader hears the chip,
 // the unread count, the context mark and the status line too. The `extra` slot sits after the
-// title for a later per-row badge.
+// title for a later per-row badge. The row ends in its menu (TreeRowMenu), which draws itself
+// only while the box takes the tree calls and the session has somewhere to go.
 
-const props = defineProps<{ row: TreeRow; active: boolean }>();
+const props = defineProps<{ row: TreeRow; active: boolean; store: Store }>();
 defineEmits<{ select: []; fold: []; act: [action: TreeAction] }>();
 
 const icons: Record<string, IconName> = { marshal: 'home', general: 'general', captain: 'task' };
@@ -91,6 +94,7 @@ const foldLabel = computed(() => {
     <button v-if="action !== null" type="button" class="act" @click="$emit('act', action)">
       {{ treeAction.label(action) }}
     </button>
+    <TreeRowMenu :store="store" :session="row.session" />
   </li>
 </template>
 
@@ -199,7 +203,7 @@ const foldLabel = computed(() => {
   border-style: dashed;
 }
 
-/* The context mark and unread count, as on the tabs (SessionTabs.vue). */
+/* The context mark and the unread count. */
 .ctx {
   flex: none;
   min-width: 0.5rem;

@@ -196,6 +196,11 @@ export interface StoreState {
   // 0042 § 17), and the session tree reads `attention` alone; false until connected and from a
   // daemon before it, when an open ask reads as "needs you". Hosts pass it to SessionTree.
   attentionCapable: boolean;
+  // The box takes the operator's tree calls (ADR 0042 § 17): `sessions.setParent` and
+  // `sessions.create`'s `parent`, which the PWA offers only while this is true. Read from
+  // `hello.attention`, which the box sets exactly while its chain gate is open, until the flip
+  // (S2-23) ships `hello.hierarchy`; false until connected and from a daemon before them.
+  hierarchy: boolean;
   // The daemon self-update in progress, or idle (all null).
   update: DaemonUpdate;
   // The last update check Settings ran, or null before it opens (settings-actions.ts).
@@ -320,6 +325,7 @@ export const storeState = (): StoreState =>
     contextSettings: false,
     alerts: false,
     attentionCapable: false,
+    hierarchy: false,
     update: { target: null, phase: null, failed: null },
     updateCheck: null,
     error: null,
