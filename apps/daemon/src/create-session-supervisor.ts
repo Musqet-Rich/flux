@@ -37,8 +37,17 @@ export type {
 // agent it is speaking to is the adapter's business: a stateful line mapper (read side) and a
 // spawn function (write side), both chosen by the pool from the session's agent kind. A nudge
 // sequence (create-context-sequence.ts) may hold a write and send its own steps first.
-const { append, changedFile, checkHead, lastSpec, meter, restates, setState, stamped, turnStarted } =
-  supervisorContext;
+const {
+  append,
+  changedFile,
+  checkHead,
+  lastSpec,
+  meter,
+  restates,
+  setState,
+  stamped,
+  turnStarted,
+} = supervisorContext;
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
