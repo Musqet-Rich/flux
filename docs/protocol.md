@@ -199,6 +199,7 @@ type FluxEvent =
         stopReason?: string;
         usage?: TokenUsage;
         contextTokens?: number; // the session's context size as the turn ended (ADR 0042 § 20): its last main-agent `agent.context` reading, never `usage`; absent with no reading (opencode, or none yet since a clear)
+        error?: boolean; // the turn ended on an error the harness flagged (Claude's `is_error` result: an API error, a usage limit); absent otherwise. pi says so with `stopReason: 'error'`. A wake carried by such a turn goes back to the manager's inbox (ADR 0042 § 7)
       }
     >
   | Envelope<'rate_limit', { windows: RateWindow[] }> // emitted when the agent reports a change

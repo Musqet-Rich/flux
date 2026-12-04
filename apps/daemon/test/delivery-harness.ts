@@ -1,0 +1,129 @@
+import type { FluxEvent, SessionState } from '@flux/protocol';
+
+import type { EventLog } from '../src/create-event-log.ts';
+import { createEventLog } from '../src/create-event-log.ts';
+import { createSessionStore } from '../src/create-session-store.ts';
+import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
+import { createDelivery } from '../src/delivery/create-delivery.ts';
+import { openDatabase } from '../src/open-database.ts';
+import { createInboxStore } from '../src/routing/create-inbox-store.ts';
+import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
+
+// Delivery (ADR 0042 § 7) over a real database: a `chain` manager `m` with a child `c`, a clock
+// and timers the test moves (`advance`), and the manager's supervisor faked at its edge: it logs
+// the wake's `msg.user` as the supervisor does and keeps the texts it was sent.
+
+export interface DeliveryHarness {
+  log: EventLog;
+  delivery: Delivery;
+  // The manager's supervisor's answers to the send gate.
+  manager: { state: SessionState; unconsumed: boolean };
+  sent: string[];
+  // Adds an entry to `m`'s inbox and emits its `routed` event.
+  add: (entry: Partial<NewEntry> & { id: string }) => void;
+  // Appends to a session's log and emits it.
+  append: (session: string, type: string, payload: unknown) => FluxEvent;
+  // The wake's turn on `m`: started, then `turn.ended` with `ended`, then idle.
+  turn: (ended?: object) => void;
+  // Moves the clock and fires every timer that is due.
+  advance: (ms: number) => void;
+  states: () => Record<string, string>;
+  entries: () => InboxEntry[];
+}
+
+const all = ['queued', 'in_flight', 'delivered', 'escalated', 'superseded', 'dropped'] as const;
+
+const record = (session: string, parent?: string) => ({
+  session,
+  title: session === 'c' ? 'Captain' : session,
+  repo: '/r',
+  worktree: `/w/${session}`,
+  branch: 'b',
+  base: 'HEAD',
+  harness: 'claude' as const,
+  ...(parent === undefined ? { manager: true, chain: true } : { parent }),
+});
+
+interface Pending {
+  at: number;
+  run: () => void;
+  live: boolean;
+}
+
+const timers = (clock: { t: number }) => {
+  const pending: Pending[] = [];
+  const schedule = (run: () => void, ms: number) => {
+    const timer = { at: clock.t + ms, run, live: true };
+    pending.push(timer);
+    return {
+      cancel: () => {
+        timer.live = false;
+      },
+    };
+  };
+  const advance = (ms: number): void => {
+    clock.t += ms;
+    const due = pending.filter((p) => p.live && p.at <= clock.t);
+    for (const p of due) p.live = false;
+    for (const p of due) p.run();
+  };
+  return { schedule, advance };
+};
+
+const stores = (clock: { t: number }) => {
+  const db = openDatabase(':memory:');
+  const date = (): Date => new Date(clock.t);
+  const log = createEventLog({ db, now: date });
+  const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now: date });
+  sessions.create(record('m'));
+  sessions.create(record('c', 'm'));
+  return { log, sessions, inbox: createInboxStore(db, date) };
+};
+
+export const deliveryHarness = (chainGate = true): DeliveryHarness => {
+  const clock = { t: Date.UTC(2026, 11, 4, 10) };
+  const { log, sessions, inbox } = stores(clock);
+  const { schedule, advance } = timers(clock);
+  const delivery = createDelivery({ log, sessions, inbox, now: () => clock.t, schedule });
+  const append = (session: string, type: string, payload: unknown): FluxEvent => {
+    const event = log.append(session, { type, payload } as never);
+    delivery.observe(event);
+    return event;
+  };
+  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false };
+  const sent: string[] = [];
+  const target: WakeTarget = {
+    send: (text) => {
+      sent.push(text);
+      return Promise.resolve(append('m', 'msg.user', { text }).seq);
+    },
+    state: () => manager.state,
+    unconsumed: () => manager.unconsumed,
+  };
+  const emit = (e: FluxEvent): void => {
+    delivery.observe(e);
+  };
+  delivery.connect({ emit, supervisor: () => target, chainGate });
+  const add = (entry: Partial<NewEntry> & { id: string }): void => {
+    let routed: FluxEvent | null = null;
+    inbox.add(
+      { manager: 'm', child: 'c', kind: 'done', waking: true, text: 'x', ...entry },
+      (s) => {
+        routed = log.append('c', {
+          type: 'routed',
+          payload: { target: 'm', entryId: s.id, kind: s.kind, waking: s.waking },
+        });
+      },
+    );
+    if (routed !== null) delivery.observe(routed);
+  };
+  const turn = (ended: object = {}): void => {
+    append('m', 'turn.started', { provenance: ['wake'] });
+    append('m', 'turn.ended', ended);
+    append('m', 'session.state', { state: 'idle' });
+  };
+  const entries = (): InboxEntry[] => inbox.entries('m', all);
+  const states = (): Record<string, string> =>
+    Object.fromEntries(entries().map((e) => [e.id, e.state]));
+  return { log, delivery, manager, sent, add, append, turn, advance, states, entries };
+};

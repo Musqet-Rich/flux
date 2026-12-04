@@ -8,6 +8,7 @@ import { routePlan } from './route-plan.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
 import type { PartsOptions } from './turn-sources.ts';
 import { turnSources } from './turn-sources.ts';
+import { wakeQuestion } from './wake-question.ts';
 import type { TurnEnd, TurnTally } from './turn-tally.ts';
 
 // A routed turn's end and a raised ask, written to the inboxes (ADR 0042 §§ 5, 19), each entry
@@ -67,7 +68,10 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
     crash: end === 'crashed',
     modeOf: (m) => modeOf(o, session, t, m),
     message: operatorMessage(o, session, t),
-    judge: routeMarks.judge(o.marks, tree, session, completion),
+    judge: routeMarks.judge(o.marks, tree, session, {
+      completion,
+      wakeCarried: provenance.includes('wake') && wakeQuestion.carried(o.inbox, session),
+    }),
     manager,
     armed: plan.kind === 'operator' && o.marks.has(plan.targets[0] ?? '', 'armed'),
   };

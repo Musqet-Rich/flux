@@ -285,6 +285,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
+  supervisorTurns.refuseWake(ctx, out.from);
   const step = out.step === undefined ? null : stepper(ctx);
   const starts = startsTurn(ctx);
   const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';

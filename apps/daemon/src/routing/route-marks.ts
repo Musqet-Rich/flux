@@ -22,9 +22,15 @@ const reached = (marks: RoutingMarks, tree: TreeIndex, session: string, operator
   if (operator) for (const id of tree.ancestors(session)) clear(marks, id);
 };
 
-// The wake that started a manager's turn carrying a new question from below needs the wake's
-// entries (S2-12); until then no wake turn exists, and the input is false.
-const judge = (marks: RoutingMarks, tree: TreeIndex, session: string, completion: boolean) => {
+// `wakeCarried`: the wake that started the turn carried a new question from below
+// (wake-question.ts), so the manager's own question is never buried under its first.
+const judge = (
+  marks: RoutingMarks,
+  tree: TreeIndex,
+  session: string,
+  f: { completion: boolean; wakeCarried: boolean },
+) => {
+  const { completion } = f;
   const pending = marks.has(session, 'pending');
   const chainManager = tree.get(session)?.chain === true;
   const repeat: Judge['repeat'] = (question) =>
@@ -33,7 +39,7 @@ const judge = (marks: RoutingMarks, tree: TreeIndex, session: string, completion
       chainManager,
       raisedAt: pending ? 1 : null,
       clearedAt: null,
-      wakeCarriedNewQuestion: false,
+      wakeCarriedNewQuestion: f.wakeCarried,
     }).repeat;
   return { repeat, completion };
 };

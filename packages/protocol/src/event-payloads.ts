@@ -114,6 +114,9 @@ export interface EventPayloads extends RoutingPayloads {
     // call (`agent.context`), never `usage`, which sums the turn's calls. Absent when the box
     // has no reading (opencode, or no call yet since a `/clear`).
     contextTokens?: number;
+    // The turn ended on an error the harness flagged (an API error, a usage limit); absent when it
+    // did not. A wake carried by such a turn goes back to the inbox (ADR 0042 § 7).
+    error?: boolean;
   };
   rate_limit: { windows: RateWindow[] };
   // What the agent reports it is running (ADR 0028): the model id as the harness names it on
@@ -271,7 +274,8 @@ export const eventPayloads: PayloadGuards = {
     isOptional(v['numTurns'], isInteger) &&
     isOptional(v['stopReason'], isString) &&
     isOptional(v['usage'], isTokenUsage) &&
-    isOptional(v['contextTokens'], isInteger),
+    isOptional(v['contextTokens'], isInteger) &&
+    isOptional(v['error'], isBoolean),
   rate_limit: (v): v is EventPayloads['rate_limit'] =>
     isRecord(v) && isArrayOf(v['windows'], isRateWindow),
   'agent.spec': (v): v is EventPayloads['agent.spec'] =>

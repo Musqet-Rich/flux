@@ -102,3 +102,21 @@ test("a turn taking an operator write never settles an ancestor's question asked
     ['needs', false],
   ]);
 });
+
+test("a manager's restated question is new when its wake carried a new question from below", () => {
+  const t = routerHarness();
+  t.turn('g', { provenance: ['wake'], notifies: [blocked('merge?')] });
+  t.escalate('fm', 'e1');
+  t.turn('c', { provenance: [], notifies: [blocked('which branch?')] });
+  t.wake('g', ['e2']);
+  t.turn('g', { provenance: ['wake'], notifies: [blocked('merge? and branch?')] });
+  t.escalate('fm', 'e3');
+  t.turn('c2', { provenance: [], notifies: [ask('none')] });
+  t.wake('g', ['e4']);
+  t.turn('g', { provenance: ['wake'], notifies: [blocked('merge?')] });
+  expect(shape(t, 'fm')).toEqual([
+    ['blocked', true],
+    ['blocked', true],
+    ['needs', false],
+  ]);
+});

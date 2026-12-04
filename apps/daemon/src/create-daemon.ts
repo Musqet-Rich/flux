@@ -139,6 +139,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  parts.services.delivery.stop();
   parts.shell.stopAll();
   parts.transport.stop();
   parts.services.asks.close();
@@ -209,14 +210,15 @@ const env = (config: DaemonConfig) => ({
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
 // The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
-// then the attention tracker (§ 17), so it reads an inbox the router has already written. Transport exists by the
-// time anything emits.
+// then the attention tracker (§ 17), so it reads an inbox the router has already written; then
+// delivery (§ 7), which wakes managers from that inbox. Transport exists by the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
     router: Services['router'],
     attention: Services['attention'],
+    delivery: Services['delivery'],
   ) =>
   (event: FluxEvent): void => {
     // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
@@ -225,6 +227,7 @@ const emitter =
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
     router.observe(event);
     attention.observe(event);
+    delivery.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -234,14 +237,14 @@ const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   config: DaemonConfig,
-  services: Pick<Services, 'context' | 'router' | 'attention'>,
+  services: Pick<Services, 'context' | 'router' | 'attention' | 'delivery'>,
 ) => {
-  const { context, router, attention } = services;
+  const { context, router, attention, delivery } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
   const emitEphemeral = (data: Ephemeral): void =>
     void transport().broadcast(notifier.ephemeralFrame(data));
   const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
-  const emit = emitter(notifier, transport, router, attention);
+  const emit = emitter(notifier, transport, router, attention, delivery);
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
   router.connect({ emit, ...gate });
   attention.connect({ emitEphemeral, ...gate });
@@ -313,6 +316,9 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
   const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config.closeGraceMs);
+  // Delivery (ADR 0042 § 7) sends its wakes through the supervisors, which exist only now.
+  const gated = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
+  services.delivery.connect({ emit, supervisor: supervisors.get, ...gated });
   const update = createUpdateService(
     config,
     () => transport,

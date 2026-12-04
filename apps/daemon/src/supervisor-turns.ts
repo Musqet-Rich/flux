@@ -1,3 +1,4 @@
+import { DaemonError } from './daemon-error.ts';
 import type { Context } from './supervisor-context.ts';
 import type { SendFrom } from './supervisor-types.ts';
 import { turnProvenance } from './turn-provenance.ts';
@@ -115,6 +116,13 @@ const interrupted = (ctx: TurnState): void => {
   ctx.queued = [];
 };
 
+// A wake is a daemon-originated send (ADR 0042 § 4): it must start a turn of its own, so it is
+// refused when a write got in while it was prepared, never folded into that write's turn.
+const refuseWake = (ctx: Context, from: SendFrom): void => {
+  if (from !== 'wake' || (startsTurn(ctx) && !turnProvenance.hasUnconsumed(ctx))) return;
+  throw new DaemonError('conflict', 'another write reached the session first');
+};
+
 const operatorAt = (ctx: TurnState): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
 
 export const supervisorTurns: {
@@ -126,4 +134,15 @@ export const supervisorTurns: {
   reset: typeof reset;
   interrupted: typeof interrupted;
   operatorAt: typeof operatorAt;
-} = { startsTurn, markWrite, started, stirring, ended, reset, interrupted, operatorAt };
+  refuseWake: typeof refuseWake;
+} = {
+  startsTurn,
+  markWrite,
+  started,
+  stirring,
+  ended,
+  reset,
+  interrupted,
+  operatorAt,
+  refuseWake,
+};

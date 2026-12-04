@@ -133,6 +133,7 @@ const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string,
   ctx.attention?.interrupted(session);
   const state = supervisor.state();
   if (state === 'running' || state === 'waiting_user') ctx.router?.interrupted(session);
+  ctx.delivery?.interrupted(session);
   supervisor.interrupt();
   return Promise.resolve({});
 };
