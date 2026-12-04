@@ -16,9 +16,9 @@ const report =
   'your manager, and so does a report it cannot parse. Use level done when your task is ' +
   'complete, blocked when you cannot go on, info for progress.';
 
+// Word for word from the slice plan (R4), capitalised only to start the sentence.
 const watch =
-  "If you're waiting on CI or a review, keep a background watch running, or you'll be reported " +
-  'idle: once nothing runs and nothing is queued to you, your manager is told you are idle.';
+  "If you're waiting on CI or a review, keep a background watch running, or you'll be reported idle";
 
 const noAsk =
   'You have no flux_ask, whatever the text above says: a blocked manager would stop its whole ' +
@@ -30,11 +30,13 @@ const wakes = [
     'from the operator. Each starts `[flux wake] <n> entries; context <k> tokens`, then one line ' +
     'per entry, `[flux] <entry id> <session> "<title>" <kind>: <text>`, with the turn\'s final ' +
     'reply as an indented block under it.',
-  'A blocked, a question, any `needs:` other than exactly `none`, a crash, a stop without a ' +
-    'report, and a done from a `report: "each"` send wake you. A done with `needs: none` from a ' +
-    '`report: "batch"` send waits in a digest until none of that batch is still running; a ' +
-    'question a child already raised is not raised again. Wakes are at least 2 minutes apart, ' +
-    'and anything else pending rides along with the next one.',
+  'A blocked, a question, any `needs:` other than exactly `none`, a crash, a restart, a stop ' +
+    'without a report, a done from a `report: "each"` send, and a captain from an `each` send ' +
+    'going idle with nothing queued wake you. A done with `needs: none` from a `report: "batch"` ' +
+    'send (and a batch captain going idle) waits in a digest until none of that batch is still ' +
+    'running or holding an open ask, or until the oldest such done is 60 minutes old; a question ' +
+    'a child already raised is not raised again. Wakes are at least 2 minutes apart, and ' +
+    'anything else pending rides along with the next one.',
   "Answer a child's flux_ask with flux_session_answer. Delivery can repeat: record the entry ids " +
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
 ].join('\n');
@@ -58,13 +60,14 @@ const general = [
   "Relay the operator's answer to a captain's question promptly.",
 ].join('\n');
 
-// Its parent, when it has one that is not archived: the manager its reports go to.
+// Its parent, when it is live (neither archived nor down, as the tree rules have it): the manager
+// its reports go to.
 const liveParent = (
   tree: ReturnType<typeof treeIndex>,
   s: SessionSummary,
 ): SessionSummary | undefined => {
   const parent = s.parent === undefined ? undefined : tree.get(s.parent);
-  return parent?.archived === true ? undefined : parent;
+  return parent?.archived === true || parent?.down === true ? undefined : parent;
 };
 
 // The appended lines for `session`, or undefined when it is outside the tree.

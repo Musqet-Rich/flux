@@ -113,3 +113,11 @@ test('a chain open sets the child’s default report; a plain manager may not na
   expect(h.reports.defaultOf('new')).toBe('batch');
   await expect(opener(h, 'mgr')('batch')).rejects.toThrow(/only for chain managers/u);
 });
+
+test('a captain under a chain manager keeps flux_ask: its question is logged and answerable', async () => {
+  const h = setup();
+  const { askId, answered } = h.ask('cap', 'Which base?');
+  expect(h.emitted.filter((e) => e.type === 'ask')).toHaveLength(1);
+  await h.handle({ type: 'session.answer', session: 'fm', target: 'cap', askId, answer: 'main' });
+  await expect(answered).resolves.toMatchObject({ answer: 'main' });
+});

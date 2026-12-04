@@ -16,6 +16,8 @@ const sessions = {
     row('old', { chain: true, archived: true }),
     row('orph', { chain: true, parent: 'old' }),
     row('flat'),
+    row('dn', { chain: true, down: true }),
+    row('stray', { parent: 'dn' }),
   ],
 };
 
@@ -31,9 +33,12 @@ test('a captain gets its depth, the report format and the background-watch line,
   expect(text).toContain('You are at depth 2 of the Flux command chain');
   expect(text).toContain('You report to manager session gen.');
   expect(text).toContain('`status: <what you did> / needs: <what you need, or exactly none>');
-  expect(text).toContain(
-    "If you're waiting on CI or a review, keep a background watch running, or you'll be reported idle",
-  );
+  // R4 word for word, and nothing after it.
+  expect(
+    text.endsWith(
+      "\n\nIf you're waiting on CI or a review, keep a background watch running, or you'll be reported idle",
+    ),
+  ).toBe(true);
   expect(text).not.toContain('flux_ask');
   expect(text).not.toContain('How wakes work');
 });
@@ -45,6 +50,10 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).toContain('You have no flux_ask');
   expect(text).toContain('How wakes work');
   expect(text).toContain('exactly `none`');
+  expect(text).toContain('a restart');
+  expect(text).toContain('a captain from an `each` send going idle');
+  expect(text).toContain('still running or holding an open ask');
+  expect(text).toContain('60 minutes old');
   expect(text).toContain('flux_session_read with brief: true first');
   expect(text).toContain('report: "batch"');
   expect(text).toContain('Hand external waits (CI, review bots) to a captain');
@@ -63,4 +72,8 @@ test('an orphaned general keeps the manager lines but reports to no archived mar
   const text = prompt('orph');
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are a general');
+});
+
+test('a captain whose parent is down is not routed, as with an archived one', () => {
+  expect(chainPrompt(sessions, 'stray')).toBeUndefined();
 });
