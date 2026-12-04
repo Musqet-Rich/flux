@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { reactive } from 'vue';
+import { reactive, watch } from 'vue';
 
 import { useSeenSeqs } from '../composables/useSeenSeqs.ts';
 import { useSessionTree } from '../composables/useSessionTree.ts';
 import type { Store } from '../store/create-store.ts';
 import type { TreeAction } from '../tree/tree-action.ts';
-import type { TreeSession } from '../tree/tree-types.ts';
+import type { TreeRow, TreeSession } from '../tree/tree-types.ts';
 import DaemonPicker from './DaemonPicker.vue';
 import Icon from './Icon.vue';
 import SessionTreeRow from './SessionTreeRow.vue';
@@ -38,9 +38,20 @@ const tree = useSessionTree(sessions, () => ({
   attentionCapable: props.attentionCapable ?? false,
 }));
 
-const fold = (session: string): void => {
-  if (!folded.delete(session)) folded.add(session);
+// A forced-open branch only drops its fold, so it does not collapse under the operator's thumb
+// once its needs-you clears.
+const fold = (row: TreeRow): void => {
+  const session = row.session.session;
+  if (!folded.delete(session) && row.branch?.forced !== true) folded.add(session);
 };
+// A general that is gone (deleted, or the daemon switched) leaves no fold behind.
+watch(
+  () => sessions().map((s) => s.session),
+  (ids) => {
+    const live = new Set(ids);
+    for (const session of folded) if (!live.has(session)) folded.delete(session);
+  },
+);
 const act = (session: string, action: TreeAction): void => {
   emit('release', action === 'release' ? session : null);
 };
@@ -61,7 +72,7 @@ const act = (session: string, action: TreeAction): void => {
         :row="row"
         :active="row.session.session === active"
         @select="$emit('select', row.session.session)"
-        @fold="fold(row.session.session)"
+        @fold="fold(row)"
         @act="act(row.session.session, $event)"
       >
         <template #extra><slot name="row-extra" :session="row.session" /></template>
@@ -75,7 +86,7 @@ const act = (session: string, action: TreeAction): void => {
         :row="row"
         :active="row.session.session === active"
         @select="$emit('select', row.session.session)"
-        @fold="fold(row.session.session)"
+        @fold="fold(row)"
         @act="act(row.session.session, $event)"
       >
         <template #extra><slot name="row-extra" :session="row.session" /></template>

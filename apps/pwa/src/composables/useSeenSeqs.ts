@@ -17,6 +17,9 @@ export const useSeenSeqs = (
       for (const [session, lastSeq] of seqs) {
         if (session === open || !seen.has(session)) seen.set(session, lastSeq);
       }
+      // A session no longer listed (deleted, or the daemon switched) is forgotten.
+      const live = new Set(seqs.map(([session]) => session));
+      for (const session of seen.keys()) if (!live.has(session)) seen.delete(session);
     },
     { immediate: true },
   );

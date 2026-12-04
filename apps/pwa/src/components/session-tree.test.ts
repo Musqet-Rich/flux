@@ -43,7 +43,7 @@ const mountTree = async (sessions: TreeSession[], active: string | null = null) 
 type Wrapper = Awaited<ReturnType<typeof mountTree>>['wrapper'];
 
 const names = (wrapper: Wrapper): string[] =>
-  wrapper.findAll('button.open').map((b) => b.attributes('aria-label') ?? '');
+  wrapper.findAll('button.open').map((b) => b.find('.title').text());
 
 const row = (wrapper: Wrapper, session: string) =>
   wrapper.find(`[data-session="${session}"]`).element.closest('li');
@@ -104,14 +104,57 @@ test('folding a general hides its captain and counts what is beneath', async () 
   box.store.stop();
 });
 
-test('a branch holding a "needs you" stays open and its caret cannot fold it', async () => {
-  const { box, wrapper } = await mountTree(fleet({ attention: 'needs_you' }));
+test('a "needs you" holds its branch open, and a tap then drops the fold for good', async () => {
+  const { box, wrapper } = await mountTree(fleet());
   await wrapper.find('button.caret').trigger('click');
+  expect(names(wrapper)).not.toContain('T c');
+  box.store.state.sessions = fleet({ attention: 'needs_you' });
+  await flushPromises();
   expect(names(wrapper)).toContain('T c');
   const caret = wrapper.find('button.caret');
-  expect(caret.attributes('disabled')).toBeDefined();
-  expect(caret.attributes('title')).toBe('Open: something beneath needs you');
+  expect(caret.attributes('aria-disabled')).toBe('true');
+  expect(caret.attributes('disabled')).toBeUndefined();
+  expect(caret.attributes('aria-label')).toBe('T g is kept open: something beneath needs you');
   expect(row(wrapper, 'c')?.querySelector('.chip')?.textContent).toBe('needs you');
+  await caret.trigger('click');
+  box.store.state.sessions = fleet();
+  await flushPromises();
+  expect(names(wrapper)).toContain('T c');
+  expect(wrapper.find('button.caret').attributes('aria-expanded')).toBe('true');
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a general with nothing beneath has no caret', async () => {
+  const { box, wrapper } = await mountTree(fleet().slice(0, 2));
+  expect(names(wrapper)).toEqual(['Home: T m', 'T g']);
+  expect(wrapper.find('button.caret').exists()).toBe(false);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a row is named by its content, chip and unread count included', async () => {
+  const { box, wrapper } = await mountTree([s('a', 1, { attention: 'needs_you' })]);
+  box.store.state.sessions = [s('a', 1, { attention: 'needs_you', lastSeq: 8 })];
+  await flushPromises();
+  const button = wrapper.find('button.open');
+  expect(button.attributes('aria-label')).toBeUndefined();
+  expect(button.text()).toContain('T a');
+  expect(button.text()).toContain('3 new');
+  expect(button.text()).toContain('needs you');
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a session that leaves the list takes its fold and its seen seq with it', async () => {
+  const { box, wrapper } = await mountTree(fleet());
+  await wrapper.find('button.caret').trigger('click');
+  box.store.state.sessions = [s('m', 1, { chain: true })];
+  await flushPromises();
+  box.store.state.sessions = fleet({ lastSeq: 9 });
+  await flushPromises();
+  expect(names(wrapper)).toEqual(['Home: T m', 'T g', 'T c', 'T f']);
+  expect(wrapper.find('.unread').exists()).toBe(false);
   wrapper.unmount();
   box.store.stop();
 });
@@ -142,8 +185,8 @@ test('counts unread behind the operator, never on the open session, up to the un
     s('f', 4, { lastSeq: 12, unreadSeq: 8 }),
   ];
   await flushPromises();
-  expect(wrapper.findAll('.unread').map((u) => u.text())).toEqual(['3']);
-  expect(row(wrapper, 'f')?.querySelector('.unread')?.getAttribute('aria-label')).toBe('3 new');
+  expect(wrapper.findAll('.unread').map((u) => u.text())).toEqual(['3 new']);
+  expect(row(wrapper, 'f')?.querySelector('.unread')?.textContent).toBe('3 new');
   wrapper.unmount();
   box.store.stop();
 });
