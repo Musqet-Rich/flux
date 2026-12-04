@@ -67,7 +67,9 @@ const leftCrash = (l: Latches): Latches => ({
 });
 
 const stateChanged = (l: Latches, state: string, c: FoldContext): Latches => {
-  const was = c.asking && state !== 'waiting_user' ? leftAsk(l) : l;
+  // Keyed on the stored marker, not on having seen the ask open: after a restart the tracker never
+  // saw it, and the settle that aborts it logs `idle`.
+  const was = state === 'waiting_user' ? l : leftAsk(l);
   if (state === 'running' || state === 'waiting_user') return was.crashed ? leftCrash(was) : was;
   if (state !== 'ended' || !c.inTurn || c.interrupted) return was;
   const crashNeeds = !was.needsYou && !c.routed;

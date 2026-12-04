@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { attentionHarness } from '../../test/attention-harness.ts';
+import { createAttention } from './create-attention.ts';
 
 const report = (status: string, needs: string): string =>
   `status: ${status} / needs: ${needs} / next: wait`;
@@ -209,4 +210,39 @@ test('a report after a crash keeps needs you when the crash is left', () => {
   t.append('m', 'notify', { level: 'done', summary: report('over', 'a merge call') });
   t.state('m', 'running');
   expect(t.summary('m').attention).toBe('needs_you');
+});
+
+const needsYouColumn = (t: ReturnType<typeof attentionHarness>, session: string): unknown =>
+  t.db.prepare('SELECT needs_you FROM sessions WHERE session = ?').get(session)?.['needs_you'];
+
+test('an escalation during an ask is stored as the ask’s and cleared by the answer', () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.state('c', 'waiting_user');
+  t.append('c', 'escalated', { reason: 'stuck' });
+  expect(needsYouColumn(t, 'c')).toBe(2);
+  t.state('c', 'running');
+  expect(needsYouColumn(t, 'c')).toBe(0);
+});
+
+test('an ask that ends in a crash hands needs you to the crash', () => {
+  const t = attentionHarness();
+  t.state('p', 'running');
+  t.state('p', 'waiting_user');
+  t.append('p', 'escalated', { reason: 'stuck' });
+  t.state('p', 'ended');
+  expect(needsYouColumn(t, 'p')).toBe(1);
+  expect(t.summary('p').attention).toBe('needs_you');
+  t.state('p', 'running');
+  expect(t.summary('p').attention).toBe('running');
+});
+
+test('after a restart an escalated ask’s needs you is gone', () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.state('c', 'waiting_user');
+  t.append('c', 'escalated', { reason: 'stuck' });
+  const restarted = createAttention({ db: t.db, sessions: t.sessions });
+  restarted.connect({ emitEphemeral: () => {}, chainGate: true });
+  expect(needsYouColumn(t, 'c')).toBe(0);
 });

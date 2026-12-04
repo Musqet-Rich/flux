@@ -66,6 +66,12 @@ const observeOne = (p: Parts, frames: AttentionFrames, event: KnownEvent): void 
   for (const s of sessions.list()) if (s.parent === event.session) frames.attention(s);
 };
 
+// Every session gets its columns. No ask survives a start (settle-orphans.ts aborts any left open,
+// without telling this tracker), so an escalated ask's needs you goes with it.
+const started = (db: DatabaseSync): void => {
+  db.exec('UPDATE sessions SET needs_you = 0 WHERE needs_you IS NULL OR needs_you = 2');
+};
+
 export const createAttention = (options: {
   db: DatabaseSync;
   sessions: SessionStore;
@@ -81,7 +87,7 @@ export const createAttention = (options: {
       sinks = given;
       frames = attentionFrames(given.emitEphemeral);
       if (!open()) return;
-      db.exec('UPDATE sessions SET needs_you = 0 WHERE needs_you IS NULL');
+      started(db);
       for (const s of sessions.list()) frames.seen(s);
     },
     observe: (event) => {
