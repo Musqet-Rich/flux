@@ -67,4 +67,6 @@ export interface SessionTree {
   heading: boolean;
   // How many sessions show "needs you", folded or not: the tree button's badge.
   needsYou: number;
+  // How many sessions have something unread, folded or not: the tree button's unread mark.
+  unread: number;
 }

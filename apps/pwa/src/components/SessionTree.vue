@@ -18,7 +18,8 @@ import SessionTreeRow from './SessionTreeRow.vue';
 // folded, and where each session was last seen, both per daemon. A row's Release names its session and Resume
 // all names none, both meaning `sessions.release`, left to the host as `release`.
 // `attentionCapable` is the box's word that it sends `attention`; without it, chips fall back on
-// the session's state. The `row-extra` slot is drawn after each row's title.
+// the session's state. The `row-extra` slot is drawn after each row's title. `badge` hands the
+// host the tree button's counts.
 
 const props = defineProps<{ store: Store; active: string | null; attentionCapable?: boolean }>();
 const emit = defineEmits<{
@@ -26,6 +27,7 @@ const emit = defineEmits<{
   create: [];
   archived: [];
   release: [session: string | null];
+  badge: [needsYou: number, unread: number];
 }>();
 defineSlots<{ 'row-extra'?: (props: { session: TreeSession }) => unknown }>();
 
@@ -66,6 +68,15 @@ watch(
     const set = folded();
     for (const session of set) if (!live.has(session)) set.delete(session);
   },
+);
+// The tree button's badge, for the host that draws it, since the tree keeps `seen`: how many
+// sessions need the operator and how many have something unread.
+watch(
+  () => [tree.value.needsYou, tree.value.unread] as const,
+  ([needsYou, unread]) => {
+    emit('badge', needsYou, unread);
+  },
+  { immediate: true },
 );
 const act = (session: string, action: TreeAction): void => {
   emit('release', action === 'release' ? session : null);

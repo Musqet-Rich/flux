@@ -1,16 +1,20 @@
 <script setup lang="ts">
 import type { SessionSummary } from '@flux/protocol';
 
+import { usePhone } from '../composables/usePhone.ts';
 import type { Store } from '../store/create-store.ts';
 import type { SwitchKey } from '../store/store-state.ts';
 import DaemonPicker from './DaemonPicker.vue';
 import Icon from './Icon.vue';
 import SessionTabs from './SessionTabs.vue';
+import TreeDrawer from './TreeDrawer.vue';
 import UnknownDevice from './UnknownDevice.vue';
 
 // The bar above every screen: the daemon picker once two daemons are paired (ADR 0037), the
 // session tabs, then the command runner, help and settings buttons; under it, the banner for an
-// open daemon that no longer knows this device. Its own component so Shell keeps its dependency
+// open daemon that no longer knows this device. On a phone (ADR 0042 § 17) the picker and tabs
+// give way to the tree button and the open session's title (TreeDrawer.vue), the picker moving
+// into the tree's header; the tabs are only hidden, so the switch chord still walks them. Its own component so Shell keeps its dependency
 // budget; `screen` is the route name, so the runner and settings buttons can show which of them
 // is open.
 
@@ -21,13 +25,32 @@ defineProps<{
   chord: SwitchKey;
   screen: string;
 }>();
-defineEmits<{ select: [session: string]; create: []; runner: []; help: []; settings: [] }>();
+defineEmits<{
+  select: [session: string];
+  create: [];
+  archived: [];
+  runner: [];
+  help: [];
+  settings: [];
+}>();
+
+const phone = usePhone();
 </script>
 
 <template>
   <header class="top">
-    <DaemonPicker :store="store" />
+    <TreeDrawer
+      v-show="phone"
+      :store="store"
+      :active="active"
+      :phone="phone"
+      @select="$emit('select', $event)"
+      @create="$emit('create')"
+      @archived="$emit('archived')"
+    />
+    <DaemonPicker v-if="!phone" :store="store" />
     <SessionTabs
+      v-show="!phone"
       :sessions="sessions"
       :active="active"
       :chord="chord"

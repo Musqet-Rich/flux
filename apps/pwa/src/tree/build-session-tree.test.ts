@@ -226,6 +226,20 @@ test('unread counts what arrived since the session was seen, once something elig
     ['eligible', 2, 'PR open, CI running'],
     ['read', 0, null],
   ]);
+  expect(tree.unread).toBe(2);
+});
+
+test('the unread mark counts the sessions a folded general hides', () => {
+  const tree = buildSessionTree(
+    [
+      s('fm', 0, { chain: true, lastSeq: 9 }),
+      s('g', 1, { chain: true, parent: 'fm', lastSeq: 9 }),
+      s('c', 2, { parent: 'g', lastSeq: 9 }),
+    ],
+    view(['g'], { fm: 9, g: 9, c: 3 }),
+  );
+  expect(shape(tree.rows)).toEqual(['fm marshal idle', '  g general idle']);
+  expect(tree.unread).toBe(1);
 });
 
 test('sessions from a box without createdAt keep their order by id', () => {
