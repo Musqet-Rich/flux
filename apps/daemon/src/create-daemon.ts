@@ -55,6 +55,9 @@ export interface DaemonConfig {
   distDir?: string | null;
   // Release repo slug for self-update fetches (`FLUX_RELEASE_REPO`); defaults inside fetchRelease.
   releaseRepo?: string;
+  // Whether `chain` managers may be set (ADR 0042 § 1, chain-gate.ts); tests only, the default is
+  // the gate constant.
+  chainGate?: boolean;
 }
 
 export interface Daemon {
@@ -269,6 +272,7 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
   revokeDevice: extra.revokeDevice,
   update: extra.update,
   shell: extra.shell,
+  ...(config.chainGate === undefined ? {} : { chainGate: config.chainGate }),
 });
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {

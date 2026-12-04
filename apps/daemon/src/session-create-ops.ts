@@ -8,6 +8,7 @@ import type { HandlerContext } from './handler-context.ts';
 import { helpAgentSpec } from './help-agent-spec.ts';
 import { inside } from './inside.ts';
 import { resolveAgent } from './resolve-agent.ts';
+import { resolveChain } from './resolve-chain.ts';
 
 // The two RPC-facing create operations (ADR 0008/0023), over the `createSession` primitive
 // (create-session.ts). Bundled as one object so repo resolution is the caller's job without three
@@ -23,7 +24,10 @@ const resolveParams = (
   ctx: HandlerContext,
   params: RpcMethods['sessions.create']['params'],
 ): SessionSpec => {
-  const resolution = resolveAgent(params, ctx.settings.getAgents());
+  const resolution = {
+    ...resolveAgent(params, ctx.settings.getAgents()),
+    ...resolveChain(ctx, params.agent, params.harness),
+  };
   const repo = inside(ctx.settings.get().reposDir, params.repo);
   return {
     repo,

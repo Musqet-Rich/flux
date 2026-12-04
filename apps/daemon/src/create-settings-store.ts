@@ -22,6 +22,9 @@ export interface SettingsStore {
   // list. A malformed or foreign-build row reads as no Agents rather than throwing.
   getAgents: () => AgentSpec[];
   setAgents: (agents: AgentSpec[]) => AgentSpec[];
+  // The `chain` Agents by name (ADR 0042 § 1), their own row; a malformed row reads as none.
+  getChainAgents: () => string[];
+  setChainAgents: (names: string[]) => void;
   // First-run seeding of the default Agents (the "Help" Agent). Runs once ever, guarded by a
   // marker row: it adds "Help" only when no Agent of that name exists, and never re-adds it after
   // the operator deletes it — so it neither clobbers an operator's edits nor resurrects a deletion.
@@ -53,6 +56,7 @@ const key = 'flux';
 const thresholdsKey = 'context_thresholds';
 const agentsKey = 'agents';
 const seededKey = 'defaults_seeded';
+const chainAgentsKey = 'chain_agents';
 
 const defaults = (reposDir: string): FluxSettings => ({
   reposDir,
@@ -100,6 +104,16 @@ const parseAgents = (value: unknown): AgentSpec[] => {
   try {
     const wrapped: { agents: unknown } = { agents: JSON.parse(value) };
     return settings.isPatch(wrapped) ? (wrapped.agents ?? []) : [];
+  } catch {
+    return [];
+  }
+};
+
+const parseChainAgents = (value: unknown): string[] => {
+  if (typeof value !== 'string') return [];
+  try {
+    const wrapped: { chainAgents: unknown } = { chainAgents: JSON.parse(value) };
+    return settings.isPatch(wrapped) ? (wrapped.chainAgents ?? []) : [];
   } catch {
     return [];
   }
@@ -184,6 +198,10 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
     setAgents: (agents) => {
       upsert.run(agentsKey, JSON.stringify(agents));
       return agents;
+    },
+    getChainAgents: () => parseChainAgents(value(chainAgentsKey)),
+    setChainAgents: (names) => {
+      upsert.run(chainAgentsKey, JSON.stringify(names));
     },
     seedDefaults: () => {
       const saved = getAgents();
