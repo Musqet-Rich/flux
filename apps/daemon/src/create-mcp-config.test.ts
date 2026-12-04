@@ -43,3 +43,15 @@ test('a manager session also gets the flux-manager server: the same entry with -
     },
   });
 });
+
+test('a chain manager starts both servers with --chain (ADR 0042 § 3)', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'flux-mcp-cfg-'));
+  const configFor = createMcpConfig({ dataDir, controlSocket: '/tmp/x.sock' });
+  const config: unknown = JSON.parse(await readFile(configFor('s1', true, true), 'utf8'));
+  expect(config).toMatchObject({
+    mcpServers: {
+      flux: { args: [fluxEntry, '--chain'] },
+      'flux-manager': { args: [fluxEntry, '--manager', '--chain'] },
+    },
+  });
+});
