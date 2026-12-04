@@ -31,6 +31,16 @@ export interface SessionSpec {
   parent?: string;
 }
 
+// One step of taking back a refused create: a failure is logged and the next step still runs, so
+// the caller always gets the tree rule's own error.
+const undoStep = async (what: string, step: () => Promise<void>): Promise<void> => {
+  try {
+    await step();
+  } catch (error) {
+    console.error(`flux daemon: refused create, ${what} failed: ${String(error)}`);
+  }
+};
+
 export const createSession = async (
   ctx: HandlerContext,
   spec: SessionSpec,
@@ -48,8 +58,14 @@ export const createSession = async (
   try {
     recheckPlacement(ctx, spec);
   } catch (error) {
-    await ctx.git.removeWorktree(spec.repo, worktree, true);
-    if (!exists) await ctx.git.deleteBranch(spec.repo, spec.branch);
+    await undoStep(`removing worktree ${worktree}`, () =>
+      ctx.git.removeWorktree(spec.repo, worktree, true),
+    );
+    if (!exists) {
+      await undoStep(`deleting branch ${spec.branch}`, () =>
+        ctx.git.deleteBranch(spec.repo, spec.branch),
+      );
+    }
     throw error;
   }
   const record = ctx.sessions.create({

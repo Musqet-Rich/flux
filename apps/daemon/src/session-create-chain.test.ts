@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
 import { createSettingsStore } from './create-settings-store.ts';
+import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { openDatabase } from './open-database.ts';
 import { sessionCreateOps } from './session-create-ops.ts';
@@ -27,6 +28,8 @@ const context = (chainGate: boolean) => {
   const worktrees: string[] = [];
   const removed: string[] = [];
   const branches: string[] = [];
+  // Set to make the cleanup's worktree removal fail.
+  const removeFails = { on: false };
   const ctx = {
     chainGate,
     agents: ['claude', 'pi'],
@@ -40,7 +43,9 @@ const context = (chainGate: boolean) => {
       },
       removeWorktree: (_repo: string, worktree: string) => {
         removed.push(worktree);
-        return Promise.resolve();
+        return removeFails.on
+          ? Promise.reject(new DaemonError('git_error', 'worktree is locked'))
+          : Promise.resolve();
       },
       deleteBranch: (_repo: string, branch: string) => {
         removed.push(branch);
@@ -51,7 +56,7 @@ const context = (chainGate: boolean) => {
     settings,
     log,
   } as unknown as HandlerContext;
-  return { ctx, sessions, worktrees, removed, branches };
+  return { ctx, sessions, worktrees, removed, branches, removeFails };
 };
 
 const params = { repo: 'app', branch: 'feat', harness: 'claude' as const };
@@ -165,3 +170,14 @@ test.each([
     expect(removed).toEqual([worktrees[1], ...deleted]);
   },
 );
+
+test('a failed cleanup step is logged, the next still runs, and the caller gets the conflict', async () => {
+  const { ctx, worktrees, removed, removeFails } = context(true);
+  removeFails.on = true;
+  const results = await Promise.allSettled([
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+  ]);
+  expect(results[1]).toMatchObject({ reason: { code: 'conflict' } });
+  expect(removed).toEqual([worktrees[1], 'feat']);
+});

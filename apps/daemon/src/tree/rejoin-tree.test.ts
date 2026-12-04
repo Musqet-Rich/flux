@@ -72,6 +72,25 @@ test('a child whose parent has no room goes to Unassigned; one with room keeps i
   await expect(unarchive('cap')).resolves.toMatchObject({ parent: 'fm' });
 });
 
+test('a second root back as non-chain drops its live children to Unassigned, and takes no more', async () => {
+  const { add, sessions, unarchive } = setup(true);
+  add('orph', { ...chain, parent: 'old' });
+  add('cap', { parent: 'old' }, true);
+  await expect(unarchive('old')).resolves.not.toHaveProperty('chain');
+  expect(sessions.get('orph')).not.toHaveProperty('parent');
+  // `old` is live again but not `chain`, so a captain of it comes back Unassigned.
+  await expect(unarchive('cap')).resolves.not.toHaveProperty('parent');
+});
+
+test('a general back in Unassigned is non-chain even with no live root', async () => {
+  const { add, sessions, unarchive } = setup(true);
+  sessions.setArchived('fm', true);
+  add('gen', { ...chain, parent: 'old' }, true);
+  const back = await unarchive('gen');
+  expect(back).not.toHaveProperty('parent');
+  expect(back).not.toHaveProperty('chain');
+});
+
 test('with the gate off an unarchive leaves the tree columns alone', async () => {
   const { add, unarchive } = setup(false);
   add('fm2', chain, true);
