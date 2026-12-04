@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -28,6 +28,16 @@ const setup = async () => {
   // Not looked into: a hidden directory and node_modules.
   await repoAt(join(reposDir, 'musqet', '.cache', 'hidden'));
   await repoAt(join(reposDir, 'musqet', 'node_modules', 'dep'));
+  // A repository outside reposDir, linked in at the top (a candidate, as `repos.list` shows it)
+  // and from inside `musqet` (not followed: a nested link could lead anywhere, or loop).
+  const elsewhere = await mkdtemp(join(tmpdir(), 'flux-manager-ops-elsewhere-'));
+  onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
+  await repoAt(join(elsewhere, 'linked-app'));
+  await symlink(join(elsewhere, 'linked-app'), join(reposDir, 'linked-app'));
+  await symlink(elsewhere, join(reposDir, 'musqet', 'out'));
+  // A bare repository, named by its path.
+  await mkdir(join(reposDir, 'tools.git', 'objects'), { recursive: true });
+  await writeFile(join(reposDir, 'tools.git', 'HEAD'), 'ref: refs/heads/main\n');
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -55,7 +65,7 @@ const setup = async () => {
     () => ctx,
     () => {},
   );
-  return { ops, mono, muster, worktrees };
+  return { ops, mono, muster, worktrees, reposDir };
 };
 
 const open = { branch: 'f', harness: 'claude' as const };
@@ -84,7 +94,19 @@ test('a plain directory is refused, listing the repositories found in it', async
 test('an unknown name is refused before any worktree is made, the candidates listed', async () => {
   const { ops, worktrees } = await setup();
   await expect(ops.openSession({ ...open, repo: 'nope' }, 'mgr')).rejects.toThrow(
-    'known repositories: musqet-mono, musqet/muster',
+    'known repositories: linked-app, musqet-mono, musqet/muster, tools.git',
   );
   expect(worktrees).toEqual([]);
+});
+
+test('a top-level link to a repository elsewhere is named like any other', async () => {
+  const { ops, reposDir } = await setup();
+  const opened = await ops.openSession({ ...open, repo: 'linked' }, 'mgr');
+  expect(opened.repo).toBe(join(reposDir, 'linked-app'));
+});
+
+test('a bare repository is opened by its path, as before names were matched', async () => {
+  const { ops, reposDir } = await setup();
+  const opened = await ops.openSession({ ...open, repo: 'tools.git' }, 'mgr');
+  expect(opened.repo).toBe(join(reposDir, 'tools.git'));
 });

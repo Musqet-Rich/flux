@@ -6,11 +6,11 @@ import { inside } from './inside.ts';
 // The `repo` of a manager's open (ADR 0025), resolved by name as well as by path. A manager
 // knows repositories by name ("musqet"), not by where they sit under `reposDir`, and the bare
 // name may be a plain directory there that holds other repositories. A path that is a git
-// repository is used as given; a plain directory is refused with the repositories in it (and any
-// whose name it matches) listed, since it names something real that is not a repository;
-// otherwise the name is matched against the repositories the box already knows, tier by tier,
-// and a miss or a tie is refused with the candidates listed, so the manager retries precisely
-// instead of the daemon guessing.
+// repository is used as given. A plain directory is refused with the repositories in it (and any
+// whose name it matches) listed: it names something real that is not a repository. Otherwise a
+// bare name is matched against the repositories the box already knows, tier by tier, and a miss
+// or a tie is refused with the candidates listed, so the manager retries precisely instead of the
+// daemon guessing.
 
 export interface RepoNameSources {
   reposDir: string;
@@ -55,20 +55,29 @@ const listed = (root: string, paths: string[]): string =>
 
 const refuse = (message: string): DaemonError => new DaemonError('bad_params', message);
 
+// A bare name (no `/` once trailing ones are dropped) is matched by name; a path is not, so a
+// stale path never silently becomes a similarly named repository.
+const nameOf = (given: string): string | null => {
+  const name = given.replace(/\/+$/u, '');
+  return name === '' || name === '.' || name.includes('/') ? null : name;
+};
+
 export const resolveRepoName = async (repo: string, sources: RepoNameSources): Promise<string> => {
   const root = resolve(sources.reposDir);
   const given = repo.trim();
   const direct = inside(root, given);
   if (await sources.isRepo(direct)) return direct;
-  // The name as a path under `reposDir`, so `./musqet/`, `musqet` and its absolute path agree.
-  const name = relative(root, direct);
+  const name = nameOf(given);
   const candidates = await candidatesOf(sources);
-  const matched = name === '' ? [] : matchesOf(name, candidates);
+  const matched = name === null ? [] : matchesOf(name, candidates);
+  const known = `known repositories: ${listed(root, candidates)}`;
   const within = await sources.reposIn(direct);
   if (within !== null) {
     const paths = [...new Set([...within.filter((path) => under(root, path)), ...matched])];
     throw refuse(
-      `repo "${given}" is a directory under ${root}, not a git repository; pass one of these paths instead: ${listed(root, paths.toSorted())}`,
+      paths.length === 0
+        ? `repo "${given}" is a directory under ${root} with no git repository in it; ${known}`
+        : `repo "${given}" is a directory under ${root}, not a git repository; pass one of these paths instead: ${listed(root, paths.toSorted())}`,
     );
   }
   const [only] = matched;
@@ -78,7 +87,5 @@ export const resolveRepoName = async (repo: string, sources: RepoNameSources): P
       `repo "${given}" matches several repositories under ${root}; pass one of these paths instead: ${listed(root, matched)}`,
     );
   }
-  throw refuse(
-    `repo "${given}" is not a git repository under ${root} and matches none it knows; known repositories: ${listed(root, candidates)}`,
-  );
+  throw refuse(`repo "${given}" is not a git repository under ${root} and matches none; ${known}`);
 };

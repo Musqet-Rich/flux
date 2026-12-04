@@ -61,13 +61,15 @@ test('the reported box: a plain directory is refused, its repositories and match
   const message =
     'repo "musqet" is a directory under /home/u/code, not a git repository; pass one of these paths instead: musqet-mono, musqet/mob/musqet-build, musqet/muster';
   await expect(resolveRepoName('musqet', s)).rejects.toThrow(message);
-  await expect(resolveRepoName(`${root}/musqet/`, s)).rejects.toThrow(/is a directory under/u);
+  await expect(resolveRepoName(`${root}/musqet/`, s)).rejects.toThrow(
+    'pass one of these paths instead: musqet/mob/musqet-build, musqet/muster',
+  );
 });
 
-test('a plain directory holding nothing still says it is a directory', async () => {
+test('a plain directory holding no repository lists the known ones instead', async () => {
   const { sources: s } = sources(repos, repos, { [`${root}/empty`]: [] });
   await expect(resolveRepoName('empty', s)).rejects.toThrow(
-    'is a directory under /home/u/code, not a git repository; pass one of these paths instead: (none)',
+    'repo "empty" is a directory under /home/u/code with no git repository in it; known repositories: flux, musqet-mono,',
   );
 });
 
@@ -95,15 +97,19 @@ test('no match is refused with every known repository listed', async () => {
   );
 });
 
-test('a prefix does not reach into path segments', async () => {
+test('only a bare name is matched by name: a path that is not a repository is not', async () => {
   const { sources: s } = sources();
-  await expect(resolveRepoName('musqet/mus', s)).rejects.toThrow(/matches none it knows/u);
+  await expect(resolveRepoName('musqet/mus', s)).rejects.toThrow(/and matches none; known/u);
+  await expect(resolveRepoName(`${root}/fl`, s)).rejects.toThrow(/and matches none; known/u);
+  await expect(resolveRepoName('voice/', s)).resolves.toBe(`${root}/voice-scribe`);
 });
 
-test('reposDir itself names no repository', async () => {
-  const { sources: s } = sources();
-  await expect(resolveRepoName('.', s)).rejects.toThrow(/matches none it knows/u);
-  await expect(resolveRepoName('', s)).rejects.toThrow(/matches none it knows/u);
+test('reposDir itself is a plain directory, so every repository in it is listed', async () => {
+  const { sources: s } = sources(repos, repos, { [root]: repos });
+  const listing =
+    'pass one of these paths instead: flux, musqet-mono, musqet/mob/musqet-build, musqet/muster, voice-scribe';
+  await expect(resolveRepoName('.', s)).rejects.toThrow(listing);
+  await expect(resolveRepoName('', s)).rejects.toThrow(listing);
 });
 
 test('a path escaping reposDir is refused before anything is looked up', async () => {
@@ -129,6 +135,6 @@ test('a sibling of reposDir sharing its prefix is outside it', async () => {
 test('a scan reaching outside reposDir lists nothing from there', async () => {
   const { sources: s } = sources(repos, repos, { [`${root}/linked`]: ['/elsewhere/app'] });
   await expect(resolveRepoName('linked', s)).rejects.toThrow(
-    'pass one of these paths instead: (none)',
+    'is a directory under /home/u/code with no git repository in it',
   );
 });
