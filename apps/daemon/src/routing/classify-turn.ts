@@ -38,20 +38,27 @@ export type TurnKind = 'blocked' | 'needs' | 'done' | 'info' | 'repeat' | 'none'
 
 export interface TurnClass {
   kind: TurnKind;
-  // § 5's `stopped`: idle with no `done` or `blocked` (a new `needs:` counts as a `blocked`).
+  // § 5's `stopped`: idle with no `done` or `blocked`. A `needs:` other than `none` counts as a
+  // `blocked`, a repeated one included, and so does a new trailing question; so only a turn whose
+  // only question is a repeated trailing one, or that has none at all, is `stopped`.
   stopped: boolean;
+  // The turn had a `done`, even if a question outranked it (late completion needs to know).
+  hasDone: boolean;
   waking: boolean;
   // The deciding report, parsed; null when it is unparseable or the turn has none.
   report: Report | null;
   // The question the turn carries: the deciding report's `needs:` or the trailing question.
   needs: string | null;
   summaries: string[];
+  // Index in `summaries` of the deciding notify; null when a trailing question decided, or none.
+  deciding: number | null;
 }
 
 interface Candidate {
   kind: TurnKind;
   report: Report | null;
   needs: string | null;
+  index: number | null;
 }
 
 const ranks: Record<TurnKind, number> = {
@@ -71,16 +78,17 @@ const kindOf = (n: TurnNotify, report: Report | null): TurnKind => {
   return asks ? 'needs' : 'info';
 };
 
-const candidate = (n: TurnNotify): Candidate => {
+const candidate = (n: TurnNotify, index: number): Candidate => {
   const report = parseReport(n.summary);
   const needs = report === null || report.needsNone ? null : report.needs;
-  return { kind: kindOf(n, report), report, needs };
+  return { kind: kindOf(n, report), report, needs, index };
 };
 
 const fromTrailing = (t: { text: string; repeat: boolean }): Candidate => ({
   kind: t.repeat ? 'repeat' : 'needs',
   report: null,
   needs: t.text,
+  index: null,
 });
 
 const quietDone = (f: TurnFacts, report: Report | null): boolean =>
@@ -96,17 +104,27 @@ const isWaking = (f: TurnFacts, c: Candidate): boolean => {
   return c.kind !== 'repeat';
 };
 
+// A new trailing question is treated as a `needs:`, so it counts as a `blocked`; a repeated one
+// adds nothing, so a turn whose only question it is stays `stopped` (digest, § 5).
+const isStopped = (f: TurnFacts, reported: readonly Candidate[]): boolean =>
+  f.notifies.every((n) => n.level === 'info') &&
+  reported.every((c) => c.needs === null) &&
+  (f.trailing === null || f.trailing.repeat);
+
 export const classifyTurn = (f: TurnFacts): TurnClass => {
-  const all = f.notifies.map((n) => candidate(n));
-  if (f.trailing !== null) all.push(fromTrailing(f.trailing));
-  let top: Candidate = { kind: 'none', report: null, needs: null };
+  const reported = f.notifies.map((n, i) => candidate(n, i));
+  const hasDone = f.notifies.some((n) => n.level === 'done');
+  const all = f.trailing === null ? reported : [...reported, fromTrailing(f.trailing)];
+  let top: Candidate = { kind: 'none', report: null, needs: null, index: null };
   for (const c of all) if (ranks[c.kind] >= ranks[top.kind]) top = c;
   return {
     kind: top.kind,
-    stopped: ranks[top.kind] < ranks.done,
+    stopped: isStopped(f, reported),
+    hasDone,
     waking: isWaking(f, top),
     report: top.report,
     needs: top.needs,
     summaries: f.notifies.map((n) => n.summary),
+    deciding: top.index,
   };
 };

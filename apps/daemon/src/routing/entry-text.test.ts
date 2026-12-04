@@ -53,9 +53,24 @@ test('a stopped turn with no reply carries its summaries only', () => {
 });
 
 test('report text is the summaries, then the last 200 characters after the last notify', () => {
-  expect(entryText.report(['status: a / needs: none / next: b'], 'All green.')).toBe(
+  expect(entryText.report(['status: a / needs: none / next: b'], 0, 'All green.')).toBe(
     'status: a / needs: none / next: b | All green.',
   );
-  expect(entryText.report(['done'], 'z'.repeat(300))).toBe(`done | …${'z'.repeat(199)}`);
-  expect(entryText.report(['done'], '')).toBe('done');
+  expect(entryText.report(['done'], 0, 'z'.repeat(300))).toBe(`done | …${'z'.repeat(199)}`);
+  expect(entryText.report(['done'], 0, '')).toBe('done');
+});
+
+test('the deciding summary goes first, so the cap never cuts the question', () => {
+  const progress = `status: ${'p'.repeat(400)} / needs: none / next: more`;
+  const question = 'status: s / needs: pick A or B / next: wait';
+  const out = entryText.report([progress, progress, question, 'tail note'], 2, 'Bye.');
+  expect(out).toHaveLength(600);
+  expect(out.startsWith(`${question} | status: ppp`)).toBe(true);
+  expect(out.endsWith('p…')).toBe(true);
+});
+
+test('a trailing question that decided leads with the text tail', () => {
+  expect(entryText.report(['status: a / needs: none / next: b'], null, 'Merge it?')).toBe(
+    'Merge it? | status: a / needs: none / next: b',
+  );
 });

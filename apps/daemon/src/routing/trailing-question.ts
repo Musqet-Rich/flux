@@ -6,8 +6,9 @@ type Notify = EventPayloads['notify'];
 
 // ADR 0042 § 19's trailing question: a turn whose assistant text after its last notify ends on a
 // line that, trimmed, ends in `?`. Only the line end is tested, so a URL query string or `a?.b`
-// mid-text never trips it. It counts only when the turn has no ask after its last notify and no
-// notify whose `needs:` is other than `none`, since then the question is already structured.
+// mid-text never trips it; trailing `*`, `_` and backticks are stripped first. It counts only when
+// the turn has no ask after its last notify and no notify whose `needs:` is other than `none`,
+// since then the question is already structured.
 // Returns the question line, which the daemon treats as the turn's `needs:`, or null.
 
 export interface TrailingInput {
@@ -25,6 +26,7 @@ const asksSomething = (n: Notify): boolean => {
 export const trailingQuestion = (input: TrailingInput): string | null => {
   if (input.askAfterLastNotify || input.notifies.some((n) => asksSomething(n))) return null;
   const lines = input.text.replaceAll('\r\n', '\n').trimEnd().split('\n');
-  const last = (lines.at(-1) ?? '').trim();
+  // Markdown emphasis or code around the question (`**Merge?**`) doesn't hide its `?`.
+  const last = (lines.at(-1) ?? '').trim().replace(/[*_`]+$/u, '');
   return last.endsWith('?') ? last : null;
 };

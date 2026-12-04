@@ -42,9 +42,17 @@ test.each<[string, Partial<TurnFacts>, TurnKind, boolean, boolean]>([
   ['a new needs: beats a done', { notifies: [done, infoAsking] }, 'needs', true, false],
   ['done beats info', { notifies: [info, done, info] }, 'done', true, false],
   ['a repeat leaves the ranking', { notifies: [blockedRepeat, done] }, 'done', true, false],
-  ['info beats a repeat', { notifies: [infoRepeat, info] }, 'info', true, true],
-  ['a lone repeat is digest', { notifies: [blockedRepeat] }, 'repeat', false, true],
-  ['a repeated needs: is digest', { notifies: [infoRepeat], wake: true }, 'repeat', false, true],
+  ['info beats a repeat', { notifies: [infoRepeat, info] }, 'info', true, false],
+  // A repeat is a report, not a missing one: still a blocked, so never `stopped`.
+  ['a lone repeat is digest', { notifies: [blockedRepeat] }, 'repeat', false, false],
+  ['a repeated needs: is digest', { notifies: [infoRepeat], wake: true }, 'repeat', false, false],
+  [
+    'an unparseable repeated blocked',
+    { notifies: [n('blocked', 'still stuck', true)] },
+    'repeat',
+    false,
+    false,
+  ],
   // Missing or unparseable reports wake.
   ['no report at all', {}, 'none', true, true],
   ['an unparseable info', { notifies: [garbled], wake: true }, 'info', true, true],
@@ -108,4 +116,17 @@ test('a trailing question is carried as the needs:', () => {
 test('a quiet done carries no question', () => {
   expect(classifyTurn(facts({ notifies: [done] })).needs).toBeNull();
   expect(classifyTurn(facts({ notifies: [doneAsking] })).needs).toBe('review the PR');
+});
+
+test('hasDone holds when a question outranks the done', () => {
+  const c = classifyTurn(facts({ notifies: [done], trailing: { text: 'Merge?', repeat: false } }));
+  expect([c.kind, c.hasDone, c.stopped]).toEqual(['needs', true, false]);
+  expect(classifyTurn(facts({ notifies: [info] })).hasDone).toBe(false);
+});
+
+test('deciding points at the deciding summary, or null for a trailing question', () => {
+  expect(classifyTurn(facts({ notifies: [info, blocked, done] })).deciding).toBe(1);
+  const trailing = facts({ notifies: [info], trailing: { text: 'Merge?', repeat: false } });
+  expect(classifyTurn(trailing).deciding).toBeNull();
+  expect(classifyTurn(facts({})).deciding).toBeNull();
 });
