@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 
 import type { Store } from '../store/create-store.ts';
+import { claudeMdStarter } from './claude-md-starter.ts';
+import ClaudeMdWizard from './ClaudeMdWizard.vue';
 import Icon from './Icon.vue';
 
 // The harness's global config as two plain text areas: `~/.claude/CLAUDE.md` and
 // `~/.claude/settings.json` on the box (ADR 0023 § 1). The JSON is checked here before it is sent
-// and again on the box; only the fields that changed go over the wire.
+// and again on the box; only the fields that changed go over the wire. An empty `CLAUDE.md`
+// offers a few questions instead of a blank page (ClaudeMdWizard); its answer is a draft here
+// like any typing, written only by Save.
 
 const props = defineProps<{ store: Store }>();
 
@@ -14,6 +18,13 @@ const claudeMd = ref('');
 const settingsJson = ref('');
 const busy = ref(false);
 const failure = ref<string | null>(null);
+// The wizard shows by itself while the box's file has been blank all along and the editor is
+// blank too, until the operator inserts or skips; after that only when they ask for it, which
+// also focuses it. A file the operator emptied on purpose does not bring it back.
+const wizardDone = ref(false);
+const wizardAsked = ref(false);
+const mdBox = useTemplateRef<HTMLTextAreaElement>('mdBox');
+const reopen = useTemplateRef<HTMLButtonElement>('reopen');
 
 const stored = computed(() => props.store.state.settings?.harnessConfig ?? null);
 
@@ -23,6 +34,7 @@ watch(
   stored,
   (next, previous) => {
     if (claudeMd.value === (previous?.claudeMd ?? '')) claudeMd.value = next?.claudeMd ?? '';
+    if (!claudeMdStarter.isBlank(next?.claudeMd ?? '')) wizardDone.value = true;
     if (settingsJson.value === (previous?.settingsJson ?? '')) {
       settingsJson.value = next?.settingsJson ?? '';
     }
@@ -35,6 +47,33 @@ const jsonDirty = computed(
   () => stored.value !== null && settingsJson.value !== stored.value.settingsJson,
 );
 const dirty = computed(() => mdDirty.value || jsonDirty.value);
+
+const mdBlank = computed(() => claudeMdStarter.isBlank(claudeMd.value));
+const wizardOpen = computed(
+  () =>
+    mdBlank.value &&
+    (wizardAsked.value ||
+      (!wizardDone.value && claudeMdStarter.isBlank(stored.value?.claudeMd ?? ''))),
+);
+
+// Insert puts the caret in the draft; Skip leaves it on the way back to the wizard rather
+// than on the textarea, which would raise a phone's keyboard unasked.
+const closeWizard = async (text: string | null): Promise<void> => {
+  if (text !== null) claudeMd.value = text;
+  wizardDone.value = true;
+  wizardAsked.value = false;
+  await nextTick();
+  (text === null ? reopen : mdBox).value?.focus();
+};
+
+// However it closes, asking again starts over; one closed by the box's file arriving from
+// another device hands focus, if it held it, to that file rather than dropping it on the page.
+watch(wizardOpen, (open) => {
+  if (open) return;
+  wizardAsked.value = false;
+  if (mdBlank.value || (document.activeElement?.closest('.wizard') ?? null) === null) return;
+  void nextTick(() => mdBox.value?.focus());
+});
 
 // The box refuses anything but a JSON object, an empty file included.
 const jsonError = computed((): string | null => {
@@ -71,17 +110,39 @@ const save = async (): Promise<void> => {
     <template v-else>
       <div class="editors">
         <div class="editor">
-          <label for="harness-md">
-            CLAUDE.md
-            <span v-if="mdDirty" class="dirty">edited</span>
-          </label>
-          <textarea
-            id="harness-md"
-            v-model="claudeMd"
-            rows="10"
-            spellcheck="false"
+          <ClaudeMdWizard
+            v-if="wizardOpen"
             :disabled="busy"
+            :focus="wizardAsked"
+            @insert="closeWizard"
+            @skip="closeWizard(null)"
           />
+          <template v-else>
+            <div class="md-head">
+              <label for="harness-md">
+                CLAUDE.md
+                <span v-if="mdDirty" class="dirty">edited</span>
+              </label>
+              <button
+                v-if="mdBlank"
+                ref="reopen"
+                type="button"
+                class="secondary wizard-open"
+                :disabled="busy"
+                @click="wizardAsked = true"
+              >
+                Start from questions
+              </button>
+            </div>
+            <textarea
+              id="harness-md"
+              ref="mdBox"
+              v-model="claudeMd"
+              rows="10"
+              spellcheck="false"
+              :disabled="busy"
+            />
+          </template>
         </div>
         <div class="editor">
           <label for="harness-json">
@@ -151,6 +212,19 @@ h2 {
   .editor textarea {
     flex: 1;
   }
+}
+
+.md-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.wizard-open {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
 }
 
 label {
