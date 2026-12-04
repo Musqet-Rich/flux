@@ -32,6 +32,9 @@ export interface EventLog {
   // The newest top-level events (no subagent's) of the given types, across every session or one,
   // newest first: what a manager's flux_events_read reads (manager-events.ts).
   newest: (filter: EventFilter) => FluxEvent[];
+  // A session's top-level events of the given types after `since`, oldest first: what the report
+  // gate reads of the running turn (report-gate/check-stop.ts), without loading the rest.
+  typedSince: (session: string, since: number, types: readonly string[]) => FluxEvent[];
 }
 
 export interface EventFilter {
@@ -95,6 +98,14 @@ const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
       .slice(0, limit);
 };
 
+const typedAfter = (db: DatabaseSync): EventLog['typedSince'] => {
+  const typed = db.prepare(
+    'SELECT seq, ts, type, payload, parent FROM events WHERE session = ? AND seq > ? AND parent IS NULL AND type IN (SELECT value FROM json_each(?)) ORDER BY seq',
+  );
+  return (session, since, types) =>
+    typed.all(session, since, JSON.stringify(types)).map((row) => rowToEvent(session, row));
+};
+
 export const createEventLog = (options: EventLogOptions): EventLog => {
   const { db } = options;
   const now = options.now ?? ((): Date => new Date());
@@ -136,5 +147,12 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
     return { events, complete: rows.length <= limit };
   };
 
-  return { append, read, lastSeq, lastOfType: newestOfType(db), newest: newestOfTypes(db) };
+  return {
+    append,
+    read,
+    lastSeq,
+    lastOfType: newestOfType(db),
+    newest: newestOfTypes(db),
+    typedSince: typedAfter(db),
+  };
 };

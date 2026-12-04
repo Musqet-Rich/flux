@@ -47,6 +47,9 @@ export interface SpawnClaudeOptions {
   // `compile-claude-tools.ts`; unset (or mode `all`) leaves the full toolset. The Flux tools stay
   // available in every mode (§ 5).
   tools?: AgentTools;
+  // The report gate's Stop hook (ADR 0042 § 19, report-gate/stop-hook-settings.ts), passed as
+  // `--settings`, which adds to the operator's own settings; unset for every session it doesn't cover.
+  settings?: string;
   env?: NodeJS.ProcessEnv;
   close?: CloseChildOptions;
 }
@@ -82,6 +85,7 @@ const claudeArgs = (options: SpawnClaudeOptions): string[] => [
   ...(options.model === undefined ? [] : ['--model', options.model]),
   ...(options.effort === undefined ? [] : ['--effort', options.effort]),
   ...compileClaudeTools(options.tools),
+  ...(options.settings === undefined ? [] : ['--settings', options.settings]),
   ...(options.mcpConfig === undefined
     ? []
     : ['--mcp-config', options.mcpConfig, '--append-system-prompt', systemPrompt(options.role)]),

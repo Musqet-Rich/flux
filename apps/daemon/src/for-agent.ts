@@ -45,6 +45,7 @@ const claudeSpawn =
   (options: SupervisorPoolOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const role = appended(options, record);
+    const settings = options.stopHook?.(options.sessions, request.session);
     return spawnClaude({
       cwd: request.cwd,
       ...(request.resume === undefined ? {} : { resume: request.resume }),
@@ -62,6 +63,7 @@ const claudeSpawn =
       ...(request.effort === undefined ? {} : { effort: request.effort }),
       ...(role === undefined ? {} : { role }),
       ...(record.tools === undefined ? {} : { tools: record.tools }),
+      ...(settings === undefined ? {} : { settings }),
       close: closing(options, request.session),
     });
   };
