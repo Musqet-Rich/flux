@@ -79,6 +79,7 @@ watch(
     :screen="route.name"
     @select="openSession"
     @create="go({ name: 'new' })"
+    @archived="go({ name: 'sessions' })"
     @runner="go({ name: 'runner' })"
     @help="helpOpen = true"
     @settings="go({ name: 'settings' })"

@@ -41,6 +41,7 @@ import robot from '@phosphor-icons/core/regular/robot.svg?path';
 import sealCheck from '@phosphor-icons/core/regular/seal-check.svg?path';
 import stop from '@phosphor-icons/core/regular/stop.svg?path';
 import terminalWindow from '@phosphor-icons/core/regular/terminal-window.svg?path';
+import treeStructure from '@phosphor-icons/core/regular/tree-structure.svg?path';
 import trash from '@phosphor-icons/core/regular/trash.svg?path';
 import uploadSimple from '@phosphor-icons/core/regular/upload-simple.svg?path';
 import warning from '@phosphor-icons/core/regular/warning.svg?path';
@@ -100,6 +101,7 @@ export const icons = {
   succeeded: checkCircle,
   task: robot,
   trash,
+  tree: treeStructure,
   unpair: linkBreak,
   verified: sealCheck,
   warning,

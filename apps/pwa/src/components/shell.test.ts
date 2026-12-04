@@ -1,11 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import type { RouterHistory } from '../router/create-router.ts';
 import { createRouter } from '../router/create-router.ts';
+import DaemonPicker from './DaemonPicker.vue';
 import HelpModal from './HelpModal.vue';
 import Shell from './Shell.vue';
+import TreeDrawer from './TreeDrawer.vue';
 
 // Shell owns the ⓘ "Ask about Flux" entry point: it opens the help modal and, on a created help
 // session, navigates to it and closes the modal. It also groups the sessions screen into one
@@ -93,5 +95,46 @@ test('the sessions screen groups the empty state and the archived list in one co
   const list = wrapper.get('main > .list');
   expect(list.find('.empty').exists()).toBe(true);
   expect(list.find('archived-sessions-stub').exists()).toBe(true);
+  box.store.stop();
+});
+
+// The media query for the 48rem line, a phone below it (ADR 0042 § 17).
+const screen = (phone: boolean): void => {
+  vi.spyOn(window, 'matchMedia').mockReturnValue({
+    matches: !phone,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  } as unknown as MediaQueryList);
+};
+
+const header = async (phone: boolean) => {
+  screen(phone);
+  const box = await pairedStore([]);
+  const router = createRouter(memoryHistory());
+  const wrapper = mount(Shell, {
+    props: { store: box.store, router },
+    global: { stubs: { ...stubs, TreeDrawer: true } },
+  });
+  vi.restoreAllMocks();
+  return { box, router, wrapper };
+};
+
+test('a phone header is the tree button and title; the tabs are hidden, not gone', async () => {
+  const { box, router, wrapper } = await header(true);
+  router.go({ name: 'new' });
+  expect(wrapper.get('tree-drawer-stub').attributes('style')).toBeUndefined();
+  expect(wrapper.get('session-tabs-stub').attributes('style')).toBe('display: none;');
+  expect(wrapper.findComponent(DaemonPicker).exists()).toBe(false);
+  wrapper.findComponent(TreeDrawer).vm.$emit('archived');
+  await flushPromises();
+  expect(router.current.route).toEqual({ name: 'sessions' });
+  box.store.stop();
+});
+
+test('a wide header keeps the daemon picker and the tabs, the drawer hidden', async () => {
+  const { box, wrapper } = await header(false);
+  expect(wrapper.get('tree-drawer-stub').attributes('style')).toBe('display: none;');
+  expect(wrapper.get('session-tabs-stub').attributes('style')).toBeUndefined();
+  expect(wrapper.findComponent(DaemonPicker).exists()).toBe(true);
   box.store.stop();
 });
