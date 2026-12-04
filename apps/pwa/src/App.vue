@@ -18,7 +18,7 @@ const wanted = notificationOpens.fromQuery(location.search);
 const router = createRouter(browserHistory);
 const paired = computed(() => store.state.phase === 'paired');
 const error = computed(() => store.state.error?.message ?? null);
-// `daemon` is set by the first hello and never cleared, so it marks the first session list.
+// `daemon` is null until a hello answers; useLaunchHome latches the first list it is handed.
 useLaunchHome(() => (store.state.daemon === null ? null : store.state.sessions), router);
 
 // A pairing link lands here with its payload in the fragment (protocol.md § 1); it is cleared

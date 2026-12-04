@@ -65,7 +65,7 @@ const entries: readonly SettingsEntry[] = [
   field(
     'this-device',
     'flux-switch-key',
-    'switch tabs with chord session tabs keyboard shortcut arrow ctrl alt option next previous',
+    'switch sessions tabs with chord session tree keyboard shortcut arrow ctrl alt option next previous',
   ),
   field(
     'this-device',

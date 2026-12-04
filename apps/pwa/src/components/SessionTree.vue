@@ -3,6 +3,7 @@ import { reactive, watch } from 'vue';
 
 import { useSeenSeqs } from '../composables/useSeenSeqs.ts';
 import { useSessionTree } from '../composables/useSessionTree.ts';
+import { useSwitchChord } from '../composables/useSwitchChord.ts';
 import type { Store } from '../store/create-store.ts';
 import type { TreeAction } from '../tree/tree-action.ts';
 import type { TreeRow, TreeSession } from '../tree/tree-types.ts';
@@ -10,8 +11,8 @@ import DaemonPicker from './DaemonPicker.vue';
 import Icon from './Icon.vue';
 import SessionTreeRow from './SessionTreeRow.vue';
 
-// The session tree (ADR 0042 § 17), the same in the phone's drawer and the wide screen's
-// sidebar: a header with the daemon picker (a daemon is the root of its tree) and New session;
+// The session tree (ADR 0042 § 17), the same in the phone's drawer (TreeDrawer) and the wide
+// screen's sidebar (TreeSidebar): a header with the daemon picker (a daemon is the root of its tree) and New session;
 // the field marshal's tree, its row first as Home; the rest under an Unassigned heading, or,
 // with no `chain` manager, simply the session list; and a foot linking to Archived. The model
 // is build-session-tree.ts; this draws it and keeps the device's view: which generals are
@@ -19,9 +20,15 @@ import SessionTreeRow from './SessionTreeRow.vue';
 // all names none, both meaning `sessions.release`, left to the host as `release`.
 // `attentionCapable` is the box's word that it sends `attention`; without it, chips fall back on
 // the session's state. The `row-extra` slot is drawn after each row's title. `badge` hands the
-// host the tree button's counts.
+// host the tree button's counts. With `hearsChord`, which the host gives only the tree it
+// shows, the device's switch chord steps along the rows shown, top to bottom (useSwitchChord).
 
-const props = defineProps<{ store: Store; active: string | null; attentionCapable?: boolean }>();
+const props = defineProps<{
+  store: Store;
+  active: string | null;
+  attentionCapable?: boolean;
+  hearsChord?: boolean;
+}>();
 const emit = defineEmits<{
   select: [session: string];
   create: [];
@@ -77,6 +84,14 @@ watch(
     emit('badge', needsYou, unread);
   },
   { immediate: true },
+);
+useSwitchChord(
+  () => (props.hearsChord === true ? props.store.state.switchKey : 'off'),
+  () => [...tree.value.rows, ...tree.value.unassigned].map((row) => row.session.session),
+  () => props.active,
+  (session) => {
+    emit('select', session);
+  },
 );
 const act = (session: string, action: TreeAction): void => {
   emit('release', action === 'release' ? session : null);

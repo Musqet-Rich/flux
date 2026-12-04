@@ -1,40 +1,41 @@
 <script setup lang="ts">
-import type { SessionSummary } from '@flux/protocol';
+import { ref } from 'vue';
 
 import { usePhone } from '../composables/usePhone.ts';
 import type { Store } from '../store/create-store.ts';
-import type { SwitchKey } from '../store/store-state.ts';
-import DaemonPicker from './DaemonPicker.vue';
+import HelpModal from './HelpModal.vue';
 import Icon from './Icon.vue';
-import SessionTabs from './SessionTabs.vue';
 import TreeDrawer from './TreeDrawer.vue';
 import UnknownDevice from './UnknownDevice.vue';
 
-// The bar above every screen: the daemon picker once two daemons are paired (ADR 0037), the
-// session tabs, then the command runner, help and settings buttons; under it, the banner for an
-// open daemon that no longer knows this device. On a phone (ADR 0042 § 17) the picker and tabs
-// give way to the tree button and the open session's title (TreeDrawer.vue), the picker moving
-// into the tree's header; the tabs are only hidden, so the switch chord still walks them. Its own component so Shell keeps its dependency
-// budget; `screen` is the route name, so the runner and settings buttons can show which of them
-// is open.
+// The bar above every screen: on a phone (ADR 0042 § 17) the tree button and the open
+// session's title (TreeDrawer), the daemon picker living in the tree's header; on a wider
+// screen nothing at its start, the tree being the sidebar's (TreeSidebar, which Shell places).
+// Then the command runner, help and settings buttons; under it, the banner for an open daemon
+// that no longer knows this device. It owns the help modal its button opens, a created help
+// session coming out as a `select`. Its own component so Shell keeps its dependency budget;
+// `screen` is the route name, so the runner and settings buttons can show which of them is
+// open.
 
 defineProps<{
   store: Store;
-  sessions: SessionSummary[];
   active: string | null;
-  chord: SwitchKey;
   screen: string;
 }>();
-defineEmits<{
+const emit = defineEmits<{
   select: [session: string];
   create: [];
   archived: [];
   runner: [];
-  help: [];
   settings: [];
 }>();
 
 const phone = usePhone();
+const helpOpen = ref(false);
+const onHelpCreated = (session: { session: string }): void => {
+  helpOpen.value = false;
+  emit('select', session.session);
+};
 </script>
 
 <template>
@@ -49,18 +50,9 @@ const phone = usePhone();
       @create="$emit('create')"
       @archived="$emit('archived')"
     />
-    <DaemonPicker v-if="!phone" :store="store" />
-    <SessionTabs
-      v-show="!phone"
-      :sessions="sessions"
-      :active="active"
-      :chord="chord"
-      @select="$emit('select', $event)"
-      @create="$emit('create')"
-    />
     <button
       type="button"
-      class="gear icon-only"
+      class="gear lead icon-only"
       :class="{ active: screen === 'runner' }"
       aria-label="Command runner"
       title="Run a command"
@@ -73,7 +65,7 @@ const phone = usePhone();
       class="gear icon-only"
       aria-label="Ask about Flux"
       title="Ask about Flux"
-      @click="$emit('help')"
+      @click="helpOpen = true"
     >
       <Icon name="help" />
     </button>
@@ -88,6 +80,7 @@ const phone = usePhone();
       <Icon name="settings" />
     </button>
   </header>
+  <HelpModal v-if="helpOpen" :store="store" @created="onHelpCreated" @close="helpOpen = false" />
   <UnknownDevice :store="store" />
 </template>
 
@@ -101,10 +94,9 @@ const phone = usePhone();
   padding-top: env(safe-area-inset-top);
 }
 
-/* SessionTabs' root, `nav.tabs`, takes the room the buttons leave. */
-.tabs {
-  flex: 1;
-  min-width: 0;
+/* The buttons keep to the end: on a phone TreeDrawer takes the room before them. */
+.lead {
+  margin-left: auto;
 }
 
 .gear {
