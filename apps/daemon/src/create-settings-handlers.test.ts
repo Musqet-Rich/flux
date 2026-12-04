@@ -54,8 +54,10 @@ test('with the chain gate off a non-empty chain list is refused and settings.get
   const { handlers } = setup();
   await handlers['settings.set']({ agents: [marshal] }, peer);
   await expect(
-    handlers['settings.set']({ agents: [marshal], chainAgents: ['marshal'] }, peer),
+    handlers['settings.set']({ agents: [marshal, general], chainAgents: ['marshal'] }, peer),
   ).rejects.toMatchObject({ code: 'bad_params' });
+  // Refused whole: the Agents in the same patch are not written either.
+  expect((await handlers['settings.get']({}, peer)).agents).toEqual([marshal]);
   const result = await handlers['settings.set']({ chainAgents: [] }, peer);
   expect(result).not.toHaveProperty('chainAgents');
   expect(await handlers['settings.get']({}, peer)).not.toHaveProperty('chainAgents');

@@ -16,8 +16,8 @@ const context = (chainGate: boolean) => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const settings = createSettingsStore({ db, reposDir: '/r' });
   settings.setAgents([{ name: 'marshal', manager: true }, { name: 'worker' }]);
-  // Written straight to the store, as a box that had the gate on would have left it.
-  settings.setChainAgents(['marshal']);
+  // Written straight to the store, stale: `worker` has manager off, which settings.set would drop.
+  settings.setChainAgents(['marshal', 'worker']);
   const worktrees: string[] = [];
   const ctx = {
     chainGate,
@@ -40,13 +40,24 @@ const context = (chainGate: boolean) => {
 
 const params = { repo: 'app', branch: 'feat', harness: 'claude' as const };
 
-test('with the gate on a chain Agent makes a persisted chain session; others are not', async () => {
+test('with the gate on a chain manager Agent makes a persisted chain session; others are not', async () => {
   const { ctx, sessions } = context(true);
   const chain = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
   const plain = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'worker' });
   expect(chain.chain).toBe(true);
   expect(sessions.get(chain.session)).toMatchObject({ manager: true, chain: true });
+  // `worker` is on the stale list but not a manager, so it never makes a chain session.
   expect(plain).not.toHaveProperty('chain');
+  expect(sessions.get(plain.session)).not.toHaveProperty('chain');
+});
+
+// Until S2-03 enforces one root and lets only the field marshal open a `chain` Agent.
+test('with the gate on a manager opening a chain Agent is refused before a worktree', () => {
+  const { ctx, worktrees } = context(true);
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, 'boss')).toThrow(
+    expect.objectContaining({ code: 'bad_params' }),
+  );
+  expect(worktrees).toEqual([]);
 });
 
 test('with the gate on a chain session on another harness is refused before a worktree', () => {

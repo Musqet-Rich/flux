@@ -23,10 +23,17 @@ import { resolveChain } from './resolve-chain.ts';
 const resolveParams = (
   ctx: HandlerContext,
   params: RpcMethods['sessions.create']['params'],
+  opener: string | undefined,
 ): SessionSpec => {
+  const agent = resolveAgent(params, ctx.settings.getAgents());
   const resolution = {
-    ...resolveAgent(params, ctx.settings.getAgents()),
-    ...resolveChain(ctx, params.agent, params.harness),
+    ...agent,
+    ...resolveChain(ctx, {
+      agent: params.agent,
+      harness: params.harness,
+      manager: agent.manager === true,
+      opener,
+    }),
   };
   const repo = inside(ctx.settings.get().reposDir, params.repo);
   return {
@@ -76,7 +83,7 @@ export const sessionCreateOps = {
     opener?: string,
   ): Promise<SessionSummary> =>
     createSession(ctx, {
-      ...resolveParams(ctx, params),
+      ...resolveParams(ctx, params, opener),
       ...(opener === undefined ? {} : { opener }),
     }),
   help,
