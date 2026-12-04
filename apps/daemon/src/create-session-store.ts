@@ -110,6 +110,9 @@ export interface SessionStore {
   // `chain` flag dropped, as an unarchive that would break the tree rules needs.
   clearParent: (session: string) => void;
   clearChain: (session: string) => void;
+  // The session meter, read by the supervisor at each write; leaves `updated_at` alone, since a
+  // toggle is not activity the list should sort by.
+  setMeter: (session: string, on: boolean) => void;
   // The context columns, read and written whole; writing them leaves `updated_at` alone, since a
   // reading on every model call is not activity the list should sort by.
   context: (session: string) => ContextState;
@@ -175,7 +178,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, ${contextColumns}`;
+const readColumns = `${columns}, head, down, meter, ${contextColumns}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -236,16 +239,17 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   i.chain === true ? 1 : null,
 ];
 
-// The tree columns (ADR 0042 § 1), each only when set, so a session outside the tree reads and
-// lists exactly as it did before them.
+// The tree columns (ADR 0042 § 1) and the meter flag, each only when set, so a session outside the
+// tree with no meter reads and lists exactly as it did before them.
 const treeFields = (
   row: Record<string, unknown>,
-): Pick<SessionSummary, 'parent' | 'chain' | 'down'> => {
+): Pick<SessionSummary, 'parent' | 'chain' | 'down' | 'meter'> => {
   const parent = stringOrUndefined(row['parent']);
   return {
     ...(parent === undefined ? {} : { parent }),
     ...(row['chain'] === 1 ? { chain: true } : {}),
     ...(row['down'] === 1 ? { down: true } : {}),
+    ...(row['meter'] === 1 ? { meter: true } : {}),
   };
 };
 
@@ -294,6 +298,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.parent === undefined ? {} : { parent: record.parent }),
   ...(record.chain === true ? { chain: true } : {}),
   ...(record.down === true ? { down: true } : {}),
+  ...(record.meter === true ? { meter: true } : {}),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -314,6 +319,7 @@ const prepareStatements = (db: DatabaseSync) => {
     archived: update('archived'),
     parent: update('parent'),
     chain: update('chain'),
+    meter: db.prepare('UPDATE sessions SET meter = ? WHERE session = ?'),
     context: db.prepare(
       `UPDATE sessions SET ${contextColumns
         .split(', ')
@@ -364,6 +370,10 @@ const setters = (
   },
   clearChain: (session) => {
     set(st.chain, session, null);
+  },
+  setMeter: (session, on) => {
+    const changed = st.meter.run(on ? 1 : null, session).changes;
+    if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
   },
 });
 

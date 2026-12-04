@@ -59,6 +59,8 @@ export interface SupervisorPoolOptions {
   // Held writes and the nudge sequence (ADR 0042 § 20), with the comments a dropped one carried.
   held?: NonNullable<SupervisorOptions['held']>;
   comments?: Pick<CommentStore, 'unmark'>;
+  // The box's settings, read by each supervisor's session meter (supervisor-meter.ts).
+  settings?: NonNullable<SupervisorOptions['settings']>;
   // How patiently an agent is closed (close-child.ts); the daemon's shutdown budget rests on it.
   closeGraceMs?: number;
 }

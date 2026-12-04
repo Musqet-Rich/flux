@@ -55,6 +55,9 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['sessions.rename', { ...s, title: 'T' }, true],
   ['sessions.rename', s, false],
   ['sessions.rename', { ...s, title: 1 }, false],
+  ['sessions.setMeter', { ...s, on: true }, true],
+  ['sessions.setMeter', s, false],
+  ['sessions.setMeter', { ...s, on: 'yes' }, false],
   ['agent.send', { ...s, text: 'go' }, true],
   ['agent.send', { ...s, text: 'go', commentIds: ['c'] }, true],
   ['agent.send', { ...s, text: 'go', commentIds: 'c' }, false],
@@ -192,5 +195,5 @@ test.each(cases)('%s params %j accepted=%s', (method, value, expected) => {
 });
 
 test('covers every method in protocol.md § 7', () => {
-  expect(Object.keys(rpcMethods)).toHaveLength(45);
+  expect(Object.keys(rpcMethods)).toHaveLength(46);
 });

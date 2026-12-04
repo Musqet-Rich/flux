@@ -239,3 +239,18 @@ test('a restart sets the model and effort for every later spawn, or clears one t
     store.setModel('nope', 'opus');
   }).toThrow('no session nope');
 });
+
+test('the meter flag persists across a restart, lists only when on, and leaves updatedAt', () => {
+  const db = openDatabase(':memory:');
+  const store = createSessionStore({ db, lastSeq: () => 0 });
+  store.create(input);
+  const before = store.get('s1').updatedAt;
+  store.setMeter('s1', true);
+  const reopened = createSessionStore({ db, lastSeq: () => 0 });
+  expect(reopened.list()[0]).toMatchObject({ meter: true, updatedAt: before });
+  reopened.setMeter('s1', false);
+  expect(reopened.get('s1')).not.toHaveProperty('meter');
+  expect(() => {
+    reopened.setMeter('nope', true);
+  }).toThrow('no session nope');
+});

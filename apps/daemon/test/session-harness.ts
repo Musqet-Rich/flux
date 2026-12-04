@@ -60,10 +60,14 @@ export interface SessionHarness {
   db: ReturnType<typeof openDatabase>;
 }
 
-// What the nudge sequence needs (ADR 0042 § 20), built over the harness's own database.
+// What the nudge sequence needs (ADR 0042 § 20), built over the harness's own database, and the
+// session meter's settings and clock (supervisor-meter.ts).
 export type NudgeParts = (
   db: ReturnType<typeof openDatabase>,
-) => Pick<SupervisorOptions, 'held' | 'comments' | 'sequenceLimits' | 'settleMs'>;
+) => Pick<
+  SupervisorOptions,
+  'held' | 'comments' | 'sequenceLimits' | 'settleMs' | 'settings' | 'now'
+>;
 
 // On the worktree's own branch, as a created session is, so the supervisor's check of HEAD
 // after a turn finds nothing moved unless a test moved it.
