@@ -82,6 +82,10 @@ const append = (ctx: Context, input: EventInput): FluxEvent => {
   return event;
 };
 
+const turnStarted = (ctx: Context, provenance: string[]): void => {
+  append(ctx, { type: 'turn.started', payload: { provenance } });
+};
+
 // `idle` or `ended` to `running` is a turn edge: the turn's provenance follows its state row
 // (ADR 0042 § 4). `waiting_user` to `running` carries on the same turn.
 const setState = (ctx: Context, next: SessionState, reason?: string): void => {
@@ -92,7 +96,7 @@ const setState = (ctx: Context, next: SessionState, reason?: string): void => {
   const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
   append(ctx, { type: 'session.state', payload });
   if (next !== 'running' || was === 'waiting_user') return;
-  append(ctx, { type: 'turn.started', payload: { provenance: turnProvenance.edge(ctx) } });
+  turnStarted(ctx, turnProvenance.edge(ctx));
 };
 
 // A worktree git cannot read (gone from disk) leaves the record as it was.
@@ -124,6 +128,7 @@ export const supervisorContext: {
   setState: typeof setState;
   checkHead: typeof checkHead;
   stamped: typeof stamped;
+  turnStarted: typeof turnStarted;
   // Turn provenance (turn-provenance.ts), reached through here by the supervisor.
   provenance: typeof turnProvenance;
 } = {
@@ -134,5 +139,6 @@ export const supervisorContext: {
   setState,
   checkHead,
   stamped,
+  turnStarted,
   provenance: turnProvenance,
 };

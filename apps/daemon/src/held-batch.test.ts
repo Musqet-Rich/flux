@@ -29,6 +29,7 @@ test("the operator's writes go last, files are the union, and the turn is theirs
   expect(out.prompt).toBe('next\n\nstop\n\nthen this');
   expect(out.files.map((f) => f.id)).toEqual(['a', 'b']);
   expect(out.from).toBe('operator');
+  expect(out.senders).toEqual([{ manager: 'm1' }, 'operator', 'operator']);
 });
 
 test("a batch of managers' writes is the last manager's turn", () => {

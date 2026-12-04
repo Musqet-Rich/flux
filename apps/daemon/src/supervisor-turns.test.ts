@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { TurnState } from './supervisor-turns.ts';
 import { supervisorTurns } from './supervisor-turns.ts';
+import { turnProvenance } from './turn-provenance.ts';
 
 // Which turn is whose (ADR 0042 § 20), on the supervisor's bookkeeping alone, with the clock
 // faked: a write pending behind a turn is forgotten only once no turn opens for 30 seconds, and a
@@ -23,6 +24,7 @@ const fresh = (): TurnState => ({
   operatorTurn: false,
   settle: null,
   queue: Promise.resolve(),
+  provenance: turnProvenance.fresh(true),
 });
 
 // T1 started by an operator send, A written while it runs, then T1 ends: A is pending.
