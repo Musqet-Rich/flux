@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import type { EventPayloads, FluxEvent } from '@flux/protocol';
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, reactive, ref, watch } from 'vue';
 
 import { useTailScroll } from '../composables/useTailScroll.ts';
 import type { HeldState } from '../store/held-writes.ts';
 import AskCard from './AskCard.vue';
 import type { FetchFile } from './event-view.ts';
 import EventItem from './EventItem.vue';
-import { foldToolRuns } from './fold-tool-runs.ts';
+import type { WakeTurn } from './fold-wake-turns.ts';
+import { foldWakeTurns } from './fold-wake-turns.ts';
 import Icon from './Icon.vue';
 import LiveBubble from './LiveBubble.vue';
 
 // The scrolling middle of the session screen: a Show earlier button, the rows of the open chat
-// (each run of past tool calls behind one disclosure, foldToolRuns), the main agent's live
-// bubble, the open question, and the catch-up pill. It follows new content only while the
-// operator is at the tail; scrolled up, the pill counts what arrived and the view stays put
-// (useTailScroll). The parent owns the data, the chat selection and the window of rows
+// (each run of past tool calls behind one disclosure, and each wake turn behind a "Woke for N"
+// button, foldWakeTurns), the main agent's live bubble, the open question, and the catch-up
+// pill. It follows new content only while the operator is at the tail; scrolled up, the pill
+// counts what arrived and the view stays put (useTailScroll). The parent owns the data, the chat selection and the window of rows
 // (useSessionTimeline): this says when to `trim` it (new rows landing at the tail, a catch-up)
 // and when to `reveal` a row (a reply chip), and is asked to `jump` to the end (a send, an
 // answer, a chat switch, after the parent has trimmed), to `keep` the tail as the composer grows
@@ -30,6 +31,8 @@ const props = withDefaults(
     heldOf?: (event: FluxEvent) => HeldState | null;
     // A message the box sent the agent itself, its turn `self` (ADR 0042 § 4).
     selfOf?: (event: FluxEvent) => boolean;
+    // Main's wake turns, to fold (ADR 0042 § 7); none in a task's chat.
+    wakes?: WakeTurn[];
     thumbs: Record<string, string>;
     // Fetches a file the agent offered, for its card's Download and Share (ADR 0036).
     fetchFile: FetchFile;
@@ -40,7 +43,7 @@ const props = withDefaults(
     compacting: boolean;
     ask: EventPayloads['ask'] | null;
   }>(),
-  { heldOf: () => null, selfOf: () => false },
+  { heldOf: () => null, selfOf: () => false, wakes: () => [] },
 );
 const emit = defineEmits<{
   task: [toolUseId: string];
@@ -63,7 +66,30 @@ const { scroller, behind, unread } = tail;
 // drop the view to the tail. Reaching the tail again, by a scroll, a jump or a reset, lifts it,
 // which is also when runs that landed below the viewport meanwhile fold, all at once.
 const hold = ref<number | null>(null);
-const entries = computed(() => foldToolRuns(props.rows, hold.value));
+// A wake turn's row opens in place: its rows follow it in the list, so they render as any other.
+// The open ones are kept by the turn's seq, which stays put as rows land and the window moves.
+const opened = reactive(new Set<number>());
+const toggle = (seq: number): void => {
+  if (!opened.delete(seq)) opened.add(seq);
+};
+const folded = computed(() => foldWakeTurns(props.rows, props.wakes, hold.value));
+const entries = computed(() =>
+  folded.value.flatMap((entry) =>
+    entry.kind === 'wake' && opened.has(entry.seq) ? [entry, ...entry.entries] : [entry],
+  ),
+);
+// The rows inside a wake turn's: its messages are the box's (the wake text), since the
+// operator's first message ends the turn's row.
+const wokeRows = computed(
+  () =>
+    new Set(
+      folded.value.flatMap((entry) =>
+        entry.kind === 'wake' ? entry.entries.map((inner) => inner.seq) : [],
+      ),
+    ),
+);
+const woke = (event: FluxEvent): boolean =>
+  event.type === 'msg.user' && wokeRows.value.has(event.seq);
 watch(
   () => tail.atTail.value,
   (at) => {
@@ -147,7 +173,16 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
         Show {{ earlier }} earlier
       </button>
       <template v-for="entry in entries" :key="entry.seq">
-        <details v-if="entry.kind === 'fold'" class="fold" :class="entry.tone">
+        <button
+          v-if="entry.kind === 'wake'"
+          type="button"
+          class="woke"
+          :aria-expanded="opened.has(entry.seq)"
+          @click="toggle(entry.seq)"
+        >
+          <Icon name="forward" class="caret" /> {{ entry.text }}
+        </button>
+        <details v-else-if="entry.kind === 'fold'" class="fold" :class="entry.tone">
           <summary><Icon name="forward" class="caret" /> {{ entry.text }}</summary>
           <!-- Tool rows quote nothing, carry no attachments and emit nothing: the event is all. -->
           <div class="folded">
@@ -159,7 +194,7 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
           :event="entry.row"
           :quote="quoteOf(entry.row) ?? null"
           :held="heldOf(entry.row)"
-          :self="selfOf(entry.row)"
+          :self="selfOf(entry.row) || woke(entry.row)"
           :thumbs="thumbs"
           :fetch-file="fetchFile"
           @task="$emit('task', $event)"
@@ -236,7 +271,8 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
   transition: transform 0.15s;
 }
 
-.fold[open] .caret {
+.fold[open] .caret,
+.woke[aria-expanded='true'] .caret {
   transform: rotate(90deg);
 }
 
@@ -244,6 +280,22 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
   .caret {
     transition: none;
   }
+}
+
+/* A wake turn's line reads like a tool run's, as a button. */
+.woke {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0;
+  border: none;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+  color: var(--muted);
+  font-family: var(--font-code);
+  font-size: 0.8rem;
 }
 
 .fold.error summary {
