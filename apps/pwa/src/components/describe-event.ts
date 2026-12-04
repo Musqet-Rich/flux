@@ -177,8 +177,19 @@ const opaque = (type: string, payload: unknown): EventView => ({
   tone: null,
 });
 
-export const describeEvent = (event: FluxEvent): EventView => {
+// A message the box sent the agent itself (a nudge, a `/compact`, ADR 0042 § 4): its first line
+// as a note, the whole text behind the disclosure.
+const selfLine = 100;
+const fromBox = (text: string): EventView => {
+  // The box's nudges already open with `Flux:`, which the label says.
+  const first = (text.trim().split('\n')[0] ?? '').replace(/^Flux:\s*/u, '');
+  const line = first.length > selfLine ? `${first.slice(0, selfLine)}…` : first;
+  return { kind: 'report', text: `Flux · ${line}`, detail: text, tone: null, icon: 'compact' };
+};
+
+export const describeEvent = (event: FluxEvent, self = false): EventView => {
   if (!fluxEvent.isKnown(event) || event.type === 'raw') return opaque(event.type, event.payload);
+  if (event.type === 'msg.user' && self) return fromBox(event.payload.text);
   if (event.type === 'msg.user') {
     const { text, replyTo, attachments } = event.payload;
     return {

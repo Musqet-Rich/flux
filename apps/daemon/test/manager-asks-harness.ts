@@ -1,6 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
 
 import type { Answer } from '../src/create-ask-registry.ts';
+import { createReportStore } from '../src/chain-floor/create-report-store.ts';
 import { createAskRegistry } from '../src/create-ask-registry.ts';
 import { createControlHandler } from '../src/create-control-handler.ts';
 import { createEventLog } from '../src/create-event-log.ts';
@@ -24,8 +25,9 @@ const base = {
 
 const unused = (): Promise<never> => Promise.reject(new Error('unused'));
 
+// `holds` makes every send held, as while a session saves its notes and compacts (ADR 0042 § 20).
 const fakeSupervisor =
-  (sends: string[]) =>
+  (sends: string[], holds: boolean) =>
   (record: SessionRecord): SessionSupervisor => ({
     send: (text) => {
       sends.push(`${record.session}: ${text}`);
@@ -36,13 +38,14 @@ const fakeSupervisor =
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'idle',
-    holds: () => false,
+    holds: () => holds,
     holdsOperator: () => false,
     refusal: () => null,
     compact: () => Promise.resolve(),
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => false,
+    managerCompact: () => Promise.resolve(0),
   });
 
 interface Harness {
@@ -50,6 +53,7 @@ interface Harness {
   log: ReturnType<typeof createEventLog>;
   sessions: ReturnType<typeof createSessionStore>;
   asks: ReturnType<typeof createAskRegistry>;
+  reports: ReturnType<typeof createReportStore>;
   sends: string[];
   emitted: FluxEvent[];
   ask: (
@@ -59,7 +63,8 @@ interface Harness {
   ) => { askId: string; answered: Promise<Answer> };
 }
 
-export const managerAsksHarness = (): Harness => {
+// `gate` is the chain gate (ADR 0042 § 1), open unless a test shuts it.
+export const managerAsksHarness = (opts: { holds?: boolean; gate?: boolean } = {}): Harness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -68,14 +73,16 @@ export const managerAsksHarness = (): Harness => {
   sessions.create({ ...base, session: 'kid', worktree: '/w/kid', opener: 'mgr' });
   sessions.create({ ...base, session: 'own', worktree: '/w/own' });
   const asks = createAskRegistry();
+  const reports = createReportStore(db);
   const sends: string[] = [];
   const emitted: FluxEvent[] = [];
   const handle = createControlHandler({
     log,
     sessions,
     asks,
+    reports,
     attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
-    supervisor: fakeSupervisor(sends),
+    supervisor: fakeSupervisor(sends, opts.holds === true),
     emit: (event) => {
       emitted.push(event);
     },
@@ -85,6 +92,7 @@ export const managerAsksHarness = (): Harness => {
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 1 }),
     getAgents: () => [],
+    chainOpen: () => opts.gate ?? true,
   });
   // The session asks as its agent would; resolves with what the agent is told.
   const ask = (session: string, question: string, options?: string[]) => {
@@ -97,5 +105,5 @@ export const managerAsksHarness = (): Harness => {
     const askId = asks.openFor(session).at(-1)?.askId ?? '';
     return { askId, answered };
   };
-  return { handle, log, sessions, asks, sends, emitted, ask };
+  return { handle, log, sessions, asks, reports, sends, emitted, ask };
 };

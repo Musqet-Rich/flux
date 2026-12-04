@@ -48,8 +48,10 @@ export interface SupervisorPoolOptions {
   pi?: PiOptions;
   opencode?: OpencodeOptions;
   // Path of the per-session MCP config injecting the Flux tools (ADR 0008); a manager session
-  // (ADR 0025) also gets the `flux-manager` server, so the second argument carries that flag.
-  mcpConfig?: (session: string, manager: boolean) => string;
+  // (ADR 0025) also gets the `flux-manager` server, so the second argument carries that flag; the
+  // third says it is a `chain` manager (ADR 0042 § 3), whose servers drop flux_ask and add its
+  // manager tools' chain parameters.
+  mcpConfig?: (session: string, manager: boolean, chain?: boolean) => string;
   // Environment for the agent process; the pi extension finds the daemon through it.
   env?: (session: string) => NodeJS.ProcessEnv;
   emit: (event: FluxEvent) => void;

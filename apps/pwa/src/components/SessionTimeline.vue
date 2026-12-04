@@ -28,6 +28,8 @@ const props = withDefaults(
     quoteOf: (event: FluxEvent) => string | null | undefined;
     // A message the box holds while the session compacts, or dropped (ADR 0042 § 20).
     heldOf?: (event: FluxEvent) => HeldState | null;
+    // A message the box sent the agent itself, its turn `self` (ADR 0042 § 4).
+    selfOf?: (event: FluxEvent) => boolean;
     thumbs: Record<string, string>;
     // Fetches a file the agent offered, for its card's Download and Share (ADR 0036).
     fetchFile: FetchFile;
@@ -38,7 +40,7 @@ const props = withDefaults(
     compacting: boolean;
     ask: EventPayloads['ask'] | null;
   }>(),
-  { heldOf: () => null },
+  { heldOf: () => null, selfOf: () => false },
 );
 const emit = defineEmits<{
   task: [toolUseId: string];
@@ -157,6 +159,7 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
           :event="entry.row"
           :quote="quoteOf(entry.row) ?? null"
           :held="heldOf(entry.row)"
+          :self="selfOf(entry.row)"
           :thumbs="thumbs"
           :fetch-file="fetchFile"
           @task="$emit('task', $event)"

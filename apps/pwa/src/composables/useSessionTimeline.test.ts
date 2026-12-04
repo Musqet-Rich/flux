@@ -145,3 +145,15 @@ test('held messages and the offers for dropped ones follow the log', () => {
   expect(events.slice(0, 2).map((e) => heldOf(e))).toEqual(['dropped', 'dropped']);
   expect(offers.value.map((o) => o.seq)).toEqual([1, 2]);
 });
+
+// A message whose turn is `self` (ADR 0042 § 4) is the box's own; the operator's is not.
+test('selfOf names the messages a self turn took', () => {
+  const events = [
+    event(1, 'msg.user', { text: 'go' }),
+    event(2, 'turn.started', { provenance: ['operator'] }),
+    event(3, 'msg.user', { text: '/compact' }),
+    event(4, 'turn.started', { provenance: ['self'] }),
+  ];
+  const { selfOf } = useSessionTimeline(() => events);
+  expect(events.map((e) => selfOf(e))).toEqual([false, false, true, false]);
+});

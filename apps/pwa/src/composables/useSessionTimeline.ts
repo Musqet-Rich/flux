@@ -9,6 +9,7 @@ import type { LogFold } from '../store/log-fold.ts';
 import { openAsk } from '../store/open-ask.ts';
 import type { PendingComment } from '../store/pending-comments.ts';
 import { pendingComments } from '../store/pending-comments.ts';
+import { selfTurns } from '../store/self-turns.ts';
 import type { SessionTask } from '../store/session-tasks.ts';
 import { sessionTasks } from '../store/session-tasks.ts';
 import { useLogFold } from './useLogFold.ts';
@@ -130,6 +131,9 @@ export interface SessionTimeline extends MessageReply, RowWindow {
   // Whether a `msg.user` row is a write the box still holds, or one it dropped (store/held-writes,
   // ADR 0042 § 20); null for one delivered as usual.
   heldOf: (event: FluxEvent) => HeldState | null;
+  // Whether a `msg.user` row is the box's own send, its turn `self` (store/self-turns, ADR 0042
+  // § 4): shown as the box's, not as the operator's bubble.
+  selfOf: (event: FluxEvent) => boolean;
   // The operator's dropped writes on offer as drafts, oldest first, before any device's dismissal.
   offers: ComputedRef<DraftOffer[]>;
   select: (view: string | null) => void;
@@ -183,6 +187,7 @@ export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionT
   const pending = useLogFold(events, pendingComments);
   const comments = computed(() => [...pending.value.added.values()]);
   const held = useLogFold(events, heldWrites.fold);
+  const own = useLogFold(events, selfTurns.fold);
   const offers = computed(() => [...held.value.offers.values()].toSorted((a, b) => a.seq - b.seq));
   return {
     ...useMessageReply(events),
@@ -196,6 +201,7 @@ export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionT
     comments,
     heldOf: (event) =>
       event.type === 'msg.user' ? heldWrites.stateOf(held.value, event.seq) : null,
+    selfOf: (event) => selfTurns.isSelfRow(own.value, event),
     offers,
     select: (next) => {
       view.value = next;

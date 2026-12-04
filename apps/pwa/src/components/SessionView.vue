@@ -46,6 +46,7 @@ const {
   reply,
   quoteOf,
   heldOf,
+  selfOf,
   offers,
   startReply,
   cancelReply,
@@ -193,6 +194,7 @@ watch(
       :earlier="earlier"
       :quote-of="quoteOf"
       :held-of="heldOf"
+      :self-of="selfOf"
       :thumbs="thumbs"
       :fetch-file="fetchFile"
       :on-main="onMain"

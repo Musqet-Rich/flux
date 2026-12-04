@@ -5,6 +5,7 @@ import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
+import type { ReportMode } from './chain-floor/create-report-store.ts';
 import { managerEvents } from './manager-events.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
@@ -34,10 +35,13 @@ export type ControlRequest =
       effort?: string;
       base?: string;
       title?: string;
+      // A `chain` manager's default for how the child reports (ADR 0042 § 6).
+      report?: ReportMode;
     }
-  | { type: 'session.send'; session: string; target: string; text: string }
+  | { type: 'session.send'; session: string; target: string; text: string; report?: ReportMode }
   | { type: 'session.close'; session: string; target: string }
-  | { type: 'session.read'; session: string; target: string; limit?: number }
+  // `brief` (ADR 0042 § 8): the target's last report only.
+  | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
   | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
   // `flux_events_read`: logged events of one session (`target`) or all, filtered (manager-events.ts).
@@ -52,8 +56,21 @@ export type ControlRequest =
     }
   // `flux_session_broadcast` (manager-broadcast.ts): `text` to each of `targets`, or to every live
   // session the caller opened.
-  | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
-  | { type: 'session.broadcast'; session: string; text: string; children: true }
+  // `report` (ADR 0042 § 6) is carried onto each copy's send.
+  | {
+      type: 'session.broadcast';
+      session: string;
+      text: string;
+      targets: string[];
+      report?: ReportMode;
+    }
+  | {
+      type: 'session.broadcast';
+      session: string;
+      text: string;
+      children: true;
+      report?: ReportMode;
+    }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -75,6 +92,8 @@ const { isString, isRecord, isArrayOf, isInteger, isOneOf, isOptional } = guards
 // A non-blank string: session ids, targets and the open verb's required fields must all be present.
 const filled = (v: unknown): v is string => isString(v) && v !== '';
 
+const isReport = (v: unknown): v is ReportMode => isOneOf(v, ['each', 'batch']);
+
 // `session.open` mirrors `sessions.create` params (ADR 0025): required repo/branch/harness, the
 // rest optional and, where present, non-blank. Split out so the guard's switch stays short.
 const isOpen = (v: Record<string, unknown>): boolean =>
@@ -86,7 +105,8 @@ const isOpen = (v: Record<string, unknown>): boolean =>
   isOptional(v['model'], filled) &&
   isOptional(v['effort'], filled) &&
   isOptional(v['base'], filled) &&
-  isOptional(v['title'], isString);
+  isOptional(v['title'], isString) &&
+  isOptional(v['report'], isReport);
 
 const isAsk = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&
@@ -98,8 +118,22 @@ const isAsk = (v: Record<string, unknown>): boolean =>
 const isBroadcast = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['text']) &&
+  isOptional(v['report'], isReport) &&
   ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
     (v['children'] === true && v['targets'] === undefined));
+
+// `report` (ADR 0042 § 6) on a send, `brief` (§ 8) on a read.
+const isSend = (v: Record<string, unknown>): boolean =>
+  filled(v['session']) &&
+  filled(v['target']) &&
+  filled(v['text']) &&
+  isOptional(v['report'], isReport);
+
+const isRead = (v: Record<string, unknown>): boolean =>
+  filled(v['session']) &&
+  filled(v['target']) &&
+  isOptional(v['limit'], (n): n is number => isInteger(n, 1)) &&
+  isOptional(v['brief'], (b): b is boolean => typeof b === 'boolean');
 
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;
@@ -125,15 +159,11 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'session.open':
       return isOpen(v);
     case 'session.send':
-      return filled(v['session']) && filled(v['target']) && filled(v['text']);
+      return isSend(v);
     case 'session.close':
       return filled(v['session']) && filled(v['target']);
     case 'session.read':
-      return (
-        filled(v['session']) &&
-        filled(v['target']) &&
-        isOptional(v['limit'], (n): n is number => isInteger(n, 1))
-      );
+      return isRead(v);
     case 'session.answer':
       return (
         filled(v['session']) && filled(v['target']) && filled(v['askId']) && filled(v['answer'])

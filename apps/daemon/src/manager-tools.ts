@@ -1,5 +1,6 @@
 import { guards } from '@flux/protocol';
 
+import { chainTools } from './chain-floor/chain-tools.ts';
 import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
@@ -49,7 +50,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it, accepted only while it is idle (any message sent meanwhile waits until the compaction ends). `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -210,6 +211,7 @@ const openSession = async (
     branch: input['branch'],
     harness,
     ...openFields(input),
+    ...chainTools.reportOf(input),
   });
   const id = isRecord(result) && isString(result['session']) ? result['session'] : '?';
   const title = isRecord(result) && isString(result['title']) ? result['title'] : '';
@@ -261,6 +263,7 @@ const callTool =
         session,
         target: input['target'],
         text: input['text'],
+        ...chainTools.reportOf(input),
       });
       return sentText(input['target'], result);
     }
@@ -278,6 +281,7 @@ const callTool =
         session,
         target: input['target'],
         ...limit,
+        ...(input['brief'] === true ? { brief: true } : {}),
       });
       return isRecord(result) && isString(result['digest']) ? result['digest'] : '(no digest)';
     }
@@ -285,7 +289,11 @@ const callTool =
   };
 
 // One value export per file (engineering.md § Code style).
+// `listed(chain)`: the tools as served, with a `chain` manager's extra parameters (ADR 0042).
+const listed = (chain: boolean): typeof tools => chainTools.listed(tools, chain);
+
 export const managerTools: {
   tools: typeof tools;
+  listed: typeof listed;
   callTool: typeof callTool;
-} = { tools, callTool };
+} = { tools, listed, callTool };

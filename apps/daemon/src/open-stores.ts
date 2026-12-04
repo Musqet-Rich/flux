@@ -7,11 +7,11 @@ import type { ContextTracker } from './create-context-tracker.ts';
 import { createContextTracker } from './create-context-tracker.ts';
 import { createCommentStore } from './create-comment-store.ts';
 import type { DeviceStore } from './create-device-store.ts';
-import type { HeldStore } from './create-held-store.ts';
-import { createHeldStore } from './create-held-store.ts';
 import { createDeviceStore } from './create-device-store.ts';
 import type { EventLog } from './create-event-log.ts';
 import { createEventLog } from './create-event-log.ts';
+import type { ManagerStores } from './open-manager-stores.ts';
+import { openManagerStores } from './open-manager-stores.ts';
 import type { PushStore } from './create-push-store.ts';
 import { createPushStore } from './create-push-store.ts';
 import type { SessionStore } from './create-session-store.ts';
@@ -24,7 +24,7 @@ import { createSettingsStore } from './create-settings-store.ts';
 // (ADR 0042 § 20) is opened here too: its state is the session rows' context columns, and the
 // held writes of its nudge sequences.
 
-export interface Stores {
+export interface Stores extends ManagerStores {
   log: EventLog;
   attachments: AttachmentStore;
   sessions: SessionStore;
@@ -33,8 +33,6 @@ export interface Stores {
   push: PushStore;
   settings: SettingsStore;
   context: ContextTracker;
-  // Held writes and the nudge sequences' own records (ADR 0042 § 20).
-  held: HeldStore;
 }
 
 export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: string): Stores => {
@@ -50,6 +48,7 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     push: createPushStore(db),
     settings,
     context: createContextTracker({ sessions, settings }),
-    held: createHeldStore(db),
+    // Held writes and the nudge sequences' own records (ADR 0042 § 20), and report modes (§ 6).
+    ...openManagerStores(db),
   };
 };

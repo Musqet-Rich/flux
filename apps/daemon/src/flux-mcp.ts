@@ -20,6 +20,8 @@ const { isString, isRecord, isArrayOf, isOneOf } = guards;
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
 const manager = process.argv.slice(2).includes('--manager');
+// A `chain` manager (ADR 0042 § 3): no flux_ask on the floor, and its manager tools' chain params.
+const chain = process.argv.slice(2).includes('--chain');
 const control = mcpControl(socketPath);
 
 const floorTools = [
@@ -155,7 +157,8 @@ const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
   throw new DaemonError('bad_params', `unknown tool ${String(name)}`);
 };
 
-const tools = manager ? managerTools.tools : floorTools;
+const floor = chain ? floorTools.filter((t) => t.name !== 'flux_ask') : floorTools;
+const tools = manager ? managerTools.listed(chain) : floor;
 const callTool = manager ? managerTools.callTool(control, session) : callFloorTool;
 
 const respond = (id: unknown, body: Record<string, unknown>): void => {

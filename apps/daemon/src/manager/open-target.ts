@@ -1,6 +1,6 @@
-import { chainGate } from '../chain-gate.ts';
 import { DaemonError } from '../daemon-error.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest, OpenParams } from './manager-types.ts';
+import { reportMode } from './report-mode.ts';
 
 // A manager cannot open another manager (§6): a named Agent flagged `manager` is refused before any
 // worktree is made. An unknown name falls through to the create op, which rejects it as bad_params.
@@ -11,8 +11,9 @@ export const openTarget = async (
   request: Extract<ManagerRequest, { type: 'session.open' }>,
   audit: Audit,
 ): Promise<unknown> => {
-  const gateOpen = options.chainOpen?.() ?? chainGate.on;
-  const chainCaller = gateOpen && options.sessions.get(request.session).chain === true;
+  const caller = options.sessions.get(request.session);
+  const chainCaller = reportMode.chainCaller(options, caller);
+  reportMode.refusePlain(chainCaller, 'report', request.report);
   if (request.agent !== undefined && !chainCaller) {
     const named = options.getAgents().find((a) => a.name === request.agent);
     if (named?.manager === true) {
@@ -30,6 +31,7 @@ export const openTarget = async (
     ...(request.title === undefined ? {} : { title: request.title }),
   };
   const summary = await options.openSession(params, request.session);
+  if (chainCaller) reportMode.opened(options, caller.session, summary.session, request.report);
   audit(summary.session, 'open', `${summary.harness} on ${summary.branch}`);
   return { session: summary.session, title: summary.title, repo: summary.repo };
 };
