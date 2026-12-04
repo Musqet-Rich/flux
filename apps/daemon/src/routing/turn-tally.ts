@@ -42,6 +42,8 @@ export interface TurnTally {
   interrupted: boolean;
   // A nudge sequence's step limit killed the turn (§ 20): its end is never a crash.
   limited: boolean;
+  // Seqs a `write.dropped` named during the turn: never held commands still to run.
+  dropped: number[];
   // A turn is open: started and not yet ended.
   open: boolean;
 }
@@ -61,6 +63,7 @@ const fresh = (): TurnTally => ({
   askAfterLastNotify: false,
   interrupted: false,
   limited: false,
+  dropped: [],
   open: false,
 });
 
@@ -95,8 +98,10 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
     const deferred = event.payload.deferred === true;
     t.writes.push({ seq, text: event.payload.text, operator: false, deferred });
   }
-  if (event.type === 'write.dropped')
+  if (event.type === 'write.dropped') {
     t.writes = t.writes.filter((w) => w.seq !== event.payload.seq);
+    t.dropped.push(event.payload.seq);
+  }
   if (event.type === 'ask') t.askAfterLastNotify = true;
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
   if (event.type === 'notify') {
@@ -142,6 +147,7 @@ export type RowOf = (seq: number) => Pick<TallyWrite, 'text' | 'deferred'> | nul
 const danglingEnd = (t: TurnTally, rowOf: RowOf): TurnEnd => {
   if (t.interrupted || t.limited) return 'idle';
   const isHeldCommand = (seq: number): boolean => {
+    if (t.dropped.includes(seq)) return false;
     const row = t.writes.find((w) => w.seq === seq) ?? rowOf(seq);
     return row !== null && row.deferred && nudgeTexts.isCommand(row.text);
   };

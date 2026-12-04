@@ -68,18 +68,18 @@ const modeOf = (o: PartsOptions, session: string, t: TurnTally, manager: string)
   return mine.length > 0 && mine.every((r) => r === 'batch') ? 'batch' : 'each';
 };
 
-// Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
-// nothing committed unbroadcast.
-// A `msg.user` row read back from the log by its seq.
+// A top-level `msg.user` row read back from the log by its seq.
 const rowOf =
   (o: PartsOptions, session: string): RowOf =>
   (seq) => {
     const [event] = o.log.read(session, seq - 1, 1).events;
     if (event === undefined || event.seq !== seq || !fluxEvent.isKnown(event)) return null;
-    if (event.type !== 'msg.user') return null;
+    if (event.type !== 'msg.user' || event.parent !== undefined) return null;
     return { text: event.payload.text, deferred: event.payload.deferred === true };
   };
 
+// Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
+// nothing committed unbroadcast.
 const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
   const add = (draft: Draft, id: string): void => {
     let routed: FluxEvent | null = null;

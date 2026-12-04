@@ -66,6 +66,20 @@ const turn = (f: TurnFacts): Drafts => {
     const notes = to.map((m) => noteOf(m, false, 'stopped by the operator', base.text, extra));
     return { copies: [], notes };
   }
+  // A turn a nudge sequence's step limit killed (§ 20) is a `stopped` naming that cause, waking
+  // like any `stopped`: the daemon cut the work short, and only the manager can take it up again.
+  if (tally.limited) {
+    const text = entryText.prefixed("ended by the daemon's compaction time limit", base.text);
+    const copies = plan.targets.map((manager): Draft => ({
+      manager,
+      kind: 'stopped',
+      waking: true,
+      text,
+      ...extra,
+      ...others(plan.targets, manager),
+    }));
+    return { copies, notes: sideNote(plan, 'stopped', text, extra) };
+  }
   // An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` or a crash. Its waking
   // `done` after the manager's own turn asked needs that turn's record (the next slice).
   if (plan.kind === 'operator') {

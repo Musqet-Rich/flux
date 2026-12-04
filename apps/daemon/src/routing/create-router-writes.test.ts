@@ -179,4 +179,32 @@ test("a turn a nudge sequence's step limit kills ends as it stands, never as a c
   t.router.limited('c');
   t.setState('c', 'ended', 'agent killed');
   expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'stopped' }]);
+  expect(t.entries('g').at(-1)).toMatchObject({
+    kind: 'stopped',
+    waking: true,
+    text: expect.stringMatching(/^ended by the daemon's compaction time limit/u),
+  });
+});
+
+test('a held command dropped before its turn ended is no longer taken for a held command', () => {
+  const t = routerHarness();
+  const c = liveTurns(t, 'c');
+  c.start();
+  c.stepEnd();
+  const command = t.held.from('g', '/model sonnet');
+  const seq = command('c');
+  c.deliverRunning([{ seq, from: command.from }]);
+  t.append('c', 'write.dropped', { seq, by: 'manager', manager: 'g', reason: 'delivery failed' });
+  t.append('c', 'turn.started', { provenance: [] });
+  expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'crashed' }]);
+});
+
+test("a subagent's row at a listed seq is not read back as the held command", () => {
+  const t = routerHarness();
+  const row = { type: 'msg.user' as const, payload: { text: '/model', deferred: true } };
+  const { seq } = t.log.append('c', { ...row, parent: 'sub-1' });
+  t.setState('c', 'running');
+  t.append('c', 'turn.started', { provenance: [], writes: [seq] });
+  t.append('c', 'turn.started', { provenance: [] });
+  expect(t.routed('c')).toMatchObject([{ kind: 'crashed' }]);
 });
