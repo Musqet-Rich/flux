@@ -19,6 +19,7 @@ import dotsThree from '@phosphor-icons/core/regular/dots-three.svg?path';
 import downloadSimple from '@phosphor-icons/core/regular/download-simple.svg?path';
 import exportIcon from '@phosphor-icons/core/regular/export.svg?path';
 import file from '@phosphor-icons/core/regular/file.svg?path';
+import flag from '@phosphor-icons/core/regular/flag.svg?path';
 import floppyDisk from '@phosphor-icons/core/regular/floppy-disk.svg?path';
 import gauge from '@phosphor-icons/core/regular/gauge.svg?path';
 import gearSix from '@phosphor-icons/core/regular/gear-six.svg?path';
@@ -26,6 +27,7 @@ import gitCommit from '@phosphor-icons/core/regular/git-commit.svg?path';
 import gitDiff from '@phosphor-icons/core/regular/git-diff.svg?path';
 import gitPullRequest from '@phosphor-icons/core/regular/git-pull-request.svg?path';
 import hourglassMedium from '@phosphor-icons/core/regular/hourglass-medium.svg?path';
+import house from '@phosphor-icons/core/regular/house.svg?path';
 import link from '@phosphor-icons/core/regular/link.svg?path';
 import linkBreak from '@phosphor-icons/core/regular/link-break.svg?path';
 import paperPlaneRight from '@phosphor-icons/core/regular/paper-plane-right.svg?path';
@@ -70,9 +72,11 @@ export const icons = {
   failed: xCircle,
   file,
   forward: caretRight,
+  general: flag,
   from: arrowLeft,
   held: hourglassMedium,
   help: question,
+  home: house,
   menu: dotsThree,
   meter: gauge,
   pair: link,
