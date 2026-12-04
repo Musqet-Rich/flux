@@ -18,6 +18,9 @@ import type { ContextState, SessionStore } from './create-session-store.ts';
 export interface ContextSinks {
   emitEphemeral: (message: Ephemeral) => void;
   push: (message: PushMessage) => Promise<void>;
+  // The router (ADR 0042 § 20): a rise past `notified` for a routed session becomes a digest
+  // `context-high` entry for its manager instead of a push; true when it did.
+  routeHigh?: (session: string, level: 'high' | 'red', tokens: number) => boolean;
 }
 
 // How a nudge sequence's compaction step ended: its outcome, the highest level seen from its start
@@ -134,11 +137,16 @@ const judge = (
   if (window !== prior && contextLevel.rank(after) < contextLevel.rank(before)) {
     notified = contextLevel.min(notified, after);
   }
+  const rose = contextLevel.rank(after) > contextLevel.rank(notified);
   notified = contextLevel.max(notified, after);
   const nudged = contextLevel.lowered(c.nudged, tokens, t, prior);
   const next = { ...c, notified, nudged, pushed: contextLevel.min(c.pushed, notified) };
-  return { after, next, crossed };
+  return { after, next, crossed, rose };
 };
+
+// A rise past what was told, for a routed session, is its manager's entry (ADR 0042 § 20).
+const routed = (tr: Tracker, session: string, level: ContextLevel, tokens: number): boolean =>
+  level !== 'ok' && (tr.sinks?.routeHigh?.(session, level, tokens) ?? false);
 
 // An ordinary reading: growth re-arms first, then the crossing push (archived sessions are
 // levelled but never pushed).
@@ -155,10 +163,12 @@ const ordinary = (
   const prior = c.window ?? (tr.modelChanged.has(session) ? null : window);
   tr.modelChanged.delete(session);
   const grown = contextRearm.grow(c, tokens, t, prior);
-  const { after, next, crossed } = judge(grown, tokens, window, prior, t);
+  const { after, next, crossed, rose } = judge(grown, tokens, window, prior, t);
   const red = contextLevel.effective(t, prior).red;
+  const live = !sessions.get(session).archived;
+  const entry = rose && live && routed(tr, session, after, tokens);
   const outcome =
-    crossed && !sessions.get(session).archived
+    crossed && live && !entry
       ? contextPushes.crossing(tr.pushes, session, tokens, red, op)
       : 'none';
   const judged = contextRearm.spendRaised(grown, next);
@@ -324,6 +334,10 @@ const relevelAll = (tr: Tracker): void => {
     const pushed = contextLevel.min(c.pushed, level);
     const next: ContextState = { ...c, level, notified: level, nudged, pushed };
     sessions.setContext(session, next);
+    // A threshold change's rise is silent, but its entry, being digest, is still routed (§ 20).
+    const rose = contextLevel.rank(level) > contextLevel.rank(c.notified);
+    if (rose && !sessions.get(session).archived)
+      routed(tr, session, level, c.held ?? c.tokens ?? 0);
     if (c.tokens !== null) emit(tr, session, next);
   }
 };

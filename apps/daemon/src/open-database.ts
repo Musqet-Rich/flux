@@ -166,6 +166,14 @@ const schema = `
     child TEXT NOT NULL,
     at TEXT NOT NULL
   );
+  -- What the router keeps per session across a restart (ADR 0042 §§ 5, 12, 19,
+  -- routing/create-routing-marks.ts): a question routed and not yet answered (the repeat rule),
+  -- and a manager turn's question that arms its operator note's one waking done.
+  CREATE TABLE IF NOT EXISTS routing_marks (
+    session TEXT PRIMARY KEY,
+    question_pending INTEGER NOT NULL DEFAULT 0,
+    done_armed INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.

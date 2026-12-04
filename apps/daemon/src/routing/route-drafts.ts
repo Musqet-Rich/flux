@@ -3,7 +3,10 @@ import type { EventPayloads } from '@flux/protocol';
 import type { ReportMode } from './classify-turn.ts';
 import { entryText } from './entry-text.ts';
 import type { NewEntry } from './inbox-entry.ts';
+import type { ManagerFacts } from './manager-outcome.ts';
+import { managerOutcome } from './manager-outcome.ts';
 import type { RoutePlan } from './route-plan.ts';
+import type { Judge, TurnOutcome } from './turn-outcome.ts';
 import { turnOutcome } from './turn-outcome.ts';
 import type { TurnTally } from './turn-tally.ts';
 
@@ -15,6 +18,10 @@ export type Draft = Omit<NewEntry, 'id' | 'child'>;
 export interface Drafts {
   copies: Draft[];
   notes: Draft[];
+  // The turn's outcome before any target's `report` mode, when it has one (route-parts.ts keeps
+  // § 19's marks from it), and whether an `operator`-only `done` note spent its ancestor's arm.
+  outcome?: TurnOutcome;
+  spent?: boolean;
 }
 
 export interface TurnFacts {
@@ -25,11 +32,18 @@ export interface TurnFacts {
   modeOf: (manager: string) => ReportMode;
   // The operator's message, clipped, for § 5's `operator involved`.
   message: string;
+  judge: Judge;
+  // The session is a `chain` manager: its own turn's rules (manager-outcome.ts).
+  manager: ManagerFacts | null;
+  // The `operator` plan's ancestor is armed: its next `done` note wakes it, once (§ 5).
+  armed: boolean;
 }
 
 type Extra = Pick<Draft, 'replySeq' | 'operator' | 'askId'>;
 
 const none: Drafts = { copies: [], notes: [] };
+
+const limitWords = "ended by the daemon's compaction time limit";
 
 const others = (targets: readonly string[], manager: string) => {
   const also = targets.filter((m) => m !== manager);
@@ -45,55 +59,69 @@ const noteOf = (manager: string, waking: boolean, words: string, line: string, e
 });
 
 // The nearest live ancestor's digest note when the outcome went to other managers.
-const sideNote = (plan: RoutePlan, kind: string, line: string, extra: Extra): Draft[] =>
+const sideNote = (plan: RoutePlan, words: string, line: string, extra: Extra): Draft[] =>
   plan.note === null
     ? []
-    : [noteOf(plan.note, false, `${kind}, sent to ${plan.targets.join(', ')}`, line, extra)];
+    : [noteOf(plan.note, false, `${words}, sent to ${plan.targets.join(', ')}`, line, extra)];
+
+// The outcome for one target's `report` modes, after a manager's own rules; null for none.
+const outcomeOf = (f: TurnFacts, sends: readonly ReportMode[]): TurnOutcome | null => {
+  const wake = f.provenance.includes('wake');
+  const o = turnOutcome.of(f.tally, sends, wake, f.crash, f.judge);
+  return f.manager === null ? o : managerOutcome.of(o, f.tally, f.manager);
+};
+
+// A turn a nudge sequence's step limit killed (§ 20): the daemon cut the work short, so a turn
+// that reported no `done` or `blocked` is a waking `stopped`; one that did keeps its report. Both
+// name the cause.
+const limitedOf = (o: TurnOutcome): TurnOutcome => {
+  const quiet = o.kind === 'stopped' || o.kind === 'info';
+  const text = entryText.prefixed(limitWords, o.text);
+  return quiet ? { ...o, kind: 'stopped', waking: true, text } : { ...o, text };
+};
+
+// An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` (a `needs:` counts) or a
+// crash, and for a `done` when its ancestor is armed, spending the arm. A § 19 repeat is digest.
+const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => {
+  const [ancestor = ''] = f.plan.targets;
+  const spent = f.armed && base.kind === 'done';
+  const asks = ['blocked', 'needs'].includes(base.kind) && base.asked !== 'repeat';
+  const waking = spent || asks || base.kind === 'crashed';
+  const limit = f.tally.limited ? `, ${limitWords}` : '';
+  const words = `${base.kind}, on the operator's turn${limit}`;
+  const notes = [noteOf(ancestor, waking, words, base.text, extra)];
+  return { copies: [], notes, outcome: base, spent };
+};
 
 const turn = (f: TurnFacts): Drafts => {
-  const { plan, tally, crash } = f;
-  if (plan.kind === 'self' || plan.kind === 'flat') return none;
-  const wake = f.provenance.includes('wake');
-  const base = turnOutcome.of(tally, [], wake, crash);
+  const { plan, tally } = f;
+  if (plan.kind === 'self') return none;
+  const raw = turnOutcome.of(tally, [], f.provenance.includes('wake'), f.crash, f.judge);
+  // Nothing routed, but the field marshal's own question still goes pending (§ 19).
+  if (plan.kind === 'flat') return { ...none, outcome: raw };
   const extra = {
-    ...(base.replySeq === undefined ? {} : { replySeq: base.replySeq }),
+    ...(raw.replySeq === undefined ? {} : { replySeq: raw.replySeq }),
     ...(plan.operator ? { operator: f.message } : {}),
   };
   // An interrupted turn's `stopped` is only a digest note, so no manager restarts what the
   // operator just stopped (§ 5).
   if (tally.interrupted) {
     const to = [...plan.targets, ...(plan.note === null ? [] : [plan.note])];
-    const notes = to.map((m) => noteOf(m, false, 'stopped by the operator', base.text, extra));
+    const notes = to.map((m) => noteOf(m, false, 'stopped by the operator', raw.text, extra));
     return { copies: [], notes };
   }
-  // A turn a nudge sequence's step limit killed (§ 20) is a `stopped` naming that cause, waking
-  // like any `stopped`: the daemon cut the work short, and only the manager can take it up again.
-  if (tally.limited) {
-    const text = entryText.prefixed("ended by the daemon's compaction time limit", base.text);
-    const copies = plan.targets.map((manager): Draft => ({
-      manager,
-      kind: 'stopped',
-      waking: true,
-      text,
-      ...extra,
-      ...others(plan.targets, manager),
-    }));
-    return { copies, notes: sideNote(plan, 'stopped', text, extra) };
-  }
-  // An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` or a crash. Its waking
-  // `done` after the manager's own turn asked needs that turn's record (the next slice).
-  if (plan.kind === 'operator') {
-    const [ancestor = ''] = plan.targets;
-    const waking = base.kind === 'blocked' || base.kind === 'crashed';
-    const words = `${base.kind}, on the operator's turn`;
-    return { copies: [], notes: [noteOf(ancestor, waking, words, base.text, extra)] };
-  }
-  const copies = plan.targets.map((manager): Draft => {
-    const sends = plan.kind === 'senders' ? [f.modeOf(manager)] : [];
-    const { kind, waking, text } = turnOutcome.of(tally, sends, wake, crash);
-    return { manager, kind, waking, text, ...extra, ...others(plan.targets, manager) };
+  // Checked before the limit, so an `operator`-only turn's entry stays a note (§ 22 R1).
+  if (plan.kind === 'operator') return operatorNote(f, raw, extra);
+  const base = outcomeOf(f, []);
+  const copies = plan.targets.flatMap((manager): Draft[] => {
+    const found = outcomeOf(f, plan.kind === 'senders' ? [f.modeOf(manager)] : []);
+    if (found === null) return [];
+    const { kind, waking, text } = tally.limited ? limitedOf(found) : found;
+    return [{ manager, kind, waking, text, ...extra, ...others(plan.targets, manager) }];
   });
-  return { copies, notes: sideNote(plan, base.kind, base.text, extra) };
+  if (base === null) return { copies, notes: [], outcome: raw };
+  const words = tally.limited ? `${limitedOf(base).kind}, ${limitWords}` : base.kind;
+  return { copies, notes: sideNote(plan, words, base.text, extra), outcome: raw };
 };
 
 // An ask is routed when raised, always waking (§§ 5, 6), an `operator`-only turn's too (R1).
