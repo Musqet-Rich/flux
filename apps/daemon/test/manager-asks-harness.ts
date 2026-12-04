@@ -41,6 +41,8 @@ const fakeSupervisor =
     refusal: () => null,
     compact: () => Promise.resolve(),
     resume: () => Promise.resolve(),
+    provenance: () => [],
+    unconsumed: () => false,
   });
 
 interface Harness {

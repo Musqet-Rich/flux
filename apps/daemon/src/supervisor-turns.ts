@@ -1,5 +1,6 @@
 import type { Context } from './supervisor-context.ts';
 import type { SendFrom } from './supervisor-types.ts';
+import { turnProvenance } from './turn-provenance.ts';
 
 // Which turn is whose (ADR 0042 § 20), for the supervisor: whether a write starts a turn, whether a
 // turn that ends was started by a write, and who is at the session now.
@@ -20,7 +21,15 @@ const defaultSettleMs = 30_000;
 // The part of the supervisor's state this works on.
 export type TurnState = Pick<
   Context,
-  'state' | 'queued' | 'fromSend' | 'started' | 'operatorTurn' | 'settle' | 'settleMs' | 'queue'
+  | 'state'
+  | 'queued'
+  | 'fromSend'
+  | 'started'
+  | 'operatorTurn'
+  | 'settle'
+  | 'settleMs'
+  | 'queue'
+  | 'provenance'
 >;
 
 const clearSettle = (ctx: TurnState): void => {
@@ -32,6 +41,7 @@ const forget = (ctx: TurnState, timer: ReturnType<typeof setTimeout>): Promise<v
   if (ctx.settle === timer && !ctx.started) {
     ctx.settle = null;
     ctx.queued = [];
+    turnProvenance.settled(ctx);
   }
   return Promise.resolve();
 };
@@ -99,6 +109,12 @@ const reset = (ctx: TurnState): void => {
   ctx.started = false;
 };
 
+// The operator interrupted: whatever was pending will not be run (ADR 0042 § 4).
+const interrupted = (ctx: TurnState): void => {
+  clearSettle(ctx);
+  ctx.queued = [];
+};
+
 const operatorAt = (ctx: TurnState): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
 
 export const supervisorTurns: {
@@ -108,5 +124,6 @@ export const supervisorTurns: {
   stirring: typeof stirring;
   ended: typeof ended;
   reset: typeof reset;
+  interrupted: typeof interrupted;
   operatorAt: typeof operatorAt;
-} = { startsTurn, markWrite, started, stirring, ended, reset, operatorAt };
+} = { startsTurn, markWrite, started, stirring, ended, reset, interrupted, operatorAt };

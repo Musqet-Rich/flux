@@ -14,7 +14,8 @@ const event = (seq: number, type: string, payload: unknown, parent?: string): Fl
 });
 
 // The rows main shows: top-level, and none of the types that live elsewhere on the screen (the
-// status bar, the Changes button, the agents strip, the toolbar's chip) or nowhere (`raw`).
+// status bar, the Changes button, the agents strip, the toolbar's chip) or nowhere (`raw`,
+// `turn.started`).
 test('main lists top-level rows and hides the types that show elsewhere', () => {
   const events = [
     event(1, 'msg.user', { text: 'go' }),
@@ -25,6 +26,7 @@ test('main lists top-level rows and hides the types that show elsewhere', () => 
     event(6, 'task.progress', { taskId: 't', description: 'd' }),
     event(7, 'msg.assistant', { text: 'sub' }, 'call-1'),
     event(8, 'msg.assistant', { text: 'done' }),
+    event(9, 'turn.started', { provenance: ['operator'] }),
   ];
   const { timeline, select } = useSessionTimeline(() => events);
   expect(timeline.value.map((e) => e.seq)).toEqual([1, 8]);

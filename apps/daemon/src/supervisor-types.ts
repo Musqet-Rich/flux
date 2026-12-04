@@ -82,10 +82,11 @@ export interface AttachedRecord {
   path: string;
 }
 
-// Who wrote a message: the operator from a device, a manager (its session, ADR 0025), or
-// anything else (a create's first prompt, the daemon). An operator write marks its turn, so a red
-// crossing in it is not pushed to the phone of someone already at the session (ADR 0042 § 20).
-export type SendFrom = 'operator' | 'other' | { manager: string };
+// Who wrote a message: the operator from a device, a manager (its session, ADR 0025), a wake
+// (ADR 0042 § 4), or anything else (the daemon's own sends, the `self` source). An operator write
+// marks its turn, so a red crossing in it is not pushed to the phone of someone already at the
+// session (ADR 0042 § 20).
+export type SendFrom = 'operator' | 'other' | 'wake' | { manager: string };
 
 // What the control handler may be refused during a nudge sequence (ADR 0042 § 20): the agent's
 // ask, notify and file offer, and a plain manager's send, open and close.
@@ -120,6 +121,10 @@ export interface SessionSupervisor {
   refusal: (tool: SequenceTool) => string | null;
   compact: (focus?: string) => Promise<void>;
   resume: () => Promise<void>;
+  // Turn provenance (ADR 0042 § 4, turn-provenance.ts): the sources of the turn running now
+  // (empty between turns), and whether any write sent is still waiting for a turn to take it.
+  provenance: () => string[];
+  unconsumed: () => boolean;
 }
 
 export interface SupervisorOptions {

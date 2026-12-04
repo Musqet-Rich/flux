@@ -21,12 +21,14 @@ export interface SequenceHost {
   lastSeq: () => number;
   logUser: (text: string) => FluxEvent;
   // Sends a turn's input; `startsTurn` when nothing is running, so the turn is this send's. False
-  // when the session closed while the input was prepared, so nothing was sent.
+  // when the session closed while the input was prepared, so nothing was sent. `senders` is every
+  // sender a held batch carries, for the turn's provenance (ADR 0042 § 4).
   deliver: (
     prompt: string,
     files: AttachedRecord[],
     from: SendFrom,
     startsTurn: boolean,
+    senders?: SendFrom[],
   ) => Promise<boolean>;
   // Counts the supervisor's closes, so a step that awaited can tell the session closed meanwhile.
   closes: () => number;

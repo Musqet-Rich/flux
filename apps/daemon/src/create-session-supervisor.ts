@@ -37,7 +37,9 @@ export type {
 // agent it is speaking to is the adapter's business: a stateful line mapper (read side) and a
 // spawn function (write side), both chosen by the pool from the session's agent kind. A nudge
 // sequence (create-context-sequence.ts) may hold a write and send its own steps first.
-const { append, changedFile, checkHead, lastSpec, restates, setState, stamped } = supervisorContext;
+const { append, changedFile, checkHead, lastSpec, restates, setState, stamped, turnStarted } =
+  supervisorContext;
+const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
 
@@ -68,6 +70,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
+  turnProvenance.ended(ctx, unconsumed);
   if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
@@ -88,6 +91,11 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     mapped.context !== undefined ||
     mapped.compacting === true
   ) {
+    // A turn's first line logs its `turn.started` when its edge could not (ADR 0042 § 4).
+    const running = ctx.state === 'running' || ctx.state === 'waiting_user';
+    const compacting = mapped.compacting === true;
+    const row = ctx.started ? null : turnProvenance.opened(ctx, compacting, running);
+    if (row !== null) turnStarted(ctx, row);
     supervisorTurns.started(ctx);
   }
   if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);
@@ -147,6 +155,7 @@ const handleExit = async (
 ): Promise<void> => {
   ctx.agent = null;
   supervisorTurns.reset(ctx);
+  turnProvenance.discard(ctx);
   ctx.adapter.reset();
   const other = unstarted ? 'unstarted' : 'other';
   const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : other;
@@ -179,7 +188,10 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
 // One turn's input to the agent, whoever wrote it: a write delivered as it arrived, or a nudge
 // sequence's step or held writes. Synchronous, so a write's log row and its delivery are never
 // separated by another write's. A `/model` naming one may move to a model with another window
-// (ADR 0042 § 20).
+// (ADR 0042 § 20). For turn provenance (turn-provenance.ts): `senders`, every sender a held batch
+// carries (`from` alone otherwise), and `compact`, the agent's own `flux_compact`. A turn started
+// while the session is already reported running (a nudge sequence's next step) crosses no edge,
+// so its `turn.started` is logged here.
 const deliver = (
   ctx: Context,
   prompt: string,
@@ -187,8 +199,11 @@ const deliver = (
   files: AttachedRecord[],
   from: SendFrom,
   starts: boolean,
+  extra: { senders?: SendFrom[]; compact?: boolean } = {},
 ): void => {
   markWrite(ctx, from, starts);
+  turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact);
+  if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
   ensureAgent(ctx).send(prompt, images);
@@ -234,6 +249,7 @@ interface Outgoing {
   attachments: AttachedRecord[];
   from: SendFrom;
   draftOf?: number;
+  compact?: boolean;
 }
 
 const senderOf = (from: SendFrom) => {
@@ -269,7 +285,8 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
   if (admission === 'pass') {
-    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx));
+    const compact = out.compact === true ? { compact: true } : {};
+    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), compact);
     return event.seq;
   }
   const kind = nudgeTexts.kindOf(text);
@@ -292,11 +309,11 @@ const sequenceOf = (ctx: Context): ContextSequence | null => {
       lastSeq: () => ctx.log.lastSeq(ctx.session),
       logUser: (text) => append(ctx, { type: 'msg.user', payload: { text } }),
       // Nothing is sent, and no agent spawned, if the session closed while the images were read.
-      deliver: async (prompt, files, from, starts) => {
+      deliver: async (prompt, files, from, starts, senders) => {
         const { closes } = ctx;
         const images = await attachmentImages(files);
         if (ctx.closes !== closes) return false;
-        deliver(ctx, prompt, images, files, from, starts);
+        deliver(ctx, prompt, images, files, from, starts, senders === undefined ? {} : { senders });
         return true;
       },
       closes: () => ctx.closes,
@@ -334,6 +351,10 @@ const initial = (options: SupervisorOptions): Context => {
     started: false,
     settle: null,
     interrupting: false,
+    // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
+    // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
+    // queues it as a run, and so a turn, of its own.
+    provenance: turnProvenance.fresh(options.record.harness !== 'opencode'),
     sequence: null,
   };
   ctx.sequence = sequenceOf(ctx);
@@ -353,6 +374,7 @@ const close = async (ctx: Context): Promise<void> => {
   if (ctx.state === 'running' || ctx.state === 'waiting_user') {
     setState(ctx, 'idle', 'agent closed');
   }
+  turnProvenance.discard(ctx);
 };
 
 export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {
@@ -386,6 +408,9 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
     interrupt: () => {
       if (ctx.agent === null) return;
       ctx.interrupting = true;
+      // pi aborts in place, its process kept, so the binder forgets what was pending as well.
+      supervisorTurns.interrupted(ctx);
+      turnProvenance.interrupted(ctx);
       ctx.agent.interrupt();
     },
     close: () => close(ctx),
@@ -395,6 +420,8 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       ctx.agent?.kill();
     },
     state: () => ctx.state,
+    provenance: () => turnProvenance.current(ctx),
+    unconsumed: () => turnProvenance.hasUnconsumed(ctx),
     ...sequenceMethods(ctx),
   };
 };
@@ -417,6 +444,7 @@ const sequenceMethods = (
       reply: null,
       attachments: [],
       from: 'other',
+      compact: true,
     });
   },
   resume: async () => {
