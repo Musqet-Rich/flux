@@ -135,7 +135,7 @@ test('a folded general shows counts of what is beneath it in place of its rows',
     folded: true,
     forced: false,
     counts: [
-      { chip: 'with-manager', count: 1 },
+      { chip: 'with_manager', count: 1 },
       { chip: 'running', count: 2 },
     ],
     summary: '1 with manager · 2 running',
@@ -156,14 +156,14 @@ test('a branch holding a "needs you" stays open when folded, and the badge count
       s('c2', 3, { parent: 'g' }),
       s('flat', 4, { attention: 'needs_you' }),
       s('g2', 5, { chain: true, parent: 'fm' }),
-      s('c3', 6, { parent: 'g2', attention: 'needs-you', archived: true }),
+      s('c3', 6, { parent: 'g2', attention: 'needs_you', archived: true }),
     ],
     view(['g', 'g2']),
   );
   expect(shape(tree.rows)).toEqual([
     'fm marshal idle',
     '  g general idle',
-    '    c1 captain needs-you',
+    '    c1 captain needs_you',
     '    c2 captain idle',
     '  g2 general idle',
   ]);
@@ -226,6 +226,20 @@ test('unread counts what arrived since the session was seen, once something elig
     ['eligible', 2, 'PR open, CI running'],
     ['read', 0, null],
   ]);
+  expect(tree.unread).toBe(2);
+});
+
+test('the unread mark counts the sessions a folded general hides', () => {
+  const tree = buildSessionTree(
+    [
+      s('fm', 0, { chain: true, lastSeq: 9 }),
+      s('g', 1, { chain: true, parent: 'fm', lastSeq: 9 }),
+      s('c', 2, { parent: 'g', lastSeq: 9 }),
+    ],
+    view(['g'], { fm: 9, g: 9, c: 3 }),
+  );
+  expect(shape(tree.rows)).toEqual(['fm marshal idle', '  g general idle']);
+  expect(tree.unread).toBe(1);
 });
 
 test('sessions from a box without createdAt keep their order by id', () => {

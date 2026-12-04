@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -93,11 +93,26 @@ const faviconServed = async (page: Page, stack: Stack): Promise<void> => {
   expect((await favicon.body()).subarray(0, 4)).toEqual(Buffer.from([0, 0, 1, 0]));
 };
 
+// On a phone the sessions are a tree in a left drawer behind the tree button (ADR 0042 § 17), a
+// modal dialog: open, it is the one way to a session; a row opens it and shuts the drawer.
+const openTree = async (page: Page): Promise<Locator> => {
+  await page.getByRole('button', { name: /^Session tree/u }).click();
+  const drawer = page.getByRole('dialog', { name: 'Sessions' });
+  await expect(drawer).toBeVisible();
+  return drawer;
+};
+
+const openFromTree = async (page: Page, title: RegExp): Promise<void> => {
+  const drawer = await openTree(page);
+  await drawer.getByRole('button', { name: title }).click();
+  await expect(drawer).toBeHidden();
+};
+
 const pair = async (page: Page, stack: Stack): Promise<void> => {
   await page.goto(stack.pwaUrl);
   await page.getByLabel('Or paste the link').fill(stack.pairingUrl);
   await page.getByRole('button', { name: 'Pair', exact: true }).click();
-  await expect(page.getByText('No sessions yet.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('No sessions yet.')).toBeVisible();
   await expect(page.locator('.status')).toHaveText(connected);
   // The built app registers its service worker; the dev server never does.
   await expect
@@ -173,10 +188,8 @@ const firstTurn = async (page: Page): Promise<void> => {
 // The second tab, which never spoke after its hello, got the turn too; closing it leaves
 // the first tab to carry the rest of the flow on its own.
 const secondTabSawTurn = async (other: Page): Promise<void> => {
-  await other
-    .getByRole('navigation', { name: 'Sessions' })
-    .getByRole('button', { name: 'e2e/greeting' })
-    .click();
+  await openFromTree(other, /e2e\/greeting/u);
+  await expect(other.locator('.here .title')).toHaveText('e2e/greeting');
   await expect(other.locator('.timeline .item.assistant').last()).toHaveText(
     'notes.txt contains "hello", and greeting.txt has been created with "hi there".',
   );
@@ -184,13 +197,19 @@ const secondTabSawTurn = async (other: Page): Promise<void> => {
   await other.close();
 };
 
-// A wide window (ADR 0033): Changes opens beside the chat, the chat still there, the divider
-// between them, and the pane's close returns to the chat alone; back on the phone's width the
-// same route is the Changes screen on its own.
+// A wide window (ADR 0033, ADR 0042 § 17): the session tree is a sidebar, no tabs; Changes opens
+// beside the chat, the chat still there, the divider between them, and the pane's close returns
+// to the chat alone. Narrower, under 64rem, the same route is the Changes screen on its own and
+// folds the sidebar to its rail until it closes; the tree button folds it for good, on this
+// device. Back on the phone's width the sidebar is gone.
 const splitOnWide = async (page: Page): Promise<void> => {
   await page.setViewportSize({ width: 1280, height: 812 });
+  const tree = page.locator('#tree-sidebar');
+  const rail = page.locator('#sidebar-tree-button');
+  await expect(tree.getByRole('navigation', { name: 'Sessions' })).toBeVisible();
   await page.getByRole('button', { name: 'Changes' }).click();
   await expect(page.locator('.split')).toBeVisible();
+  await expect(tree).toBeVisible();
   await expect(page.locator('.session .composer textarea')).toBeVisible();
   await expect(page.locator('.panel .count')).toHaveText('1 changed');
   await expect(page.getByRole('separator', { name: 'Resize panes' })).toBeVisible();
@@ -198,7 +217,20 @@ const splitOnWide = async (page: Page): Promise<void> => {
   await expect(page.locator('.split')).toHaveCount(0);
   await expect(page.locator('.session .composer textarea')).toBeFocused();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/u);
+  await page.setViewportSize({ width: 900, height: 812 });
+  await page.getByRole('button', { name: 'Changes' }).click();
+  await expect(page.locator('.panel .count')).toHaveText('1 changed');
+  await expect(tree).toBeHidden();
+  await expect(rail).toBeVisible();
+  await page.goBack();
+  await expect(tree).toBeVisible();
+  await rail.click();
+  await expect(tree).toBeHidden();
+  expect(await page.evaluate("localStorage.getItem('flux.sidebarFolded')")).toBe('true');
+  await rail.click();
+  await expect(tree).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
+  await expect(rail).toBeHidden();
 };
 
 const commentOnDiff = async (page: Page): Promise<void> => {
@@ -236,7 +268,8 @@ const addAndDeleteAgent = async (page: Page): Promise<void> => {
 };
 
 // Which Enter sends, the light scheme and the theme are choices kept on this device, made in
-// Settings and applied at once; the session tab brings the operator back to the composer.
+// Settings and applied at once; the session's row in the tree brings the operator back to the
+// composer.
 const chooseEnterToSend = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await addAndDeleteAgent(page);
@@ -274,10 +307,7 @@ const chooseEnterToSend = async (page: Page): Promise<void> => {
   await expect(page.getByLabel('Text font')).toHaveValue('Inter');
   await expect(page.locator('body')).toHaveCSS('font-family', /^Inter, system-ui/u);
   await expect(page.getByLabel('Send with')).toHaveValue('enter');
-  await page
-    .getByRole('navigation', { name: 'Sessions' })
-    .getByRole('button', { name: /e2e\/greeting/u })
-    .click();
+  await openFromTree(page, /e2e\/greeting/u);
   await expect(page.getByPlaceholder('Message the agent')).toBeVisible();
 };
 
@@ -316,12 +346,12 @@ const sendWithComment = async (page: Page, stack: Stack): Promise<void> => {
 const attachImage = async (page: Page, stack: Stack): Promise<void> => {
   const timeline = page.locator('.timeline');
   await page.locator('.composer input[type="file"]').setInputFiles(png);
-  await expect(page.locator('.chip .name')).toHaveText('red.png');
-  await expect(page.locator('.chip img')).toBeVisible();
+  await expect(page.locator('.chips .chip .name')).toHaveText('red.png');
+  await expect(page.locator('.chips .chip img')).toBeVisible();
   await page.getByPlaceholder('Message the agent').fill(thirdPrompt);
   await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled();
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.locator('.chip')).toHaveCount(0);
+  await expect(page.locator('.chips .chip')).toHaveCount(0);
   const bubble = timeline.locator('.item.user').last();
   await expect(bubble.locator('.markdown')).toHaveText(thirdPrompt);
   await expect(bubble.locator('.files img')).toBeVisible();
@@ -377,10 +407,7 @@ const reloadCold = async (page: Page, stack: Stack): Promise<void> => {
   await page.getByLabel('Or paste the link').fill(await stack.pair());
   await page.getByRole('button', { name: 'Pair', exact: true }).click();
   await expect(page.locator('.status')).toHaveText(connected);
-  await page
-    .getByRole('navigation', { name: 'Sessions' })
-    .getByRole('button', { name: 'e2e/greeting' })
-    .click();
+  await openFromTree(page, /e2e\/greeting/u);
   await expect(items).toHaveText(before);
   const rows = eventRows(stack.database, session);
   expect(rows.map((row) => row.seq)).toEqual(rows.map((_, index) => index + 1));
@@ -390,18 +417,22 @@ const reloadCold = async (page: Page, stack: Stack): Promise<void> => {
   );
 };
 
-// Archiving takes the session off the strip and into the Archived section of the list screen;
+// Archiving takes the session out of the tree and into the Archived section of the list screen;
 // reopening brings it back with its timeline whole, the attached image's thumbnail included:
-// archiving keeps a session's attachments (ADR 0020), only deleting it takes them.
+// archiving keeps a session's attachments (ADR 0020), only deleting it takes them. The drawer
+// left empty closes on Escape, the focus back on the tree button.
 const archiveAndReopen = async (page: Page): Promise<void> => {
   const items = page.locator('.timeline .item');
   const before = await items.allTextContents();
   await page.getByRole('button', { name: 'Session menu' }).click();
   await page.getByRole('menuitem', { name: 'Archive' }).click();
-  await expect(page.getByText('No sessions yet.')).toBeVisible();
-  const tabs = page.getByRole('navigation', { name: 'Sessions' }).getByRole('button');
-  await expect(tabs).toHaveCount(1);
-  await expect(tabs).toHaveAccessibleName('New session');
+  await expect(page.getByRole('main').getByText('No sessions yet.')).toBeVisible();
+  const drawer = await openTree(page);
+  await expect(drawer.getByText('No sessions yet.')).toBeVisible();
+  await expect(drawer.locator('.row')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Session tree/u })).toBeFocused();
   // A window too short for the list: its rows are reached by scrolling the list screen, not lost
   // below the status bar.
   await page.setViewportSize({ width: 375, height: 200 });

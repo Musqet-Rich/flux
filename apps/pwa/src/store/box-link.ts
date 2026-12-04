@@ -175,6 +175,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   i.state.home = hello.home ?? null;
   i.state.contextSettings = hello.context === true;
   i.state.alerts = hello.alerts === true;
+  i.state.attentionCapable = hello.attention === true;
   // A self-update succeeded when the box comes back on the version we asked it to install: the
   // channel dropped on its exit, reconnect brought the new `hello.version`, so clear the banner.
   if (i.state.update.target !== null && hello.version === i.state.update.target) {
@@ -315,6 +316,25 @@ const onContext = (
       : { tokens: contextTokens, window: view.context?.window ?? null };
 };
 
+// The two live tree frames (ADR 0042 § 17) move the session list, so the tree's rows follow
+// without a refetch. Each restates its whole set of fields, an absent one meaning none, so it is
+// deleted rather than left stale. One for a session not listed is dropped: the next list has it.
+const onTree = (
+  i: StoreInternals,
+  data: Extract<Ephemeral, { type: 'session.attention' | 'session.parent' }>,
+): void => {
+  const summary = i.state.sessions.find((s) => s.session === data.session);
+  if (summary === undefined) return;
+  const fields: Record<string, string | number | boolean | undefined> =
+    data.type === 'session.attention'
+      ? { attention: data.attention, lastStatus: data.lastStatus, unreadSeq: data.unreadSeq }
+      : { parent: data.parent, chain: data.chain, down: data.down };
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) Reflect.deleteProperty(summary, key);
+    else Reflect.set(summary, key, value);
+  }
+};
+
 const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void => {
   if (data.type === 'device.revoked') {
     if (data.deviceId === i.deviceId) void unpair(i, revokedReason(i));
@@ -343,6 +363,10 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void =
   }
   if (data.type === 'session.context') {
     onContext(i, data, alert);
+    return;
+  }
+  if (data.type === 'session.attention' || data.type === 'session.parent') {
+    onTree(i, data);
     return;
   }
   const log = i.logs.get(data.session);

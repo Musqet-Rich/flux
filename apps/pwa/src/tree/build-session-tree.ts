@@ -119,5 +119,6 @@ export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeVie
     unassigned,
     heading: managers.size > 0 && unassigned.length > 0,
     needsYou: live.filter((s) => chipOf(s, view) === treeChip.needsYou).length,
+    unread: live.filter((s) => unread(s, view) > 0).length,
   };
 };

@@ -174,9 +174,9 @@ const foldLabel = computed(() => {
   color: var(--muted);
 }
 
-.chip.needs-you,
+.chip.needs_you,
 .chip.paused,
-.chip.paused-since-restart,
+.chip.paused_since_restart,
 .chip.held {
   color: var(--warn);
 }
@@ -195,7 +195,7 @@ const foldLabel = computed(() => {
 }
 
 /* "With manager" is routed and pending: shown subdued. */
-.chip.with-manager {
+.chip.with_manager {
   border-style: dashed;
 }
 

@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue';
+
+import { usePhone } from '../composables/usePhone.ts';
+import { useSidebarFold } from '../composables/useSidebarFold.ts';
+import { useWide } from '../composables/useWide.ts';
+import type { Store } from '../store/create-store.ts';
+import { daemonLabels } from './daemon-labels.ts';
+import SessionTree from './SessionTree.vue';
+import TreeButton from './TreeButton.vue';
+
+// The wide screen's way to its sessions (ADR 0042 § 17), at 48rem (768px) and over: the
+// session tree in a left sidebar about 280px wide, beside the routed screen. It folds to a
+// rail holding only the tree button and its badge (TreeButton), the button folding and
+// unfolding it; the fold is this device's (useSidebarFold). Between 48rem and 64rem a panel
+// route (`paned`: Changes, Files, a diff, an editor) takes the whole screen beside it, so the
+// sidebar keeps to its rail while one is up, unsaved; the tree button opens it over that for
+// the while. From 64rem (useWide) the sidebar, the chat and the pane sit side by side. Hidden
+// on a phone, where TreeDrawer is the way; the tree stays mounted, folded or hidden, since it
+// keeps the unread counts, and only the shown tree hears the switch chord. On the rail the
+// button's name carries the open daemon's label, the tree's header and its picker being folded
+// away. A window narrowed to a phone's width with the focus in here hands it to the drawer's
+// tree button, the way to the same tree there.
+
+const props = defineProps<{
+  store: Store;
+  active: string | null;
+  paned: boolean;
+}>();
+defineEmits<{ select: [session: string]; create: []; archived: [] }>();
+
+const phone = usePhone();
+const wide = useWide();
+const saved = useSidebarFold();
+const squeezed = computed(() => props.paned && !wide.value);
+// Opened over the squeeze by the button; gone with the squeeze.
+const peek = ref(false);
+watch(squeezed, () => {
+  peek.value = false;
+});
+const folded = computed(() => (squeezed.value ? !peek.value : saved.value));
+const toggle = (): void => {
+  if (squeezed.value) peek.value = !peek.value;
+  else saved.value = !saved.value;
+};
+
+const daemon = computed(() => {
+  const { activeDaemon, daemons } = props.store.state;
+  if (!folded.value || activeDaemon === null) return null;
+  return daemonLabels(daemons).get(activeDaemon) ?? null;
+});
+
+const root = ref<HTMLElement | null>(null);
+watch(
+  phone,
+  async (on) => {
+    if (!on || root.value?.contains(document.activeElement) !== true) return;
+    // Each media query reports on its own, the header's perhaps after this one: by the next
+    // frame all have, and the drawer's button is drawn.
+    await nextTick();
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('#drawer-tree-button')?.focus();
+    });
+  },
+  { flush: 'sync' },
+);
+
+const needsYou = ref(0);
+const unread = ref(0);
+const badge = (count: number, unseen: number): void => {
+  needsYou.value = count;
+  unread.value = unseen;
+};
+// A no-op until S2-14 ships `sessions.release`, as in TreeDrawer.
+const release = (): void => {};
+</script>
+
+<template>
+  <aside v-show="!phone" ref="root" class="sidebar" :class="{ folded }">
+    <div class="rail">
+      <TreeButton
+        id="sidebar-tree-button"
+        :needs-you="needsYou"
+        :unread="unread"
+        :daemon="daemon"
+        :aria-expanded="!folded"
+        aria-controls="tree-sidebar"
+        @click="toggle"
+      />
+    </div>
+    <div v-show="!folded" id="tree-sidebar" class="panel">
+      <SessionTree
+        :store="store"
+        :active="active"
+        :attention-capable="store.state.attentionCapable"
+        :hears-chord="!phone"
+        @select="$emit('select', $event)"
+        @create="$emit('create')"
+        @archived="$emit('archived')"
+        @release="release"
+        @badge="badge"
+      />
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.sidebar {
+  flex: none;
+  width: 17.5rem;
+  min-height: 0;
+  display: flex;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.sidebar.folded {
+  width: auto;
+}
+
+.rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.25rem;
+}
+
+.panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+}
+</style>
