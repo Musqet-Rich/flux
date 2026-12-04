@@ -5,7 +5,7 @@ import type { Batch } from './held-batch.ts';
 import { heldBatch } from './held-batch.ts';
 import { notesFile } from './notes-file.ts';
 import { nudgeTexts } from './nudge-texts.ts';
-import type { Run, Seq } from './sequence-run.ts';
+import type { ManagerSent, Run, Seq } from './sequence-run.ts';
 import { sequenceRun } from './sequence-run.ts';
 
 // A nudge sequence's steps (create-context-sequence.ts): the nudge, the compaction the daemon
@@ -46,11 +46,12 @@ const sendOrEnd = async (s: Seq, run: Run, out: Batch, startsTurn: boolean): Pro
   return false;
 };
 
-// A step's own message, logged and sent; its limit starts once it is sent. The limit flag is the
-// step's own, so a later crash is never taken for an earlier step's limit.
-const sendStep = async (s: Seq, run: Run, text: string): Promise<boolean> => {
+// A step's own message, logged (unless its sender's row is logged already: `logged`, where its
+// skipped range starts) and sent; its limit starts once it is sent. The limit flag is the step's
+// own, so a later crash is never taken for an earlier step's limit.
+const sendStep = async (s: Seq, run: Run, text: string, logged?: number): Promise<boolean> => {
   run.limit = false;
-  run.from = s.host.logUser(text).seq;
+  run.from = logged ?? s.host.logUser(text).seq;
   run.step = run.from;
   if (!(await sendOrEnd(s, run, { prompt: text, files: [], from: 'other' }, true))) return false;
   armStep(s, run);
@@ -65,8 +66,54 @@ const sendCompact = (s: Seq, run: Run, focus: string): Promise<boolean> => {
   return sendStep(s, run, `/compact ${focus}`);
 };
 
+// A manager's `/compact` that waited and will now never go (an interrupt, a close, a send that
+// failed): logged as a `write.dropped` naming its row, so the manager sees it never ran.
+const dropUnsent = (s: Seq, run: Run, reason: string): void => {
+  const sent = run.managerSent;
+  if (sent === null || !run.waitTurn) return;
+  run.waitTurn = false;
+  const { log, emit } = s.host.drops;
+  const payload = { seq: sent.seq, by: 'manager', manager: sent.manager, reason };
+  emit?.(log.append(s.host.session, { type: 'write.dropped', payload }));
+};
+
+// A manager's `/compact` step goes out. Rows logged since its own (a harness-started turn it
+// waited for) stay readable: its row is skipped alone and the step's range starts after them. A
+// compaction seen while it waited is not its own.
+const sendManagerCompact = async (s: Seq, run: Run, sent: ManagerSent): Promise<boolean> => {
+  const waited = run.waitTurn;
+  run.phase = 'compact';
+  run.landed = false;
+  run.compacting = false;
+  run.reading = false;
+  persist(s, run);
+  const last = s.host.lastSeq();
+  if (last !== sent.seq) s.host.held.addSkip(s.host.session, sent.seq, sent.seq);
+  const from = last === sent.seq ? sent.seq : last + 1;
+  run.waitTurn = false;
+  if (await sendStep(s, run, sent.text, from)) return true;
+  run.waitTurn = waited;
+  dropUnsent(s, run, 'delivery failed');
+  return false;
+};
+
+// A manager's `/compact` (ADR 0042 § 20), its row `seq` logged by the send: the compaction step
+// alone, its turn `self`. While a turn the harness started runs, it waits for that turn's end,
+// bounded like any step, as `begin` waits to send its nudge.
+const managerCompact = (s: Seq, sent: ManagerSent): Promise<boolean> => {
+  const run = sequenceRun.fresh('nudge', levelNow(s));
+  run.managerSent = sent;
+  s.run = run;
+  if (!s.host.started()) return sendManagerCompact(s, run, run.managerSent);
+  run.waitTurn = true;
+  persist(s, run);
+  armStep(s, run);
+  return Promise.resolve(true);
+};
+
 // The nudge, or for a session with no tool that writes a file the compaction at once.
 const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
+  if (run.managerSent !== null) return sendManagerCompact(s, run, run.managerSent);
   run.waitTurn = false;
   const record = s.host.record();
   if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
@@ -175,7 +222,7 @@ const endCompaction = async (
   const { held, session, tracker } = s.host;
   clear(run);
   const writes = held.held(session);
-  if (outcome !== 'errored') {
+  if (outcome !== 'errored' && run.managerSent === null) {
     const fold = writes.length === 0 || writes.some((w) => w.sender.kind === 'operator');
     const seen = contextLevel.max(run.seen, levelNow(s));
     tracker.sequenceEnded(session, { outcome, seen, cause, fold });
@@ -197,10 +244,22 @@ const causes = {
 
 export const sequenceSteps: {
   begin: typeof begin;
+  managerCompact: typeof managerCompact;
+  dropUnsent: typeof dropUnsent;
   sendNudge: typeof sendNudge;
   dropInFlight: typeof dropInFlight;
   afterNudge: typeof afterNudge;
   deliverNext: typeof deliverNext;
   endCompaction: typeof endCompaction;
   causes: typeof causes;
-} = { begin, sendNudge, dropInFlight, afterNudge, deliverNext, endCompaction, causes };
+} = {
+  begin,
+  managerCompact,
+  dropUnsent,
+  sendNudge,
+  dropInFlight,
+  afterNudge,
+  deliverNext,
+  endCompaction,
+  causes,
+};

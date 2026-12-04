@@ -14,7 +14,7 @@ import { sequenceRun } from './sequence-run.ts';
 import { sequenceSteps } from './sequence-steps.ts';
 import type { Mapped, SendFrom, SequenceTool } from './supervisor-types.ts';
 
-export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-run.ts';
+export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from './sequence-run.ts';
 
 // The nudge before the next write (ADR 0042 § 20), one per supervisor. When a write would start a
 // Claude session's next turn while its level is above `nudged`, the write is held and the session
@@ -23,7 +23,8 @@ export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-r
 // (any held slash command alone first, then the rest as one turn). A turn the session started
 // itself that ends over a threshold runs the same sequence at once, with nothing held. The
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
-// there is one idle, with its push and ring.
+// there is one idle, with its push and ring. A manager's `/compact` runs as the compaction step
+// alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end.
 
 const { afterNudge, begin, causes, deliverNext, dropInFlight, endCompaction, sendNudge } =
   sequenceSteps;
@@ -116,16 +117,19 @@ const exited = async (
   if (run === null) return false;
   clear(run);
   if (cause === 'close') {
+    sequenceSteps.dropUnsent(s, run, 'closed');
     taken(s, run);
     abandon(s, run);
     return false;
   }
   if (cause === 'interrupt') {
+    sequenceSteps.dropUnsent(s, run, 'interrupt');
     skipTo(s, run, s.host.lastSeq());
-    if (run.phase !== 'batch') s.host.held.setSkipNudge(s.host.session, true);
-    if (s.host.held.held(s.host.session).length > 0) {
-      dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
-    }
+    // A manager's `/compact` skips the next nudge only when the interrupt dropped a write.
+    const dropping = s.host.held.held(s.host.session).length > 0;
+    const skip = run.phase !== 'batch' && (run.managerSent === null || dropping);
+    if (skip) s.host.held.setSkipNudge(s.host.session, true);
+    if (dropping) dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
     finish(s, run);
     return false;
   }
@@ -218,6 +222,8 @@ export const createContextSequence = (
       if (s.run.phase !== 'nudge' || s.run.step !== 0) s.run.focusRecorded = true;
       return true;
     },
+    managerReady: () => s.run === null && eligible(s),
+    managerCompact: (sent) => sequenceSteps.managerCompact(s, sent),
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
     holdsOperator: () => host.held.held(host.session).some((w) => w.sender.kind === 'operator'),
     resume: () => resume(s),

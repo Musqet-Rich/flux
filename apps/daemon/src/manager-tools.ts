@@ -50,7 +50,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it, accepted only while it is idle (any message sent meanwhile waits until the compaction ends). `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
     inputSchema: {
       type: 'object',
       properties: {

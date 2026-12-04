@@ -5,6 +5,7 @@ import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { ContextSequence } from './create-context-sequence.ts';
 import type { EventInput, EventLog } from './create-event-log.ts';
 import type { MeterRun } from './supervisor-meter.ts';
+import { supervisorManagerStep } from './supervisor-manager-step.ts';
 import { supervisorMeter } from './supervisor-meter.ts';
 import type { RunningSpec, SendFrom, SupervisorOptions } from './supervisor-types.ts';
 import type { Provenance } from './turn-provenance.ts';
@@ -141,6 +142,7 @@ export const supervisorContext: {
   // Turn provenance (turn-provenance.ts), reached through here by the supervisor.
   provenance: typeof turnProvenance;
   meter: typeof supervisorMeter;
+  managerStep: typeof supervisorManagerStep;
 } = {
   changedFile,
   restates,
@@ -152,4 +154,5 @@ export const supervisorContext: {
   turnStarted,
   provenance: turnProvenance,
   meter: supervisorMeter,
+  managerStep: supervisorManagerStep,
 };

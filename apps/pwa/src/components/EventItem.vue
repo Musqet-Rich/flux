@@ -34,10 +34,12 @@ const props = withDefaults(
     quote?: string | null;
     // A held message (ADR 0042 § 20): `held` until the box delivers it, `dropped` if it never will.
     held?: HeldState | null;
+    // The box's own message to the agent (ADR 0042 § 4): a note, not the operator's bubble.
+    self?: boolean;
     thumbs?: Record<string, string>;
     fetchFile?: FetchFile | null;
   }>(),
-  { quote: null, held: null, thumbs: () => ({}), fetchFile: null },
+  { quote: null, held: null, self: false, thumbs: () => ({}), fetchFile: null },
 );
 defineEmits<{ task: [toolUseId: string]; reply: [seq: number]; jump: [seq: number] }>();
 const expanded = ref(false);
@@ -51,7 +53,7 @@ const json = (value: unknown): string => {
   return text.length > detailCap ? `${text.slice(0, detailCap)}\n… truncated at 64 KiB` : text;
 };
 
-const view = computed(() => describeEvent(props.event));
+const view = computed(() => describeEvent(props.event, props.self));
 // Both sides write Markdown (the operator pastes agent output back and uses tables and code
 // too). A functional component so the VNode tree is built inside its own render, not in the
 // template.

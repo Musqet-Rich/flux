@@ -51,6 +51,7 @@ const {
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
+const { stepper, stepped } = supervisorContext.managerStep;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
 // tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
@@ -260,6 +261,8 @@ interface Outgoing {
   from: SendFrom;
   draftOf?: number;
   compact?: boolean;
+  // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
+  step?: { manager: string };
 }
 
 const senderOf = (from: SendFrom) => {
@@ -282,6 +285,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
+  const step = out.step === undefined ? null : stepper(ctx);
   const starts = startsTurn(ctx);
   const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';
   meter.wrote(ctx, text, starts, admission !== 'pass');
@@ -296,6 +300,9 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   };
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
+  if (step !== null && out.step !== undefined) {
+    return stepped(ctx, { text: prompt, seq: event.seq, manager: out.step.manager }, step);
+  }
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
     const agentPrompt = meter.appended(ctx, text, prompt, starts);
@@ -444,7 +451,10 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
 // or refused and a `flux_compact` is sent as it always was.
 const sequenceMethods = (
   ctx: Context,
-): Pick<SessionSupervisor, 'holds' | 'holdsOperator' | 'refusal' | 'compact' | 'resume'> => ({
+): Pick<
+  SessionSupervisor,
+  'holds' | 'holdsOperator' | 'refusal' | 'compact' | 'managerCompact' | 'resume'
+> => ({
   holds: (seq) => ctx.sequence?.holds(seq) ?? false,
   holdsOperator: () => ctx.sequence?.holdsOperator() ?? false,
   refusal: (tool) => ctx.sequence?.refusal(tool) ?? null,
@@ -461,6 +471,16 @@ const sequenceMethods = (
       compact: true,
     });
   },
+  managerCompact: (text, manager) =>
+    send(ctx, {
+      text,
+      refs: [],
+      commentIds: [],
+      reply: null,
+      attachments: [],
+      from: 'other',
+      step: { manager },
+    }),
   resume: async () => {
     await ctx.sequence?.resume();
   },

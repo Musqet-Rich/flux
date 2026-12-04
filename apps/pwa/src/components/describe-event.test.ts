@@ -205,3 +205,19 @@ test('a manager answer names the manager, and a dropped write says whose and why
     'warn',
   );
 });
+
+// A message the box sent the agent itself (ADR 0042 § 4) is a note, its whole text behind a tap;
+// a nudge's own `Flux:` is not said twice.
+test("the box's own message is a marked note with its first line, not the operator's bubble", () => {
+  const line = `your context is 160k tokens. ${'x'.repeat(120)}`;
+  const nudge = `Flux: ${line}\nsecond line`;
+  expect(describeEvent(ev('msg.user', { text: nudge }), true)).toEqual({
+    kind: 'report',
+    text: `Flux · ${line.slice(0, 100)}…`,
+    detail: nudge,
+    tone: null,
+    icon: 'compact',
+  });
+  expect(describeEvent(ev('msg.user', { text: '/compact' }), true).text).toBe('Flux · /compact');
+  expect(describeEvent(ev('msg.user', { text: '/compact' })).kind).toBe('user');
+});

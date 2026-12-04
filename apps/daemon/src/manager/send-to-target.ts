@@ -3,6 +3,7 @@ import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
 import { managerAsks } from '../manager-asks.ts';
 import { sessionLifecycle } from '../session-lifecycle.ts';
+import { compactTarget } from './compact-target.ts';
 import { managerRefusals } from './manager-refusals.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { reportMode } from './report-mode.ts';
@@ -28,6 +29,8 @@ export const sendToTarget = async (
     audit(target.session, 'send', clipLine(text));
     return { seq };
   }
+  if (compactTarget.isCompact(text))
+    return compactTarget.compactTo(options, request, target, audit);
   const supervisor = options.supervisor(target);
   const seq = await supervisor.send(text, [], [], null, [], { manager: request.session });
   reportMode.sent(options, caller, { target: target.session, seq, report });
