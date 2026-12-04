@@ -24,9 +24,14 @@ export interface AttachmentActions {
   // Fetches the thumbnails of every image attached to a `msg.user` or offered in a
   // `file.offered` among `rows`, once each.
   loadThumbnails: (session: string, rows: readonly FluxEvent[]) => void;
-  // The whole of a stored file as a Blob of its type, `onProgress` told the fraction fetched
-  // after each page. Rejects on failure; the caller shows it (nothing goes to `state.error`).
-  fetchAttachment: (a: Attachment, onProgress?: (fraction: number) => void) => Promise<Blob>;
+  // The whole of a stored file of `session` as a Blob of its type, `onProgress` told the
+  // fraction fetched after each page. Rejects on failure; the caller shows it (nothing goes to
+  // `state.error`).
+  fetchAttachment: (
+    session: string,
+    a: Attachment,
+    onProgress?: (fraction: number) => void,
+  ) => Promise<Blob>;
   // Drops the session's thumbnails (the blob URLs are revoked).
   leave: (session: string) => void;
 }
@@ -51,9 +56,15 @@ const boundCall = <M extends keyof RpcMethods>(
     ? boxLink.call(i, method, params)
     : Promise.reject(new ClientError('offline', 'Another daemon was opened.'));
 
-// Best effort: the box sweeps what this misses (create-attachment-store.ts).
-const discard = (i: StoreInternals, id: string, link: object | null = i.link): void => {
-  void boundCall(i, 'attach.delete', { attachmentId: id }, link).catch(() => null);
+// Best effort: the box sweeps what this misses (create-attachment-store.ts). Every `attach.read`
+// and `attach.delete` names the session, so the box refuses an id that is not its own.
+const discard = (
+  i: StoreInternals,
+  session: string,
+  id: string,
+  link: object | null = i.link,
+): void => {
+  void boundCall(i, 'attach.delete', { attachmentId: id, session }, link).catch(() => null);
 };
 
 const run = async (i: StoreInternals, session: string, entry: PendingAttachment): Promise<void> => {
@@ -78,10 +89,10 @@ const run = async (i: StoreInternals, session: string, entry: PendingAttachment)
       cancelled: () => !i.files.has(entry.key),
     });
     // Removed while `attach.end` was in flight: the box has a file nobody will send.
-    if (!i.files.has(entry.key)) discard(i, entry.id, link);
+    if (!i.files.has(entry.key)) discard(i, session, entry.id, link);
     entry.status = 'ready';
   } catch (error) {
-    if (entry.id !== null) discard(i, entry.id, link);
+    if (entry.id !== null) discard(i, session, entry.id, link);
     entry.id = null;
     entry.status = 'failed';
     entry.error = error instanceof Error ? error.message : String(error);
@@ -123,7 +134,7 @@ const remove = (i: StoreInternals, session: string, key: string): void => {
   // An upload still running sees the file gone, stops and deletes its own attachment. A kept
   // file belongs to a message already logged.
   if (entry.kept === true) return;
-  if (entry.status !== 'uploading' && entry.id !== null) discard(i, entry.id);
+  if (entry.status !== 'uploading' && entry.id !== null) discard(i, session, entry.id);
 };
 
 const retry = (i: StoreInternals, session: string, key: string): void => {
@@ -155,6 +166,7 @@ const ready = (i: StoreInternals, session: string): string[] =>
 // than saved truncated.
 const fetchBlob = async (
   i: StoreInternals,
+  session: string,
   a: Attachment,
   onProgress: (fraction: number) => void,
 ): Promise<Blob> => {
@@ -164,6 +176,7 @@ const fetchBlob = async (
     if (offset >= a.size) return;
     const slice = await boxLink.call(i, 'attach.read', {
       attachmentId: a.id,
+      session,
       offset,
       length: attachment.limits.readBytes,
     });
@@ -184,8 +197,8 @@ const fetchBlob = async (
 const ignore = (): void => {};
 
 // A blob URL for the `<img>`.
-const fetchThumb = async (i: StoreInternals, a: Attachment): Promise<string> =>
-  URL.createObjectURL(await fetchBlob(i, a, ignore));
+const fetchThumb = async (i: StoreInternals, session: string, a: Attachment): Promise<string> =>
+  URL.createObjectURL(await fetchBlob(i, session, a, ignore));
 
 const imagesOf = (row: FluxEvent): Attachment[] => {
   if (!fluxEvent.isKnown(row)) return [];
@@ -205,7 +218,7 @@ const loadThumbnails = (i: StoreInternals, session: string, rows: readonly FluxE
     i.thumbOwners.set(session, owned);
     const load = async (): Promise<void> => {
       try {
-        i.state.thumbs[a.id] = await fetchThumb(i, a);
+        i.state.thumbs[a.id] = await fetchThumb(i, session, a);
       } catch {
         // A thumbnail that could not be fetched leaves the name and size showing; the next
         // visit to the session tries again.
@@ -248,7 +261,7 @@ export const attachmentActions = (
   leave: (session) => {
     leave(i, session);
   },
-  fetchAttachment: (a, onProgress = ignore) => fetchBlob(i, a, onProgress),
+  fetchAttachment: (session, a, onProgress = ignore) => fetchBlob(i, session, a, onProgress),
   ready: (session) => ready(i, session),
   clear: (session) => {
     clear(i, session);

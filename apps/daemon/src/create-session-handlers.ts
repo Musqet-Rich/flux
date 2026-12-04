@@ -88,6 +88,12 @@ const sendMessage = async (
   params: RpcMethods['agent.send']['params'],
 ): Promise<{ seq: number }> => {
   const record = ctx.sessions.get(params.session);
+  // An archived session has no agent to take a message (ADR 0018), and one started for it would
+  // run in a worktree that may be gone; the device reopens it first. Refused the way the manager
+  // verbs refuse an archived target (manager-control.ts), the clear included.
+  if (record.archived) {
+    throw new DaemonError('bad_params', `session ${record.session} is archived`);
+  }
   // A bare `/clear` is the clear (session-lifecycle.ts), answered with the marker's seq. The
   // pending comments a device names on every send are about the code and go with the next
   // message (ADR 0018), so they stay pending, unmarked; a reply or a file has no message to

@@ -41,7 +41,7 @@ const box = () =>
 test('an offered file comes back whole as a Blob of its type, with progress per page', async () => {
   const { store, calls } = await box();
   const seen: number[] = [];
-  const blob = await store.fetchAttachment({ ...report, image: false }, (fraction) => {
+  const blob = await store.fetchAttachment('s1', { ...report, image: false }, (fraction) => {
     seen.push(fraction);
   });
   expect(blob.type).toBe('application/pdf');
@@ -50,11 +50,11 @@ test('an offered file comes back whole as a Blob of its type, with progress per 
   expect(await digest(await blob.arrayBuffer())).toEqual(await digest(bytes));
   expect(seen).toEqual([page / bytes.length, 1]);
   expect(calls('attach.read')).toEqual([
-    { attachmentId: 'f-1', offset: 0, length: page },
-    { attachmentId: 'f-1', offset: page, length: page },
+    { attachmentId: 'f-1', session: 's1', offset: 0, length: page },
+    { attachmentId: 'f-1', session: 's1', offset: page, length: page },
   ]);
   // Without a progress callback, and for an empty file, which needs no read at all.
-  const empty = await store.fetchAttachment({ ...report, id: 'f-2', size: 0, image: false });
+  const empty = await store.fetchAttachment('s1', { ...report, id: 'f-2', size: 0, image: false });
   expect(empty.size).toBe(0);
   expect(calls('attach.read')).toHaveLength(2);
   store.stop();
@@ -66,7 +66,7 @@ test('a refused read rejects, for the card to show; nothing lands in the status 
       throw new ClientError('not_found', 'attachment f-1 is gone from disk');
     },
   });
-  await expect(store.fetchAttachment({ ...report, image: false })).rejects.toThrow('gone');
+  await expect(store.fetchAttachment('s1', { ...report, image: false })).rejects.toThrow('gone');
   expect(store.state.error).toBeNull();
   store.stop();
 });
@@ -74,7 +74,7 @@ test('a refused read rejects, for the card to show; nothing lands in the status 
 test('a file that ends short of its size is refused, not saved truncated', async () => {
   const { store } = await box();
   await expect(
-    store.fetchAttachment({ ...report, size: bytes.length + 10, image: false }),
+    store.fetchAttachment('s1', { ...report, size: bytes.length + 10, image: false }),
   ).rejects.toThrow(`report.pdf ended after ${bytes.length} of ${bytes.length + 10} bytes`);
   store.stop();
 });
@@ -87,6 +87,8 @@ test('an offered image gets a thumbnail like a sent one; other offered files do 
   ]);
   await until(() => store.state.thumbs['img-9'] !== undefined);
   expect(store.state.thumbs['img-9']).toMatch(/^blob:/u);
-  expect(calls('attach.read')).toEqual([{ attachmentId: 'img-9', offset: 0, length: page }]);
+  expect(calls('attach.read')).toEqual([
+    { attachmentId: 'img-9', session: 's1', offset: 0, length: page },
+  ]);
   store.stop();
 });

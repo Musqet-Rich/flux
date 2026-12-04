@@ -156,6 +156,33 @@ test('a bare /clear sent as a message is the clear, answered with the marker', a
   expect(events.map((e) => e.type)).not.toContain('comment.sent');
 });
 
+test('an archived session refuses a message, a clear included, until it is reopened', async () => {
+  const { repo, dataDir } = await setup();
+  const d = await device();
+  await pair(d);
+  const created = (await call(d, 'sessions.create', { repo, branch: 'b', harness: 'claude' })) as {
+    session: string;
+  };
+  const { session } = created;
+  await call(d, 'sessions.archive', { session });
+  const refusal = `bad_params: session ${session} is archived`;
+  await expect(call(d, 'agent.send', { session, text: 'still there?' })).rejects.toThrow(refusal);
+  await expect(call(d, 'agent.send', { session, text: '/clear' })).rejects.toThrow(refusal);
+  await call(d, 'sessions.unarchive', { session });
+  const sent = (await call(d, 'agent.send', { session, text: 'back' })) as { seq: number };
+  await daemon.stop();
+  const { events } = createEventLog({ db: openDatabase(join(dataDir, 'flux.sqlite')) }).read(
+    session,
+    0,
+  );
+  const types = events.map((e) => e.type);
+  expect(types).not.toContain('session.cleared');
+  expect(events.filter((e) => e.type === 'msg.user').map((e) => e.payload)).toEqual([
+    { text: 'back' },
+  ]);
+  expect(events.find((e) => e.type === 'msg.user')?.seq).toBe(sent.seq);
+});
+
 // A shutdown that cannot wait for stop(): the lock goes at once, so the next daemon on this
 // directory starts instead of refusing. (What it does to agents: create-session-supervisor.test.)
 test('abandon releases the lock synchronously, so a new daemon can start', async () => {
