@@ -56,6 +56,11 @@ const refuseOutside = (
 const answers = (sessions: SessionStore, caller: SessionRecord, target: SessionRecord): boolean =>
   caller.chain === true && reaches(sessions, caller, target, 'answer');
 
+// Whether a `chain` manager's send reach still covers the session: the router's test for a
+// sender (ADR 0042 § 5, routing/route-plan.ts).
+const covers = (sessions: SessionStore, manager: string, session: string): boolean =>
+  reaches(sessions, sessions.get(manager), sessions.get(session), 'send');
+
 // A general's descendants, the most it may read; undefined for anyone else, who reads everything.
 const subtree = (all: SessionSummary[], caller: SessionRecord): SessionSummary[] | undefined => {
   if (caller.chain !== true || isMarshal(caller)) return undefined;
@@ -79,6 +84,7 @@ const readable = (sessions: SessionStore, caller: SessionRecord): string[] | und
 export const chainScope: {
   refuse: typeof refuseOutside;
   answers: typeof answers;
+  covers: typeof covers;
   listed: typeof listed;
   readable: typeof readable;
-} = { refuse: refuseOutside, answers, listed, readable };
+} = { refuse: refuseOutside, answers, covers, listed, readable };

@@ -36,6 +36,8 @@ export interface NewEntry {
   // § 20's flags a `context-high` entry carries, kept across coalescing.
   operatorPushed?: boolean;
   stuckExempt?: boolean;
+  // The other managers a copy of it went to (§ 5), which its line names; absent when none.
+  also?: string[];
 }
 
 export interface InboxEntry {
@@ -48,6 +50,7 @@ export interface InboxEntry {
   replySeq: number | null;
   askId: string | null;
   operator: string | null;
+  also: string[];
   operatorPushed: boolean;
   stuckExempt: boolean;
   state: EntryState;

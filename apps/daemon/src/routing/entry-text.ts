@@ -56,9 +56,18 @@ const report = (summaries: readonly string[], deciding: number | null, after: st
   return clip(join([flat[deciding] ?? '', ...rest, end]));
 };
 
+// A line clipped to `max` characters, such as § 5's operator message (100).
+const short = (text: string, max: number): string => cut(escape(flatten(text)), max);
+
+// A router note's line: its own words first, then an entry line already made, within the cap.
+const prefixed = (prefix: string, line: string): string =>
+  cut(`${escape(flatten(prefix))}${separator}${line}`, cap);
+
 export const entryText: {
   cap: number;
   clip: typeof clip;
+  short: typeof short;
+  prefixed: typeof prefixed;
   stopped: typeof stopped;
   report: typeof report;
-} = { cap, clip, stopped, report };
+} = { cap, clip, short, prefixed, stopped, report };

@@ -45,7 +45,7 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     attentionLive: () => live.attention(),
   });
   const settings = createSettingsStore({ db, reposDir });
-  const manager = openManagerStores(db, { sessions });
+  const manager = openManagerStores(db, { log, sessions });
   live.attention = manager.attention.live;
   return {
     log,
@@ -57,7 +57,7 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     settings,
     context: createContextTracker({ sessions, settings }),
     // Held writes and the nudge sequences' own records (ADR 0042 § 20), report modes (§ 6), and
-    // the tree rows' attention data (§ 17).
+    // the inboxes with their router (§§ 5, 7), and the tree rows' attention data (§ 17).
     ...manager,
   };
 };

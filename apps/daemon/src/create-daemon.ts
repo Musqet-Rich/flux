@@ -208,12 +208,14 @@ const env = (config: DaemonConfig) => ({
 
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
-// The attention tracker (ADR 0042 § 17) reads them after the frame is out, so its
-// `session.attention` follows the event it is about. Transport exists by the time anything emits.
+// The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
+// then the attention tracker (§ 17), so it reads an inbox the router has already written. Transport exists by the
+// time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
+    router: Services['router'],
     attention: Services['attention'],
   ) =>
   (event: FluxEvent): void => {
@@ -221,6 +223,7 @@ const emitter =
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
+    router.observe(event);
     attention.observe(event);
   };
 
@@ -231,17 +234,19 @@ const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   config: DaemonConfig,
-  services: Pick<Services, 'context' | 'attention'>,
+  services: Pick<Services, 'context' | 'router' | 'attention'>,
 ) => {
-  const { context, attention } = services;
+  const { context, router, attention } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
   const emitEphemeral = (data: Ephemeral): void =>
     void transport().broadcast(notifier.ephemeralFrame(data));
   const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
+  const emit = emitter(notifier, transport, router, attention);
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
+  router.connect({ emit, ...gate });
   attention.connect({ emitEphemeral, ...gate });
   context.connect({ emitEphemeral, push: notifier.push });
-  return { emit: emitter(notifier, transport, attention), emitEphemeral, shell };
+  return { emit, emitEphemeral, shell };
 };
 
 // The session supervisor pool, with an optional close-grace override folded in (the object spread
