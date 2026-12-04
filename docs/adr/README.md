@@ -48,3 +48,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0040 | The relay pings every socket and drops the ones that stop answering                                | accepted         |
 | 0041 | The daemon gives up a relay whose pings stop                                                       | accepted         |
 | 0042 | Manager hierarchy: a chain of command with event-driven upward routing                             | accepted in part |
+| 0043 | Remove Vite+; pnpm scripts call each tool directly                                                 | accepted         |
