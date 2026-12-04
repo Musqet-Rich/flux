@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { clipLine } from '../clip-line.ts';
 import { parseReport } from '../routing/parse-report.ts';
+import type { Latches } from './attention-fold.ts';
 import { attentionFold } from './attention-fold.ts';
 
 // One logged event folded into the session's attention columns (ADR 0042 § 17): the latches
@@ -51,6 +52,11 @@ const statusOf = (event: KnownEvent): string | null => {
   return report === null ? null : clipLine(report.status);
 };
 
+const needsValue = (l: Latches): number => {
+  if (!l.needsYou) return 0;
+  return l.askNeeds ? 2 : 1;
+};
+
 export const attentionRow = (db: DatabaseSync) => {
   const select = db.prepare(
     'SELECT needs_you, crashed, last_status, unread_seq FROM sessions WHERE session = ?',
@@ -62,12 +68,14 @@ export const attentionRow = (db: DatabaseSync) => {
   return (event: KnownEvent, record: SessionSummary, run: Run): void => {
     const row = select.get(event.session);
     if (row === undefined) return;
-    // `crashed` is 1, or 2 when the crash is what set `needs_you`.
+    // `crashed` is 1, or 2 when the crash is what set `needs_you`; `needs_you` is 0, 1, or 2 when
+    // an escalation while asking is what set it.
     const crashed = row['crashed'];
     const was = {
-      needsYou: row['needs_you'] === 1,
+      needsYou: row['needs_you'] === 1 || row['needs_you'] === 2,
       crashed: crashed !== null,
       crashNeeds: crashed === 2,
+      askNeeds: row['needs_you'] === 2,
     };
     const context = {
       routed: record.parent !== undefined,
@@ -82,7 +90,7 @@ export const attentionRow = (db: DatabaseSync) => {
     advance(run, event);
     const eligible = !audit.has(event.type) && !run.wakeOnly;
     write.run(
-      latches.needsYou ? 1 : 0,
+      needsValue(latches),
       latches.crashed ? (latches.crashNeeds ? 2 : 1) : null,
       statusOf(event) ?? row['last_status'] ?? null,
       eligible ? event.seq : (row['unread_seq'] ?? null),

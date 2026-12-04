@@ -171,8 +171,13 @@ test('only reports count as unparseable: a plain info is a progress note', () =>
   const t = attentionHarness();
   t.append('c', 'notify', { level: 'info', summary: 'halfway there' });
   t.append('c', 'notify', { level: 'info', summary: 'needs: a key, soon' });
+  t.append('c', 'notify', { level: 'info', summary: 'status: half / next: tests' });
   t.append('c', 'notify', { level: 'info', summary: report('fine', 'none') });
-  expect(t.counts()).toEqual({ unparseable: [{ manager: 'm', child: 'c' }] });
+  const twice = [
+    { manager: 'm', child: 'c' },
+    { manager: 'm', child: 'c' },
+  ];
+  expect(t.counts()).toEqual({ unparseable: twice });
 });
 
 test('a digest that rode along a running turn is done with that turn', () => {
@@ -185,4 +190,23 @@ test('a digest that rode along a running turn is done with that turn', () => {
   t.state('m', 'running');
   t.append('c', 'manager.acted', { actor: 'm', action: 'read', target: 'c', detail: 'read' });
   expect(t.counts()).toEqual({});
+});
+
+test('answering an ask clears only what its escalation set', () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.append('c', 'escalated', { reason: 'rate_limited' });
+  t.state('c', 'waiting_user');
+  t.append('c', 'escalated', { reason: 'stuck' });
+  t.state('c', 'running');
+  expect(t.summary('c').attention).toBe('needs_you');
+});
+
+test('a report after a crash keeps needs you when the crash is left', () => {
+  const t = attentionHarness();
+  t.state('m', 'running');
+  t.state('m', 'ended');
+  t.append('m', 'notify', { level: 'done', summary: report('over', 'a merge call') });
+  t.state('m', 'running');
+  expect(t.summary('m').attention).toBe('needs_you');
 });

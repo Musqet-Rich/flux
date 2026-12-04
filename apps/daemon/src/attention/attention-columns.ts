@@ -18,7 +18,7 @@ const fields = (row: Record<string, unknown>, state: SessionState): AttentionSum
   const attention = attentionChip({
     state,
     routed: typeof row['parent'] === 'string' && row['parent'] !== '',
-    needsYou: row['needs_you'] === 1,
+    needsYou: row['needs_you'] !== 0,
     crashed: typeof row['crashed'] === 'number',
     down: row['down'] === 1,
     withManager: row['with_manager'] === 1,

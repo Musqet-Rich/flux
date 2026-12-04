@@ -2,11 +2,12 @@ import type { KnownEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { parseReport } from '../routing/parse-report.ts';
+import { reportKey } from '../routing/report-key.ts';
 
 // The § 6 counters (ADR 0042 §§ 6, 14), the evidence for or against a Haiku layer, one row per
 // occurrence in `routing_counts`:
 // - `unparseable`: a routed child's report that does not parse, against its manager: a `done` or
-//   `blocked`, or an `info` that carries `needs:` (§ 19's reporting `info`); a plain `info` is a
+//   `blocked`, or an `info` with any report key in key position (an attempted report); a plain `info` is a
 //   progress note, not a report;
 // - `digest_acted`: a delivery carrying digest entries after which the manager, in the turn that
 //   delivery started, acted on (sent to, read, closed, answered) a child one of them was about. A
@@ -19,10 +20,10 @@ export interface RoutingCounts {
   rows: (counter: string) => { manager: string; child: string }[];
 }
 
-const needsKey = /(^|\n|\/)\s*needs\s*:/iu;
+const anyKey = new RegExp(reportKey, 'iu');
 
 const unparseable = (n: { level: string; summary: string }): boolean =>
-  (n.level !== 'info' || needsKey.test(n.summary)) && parseReport(n.summary) === null;
+  (n.level !== 'info' || anyKey.test(n.summary)) && parseReport(n.summary) === null;
 
 interface Delivery {
   children: Set<string>;
