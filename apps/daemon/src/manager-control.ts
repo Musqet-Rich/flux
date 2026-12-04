@@ -2,7 +2,7 @@ import { clipLine } from './clip-line.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
-import { managerEvents } from './manager-events.ts';
+import { chainEvents } from './manager/chain-events.ts';
 import { chainScope } from './manager/chain-scope.ts';
 import { makeAudit } from './manager/make-audit.ts';
 import { managerRefusals } from './manager/manager-refusals.ts';
@@ -42,7 +42,7 @@ const handleManagerRequest = async (
   }
   const audit = makeAudit(options, request.session);
   if (request.type === 'sessions.list') return managerVerbs.list(options, caller);
-  if (request.type === 'events.read') return managerEvents.read(options, request);
+  if (request.type === 'events.read') return chainEvents(options, caller, request);
   // Each target is a whole `session.send` back through this handler (manager-broadcast.ts).
   if (request.type === 'session.broadcast') {
     return managerBroadcast.fan(options.sessions, request, (send) =>

@@ -84,10 +84,18 @@ const fit = (blocks: string[]): { kept: string[]; left: number } => {
   return { kept: kept.toReversed(), left: blocks.length - kept.length };
 };
 
-const describe = (request: EventsRead, wanted: readonly Kind[]): string => {
+const describe = (
+  request: EventsRead,
+  wanted: readonly Kind[],
+  only: readonly string[] | undefined,
+): string => {
   const parts = [
     `kinds ${wanted.join(', ')}`,
-    request.target === undefined ? 'every session' : `session ${request.target}`,
+    request.target === undefined
+      ? only === undefined
+        ? 'every session'
+        : 'your subtree'
+      : `session ${request.target}`,
     ...(request.level === undefined ? [] : [`notify level ${request.level}`]),
     ...(request.since === undefined ? [] : [`after ${request.since}`]),
   ];
@@ -118,26 +126,50 @@ const titles = (sessions: SessionStore, target: string | undefined): Map<string,
     ? new Map(sessions.list().map((s) => [s.session, s.title]))
     : new Map([[target, sessions.get(target).title]]);
 
-// A `level` with no `kinds` means the notify events at that level alone.
-const read = (options: ReadOptions, request: EventsRead): { text: string; count: number } => {
+// Newest first, ties as the fleet query breaks them (events-read-sql.ts).
+const orderKey = (e: FluxEvent): string =>
+  `${e.ts} ${e.session} ${String(e.seq).padStart(15, '0')}`;
+const newestFirst = (a: FluxEvent, b: FluxEvent): number => orderKey(b).localeCompare(orderKey(a));
+
+// The query as given, or with `only` (ADR 0042 § 2: a `chain` general's untargeted read covers just
+// its subtree) one query per session in it, merged.
+const newest = (log: EventLog, filter: EventFilter, only?: readonly string[]): FluxEvent[] =>
+  only === undefined
+    ? log.newest(filter)
+    : only
+        .flatMap((session) => log.newest({ ...filter, session }))
+        .toSorted(newestFirst)
+        .slice(0, filter.limit);
+
+// A `level` with no `kinds` means the notify events at that level alone. `only`, when given, keeps
+// an untargeted read to those sessions.
+const read = (
+  options: ReadOptions,
+  request: EventsRead,
+  only?: readonly string[],
+): { text: string; count: number } => {
   const names = titles(options.sessions, request.target);
   const wanted: readonly Kind[] =
     request.kinds ?? (request.level === undefined ? kinds : ['notify']);
   const limit = Math.min(request.limit ?? defaultLimit, maxLimit);
   // One more than shown, to know whether older events match.
-  const found = options.log.newest({
-    types: [...new Set(wanted)].map((k) => typeOf[k]),
-    limit: limit + 1,
-    ...(request.target === undefined ? {} : { session: request.target }),
-    ...(request.since === undefined ? {} : { after: new Date(request.since).toISOString() }),
-    ...(request.level === undefined ? {} : { level: request.level }),
-  });
+  const found = newest(
+    options.log,
+    {
+      types: [...new Set(wanted)].map((k) => typeOf[k]),
+      limit: limit + 1,
+      ...(request.target === undefined ? {} : { session: request.target }),
+      ...(request.since === undefined ? {} : { after: new Date(request.since).toISOString() }),
+      ...(request.level === undefined ? {} : { level: request.level }),
+    },
+    only,
+  );
   const blocks = found
     .slice(0, limit)
     .map((e) => block(e, names.get(e.session)))
     .filter((b): b is string => b !== null);
   const { kept, left } = fit(blocks);
-  const head = `Events (${describe(request, wanted)}): ${String(kept.length)}, oldest first.`;
+  const head = `Events (${describe(request, wanted, only)}): ${String(kept.length)}, oldest first.`;
   if (kept.length === 0) return { text: `${head}\nNo matching events.`, count: 0 };
   const text = [head, ...kept, ...footer(left, found.length > limit, limit)].join('\n\n');
   return { text, count: kept.length };

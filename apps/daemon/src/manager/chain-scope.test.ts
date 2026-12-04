@@ -114,3 +114,65 @@ test('a chain manager answers the asks in its reach, not only those it opened', 
   });
   await expect(second.answered).resolves.toMatchObject({ answer: 'yes' });
 });
+
+test('a general’s broadcast is refused for a sibling and sent inside its subtree', async () => {
+  const h = setup();
+  h.sessions.create({ ...row, session: 'gen2', worktree: '/w/gen2', ...chain, parent: 'fm' });
+  const result = await h.handle({
+    type: 'session.broadcast',
+    session: 'gen',
+    text: 'status?',
+    targets: ['cap', 'gen2'],
+  });
+  expect(result).toMatchObject({
+    results: [
+      { target: 'cap', outcome: 'sent' },
+      { target: 'gen2', outcome: 'refused', reason: expect.stringMatching(/outside your reach/u) },
+    ],
+  });
+  expect(h.sends).toEqual(['cap: status?']);
+});
+
+// One notify on each of `cap`, a second captain `cap2` under `gen`, `own` and `orph`, read as each
+// kind of manager.
+const notified = () => {
+  const h = setup();
+  h.sessions.create({ ...row, session: 'cap2', worktree: '/w/cap2', parent: 'gen' });
+  for (const session of ['cap', 'own', 'orph', 'cap2']) {
+    h.log.append(session, {
+      type: 'notify',
+      payload: { level: 'info', summary: `from ${session}` },
+    });
+  }
+  const read = async (session: string, target?: string): Promise<string> => {
+    const result = (await h.handle({
+      type: 'events.read',
+      session,
+      ...(target === undefined ? {} : { target }),
+    })) as { text: string };
+    return result.text;
+  };
+  return { h, read };
+};
+
+test('a general’s events read covers only its subtree', async () => {
+  const { read } = notified();
+  const text = await read('gen');
+  expect(text).toContain('your subtree');
+  // Both captains, oldest first, and nothing from outside.
+  expect(text).toMatch(/from cap\n[^]*from cap2/u);
+  expect(text).not.toContain('from own');
+  await expect(read('gen', 'cap')).resolves.toContain('from cap');
+  await expect(read('gen', 'own')).rejects.toThrow(/outside your reach: you may read only/u);
+});
+
+test('the field marshal and a plain manager read every session’s events', async () => {
+  const { read } = notified();
+  const texts = await Promise.all([read('fm'), read('mgr')]);
+  for (const text of texts) {
+    expect(text).toContain('every session');
+    expect(text).toContain('from own');
+    expect(text).toContain('from orph');
+  }
+  await expect(read('fm', 'orph')).resolves.toContain('from orph');
+});
