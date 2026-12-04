@@ -29,6 +29,7 @@ export interface SequenceHost {
     from: SendFrom,
     startsTurn: boolean,
     senders?: SendFrom[],
+    seqs?: number[],
   ) => Promise<boolean>;
   // Counts the supervisor's closes, so a step that awaited can tell the session closed meanwhile.
   closes: () => number;

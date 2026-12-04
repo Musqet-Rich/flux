@@ -30,6 +30,8 @@ test("the operator's writes go last, files are the union, and the turn is theirs
   expect(out.files.map((f) => f.id)).toEqual(['a', 'b']);
   expect(out.from).toBe('operator');
   expect(out.senders).toEqual([{ manager: 'm1' }, 'operator', 'operator']);
+  // Each write's seq, in the batch's order, for its turn's `turn.started` (ADR 0042 § 4).
+  expect(out.seqs).toEqual([2, 1, 3]);
 });
 
 test("a batch of managers' writes is the last manager's turn", () => {

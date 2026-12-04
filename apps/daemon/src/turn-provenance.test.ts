@@ -86,6 +86,17 @@ test('on a harness that runs a mid-turn write as its own turn (opencode), it wai
   expect(hasUnconsumed(s)).toBe(false);
 });
 
+test('on opencode a turn names only the writes it takes, not the others waiting', () => {
+  const s = at(false);
+  wrote(s, [m1], false, false, [4]);
+  wrote(s, ['operator'], false, false, [5]);
+  expect(edge(s)).toEqual(['manager:m1']);
+  expect(turnProvenance.own(s)).toEqual([4]);
+  ended(s, false);
+  expect(edge(s)).toEqual(['operator']);
+  expect(turnProvenance.own(s)).toEqual([5]);
+});
+
 test("the oldest write waiting is the turn's own; the others add their sources and stay", () => {
   const s = at();
   wrote(s, [m1], false);

@@ -90,6 +90,8 @@ const cases: [EventType, unknown, boolean][] = [
   ['turn.started', { provenance: ['operator', 'manager:m1', 'wake', 'self', 'later'] }, true],
   ['turn.started', { provenance: 'operator' }, false],
   ['turn.started', { provenance: [1] }, false],
+  ['turn.started', { provenance: ['operator'], writes: [4, 7] }, true],
+  ['turn.started', { writes: ['4'] }, false],
   ['turn.ended', {}, true],
   ['turn.ended', { costUsd: 0.5, durationMs: 10, numTurns: 1, stopReason: 'end', usage }, true],
   ['turn.ended', { usage: { ...usage, cacheWrite: -1 } }, false],

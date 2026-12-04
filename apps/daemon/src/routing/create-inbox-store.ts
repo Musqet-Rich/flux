@@ -49,10 +49,10 @@ const statements = (db: DatabaseSync) => ({
   ),
   insert: db.prepare(
     `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes,
-      reply_seq, ask_id, operator, operator_pushed, stuck_exempt, wake_seq, failures, arrived_at,
-      created_at, updated_at) VALUES ($manager, $id, $child, $kind, $state, $waking, $text,
-      $history, $supersedes, $reply_seq, $ask_id, $operator, $operator_pushed, $stuck_exempt,
-      $wake_seq, $failures, $arrived_at, $created_at, $updated_at)`,
+      reply_seq, ask_id, operator, also, operator_pushed, stuck_exempt, wake_seq, failures,
+      arrived_at, created_at, updated_at) VALUES ($manager, $id, $child, $kind, $state, $waking,
+      $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $operator_pushed,
+      $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at)`,
   ),
   supersede: db.prepare(
     `UPDATE inbox SET state = 'superseded', updated_at = ? WHERE manager = ? AND id = ?`,
@@ -132,6 +132,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     reply_seq: entry.replySeq ?? null,
     ask_id: entry.askId ?? null,
     operator: entry.operator ?? null,
+    also: entry.also === undefined || entry.also.length === 0 ? null : JSON.stringify(entry.also),
     wake_seq: null,
     created_at: at,
     updated_at: at,

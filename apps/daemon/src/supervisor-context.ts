@@ -88,8 +88,11 @@ const append = (ctx: Context, input: EventInput): FluxEvent => {
   return event;
 };
 
+// `writes`: the seqs of the writes the turn took as its own, so the router counts each once.
 const turnStarted = (ctx: Context, provenance: string[]): void => {
-  append(ctx, { type: 'turn.started', payload: { provenance } });
+  const writes = [...turnProvenance.own(ctx)];
+  const payload = writes.length === 0 ? { provenance } : { provenance, writes };
+  append(ctx, { type: 'turn.started', payload });
 };
 
 // `idle` or `ended` to `running` is a turn edge: the turn's provenance follows its state row

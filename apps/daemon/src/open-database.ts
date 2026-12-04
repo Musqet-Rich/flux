@@ -200,6 +200,8 @@ const addedColumns = [
   { table: 'sessions', column: 'down', type: 'INTEGER' },
   // The session meter (supervisor-meter.ts): 1 when on, NULL when off.
   { table: 'sessions', column: 'meter', type: 'INTEGER' },
+  // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
+  { table: 'inbox', column: 'also', type: 'TEXT' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
   // chain gate, first sees the session.
   { table: 'sessions', column: 'needs_you', type: 'INTEGER' },
