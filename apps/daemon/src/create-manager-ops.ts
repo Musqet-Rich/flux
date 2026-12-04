@@ -3,6 +3,8 @@ import type { FluxEvent } from '@flux/protocol';
 import { emittingLog } from './emitting-log.ts';
 import type { HandlerContext } from './handler-context.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
+import { repoNameSources } from './repo-name-sources.ts';
+import { resolveRepoName } from './resolve-repo-name.ts';
 import { sessionCreateOps } from './session-create-ops.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
 
@@ -25,7 +27,13 @@ export const createManagerOps = (
     return { ...ctx, log: emittingLog(ctx.log, emit) };
   };
   return {
-    openSession: (params, opener) => sessionCreateOps.fromParams(managed(), params, opener),
+    // Only the manager's open resolves `repo` by name; the operator's `sessions.create` sends a
+    // path picked from `repos.list`, so it keeps the plain path check.
+    openSession: async (params, opener) => {
+      const ctx = managed();
+      const repo = await resolveRepoName(params.repo, repoNameSources(ctx));
+      return sessionCreateOps.fromParams(ctx, { ...params, repo }, opener);
+    },
     archiveSession: async (session) => {
       await sessionLifecycle.archive(managed(), { session });
     },

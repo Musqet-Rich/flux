@@ -159,7 +159,7 @@ test('open calls the create op and audits manager.acted open to the new session'
     harness: 'claude',
     title: 'Sub-task',
   });
-  expect(result).toEqual({ session: 'opened-1', title: 'Sub-task' });
+  expect(result).toEqual({ session: 'opened-1', title: 'Sub-task', repo: '/r' });
   expect(opened).toEqual([{ repo: '/r', branch: 'feature', harness: 'claude', title: 'Sub-task' }]);
   const audit = emitted.find((e) => e.type === 'manager.acted');
   expect(audit).toMatchObject({
