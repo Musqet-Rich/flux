@@ -33,6 +33,8 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['sessions.create', { repo: '/r', harness: 'claude' }, false],
   ['sessions.create', { repo: '/r', branch: 'b', harness: 'claude', base: 1 }, false],
   ['sessions.create', { repo: '/r', branch: 'b', harness: 'claude', title: 1 }, false],
+  ['sessions.create', { repo: '/r', branch: 'b', harness: 'claude', parent: 'fm' }, true],
+  ['sessions.create', { repo: '/r', branch: 'b', harness: 'claude', parent: '' }, false],
   ['sessions.createHelp', { question: 'how do I pair?' }, true],
   ['sessions.createHelp', { question: '' }, false],
   ['sessions.createHelp', { question: 7 }, false],
@@ -55,6 +57,9 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['sessions.rename', { ...s, title: 'T' }, true],
   ['sessions.rename', s, false],
   ['sessions.rename', { ...s, title: 1 }, false],
+  ['sessions.setMeter', { ...s, on: true }, true],
+  ['sessions.setMeter', s, false],
+  ['sessions.setMeter', { ...s, on: 'yes' }, false],
   ['agent.send', { ...s, text: 'go' }, true],
   ['agent.send', { ...s, text: 'go', commentIds: ['c'] }, true],
   ['agent.send', { ...s, text: 'go', commentIds: 'c' }, false],
@@ -192,5 +197,5 @@ test.each(cases)('%s params %j accepted=%s', (method, value, expected) => {
 });
 
 test('covers every method in protocol.md § 7', () => {
-  expect(Object.keys(rpcMethods)).toHaveLength(45);
+  expect(Object.keys(rpcMethods)).toHaveLength(48);
 });

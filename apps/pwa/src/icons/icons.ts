@@ -20,6 +20,7 @@ import downloadSimple from '@phosphor-icons/core/regular/download-simple.svg?pat
 import exportIcon from '@phosphor-icons/core/regular/export.svg?path';
 import file from '@phosphor-icons/core/regular/file.svg?path';
 import floppyDisk from '@phosphor-icons/core/regular/floppy-disk.svg?path';
+import gauge from '@phosphor-icons/core/regular/gauge.svg?path';
 import gearSix from '@phosphor-icons/core/regular/gear-six.svg?path';
 import gitCommit from '@phosphor-icons/core/regular/git-commit.svg?path';
 import gitDiff from '@phosphor-icons/core/regular/git-diff.svg?path';
@@ -73,6 +74,7 @@ export const icons = {
   held: hourglassMedium,
   help: question,
   menu: dotsThree,
+  meter: gauge,
   pair: link,
   play,
   plus,

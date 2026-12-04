@@ -14,6 +14,7 @@ import type {
   Skill,
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
+import type { TreeChange } from './tree-methods.ts';
 
 // Result guards for every RPC method (protocol.md § 7): the device validates what the box sends
 // back, so a malformed or hostile result cannot reach the UI as a trusted value.
@@ -52,7 +53,11 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['compactedAt'], isString) &&
   isOptional(v['parent'], isString) &&
   isOptional(v['chain'], isBoolean) &&
-  isOptional(v['down'], isBoolean);
+  isOptional(v['down'], isBoolean) &&
+  isOptional(v['meter'], isBoolean);
+
+const isTreeChange = (v: unknown): v is TreeChange =>
+  isRecord(v) && isArrayOf(v['adopted'], isString) && isArrayOf(v['unassigned'], isString);
 
 const isTokenUsage = (v: unknown): v is TokenUsage =>
   isRecord(v) &&
@@ -131,6 +136,9 @@ export const rpcResults: ResultGuards = {
   'sessions.clear': isEmpty,
   'sessions.restart': isEmpty,
   'sessions.rename': isEmpty,
+  'sessions.setChain': isTreeChange,
+  'sessions.setParent': isTreeChange,
+  'sessions.setMeter': isEmpty,
   'agent.send': (v): v is { seq: number } => isRecord(v) && isInteger(v['seq'], 1),
   'agent.answer': isEmpty,
   'agent.interrupt': isEmpty,
