@@ -10,6 +10,7 @@ import type { EventInput } from './create-event-log.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
 import { managerControl } from './manager-control.ts';
+import { checkStop } from './report-gate/check-stop.ts';
 
 // What the control socket does with each request: `ask` logs the question, parks the session in
 // waiting_user until an answer or the timeout, then logs the answer; `notify` logs; `compact`
@@ -17,7 +18,7 @@ import { managerControl } from './manager-control.ts';
 // a file in as an attachment and logs `file.offered` for the operator to download (ADR 0036,
 // flux_file_send); `pair` mints a pairing URL; `devices.rm` revokes a device; the manager verbs
 // (ADR 0025) list/open/send/close/read/answer other sessions, each authorised against the caller's
-// persisted `manager` flag.
+// persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0042 § 19).
 
 export interface ControlHandlerOptions extends ManagerControlOptions {
   attachments: Pick<AttachmentStore, 'offer' | 'remove' | 'markSent'>;
@@ -129,6 +130,11 @@ export const createControlHandler = (
     }
     // The manager verbs authorise the caller themselves (ADR 0025 §5) before touching any session.
     if (managerControl.is(request)) return managerControl.handle(options, request);
+    // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
+    if (request.type === 'stop.check') {
+      const gate = options.chainOpen?.();
+      return checkStop({ ...options, ...(gate === undefined ? {} : { gate }) }, request);
+    }
     const record = options.sessions.get(request.session);
     // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and file offer during its
     // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or

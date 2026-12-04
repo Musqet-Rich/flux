@@ -116,3 +116,10 @@ test("the operator's answer marks the turn as theirs, a manager's does not", asy
   await byManager;
   expect(answeredBy).toEqual(['operator', 'other']);
 });
+
+// ADR 0042 § 19: the report gate's check only reads; a session it doesn't cover may always stop.
+test('stop.check lets a session outside the gate stop, logging nothing', async () => {
+  const { handle, log } = setup();
+  expect(await handle({ type: 'stop.check', session: 's1', tail: 'Done?' })).toEqual({});
+  expect(log.read('s1', 0).events).toEqual([]);
+});

@@ -7,6 +7,7 @@ import { helpLookup } from './help/help-lookup.ts';
 import { manual } from './help/manual.ts';
 import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
+import { runStopHook } from './report-gate/run-stop-hook.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
 // flux_compact, flux_file_send (ADR 0036) and flux_help to the agent. All but flux_help forward to
@@ -14,6 +15,8 @@ import { mcpControl } from './mcp-control.ts';
 // (help/manual.ts) with no round-trip. Spawned by the agent per session with FLUX_CONTROL_SOCKET
 // and FLUX_SESSION in env. Started with --manager it serves the manager tools instead
 // (manager-tools.ts, ADR 0025): one file carries both servers so a release needs no extra asset.
+// Started with --stop-hook it is instead the report gate's Stop hook (ADR 0042 § 19,
+// report-gate/run-stop-hook.ts), run once per stop and exiting.
 
 const { isString, isRecord, isArrayOf, isOneOf } = guards;
 
@@ -195,13 +198,18 @@ const handle = async (message: Record<string, unknown>): Promise<void> => {
   else if (id !== undefined) respond(id, { error: { code: -32601, message: 'method not found' } });
 };
 
-createInterface({ input: process.stdin }).on('line', (line) => {
-  if (line.trim() === '') return;
-  let message: unknown;
-  try {
-    message = JSON.parse(line);
-  } catch {
-    return;
-  }
-  if (isRecord(message)) void handle(message);
-});
+const serve = (): void => {
+  createInterface({ input: process.stdin }).on('line', (line) => {
+    if (line.trim() === '') return;
+    let message: unknown;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (isRecord(message)) void handle(message);
+  });
+};
+
+if (process.argv.includes('--stop-hook')) await runStopHook(process.argv.slice(2));
+else serve();

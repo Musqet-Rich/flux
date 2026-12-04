@@ -52,6 +52,9 @@ export interface SupervisorPoolOptions {
   // third says it is a `chain` manager (ADR 0042 § 3), whose servers drop flux_ask and add its
   // manager tools' chain parameters.
   mcpConfig?: (session: string, manager: boolean, chain?: boolean) => string;
+  // The `--settings` that installs the report gate's Stop hook (ADR 0042 § 19), decided from the
+  // store at each Claude spawn and resume; undefined leaves the spawn as it always was.
+  stopHook?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;
   // Environment for the agent process; the pi extension finds the daemon through it.
   env?: (session: string) => NodeJS.ProcessEnv;
   emit: (event: FluxEvent) => void;
