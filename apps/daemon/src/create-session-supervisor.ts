@@ -4,7 +4,7 @@ import { attachment } from '@flux/protocol';
 import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
-import type { ContextSequence } from './create-context-sequence.ts';
+import type { ContextSequence, ManagerSent } from './create-context-sequence.ts';
 import { createContextSequence } from './create-context-sequence.ts';
 import { DaemonError } from './daemon-error.ts';
 import { nudgeTexts } from './nudge-texts.ts';
@@ -250,8 +250,8 @@ interface Outgoing {
   from: SendFrom;
   draftOf?: number;
   compact?: boolean;
-  // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20).
-  step?: boolean;
+  // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
+  step?: { manager: string };
 }
 
 // A manager's `/compact` goes only to a session that is not `down`, idle or ended, with nothing
@@ -273,8 +273,8 @@ const stepper = (ctx: Context): ContextSequence => {
 };
 
 // The manager's `/compact` runs as its step, or the send fails: nothing could be sent.
-const stepped = async (ctx: Context, seq: number, prompt: string, run: ContextSequence) => {
-  if (await run.managerCompact(prompt, seq)) return seq;
+const stepped = async (ctx: Context, sent: ManagerSent, run: ContextSequence) => {
+  if (await run.managerCompact(sent)) return sent.seq;
   throw new DaemonError('conflict', `session ${ctx.session}: the /compact could not be sent`);
 };
 
@@ -298,7 +298,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
-  const step = out.step === true ? stepper(ctx) : null;
+  const step = out.step === undefined ? null : stepper(ctx);
   const admission = ctx.sequence?.admit(text, out.from, startsTurn(ctx)) ?? 'pass';
   const payload = {
     text,
@@ -311,7 +311,9 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   };
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
-  if (step !== null) return stepped(ctx, event.seq, prompt, step);
+  if (step !== null && out.step !== undefined) {
+    return stepped(ctx, { text: prompt, seq: event.seq, manager: out.step.manager }, step);
+  }
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
     deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), compact);
@@ -478,7 +480,7 @@ const sequenceMethods = (
       compact: true,
     });
   },
-  managerCompact: (text) =>
+  managerCompact: (text, manager) =>
     send(ctx, {
       text,
       refs: [],
@@ -486,7 +488,7 @@ const sequenceMethods = (
       reply: null,
       attachments: [],
       from: 'other',
-      step: true,
+      step: { manager },
     }),
   resume: async () => {
     await ctx.sequence?.resume();

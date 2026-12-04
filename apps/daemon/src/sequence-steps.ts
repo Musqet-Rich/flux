@@ -5,7 +5,7 @@ import type { Batch } from './held-batch.ts';
 import { heldBatch } from './held-batch.ts';
 import { notesFile } from './notes-file.ts';
 import { nudgeTexts } from './nudge-texts.ts';
-import type { Run, Seq } from './sequence-run.ts';
+import type { ManagerSent, Run, Seq } from './sequence-run.ts';
 import { sequenceRun } from './sequence-run.ts';
 
 // A nudge sequence's steps (create-context-sequence.ts): the nudge, the compaction the daemon
@@ -66,26 +66,43 @@ const sendCompact = (s: Seq, run: Run, focus: string): Promise<boolean> => {
   return sendStep(s, run, `/compact ${focus}`);
 };
 
-// A manager's `/compact` step goes out. Rows logged since its own (a harness-started turn it
-// waited for) stay readable: its row is skipped alone and the step's range starts after them.
-const sendManagerCompact = (s: Seq, run: Run, sent: { text: string; seq: number }) => {
+// A manager's `/compact` that waited and will now never go (an interrupt, a close, a send that
+// failed): logged as a `write.dropped` naming its row, so the manager sees it never ran.
+const dropUnsent = (s: Seq, run: Run, reason: string): void => {
+  const sent = run.managerSent;
+  if (sent === null || !run.waitTurn) return;
   run.waitTurn = false;
+  const { log, emit } = s.host.drops;
+  const payload = { seq: sent.seq, by: 'manager', manager: sent.manager, reason };
+  emit?.(log.append(s.host.session, { type: 'write.dropped', payload }));
+};
+
+// A manager's `/compact` step goes out. Rows logged since its own (a harness-started turn it
+// waited for) stay readable: its row is skipped alone and the step's range starts after them. A
+// compaction seen while it waited is not its own.
+const sendManagerCompact = async (s: Seq, run: Run, sent: ManagerSent): Promise<boolean> => {
+  const waited = run.waitTurn;
   run.phase = 'compact';
+  run.landed = false;
   run.compacting = false;
   run.reading = false;
   persist(s, run);
   const last = s.host.lastSeq();
-  if (last === sent.seq) return sendStep(s, run, sent.text, sent.seq);
-  s.host.held.addSkip(s.host.session, sent.seq, sent.seq);
-  return sendStep(s, run, sent.text, last + 1);
+  if (last !== sent.seq) s.host.held.addSkip(s.host.session, sent.seq, sent.seq);
+  const from = last === sent.seq ? sent.seq : last + 1;
+  run.waitTurn = false;
+  if (await sendStep(s, run, sent.text, from)) return true;
+  run.waitTurn = waited;
+  dropUnsent(s, run, 'delivery failed');
+  return false;
 };
 
 // A manager's `/compact` (ADR 0042 § 20), its row `seq` logged by the send: the compaction step
 // alone, its turn `self`. While a turn the harness started runs, it waits for that turn's end,
 // bounded like any step, as `begin` waits to send its nudge.
-const managerCompact = (s: Seq, text: string, seq: number): Promise<boolean> => {
+const managerCompact = (s: Seq, sent: ManagerSent): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
-  run.managerSent = { text, seq };
+  run.managerSent = sent;
   s.run = run;
   if (!s.host.started()) return sendManagerCompact(s, run, run.managerSent);
   run.waitTurn = true;
@@ -228,6 +245,7 @@ const causes = {
 export const sequenceSteps: {
   begin: typeof begin;
   managerCompact: typeof managerCompact;
+  dropUnsent: typeof dropUnsent;
   sendNudge: typeof sendNudge;
   dropInFlight: typeof dropInFlight;
   afterNudge: typeof afterNudge;
@@ -237,6 +255,7 @@ export const sequenceSteps: {
 } = {
   begin,
   managerCompact,
+  dropUnsent,
   sendNudge,
   dropInFlight,
   afterNudge,

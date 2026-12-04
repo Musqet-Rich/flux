@@ -14,7 +14,7 @@ import { sequenceRun } from './sequence-run.ts';
 import { sequenceSteps } from './sequence-steps.ts';
 import type { Mapped, SendFrom, SequenceTool } from './supervisor-types.ts';
 
-export type { ContextSequence, SequenceHost, SequenceLimits } from './sequence-run.ts';
+export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from './sequence-run.ts';
 
 // The nudge before the next write (ADR 0042 § 20), one per supervisor. When a write would start a
 // Claude session's next turn while its level is above `nudged`, the write is held and the session
@@ -117,11 +117,13 @@ const exited = async (
   if (run === null) return false;
   clear(run);
   if (cause === 'close') {
+    sequenceSteps.dropUnsent(s, run, 'closed');
     taken(s, run);
     abandon(s, run);
     return false;
   }
   if (cause === 'interrupt') {
+    sequenceSteps.dropUnsent(s, run, 'interrupt');
     skipTo(s, run, s.host.lastSeq());
     // A manager's `/compact` skips the next nudge only when the interrupt dropped a write.
     const dropping = s.host.held.held(s.host.session).length > 0;
@@ -221,7 +223,7 @@ export const createContextSequence = (
       return true;
     },
     managerReady: () => s.run === null && eligible(s),
-    managerCompact: (text, seq) => sequenceSteps.managerCompact(s, text, seq),
+    managerCompact: (sent) => sequenceSteps.managerCompact(s, sent),
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
     holdsOperator: () => host.held.held(host.session).some((w) => w.sender.kind === 'operator'),
     resume: () => resume(s),

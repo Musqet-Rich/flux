@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { sequenceHarness } from '../test/sequence-host.ts';
 import { createContextSequence } from './create-context-sequence.ts';
@@ -17,7 +17,7 @@ const operator = { kind: 'operator' } as const;
 // The manager's `/compact` row, logged as the send logs it, then run.
 const compact = async (h: Harness): Promise<boolean> => {
   const seq = h.host.logUser('/compact').seq;
-  return h.sequence.managerCompact('/compact', seq);
+  return h.sequence.managerCompact({ text: '/compact', seq, manager: 'm1' });
 };
 
 // A write logged as the supervisor logs a held one, then held.
@@ -78,4 +78,45 @@ test('a send that fails reports nothing sent', async () => {
   h.failNext();
   expect(await compact(h)).toBe(false);
   expect(h.sequence.active()).toBe(false);
+});
+
+// While a turn the harness started runs, the `/compact` waits for it.
+const waiting = async (limits?: { stepMs: number; commandMs: number }) => {
+  const h = sequenceHarness(limits);
+  h.setStarted(true);
+  await compact(h);
+  expect(h.delivered).toEqual([]);
+  return h;
+};
+
+const drops = (h: Harness): unknown[] =>
+  h.emitted.filter((e) => e.type === 'write.dropped').map((e) => e.payload);
+
+test('a wait past its limit interrupts the turn, and the /compact goes to the next process', async () => {
+  const h = await waiting({ stepMs: 5, commandMs: 30_000 });
+  await vi.waitFor(() => {
+    expect(h.interrupts).toHaveLength(1);
+  });
+  expect(await h.sequence.exited('other')).toBe(true);
+  expect(prompts(h)).toEqual(['/compact']);
+  expect(drops(h)).toEqual([]);
+});
+
+const dropped = (reason: string) => [{ seq: 1, by: 'manager', manager: 'm1', reason }];
+
+test('an interrupt or a close during the wait logs the /compact as never sent', async () => {
+  const interrupted = await waiting();
+  expect(await interrupted.sequence.exited('interrupt')).toBe(false);
+  const closed = await waiting();
+  expect(await closed.sequence.exited('close')).toBe(false);
+  expect(drops(interrupted)).toEqual(dropped('interrupt'));
+  expect(drops(closed)).toEqual(dropped('closed'));
+  expect([...prompts(interrupted), ...prompts(closed)]).toEqual([]);
+});
+
+test('a send that fails after the wait logs the /compact as never sent', async () => {
+  const h = await waiting();
+  h.failNext();
+  expect(await h.sequence.turnEnded(ended)).toBe(false);
+  expect(drops(h)).toEqual(dropped('delivery failed'));
 });

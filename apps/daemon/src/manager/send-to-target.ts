@@ -24,7 +24,8 @@ export const sendToTarget = async (
     audit(target.session, 'send', clipLine(text));
     return { seq };
   }
-  if (compactTarget.isCompact(text)) return compactTarget.compactTo(options, text, target, audit);
+  if (compactTarget.isCompact(text))
+    return compactTarget.compactTo(options, request, target, audit);
   const supervisor = options.supervisor(target);
   const seq = await supervisor.send(text, [], [], null, [], { manager: request.session });
   audit(target.session, 'send', clipLine(text));

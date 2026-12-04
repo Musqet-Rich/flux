@@ -14,11 +14,12 @@ const isCompact = (text: string): boolean => /^\/compact(?:\s|$)/u.test(text.tri
 
 const compactTo = async (
   options: ManagerControlOptions,
-  text: string,
+  request: { session: string; text: string },
   target: SessionRecord,
   audit: Audit,
 ): Promise<{ seq: number }> => {
   const { session } = target;
+  const { text } = request;
   if (target.harness !== 'claude') {
     throw new DaemonError(
       'conflict',
@@ -26,7 +27,7 @@ const compactTo = async (
     );
   }
   if (target.down === true) throw new DaemonError('conflict', `session ${session} is down`);
-  const seq = await options.supervisor(target).managerCompact(text.trim());
+  const seq = await options.supervisor(target).managerCompact(text.trim(), request.session);
   audit(session, 'send', clipLine(text));
   return { seq };
 };

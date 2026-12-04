@@ -9,7 +9,9 @@ import type { LogFold } from './log-fold.ts';
 //
 // The box logs nothing when it delivers a held write, so delivery is read from what follows,
 // mirroring its sequence (apps/daemon/src/sequence-steps.ts `deliverNext`). Once its own
-// `/compact` has gone (a top-level `msg.user` without `deferred`), each `turn.ended` sends what is
+// `/compact` has gone (a top-level `msg.user` without `deferred`, and, from a box that logs
+// `turn.started`, the `["self"]` turn after it, since a manager's `/compact` may first wait out a
+// turn the harness started, whose end sends nothing), each `turn.ended` sends what is
 // held at that moment: the first held slash command alone, while one is held, else every held
 // write as one turn, those held during the compact turn or behind a command included. A
 // `session.state` other than `running` ends every hold, since the box reports the session running
@@ -35,6 +37,10 @@ export interface HeldWrites {
   waiting: Map<number, boolean>;
   // The box's `/compact` has gone in the sequence under way, so a turn's end sends what is held.
   compacted: boolean;
+  // A `/compact` row whose turn has not started yet, on a box that logs `turn.started`; and whether
+  // this log has any.
+  compactLogged: boolean;
+  provenance: boolean;
   dropped: Set<number>;
   // Every held write's payload, for the offer should it be dropped.
   sent: Map<number, EventPayloads['msg.user']>;
@@ -57,8 +63,13 @@ const onUser = (acc: HeldWrites, seq: number, payload: EventPayloads['msg.user']
     acc.sent.set(seq, payload);
     return true;
   }
-  if (isCompact(payload.text)) acc.compacted = true;
-  else if (payload.text.startsWith('Flux:')) acc.compacted = false;
+  if (isCompact(payload.text)) {
+    acc.compacted = !acc.provenance;
+    acc.compactLogged = acc.provenance;
+  } else if (payload.text.startsWith('Flux:')) {
+    acc.compacted = false;
+    acc.compactLogged = false;
+  }
   return changed;
 };
 
@@ -89,8 +100,16 @@ const step = (acc: HeldWrites, event: FluxEvent): boolean => {
     return true;
   }
   if (event.type === 'turn.ended') return sendNext(acc);
+  if (event.type === 'turn.started') {
+    acc.provenance = true;
+    const self = event.payload.provenance?.join() === 'self';
+    if (self && acc.compactLogged) acc.compacted = true;
+    acc.compactLogged &&= !self;
+    return false;
+  }
   if (event.type === 'session.state' && event.payload.state !== 'running') {
     acc.compacted = false;
+    acc.compactLogged = false;
     const any = acc.waiting.size > 0;
     acc.waiting.clear();
     return any;
@@ -103,6 +122,8 @@ const fold: LogFold<HeldWrites> = {
   init: () => ({
     waiting: new Map(),
     compacted: false,
+    compactLogged: false,
+    provenance: false,
     dropped: new Set(),
     sent: new Map(),
     offers: new Map(),

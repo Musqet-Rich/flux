@@ -35,7 +35,7 @@ test("a manager's /compact to an idle session is a self turn, and its success pu
   const h = await setup();
   await h.send('go');
   await until(() => h.supervisor.state() === 'idle');
-  const seq = await h.supervisor.managerCompact('/compact keep the plan');
+  const seq = await h.supervisor.managerCompact('/compact keep the plan', 'm1');
   expect(h.emitted.find((e) => e.seq === seq)?.payload).toEqual({ text: '/compact keep the plan' });
   await until(() => h.emitted.some((e) => e.type === 'compact.boundary'));
   await until(() => h.supervisor.state() === 'idle');
@@ -48,7 +48,7 @@ test("a manager's /compact to an idle session is a self turn, and its success pu
 
 test('a write during it is held and sent after it as its own turn; a hung one fails silently', async () => {
   const h = await setup({ FLUX_FAKE_HANG_PREFIX: '/compact' });
-  await h.supervisor.managerCompact('/compact');
+  await h.supervisor.managerCompact('/compact', 'm1');
   const held = await h.send('carry on', { manager: 'm1' });
   expect(h.supervisor.holds(held)).toBe(true);
   // Persisted as delivering, so a self-update sends the held write without a nudge first.
@@ -66,7 +66,7 @@ test("a manager's /compact is refused while the session is busy, and nothing is 
   const h = await setup({ FLUX_FAKE_HANG_PREFIX: 'go' });
   await h.send('go');
   const rows = h.emitted.length;
-  await expect(h.supervisor.managerCompact('/compact')).rejects.toThrow(
+  await expect(h.supervisor.managerCompact('/compact', 'm1')).rejects.toThrow(
     "session s1 is busy; a manager's /compact goes only to an idle session",
   );
   expect(h.emitted.length).toBe(rows);
