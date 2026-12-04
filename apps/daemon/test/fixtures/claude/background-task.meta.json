@@ -1,0 +1,36 @@
+{
+  "code": 0,
+  "signal": null,
+  "args": [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--dangerously-skip-permissions",
+    "--replay-user-messages",
+    "--model",
+    "claude-haiku-4-5",
+    "--setting-sources",
+    "project",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-session-persistence"
+  ],
+  "agent": "Claude Code",
+  "version": "2.1.336 (Claude Code)",
+  "capturedAt": "2026-12-04",
+  "input": [
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Use the Bash tool with run_in_background set to true to run `sleep 5; echo bg-done`. Do not wait for it. Then reply with the single word started."
+      }
+    }
+  ],
+  "source": "Every stdout line of one real `claude` process (the daemon's base flags plus --replay-user-messages, an empty MCP config with --strict-mcp-config, no session persistence, and the environment ENABLE_CLAUDEAI_MCP_SERVERS=false, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, MAX_THINKING_TOKENS=0; an empty scratch directory under the system temp dir). One message asks for a backgrounded Bash command; stdin stays open 45 seconds after the reply, to see whether the task ending starts a turn by itself. Captured by capture-routing.mjs; nothing edited (ADR 0042 design note §§ 4, 19)."
+}
