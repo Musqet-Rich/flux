@@ -7,8 +7,7 @@ import type { HeldState } from '../store/held-writes.ts';
 import AskCard from './AskCard.vue';
 import type { FetchFile } from './event-view.ts';
 import EventItem from './EventItem.vue';
-import type { WakeTurn } from './fold-wake-turns.ts';
-import { foldWakeTurns } from './fold-wake-turns.ts';
+import { type WakeTurn, foldWakeTurns } from './fold-wake-turns.ts';
 import Icon from './Icon.vue';
 import LiveBubble from './LiveBubble.vue';
 
@@ -66,30 +65,22 @@ const { scroller, behind, unread } = tail;
 // drop the view to the tail. Reaching the tail again, by a scroll, a jump or a reset, lifts it,
 // which is also when runs that landed below the viewport meanwhile fold, all at once.
 const hold = ref<number | null>(null);
-// A wake turn's row opens in place: its rows follow it in the list, so they render as any other.
-// The open ones are kept by the turn's seq, which stays put as rows land and the window moves.
+// A wake turn's row opens in place: every row of the turn follows it in log order, so they render
+// as any other; closed, only the rows it never hides do. The open ones are kept by the turn's
+// seq, which stays put as rows land and the window moves. The wake text inside is the box's
+// message through `selfOf`.
 const opened = reactive(new Set<number>());
 const toggle = (seq: number): void => {
   if (!opened.delete(seq)) opened.add(seq);
 };
-const folded = computed(() => foldWakeTurns(props.rows, props.wakes, hold.value));
-const entries = computed(() =>
-  folded.value.flatMap((entry) =>
-    entry.kind === 'wake' && opened.has(entry.seq) ? [entry, ...entry.entries] : [entry],
-  ),
-);
-// The rows inside a wake turn's: its messages are the box's (the wake text), since the
-// operator's first message ends the turn's row.
-const wokeRows = computed(
-  () =>
-    new Set(
-      folded.value.flatMap((entry) =>
-        entry.kind === 'wake' ? entry.entries.map((inner) => inner.seq) : [],
-      ),
-    ),
-);
-const woke = (event: FluxEvent): boolean =>
-  event.type === 'msg.user' && wokeRows.value.has(event.seq);
+const entries = computed(() => {
+  const shown: ReturnType<typeof foldWakeTurns> = [];
+  for (const entry of foldWakeTurns(props.rows, props.wakes, hold.value)) {
+    shown.push(entry);
+    if (entry.kind === 'wake') shown.push(...(opened.has(entry.seq) ? entry.entries : entry.kept));
+  }
+  return shown;
+});
 watch(
   () => tail.atTail.value,
   (at) => {
@@ -194,7 +185,7 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
           :event="entry.row"
           :quote="quoteOf(entry.row) ?? null"
           :held="heldOf(entry.row)"
-          :self="selfOf(entry.row) || woke(entry.row)"
+          :self="selfOf(entry.row)"
           :thumbs="thumbs"
           :fetch-file="fetchFile"
           @task="$emit('task', $event)"

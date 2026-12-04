@@ -4,56 +4,89 @@ import { expect, test } from 'vitest';
 import { logFold } from './log-fold.ts';
 import { wakeTurns } from './wake-turns.ts';
 
-// Where each wake turn's span starts and ends in the log (ADR 0042 § 7), in the orders a box
-// may log a wake's rows.
+// Where each wake turn's span starts and ends in the log (ADR 0042 § 7), in the orders a box may
+// log a wake's rows, and every way the operator ends one.
 
-const ev = (seq: number, type: string, payload: unknown, parent?: string): FluxEvent => ({
+const ev = (seq: number, type: string, payload: unknown): FluxEvent => ({
   seq,
   ts: '2026-01-01T00:00:00Z',
   session: 's1',
   type,
   payload,
-  ...(parent === undefined ? {} : { parent }),
 });
 const wake = (seq: number, n: number): FluxEvent =>
   ev(seq, 'wake', { entries: Array.from({ length: n }, (_, i) => `e${i}`), superseded: [] });
+const user = (seq: number): FluxEvent => ev(seq, 'msg.user', { text: 'text' });
 const state = (seq: number, to: string): FluxEvent => ev(seq, 'session.state', { state: to });
+const turn = (seq: number, provenance: string[], writes: number[] = []): FluxEvent =>
+  ev(seq, 'turn.started', { provenance, writes });
+
+const subagentMessage = (seq: number): FluxEvent => ({ ...user(seq), parent: 'task-1' });
 
 const spans = (events: FluxEvent[]): unknown[] => logFold.run(events, wakeTurns.fold).turns;
 
-test('the wake rows before a turn are counted together; the span runs past the idle', () => {
+test('a wake turn runs from its wake row past the idle, counting the rows it consumed', () => {
   const log = [
     wake(1, 2),
     wake(2, 1),
-    ev(3, 'msg.user', { text: 'wake text' }),
+    user(3),
     state(4, 'running'),
-    ev(5, 'turn.started', { provenance: ['wake'], writes: [3] }),
-    state(6, 'idle'),
+    turn(5, ['wake'], [3]),
+    ev(6, 'notify', { level: 'done', summary: 'ok' }),
+    subagentMessage(7),
+    state(8, 'idle'),
   ];
-  expect(spans(log)).toEqual([{ seq: 5, from: 1, until: 7, entries: 3 }]);
+  expect(spans(log)).toEqual([
+    { seq: 5, from: 1, until: 9, entries: 3, writes: [3], notified: true },
+  ]);
 });
 
-test('a span opens at the earliest write it took when that came before its wake row', () => {
-  const log = [
-    ev(1, 'msg.user', { text: 'wake text' }),
-    wake(2, 1),
-    state(3, 'running'),
-    ev(4, 'turn.started', { provenance: ['wake'], writes: [1] }),
-  ];
-  expect(spans(log)).toEqual([{ seq: 4, from: 1, until: null, entries: 1 }]);
-});
-
-test('a wake inside a running turn opens nothing; a message at idle does; a subagent row moves nothing', () => {
+test('a span never reaches back over the previous turn, nor to a message no turn took', () => {
   const log = [
     state(1, 'running'),
-    ev(2, 'turn.started', { provenance: ['operator'] }),
-    wake(3, 1),
+    turn(2, ['operator']),
+    user(3),
     state(4, 'idle'),
-    ev(5, 'msg.user', { text: 'wake text' }),
-    state(6, 'running'),
-    ev(7, 'turn.started', { provenance: ['wake'] }),
-    ev(8, 'msg.user', { text: 'sub prompt' }, 'task-1'),
-    ev(9, 'turn.started', { provenance: [] }),
+    user(5),
+    state(6, 'ended'),
+    wake(7, 1),
+    state(8, 'running'),
+    turn(9, ['wake', 'self'], [3]),
   ];
-  expect(spans(log)).toEqual([{ seq: 7, from: 5, until: 9, entries: null }]);
+  expect(spans(log)).toEqual([
+    { seq: 9, from: 7, until: null, entries: 1, writes: [3], notified: false },
+  ]);
+});
+
+test('an answer to an ask ends the span', () => {
+  const log = [
+    user(1),
+    turn(2, ['wake'], [1]),
+    ev(3, 'ask.answered', { askId: 'a', answer: 'yes', by: 'device' }),
+  ];
+  expect(spans(log)).toEqual([
+    { seq: 2, from: 1, until: 3, entries: null, writes: [1], notified: false },
+  ]);
+});
+
+test("a wake's text logged mid-turn restores the span it cut, and counts its wake row", () => {
+  const log = [
+    wake(1, 1),
+    turn(2, ['wake']),
+    wake(3, 2),
+    user(4),
+    state(5, 'idle'),
+    turn(6, ['wake'], [4]),
+  ];
+  expect(spans(log)).toEqual([
+    { seq: 2, from: 1, until: 6, entries: 1, writes: [4], notified: false },
+    { seq: 6, from: 6, until: null, entries: 2, writes: [4], notified: false },
+  ]);
+});
+
+test("the operator's message stays a cut, and their turn is never a wake's", () => {
+  const log = [turn(1, ['wake']), user(2), state(3, 'idle'), turn(4, ['operator', 'wake'], [2])];
+  expect(spans(log)).toEqual([
+    { seq: 1, from: 1, until: 2, entries: null, writes: [], notified: false },
+  ]);
 });
