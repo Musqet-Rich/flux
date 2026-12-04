@@ -58,6 +58,7 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).toContain('report: "batch"');
   expect(text).toContain('Hand external waits (CI, review bots) to a captain');
   expect(text).not.toContain('keep a background watch');
+  expect(text).not.toContain('never ages out');
 });
 
 test('the field marshal reports to nobody and reaches the operator through flux_notify', () => {
@@ -65,6 +66,8 @@ test('the field marshal reports to nobody and reaches the operator through flux_
   expect(text).toContain('depth 0');
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are the field marshal');
+  expect(text).toContain('never ages out, and flushes when your whole subtree goes quiet');
+  expect(text).toContain('always wakes its parent');
   expect(text).toContain('You have no flux_ask');
 });
 
@@ -74,6 +77,9 @@ test('an orphaned general keeps the manager lines but reports to no archived mar
   expect(text).toContain('You are a general');
 });
 
-test('a captain whose parent is down is not routed, as with an archived one', () => {
-  expect(chainPrompt(sessions, 'stray')).toBeUndefined();
+test('a captain whose manager is down is still routed: its lines all stay (§ 10)', () => {
+  const text = prompt('stray');
+  expect(text).toContain('depth 1');
+  expect(text).toContain('You report to manager session dn.');
+  expect(text).toContain('keep a background watch running');
 });
