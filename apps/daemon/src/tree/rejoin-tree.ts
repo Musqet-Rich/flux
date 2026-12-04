@@ -1,9 +1,10 @@
 import { chainGate } from '../chain-gate.ts';
-import type { SessionRecord, SessionStore } from '../create-session-store.ts';
+import type { SessionRecord } from '../create-session-store.ts';
 import type { HandlerContext } from '../handler-context.ts';
 import { childCap } from './child-cap.ts';
 import type { TreeIndex } from './tree-index.ts';
 import { treeIndex } from './tree-index.ts';
+import { unchain } from './unchain.ts';
 
 // Where an archived session comes back on unarchive (ADR 0042 § 15), before it is shown again.
 // - A child whose parent is not a `chain` manager, or is archived or gone, goes to Unassigned, and
@@ -26,19 +27,6 @@ const fits = (tree: TreeIndex, parent: string, session: string): boolean => {
   }
 };
 
-// A session losing `chain` sends each live child to Unassigned: no parent, and never `chain`, so
-// it is never a root (the operator adopts it). A child that was `chain` loses it in turn, so its
-// own children follow, all the way down. The walk cannot loop: each session has one parent, so
-// every one it reaches descends from the session being unarchived, which is archived in `tree` and
-// so never anyone's live child.
-const unchain = (sessions: SessionStore, tree: TreeIndex, session: string): void => {
-  sessions.clearChain(session);
-  for (const child of tree.liveChildren(session)) {
-    sessions.clearParent(child.session);
-    if (child.chain === true) unchain(sessions, tree, child.session);
-  }
-};
-
 export const rejoinTree = (
   ctx: Pick<HandlerContext, 'chainGate' | 'sessions'>,
   record: SessionRecord,
@@ -50,5 +38,5 @@ export const rejoinTree = (
   if (unassigned) ctx.sessions.clearParent(session);
   const secondRoot = parent === undefined && tree.roots().some((s) => s.session !== session);
   if (record.chain !== true || !(unassigned || secondRoot)) return;
-  unchain(ctx.sessions, tree, session);
+  unchain.apply(ctx.sessions, unchain.plan(tree, session));
 };

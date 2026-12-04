@@ -30,7 +30,12 @@ const resolveParams = (
   const manager = agent.manager === true;
   const chain = resolveChain(ctx, { agent: params.agent, harness: params.harness, manager });
   const resolution = { ...agent, ...chain };
-  const placed = placeSession(ctx, { opener, manager, chain: chain.chain === true });
+  const placed = placeSession(ctx, {
+    opener,
+    parent: params.parent,
+    manager,
+    chain: chain.chain === true,
+  });
   const repo = inside(ctx.settings.get().reposDir, params.repo);
   return {
     repo,

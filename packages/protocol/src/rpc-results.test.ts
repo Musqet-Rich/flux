@@ -65,7 +65,13 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   'sessions.unarchive': [{}, null],
   'sessions.clear': [{}, 'done'],
   'sessions.rename': [{}, 'x'],
+  'sessions.setMeter': [{}, 'on'],
   'sessions.restart': [{}, 'ok'],
+  'sessions.setChain': [{ adopted: ['a'], unassigned: [] }, { adopted: [] }],
+  'sessions.setParent': [
+    { adopted: [], unassigned: ['b'] },
+    { adopted: [1], unassigned: [] },
+  ],
   'agent.send': [{ seq: 3 }, { seq: 0 }],
   'agent.answer': [{}, []],
   'agent.interrupt': [{}, 1],
@@ -186,6 +192,11 @@ test('sessions.list accepts the tree fields and rejects the wrong types', () => 
   expect(rpcResults['sessions.list']([{ ...summary, parent: 1 }])).toBe(false);
   expect(rpcResults['sessions.list']([{ ...summary, chain: 'yes' }])).toBe(false);
   expect(rpcResults['sessions.list']([{ ...summary, down: 1 }])).toBe(false);
+});
+
+test('sessions.list accepts the meter flag and rejects the wrong type', () => {
+  expect(rpcResults['sessions.list']([{ ...summary, meter: true }])).toBe(true);
+  expect(rpcResults['sessions.list']([{ ...summary, meter: 'on' }])).toBe(false);
 });
 
 // checkUpdate's nullable and non-empty-when-present fields (protocol.md § 7): a string or null

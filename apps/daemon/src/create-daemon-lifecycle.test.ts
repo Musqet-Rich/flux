@@ -183,6 +183,26 @@ test('an archived session refuses a message, a clear included, until it is reope
   expect(events.find((e) => e.type === 'msg.user')?.seq).toBe(sent.seq);
 });
 
+// The session meter's flag over the wire: set, listed, cleared, and nothing logged for it.
+test('sessions.setMeter turns the meter on and off, listed on the summary and never logged', async () => {
+  const { repo } = await setup();
+  const d = await device();
+  await pair(d);
+  const created = (await call(d, 'sessions.create', { repo, branch: 'b', harness: 'claude' })) as {
+    session: string;
+    lastSeq: number;
+  };
+  const { session } = created;
+  await call(d, 'sessions.setMeter', { session, on: true });
+  const listed = (await call(d, 'sessions.list', {})) as { meter?: boolean; lastSeq: number }[];
+  expect(listed[0]).toMatchObject({ meter: true, lastSeq: created.lastSeq });
+  await call(d, 'sessions.setMeter', { session, on: false });
+  expect(((await call(d, 'sessions.list', {})) as object[])[0]).not.toHaveProperty('meter');
+  await expect(call(d, 'sessions.setMeter', { session: 'nope', on: true })).rejects.toThrow(
+    'not_found',
+  );
+});
+
 // A shutdown that cannot wait for stop(): the lock goes at once, so the next daemon on this
 // directory starts instead of refusing. (What it does to agents: create-session-supervisor.test.)
 test('abandon releases the lock synchronously, so a new daemon can start', async () => {

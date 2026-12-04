@@ -238,6 +238,13 @@ const rename = (ctx: Ctx, session: string, title: string): Record<string, never>
   return {};
 };
 
+// The session meter (supervisor-meter.ts) is read at each write, so the next one follows the flag;
+// nothing is logged, since the line never reaches the log either.
+const setMeter = (ctx: Ctx, session: string, on: boolean): Record<string, never> => {
+  ctx.sessions.setMeter(session, on);
+  return {};
+};
+
 export const sessionLifecycle: {
   archive: typeof archive;
   unarchive: typeof unarchive;
@@ -245,4 +252,5 @@ export const sessionLifecycle: {
   isClearCommand: typeof isClearCommand;
   restart: typeof restart;
   rename: typeof rename;
-} = { archive, unarchive, clear, isClearCommand, restart, rename };
+  setMeter: typeof setMeter;
+} = { archive, unarchive, clear, isClearCommand, restart, rename, setMeter };

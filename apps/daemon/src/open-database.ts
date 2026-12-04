@@ -190,6 +190,8 @@ const addedColumns = [
   { table: 'sessions', column: 'parent', type: 'TEXT' },
   { table: 'sessions', column: 'chain', type: 'INTEGER' },
   { table: 'sessions', column: 'down', type: 'INTEGER' },
+  // The session meter (supervisor-meter.ts): 1 when on, NULL when off.
+  { table: 'sessions', column: 'meter', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {
