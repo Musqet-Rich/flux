@@ -121,12 +121,10 @@ const release = (): void => {};
         tabindex="-1"
         @keydown.tab="trap"
       >
-        <!-- #167: pass `store.state.attentionCapable` (from `hello.attention`) once it merges. -->
-
         <SessionTree
           :store="store"
           :active="active"
-          :attention-capable="false"
+          :attention-capable="store.state.attentionCapable"
           @select="choose"
           @create="create"
           @archived="archived"

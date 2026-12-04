@@ -56,6 +56,17 @@ test('the button is badged with the sessions needing you, its title and dot the 
   done();
 });
 
+test("from an attention-capable box, the badge is the box's needs-you alone", async () => {
+  const { box, wrapper, done } = await mountDrawer([s('a', 1, { state: 'waiting_user' })]);
+  box.store.state.attentionCapable = true;
+  await flushPromises();
+  expect(trigger(wrapper).find('.badge').exists()).toBe(false);
+  box.store.state.sessions = [s('a', 1, { state: 'waiting_user', attention: 'needs_you' })];
+  await flushPromises();
+  expect(trigger(wrapper).find('.badge').text()).toBe('1');
+  done();
+});
+
 test('with nothing needing you, something unread shows as a dot; nothing open is Sessions', async () => {
   const { box, wrapper, done } = await mountDrawer([s('a', 1)]);
   expect(trigger(wrapper).find('.unseen').exists()).toBe(false);
