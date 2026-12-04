@@ -7,7 +7,7 @@
 // For the nudge sequence (ADR 0042 § 20): FLUX_FAKE_BY_KIND plays the fixture's `/compact` turns
 // (those with no model call) for `/compact` inputs and its other turns for the rest, each in
 // order; FLUX_FAKE_INPUTS_FILE appends each input's text as a JSON line; FLUX_FAKE_HANG_PREFIX
-// leaves an input starting with it unanswered; FLUX_FAKE_EXIT_PREFIX crashes (exit 1) on an input
+// leaves an input starting with it (or with any of several, `|` between) unanswered; FLUX_FAKE_EXIT_PREFIX crashes (exit 1) on an input
 // starting with it; FLUX_FAKE_QUEUE_PREFIX leaves an input starting with it unanswered until the
 // next input comes, then plays both, as Claude runs a write queued behind a turn;
 // FLUX_FAKE_SELF_TURNS plays that many more turns unprompted after the first, as a background
@@ -52,7 +52,7 @@ const compactTurns = turns.filter((t) => isCompactTurn(t));
 const otherTurns = turns.filter((t) => !isCompactTurn(t));
 const exitAfter = Number(process.env['FLUX_FAKE_EXIT_AFTER_TURNS'] ?? Number.POSITIVE_INFINITY);
 const inputsFile = process.env['FLUX_FAKE_INPUTS_FILE'];
-const hangPrefix = process.env['FLUX_FAKE_HANG_PREFIX'];
+const hangPrefixes = process.env['FLUX_FAKE_HANG_PREFIX']?.split('|') ?? [];
 const exitPrefix = process.env['FLUX_FAKE_EXIT_PREFIX'];
 const queuePrefix = process.env['FLUX_FAKE_QUEUE_PREFIX'];
 let queued: string | null = null;
@@ -105,7 +105,7 @@ input.on('line', (line) => {
   const text = textOf(line);
   if (inputsFile !== undefined) appendFileSync(inputsFile, `${JSON.stringify(text)}\n`);
   if (exitPrefix !== undefined && text.startsWith(exitPrefix)) process.exit(1);
-  if (hangPrefix !== undefined && text.startsWith(hangPrefix)) return;
+  if (hangPrefixes.some((prefix) => text.startsWith(prefix))) return;
   if (queuePrefix !== undefined && text.startsWith(queuePrefix)) {
     queued = text;
     return;

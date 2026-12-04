@@ -59,6 +59,7 @@ test('lists every event type from protocol.md § 5', () => {
       'msg.assistant',
       'tool.start',
       'tool.end',
+      'turn.started',
       'turn.ended',
       'rate_limit',
       'ask',

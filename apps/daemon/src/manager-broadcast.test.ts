@@ -39,6 +39,8 @@ const fakeSupervisor = (
   refusal: () => fake.refusal,
   compact: () => Promise.resolve(),
   resume: () => Promise.resolve(),
+  provenance: () => [],
+  unconsumed: () => false,
 });
 
 // A manager `mgr`, a plain session, and workers: `c1` and `c2` opened by `mgr`, `c3` opened by

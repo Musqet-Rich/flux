@@ -41,6 +41,8 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
     return Promise.resolve();
   },
   resume: () => Promise.resolve(),
+  provenance: () => [],
+  unconsumed: () => false,
 });
 
 const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;

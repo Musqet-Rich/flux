@@ -38,7 +38,7 @@ const undeliverable = (s: Seq, run: Run): false => {
 // input was prepared, or sending failed.
 const sendOrEnd = async (s: Seq, run: Run, out: Batch, startsTurn: boolean): Promise<boolean> => {
   try {
-    if (await s.host.deliver(out.prompt, out.files, out.from, startsTurn)) return true;
+    if (await s.host.deliver(out.prompt, out.files, out.from, startsTurn, out.senders)) return true;
   } catch {
     return undeliverable(s, run);
   }

@@ -361,8 +361,8 @@ const wipeStorage = `indexedDB.databases().then((dbs) => Promise.all(dbs.map((db
 
 // The timeline leaves these in the log unrendered (architecture.md, `SessionView`):
 // `files.changed` now rides the Changes button count instead of a timeline row, and
-// `agent.spec` the toolbar's chip.
-const hidden = new Set(['raw', 'rate_limit', 'files.changed', 'agent.spec']);
+// `agent.spec` the toolbar's chip; `turn.started` is the box's routing record.
+const hidden = new Set(['raw', 'rate_limit', 'files.changed', 'agent.spec', 'turn.started']);
 
 // A wiped device: nothing cached, not even the pairing, so after the reload the timeline can
 // only come from events.sync, from seq 0, and must match what the log holds: one row per
