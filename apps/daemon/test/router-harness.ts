@@ -15,21 +15,18 @@ import type { InboxEntry } from '../src/routing/inbox-entry.ts';
 // flat.
 // Entry ids are `e1`, `e2`, … in order.
 
-// `by`: the operator (the default, marked as the send path marks it), `self` (a nudge sequence's
-// own row, unmarked), or a `chain` manager's id (its `report_sends` row recorded).
-export interface Write {
-  text: string;
-  by?: string;
-  report?: 'each' | 'batch';
-}
+// A write, sent to a session: build one with `op` (the operator's, marked as `agent.send` marks
+// it), `self` (a nudge sequence's own row, unmarked) or `from` (a `chain` manager's, its
+// `report_sends` row recorded).
+export type Send = (session: string) => void;
 
 // `end`: `idle` (`turn.ended` then idle), `crash` (`ended` with no `turn.ended`), `close` (a close's
 // idle) or `open` (left running).
 export interface Turn {
   provenance?: string[];
-  writes?: Write[];
+  writes?: Send[];
   notifies?: { level: 'info' | 'done' | 'blocked'; summary: string }[];
-  reply?: string;
+  replies?: string[];
   end?: 'idle' | 'crash' | 'close' | 'open';
 }
 
@@ -40,7 +37,9 @@ export interface RouterHarness {
   emitted: FluxEvent[];
   append: (session: string, type: string, payload: unknown) => FluxEvent;
   setState: (session: string, state: SessionState, reason?: string) => void;
-  write: (session: string, w: Write) => void;
+  op: (text: string) => Send;
+  self: (text: string) => Send;
+  from: (manager: string, text: string, report?: 'each' | 'batch') => Send;
   turn: (session: string, t: Turn) => void;
   // `turn.ended`, then idle: the open turn ends.
   finish: (session: string) => void;
@@ -85,6 +84,32 @@ interface Wiring {
   emit: (event: FluxEvent) => void;
 }
 
+// The three kinds of write, each logged as a `msg.user` and marked as its send path marks it.
+const senders = (
+  append: (session: string, type: string, payload: unknown) => FluxEvent,
+  router: Router,
+  stores: Wiring['stores'],
+) => {
+  const logged = (session: string, text: string): number =>
+    append(session, 'msg.user', { text }).seq;
+  const op =
+    (text: string): Send =>
+    (session) => {
+      router.operatorWrote(session, logged(session, text));
+    };
+  const self =
+    (text: string): Send =>
+    (session) => {
+      logged(session, text);
+    };
+  const from =
+    (manager: string, text: string, report: 'each' | 'batch' = 'each'): Send =>
+    (session) => {
+      stores.reports.recordSend(session, logged(session, text), { manager, report });
+    };
+  return { op, self, from };
+};
+
 const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
@@ -95,19 +120,7 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
     sessions.setState(session, state);
     append(session, 'session.state', { state, ...(reason === undefined ? {} : { reason }) });
   };
-  const write = (session: string, w: Write): void => {
-    const { seq } = append(session, 'msg.user', { text: w.text });
-    const marks: Record<string, () => void> = {
-      operator: () => {
-        router.operatorWrote(session, seq);
-      },
-      self: () => {},
-    };
-    const manager = (): void => {
-      stores.reports.recordSend(session, seq, { manager: w.by ?? '', report: w.report ?? 'each' });
-    };
-    (marks[w.by ?? 'operator'] ?? manager)();
-  };
+  const { op, self, from } = senders(append, router, stores);
   const finish = (session: string): void => {
     append(session, 'turn.ended', {});
     setState(session, 'idle');
@@ -123,16 +136,14 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
     open: () => {},
   };
   const turn = (session: string, t: Turn): void => {
-    for (const w of t.writes ?? []) write(session, w);
+    for (const send of t.writes ?? []) send(session);
     setState(session, 'running');
     append(session, 'turn.started', { provenance: t.provenance ?? [] });
     for (const n of t.notifies ?? []) append(session, 'notify', n);
-    for (const text of t.reply === undefined ? [] : [t.reply]) {
-      append(session, 'msg.assistant', { text });
-    }
+    for (const text of t.replies ?? []) append(session, 'msg.assistant', { text });
     ends[t.end ?? 'idle'](session);
   };
-  return { append, setState, write, turn, finish };
+  return { append, setState, op, self, from, turn, finish };
 };
 
 export const routerHarness = (chainGate = true): RouterHarness => {

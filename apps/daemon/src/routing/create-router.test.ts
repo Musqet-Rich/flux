@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import type { RouterHarness } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
 
 // ADR 0042 § 5's targets, end to end over the real stores: who gets a turn's outcome, as what,
@@ -8,21 +9,21 @@ import { routerHarness } from '../../test/router-harness.ts';
 const report = (needs: string) => `status: built it / needs: ${needs} / next: wait`;
 const done = (needs = 'none') => [{ level: 'done' as const, summary: report(needs) }];
 const blocked = [{ level: 'blocked' as const, summary: report('a key') }];
-const fromG = (mode: 'each' | 'batch' = 'each') => ({
+const fromG = (t: RouterHarness, mode: 'each' | 'batch' = 'each') => ({
   provenance: ['manager:g'],
-  writes: [{ text: 'build it', by: 'g', report: mode }],
+  writes: [t.from('g', 'build it', mode)],
 });
 
 test('with the chain gate closed nothing is read or written', () => {
   const t = routerHarness(false);
-  t.turn('c', { ...fromG(), notifies: done() });
+  t.turn('c', { ...fromG(t), notifies: done() });
   expect(t.entries('g')).toEqual([]);
   expect(t.routed('c')).toEqual([]);
 });
 
 test("a sender's done from an each send wakes it, carrying the reply's seq", () => {
   const t = routerHarness();
-  t.turn('c', { ...fromG(), notifies: done(), reply: 'All built.' });
+  t.turn('c', { ...fromG(t), notifies: done(), replies: ['All built.'] });
   const [entry] = t.entries('g');
   const reply = t.log.read('c', 0).events.find((e) => e.type === 'msg.assistant');
   expect(entry).toMatchObject({ id: 'e1', child: 'c', kind: 'done', waking: true, also: [] });
@@ -34,9 +35,8 @@ test("a sender's done from an each send wakes it, carrying the reply's seq", () 
 
 test('a batch send makes a passing done digest; a send with no report row counts as each', () => {
   const t = routerHarness();
-  t.turn('c', { ...fromG('batch'), notifies: done() });
-  const unrecorded = [{ text: 'go', by: 'self' }];
-  t.turn('c2', { provenance: ['manager:g'], writes: unrecorded, notifies: done() });
+  t.turn('c', { ...fromG(t, 'batch'), notifies: done() });
+  t.turn('c2', { provenance: ['manager:g'], writes: [t.self('go')], notifies: done() });
   expect(t.entries('g').map((e) => [e.child, e.waking])).toEqual([
     ['c', false],
     ['c2', true],
@@ -45,7 +45,7 @@ test('a batch send makes a passing done digest; a send with no report row counts
 
 test('a turn with no report is a waking stopped carrying the reply tail', () => {
   const t = routerHarness();
-  t.turn('c', { ...fromG('batch'), reply: 'I looked around and stopped here.' });
+  t.turn('c', { ...fromG(t, 'batch'), replies: ['I looked around and stopped here.'] });
   expect(t.entries('g')).toMatchObject([
     { kind: 'stopped', waking: true, text: 'I looked around and stopped here.' },
   ]);
@@ -53,8 +53,7 @@ test('a turn with no report is a waking stopped carrying the reply tail', () => 
 
 test('a sender that is not the nearest ancestor gets the entry and the ancestor a digest note', () => {
   const t = routerHarness();
-  const turn = { provenance: ['manager:fm'], writes: [{ text: 'x', by: 'fm' }] };
-  t.turn('c', { ...turn, notifies: done() });
+  t.turn('c', { provenance: ['manager:fm'], writes: [t.from('fm', 'x')], notifies: done() });
   expect(t.entries('fm')).toMatchObject([{ id: 'e1', kind: 'done', waking: true }]);
   expect(t.entries('g')).toMatchObject([{ id: 'e2', kind: 'note', waking: false }]);
   expect(t.entries('g')[0]?.text).toMatch(/^done, sent to fm \| /u);
@@ -62,9 +61,9 @@ test('a sender that is not the nearest ancestor gets the entry and the ancestor 
 
 test('a down sender, or one whose reach no longer covers the child, falls back to the ancestor', () => {
   const t = routerHarness();
-  t.turn('c', { provenance: ['manager:g2'], writes: [{ text: 'x', by: 'g2' }], notifies: done() });
+  t.turn('c', { provenance: ['manager:g2'], writes: [t.from('g2', 'x')], notifies: done() });
   t.setDown('fm');
-  t.turn('c', { provenance: ['manager:fm'], writes: [{ text: 'y', by: 'fm' }], notifies: blocked });
+  t.turn('c', { provenance: ['manager:fm'], writes: [t.from('fm', 'y')], notifies: blocked });
   expect([...t.entries('g2'), ...t.entries('fm')]).toEqual([]);
   expect(t.entries('g').map((e) => [e.kind, e.state, e.waking])).toEqual([
     ['done', 'superseded', true],
@@ -74,10 +73,7 @@ test('a down sender, or one whose reach no longer covers the child, falls back t
 
 test('copies to several senders share one id and name each other', () => {
   const t = routerHarness();
-  const writes = [
-    { text: 'a', by: 'fm', report: 'batch' as const },
-    { text: 'b', by: 'g', report: 'each' as const },
-  ];
+  const writes = [t.from('fm', 'a', 'batch'), t.from('g', 'b')];
   t.turn('c', { provenance: ['manager:fm', 'manager:g'], writes, notifies: done() });
   expect(t.entries('fm')).toMatchObject([{ id: 'e1', waking: false, also: ['g'] }]);
   expect(t.entries('g')).toMatchObject([{ id: 'e1', waking: true, also: ['fm'] }]);
@@ -95,16 +91,16 @@ test('a wake turn, or one with no write, goes to the nearest live ancestor', () 
 test('self turns and flat sessions route nothing', () => {
   const t = routerHarness();
   t.turn('c', { provenance: ['self'], notifies: done() });
-  t.turn('f', { provenance: ['operator'], writes: [{ text: 'hi' }], notifies: done() });
+  t.turn('f', { provenance: ['operator'], writes: [t.op('hi')], notifies: done() });
   t.turn('f', { provenance: [], notifies: done() });
   expect([...t.entries('g'), ...t.entries('fm')]).toEqual([]);
 });
 
 test('a crash is a waking crashed entry; a close routes nothing; idle then ended routes once', () => {
   const t = routerHarness();
-  t.turn('c', { ...fromG(), reply: 'working', end: 'crash' });
-  t.turn('c2', { ...fromG(), end: 'close' });
-  t.turn('c2', { ...fromG(), notifies: done() });
+  t.turn('c', { ...fromG(t), replies: ['working'], end: 'crash' });
+  t.turn('c2', { ...fromG(t), end: 'close' });
+  t.turn('c2', { ...fromG(t), notifies: done() });
   t.setState('c2', 'ended', 'agent exited with 0');
   expect(t.entries('g').map((e) => [e.child, e.kind])).toEqual([
     ['c', 'crashed'],
@@ -112,10 +108,18 @@ test('a crash is a waking crashed entry; a close routes nothing; idle then ended
   ]);
 });
 
+test('a turn that starts while another is still open routes the old one as crashed', () => {
+  const t = routerHarness();
+  t.turn('c', { ...fromG(t), notifies: blocked, end: 'open' });
+  t.append('c', 'turn.started', { provenance: ['manager:g'] });
+  t.finish('c');
+  expect(t.routed('c')).toMatchObject([{ kind: 'crashed' }, { kind: 'stopped' }]);
+});
+
 test("an interrupted turn's end is a digest note, not a crash, flagged as the operator's", () => {
   const t = routerHarness();
   t.turn('c', { provenance: ['manager:g'], end: 'open' });
-  t.turn('c2', { provenance: ['operator'], writes: [{ text: 'stop' }], end: 'open' });
+  t.turn('c2', { provenance: ['operator'], writes: [t.op('stop')], end: 'open' });
   t.router.interrupted('c');
   t.router.interrupted('c2');
   t.setState('c', 'ended', 'agent killed');
@@ -130,9 +134,8 @@ test("an interrupted turn's end is a digest note, not a crash, flagged as the op
 test("an operator turn's outcome goes to the ancestor as a note, digest unless it is blocked", () => {
   const t = routerHarness();
   const long = 'please tidy the README and then '.repeat(5);
-  const op = { provenance: ['operator'], writes: [{ text: long }] };
-  t.turn('c', { ...op, notifies: done() });
-  t.turn('c2', { ...op, notifies: blocked });
+  t.turn('c', { provenance: ['operator'], writes: [t.op(long)], notifies: done() });
+  t.turn('c2', { provenance: ['operator'], writes: [t.op(long)], notifies: blocked });
   const [first, second] = t.entries('g');
   expect(first).toMatchObject({ kind: 'note', waking: false });
   expect(first?.operator).toHaveLength(100);
@@ -142,7 +145,7 @@ test("an operator turn's outcome goes to the ancestor as a note, digest unless i
 
 test('under R1 an ask on an operator turn goes to the manager, waking', () => {
   const t = routerHarness();
-  t.turn('c', { provenance: ['operator'], writes: [{ text: 'which?' }], end: 'open' });
+  t.turn('c', { provenance: ['operator'], writes: [t.op('which?')], end: 'open' });
   t.append('c', 'ask', { askId: 'a1', question: 'Which one?', options: ['x', 'y'], timeoutAt: '' });
   expect(t.entries('g')).toMatchObject([
     { kind: 'ask', askId: 'a1', waking: true, text: 'Which one? [x / y]', operator: 'which?' },
@@ -151,51 +154,58 @@ test('under R1 an ask on an operator turn goes to the manager, waking', () => {
 
 test("an ask under another sender goes to it, and the ancestor's side note keeps the flag", () => {
   const t = routerHarness();
-  const writes = [{ text: 'x', by: 'fm' }, { text: 'and this' }];
+  const writes = [t.from('fm', 'x'), t.op('and this')];
   t.turn('c', { provenance: ['manager:fm'], writes, end: 'open' });
   t.append('c', 'ask', { askId: 'a1', question: 'Which?', timeoutAt: '' });
   expect(t.entries('fm')).toMatchObject([{ kind: 'ask', waking: true, operator: 'and this' }]);
   expect(t.entries('g')).toMatchObject([{ kind: 'note', waking: false, operator: 'and this' }]);
 });
 
-test("a write folded in mid-turn adds its sender to the turn's provenance", () => {
+test('a write folded in mid-turn adds its sender to that turn only', () => {
   const t = routerHarness();
   t.turn('c2', { provenance: [], end: 'open' });
-  t.write('c2', { text: 'also do the docs' });
+  t.op('also do the docs')('c2');
+  t.from('fm', 'and the tests')('c2');
   t.append('c2', 'notify', done()[0]);
   t.finish('c2');
-  expect(t.entries('g')).toMatchObject([
-    { kind: 'note', waking: false, operator: 'also do the docs' },
+  t.turn('c2', { provenance: ['wake'], notifies: done() });
+  expect(t.entries('fm')).toMatchObject([{ kind: 'done', operator: 'also do the docs' }]);
+  expect(t.entries('g').map((e) => [e.kind, e.state, e.operator])).toEqual([
+    ['note', 'queued', 'also do the docs'],
+    ['done', 'queued', null],
   ]);
 });
 
-test('a write logged after a turn started stays for the next turn', () => {
+test('a write carried to the next turn counts only if that turn names its sender', () => {
   const t = routerHarness();
-  t.turn('c', { ...fromG(), end: 'open' });
-  t.write('c', { text: 'then batch', by: 'g', report: 'batch' });
-  t.setState('c', 'idle', 'agent closed');
-  t.turn('c', { provenance: ['manager:g'], notifies: done() });
-  expect(t.entries('g')).toMatchObject([{ kind: 'done', waking: false }]);
+  t.turn('c', { ...fromG(t), end: 'open' });
+  t.from('g', 'then batch', 'batch')('c');
+  t.append('c', 'turn.ended', {});
+  t.turn('c', { provenance: ['manager:fm'], writes: [t.from('fm', 'x')], notifies: done() });
+  expect(t.entries('fm')).toMatchObject([{ kind: 'done', waking: true }]);
+  expect(t.entries('g').map((e) => e.kind)).toEqual(['stopped', 'note']);
 });
 
-test('in a nudge sequence each turn routes at its own end, with the operator text', () => {
+test('in a nudge sequence each turn routes at its own end, with only its own writes', () => {
   const t = routerHarness();
   t.turn('c', { provenance: [], notifies: blocked, end: 'open' });
+  t.from('fm', 'folded into the trigger')('c');
   t.append('c', 'turn.ended', {});
   const step = (provenance: string[]): void => {
     t.append('c', 'turn.started', { provenance });
     t.append('c', 'turn.ended', {});
   };
-  t.write('c', { text: 'save your notes', by: 'self' });
+  t.self('save your notes')('c');
   step(['self']);
-  t.write('c', { text: 'fix the typo' });
-  t.write('c', { text: '/compact', by: 'self' });
+  t.op('fix the typo')('c');
+  t.self('/compact')('c');
   step(['self']);
   t.append('c', 'turn.started', { provenance: ['operator'] });
   t.append('c', 'notify', done()[0]);
   t.finish('c');
+  expect(t.entries('fm')).toMatchObject([{ kind: 'blocked', waking: true }]);
   expect(t.entries('g')).toMatchObject([
-    { kind: 'blocked', waking: true },
+    { kind: 'note', waking: false, text: expect.stringMatching(/^blocked, sent to fm/u) },
     { kind: 'note', waking: false, operator: 'fix the typo' },
   ]);
 });

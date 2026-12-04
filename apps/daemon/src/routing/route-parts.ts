@@ -8,7 +8,7 @@ import { entryText } from './entry-text.ts';
 import type { Draft, Drafts, TurnFacts } from './route-drafts.ts';
 import { routeDrafts } from './route-drafts.ts';
 import { routePlan } from './route-plan.ts';
-import type { TurnEnd, TurnTally } from './turn-tally.ts';
+import type { TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, and the writes, each entry
@@ -30,18 +30,33 @@ export interface Parts {
   operatorWrote: (session: string, seq: number) => void;
 }
 
+// A write's sender: its `report_sends` row's manager, or the operator; null for neither (a nudge
+// sequence's own row).
+const senderOf = (o: PartsOptions, session: string, w: TallyWrite): string | null => {
+  const send = o.reports.sendOf(session, w.seq);
+  if (send !== undefined) return `manager:${send.manager}`;
+  return w.operator ? 'operator' : null;
+};
+
+// The writes that count for the turn: a `{self}` turn takes none; a write carried from an earlier
+// turn counts only if this turn's provenance names its sender.
+const writesOf = (o: PartsOptions, session: string, t: TurnTally): TallyWrite[] =>
+  turnTally.isSelf(t)
+    ? []
+    : t.writes.filter((w) => !w.carried || t.provenance.includes(senderOf(o, session, w) ?? ''));
+
 // § 5's operator message, clipped to 100 characters: the newest write the operator sent, never a
 // nudge sequence's own row (its nudge, `/compact` or resume text).
-const operatorMessage = (t: TurnTally): string => {
+const operatorMessage = (o: PartsOptions, session: string, t: TurnTally): string => {
   if (t.interrupted) return 'interrupted by the operator';
-  const own = t.writes.findLast((w) => w.operator);
+  const own = writesOf(o, session, t).findLast((w) => w.operator);
   return own === undefined ? 'operator involved' : entryText.short(own.text, 100);
 };
 
 // A sender's mode over its writes in the turn: `batch` only when every row it recorded says so,
 // so a missing `report_sends` row counts as `each` (slice gap G6).
 const modeOf = (o: PartsOptions, session: string, t: TurnTally, manager: string): ReportMode => {
-  const mine = t.writes.flatMap((w) => {
+  const mine = writesOf(o, session, t).flatMap((w) => {
     const send = o.reports.sendOf(session, w.seq);
     return send?.manager === manager ? [send.report] : [];
   });
@@ -65,17 +80,10 @@ const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
 };
 
 // The turn's sources: its `turn.started` provenance, which a write folded in after it never
-// reaches, plus each tallied write's sender (a `report_sends` row's manager, or the operator).
-// A `{self}` turn takes no writes (turn-tally.ts). § 4 adds `operator` to an interrupted turn,
-// whose logged provenance may be empty (slice gap G1).
+// reaches, plus the sender of each write that counts for it. § 4 adds `operator` to an
+// interrupted turn, whose logged provenance may be empty (slice gap G1).
 const sourcesOf = (o: PartsOptions, session: string, t: TurnTally): string[] => {
-  const writes = turnTally.isSelf(t)
-    ? []
-    : t.writes.flatMap((w) => {
-        const send = o.reports.sendOf(session, w.seq);
-        if (send !== undefined) return [`manager:${send.manager}`];
-        return w.operator ? ['operator'] : [];
-      });
+  const writes = writesOf(o, session, t).flatMap((w) => senderOf(o, session, w) ?? []);
   const interrupt = t.interrupted ? ['operator'] : [];
   return [...new Set([...t.provenance, ...writes, ...interrupt])];
 };
@@ -88,7 +96,7 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
     provenance,
     crash: end === 'crashed',
     modeOf: (manager) => modeOf(o, session, t, manager),
-    message: operatorMessage(t),
+    message: operatorMessage(o, session, t),
   };
 };
 
@@ -104,20 +112,27 @@ export const routeParts = (o: PartsOptions): Parts => {
     tallies.set(session, found);
     return found;
   };
+  const route = (session: string, t: TurnTally, end: TurnEnd): void => {
+    if (routesTurn(o, session, end)) {
+      write(o, session, routeDrafts.turn(turnFacts(o, session, t, end)));
+    }
+    if (end !== null) turnTally.reset(t);
+  };
   return {
     observe: (event) => {
       const { session } = event;
       const t = tallyOf(session);
+      if (turnTally.dangling(t, event)) route(session, t, 'crashed');
       const end = turnTally.observe(t, event);
       if (event.type === 'ask' && event.parent === undefined) {
         const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
-        write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(t)));
+        write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
       }
-      if (routesTurn(o, session, end)) {
-        write(o, session, routeDrafts.turn(turnFacts(o, session, t, end)));
-      }
-      if (end !== null) turnTally.reset(t);
-      if (turnTally.empty(t)) tallies.delete(session);
+      route(session, t, end);
+      // A session at rest (`idle` or `ended`) with no turn open has nothing left to carry.
+      const rest = event.type === 'session.state' && event.payload.state !== 'running';
+      const atRest = rest && event.payload.state !== 'waiting_user' && !t.open;
+      if (atRest || turnTally.empty(t)) tallies.delete(session);
     },
     interrupted: (session) => {
       const t = tallies.get(session);

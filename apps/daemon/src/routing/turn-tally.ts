@@ -7,14 +7,18 @@ import { fluxEvent } from '@flux/protocol';
 // running, ends on its own; a process exit with a turn open ends it as a crash or an interrupt.
 //
 // Writes are tallied apart from the turn: those logged before the turn's `turn.started` are its
-// own, and those logged after it (folded into it, or queued for the next) count for it and stay
-// for the next turn too, the safe direction (§ 4).
+// own, and those logged after it (folded into it, or queued for the next) count for it and are
+// carried to the next turn once, where one counts only if that turn's provenance names its sender
+// (route-parts.ts): a write's sender is only known once its send returns, after the next turn may
+// have started, so the test waits for the turn's end rather than its `turn.started`.
 
 export interface TallyWrite {
   seq: number;
   text: string;
   // Sent by the operator (create-router.ts `operatorWrote`), not a sequence's own row.
   operator: boolean;
+  // Logged after an earlier turn started and kept past its end.
+  carried: boolean;
 }
 
 export interface TurnTally {
@@ -72,7 +76,9 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   if (event.type === 'session.state') return state(t, event.payload.state);
   if (event.type === 'turn.ended') return t.open ? 'idle' : null;
   if (event.type === 'turn.started') begin(t, event.payload.provenance ?? [], seq);
-  if (event.type === 'msg.user') t.writes.push({ seq, text: event.payload.text, operator: false });
+  if (event.type === 'msg.user') {
+    t.writes.push({ seq, text: event.payload.text, operator: false, carried: false });
+  }
   if (event.type === 'ask') t.askAfterLastNotify = true;
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
   if (event.type === 'notify') {
@@ -87,14 +93,27 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
 // sent during a `/compact` counts for the turn after it (slice gap G1).
 const isSelf = (t: TurnTally): boolean => t.provenance.length === 1 && t.provenance[0] === 'self';
 
-// The turn was routed or dropped: the writes logged after its start stay for the next turn.
+// The turn was routed or dropped: the writes logged after its start are carried to the next turn
+// (§ 4 clears provenance at the turn's end, so no further), and a `{self}` turn leaves them as
+// they were.
 const reset = (t: TurnTally): void => {
-  const kept = isSelf(t) ? t.writes : t.writes.filter((w) => t.startSeq > 0 && w.seq > t.startSeq);
+  const after = t.writes.filter((w) => !w.carried && t.startSeq > 0 && w.seq > t.startSeq);
+  for (const w of isSelf(t) ? [] : after) w.carried = true;
+  const kept = isSelf(t) ? t.writes : after;
   Object.assign(t, { ...fresh(), writes: kept });
 };
 
 // Nothing is open or waiting, so the tally may be forgotten.
 const empty = (t: TurnTally): boolean => !t.open && t.writes.length === 0;
+
+// A `turn.started` while a turn that is not `{self}` is still open: that turn never ended, so the
+// router routes it as a crash before the new one begins.
+const dangling = (t: TurnTally, event: FluxEvent): boolean =>
+  event.type === 'turn.started' &&
+  event.parent === undefined &&
+  t.open &&
+  t.startSeq > 0 &&
+  !isSelf(t);
 
 export const turnTally: {
   fresh: typeof fresh;
@@ -102,4 +121,5 @@ export const turnTally: {
   reset: typeof reset;
   empty: typeof empty;
   isSelf: typeof isSelf;
-} = { fresh, observe, reset, empty, isSelf };
+  dangling: typeof dangling;
+} = { fresh, observe, reset, empty, isSelf, dangling };
