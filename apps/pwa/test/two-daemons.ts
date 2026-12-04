@@ -13,7 +13,8 @@ import { storeOptions } from './store-options.ts';
 // storage for the multi-daemon tests (ADR 0037). Each daemon has a session `s1` whose log is one
 // event naming the daemon, so a test can tell whose log is on screen. `work` stamps its live
 // frames (`hello.alerts`, ADR 0042 § 13) and `hobby` is older and does not. `make` takes extra store
-// options to override the recording push functions or the storage.
+// options to override the recording push functions or the storage. `setup` can give `work` a
+// session list of its own, which its `hello` sends as it stands at each connect.
 
 const summary: SessionSummary = {
   session: 's1',
@@ -35,12 +36,12 @@ const event = (text: string): FluxEvent => ({
   payload: { text },
 });
 
-const daemon = async (name: string, alerts: boolean) => {
+const daemon = async (name: string, alerts: boolean, sessions: SessionSummary[] = [summary]) => {
   const handlers: Handlers = {
     hello: () => ({
       protocol: 2,
       daemon: name,
-      sessions: [summary],
+      sessions,
       vapidPublicKey: 'a2V5',
       ...(alerts ? { alerts } : {}),
     }),
@@ -57,8 +58,8 @@ const daemon = async (name: string, alerts: boolean) => {
   return { relay, id, link, called };
 };
 
-const setup = async () => {
-  const work = await daemon('work', true);
+const setup = async (workSessions?: SessionSummary[]) => {
+  const work = await daemon('work', true, workSessions);
   const hobby = await daemon('hobby', false);
   // One relay origin, a room per daemon: the socket goes to whichever room the URL names.
   const socket = (url: string) =>

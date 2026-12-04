@@ -3,6 +3,8 @@ import { expect, test } from 'vitest';
 import { h } from 'vue';
 
 import { pairedStore } from '../../test/paired-store.ts';
+import { twoDaemons } from '../../test/two-daemons.ts';
+import { until } from '../../test/until.ts';
 import type { TreeSession } from '../tree/tree-types.ts';
 import SessionTree from './SessionTree.vue';
 
@@ -189,4 +191,24 @@ test('counts unread behind the operator, never on the open session, up to the un
   expect(row(wrapper, 'f')?.querySelector('.unread')?.textContent).toBe('3 new');
   wrapper.unmount();
   box.store.stop();
+});
+
+test("a switch to another daemon and back keeps the first daemon's unread counts and folds", async () => {
+  const list = fleet();
+  const { work, hobby, make } = await twoDaemons.setup(list);
+  const store = make();
+  await store.pair('https://relay.example', work.link);
+  expect(store.state.sessions).toHaveLength(4);
+  const wrapper = mount(SessionTree, { props: { store, active: null } });
+  await wrapper.find('button.caret').trigger('click');
+  list[3] = { ...s('f', 4), lastSeq: 9 };
+  await store.pair('https://relay.example', hobby.link);
+  await until(() => store.state.daemon === 'hobby');
+  expect(names(wrapper)).toEqual(['First']);
+  await store.switchDaemon(work.id);
+  await until(() => store.state.sessions.some((x) => x.lastSeq === 9));
+  expect(names(wrapper)).toEqual(['Home: T m', 'T g', 'T f']);
+  expect(wrapper.findAll('.unread').map((u) => u.text())).toEqual(['4 new']);
+  wrapper.unmount();
+  store.stop();
 });

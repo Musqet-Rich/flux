@@ -143,6 +143,11 @@ const foldLabel = computed(() => {
   white-space: nowrap;
 }
 
+.caret[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .caret,
 .act {
   flex: none;

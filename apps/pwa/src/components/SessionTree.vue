@@ -15,7 +15,7 @@ import SessionTreeRow from './SessionTreeRow.vue';
 // the field marshal's tree, its row first as Home; the rest under an Unassigned heading, or,
 // with no `chain` manager, simply the session list; and a foot linking to Archived. The model
 // is build-session-tree.ts; this draws it and keeps the device's view: which generals are
-// folded, and where each session was last seen. A row's Release names its session and Resume
+// folded, and where each session was last seen, both per daemon. A row's Release names its session and Resume
 // all names none, both meaning `sessions.release`, left to the host as `release`.
 // `attentionCapable` is the box's word that it sends `attention`; without it, chips fall back on
 // the session's state. The `row-extra` slot is drawn after each row's title.
@@ -30,10 +30,21 @@ const emit = defineEmits<{
 defineSlots<{ 'row-extra'?: (props: { session: TreeSession }) => unknown }>();
 
 const sessions = (): readonly TreeSession[] => props.store.state.sessions;
-const seen = useSeenSeqs(sessions, () => props.active);
-const folded = reactive(new Set<string>());
+const daemon = (): string | null => props.store.state.activeDaemon;
+const seen = useSeenSeqs(sessions, () => props.active, daemon);
+// The folded generals of each daemon; with none open there is nothing to fold.
+const foldedBy = reactive(new Map<string, Set<string>>());
+const folded = (): Set<string> => {
+  const id = daemon();
+  if (id === null) return new Set();
+  const known = foldedBy.get(id);
+  if (known !== undefined) return known;
+  const fresh = new Set<string>();
+  foldedBy.set(id, fresh);
+  return foldedBy.get(id) ?? fresh;
+};
 const tree = useSessionTree(sessions, () => ({
-  folded,
+  folded: folded(),
   seen,
   attentionCapable: props.attentionCapable ?? false,
 }));
@@ -42,14 +53,18 @@ const tree = useSessionTree(sessions, () => ({
 // once its needs-you clears.
 const fold = (row: TreeRow): void => {
   const session = row.session.session;
-  if (!folded.delete(session) && row.branch?.forced !== true) folded.add(session);
+  const set = folded();
+  if (!set.delete(session) && row.branch?.forced !== true) set.add(session);
 };
-// A general that is gone (deleted, or the daemon switched) leaves no fold behind.
+// A general gone from its own daemon's list leaves no fold behind; leaving a daemon blanks the
+// list with none open, which touches nothing.
 watch(
-  () => sessions().map((s) => s.session),
-  (ids) => {
+  () => ({ id: daemon(), ids: sessions().map((s) => s.session) }),
+  ({ id, ids }) => {
+    if (id === null) return;
     const live = new Set(ids);
-    for (const session of folded) if (!live.has(session)) folded.delete(session);
+    const set = folded();
+    for (const session of set) if (!live.has(session)) set.delete(session);
   },
 );
 const act = (session: string, action: TreeAction): void => {
