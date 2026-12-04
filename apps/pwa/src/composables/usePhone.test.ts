@@ -23,7 +23,8 @@ test('asks for the 48rem line and follows a resize across it', () => {
   const phone = scope.run(() => usePhone());
   expect(spy).toHaveBeenCalledWith('(min-width: 48rem)');
   expect(phone?.value).toBe(false);
-  for (const listener of listeners) listener({ matches: false } as MediaQueryListEvent);
+  expect(listeners).toHaveLength(1);
+  listeners[0]?.({ matches: false } as MediaQueryListEvent);
   expect(phone?.value).toBe(true);
   scope.stop();
 });

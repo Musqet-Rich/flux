@@ -34,7 +34,7 @@ const launch = (path: string) => {
     listen: () => {},
   };
   const router = createRouter(history);
-  const list = reactive<{ sessions: TreeSession[] }>({ sessions: [] });
+  const list = reactive<{ sessions: TreeSession[] | null }>({ sessions: null });
   const scope = effectScope();
   scope.run(() => {
     useLaunchHome(() => list.sessions, router);
@@ -59,13 +59,18 @@ test('the first list from the sessions screen opens the field marshal, replacing
   app.stop();
 });
 
-test('a list with no field marshal leaves the screen, and a later marshal does not move it', async () => {
+test('a first hello with no field marshal, even an empty one, settles it: a later one moves nothing', async () => {
   const app = launch('/');
   await app.arrive([s('flat')]);
   expect(app.router.current.route).toEqual({ name: 'sessions' });
   await app.arrive(fleet);
   expect(app.router.current.route).toEqual({ name: 'sessions' });
   app.stop();
+  const empty = launch('/');
+  await empty.arrive([]);
+  await empty.arrive(fleet);
+  expect(empty.router.current.route).toEqual({ name: 'sessions' });
+  empty.stop();
 });
 
 test('a launch onto a session, or a move before the list arrives, is left alone', async () => {

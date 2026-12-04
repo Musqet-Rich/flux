@@ -26,7 +26,7 @@ const mountDrawer = async (sessions: TreeSession[], active: string | null = null
   const box = await pairedStore();
   box.store.state.sessions = sessions;
   const wrapper = mount(TreeDrawer, {
-    props: { store: box.store, active, phone: true },
+    props: { store: box.store, active, screen: 'session', phone: true },
     attachTo: document.body,
   });
   await flushPromises();
@@ -99,9 +99,48 @@ test('opening moves focus to the open session in a modal dialog; Escape gives it
 
 test('with no session open the title opens it too, focus on the drawer itself', async () => {
   const { wrapper, done } = await mountDrawer([s('a', 1)]);
-  await wrapper.get('button.here').trigger('click');
+  const title = wrapper.get('button.here');
+  await title.trigger('click');
   await flushPromises();
+  expect(title.attributes('aria-expanded')).toBe('true');
+  expect(title.attributes('aria-controls')).toBe('tree-drawer');
   expect(document.activeElement).toBe(wrapper.get('[role="dialog"]').element);
+  await wrapper.get('.backdrop').trigger('click');
+  expect(document.activeElement).toBe(title.element);
+  done();
+});
+
+test('a move the drawer did not make shuts it: another session, another screen', async () => {
+  const { wrapper, done } = await mountDrawer([s('a', 1), s('b', 2)], 'a');
+  await trigger(wrapper).trigger('click');
+  await wrapper.setProps({ active: 'b' });
+  expect(shown(wrapper)).toBe(false);
+  await trigger(wrapper).trigger('click');
+  await wrapper.setProps({ screen: 'settings' });
+  expect(shown(wrapper)).toBe(false);
+  done();
+});
+
+const tab = 'Tab';
+const tabKey = (): boolean =>
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: tab, cancelable: true }));
+
+test('a dialog over the drawer keeps its own Tab; a focus fallen out comes back in', async () => {
+  const { wrapper, done } = await mountDrawer([s('a', 1)], 'a');
+  await trigger(wrapper).trigger('click');
+  await flushPromises();
+  const over = document.createElement('div');
+  over.setAttribute('aria-modal', 'true');
+  over.append(document.createElement('button'));
+  wrapper.get('.drawer').element.append(over);
+  const inner = over.querySelector('button');
+  inner?.focus();
+  expect(tabKey()).toBe(true);
+  expect(document.activeElement).toBe(inner);
+  over.remove();
+  expect(document.activeElement).toBe(document.body);
+  expect(tabKey()).toBe(false);
+  expect(document.activeElement).toBe(wrapper.get('.drawer button').element);
   done();
 });
 
@@ -139,7 +178,6 @@ test('Tab wraps inside the drawer both ways', async () => {
   const buttons = wrapper.get('.drawer').findAll('button');
   const first = buttons[0]?.element as HTMLElement;
   const last = buttons.at(-1)?.element as HTMLElement;
-  const tab = 'Tab';
   last.focus();
   await wrapper.get('.drawer').trigger('keydown', { key: tab });
   expect(document.activeElement).toBe(first);

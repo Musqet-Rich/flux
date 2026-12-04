@@ -43,6 +43,7 @@ const phone = usePhone();
       v-show="phone"
       :store="store"
       :active="active"
+      :screen="screen"
       :phone="phone"
       @select="$emit('select', $event)"
       @create="$emit('create')"

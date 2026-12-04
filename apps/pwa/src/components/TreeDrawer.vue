@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useEscape } from '../composables/useEscape.ts';
+import { useModalFocus } from '../composables/useModalFocus.ts';
 import type { Store } from '../store/create-store.ts';
 import Icon from './Icon.vue';
 import SessionTree from './SessionTree.vue';
@@ -10,12 +11,17 @@ import SessionTree from './SessionTree.vue';
 // sessions need the operator (a dot instead when none does but something is unread), and the
 // open session's title and state dot, either of which opens the tree as a left drawer, full
 // height and 85% wide. No edge swipe: it would fight the browser's back gesture. The drawer is a
-// modal dialog: focus moves in (to the open session's row, else the drawer), Tab stays inside,
-// and Escape, a tap on the backdrop or a choice closes it, giving the focus back to the button.
+// modal dialog (useModalFocus): focus moves in, Tab stays inside, and Escape, a tap on the
+// backdrop, a choice or a move elsewhere closes it, giving the focus back to what opened it.
 // The tree stays mounted, hidden with the drawer, since it keeps the unread counts and folds.
-// `phone` is false on a wide screen, where the host hides this; an open drawer closes then.
+// `phone` is false on a wide screen, where the host hides this; `screen` is the route's name.
 
-const props = defineProps<{ store: Store; active: string | null; phone: boolean }>();
+const props = defineProps<{
+  store: Store;
+  active: string | null;
+  screen: string;
+  phone: boolean;
+}>();
 const emit = defineEmits<{ select: [session: string]; create: []; archived: [] }>();
 
 const open = ref(false);
@@ -33,39 +39,20 @@ const label = computed(() => {
   return parts.join(', ');
 });
 
+// Whichever of the two buttons opened it gets the focus back.
+let opener: HTMLElement | null = null;
+const show = (event: MouseEvent): void => {
+  opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : trigger.value;
+  open.value = true;
+};
 const close = (): void => {
-  if (!open.value) return;
   open.value = false;
-  trigger.value?.focus();
 };
 useEscape(close, open);
-watch(
-  () => props.phone,
-  (phone) => {
-    if (!phone) open.value = false;
-  },
-);
-// After the drawer is drawn, so the focus lands on something shown.
-watch(open, async (on) => {
-  if (!on) return;
-  await nextTick();
-  const current = panel.value?.querySelector<HTMLElement>('[aria-current="page"]');
-  (current ?? panel.value)?.focus();
-});
-
-const focusable = 'button:not([disabled]), select, input, textarea, [href]';
-// Tab and Shift+Tab wrap inside the drawer, as a modal dialog's do.
-const trap = (event: KeyboardEvent): void => {
-  const items = [...(panel.value?.querySelectorAll<HTMLElement>(focusable) ?? [])];
-  const first = items[0];
-  const last = items.at(-1);
-  const at = document.activeElement;
-  const backOut = at === first || at === panel.value;
-  const to = event.shiftKey ? (backOut ? last : undefined) : at === last ? first : undefined;
-  if (to === undefined) return;
-  event.preventDefault();
-  to.focus();
-};
+useModalFocus(open, panel, () => opener ?? trigger.value);
+// A wide screen hides this, and a move the drawer did not make (Back, a notification's session)
+// leaves it behind: either way it shuts.
+watch(() => [props.phone, props.active, props.screen] as const, close);
 
 const choose = (session: string): void => {
   close();
@@ -99,13 +86,20 @@ const release = (): void => {};
       aria-haspopup="dialog"
       :aria-expanded="open"
       aria-controls="tree-drawer"
-      @click="open = true"
+      @click="show"
     >
       <Icon name="tree" />
       <span v-if="needsYou > 0" class="badge" aria-hidden="true">{{ needsYou }}</span>
       <span v-else-if="unread > 0" class="unseen" aria-hidden="true" />
     </button>
-    <button type="button" class="here" aria-haspopup="dialog" @click="open = true">
+    <button
+      type="button"
+      class="here"
+      aria-haspopup="dialog"
+      :aria-expanded="open"
+      aria-controls="tree-drawer"
+      @click="show"
+    >
       <span class="dot" :class="summary?.state" />
       <span class="title">{{ title }}</span>
       <span v-if="summary !== undefined" class="visually-hidden">, {{ summary.state }}</span>
@@ -119,7 +113,6 @@ const release = (): void => {};
         aria-modal="true"
         aria-label="Sessions"
         tabindex="-1"
-        @keydown.tab="trap"
       >
         <SessionTree
           :store="store"
