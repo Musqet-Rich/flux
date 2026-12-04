@@ -62,7 +62,8 @@ interface Harness {
   ) => { askId: string; answered: Promise<Answer> };
 }
 
-export const managerAsksHarness = (opts: { holds?: boolean } = {}): Harness => {
+// `gate` is the chain gate (ADR 0042 § 1), open unless a test shuts it.
+export const managerAsksHarness = (opts: { holds?: boolean; gate?: boolean } = {}): Harness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -90,6 +91,7 @@ export const managerAsksHarness = (opts: { holds?: boolean } = {}): Harness => {
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 1 }),
     getAgents: () => [],
+    chainOpen: () => opts.gate ?? true,
   });
   // The session asks as its agent would; resolves with what the agent is told.
   const ask = (session: string, question: string, options?: string[]) => {

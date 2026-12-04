@@ -4,7 +4,6 @@ import { chainTools } from './chain-floor/chain-tools.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
-import { reportMode } from './manager/report-mode.ts';
 import type { Control } from './mcp-control.ts';
 
 // `flux_session_broadcast`: one manager message to several sessions in one call. The fan-out only
@@ -100,8 +99,6 @@ const fan = async (
   request: Broadcast,
   send: (request: Send) => Promise<unknown>,
 ): Promise<unknown> => {
-  // A plain manager naming `report` is refused once here, not once per copy (report-mode.ts).
-  reportMode.refusePlain(sessions.get(request.session).chain === true, 'report', request.report);
   const results = await Promise.all(
     targetsOf(sessions, request).map((target) => sendOne(send, request, target)),
   );

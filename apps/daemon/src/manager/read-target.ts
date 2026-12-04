@@ -94,8 +94,8 @@ export const readTarget = (
   target: SessionRecord,
   audit: Audit,
 ): unknown => {
-  const chain = options.sessions.get(request.session).chain === true;
-  reportMode.refusePlain(chain, 'brief', request.brief);
+  const caller = options.sessions.get(request.session);
+  reportMode.refusePlain(reportMode.chainCaller(options, caller), 'brief', request.brief);
   if (request.brief === true) return briefRead(options, target, audit);
   const limit = request.limit ?? readCap;
   const last = options.log.lastSeq(target.session);

@@ -1,4 +1,3 @@
-import { chainGate } from '../chain-gate.ts';
 import { DaemonError } from '../daemon-error.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest, OpenParams } from './manager-types.ts';
 import { reportMode } from './report-mode.ts';
@@ -12,9 +11,8 @@ export const openTarget = async (
   request: Extract<ManagerRequest, { type: 'session.open' }>,
   audit: Audit,
 ): Promise<unknown> => {
-  const gateOpen = options.chainOpen?.() ?? chainGate.on;
   const caller = options.sessions.get(request.session);
-  const chainCaller = gateOpen && caller.chain === true;
+  const chainCaller = reportMode.chainCaller(options, caller);
   reportMode.refusePlain(chainCaller, 'report', request.report);
   if (request.agent !== undefined && !chainCaller) {
     const named = options.getAgents().find((a) => a.name === request.agent);

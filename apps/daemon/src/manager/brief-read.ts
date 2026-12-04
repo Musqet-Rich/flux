@@ -11,13 +11,14 @@ const briefCap = 600;
 
 const cutNote = (more: number): string => `… (${String(more)} more characters)`;
 
-// Cut so the text and its note fit the cap together. The note's length depends on the count it
-// gives, so the cut is settled by trying again until it holds still (twice at most in practice).
+// Cut so the text and its note fit the cap together: the note is sized for the longest count it
+// could give, so the actual note never takes more room. A cut never splits a surrogate pair.
 const capped = (text: string): string => {
   if (text.length <= briefCap) return text;
-  let keep = briefCap - cutNote(text.length).length;
-  while (keep + cutNote(text.length - keep).length > briefCap) keep -= 1;
-  return `${text.slice(0, keep)}${cutNote(text.length - keep)}`;
+  const head = text.slice(0, briefCap - cutNote(text.length).length);
+  const last = head.codePointAt(head.length - 1) ?? 0;
+  const whole = last >= 0xd8_00 && last <= 0xdb_ff ? head.slice(0, -1) : head;
+  return `${whole}${cutNote(text.length - whole.length)}`;
 };
 
 export const briefRead = (

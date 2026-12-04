@@ -18,7 +18,7 @@ export const sendToTarget = async (
   const caller = options.sessions.get(request.session);
   // A `chain` caller only gets here inside its reach (chain-scope.ts), which covers answering.
   const scoped = caller.chain === true;
-  reportMode.refusePlain(scoped, 'report', report);
+  reportMode.refusePlain(reportMode.chainCaller(options, caller), 'report', report);
   managerAsks.refuseSend(options.asks, request.session, target, scoped);
   // A bare `/clear` is the clear here as on `agent.send` (ADR 0034): handed to the worker it
   // would run the harness's own, leaving the box resuming the old context at the next spawn.

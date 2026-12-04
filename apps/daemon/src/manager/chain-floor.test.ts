@@ -97,7 +97,7 @@ test('a brief read returns the state and the last report only, cut at 600 charac
     new RegExp(`^cap is idle; last report \\(done, seq ${String(seq)}\\): status: done needs`, 'u'),
   );
   expect(digest).toMatch(/x… \(\d+ more characters\)$/u);
-  expect(digest).toHaveLength(600);
+  expect(digest.length).toBeLessThanOrEqual(600);
   expect(digest).not.toContain('early');
 });
 
@@ -167,4 +167,28 @@ test('a plain manager’s broadcast naming report is refused once, before any co
     }),
   ).rejects.toThrow(/report is only for chain managers/u);
   expect(h.sends).toEqual([]);
+});
+
+// A brief of a report that is all four-byte emoji after `lead`.
+const emojiBrief = async (lead: string): Promise<string> => {
+  const h = setup();
+  const summary = `${lead}${'🚀'.repeat(400)}`;
+  h.log.append('cap', { type: 'notify', payload: { level: 'info', summary } });
+  return ((await brief(h, 'fm', 'cap')) as { digest: string }).digest;
+};
+
+test('a brief cut never splits a surrogate pair', async () => {
+  // One of the two lands its cut between the halves of a pair, whatever the prefix's length.
+  const digests = [await emojiBrief(''), await emojiBrief('x')];
+  expect(digests.map((d) => d.isWellFormed())).toEqual([true, true]);
+  expect(Math.max(...digests.map((d) => d.length))).toBeLessThanOrEqual(600);
+});
+
+test('with the chain gate shut, even a chain session may not name report or brief', async () => {
+  const h = managerAsksHarness({ gate: false });
+  h.sessions.create({ ...row, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
+  await expect(
+    h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'go', report: 'each' }),
+  ).rejects.toThrow(/report is only for chain managers/u);
+  await expect(brief(h, 'fm', 'own')).rejects.toThrow(/brief is only for chain managers/u);
 });
