@@ -44,6 +44,10 @@ const fakeSupervisor =
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => false,
+    managerCompact: (text) => {
+      sends.push({ target: record.session, text: `compact:${text}` });
+      return Promise.resolve(43);
+    },
   });
 
 // Creates the row as the real create op does, its opener written with it.
@@ -111,7 +115,7 @@ const setup = (agents: AgentSpec[] = [], chainOpen?: boolean) => {
     getAgents: () => agents,
     ...(chainOpen === undefined ? {} : { chainOpen: () => chainOpen }),
   });
-  return { handle, log, sessions, asks, emitted, sends, opened, archived, cleared };
+  return { db, handle, log, sessions, asks, emitted, sends, opened, archived, cleared };
 };
 
 const acted = (emitted: { type: string }[]): number =>
@@ -256,6 +260,35 @@ test('send of a bare /clear clears the target through the shared op, audited as 
   expect(emitted.find((e) => e.type === 'manager.acted')).toMatchObject({
     payload: { actor: 'mgr', action: 'send', target: 's2', detail: '/clear' },
   });
+});
+
+// A manager's `/compact` (ADR 0042 § 20) is the compaction step, tagged `self`, not a plain send;
+// a word that only starts with it is an ordinary message.
+test('send of /compact, with or without a focus, goes to the compaction step and is audited', async () => {
+  const { handle, emitted, sends } = setup();
+  const send = (text: string) =>
+    handle({ type: 'session.send', session: 'mgr', target: 's2', text });
+  expect(await send('/compact')).toEqual({ seq: 43 });
+  expect(await send(' /compact keep the plan ')).toEqual({ seq: 43 });
+  expect(await send('/compacted')).toEqual({ seq: 42 });
+  expect(sends.map((s) => s.text)).toEqual([
+    'compact:/compact',
+    'compact:/compact keep the plan',
+    '/compacted',
+  ]);
+  expect(acted(emitted)).toBe(3);
+});
+
+test("a manager's /compact is refused for a session with no /compact or one that is down", async () => {
+  const { db, handle, sessions, sends, emitted } = setup();
+  sessions.create({ ...base, session: 'p1', worktree: '/w/p1', harness: 'pi' });
+  db.prepare("UPDATE sessions SET down = 1 WHERE session = 's2'").run();
+  const send = (target: string) =>
+    handle({ type: 'session.send', session: 'mgr', target, text: '/compact' });
+  await expect(send('p1')).rejects.toThrow('session p1 runs pi, which has no /compact');
+  await expect(send('s2')).rejects.toThrow('session s2 is down');
+  expect(sends).toEqual([]);
+  expect(acted(emitted)).toBe(0);
 });
 
 test('close archives the target through the shared op and audits manager.acted close', async () => {

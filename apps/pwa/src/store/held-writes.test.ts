@@ -151,3 +151,17 @@ test('a step that changes nothing keeps the value, and one that does makes a new
   const empty = init();
   expect(step(empty, ev(8, 'session.state', { state: 'idle' }))).toBe(empty);
 });
+
+// A manager's `/compact` may wait out a turn the harness started (ADR 0042 § 20): that turn's end
+// sends nothing, and the held write goes once the `/compact`'s own `self` turn has ended.
+test('a write held behind a waiting /compact stays held until the self turn after it ends', () => {
+  const log = [
+    ev(1, 'turn.started', { provenance: [] }),
+    ev(2, 'msg.user', { text: '/compact' }),
+    ev(3, 'msg.user', { text: 'carry on', deferred: true }),
+    ev(4, 'turn.ended', {}),
+    ev(5, 'turn.started', { provenance: ['self'] }),
+  ];
+  expect(states(log, [3])).toEqual(['held']);
+  expect(states([...log, ev(6, 'turn.ended', {})], [3])).toEqual([null]);
+});

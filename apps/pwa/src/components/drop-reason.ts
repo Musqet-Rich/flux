@@ -9,6 +9,7 @@ const reasons: Record<string, string> = {
   archive: 'the session was archived',
   'daemon restarted': 'the daemon restarted',
   'delivery failed': 'the agent could not be started to take it',
+  closed: 'the session was closed',
 };
 
 export const dropReason = (reason: string): string => reasons[reason] ?? reason;

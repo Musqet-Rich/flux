@@ -43,6 +43,7 @@ const fakeSupervisor =
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => false,
+    managerCompact: () => Promise.resolve(0),
   });
 
 interface Harness {
