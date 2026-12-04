@@ -125,8 +125,8 @@ const sendMessage = async (
   return { seq };
 };
 
-// The router is told first, and only when a turn is there to stop, so the turn's end reads as
-// the operator's, never a crash (ADR 0042 § 4).
+// Attention and the router are told before the agent is interrupted, the router only when a turn
+// is there to stop, so the turn's end reads as the operator's, never a crash (ADR 0042 § 4).
 const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string, never>> => {
   const supervisor = ctx.supervisor(ctx.sessions.get(session));
   // Attention marks the interrupt either way (ADR 0042 § 17).

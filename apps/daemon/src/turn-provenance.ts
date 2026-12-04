@@ -9,8 +9,9 @@ import type { SendFrom } from './supervisor-types.ts';
 // goes on inside the Flux turn that ends at `agent_settled`), the write joins it; on one that runs
 // it as a turn of its own after (opencode's queued run), it waits for that turn. A turn takes
 // its writes once, at its edge (`idle` or `ended` to `running`) or at its first line, whichever
-// comes first: the oldest write waiting is its own, and the sources of every other one waiting
-// are added too (the safe direction), those staying for the turns after. The agent's own
+// comes first: the oldest write waiting is its own, and on a folding harness the sources of every
+// other one waiting are added too (the safe direction), those staying for the turns after; on
+// opencode a waiting write's sources are its own turn's only. The agent's own
 // `flux_compact` `/compact` joins no turn but its own, whose provenance is `{self}`.
 //
 // Each turn logs one `turn.started`: at its edge, or, for a turn the daemon starts while the
@@ -111,7 +112,7 @@ const wrote = (
 };
 
 // The turn takes its writes: its own (the folded ones and the oldest waiting) are consumed, the
-// others waiting add their sources and stay.
+// others waiting stay, adding their sources only on a folding harness.
 const take = (p: Provenance): void => {
   p.taken = true;
   const kept: PendingWrite[] = [];

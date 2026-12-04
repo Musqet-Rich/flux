@@ -115,3 +115,30 @@ test("on Claude a write held during a turn counts only for its batch's turn", ()
   c.end();
   expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
 });
+
+test('a held write survives a crash mid-sequence and routes with the batch the respawn takes', () => {
+  const t = routerHarness();
+  const c = liveTurns(t, 'c');
+  c.start();
+  const held = t.held.from('fm', 'after the compaction', 'batch');
+  const seq = held('c');
+  t.setState('c', 'ended', 'agent exited with 1');
+  c.deliver([{ seq, from: held.from }]);
+  report(t, 'c');
+  c.end();
+  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
+});
+
+test("a held local command's turn that never ends is dropped when the batch's turn starts", () => {
+  const t = routerHarness();
+  const c = liveTurns(t, 'c');
+  c.start();
+  c.stepEnd();
+  const command = t.held.from('g', '/model sonnet');
+  const write = t.held.from('g', 'carry on');
+  c.deliverRunning([{ seq: command('c'), from: command.from }]);
+  c.deliverRunning([{ seq: write('c'), from: write.from }]);
+  report(t, 'c');
+  c.end();
+  expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'done' }]);
+});

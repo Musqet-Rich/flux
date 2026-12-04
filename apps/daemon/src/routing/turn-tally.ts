@@ -13,8 +13,8 @@ import { fluxEvent } from '@flux/protocol';
 // resume) takes none, so a write sent during a `/compact` counts for the turn after it (slice gap
 // G1). A held write (`deferred`, § 20) is taken only by the turn that lists it, its delivered
 // batch, and dropped with its `write.dropped`. A turn's writes are dropped when it ends, and every
-// write when the process goes (route-parts.ts) or the operator interrupts, as turn-provenance.ts
-// drops them.
+// write when the process goes (route-parts.ts; a held write stays, the sequence delivering it to
+// the next process) or the operator interrupts, as turn-provenance.ts drops them.
 
 export interface TallyWrite {
   seq: number;
@@ -125,6 +125,16 @@ const dangling = (t: TurnTally, event: FluxEvent): boolean =>
   t.startSeq > 0 &&
   !isSelf(t);
 
+// How a dangling turn ends: the operator's interrupt; dropped when it produced nothing, as a held
+// local command (`/model`) sent in a nudge sequence does, emitting no `result` and so no
+// `turn.ended` before the sequence sends what is next (sequence-steps.ts `afterCommand`); else a
+// crash, since it never ended.
+const danglingEnd = (t: TurnTally): TurnEnd => {
+  if (t.interrupted) return 'idle';
+  const silent = t.notifies.length === 0 && t.reply === null && !t.askAfterLastNotify;
+  return silent ? 'dropped' : 'crashed';
+};
+
 // Nothing is open or waiting, so the tally may be forgotten.
 const empty = (t: TurnTally): boolean => !t.open && t.writes.length === 0;
 
@@ -135,4 +145,5 @@ export const turnTally: {
   reset: typeof reset;
   empty: typeof empty;
   dangling: typeof dangling;
-} = { fresh, observe, taken, reset, empty, dangling };
+  danglingEnd: typeof danglingEnd;
+} = { fresh, observe, taken, reset, empty, dangling, danglingEnd };

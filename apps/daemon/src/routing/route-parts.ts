@@ -125,15 +125,18 @@ export const routeParts = (o: PartsOptions): Parts => {
     observe: (event) => {
       const { session } = event;
       const t = tallyOf(session);
-      if (turnTally.dangling(t, event)) route(session, t, t.interrupted ? 'idle' : 'crashed');
+      if (turnTally.dangling(t, event)) route(session, t, turnTally.danglingEnd(t));
       const end = turnTally.observe(t, event);
       if (event.type === 'ask' && event.parent === undefined) {
         const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
         write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
       }
       route(session, t, end);
-      // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`).
-      if (event.type === 'session.state' && event.payload.state === 'ended') t.writes = [];
+      // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`),
+      // except a nudge sequence's held writes, which it delivers to the next process.
+      if (event.type === 'session.state' && event.payload.state === 'ended') {
+        t.writes = t.writes.filter((w) => w.deferred);
+      }
       if (turnTally.empty(t)) tallies.delete(session);
     },
     // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).

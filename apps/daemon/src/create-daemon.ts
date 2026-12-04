@@ -209,8 +209,7 @@ const env = (config: DaemonConfig) => ({
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
 // The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
-// then the attention tracker (§ 17), after the frame is out, so its `session.attention` follows the
-// event it is about and reads an inbox the router has already written. Transport exists by the
+// then the attention tracker (§ 17), so it reads an inbox the router has already written. Transport exists by the
 // time anything emits.
 const emitter =
   (
