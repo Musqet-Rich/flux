@@ -39,6 +39,7 @@ const decide = async (args: readonly string[], text: string): Promise<string> =>
     return '';
   }
   const last = input['last_assistant_message'];
+  // The entries' shape is uncaptured (the fixture's list is empty), so only the count is read.
   const tasks = input['background_tasks'];
   const reply = await mcpControl(socket)({
     type: 'stop.check',
@@ -51,6 +52,10 @@ const decide = async (args: readonly string[], text: string): Promise<string> =>
 };
 
 export const runStopHook = async (args: readonly string[]): Promise<void> => {
+  // Claude gone before the reply (a closed pipe) is still a clean exit.
+  process.stdout.on('error', () => {
+    process.exit(0);
+  });
   const late = new Promise<string>((resolve) => {
     setTimeout(() => {
       resolve('');

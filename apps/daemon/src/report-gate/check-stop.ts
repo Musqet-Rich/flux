@@ -9,11 +9,14 @@ import { gateVerdict } from './gate-verdict.ts';
 
 // The daemon's half of the report gate (ADR 0042 § 19): the Stop hook asks whether the running
 // turn may end. The daemon decides on every call whether the gate applies (gate-role.ts), so a
-// session re-parented since its spawn is judged where it sits now. A turn with any `operator` or
-// `self` provenance is exempt. The turn is everything from its `turn.started` on: its top-level
-// notifies and asks, and the assistant text after its last notify, which Claude writes to stdout
-// before the hook runs (fixtures/claude/README-routing.md). The hook's own copy of the last
-// message stands in only when the turn has no notify and no text is logged yet.
+// session re-parented since its spawn is judged where it sits now. A turn the operator is part of
+// is exempt, and so is one that is the session's own alone (`{self}`); with any other source, a
+// `self` counts for nothing (§ 4). Who the turn is for is the supervisor's live provenance, since a
+// write folded into a running turn joins it without logging anything; the log only says where the
+// turn started. The turn's facts are its notifies and asks and the assistant text after its last
+// notify. That text arrives on stdout while notifies arrive on the control socket, so the log's
+// order across the two can lag: when nothing is logged after the last notify, the hook's own last
+// message is the tail unless it is the text already logged before that notify.
 
 export interface StopCheck {
   session: string;
@@ -23,48 +26,40 @@ export interface StopCheck {
 }
 
 export interface CheckStopOptions {
-  log: Pick<EventLog, 'lastOfType' | 'read'>;
+  log: Pick<EventLog, 'lastOfType' | 'typedSince'>;
   sessions: Pick<SessionStore, 'get'>;
+  // The running turn's sources (turn-provenance.ts), from the session's supervisor.
+  provenance: (session: string) => string[];
   // The chain gate's test override (chain-gate.ts); absent means the gate constant.
   gate?: boolean;
 }
 
-const exempt = (provenance: readonly string[]): boolean =>
-  provenance.some((source) => source === 'operator' || source === 'self');
+const exempt = (sources: readonly string[]): boolean =>
+  sources.includes('operator') ||
+  (sources.length > 0 && sources.every((source) => source === 'self'));
 
-const provenanceOf = (started: FluxEvent): string[] =>
-  fluxEvent.isKnown(started) && started.type === 'turn.started'
-    ? (started.payload.provenance ?? [])
-    : [];
+const turnTypes = ['notify', 'ask', 'msg.assistant'] as const;
 
-// Every event after `from`, page by page.
-const after = (log: CheckStopOptions['log'], session: string, from: number): FluxEvent[] => {
-  const events: FluxEvent[] = [];
-  let since = from;
-  let complete = false;
-  while (!complete) {
-    const page = log.read(session, since);
-    events.push(...page.events);
-    since = page.events.at(-1)?.seq ?? since;
-    complete = page.complete || page.events.length === 0;
-  }
-  return events;
+const tailOf = (after: string[], before: string | undefined, hook: string | undefined): string => {
+  if (after.length > 0) return after.join('\n');
+  return hook === undefined || hook === before ? '' : hook;
 };
 
 const factsOf = (events: readonly FluxEvent[], request: StopCheck): Omit<GateFacts, 'role'> => {
   const notifies: GateNotify[] = [];
   const asks: number[] = [];
-  let texts: string[] = [];
+  let after: string[] = [];
+  let before: string | undefined;
   for (const e of events) {
-    if (e.parent !== undefined || !fluxEvent.isKnown(e)) continue;
+    if (!fluxEvent.isKnown(e)) continue;
     if (e.type === 'notify') {
       notifies.push({ seq: e.seq, level: e.payload.level, summary: e.payload.summary });
-      texts = [];
+      before = after.at(-1) ?? before;
+      after = [];
     } else if (e.type === 'ask') asks.push(e.seq);
-    else if (e.type === 'msg.assistant') texts.push(e.payload.text);
+    else if (e.type === 'msg.assistant') after.push(e.payload.text);
   }
-  const logged = texts.join('\n');
-  const tail = logged === '' && notifies.length === 0 ? (request.tail ?? '') : logged;
+  const tail = tailOf(after, before, request.tail);
   return { notifies, asks, tail, background: request.background === true };
 };
 
@@ -73,7 +68,7 @@ export const checkStop = (options: CheckStopOptions, request: StopCheck): GateVe
   const role = gateRole(options.sessions, record, options.gate);
   if (role === null) return {};
   const started = options.log.lastOfType(request.session, 'turn.started');
-  if (started === null || exempt(provenanceOf(started))) return {};
-  const events = after(options.log, request.session, started.seq);
+  if (started === null || exempt(options.provenance(request.session))) return {};
+  const events = options.log.typedSince(request.session, started.seq, turnTypes);
   return gateVerdict({ role, ...factsOf(events, request) });
 };

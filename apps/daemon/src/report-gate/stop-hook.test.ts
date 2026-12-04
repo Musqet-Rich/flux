@@ -52,12 +52,12 @@ const store = () => {
 };
 
 interface Settings {
-  hooks: { Stop: { hooks: { type: string; command: string }[] }[] };
+  hooks: { Stop: [{ hooks: [{ type: string; command: string }] }] };
 }
 
 const commandOf = (settings: string | undefined): string => {
-  const parsed: Settings = JSON.parse(settings ?? '{}');
-  return parsed.hooks.Stop[0]?.hooks[0]?.command ?? '';
+  const parsed: Settings = JSON.parse(String(settings));
+  return parsed.hooks.Stop[0].hooks[0].command;
 };
 
 const hookInput = (over: Record<string, unknown> = {}): string =>

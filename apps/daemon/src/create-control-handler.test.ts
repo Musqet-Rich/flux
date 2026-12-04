@@ -43,7 +43,8 @@ const recording = () => {
   return { supervisor, waiting, answeredBy, sends };
 };
 
-const setup = () => {
+// `gate` is the chain gate the handler's `chainOpen` reports (ADR 0042 § 1).
+const setup = (gate = false) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -77,8 +78,9 @@ const setup = () => {
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.reject(new Error('unused')),
     getAgents: () => [],
+    chainOpen: () => gate,
   });
-  return { handle, log, waiting, answeredBy, asks, sends };
+  return { handle, log, sessions, waiting, answeredBy, asks, sends };
 };
 
 test('an ask whose connection drops is answered as aborted and the session stops waiting', async () => {
@@ -117,9 +119,25 @@ test("the operator's answer marks the turn as theirs, a manager's does not", asy
   expect(answeredBy).toEqual(['operator', 'other']);
 });
 
-// ADR 0042 § 19: the report gate's check only reads; a session it doesn't cover may always stop.
-test('stop.check lets a session outside the gate stop, logging nothing', async () => {
-  const { handle, log } = setup();
-  expect(await handle({ type: 'stop.check', session: 's1', tail: 'Done?' })).toEqual({});
-  expect(log.read('s1', 0).events).toEqual([]);
+// ADR 0042 § 19: the report gate's check follows the chain gate through `chainOpen`, and only reads.
+const gatedTurn = (gate: boolean) => {
+  const { handle, log, sessions } = setup(gate);
+  const row = { title: 't', repo: '/r', worktree: '/w', branch: 'b', base: 'HEAD' } as const;
+  sessions.create({ ...row, session: 'fm', harness: 'claude', manager: true, chain: true });
+  sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'fm' });
+  log.append('cap', { type: 'turn.started', payload: { provenance: ['manager:fm'] } });
+  return { handle, log };
+};
+
+test('stop.check blocks an unreported captain turn while the chain gate is open', async () => {
+  const { handle, log } = gatedTurn(true);
+  expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({
+    block: expect.stringMatching(/^Before you stop/u),
+  });
+  expect(log.read('cap', 0).events).toHaveLength(1);
+});
+
+test('stop.check lets the same turn stop while the chain gate is shut', async () => {
+  const { handle } = gatedTurn(false);
+  expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
 });

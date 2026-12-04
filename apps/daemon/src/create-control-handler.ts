@@ -10,6 +10,7 @@ import type { EventInput } from './create-event-log.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
 import { managerControl } from './manager-control.ts';
+import type { StopCheck } from './report-gate/check-stop.ts';
 import { checkStop } from './report-gate/check-stop.ts';
 
 // What the control socket does with each request: `ask` logs the question, parks the session in
@@ -116,6 +117,14 @@ const ask = async (
   return answer;
 };
 
+// The report gate (ADR 0042 § 19), with the chain gate and each session's live turn provenance.
+const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
+  const gate = options.chainOpen?.();
+  const provenance = (session: string): string[] =>
+    options.supervisor(options.sessions.get(session)).provenance();
+  return checkStop({ ...options, provenance, ...(gate === undefined ? {} : { gate }) }, request);
+};
+
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
@@ -131,10 +140,7 @@ export const createControlHandler = (
     // The manager verbs authorise the caller themselves (ADR 0025 §5) before touching any session.
     if (managerControl.is(request)) return managerControl.handle(options, request);
     // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
-    if (request.type === 'stop.check') {
-      const gate = options.chainOpen?.();
-      return checkStop({ ...options, ...(gate === undefined ? {} : { gate }) }, request);
-    }
+    if (request.type === 'stop.check') return stopCheck(options, request);
     const record = options.sessions.get(request.session);
     // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and file offer during its
     // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or

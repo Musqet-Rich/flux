@@ -24,7 +24,7 @@ const facts = (over: Partial<GateFacts>): GateFacts => ({
 
 // The first words of what the agent is told, or `pass`.
 const told = (over: Partial<GateFacts>): string =>
-  (gateVerdict(facts(over)).block ?? 'pass').split(':')[0] ?? '';
+  ({ block: 'pass', ...gateVerdict(facts(over)) }).block.split(':', 1).join('');
 
 const quiet = at(2, 'info', report('none'));
 const asking = at(2, 'info', report('approve the deploy'));
