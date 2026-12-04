@@ -163,6 +163,16 @@ The daemon **authorises every verb** against the caller's persisted `manager` fl
 
 **`chain` managers** (ADR 0042 § 1, build step 2, in progress) are opted into by naming a manager Agent in the top-level `Settings.chainAgents` list (`chain-agents-patch.ts`, stored in its own settings row). The list keeps only saved Agents with `manager` on: a renamed, deleted or manager-off Agent is dropped from it and logged, and one pinned to a harness other than Claude is refused. A session's `chain` flag is resolved at create from the list for a manager Agent (`resolve-chain.ts`, refused on a harness other than Claude, since a `chain` manager needs Claude's Stop hook, and, until the tree rules land, when a manager opens it) and persisted like `manager`; its `parent` and `down` are persisted beside it (nullable `sessions` columns), and all three reach `SessionSummary` only when set. Step 2 lands over several PRs with releases between them, so the **chain gate** (`chain-gate.ts`) is off until its last PR: a non-empty `chainAgents` patch is `bad_params`, `settings.get` omits the list and no session resolves to `chain`, so nothing routes and every summary is unchanged. Tests turn it on through `DaemonConfig.chainGate`, carried on the handler context.
 
+### Routing (ADR 0042 step 2, in progress)
+
+Step 2 routes a `chain` session's outcomes to its manager's inbox instead of the phone (design note §§ 5 to 8, 19). It is being built slice by slice; what has landed so far is pure, under `apps/daemon/src/routing/`, and nothing calls it yet:
+
+- `parse-report.ts`: a notify summary as `status: … / needs: … / next: …` (keys in any order or case, split by `/` or line breaks), or null when it is anything else. `needsNone` is true only for exactly `none` (any case); the daemon reads `needs:` from the summary and nowhere else.
+- `trailing-question.ts`: § 19's trailing question, the last line of the text after the turn's last notify when it ends in `?`, unless an ask follows that notify or a notify already carries a `needs:`.
+- `report-repeat.ts`: § 19's repeat rule: which sends and answers clear a pending question, whether one is pending, and whether a question is a repeat (digest, pushes nothing) and counts as a new question from below for its manager's exception.
+- `classify-turn.ts`: a turn's outcome at its end, by its most severe notify (a `blocked`, a new `needs:` or trailing question, a `done`, an `info`; a repeat only when nothing else), carrying every summary, whether it had a `done` and whether it is `stopped` (a repeated `blocked` or `needs:` is not), with § 6's waking or digest verdict: a quiet `done` from a `batch` send or a `wake` turn's progress is digest, `each` beats `batch`, structural completion wakes, and a missing or unparseable report wakes.
+- `entry-text.ts`: § 8's entry text, flattened, `[flux` escaped and capped at 600 characters; a `stopped` entry's text is the last 500 characters of the reply and then the summaries, a reported turn's the summaries and then the last 200 characters after its last notify, with whatever decided the turn (its deciding summary or trailing question) first so the cap never cuts it.
+
 ## Relay
 
 Hono on Node 24. Two jobs:
