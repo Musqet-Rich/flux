@@ -128,9 +128,17 @@ test('the newest limit are shown, oldest first, and the result says more may mat
       'Events (kinds notify, reply, state; every session): 2, oldest first.',
       '--- 2026-12-04T09:00:01.000Z | s2 (Worker) | seq 2 | notify info\nn2',
       '--- 2026-12-04T09:00:02.000Z | s2 (Worker) | seq 3 | notify info\nn3',
-      '(The newest 2 shown; older events may match. The limit goes up to 200.)',
+      '(Older events match too: the newest 2 are shown. The limit goes up to 200.)',
     ].join('\n\n'),
   );
+});
+
+test('exactly the limit matching says nothing of older events', async () => {
+  const { log, read } = setup();
+  log.append('s2', { type: 'notify', payload: { level: 'info', summary: 'only' } });
+  expect(await read({ limit: 1 })).not.toContain('Older events');
+  log.append('s2', { type: 'notify', payload: { level: 'info', summary: 'next' } });
+  expect(await read({ limit: 1 })).toContain('The limit goes up to 200.');
 });
 
 test('the oldest blocks past the output budget are left out, and the result says so', async () => {
@@ -159,6 +167,11 @@ test('the socket guard takes only well-formed requests', () => {
   expect(managerEvents.is({ ...ok, kinds: ['tool'] })).toBe(false);
   expect(managerEvents.is({ ...ok, level: 'urgent' })).toBe(false);
   expect(managerEvents.is({ ...ok, since: 'yesterday' })).toBe(false);
+  // Parseable, but no zone or no time: refused rather than read in the box's zone.
+  expect(managerEvents.is({ ...ok, since: '1' })).toBe(false);
+  expect(managerEvents.is({ ...ok, since: 'Dec 4 2026' })).toBe(false);
+  expect(managerEvents.is({ ...ok, since: '2026-12-04T09:00' })).toBe(false);
+  expect(managerEvents.is({ ...ok, since: '2026-12-04T10:00:00.5+01:00' })).toBe(true);
   expect(managerEvents.is({ ...ok, limit: 0 })).toBe(false);
   expect(managerEvents.is({ ...ok, limit: 201 })).toBe(false);
   expect(managerEvents.is({ ...ok, limit: 1.5 })).toBe(false);

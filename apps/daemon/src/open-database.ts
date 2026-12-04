@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 
+import { eventsReadSql } from './events-read-sql.ts';
 import { runMigrations } from './run-migrations.ts';
 
 // One SQLite file for everything the daemon persists (ADR 0006). The schema is applied on every
@@ -117,10 +118,6 @@ const schema = `
     to_seq INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS attachments_stale ON attachments (complete, created_at);
-  -- A manager's flux_events_read (manager-events.ts) walks one type's newest rows across the
-  -- fleet. Additive, so it needs no migration (ADR 0024 § 5): IF NOT EXISTS builds it once on an
-  -- older database's first boot after the update.
-  CREATE INDEX IF NOT EXISTS events_type_ts ON events (type, ts);
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
@@ -168,6 +165,8 @@ export const openDatabase = (path: string): DatabaseSync => {
   const db = new DatabaseSync(path);
   db.exec(schema);
   addMissingColumns(db);
+  // After the columns: the read indexes name events.parent, which an older table gains above.
+  db.exec(eventsReadSql.indexes);
   runMigrations(db);
   return db;
 };

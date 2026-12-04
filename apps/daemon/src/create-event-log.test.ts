@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { createEventLog } from './create-event-log.ts';
 import { DaemonError } from './daemon-error.ts';
+import { eventsReadSql } from './events-read-sql.ts';
 import { openDatabase } from './open-database.ts';
 
 const fixedNow = (): Date => new Date('2026-08-29T10:00:00.000Z');
@@ -129,7 +130,7 @@ test('newest narrows by session, by an exclusive ts bound and by a notify level'
   const mid = log.append('a', { type: 'notify', payload: { level: 'blocked', summary: 'stuck' } });
   log.append('a', { type: 'msg.assistant', payload: { text: 'reply' } });
   log.append('b', { type: 'notify', payload: { level: 'blocked', summary: 'other' } });
-  const types = ['notify', 'msg.assistant'];
+  const types = ['notify', 'msg.assistant'] as const;
   expect(of(log.newest({ types, session: 'a', after: mid.ts, limit: 10 }))).toEqual([
     { text: 'reply' },
   ]);
@@ -150,15 +151,34 @@ test('newest leaves out a subagent event, which is not the session speaking', ()
   ]);
 });
 
-// The read is one index range per type, newest first, with no sort over the matching rows. The
-// query is newestOfTypes' own, with and without a session.
-test('newest is served by the events_type_ts index', () => {
+// Each read is one range of a partial index, newest first, with no sort over the matching rows.
+test('newest is served by the partial indexes, without a sort', () => {
   const db = openDatabase(':memory:');
-  const plan = db
-    .prepare(
-      "EXPLAIN QUERY PLAN SELECT session, seq, ts, type, payload, parent FROM events WHERE type = :type AND ts > :after AND (:session IS NULL OR session = :session) AND (:level IS NULL OR json_extract(payload, '$.level') IS NULL OR json_extract(payload, '$.level') = :level) AND parent IS NULL ORDER BY ts DESC, session DESC, seq DESC LIMIT :limit",
-    )
-    .all({ type: 'notify', after: '', session: 's', level: null, limit: 5 })
-    .map((row) => String(row['detail']));
-  expect(plan).toEqual(['SEARCH events USING INDEX events_type_ts (type=? AND ts>?)']);
+  const plan = (sql: string, params: Record<string, string | number | null>): string[] =>
+    db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all(params)
+      .map((row) => String(row['detail']));
+  const params = { type: 'notify', after: '', level: null, limit: 5 };
+  expect(plan(eventsReadSql.fleet, params)).toEqual([
+    'SEARCH events USING INDEX events_read_fleet (type=? AND ts>?)',
+  ]);
+  expect(plan(eventsReadSql.session, { ...params, session: 's' })).toEqual([
+    'SEARCH events USING INDEX events_read_session (session=? AND type=? AND ts>?)',
+  ]);
+});
+
+const order = (events: { session: string; seq: number }[]): string[] =>
+  events.map((e) => `${e.session}${String(e.seq)}`);
+
+// Events sharing one ts come newest session first, then newest seq, as the index orders them.
+test('newest breaks a tie on ts by session, then seq', () => {
+  const log = createEventLog({ db: openDatabase(':memory:'), now: fixedNow });
+  log.append('a', { type: 'notify', payload: { level: 'info', summary: 'a1' } });
+  log.append('b', { type: 'msg.assistant', payload: { text: 'b1' } });
+  log.append('a', { type: 'session.state', payload: { state: 'idle' } });
+  log.append('b', { type: 'notify', payload: { level: 'info', summary: 'b2' } });
+  const types = ['notify', 'msg.assistant', 'session.state'] as const;
+  expect(order(log.newest({ types, limit: 10 }))).toEqual(['b2', 'b1', 'a2', 'a1']);
+  expect(order(log.newest({ types, session: 'a', limit: 10 }))).toEqual(['a2', 'a1']);
 });

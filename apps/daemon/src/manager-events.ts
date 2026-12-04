@@ -2,7 +2,7 @@ import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent, guards } from '@flux/protocol';
 
 import type { ControlRequest } from './create-control-socket.ts';
-import type { EventLog } from './create-event-log.ts';
+import type { EventFilter, EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 
 // `flux_events_read` (ADR 0025's read surface, widened): a manager reads the fleet's logged
@@ -18,7 +18,7 @@ const { isString, isFilledString, isInteger, isArrayOf, isOneOf, isOptional } = 
 
 const kinds = ['notify', 'reply', 'state'] as const;
 const levels = ['info', 'done', 'blocked'] as const;
-const typeOf: Record<Kind, string> = {
+const typeOf: Record<Kind, EventFilter['types'][number]> = {
   notify: 'notify',
   reply: 'msg.assistant',
   state: 'session.state',
@@ -32,7 +32,12 @@ const replyCap = 20_000;
 // client accepts from a tool: the oldest blocks past it are left out, and the result says so.
 const outputBudget = 80_000;
 
-const isTimestamp = (v: unknown): v is string => isString(v) && !Number.isNaN(Date.parse(v));
+// A full ISO date and time with its zone, `Z` or an offset: `Date.parse` alone takes `"1"` or a
+// local-time `"Dec 4 2026"`, which would read in the box's zone.
+const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/u;
+
+const isTimestamp = (v: unknown): v is string =>
+  isString(v) && iso.test(v) && !Number.isNaN(Date.parse(v));
 
 const isKinds = (v: unknown): v is Kind[] =>
   isArrayOf(v, (k): k is Kind => isOneOf(k, kinds)) && v.length > 0;
@@ -89,14 +94,16 @@ const describe = (request: EventsRead, wanted: readonly Kind[]): string => {
   return parts.join('; ');
 };
 
-const footer = (left: number, full: boolean, limit: number): string[] => [
+const footer = (left: number, more: boolean, limit: number): string[] => [
   ...(left > 0
     ? [
         `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; ask for a lower limit, or narrow by session or kinds.)`,
       ]
     : []),
-  ...(full
-    ? [`(The newest ${String(limit)} shown; older events may match. The limit goes up to 200.)`]
+  ...(more
+    ? [
+        `(Older events match too: the newest ${String(limit)} are shown.${limit < maxLimit ? ` The limit goes up to ${String(maxLimit)}.` : ''})`,
+      ]
     : []),
 ];
 
@@ -117,20 +124,22 @@ const read = (options: ReadOptions, request: EventsRead): { text: string; count:
   const wanted: readonly Kind[] =
     request.kinds ?? (request.level === undefined ? kinds : ['notify']);
   const limit = Math.min(request.limit ?? defaultLimit, maxLimit);
-  const events = options.log.newest({
+  // One more than shown, to know whether older events match.
+  const found = options.log.newest({
     types: [...new Set(wanted)].map((k) => typeOf[k]),
-    limit,
+    limit: limit + 1,
     ...(request.target === undefined ? {} : { session: request.target }),
     ...(request.since === undefined ? {} : { after: new Date(request.since).toISOString() }),
     ...(request.level === undefined ? {} : { level: request.level }),
   });
-  const blocks = events
+  const blocks = found
+    .slice(0, limit)
     .map((e) => block(e, names.get(e.session)))
     .filter((b): b is string => b !== null);
   const { kept, left } = fit(blocks);
   const head = `Events (${describe(request, wanted)}): ${String(kept.length)}, oldest first.`;
   if (kept.length === 0) return { text: `${head}\nNo matching events.`, count: 0 };
-  const text = [head, ...kept, ...footer(left, events.length === limit, limit)].join('\n\n');
+  const text = [head, ...kept, ...footer(left, found.length > limit, limit)].join('\n\n');
   return { text, count: kept.length };
 };
 

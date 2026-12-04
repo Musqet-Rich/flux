@@ -3,6 +3,7 @@ import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { DaemonError } from './daemon-error.ts';
+import { eventsReadSql } from './events-read-sql.ts';
 
 // Append-only per-session log with a gapless seq (protocol.md § 5, ADR 0006). This is the
 // source of truth for everything the PWA shows; the sync model in architecture.md rests on
@@ -27,12 +28,13 @@ export interface EventLog {
   // supervisor needs to pick up where the last daemon left off without reading the log.
   lastOfType: (session: string, type: string) => FluxEvent | null;
   // The newest top-level events (no subagent's) of the given types, across every session or one,
-  // newest first: what a manager's flux_events_read pages through (manager-events.ts).
+  // newest first: what a manager's flux_events_read reads (manager-events.ts).
   newest: (filter: EventFilter) => FluxEvent[];
 }
 
 export interface EventFilter {
-  types: readonly string[];
+  // Only these are indexed for it (events-read-sql.ts).
+  types: readonly ('notify' | 'msg.assistant' | 'session.state')[];
   session?: string;
   // Exclusive lower bound on `ts`, an ISO timestamp as `toISOString` writes it.
   after?: string;
@@ -75,27 +77,24 @@ const newestOfType = (db: DatabaseSync): EventLog['lastOfType'] => {
   };
 };
 
-// One indexed query per type (the `events_type_ts` index, open-database.ts), each walking that
-// type's rows newest first and stopping at `limit`, then merged: no session's whole history is
-// read, and no sort runs over every matching row. Ties on `ts` break on session then seq, the
-// index's own order, so a session's events keep their log order.
 // Code-unit order, as SQLite's BINARY collation compares, not the locale's.
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const later = (a: FluxEvent, b: FluxEvent): number =>
   order(b.ts, a.ts) || order(b.session, a.session) || b.seq - a.seq;
 
+// One indexed query per type (events-read-sql.ts), each stopping at `limit`, then merged: no
+// session's whole history is read, and no sort runs over every matching row.
 const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
-  const byType = db.prepare(
-    "SELECT session, seq, ts, type, payload, parent FROM events WHERE type = :type AND ts > :after AND (:session IS NULL OR session = :session) AND (:level IS NULL OR json_extract(payload, '$.level') IS NULL OR json_extract(payload, '$.level') = :level) AND parent IS NULL ORDER BY ts DESC, session DESC, seq DESC LIMIT :limit",
-  );
+  const fleet = db.prepare(eventsReadSql.fleet);
+  const one = db.prepare(eventsReadSql.session);
   return ({ types, session, after, level, limit }) =>
     types
-      .flatMap((type) =>
-        byType
-          .all({ type, after: after ?? '', session: session ?? null, level: level ?? null, limit })
-          .map((row) => rowToEvent(String(row['session']), row)),
-      )
+      .flatMap((type) => {
+        const params = { type, after: after ?? '', level: level ?? null, limit };
+        const rows = session === undefined ? fleet.all(params) : one.all({ ...params, session });
+        return rows.map((row) => rowToEvent(String(row['session']), row));
+      })
       .toSorted(later)
       .slice(0, limit);
 };
