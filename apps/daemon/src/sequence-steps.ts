@@ -46,9 +46,9 @@ const sendOrEnd = async (s: Seq, run: Run, out: Batch, startsTurn: boolean): Pro
   return false;
 };
 
-// A step's own message, logged (unless its sender's row is logged already, `logged`) and sent; its
-// limit starts once it is sent. The limit flag is the step's own, so a later crash is never taken
-// for an earlier step's limit.
+// A step's own message, logged (unless its sender's row is logged already: `logged`, where its
+// skipped range starts) and sent; its limit starts once it is sent. The limit flag is the step's
+// own, so a later crash is never taken for an earlier step's limit.
 const sendStep = async (s: Seq, run: Run, text: string, logged?: number): Promise<boolean> => {
   run.limit = false;
   run.from = logged ?? s.host.logUser(text).seq;
@@ -66,18 +66,37 @@ const sendCompact = (s: Seq, run: Run, focus: string): Promise<boolean> => {
   return sendStep(s, run, `/compact ${focus}`);
 };
 
-// A manager's `/compact` (ADR 0042 § 20), its row `seq` logged by the send: the compaction step
-// alone, sent at once from idle, its turn `self`.
-const managerCompact = (s: Seq, text: string, seq: number): Promise<boolean> => {
-  const run = sequenceRun.fresh('compact', levelNow(s));
-  run.managerSent = true;
-  s.run = run;
+// A manager's `/compact` step goes out. Rows logged since its own (a harness-started turn it
+// waited for) stay readable: its row is skipped alone and the step's range starts after them.
+const sendManagerCompact = (s: Seq, run: Run, sent: { text: string; seq: number }) => {
+  run.waitTurn = false;
+  run.phase = 'compact';
+  run.compacting = false;
+  run.reading = false;
   persist(s, run);
-  return sendStep(s, run, text, seq);
+  const last = s.host.lastSeq();
+  if (last === sent.seq) return sendStep(s, run, sent.text, sent.seq);
+  s.host.held.addSkip(s.host.session, sent.seq, sent.seq);
+  return sendStep(s, run, sent.text, last + 1);
+};
+
+// A manager's `/compact` (ADR 0042 § 20), its row `seq` logged by the send: the compaction step
+// alone, its turn `self`. While a turn the harness started runs, it waits for that turn's end,
+// bounded like any step, as `begin` waits to send its nudge.
+const managerCompact = (s: Seq, text: string, seq: number): Promise<boolean> => {
+  const run = sequenceRun.fresh('nudge', levelNow(s));
+  run.managerSent = { text, seq };
+  s.run = run;
+  if (!s.host.started()) return sendManagerCompact(s, run, run.managerSent);
+  run.waitTurn = true;
+  persist(s, run);
+  armStep(s, run);
+  return Promise.resolve(true);
 };
 
 // The nudge, or for a session with no tool that writes a file the compaction at once.
 const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
+  if (run.managerSent !== null) return sendManagerCompact(s, run, run.managerSent);
   run.waitTurn = false;
   const record = s.host.record();
   if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
@@ -186,7 +205,7 @@ const endCompaction = async (
   const { held, session, tracker } = s.host;
   clear(run);
   const writes = held.held(session);
-  if (outcome !== 'errored' && !run.managerSent) {
+  if (outcome !== 'errored' && run.managerSent === null) {
     const fold = writes.length === 0 || writes.some((w) => w.sender.kind === 'operator');
     const seen = contextLevel.max(run.seen, levelNow(s));
     tracker.sequenceEnded(session, { outcome, seen, cause, fold });

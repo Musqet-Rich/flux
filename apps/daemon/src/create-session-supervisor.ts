@@ -254,17 +254,28 @@ interface Outgoing {
   step?: boolean;
 }
 
-// A manager's `/compact` goes only to a session with nothing in hand: idle or ended, no turn the
-// harness started, nothing sent still waiting for a turn (a `/compact` included) and no sequence
-// under way (ADR 0042 § 20). Judged after the last await, where the write is logged and sent.
-const refuseBusy = (ctx: Context): void => {
+// A manager's `/compact` goes only to a session that is not `down`, idle or ended, with nothing
+// sent still waiting for a turn (a `/compact` included) and no sequence under way, and that can
+// run a compaction step (ADR 0042 § 20); a turn the harness started is waited for. Judged after
+// the last await, where the write is logged and sent. Returns the sequence that runs it.
+const stepper = (ctx: Context): ContextSequence => {
+  const refuse = (why: string): DaemonError =>
+    new DaemonError('conflict', `session ${ctx.session} ${why}`);
+  if (ctx.sessions.get(ctx.session).down === true) throw refuse('is down');
   const idle = ctx.state === 'idle' || ctx.state === 'ended';
-  const busy = ctx.started || turnProvenance.hasUnconsumed(ctx) || ctx.sequence?.active() === true;
-  if (idle && !busy) return;
-  throw new DaemonError(
-    'conflict',
-    `session ${ctx.session} is busy; a manager's /compact goes only to an idle session, so send it once the session is idle`,
-  );
+  if (!idle || turnProvenance.hasUnconsumed(ctx) || ctx.sequence?.active() === true) {
+    throw refuse(
+      "is busy; a manager's /compact goes only to an idle session, so send it once the session is idle",
+    );
+  }
+  if (ctx.sequence === null || !ctx.sequence.managerReady()) throw refuse("can't compact now");
+  return ctx.sequence;
+};
+
+// The manager's `/compact` runs as its step, or the send fails: nothing could be sent.
+const stepped = async (ctx: Context, seq: number, prompt: string, run: ContextSequence) => {
+  if (await run.managerCompact(prompt, seq)) return seq;
+  throw new DaemonError('conflict', `session ${ctx.session}: the /compact could not be sent`);
 };
 
 const senderOf = (from: SendFrom) => {
@@ -287,7 +298,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
-  if (out.step === true) refuseBusy(ctx);
+  const step = out.step === true ? stepper(ctx) : null;
   const admission = ctx.sequence?.admit(text, out.from, startsTurn(ctx)) ?? 'pass';
   const payload = {
     text,
@@ -300,12 +311,8 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   };
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
+  if (step !== null) return stepped(ctx, event.seq, prompt, step);
   if (admission === 'pass') {
-    const step = out.step === true ? ctx.sequence?.managerCompact(prompt, event.seq) : null;
-    if (step !== null && step !== undefined) {
-      await step;
-      return event.seq;
-    }
     const compact = out.compact === true ? { compact: true } : {};
     deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), compact);
     return event.seq;

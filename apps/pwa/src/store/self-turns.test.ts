@@ -63,6 +63,12 @@ test("the agent's own /compact, logged mid-turn, is taken by its turn past a fol
   expect(selfRows(log)).toEqual([3]);
 });
 
+test("with no /compact waiting, the earliest message in the box's voice is the self turn's", () => {
+  const log = [user(1, 'Flux: you have compacted.'), user(2, 'and this'), turn(3, 'self')];
+  expect(selfRows(log)).toEqual([1]);
+  expect(selfRows([user(1, 'a'), user(2, 'b'), turn(3, 'self')])).toEqual([2]);
+});
+
 test('a turn that also carries another source, or none, marks nothing', () => {
   const log = [
     user(1, 'Flux: hi'),

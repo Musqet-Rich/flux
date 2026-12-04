@@ -123,10 +123,11 @@ const exited = async (
   }
   if (cause === 'interrupt') {
     skipTo(s, run, s.host.lastSeq());
-    if (run.phase !== 'batch') s.host.held.setSkipNudge(s.host.session, true);
-    if (s.host.held.held(s.host.session).length > 0) {
-      dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
-    }
+    // A manager's `/compact` skips the next nudge only when the interrupt dropped a write.
+    const dropping = s.host.held.held(s.host.session).length > 0;
+    const skip = run.phase !== 'batch' && (run.managerSent === null || dropping);
+    if (skip) s.host.held.setSkipNudge(s.host.session, true);
+    if (dropping) dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
     finish(s, run);
     return false;
   }
@@ -219,10 +220,8 @@ export const createContextSequence = (
       if (s.run.phase !== 'nudge' || s.run.step !== 0) s.run.focusRecorded = true;
       return true;
     },
-    managerCompact: (text, seq) => {
-      if (s.run !== null || !eligible(s)) return null;
-      return sequenceSteps.managerCompact(s, text, seq);
-    },
+    managerReady: () => s.run === null && eligible(s),
+    managerCompact: (text, seq) => sequenceSteps.managerCompact(s, text, seq),
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
     holdsOperator: () => host.held.held(host.session).some((w) => w.sender.kind === 'operator'),
     resume: () => resume(s),

@@ -70,9 +70,12 @@ export interface ContextSequence {
   exited: (cause: 'close' | 'interrupt' | 'unstarted' | 'other') => Promise<boolean>;
   refusal: (tool: SequenceTool) => string | null;
   compact: (focus?: string) => boolean;
-  // A manager's `/compact`, its row logged at `seq`, sent as a compaction step on its own; null
-  // when the session can't run one (not Claude, archived, no worktree) or one is under way.
-  managerCompact: (text: string, seq: number) => Promise<boolean> | null;
+  // Whether a manager's `/compact` can run now: no sequence under way, and a session that can run
+  // one (Claude, not archived, its worktree there).
+  managerReady: () => boolean;
+  // A manager's `/compact`, its row logged at `seq`, run as a compaction step on its own; false when
+  // nothing could be sent.
+  managerCompact: (text: string, seq: number) => Promise<boolean>;
   holds: (seq: number) => boolean;
   holdsOperator: () => boolean;
   resume: () => Promise<void>;
@@ -97,9 +100,10 @@ export interface Run {
   // Started by the session's own turn, so a successful compaction with nothing held sends a
   // resume turn (#135).
   resume: boolean;
-  // A manager's `/compact` (ADR 0042 § 20): a compaction step on its own, with no nudge before it,
-  // whose end raises no level and pushes nothing, since the manager sent it and reads the outcome.
-  managerSent: boolean;
+  // A manager's `/compact` (ADR 0042 § 20), its text and its logged row: a compaction step on its
+  // own, with no nudge before it, whose end raises no level and pushes nothing, since the manager
+  // sent it and reads the outcome. Null for a nudge sequence.
+  managerSent: { text: string; seq: number } | null;
   compacting: boolean;
   reading: boolean;
   limit: boolean;
@@ -127,7 +131,7 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   inFlight: [],
   waitTurn: false,
   resume: false,
-  managerSent: false,
+  managerSent: null,
   compacting: false,
   reading: false,
   limit: false,
@@ -175,7 +179,7 @@ const armStep = (s: Seq, run: Run): void => {
 // A manager's `/compact` persists as delivering: after a self-update its held writes go out
 // directly, never behind a nudge nobody asked for.
 const persist = (s: Seq, run: Run): void => {
-  const phase = run.phase === 'batch' || run.managerSent ? 'deliver' : run.phase;
+  const phase = run.phase === 'batch' || run.managerSent !== null ? 'deliver' : run.phase;
   s.host.held.setSequence(s.host.session, { phase, landed: run.landed });
 };
 

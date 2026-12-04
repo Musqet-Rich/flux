@@ -11,22 +11,28 @@ import { logFold } from './log-fold.ts';
 //
 // A `turn.started` follows its own message straight away, except the agent's own `/compact`,
 // logged while the turn that called it runs and taken by the next turn. So a `self` turn takes
-// the latest top-level message no turn has followed yet, preferring a `/compact` (a write folded
-// into the calling turn may be logged after it). A held write (`deferred`) is never the box's own.
+// a top-level message no turn has followed yet: the latest `/compact` (a write folded into the
+// calling turn may be logged after it), else the earliest one in the box's voice (`Flux:`), else
+// the latest. A held write (`deferred`) is never the box's own.
 
 export interface SelfTurns {
   // Top-level messages logged since the last `turn.started`, oldest first.
-  unbound: { seq: number; compact: boolean }[];
+  unbound: { seq: number; text: string }[];
   rows: Set<number>;
 }
 
 const isCompact = (text: string): boolean => /^\/compact(?:\s|$)/u.test(text.trim());
 
+const isBoxVoice = (text: string): boolean => text.trimStart().startsWith('Flux:');
+
 const isSelf = (provenance: string[] | undefined): boolean =>
   provenance?.length === 1 && provenance[0] === 'self';
 
 const bind = (acc: SelfTurns, self: boolean): SelfTurns => {
-  const own = acc.unbound.findLast((row) => row.compact) ?? acc.unbound.at(-1);
+  const own =
+    acc.unbound.findLast((row) => isCompact(row.text)) ??
+    acc.unbound.find((row) => isBoxVoice(row.text)) ??
+    acc.unbound.at(-1);
   acc.unbound = [];
   if (!self || own === undefined) return acc;
   acc.rows.add(own.seq);
@@ -38,7 +44,7 @@ const fold: LogFold<SelfTurns> = {
   step: (acc, event) => {
     if (event.parent !== undefined) return acc;
     if (logFold.isOf(event, 'msg.user') && event.payload.deferred !== true) {
-      acc.unbound.push({ seq: event.seq, compact: isCompact(event.payload.text) });
+      acc.unbound.push({ seq: event.seq, text: event.payload.text });
       return acc;
     }
     if (logFold.isOf(event, 'turn.started')) return bind(acc, isSelf(event.payload.provenance));

@@ -177,7 +177,8 @@ const opaque = (type: string, payload: unknown): EventView => ({
 // as a note, the whole text behind the disclosure.
 const selfLine = 100;
 const fromBox = (text: string): EventView => {
-  const first = text.trim().split('\n')[0] ?? '';
+  // The box's nudges already open with `Flux:`, which the label says.
+  const first = (text.trim().split('\n')[0] ?? '').replace(/^Flux:\s*/u, '');
   const line = first.length > selfLine ? `${first.slice(0, selfLine)}…` : first;
   return { kind: 'report', text: `Flux · ${line}`, detail: text, tone: null, icon: 'compact' };
 };
