@@ -1,0 +1,59 @@
+{
+  "code": 0,
+  "signal": null,
+  "args": [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--dangerously-skip-permissions",
+    "--replay-user-messages",
+    "--model",
+    "claude-haiku-4-5",
+    "--setting-sources",
+    "project",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-session-persistence",
+    "--settings",
+    "<the settings above>"
+  ],
+  "settings": {
+    "hooks": {
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "node /var/folders/zb/0j34mr19225gnqz5tvzf0l2m0000gn/T/flux-capture-0vOxTt/stop-hook.mjs"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "agent": "Claude Code",
+  "version": "2.1.336 (Claude Code)",
+  "capturedAt": "2026-12-04",
+  "input": [
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Reply with the single word ok."
+      }
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Reply with the single word again."
+      }
+    }
+  ],
+  "source": "Every stdout line of one real `claude` process (the daemon's base flags plus --replay-user-messages, an empty MCP config with --strict-mcp-config, no session persistence, and the environment ENABLE_CLAUDEAI_MCP_SERVERS=false, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, MAX_THINKING_TOKENS=0; an empty scratch directory under the system temp dir). A Stop hook given through --settings blocks the first stop of each turn once (decision block, reason asking for the word reported) and lets the continued turn stop; two turns, the second written after the first result. Captured by capture-routing.mjs; nothing edited (ADR 0042 design note §§ 4, 19)."
+}
