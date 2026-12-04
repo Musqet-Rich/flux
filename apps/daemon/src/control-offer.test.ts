@@ -29,6 +29,8 @@ const idleSupervisor: ReturnType<Parameters<typeof createControlHandler>[0]['sup
   refusal: () => null,
   compact: () => Promise.resolve(),
   resume: () => Promise.resolve(),
+  provenance: () => [],
+  unconsumed: () => false,
 };
 
 // `refuse` stands in for a log that will not take the row (a full disk, say).

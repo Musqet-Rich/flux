@@ -42,6 +42,7 @@ test('a reply streams, a tool call is rendered, the turn ends with cost and the 
   expect(events.map((e) => e.type)).toEqual([
     'msg.user',
     'session.state',
+    'turn.started',
     'agent.spec',
     'tool.start',
     'tool.start',
@@ -52,14 +53,15 @@ test('a reply streams, a tool call is rendered, the turn ends with cost and the 
     'turn.ended',
     'session.state',
   ]);
-  expect(events[2]?.payload).toEqual({ model: 'claude-haiku-4-5-20251001' });
-  expect(events[3]?.payload).toMatchObject({ name: 'read', summary: 'read notes.txt' });
-  expect(events[9]?.payload).toMatchObject({
+  expect(events[2]?.payload).toEqual({ provenance: ['self'] });
+  expect(events[3]?.payload).toEqual({ model: 'claude-haiku-4-5-20251001' });
+  expect(events[4]?.payload).toMatchObject({ name: 'read', summary: 'read notes.txt' });
+  expect(events[10]?.payload).toMatchObject({
     costUsd: expect.any(Number),
     numTurns: 2,
     usage: { input: expect.any(Number) },
   });
-  const ended = events[9] as { payload: { costUsd: number } };
+  const ended = events[10] as { payload: { costUsd: number } };
   expect(ended.payload.costUsd).toBeGreaterThan(0);
   expect(ephemeral.some((m) => m.type === 'delta')).toBe(true);
   expect(spawns).toEqual([{ cwd: expect.any(String), session: 's1' }]);
@@ -107,7 +109,14 @@ test('a failed model call is logged raw and still ends the turn', async () => {
   await supervisor.send('hi');
   await untilState(emitted, 'idle');
   const types = log.read('s1', 0).events.map((e) => e.type);
-  expect(types).toEqual(['msg.user', 'session.state', 'raw', 'turn.ended', 'session.state']);
+  expect(types).toEqual([
+    'msg.user',
+    'session.state',
+    'turn.started',
+    'raw',
+    'turn.ended',
+    'session.state',
+  ]);
   await supervisor.close();
 });
 

@@ -38,6 +38,7 @@ export type {
 // spawn function (write side), both chosen by the pool from the session's agent kind. A nudge
 // sequence (create-context-sequence.ts) may hold a write and send its own steps first.
 const { append, changedFile, checkHead, lastSpec, restates, setState, stamped } = supervisorContext;
+const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
 
@@ -68,6 +69,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
+  turnProvenance.ended(ctx);
   if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
@@ -88,6 +90,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     mapped.context !== undefined ||
     mapped.compacting === true
   ) {
+    if (!ctx.started) turnProvenance.opened(ctx, mapped.compacting === true);
     supervisorTurns.started(ctx);
   }
   if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);
@@ -147,6 +150,7 @@ const handleExit = async (
 ): Promise<void> => {
   ctx.agent = null;
   supervisorTurns.reset(ctx);
+  turnProvenance.discard(ctx);
   ctx.adapter.reset();
   const other = unstarted ? 'unstarted' : 'other';
   const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : other;
@@ -179,7 +183,7 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
 // One turn's input to the agent, whoever wrote it: a write delivered as it arrived, or a nudge
 // sequence's step or held writes. Synchronous, so a write's log row and its delivery are never
 // separated by another write's. A `/model` naming one may move to a model with another window
-// (ADR 0042 § 20).
+// (ADR 0042 § 20). `compact` marks the agent's own `flux_compact` (turn-provenance.ts).
 const deliver = (
   ctx: Context,
   prompt: string,
@@ -187,8 +191,10 @@ const deliver = (
   files: AttachedRecord[],
   from: SendFrom,
   starts: boolean,
+  compact = false,
 ): void => {
   markWrite(ctx, from, starts);
+  turnProvenance.wrote(ctx, from, starts, compact);
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
   ensureAgent(ctx).send(prompt, images);
@@ -234,6 +240,7 @@ interface Outgoing {
   attachments: AttachedRecord[];
   from: SendFrom;
   draftOf?: number;
+  compact?: boolean;
 }
 
 const senderOf = (from: SendFrom) => {
@@ -269,7 +276,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
   if (admission === 'pass') {
-    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx));
+    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), out.compact);
     return event.seq;
   }
   const kind = nudgeTexts.kindOf(text);
@@ -334,6 +341,7 @@ const initial = (options: SupervisorOptions): Context => {
     started: false,
     settle: null,
     interrupting: false,
+    provenance: turnProvenance.fresh(),
     sequence: null,
   };
   ctx.sequence = sequenceOf(ctx);
@@ -353,6 +361,7 @@ const close = async (ctx: Context): Promise<void> => {
   if (ctx.state === 'running' || ctx.state === 'waiting_user') {
     setState(ctx, 'idle', 'agent closed');
   }
+  turnProvenance.discard(ctx);
 };
 
 export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {
@@ -386,6 +395,7 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
     interrupt: () => {
       if (ctx.agent === null) return;
       ctx.interrupting = true;
+      turnProvenance.interrupted(ctx);
       ctx.agent.interrupt();
     },
     close: () => close(ctx),
@@ -395,6 +405,8 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       ctx.agent?.kill();
     },
     state: () => ctx.state,
+    provenance: () => turnProvenance.current(ctx),
+    unconsumed: () => turnProvenance.hasUnconsumed(ctx),
     ...sequenceMethods(ctx),
   };
 };
@@ -417,6 +429,7 @@ const sequenceMethods = (
       reply: null,
       attachments: [],
       from: 'other',
+      compact: true,
     });
   },
   resume: async () => {

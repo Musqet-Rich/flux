@@ -5,6 +5,8 @@ import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { ContextSequence } from './create-context-sequence.ts';
 import type { EventInput, EventLog } from './create-event-log.ts';
 import type { RunningSpec, SendFrom, SupervisorOptions } from './supervisor-types.ts';
+import type { Provenance } from './turn-provenance.ts';
+import { turnProvenance } from './turn-provenance.ts';
 
 // A session supervisor's state and its smallest moves (create-session-supervisor.ts): logging,
 // the reported state, where HEAD is, and the context size stamped on a turn's end.
@@ -46,6 +48,8 @@ export interface Context extends SupervisorOptions {
   settle: ReturnType<typeof setTimeout> | null;
   // The operator interrupted: the exit that follows is theirs, not a crash.
   interrupting: boolean;
+  // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
+  provenance: Provenance;
   sequence: ContextSequence | null;
 }
 
@@ -78,12 +82,17 @@ const append = (ctx: Context, input: EventInput): FluxEvent => {
   return event;
 };
 
+// `idle` or `ended` to `running` is a turn edge: the turn's provenance follows its state row
+// (ADR 0042 § 4). `waiting_user` to `running` carries on the same turn.
 const setState = (ctx: Context, next: SessionState, reason?: string): void => {
-  if (ctx.state === next) return;
+  const was = ctx.state;
+  if (was === next) return;
   ctx.state = next;
   ctx.sessions.setState(ctx.session, next);
   const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
   append(ctx, { type: 'session.state', payload });
+  if (next !== 'running' || was === 'waiting_user') return;
+  append(ctx, { type: 'turn.started', payload: { provenance: turnProvenance.edge(ctx) } });
 };
 
 // A worktree git cannot read (gone from disk) leaves the record as it was.
@@ -115,4 +124,15 @@ export const supervisorContext: {
   setState: typeof setState;
   checkHead: typeof checkHead;
   stamped: typeof stamped;
-} = { changedFile, restates, lastSpec, append, setState, checkHead, stamped };
+  // Turn provenance (turn-provenance.ts), reached through here by the supervisor.
+  provenance: typeof turnProvenance;
+} = {
+  changedFile,
+  restates,
+  lastSpec,
+  append,
+  setState,
+  checkHead,
+  stamped,
+  provenance: turnProvenance,
+};
