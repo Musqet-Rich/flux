@@ -1,6 +1,7 @@
 import type { Ephemeral, SessionSummary } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { createAutoCompact } from '../src/auto-compact/create-auto-compact.ts';
 import type { ContextTracker } from '../src/create-context-tracker.ts';
 import { createContextTracker } from '../src/create-context-tracker.ts';
 import { createEventLog } from '../src/create-event-log.ts';
@@ -50,7 +51,8 @@ export const contextTrackerHarness = (existing?: DatabaseSync): ContextTrackerHa
   if (existing === undefined) createSessions(sessions);
   const frames: Ephemeral[] = [];
   const pushes: PushMessage[] = [];
-  const tracker = createContextTracker({ sessions, settings, now: () => now });
+  const auto = createAutoCompact({ db, sessions, settings });
+  const tracker = createContextTracker({ sessions, settings, now: () => now, auto });
   tracker.connect({
     emitEphemeral: (message) => {
       frames.push(message);

@@ -1,6 +1,7 @@
 import type { ContextLevel, Ephemeral, FluxSettings } from '@flux/protocol';
 
 import type { Thresholds } from './context-level.ts';
+import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
 import { contextLevel } from './context-level.ts';
 import type { ExitEnd, IdleNote, Outcome, PushState } from './context-pushes.ts';
 import { contextPushes } from './context-pushes.ts';
@@ -71,12 +72,15 @@ export interface ContextTracker {
   exited: (session: string, end?: ExitEnd) => void;
   // A line for the session's idle push, once (context-pushes.ts).
   idleNote: (session: string) => IdleNote | null;
+  // A `chain` manager's auto-compact (ADR 0042 § 12), when the daemon runs one.
+  auto?: AutoCompact;
 }
 
 export interface ContextTrackerOptions {
   sessions: SessionStore;
   settings: { get: () => FluxSettings };
   now?: () => Date;
+  auto?: AutoCompact;
 }
 
 const thresholdsOf = (flux: FluxSettings): Thresholds => ({
@@ -167,8 +171,10 @@ const ordinary = (
   const red = contextLevel.effective(t, prior).red;
   const live = !sessions.get(session).archived;
   const entry = rose && live && routed(tr, session, after, tokens);
+  // A `chain` manager under auto-compact is pushed only once its compaction has run (§ 12).
+  const governed = tr.options.auto?.governs(session) ?? false;
   const outcome =
-    crossed && live && !entry
+    crossed && live && !entry && !governed
       ? contextPushes.crossing(tr.pushes, session, tokens, red, op)
       : 'none';
   const judged = contextRearm.spendRaised(grown, next);
@@ -200,6 +206,7 @@ const afterCompaction = (
   tr.estimates.delete(session);
   const t = thresholds(tr);
   const { size, level, next } = contextRearm.postCompaction(c, tokens, floor, estimate, t);
+  tr.options.auto?.landed(session, size);
   let stored: ContextState = {
     ...next,
     tokens,
@@ -306,6 +313,7 @@ const cleared = (tr: Tracker, session: string): void => {
   tr.pushes.notes.delete(session);
   tr.estimates.delete(session);
   tr.stillRedCheck.delete(session);
+  tr.options.auto?.cleared(session);
   emit(tr, session, next);
 };
 
@@ -358,6 +366,7 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
     stillRedCheck: new Set<string>(),
   };
   return {
+    ...(options.auto === undefined ? {} : { auto: options.auto }),
     connect: (sinks) => {
       tr.sinks = sinks;
       pushes.push = sinks.push;

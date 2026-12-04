@@ -2,6 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import type { Attention } from './attention/create-attention.ts';
 import { createAttention } from './attention/create-attention.ts';
+import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
+import { createAutoCompact } from './auto-compact/create-auto-compact.ts';
 import type { ReportStore } from './chain-floor/create-report-store.ts';
 import { createReportStore } from './chain-floor/create-report-store.ts';
 import type { EventLog } from './create-event-log.ts';
@@ -26,6 +28,8 @@ export interface ManagerStores {
   inbox: InboxStore;
   router: Router;
   attention: Attention;
+  // The chain managers' auto-compact (§ 12), opened with the settings it reads the red line from.
+  openAuto: (settings: Parameters<typeof createAutoCompact>[0]['settings']) => AutoCompact;
 }
 
 export const openManagerStores = (
@@ -40,5 +44,6 @@ export const openManagerStores = (
     inbox,
     router: createRouter({ ...base, inbox, reports, marks: createRoutingMarks(db) }),
     attention: createAttention({ db, sessions: base.sessions }),
+    openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
   };
 };

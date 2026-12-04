@@ -24,11 +24,13 @@ export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from 
 // itself that ends over a threshold runs the same sequence at once, with nothing held. The
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
 // there is one idle, with its push and ring. A manager's `/compact` runs as the compaction step
-// alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end.
+// alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end. A
+// `chain` manager is never nudged: its due auto-compact (ADR 0042 § 12) runs as that step alone.
 
 const { afterNudge, begin, causes, deliverNext, dropInFlight, endCompaction, sendNudge } =
   sequenceSteps;
-const { abandon, clear, eligible, finish, levelNow, persist, skipTo, taken, waiting } = sequenceRun;
+const { abandon, clear, eligible, finish, levelNow, managed, persist, skipTo, taken, waiting } =
+  sequenceRun;
 
 // The compaction step waits past a turn the harness started: of the rows so far only the
 // `/compact` row itself is skipped, and the step's range starts again after them, judged afresh.
@@ -91,9 +93,21 @@ const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
   return false;
 };
 
+// A `chain` manager's turn that ends above its trigger makes its compaction due (ADR 0042 § 12);
+// the daemon sends it at once while nothing waits behind the turn and the delivery check allows,
+// and otherwise it runs before the manager's next turn-starting write. A `self` turn never does.
+const autoStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
+  const { session, tracker } = s.host;
+  if (end.self === true || tracker.auto === undefined) return false;
+  if (!tracker.auto.turnEnded(session) || end.unconsumed || !eligible(s)) return false;
+  if (heldNow(s) > 0 || !tracker.auto.sendable(session)) return false;
+  return begin(s);
+};
+
 // A turn the session started itself, ending over a threshold with nothing pending behind it,
 // runs the sequence at once.
 const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
+  if (managed(s)) return autoStart(s, end);
   if (end.fromSend || end.unconsumed || !eligible(s)) return false;
   if (!s.host.tracker.nudgeDue(s.host.session)) return false;
   if (heldNow(s) > 0) return false;
@@ -125,9 +139,11 @@ const exited = async (
   if (cause === 'interrupt') {
     sequenceSteps.dropUnsent(s, run, 'interrupt');
     skipTo(s, run, s.host.lastSeq());
-    // A manager's `/compact` skips the next nudge only when the interrupt dropped a write.
+    // A manager's `/compact`, or a manager's auto-compact (§ 12, which stays due), skips the next
+    // nudge only when the interrupt dropped a write.
     const dropping = s.host.held.held(s.host.session).length > 0;
-    const skip = run.phase !== 'batch' && (run.managerSent === null || dropping);
+    const own = run.managerSent === null && !run.auto;
+    const skip = run.phase !== 'batch' && (own || dropping);
     if (skip) s.host.held.setSkipNudge(s.host.session, true);
     if (dropping) dropHeldWrites(s.host.drops, s.host.session, 'interrupt');
     finish(s, run);
@@ -160,6 +176,8 @@ const admit = (s: Seq, text: string, from: SendFrom, startsTurn: boolean): Admis
   const skip = from === 'operator' && held.skipNudge(session);
   if (skip) held.setSkipNudge(session, false);
   if (!startsTurn || skip || nudgeTexts.isSetting(text) || !eligible(s)) return 'pass';
+  // A `chain` manager's due compaction runs before the write, sent at once (ADR 0042 § 12).
+  if (managed(s)) return tracker.auto?.due(session) === true ? 'start' : 'pass';
   return tracker.nudgeDue(session) ? 'start' : 'pass';
 };
 
