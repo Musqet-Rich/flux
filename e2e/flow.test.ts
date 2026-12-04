@@ -197,13 +197,19 @@ const secondTabSawTurn = async (other: Page): Promise<void> => {
   await other.close();
 };
 
-// A wide window (ADR 0033): Changes opens beside the chat, the chat still there, the divider
-// between them, and the pane's close returns to the chat alone; back on the phone's width the
-// same route is the Changes screen on its own.
+// A wide window (ADR 0033, ADR 0042 § 17): the session tree is a sidebar, no tabs; Changes opens
+// beside the chat, the chat still there, the divider between them, and the pane's close returns
+// to the chat alone. Narrower, under 64rem, the same route is the Changes screen on its own and
+// folds the sidebar to its rail until it closes; the tree button folds it for good, on this
+// device. Back on the phone's width the sidebar is gone.
 const splitOnWide = async (page: Page): Promise<void> => {
   await page.setViewportSize({ width: 1280, height: 812 });
+  const tree = page.locator('#tree-sidebar');
+  const rail = page.locator('#sidebar-tree-button');
+  await expect(tree.getByRole('navigation', { name: 'Sessions' })).toBeVisible();
   await page.getByRole('button', { name: 'Changes' }).click();
   await expect(page.locator('.split')).toBeVisible();
+  await expect(tree).toBeVisible();
   await expect(page.locator('.session .composer textarea')).toBeVisible();
   await expect(page.locator('.panel .count')).toHaveText('1 changed');
   await expect(page.getByRole('separator', { name: 'Resize panes' })).toBeVisible();
@@ -211,7 +217,20 @@ const splitOnWide = async (page: Page): Promise<void> => {
   await expect(page.locator('.split')).toHaveCount(0);
   await expect(page.locator('.session .composer textarea')).toBeFocused();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/u);
+  await page.setViewportSize({ width: 900, height: 812 });
+  await page.getByRole('button', { name: 'Changes' }).click();
+  await expect(page.locator('.panel .count')).toHaveText('1 changed');
+  await expect(tree).toBeHidden();
+  await expect(rail).toBeVisible();
+  await page.goBack();
+  await expect(tree).toBeVisible();
+  await rail.click();
+  await expect(tree).toBeHidden();
+  expect(await page.evaluate("localStorage.getItem('flux.sidebarFolded')")).toBe('true');
+  await rail.click();
+  await expect(tree).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });
+  await expect(rail).toBeHidden();
 };
 
 const commentOnDiff = async (page: Page): Promise<void> => {

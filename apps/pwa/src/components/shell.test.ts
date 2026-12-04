@@ -8,6 +8,7 @@ import DaemonPicker from './DaemonPicker.vue';
 import HelpModal from './HelpModal.vue';
 import Shell from './Shell.vue';
 import TreeDrawer from './TreeDrawer.vue';
+import TreeSidebar from './TreeSidebar.vue';
 
 // Shell owns the ⓘ "Ask about Flux" entry point: it opens the help modal and, on a created help
 // session, navigates to it and closes the modal. It also groups the sessions screen into one
@@ -29,7 +30,6 @@ const memoryHistory = (): RouterHistory => {
 };
 
 const stubs = {
-  SessionTabs: true,
   SessionScreens: true,
   SettingsView: true,
   NewSessionView: true,
@@ -119,22 +119,31 @@ const header = async (phone: boolean) => {
   return { box, router, wrapper };
 };
 
-test('a phone header is the tree button and title; the tabs are hidden, not gone', async () => {
+test('a phone header is the tree button and title; the sidebar is hidden', async () => {
   const { box, router, wrapper } = await header(true);
   router.go({ name: 'new' });
   expect(wrapper.get('tree-drawer-stub').attributes('style')).toBeUndefined();
-  expect(wrapper.get('session-tabs-stub').attributes('style')).toBe('display: none;');
-  expect(wrapper.findComponent(DaemonPicker).exists()).toBe(false);
+  expect(wrapper.get('aside.sidebar').attributes('style')).toBe('display: none;');
+  expect(wrapper.find('header.top').findComponent(DaemonPicker).exists()).toBe(false);
   wrapper.findComponent(TreeDrawer).vm.$emit('archived');
   await flushPromises();
   expect(router.current.route).toEqual({ name: 'sessions' });
   box.store.stop();
 });
 
-test('a wide header keeps the daemon picker and the tabs, the drawer hidden', async () => {
-  const { box, wrapper } = await header(false);
+test('a wide screen has the tree in the sidebar, the drawer hidden and no tabs', async () => {
+  const { box, router, wrapper } = await header(false);
   expect(wrapper.get('tree-drawer-stub').attributes('style')).toBe('display: none;');
-  expect(wrapper.get('session-tabs-stub').attributes('style')).toBeUndefined();
-  expect(wrapper.findComponent(DaemonPicker).exists()).toBe(true);
+  expect(wrapper.get('aside.sidebar').attributes('style')).toBeUndefined();
+  expect(wrapper.find('session-tabs-stub').exists()).toBe(false);
+  expect(wrapper.get('aside.sidebar').findComponent(DaemonPicker).exists()).toBe(true);
+  const sidebar = wrapper.findComponent(TreeSidebar);
+  sidebar.vm.$emit('select', 'a');
+  await flushPromises();
+  expect(router.current.route).toEqual({ name: 'session', session: 'a' });
+  expect(sidebar.props('paned')).toBe(false);
+  router.go({ name: 'changes', session: 'a' });
+  await flushPromises();
+  expect(sidebar.props('paned')).toBe(true);
   box.store.stop();
 });

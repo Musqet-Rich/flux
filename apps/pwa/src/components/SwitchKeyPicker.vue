@@ -5,7 +5,7 @@ import type { Store } from '../store/create-store.ts';
 import { switchKey } from '../store/switch-key.ts';
 import { switchChord } from './switch-chord.ts';
 
-// This device's "Switch tabs with" choice (store/switch-key.ts): a select that applies on
+// This device's "Switch sessions with" choice (store/switch-key.ts): a select that applies on
 // change, there being nothing to save to the box. Options are named in the device's keyboard's
 // terms, and each chord's cost elsewhere (a text box's caret, the browser's own shortcut) is
 // the hint under it, since every arrow chord has one but the default. On a PC ⌘⌥ and ⌃⌥ are
@@ -36,7 +36,7 @@ const pick = (event: Event): void => {
 
 <template>
   <div class="switch-key">
-    <label for="flux-switch-key">Switch tabs with</label>
+    <label for="flux-switch-key">Switch sessions with</label>
     <select
       id="flux-switch-key"
       :value="current"
@@ -46,7 +46,7 @@ const pick = (event: Event): void => {
       <option v-for="o in options" :key="o.name" :value="o.name">{{ o.label }}</option>
     </select>
     <p id="flux-switch-key-hint" class="hint">
-      Steps along the session tabs, wrapping at the ends.
+      Steps along the session tree's rows, wrapping at the ends.
       <template v-if="hint !== ''">{{ hint }}</template>
     </p>
   </div>

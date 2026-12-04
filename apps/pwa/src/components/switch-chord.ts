@@ -2,16 +2,16 @@ import type { SwitchKey } from '../store/store-state.ts';
 import { enterKey } from './enter-key.ts';
 import { inText } from './in-text.ts';
 
-// The keyboard's way between session tabs, under the device's choice (store/switch-key.ts):
-// the chosen chord with → or ↓ steps to the next tab, with ← or ↑ to the one before, wrapping
-// at the ends (SessionTabs). A chord is judged on keydown with its modifiers held exactly, so
-// ⌃⌥⇧← is nobody's. A chord with a job in a text box is the box's while the focus is in one;
-// which have one depends on the keyboard: on a Mac ⌥← is a word back, ⇧← a character
-// selected, ⌘← the line's start, ⌘⇧← the line selected to its start and ⌥↑ the paragraph's,
-// so from the composer only ⌃⌥ and ⌘⌥ switch; on a PC words are Ctrl's, so ⌥ (Alt) is free
-// there too. A held key is one step, not a step a repeat (SessionTabs, which keeps the repeats
-// from the browser too): each switch pushes a history entry and syncs a log. An IME's key, or
-// one something else consumed, is left.
+// The keyboard's way between sessions, under the device's choice (store/switch-key.ts):
+// the chosen chord with → or ↓ steps to the next row of the session tree, with ← or ↑ to the
+// one before, wrapping at the ends (useSwitchChord). A chord is judged on keydown with its
+// modifiers held exactly, so ⌃⌥⇧← is nobody's. A chord with a job in a text box is the box's
+// while the focus is in one; which have one depends on the keyboard: on a Mac ⌥← is a word
+// back, ⇧← a character selected, ⌘← the line's start, ⌘⇧← the line selected to its start and
+// ⌥↑ the paragraph's, so from the composer only ⌃⌥ and ⌘⌥ switch; on a PC words are Ctrl's, so
+// ⌥ (Alt) is free there too. A held key is one step, not a step a repeat (useSwitchChord, which
+// keeps the repeats from the browser too): each switch pushes a history entry and syncs a log.
+// An IME's key, or one something else consumed, is left.
 
 type Held = Readonly<{ meta: boolean; ctrl: boolean; alt: boolean; shift: boolean }>;
 
@@ -60,7 +60,7 @@ const matches = (event: KeyboardEvent, keys: Held): boolean =>
   event.altKey === keys.alt &&
   event.shiftKey === keys.shift;
 
-// The step a keydown asks for under `name`: 1 for the next tab, -1 for the one before, 0 for
+// The step a keydown asks for under `name`: 1 for the next row, -1 for the one before, 0 for
 // a key that is not the chord or not the app's to take.
 const step = (name: SwitchKey, event: KeyboardEvent, mac: boolean): -1 | 0 | 1 => {
   if (name === 'off' || event.defaultPrevented || event.isComposing) return 0;
@@ -111,7 +111,7 @@ const hint = (name: SwitchKey, mac: boolean): string => {
       ? `${composers('moves to the line’s start or end')} Elsewhere the browser’s Back gives way.`
       : composers('moves by word'),
     shift: composers('selects a character'),
-    off: 'No keyboard shortcut between tabs, and none to the message box.',
+    off: 'No keyboard shortcut between sessions, and none to the message box.',
   };
   return hints[name];
 };

@@ -114,7 +114,7 @@ const close = async (): Promise<void> => {
    cannot squash either to nothing, and at the narrowest wide screen the two floors still fit. */
 .split > .chat {
   flex: 0 1 calc((100% - var(--divider)) * var(--share));
-  min-width: 24rem;
+  min-width: min(24rem, 45%);
 }
 
 .pane {
@@ -126,6 +126,6 @@ const close = async (): Promise<void> => {
 }
 
 .split > .pane {
-  min-width: 24rem;
+  min-width: min(24rem, 45%);
 }
 </style>

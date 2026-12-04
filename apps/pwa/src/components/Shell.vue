@@ -1,18 +1,19 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, watch } from 'vue';
 
 import type { Route, Router } from '../router/create-router.ts';
 import type { Store } from '../store/create-store.ts';
 import AppHeader from './AppHeader.vue';
 import ArchivedSessions from './ArchivedSessions.vue';
-import HelpModal from './HelpModal.vue';
 import NewSessionView from './NewSessionView.vue';
 import SessionScreens from './SessionScreens.vue';
 import SettingsView from './SettingsView.vue';
 import StatusBar from './StatusBar.vue';
+import TreeSidebar from './TreeSidebar.vue';
 
-// The paired app: the header (tabs and the global buttons) on top, the routed screen in the
-// middle, status at the bottom.
+// The paired app: the header (the phone's tree button and the global buttons) on top, the
+// routed screen in the middle with the session tree's sidebar beside it from 48rem
+// (TreeSidebar), status at the bottom.
 
 // Loaded on demand: the runner is a rarely-opened screen, and this also keeps Shell within its
 // dependency budget (a static import would make it one over).
@@ -23,6 +24,8 @@ const props = defineProps<{ store: Store; router: Router }>();
 const state = props.store.state;
 const route = computed(() => props.router.current.route);
 const active = computed(() => ('session' in route.value ? route.value.session : null));
+// A session's panel route (Changes, Files, a diff, an editor), which squeezes the sidebar.
+const paned = computed(() => active.value !== null && route.value.name !== 'session');
 const error = computed(() => state.error?.message ?? null);
 const live = computed(() => state.sessions.filter((s) => s.archived !== true));
 // The status bar's context-window reading is per-session, kept with the open session's log view
@@ -38,17 +41,11 @@ const context = computed(() => {
 });
 const contextLevel = computed(() => summary.value?.contextLevel ?? null);
 
-const helpOpen = ref(false);
-
 const go = (to: Route): void => {
   props.router.go(to);
 };
 const openSession = (session: string): void => {
   go({ name: 'session', session });
-};
-const onHelpCreated = (session: { session: string }): void => {
-  helpOpen.value = false;
-  openSession(session.session);
 };
 const enablePush = (): void => {
   void props.store.enablePush();
@@ -73,40 +70,46 @@ watch(
 <template>
   <AppHeader
     :store="store"
-    :sessions="state.sessions"
     :active="active"
-    :chord="state.switchKey"
     :screen="route.name"
     @select="openSession"
     @create="go({ name: 'new' })"
     @archived="go({ name: 'sessions' })"
     @runner="go({ name: 'runner' })"
-    @help="helpOpen = true"
     @settings="go({ name: 'settings' })"
   />
-  <HelpModal v-if="helpOpen" :store="store" @created="onHelpCreated" @close="helpOpen = false" />
-  <main class="body">
-    <div v-if="route.name === 'sessions'" class="list">
-      <section class="empty">
-        <p v-if="live.length === 0">No sessions yet.</p>
-        <p v-else>Pick a session above.</p>
-        <button type="button" @click="go({ name: 'new' })">New session</button>
-      </section>
-      <ArchivedSessions :store="store" @reopened="openSession" />
-    </div>
-    <NewSessionView v-else-if="route.name === 'new'" :store="store" @created="openSession" />
-    <SettingsView
-      v-else-if="route.name === 'settings'"
+  <div class="frame">
+    <TreeSidebar
       :store="store"
-      @back="go({ name: 'sessions' })"
+      :active="active"
+      :paned="paned"
+      @select="openSession"
+      @create="go({ name: 'new' })"
+      @archived="go({ name: 'sessions' })"
     />
-    <CommandRunner
-      v-else-if="route.name === 'runner'"
-      :store="store"
-      @back="go({ name: 'sessions' })"
-    />
-    <SessionScreens v-else :store="store" :route="route" @go="go" />
-  </main>
+    <main class="body">
+      <div v-if="route.name === 'sessions'" class="list">
+        <section class="empty">
+          <p v-if="live.length === 0">No sessions yet.</p>
+          <p v-else>Pick a session from the tree.</p>
+          <button type="button" @click="go({ name: 'new' })">New session</button>
+        </section>
+        <ArchivedSessions :store="store" @reopened="openSession" />
+      </div>
+      <NewSessionView v-else-if="route.name === 'new'" :store="store" @created="openSession" />
+      <SettingsView
+        v-else-if="route.name === 'settings'"
+        :store="store"
+        @back="go({ name: 'sessions' })"
+      />
+      <CommandRunner
+        v-else-if="route.name === 'runner'"
+        :store="store"
+        @back="go({ name: 'sessions' })"
+      />
+      <SessionScreens v-else :store="store" :route="route" @go="go" />
+    </main>
+  </div>
   <StatusBar
     :status="state.status"
     :daemon="state.daemon"
@@ -121,8 +124,15 @@ watch(
 </template>
 
 <style scoped>
+.frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
 .body {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;

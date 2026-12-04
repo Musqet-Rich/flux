@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import type { TreeSession } from '../tree/tree-types.ts';
@@ -131,10 +131,10 @@ test('a dialog over the drawer keeps its own Tab; a focus fallen out comes back 
   await flushPromises();
   const over = document.createElement('div');
   over.setAttribute('aria-modal', 'true');
-  over.append(document.createElement('button'));
+  const inner = document.createElement('button');
+  over.append(inner);
   wrapper.get('.drawer').element.append(over);
-  const inner = over.querySelector('button');
-  inner?.focus();
+  inner.focus();
   expect(tabKey()).toBe(true);
   expect(document.activeElement).toBe(inner);
   over.remove();
@@ -196,5 +196,22 @@ test('the tree stays mounted while shut, and a wide screen closes an open drawer
   await wrapper.setProps({ phone: false });
   expect(shown(wrapper)).toBe(false);
   expect(wrapper.findComponent(SessionTree).vm.$.uid).toBe(uid);
+  done();
+});
+
+test("shut by a wide screen that hid its opener, the focus goes to the sidebar's tree button", async () => {
+  const { wrapper, done } = await mountDrawer([s('a', 1)]);
+  const sidebar = document.createElement('button');
+  sidebar.id = 'sidebar-tree-button';
+  document.body.append(sidebar);
+  await trigger(wrapper).trigger('click');
+  // Hidden by the host: happy-dom draws no boxes, so the empty rect list says so.
+  vi.spyOn(trigger(wrapper).element, 'getClientRects').mockReturnValue(
+    [] as unknown as DOMRectList,
+  );
+  await wrapper.setProps({ phone: false });
+  await flushPromises();
+  expect(document.activeElement).toBe(sidebar);
+  sidebar.remove();
   done();
 });
