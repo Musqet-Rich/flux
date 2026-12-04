@@ -8,9 +8,10 @@ import { fluxEvent } from '@flux/protocol';
 //
 // Writes are tallied apart from the turn: those logged before the turn's `turn.started` are its
 // own, and those logged after it (folded into it, or queued for the next) count for it and are
-// carried to the next turn once, where one counts only if that turn's provenance names its sender
-// (route-parts.ts): a write's sender is only known once its send returns, after the next turn may
-// have started, so the test waits for the turn's end rather than its `turn.started`.
+// carried on, counting for a later turn only if its provenance names their sender (route-parts.ts),
+// until a turn that names it ends: a harness takes one queued write per turn, so a write may wait
+// several. A write's sender is only known once its send returns, after the next turn may have
+// started, so the test waits for the turn's end rather than its `turn.started`.
 
 export interface TallyWrite {
   seq: number;
@@ -93,13 +94,14 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
 // sent during a `/compact` counts for the turn after it (slice gap G1).
 const isSelf = (t: TurnTally): boolean => t.provenance.length === 1 && t.provenance[0] === 'self';
 
-// The turn was routed or dropped: the writes logged after its start are carried to the next turn
-// (§ 4 clears provenance at the turn's end, so no further), and a `{self}` turn leaves them as
-// they were.
-const reset = (t: TurnTally): void => {
+// The turn was routed or dropped. Its own writes (logged before it started) are gone, and so are
+// carried ones it `named` (their sender is in its provenance); those logged after it started are
+// carried on. A `{self}` turn leaves the writes as they were.
+const reset = (t: TurnTally, named: (w: TallyWrite) => boolean): void => {
   const after = t.writes.filter((w) => !w.carried && t.startSeq > 0 && w.seq > t.startSeq);
-  for (const w of isSelf(t) ? [] : after) w.carried = true;
-  const kept = isSelf(t) ? t.writes : after;
+  const waiting = t.writes.filter((w) => w.carried && !named(w));
+  for (const w of after) w.carried = true;
+  const kept = isSelf(t) ? t.writes : [...waiting, ...after];
   Object.assign(t, { ...fresh(), writes: kept });
 };
 

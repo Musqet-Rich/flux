@@ -47,6 +47,8 @@ export interface RouterHarness {
   setDown: (session: string) => void;
   entries: (manager: string) => InboxEntry[];
   routed: (child: string) => unknown[];
+  // Takes an entry out of `queued` (as an escalation does), so a later one cannot absorb it.
+  escalate: (manager: string, id: string) => void;
 }
 
 const tree: [string, string | undefined, boolean][] = [
@@ -166,6 +168,9 @@ export const routerHarness = (chainGate = true): RouterHarness => {
     log,
     sessions,
     router,
+    escalate: (manager, entry) => {
+      inbox.escalate(manager, entry);
+    },
     emitted,
     ...driver({ log, sessions, stores, router, emit }),
     setDown: (session) => {

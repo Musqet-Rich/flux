@@ -116,23 +116,26 @@ export const routeParts = (o: PartsOptions): Parts => {
     if (routesTurn(o, session, end)) {
       write(o, session, routeDrafts.turn(turnFacts(o, session, t, end)));
     }
-    if (end !== null) turnTally.reset(t);
+    const named = (w: TallyWrite): boolean => t.provenance.includes(senderOf(o, session, w) ?? '');
+    if (end !== null) turnTally.reset(t, named);
   };
   return {
     observe: (event) => {
       const { session } = event;
       const t = tallyOf(session);
-      if (turnTally.dangling(t, event)) route(session, t, 'crashed');
+      if (turnTally.dangling(t, event)) route(session, t, t.interrupted ? 'idle' : 'crashed');
       const end = turnTally.observe(t, event);
       if (event.type === 'ask' && event.parent === undefined) {
         const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
         write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
       }
       route(session, t, end);
-      // A session at rest (`idle` or `ended`) with no turn open has nothing left to carry.
-      const rest = event.type === 'session.state' && event.payload.state !== 'running';
-      const atRest = rest && event.payload.state !== 'waiting_user' && !t.open;
-      if (atRest || turnTally.empty(t)) tallies.delete(session);
+      // No process is left to take a carried write once the agent exits or is closed; the idle
+      // after a `turn.ended` keeps them, since the next turn may be theirs.
+      const gone = event.type === 'session.state' && !t.open;
+      const exited =
+        gone && (event.payload.state === 'ended' || event.payload.reason === 'agent closed');
+      if (exited || turnTally.empty(t)) tallies.delete(session);
     },
     interrupted: (session) => {
       const t = tallies.get(session);

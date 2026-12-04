@@ -186,6 +186,42 @@ test('a write carried to the next turn counts only if that turn names its sender
   expect(t.entries('g').map((e) => e.kind)).toEqual(['stopped', 'note']);
 });
 
+test('a write carried past the idle after a turn counts for the turn that takes it', () => {
+  const t = routerHarness();
+  t.turn('c', { ...fromG(t), end: 'open' });
+  t.from('g', 'next, as a batch', 'batch')('c');
+  t.finish('c');
+  t.escalate('g', 'e1');
+  t.turn('c', { provenance: ['manager:g'], notifies: done() });
+  expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
+    ['stopped', true],
+    ['done', false],
+  ]);
+});
+
+test('writes queued behind a turn wait until the turn that names their sender', () => {
+  const t = routerHarness();
+  t.turn('c', { provenance: [], end: 'open' });
+  t.from('g', 'first')('c');
+  t.from('fm', 'second', 'batch')('c');
+  t.finish('c');
+  t.escalate('fm', 'e1');
+  t.turn('c', { provenance: ['manager:g'], notifies: done() });
+  t.turn('c', { provenance: ['manager:fm'], notifies: done() });
+  expect(t.entries('fm').map((e) => [e.kind, e.state, e.waking])).toEqual([
+    ['stopped', 'escalated', true],
+    ['done', 'queued', false],
+  ]);
+});
+
+test('a turn the operator interrupted that never ended is a note when the next starts', () => {
+  const t = routerHarness();
+  t.turn('c', { ...fromG(t), end: 'open' });
+  t.router.interrupted('c');
+  t.append('c', 'turn.started', { provenance: ['operator'] });
+  expect(t.entries('g')).toMatchObject([{ kind: 'note', waking: false }]);
+});
+
 test('in a nudge sequence each turn routes at its own end, with only its own writes', () => {
   const t = routerHarness();
   t.turn('c', { provenance: [], notifies: blocked, end: 'open' });
