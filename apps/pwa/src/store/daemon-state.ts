@@ -58,6 +58,7 @@ const blank = (i: StoreInternals): void => {
   s.home = null;
   s.contextSettings = false;
   s.alerts = false;
+  s.attentionCapable = false;
   s.update = { target: null, phase: null, failed: null };
   s.updateCheck = null;
   s.push = 'unavailable';
