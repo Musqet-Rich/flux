@@ -181,6 +181,7 @@ test('thinking and vcs signals go out as ephemerals and never touch the log', as
   expect(log.read('s1', 0).events.map((e) => e.type)).toEqual([
     'msg.user',
     'session.state',
+    'turn.started',
     'session.state',
   ]);
   await supervisor.close();

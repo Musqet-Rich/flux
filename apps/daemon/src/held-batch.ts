@@ -3,12 +3,14 @@ import type { AttachedRecord, SendFrom } from './supervisor-types.ts';
 
 // The held writes of a nudge sequence go out as one turn of their own (ADR 0042 § 20): their
 // texts in arrival order, the operator's last, so a manager's write never lands after the
-// operator's steer; the attachments are the union; the turn is the operator's if any write was.
+// operator's steer; the attachments are the union; the turn is the operator's if any write was,
+// and its provenance carries every sender (ADR 0042 § 4).
 
 export interface Batch {
   prompt: string;
   files: AttachedRecord[];
   from: SendFrom;
+  senders?: SendFrom[];
 }
 
 const fromOf = (sender: Sender): SendFrom => {
@@ -27,6 +29,7 @@ const batch = (writes: HeldWrite[]): Batch => {
     prompt: ordered.map((w) => w.prompt).join('\n\n'),
     files: [...files.values()],
     from: last === undefined ? 'other' : fromOf(last.sender),
+    senders: ordered.map((w) => fromOf(w.sender)),
   };
 };
 

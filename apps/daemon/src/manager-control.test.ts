@@ -42,6 +42,8 @@ const fakeSupervisor =
     refusal: () => null,
     compact: () => Promise.resolve(),
     resume: () => Promise.resolve(),
+    provenance: () => [],
+    unconsumed: () => false,
   });
 
 // Creates the row as the real create op does, its opener written with it.

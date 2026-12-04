@@ -96,6 +96,10 @@ export interface EventPayloads {
   'msg.assistant': { text: string };
   'tool.start': { toolId: string; name: string; input: unknown; summary: string };
   'tool.end': { toolId: string; ok: boolean; summary: string; output?: unknown };
+  // A turn began (ADR 0042 § 4): the session went from `idle` or `ended` to `running`.
+  // `provenance` is who the turn is for, the sources of the writes it takes: `operator`,
+  // `manager:<session>`, `wake` or `self` (an open set); empty for a turn the agent started itself.
+  'turn.started': { provenance?: string[] };
   'turn.ended': {
     costUsd?: number;
     durationMs?: number;
@@ -250,6 +254,8 @@ export const eventPayloads: PayloadGuards = {
     isString(v['summary']),
   'tool.end': (v): v is EventPayloads['tool.end'] =>
     isRecord(v) && isString(v['toolId']) && isBoolean(v['ok']) && isString(v['summary']),
+  'turn.started': (v): v is EventPayloads['turn.started'] =>
+    isRecord(v) && isOptional(v['provenance'], isStrings),
   'turn.ended': (v): v is EventPayloads['turn.ended'] =>
     isRecord(v) &&
     isOptional(v['costUsd'], isNumber) &&
