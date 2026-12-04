@@ -159,21 +159,37 @@ test('a /compact first in line that opens with no compaction lines did nothing: 
   expect(hasUnconsumed(s)).toBe(false);
 });
 
-test("a turn that opens with a write ahead of the /compact is the write's; the /compact waits", () => {
+test("a turn that opens with no compaction lines and a write ahead of the /compact is the write's", () => {
   const s = at();
   wrote(s, [m1], false);
   wrote(s, ['other'], false, true);
-  expect(opened(s, true)).toBe(false);
+  expect(opened(s, false)).toBe(false);
   expect(turnProvenance.current(s)).toEqual(['manager:m1']);
   expect(hasUnconsumed(s)).toBe(true);
 });
 
-test('a stray edge with only the /compact waiting is not taken for its turn', () => {
+test('the compaction opens as self even behind a folded write re-marked to wait', () => {
+  // The /compact and a write W both sent during the turn; it ends with W pending in the binder.
+  const s = runningTurn();
+  wrote(s, [m1], false);
+  wrote(s, ['other'], false, true);
+  ended(s, true);
+  expect(opened(s, true)).toBe(true);
+  expect(turnProvenance.current(s)).toEqual(['self']);
+  // W still waits, for its own turn or the settle window.
+  ended(s, true);
+  expect(opened(s, false)).toBe(false);
+  expect(turnProvenance.current(s)).toEqual(['manager:m1']);
+  expect(hasUnconsumed(s)).toBe(false);
+});
+
+test('a stray edge with only the /compact waiting logs nothing; its first line logs the one row', () => {
   const s = at();
   wrote(s, ['other'], false, true);
-  expect(edge(s)).toEqual([]);
+  expect(edge(s)).toBeNull();
   expect(hasUnconsumed(s)).toBe(true);
   expect(opened(s, true)).toBe(true);
+  expect(turnProvenance.current(s)).toEqual(['self']);
 });
 
 test("an interrupt makes the running turn the operator's and discards what was sent", () => {

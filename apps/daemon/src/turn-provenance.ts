@@ -97,17 +97,27 @@ const take = (p: Provenance): void => {
   p.unconsumed = kept;
 };
 
-// A turn edge, or a turn the daemon starts while the session is already reported running (a nudge
-// sequence's step). A write that crosses the edge while the agent's own `/compact` is first in
+// A turn the daemon starts while the session is already reported running (a nudge sequence's
+// step or held batch), so with no edge: it takes its writes at once. Returns what its
+// `turn.started` carries.
+const sent = (ctx: ProvenanceState): string[] => {
+  take(ctx.provenance);
+  return listed(ctx.provenance.turn);
+};
+
+// A turn edge. A write that crosses the edge while the agent's own `/compact` is first in
 // line (sent after the calling turn ended, before the compaction's first line) is queued behind
-// it: this turn is the compaction's, `{self}`, and the write waits for the turn after. With no
-// write behind it (a stray edge, such as a late answer), the `/compact` waits for its own lines.
-// Returns what the turn's `turn.started` carries.
-const edge = (ctx: ProvenanceState): string[] => {
+// it: this turn is the compaction's, `{self}`, and the write waits for the turn after. With only
+// the `/compact` waiting (a stray edge, such as a late answer), the edge takes nothing and logs
+// nothing: the compaction's first line does both, so the turn has one `turn.started`. Returns what
+// the turn's `turn.started` carries, or null for none.
+const edge = (ctx: ProvenanceState): string[] | null => {
   const p = ctx.provenance;
   const [first, ...behind] = p.unconsumed;
+  const untaken = !p.taken && p.turn.size === 0;
+  if (untaken && first !== undefined && p.unconsumed.every((w) => isCompact(w))) return null;
   const compactFirst = first !== undefined && isCompact(first) && behind.length > 0;
-  if (!p.taken && p.turn.size === 0 && compactFirst) {
+  if (untaken && compactFirst) {
     p.unconsumed.shift();
     p.turn = new Set(['self']);
     p.taken = true;
@@ -116,17 +126,19 @@ const edge = (ctx: ProvenanceState): string[] => {
   return listed(p.turn);
 };
 
-// A turn's first line. With the agent's own `/compact` first in line, a turn that opens with the
-// compaction's lines is that compaction's, `{self}`, and true says to log it (a `/compact` turn
-// never shows the session running, so it crosses no edge). If its edge has not taken its writes:
-// with the `/compact` first in line it is one that did nothing (no compaction lines), which takes
-// nothing else, the writes behind it waiting; any other turn takes its writes.
+// A turn's first line. While the agent's own `/compact` waits, wherever it sits (a folded write
+// re-marked to wait at a pending end may be ahead of it), a turn that opens with the compaction's
+// lines is that compaction's, `{self}`, and true says to log it (a `/compact` turn never shows the
+// session running, so it crosses no edge). If its edge has not taken its writes: with the
+// `/compact` first in line it is one that did nothing (no compaction lines), which takes nothing
+// else, the writes behind it waiting; any other turn takes its writes.
 const opened = (ctx: ProvenanceState, compacting: boolean): boolean => {
   const p = ctx.provenance;
   const [first] = p.unconsumed;
   const compactFirst = first !== undefined && isCompact(first);
-  if (compactFirst && compacting) {
-    p.unconsumed.shift();
+  const at = p.unconsumed.findIndex((w) => isCompact(w));
+  if (at !== -1 && compacting) {
+    p.unconsumed.splice(at, 1);
     p.turn = new Set(['self']);
     p.taken = true;
     return true;
@@ -178,6 +190,7 @@ export const turnProvenance: {
   sourceOf: typeof sourceOf;
   wrote: typeof wrote;
   edge: typeof edge;
+  sent: typeof sent;
   opened: typeof opened;
   ended: typeof ended;
   settled: typeof settled;
@@ -190,6 +203,7 @@ export const turnProvenance: {
   sourceOf,
   wrote,
   edge,
+  sent,
   opened,
   ended,
   settled,

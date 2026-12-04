@@ -201,7 +201,7 @@ const deliver = (
 ): void => {
   markWrite(ctx, from, starts);
   turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact);
-  if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.edge(ctx));
+  if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
   ensureAgent(ctx).send(prompt, images);

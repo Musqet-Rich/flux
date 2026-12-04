@@ -96,7 +96,8 @@ const setState = (ctx: Context, next: SessionState, reason?: string): void => {
   const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
   append(ctx, { type: 'session.state', payload });
   if (next !== 'running' || was === 'waiting_user') return;
-  turnStarted(ctx, turnProvenance.edge(ctx));
+  const provenance = turnProvenance.edge(ctx);
+  if (provenance !== null) turnStarted(ctx, provenance);
 };
 
 // A worktree git cannot read (gone from disk) leaves the record as it was.
