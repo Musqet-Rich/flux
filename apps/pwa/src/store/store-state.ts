@@ -189,6 +189,9 @@ export interface StoreState {
   // The box takes the two context thresholds in its settings (`hello.context`, ADR 0042 § 20);
   // false until connected and from a daemon before them, whose patch guard refuses the keys.
   contextSettings: boolean;
+  // The box stamps `alert` on the live frames it would push for (`hello.alerts`, ADR 0042 § 13),
+  // and the sound rings on that stamp alone; false until connected and from a daemon before it.
+  alerts: boolean;
   // The daemon self-update in progress, or idle (all null).
   update: DaemonUpdate;
   // The last update check Settings ran, or null before it opens (settings-actions.ts).
@@ -311,6 +314,7 @@ export const storeState = (): StoreState =>
     daemonVersion: null,
     home: null,
     contextSettings: false,
+    alerts: false,
     update: { target: null, phase: null, failed: null },
     updateCheck: null,
     error: null,

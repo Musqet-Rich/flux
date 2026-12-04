@@ -1,0 +1,23 @@
+import type { HarnessKind } from './event-payloads.ts';
+
+// What a daemon tells a device about itself in the `hello` result (protocol.md § 7), apart from
+// its name and sessions. Every field is optional: a daemon built before one shipped omits it, and
+// the device feature-detects rather than assuming it is present.
+
+export interface HelloFlags {
+  vapidPublicKey?: string;
+  // Harnesses whose binary the box found at start; absent from older daemons (claude only).
+  agents?: HarnessKind[];
+  // The daemon's app version (semver, ADR 0021).
+  version?: string;
+  // The box's home directory, so the device can show a path as `~/…`.
+  home?: string;
+  // The box tracks context size and takes the `flux.contextHighTokens`/`contextRedTokens`
+  // settings (ADR 0042 § 20); an older daemon's settings guard rejects those keys, so the device
+  // offers them only when this is true.
+  context?: boolean;
+  // The box stamps `alert: true` on the live frame of every event that qualifies for a push
+  // (ADR 0042 § 13); the device rings on that stamp alone when this is true, and by its own
+  // reading of the settings (today's rule) otherwise.
+  alerts?: boolean;
+}

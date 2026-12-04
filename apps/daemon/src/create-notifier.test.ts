@@ -57,29 +57,29 @@ const setup = async (
 test('pushes asks, done/blocked notifies and running→idle to every subscription', async () => {
   const { posted, notifier } = await setup(() => 201);
   expect(notifier.vapidPublicKey).toMatch(/^B[\w-]{86}$/u);
-  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }));
-  await notifier.notify(event('notify', { level: 'info', summary: 'progress' }));
-  await notifier.notify(event('notify', { level: 'done', summary: 'finished' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
-  await notifier.notify(event('session.state', { state: 'running' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
-  await notifier.notify(event('msg.user', { text: 'hi' }));
+  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' })).sent;
+  await notifier.notify(event('notify', { level: 'info', summary: 'progress' })).sent;
+  await notifier.notify(event('notify', { level: 'done', summary: 'finished' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
+  await notifier.notify(event('session.state', { state: 'running' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
+  await notifier.notify(event('msg.user', { text: 'hi' })).sent;
   expect(posted).toHaveLength(6);
 });
 
 test('a muted trigger sends nothing while the others still do', async () => {
   const { posted, notifier } = await setup(() => 201, ['idle', 'done']);
-  await notifier.notify(event('session.state', { state: 'running' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
-  await notifier.notify(event('notify', { level: 'done', summary: 'finished' }));
+  await notifier.notify(event('session.state', { state: 'running' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
+  await notifier.notify(event('notify', { level: 'done', summary: 'finished' })).sent;
   expect(posted).toHaveLength(0);
-  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }));
+  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' })).sent;
   expect(posted).toHaveLength(2);
 });
 
 test('forgets subscriptions the push service reports gone', async () => {
   const { push, posted, notifier } = await setup(goneOnTwo);
-  await notifier.notify(event('notify', { level: 'blocked', summary: 'stuck' }));
+  await notifier.notify(event('notify', { level: 'blocked', summary: 'stuck' })).sent;
   expect(posted).toHaveLength(2);
   expect(push.all().map((s) => s.endpoint)).toEqual(['https://push.example/1']);
 });
@@ -98,9 +98,9 @@ test('the idle push asks for its note, and nothing else does', async () => {
     return { text: 'Context is 320k tokens (red).', force: false };
   };
   const { posted, notifier } = await setup(() => 201, [], note);
-  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }));
-  await notifier.notify(event('session.state', { state: 'running' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
+  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' })).sent;
+  await notifier.notify(event('session.state', { state: 'running' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
   expect(asked).toEqual(['s1']);
   expect(posted).toHaveLength(4);
 });
@@ -114,8 +114,8 @@ test('a muted idle push still takes its note', async () => {
     return null;
   };
   const { posted, notifier } = await setup(() => 201, ['idle'], note);
-  await notifier.notify(event('session.state', { state: 'running' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
+  await notifier.notify(event('session.state', { state: 'running' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
   expect(asked).toEqual(['s1']);
   expect(posted).toHaveLength(0);
 });
@@ -128,9 +128,72 @@ test('a forced note sends the idle push even with idle pushes muted', async () =
     .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
     .mockReturnValue(null);
   const { posted, notifier } = await setup(() => 201, ['idle'], note);
-  await notifier.notify(event('session.state', { state: 'running' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
-  await notifier.notify(event('session.state', { state: 'running' }));
-  await notifier.notify(event('session.state', { state: 'idle' }));
+  await notifier.notify(event('session.state', { state: 'running' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
+  await notifier.notify(event('session.state', { state: 'running' })).sent;
+  await notifier.notify(event('session.state', { state: 'idle' })).sent;
   expect(posted).toHaveLength(2);
+});
+
+// ADR 0042 § 13: the stamp is the push decision, made at once whether or not any device has
+// subscribed.
+test('judges each event at once, subscribed or not', async () => {
+  const { push, posted, notifier } = await setup(() => 201, ['done']);
+  push.remove('https://push.example/1');
+  push.remove('https://push.example/2');
+  const judged = [
+    event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }),
+    event('notify', { level: 'done', summary: 'finished' }),
+    event('session.state', { state: 'running' }),
+    event('session.state', { state: 'idle' }),
+    event('msg.user', { text: 'hi' }),
+  ].map((e) => notifier.notify(e));
+  expect(judged.map((j) => j.alert)).toEqual([true, false, false, true, false]);
+  await Promise.all(judged.map(async (j) => j.sent));
+  expect(posted).toEqual([]);
+});
+
+// ADR 0042 §§ 13, 20: the context frame the tracker marked to ring carries the stamp; no other
+// ephemeral does.
+test('a ringing context frame carries the alert stamp, and only that one', async () => {
+  const { notifier } = await setup(() => 201);
+  const red = { type: 'session.context', session: 's1', contextLevel: 'red' } as const;
+  expect(notifier.ephemeralFrame({ ...red, ring: true })).toEqual({
+    kind: 'ephemeral',
+    data: { ...red, ring: true },
+    alert: true,
+  });
+  expect(notifier.ephemeralFrame(red)).toEqual({ kind: 'ephemeral', data: red });
+  const typing = { type: 'typing', session: 's1', deviceId: 'd' } as const;
+  expect(notifier.ephemeralFrame(typing)).toEqual({ kind: 'ephemeral', data: typing });
+});
+
+const all = (): never => {
+  throw new TypeError('store gone');
+};
+
+// The notifier never throws into the event path: a settings read that fails leaves the event
+// unstamped (create-daemon.ts still broadcasts it), and a push store that fails is only logged.
+test('a failure to judge or to send is logged, never thrown', async () => {
+  const db = openDatabase(':memory:');
+  await createDeviceStore({ db }).identity();
+  const push = createPushStore(db);
+  const ask = event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' });
+  const unjudged = await createNotifier({
+    push,
+    subject: 'mailto:ops@example.com',
+    enabled: () => {
+      throw new TypeError('settings unreadable');
+    },
+  });
+  const judged = unjudged.notify(ask);
+  expect(judged.alert).toBe(false);
+  await expect(judged.sent).resolves.toBeUndefined();
+  const unsent = await createNotifier({
+    push: { ...push, all },
+    subject: 'mailto:ops@example.com',
+  });
+  const stamped = unsent.notify(ask);
+  expect(stamped.alert).toBe(true);
+  await expect(stamped.sent).resolves.toBeUndefined();
 });

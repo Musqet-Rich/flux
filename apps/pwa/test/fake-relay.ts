@@ -35,8 +35,9 @@ export interface FakeRelay {
   socket: SocketFactory;
   boxPub: Bytes;
   calls: { method: string; params: unknown }[];
-  emit: (event: FluxEvent) => Promise<void>;
-  ephemeral: (data: Ephemeral) => Promise<void>;
+  // `alert` stamps the live frame as a box that judges pushes does (ADR 0042 § 13).
+  emit: (event: FluxEvent, alert?: boolean) => Promise<void>;
+  ephemeral: (data: Ephemeral, alert?: boolean) => Promise<void>;
   hostLeave: () => void;
   hostJoin: () => void;
   dropGuests: () => void;
@@ -221,8 +222,10 @@ const boxControls = (state: State): Omit<FakeRelay, 'socket' | 'boxPub' | 'calls
     for (const guest of state.guests) deliver(guest, JSON.stringify({ type }));
   };
   return {
-    emit: (event) => broadcast({ kind: 'event', event }),
-    ephemeral: (data) => broadcast({ kind: 'ephemeral', data }),
+    emit: (event, alert = false) =>
+      broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event }),
+    ephemeral: (data, alert = false) =>
+      broadcast(alert ? { kind: 'ephemeral', data, alert } : { kind: 'ephemeral', data }),
     hostLeave: () => {
       state.hostPresent = false;
       for (const guest of state.guests) guest.channel = null;

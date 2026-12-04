@@ -72,20 +72,28 @@ const ring = (i: StoreInternals): void => {
 };
 
 // Called for every live event before the session list is patched, so `wasRunning` is the
-// state the list held before this event.
-const onEvent = (i: StoreInternals, event: FluxEvent, wasRunning: boolean): void => {
-  if (triggers(i, event, wasRunning)) ring(i);
+// state the list held before this event. A box that stamps its frames (`hello.alerts`, ADR 0042
+// § 13) is the single judge: the sound rings on its `alert` stamp alone. An older box's frames
+// carry none, so the device falls back to its own reading of the settings, today's rule.
+const onEvent = (
+  i: StoreInternals,
+  event: FluxEvent,
+  wasRunning: boolean,
+  alert: boolean,
+): void => {
+  if (i.state.alerts ? alert : triggers(i, event, wasRunning)) ring(i);
 };
 
 // A session's context crossed into red from a reading and the box pushed for it (ADR 0042
-// § 20): the frame says so with `ring`, and only that frame rings. The box has already applied
-// its settings (no ring with every toggle off, none while the operator is at the session), so
-// nothing is judged here.
+// § 20): the frame says so with `ring` (and, from a stamping box, the `alert` stamp), and only
+// that frame rings. The box has already applied its settings (no ring with every toggle off,
+// none while the operator is at the session), so nothing is judged here.
 const onFrame = (
   i: StoreInternals,
   data: Extract<Ephemeral, { type: 'session.context' }>,
+  alert: boolean,
 ): void => {
-  if (data.ring === true) ring(i);
+  if (i.state.alerts ? alert : data.ring === true) ring(i);
 };
 
 export const notificationSound: {

@@ -14,7 +14,7 @@ import { createDaemon } from './create-daemon.ts';
 
 // Context size at the wire (ADR 0042 § 20): the size on `turn.ended` and the summary, the
 // `context` flag on `hello`, the thresholds in settings, and a threshold change sending every
-// session with a size its `session.context` frame.
+// session with a size its `session.context` frame. Also the alert stamp on live frames (§ 13).
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
 const fixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
@@ -102,4 +102,26 @@ test('a turn carries its size; a threshold change re-levels and tells the device
     ok: true,
     result: { flux: { contextHighTokens: 60_000, contextRedTokens: 200_000 } },
   });
+});
+
+const isIdle = (m: Wire): boolean =>
+  m.kind === 'event' && JSON.stringify(m.event.payload) === JSON.stringify({ state: 'idle' });
+
+// ADR 0042 § 13: the notifier stamps the live frame of an event it would push for, whether or
+// not any device subscribed, and the stamp never reaches the log, so replayed history never rings.
+test('a live frame worth a push carries the alert stamp, and replay never does', async () => {
+  const { repo } = await setup();
+  const d = await device();
+  await pair(d);
+  expect(await call(d, 'hello', { protocol: 2 })).toMatchObject({ alerts: true });
+  const { session } = (await call(d, 'sessions.create', {
+    repo,
+    branch: 'flux/alerts',
+    harness: 'claude',
+  })) as { session: string };
+  await call(d, 'agent.send', { session, text: 'go' });
+  expect(await untilEvent(d, 'turn.ended')).not.toHaveProperty('alert');
+  expect(await untilMatch(d, isIdle)).toMatchObject({ kind: 'event', alert: true });
+  const replay = await call(d, 'events.sync', { session, since: 0 });
+  expect(JSON.stringify(replay)).not.toContain('"alert"');
 });

@@ -11,7 +11,8 @@ import { storeOptions } from './store-options.ts';
 
 // Two fake daemons behind one relay origin, `work` and `hobby`, and a store factory over shared
 // storage for the multi-daemon tests (ADR 0037). Each daemon has a session `s1` whose log is one
-// event naming the daemon, so a test can tell whose log is on screen. `make` takes extra store
+// event naming the daemon, so a test can tell whose log is on screen. `work` stamps its live
+// frames (`hello.alerts`, ADR 0042 § 13) and `hobby` is older and does not. `make` takes extra store
 // options to override the recording push functions or the storage.
 
 const summary: SessionSummary = {
@@ -34,9 +35,15 @@ const event = (text: string): FluxEvent => ({
   payload: { text },
 });
 
-const daemon = async (name: string) => {
+const daemon = async (name: string, alerts: boolean) => {
   const handlers: Handlers = {
-    hello: () => ({ protocol: 2, daemon: name, sessions: [summary], vapidPublicKey: 'a2V5' }),
+    hello: () => ({
+      protocol: 2,
+      daemon: name,
+      sessions: [summary],
+      vapidPublicKey: 'a2V5',
+      ...(alerts ? { alerts } : {}),
+    }),
     'pair.request': () => ({ deviceId: `dev-${name}` }),
     'devices.remove': () => ({}),
     'push.subscribe': () => ({}),
@@ -51,8 +58,8 @@ const daemon = async (name: string) => {
 };
 
 const setup = async () => {
-  const work = await daemon('work');
-  const hobby = await daemon('hobby');
+  const work = await daemon('work', true);
+  const hobby = await daemon('hobby', false);
   // One relay origin, a room per daemon: the socket goes to whichever room the URL names.
   const socket = (url: string) =>
     url.endsWith(work.id) ? work.relay.socket(url) : hobby.relay.socket(url);
