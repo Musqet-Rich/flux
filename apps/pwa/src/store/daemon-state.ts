@@ -56,6 +56,7 @@ const blank = (i: StoreInternals): void => {
   s.daemon = null;
   s.daemonVersion = null;
   s.home = null;
+  s.contextSettings = false;
   s.update = { target: null, phase: null, failed: null };
   s.updateCheck = null;
   s.push = 'unavailable';

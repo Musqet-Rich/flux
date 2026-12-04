@@ -6,7 +6,7 @@ import { createControlHandler } from './create-control-handler.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
-import type { SessionRecord } from './create-session-store.ts';
+import type { SessionRecord, SessionStore } from './create-session-store.ts';
 import type { SessionSupervisor } from './create-session-supervisor.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -37,13 +37,20 @@ const fakeSupervisor =
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'running',
+    holds: () => false,
+    holdsOperator: () => false,
+    refusal: () => null,
+    compact: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
   });
 
+// Creates the row as the real create op does, its opener written with it.
 const fakeOpen =
-  (opened: OpenParams[]) =>
-  (params: OpenParams): Promise<SessionSummary> => {
+  (opened: OpenParams[], sessions: SessionStore) =>
+  (params: OpenParams, opener: string): Promise<SessionSummary> => {
     opened.push(params);
     const { title, branch, repo, harness } = params;
+    sessions.create({ ...base, session: 'opened-1', worktree: '/w/opened-1', opener });
     return Promise.resolve({
       session: 'opened-1',
       title: title ?? branch,
@@ -72,10 +79,11 @@ const setup = (agents: AgentSpec[] = []) => {
   const opened: OpenParams[] = [];
   const archived: string[] = [];
   const cleared: string[] = [];
+  const asks = createAskRegistry();
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
+    asks,
     // No file is offered on these paths (flux_file_send has its own test with a real store).
     attachments: {
       offer: () => Promise.reject(new Error('unused')),
@@ -88,7 +96,7 @@ const setup = (agents: AgentSpec[] = []) => {
     },
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
-    openSession: fakeOpen(opened),
+    openSession: fakeOpen(opened, sessions),
     archiveSession: (session) => {
       archived.push(session);
       sessions.setArchived(session, true);
@@ -100,22 +108,23 @@ const setup = (agents: AgentSpec[] = []) => {
     },
     getAgents: () => agents,
   });
-  return { handle, log, sessions, emitted, sends, opened, archived, cleared };
+  return { handle, log, sessions, asks, emitted, sends, opened, archived, cleared };
 };
 
 const acted = (emitted: { type: string }[]): number =>
   emitted.filter((e) => e.type === 'manager.acted').length;
 
-// Each of the five verbs, once, built with the given caller session.
+// Each of the six verbs, once, built with the given caller session.
 const verbs = (caller: string): ControlRequest[] => [
   { type: 'sessions.list', session: caller },
   { type: 'session.open', session: caller, repo: '/r', branch: 'x', harness: 'claude' },
   { type: 'session.send', session: caller, target: 's2', text: 'hi' },
   { type: 'session.close', session: caller, target: 's2' },
   { type: 'session.read', session: caller, target: 's2' },
+  { type: 'session.answer', session: caller, target: 's2', askId: 'a1', answer: 'yes' },
 ];
 
-test('a non-manager caller is rejected on every one of the five verbs', async () => {
+test('a non-manager caller is rejected on every one of the six verbs', async () => {
   const { handle, emitted } = setup();
   await Promise.all(
     verbs('plain').map((request) => expect(handle(request)).rejects.toThrow(/not a manager/u)),
@@ -157,6 +166,19 @@ test('open calls the create op and audits manager.acted open to the new session'
     session: 'opened-1',
     payload: { actor: 'mgr', action: 'open', target: 'opened-1' },
   });
+});
+
+test('open records the manager as the new session opener (ADR 0042 § 9)', async () => {
+  const { handle, sessions } = setup();
+  await handle({
+    type: 'session.open',
+    session: 'mgr',
+    repo: '/r',
+    branch: 'f',
+    harness: 'claude',
+  });
+  expect(sessions.get('opened-1').opener).toBe('mgr');
+  expect('opener' in sessions.get('s2')).toBe(false);
 });
 
 test('open refuses to launch a manager Agent (§6)', async () => {
@@ -255,6 +277,38 @@ test('read appends the newest assistant message in full, even beyond the window'
   const digest = (result as { digest: string }).digest;
   expect(digest).not.toContain('assistant: line one');
   expect(digest).toContain(`last assistant message (seq 1, in full):\nline one\n${report}`);
+});
+
+// ADR 0042 § 20: a plain manager learns a session's size through its own tools.
+test('list and read carry the context size, level and last compaction when known', async () => {
+  const { handle, sessions, log } = setup();
+  const known = {
+    tokens: 312_400,
+    held: null,
+    level: 'red' as const,
+    window: null,
+    notified: 'red' as const,
+    compactedAt: '2026-11-30T10:00:00.000Z',
+    nudged: 'ok' as const,
+    pushed: 'red' as const,
+    baseline: null,
+    rearm: { notified: false, nudged: false },
+  };
+  sessions.setContext('s2', known);
+  const listed = await handle({ type: 'sessions.list', session: 'mgr' });
+  const rows = (listed as { sessions: { session: string }[] }).sessions;
+  expect(rows.find((s) => s.session === 's2')).toMatchObject({
+    contextTokens: 312_400,
+    contextLevel: 'red',
+    compactedAt: '2026-11-30T10:00:00.000Z',
+  });
+  expect(rows.find((s) => s.session === 'plain')).not.toHaveProperty('contextTokens');
+  log.append('s2', { type: 'msg.user', payload: { text: 'hello' } });
+  const read = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
+  expect(read).toMatchObject({ contextTokens: 312_400, contextLevel: 'red' });
+  expect((read as { digest: string }).digest).toBe(
+    'context: 312400 tokens, level red, last compacted 2026-11-30T10:00:00.000Z\nuser: hello',
+  );
 });
 
 test('read with no assistant message adds no last-message section', async () => {

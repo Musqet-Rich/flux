@@ -12,6 +12,13 @@ export interface FluxSettings {
   notifyOnAsk: boolean;
   notifyOnIdle: boolean;
   notifyOnDone: boolean;
+  // Context thresholds in tokens (ADR 0042 § 20): a session is `high` (amber) above the first
+  // and `red` above the second. Optional so a new device's guard passes against a daemon from
+  // before they shipped; the daemon that has them always sends both. A patch needs high at
+  // least 50k and red above high and at least 120k, judged against the stored value of
+  // whichever it leaves out (`bad_params` otherwise).
+  contextHighTokens?: number;
+  contextRedTokens?: number;
 }
 
 export interface EnvSettings {
@@ -73,7 +80,9 @@ export interface SettingsPatch {
   agents?: AgentSpec[];
 }
 
-const { isString, isBoolean, isRecord, isArrayOf, isOneOf, isOptional } = guards;
+const { isString, isBoolean, isInteger, isRecord, isArrayOf, isOneOf, isOptional } = guards;
+
+const isTokenCount = (v: unknown): v is number => isInteger(v, 1);
 
 const isHarnessKind = (v: unknown): v is HarnessKind => isOneOf(v, ['claude', 'pi', 'opencode']);
 
@@ -84,7 +93,15 @@ const isFilledString = (v: unknown): v is string => isString(v) && v.length > 0;
 const onlyKeys = (v: Record<string, unknown>, keys: readonly string[]): boolean =>
   Object.keys(v).every((k) => keys.includes(k));
 
-const fluxKeys = ['reposDir', 'defaultHarness', 'notifyOnAsk', 'notifyOnIdle', 'notifyOnDone'];
+const fluxKeys = [
+  'reposDir',
+  'defaultHarness',
+  'notifyOnAsk',
+  'notifyOnIdle',
+  'notifyOnDone',
+  'contextHighTokens',
+  'contextRedTokens',
+];
 const harnessConfigKeys = ['claudeMd', 'settingsJson'];
 const agentKeys = ['name', 'harness', 'model', 'effort', 'role', 'tools', 'manager'];
 const toolsKeys = ['mode', 'list'];
@@ -124,7 +141,9 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isHarnessKind(v['defaultHarness']) &&
   isBoolean(v['notifyOnAsk']) &&
   isBoolean(v['notifyOnIdle']) &&
-  isBoolean(v['notifyOnDone']);
+  isBoolean(v['notifyOnDone']) &&
+  isOptional(v['contextHighTokens'], isTokenCount) &&
+  isOptional(v['contextRedTokens'], isTokenCount);
 
 const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isRecord(v) &&
@@ -133,7 +152,9 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['defaultHarness'], isHarnessKind) &&
   isOptional(v['notifyOnAsk'], isBoolean) &&
   isOptional(v['notifyOnIdle'], isBoolean) &&
-  isOptional(v['notifyOnDone'], isBoolean);
+  isOptional(v['notifyOnDone'], isBoolean) &&
+  isOptional(v['contextHighTokens'], isTokenCount) &&
+  isOptional(v['contextRedTokens'], isTokenCount);
 
 const isEnv = (v: unknown): v is EnvSettings =>
   isRecord(v) &&

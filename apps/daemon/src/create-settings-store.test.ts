@@ -13,6 +13,8 @@ const defaults = {
   notifyOnAsk: true,
   notifyOnIdle: true,
   notifyOnDone: true,
+  contextHighTokens: 150_000,
+  contextRedTokens: 300_000,
 };
 
 test('returns the defaults until something is set, then the stored values survive a reopen', async () => {
@@ -44,6 +46,65 @@ test('reposDir is resolved and must be a directory; check refuses what set would
   }).toThrow('absolute');
   store.check({ reposDir: dir, notifyOnAsk: false });
   expect(store.get().reposDir).toBe(dir);
+});
+
+// ADR 0042 § 20: high at least 50k, red above high and at least 120k, each judged against the
+// stored value of the one the patch leaves out; nothing is written when refused.
+test('context thresholds have floors and red stays above high, against the stored other', () => {
+  const store = createSettingsStore({ db: openDatabase(':memory:'), reposDir: '/r' });
+  expect(store.set({ contextHighTokens: 200_000, contextRedTokens: 400_000 })).toMatchObject({
+    contextHighTokens: 200_000,
+    contextRedTokens: 400_000,
+  });
+  expect(() => store.set({ contextHighTokens: 49_999 })).toThrow('at least 50000');
+  expect(() => store.set({ contextRedTokens: 119_999 })).toThrow('at least 120000');
+  // 120k red is fine alone, but not under the stored 200k high.
+  expect(() => {
+    store.check({ contextRedTokens: 150_000 });
+  }).toThrow('above contextHighTokens');
+  expect(() => store.set({ contextHighTokens: 400_000 })).toThrow('above contextHighTokens');
+  store.check({ contextHighTokens: 50_000, contextRedTokens: 120_000 });
+  expect(store.get().contextHighTokens).toBe(200_000);
+});
+
+// A daemon from before the thresholds rejects a `flux` row with keys it does not know and falls
+// back to the defaults for everything, so a rollback must find that row in the shape it wrote.
+test('a row an older daemon wrote still loads, and saving thresholds leaves it in that shape', () => {
+  const db = openDatabase(':memory:');
+  const older =
+    '{"reposDir":"/old","defaultHarness":"pi","notifyOnAsk":false,"notifyOnIdle":true,"notifyOnDone":true}';
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('flux', ?)").run(older);
+  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  expect(store.get()).toEqual({
+    ...defaults,
+    reposDir: '/old',
+    defaultHarness: 'pi',
+    notifyOnAsk: false,
+  });
+  store.set({ contextHighTokens: 100_000, contextRedTokens: 200_000, notifyOnDone: false });
+  const row = (key: string): unknown =>
+    JSON.parse(String(db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.['value']));
+  expect(row('flux')).toEqual({
+    reposDir: '/old',
+    defaultHarness: 'pi',
+    notifyOnAsk: false,
+    notifyOnIdle: true,
+    notifyOnDone: false,
+  });
+  expect(row('context_thresholds')).toEqual({
+    contextHighTokens: 100_000,
+    contextRedTokens: 200_000,
+  });
+  expect(createSettingsStore({ db, reposDir: '/r' }).get()).toMatchObject({
+    contextHighTokens: 100_000,
+    contextRedTokens: 200_000,
+    notifyOnDone: false,
+  });
+  // An unreadable thresholds row reads as the defaults, the other settings untouched.
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('context_thresholds', ?)").run(
+    '[]',
+  );
+  expect(store.get()).toMatchObject({ contextHighTokens: 150_000, notifyOnDone: false });
 });
 
 test('refuses a relative repos directory and ignores an unreadable stored row', () => {
@@ -91,7 +152,7 @@ test('seedDefaults adds the Help Agent once, never duplicates, and survives a re
       name: 'Help',
       harness: 'claude',
       role: expect.stringContaining('flux help agent'),
-      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write'] },
+      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
     },
   ]);
   // A second init does not duplicate, and the seeded Agent survives a reopen.
@@ -114,4 +175,31 @@ test('seedDefaults never clobbers an operator Help, and never resurrects a delet
   fresh.setAgents([]);
   fresh.seedDefaults();
   expect(fresh.getAgents()).toEqual([]);
+});
+
+// ADR 0042 § 20: a saved Help Agent still on the old seed's deny list gets MultiEdit and
+// NotebookEdit at start, so it is read-only and a nudge sequence skips its notes turn; one the
+// operator edited is judged as it stands.
+test('seedDefaults upgrades a Help Agent still on the old deny list, and only that', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  store.seedDefaults();
+  const old = { mode: 'deny' as const, list: ['Write', 'Bash', 'Edit'] };
+  const edited = { mode: 'deny' as const, list: ['Bash', 'Edit'] };
+  store.setAgents([
+    { name: 'Help', harness: 'claude', tools: old },
+    { name: 'Other', tools: old },
+  ]);
+  store.seedDefaults();
+  expect(store.getAgents()).toEqual([
+    {
+      name: 'Help',
+      harness: 'claude',
+      tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
+    },
+    { name: 'Other', tools: old },
+  ]);
+  store.setAgents([{ name: 'Help', tools: edited }]);
+  store.seedDefaults();
+  expect(store.getAgents()).toEqual([{ name: 'Help', tools: edited }]);
 });

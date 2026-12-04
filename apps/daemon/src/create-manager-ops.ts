@@ -25,7 +25,7 @@ export const createManagerOps = (
     return { ...ctx, log: emittingLog(ctx.log, emit) };
   };
   return {
-    openSession: (params) => sessionCreateOps.fromParams(managed(), params),
+    openSession: (params, opener) => sessionCreateOps.fromParams(managed(), params, opener),
     archiveSession: async (session) => {
       await sessionLifecycle.archive(managed(), { session });
     },

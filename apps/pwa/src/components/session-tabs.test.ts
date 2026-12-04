@@ -196,3 +196,26 @@ test('a lone tab, a wrong chord, something open on top, a repeat and Off select 
   expect(wrapper.emitted('select')).toBeUndefined();
   wrapper.unmount();
 });
+
+// ADR 0042 § 20: the box's level marks the tab amber or red with the size; ok, a level this
+// build does not know, and a daemon from before levels mark nothing.
+test('a tab wears an amber or red context mark from the summary, and none otherwise', async () => {
+  const sessions = [
+    { ...s('a', '2026-01-01T00:00:00Z', 'idle'), contextTokens: 160_000, contextLevel: 'high' },
+    { ...s('b', '2026-01-02T00:00:00Z', 'idle'), contextTokens: 320_000, contextLevel: 'red' },
+    { ...s('c', '2026-01-03T00:00:00Z', 'idle'), contextTokens: 20_000, contextLevel: 'ok' },
+    s('d', '2026-01-04T00:00:00Z', 'idle'),
+  ];
+  const wrapper = mount(SessionTabs, { props: { sessions, active: null, chord: 'ctrlAlt' } });
+  const marks = wrapper.findAll('button.tab:not(.add)').map((t) => t.find('.ctx'));
+  expect(marks.map((m) => m.exists())).toEqual([true, true, false, false]);
+  expect(marks[0]?.classes()).toContain('high');
+  expect(marks[0]?.text()).toBe('160k');
+  expect(marks[1]?.classes()).toContain('red');
+  expect(marks[1]?.attributes('aria-label')).toBe('Context 320k tokens, red');
+  const settled = { ...s('b', '2026-01-02T00:00:00Z', 'idle'), contextLevel: 'ok' };
+  await wrapper.setProps({ sessions: [settled] });
+  await flushPromises();
+  expect(wrapper.find('.ctx').exists()).toBe(false);
+  wrapper.unmount();
+});

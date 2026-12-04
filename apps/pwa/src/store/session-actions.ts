@@ -2,6 +2,8 @@ import { ClientError } from '../client/client-error.ts';
 import type { AttachmentActions } from './attachment-actions.ts';
 import { attachmentActions } from './attachment-actions.ts';
 import { boxLink } from './box-link.ts';
+import { droppedDrafts } from './dropped-drafts.ts';
+import type { DraftOffer } from './held-writes.ts';
 import { logFold } from './log-fold.ts';
 import { pendingComments } from './pending-comments.ts';
 import type { StoreInternals } from './store-state.ts';
@@ -35,6 +37,13 @@ export interface SessionActions extends AttachmentActions {
   // ready; `replyTo` is the seq of the message it answers. The composer draft is cleared once
   // the box has the message.
   send: (session: string, text: string, replyTo?: number) => Promise<boolean>;
+  // A dropped write offered back as a draft (ADR 0042 § 20): `restoreDraft` puts it in the
+  // composer, marked so its send clears the offer everywhere, and says whether it did (not while
+  // the composer already holds a restored write); `dismissDraft` stops offering it on this
+  // device, for good.
+  restoreDraft: (session: string, offer: DraftOffer) => boolean;
+  dismissDraft: (session: string, seq: number) => Promise<boolean>;
+  draftDismissed: (session: string, seq: number) => boolean;
   clearSession: (session: string) => Promise<boolean>;
   // Closes the agent; the next send resumes it with the spec, which the summary then carries.
   restartSession: (session: string, spec: Spec) => Promise<boolean>;
@@ -55,12 +64,14 @@ const send = async (
   const events = i.logs.get(session)?.events() ?? [];
   const commentIds = [...logFold.run(events, pendingComments).added.keys()];
   const attachments = files.ready(session);
+  const { draftOf } = files.composer(session);
   const params = {
     session,
     text,
     ...(commentIds.length > 0 ? { commentIds } : {}),
     ...(replyTo === undefined ? {} : { replyTo }),
     ...(attachments.length > 0 ? { attachments } : {}),
+    ...(draftOf === undefined ? {} : { draftOf }),
   };
   const ok = await boxLink.attempt(i, () => boxLink.call(i, 'agent.send', params));
   if (ok) files.clear(session);
@@ -107,6 +118,10 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
   return {
     ...files,
     send: (session, text, replyTo) => send(i, files, session, text, replyTo),
+    restoreDraft: (session, offer) => droppedDrafts.restore(files.composer(session), offer),
+    dismissDraft: (session, seq) =>
+      boxLink.attempt(i, () => droppedDrafts.dismiss(i, session, seq)),
+    draftDismissed: (session, seq) => droppedDrafts.dismissed(i, session, seq),
     clearSession: (session) =>
       boxLink.attempt(i, () => boxLink.call(i, 'sessions.clear', { session })),
     restartSession: (session, spec) => boxLink.attempt(i, () => restart(i, session, spec)),

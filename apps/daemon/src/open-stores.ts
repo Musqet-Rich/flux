@@ -3,8 +3,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AttachmentStore } from './create-attachment-store.ts';
 import { createAttachmentStore } from './create-attachment-store.ts';
 import type { CommentStore } from './create-comment-store.ts';
+import type { ContextTracker } from './create-context-tracker.ts';
+import { createContextTracker } from './create-context-tracker.ts';
 import { createCommentStore } from './create-comment-store.ts';
 import type { DeviceStore } from './create-device-store.ts';
+import type { HeldStore } from './create-held-store.ts';
+import { createHeldStore } from './create-held-store.ts';
 import { createDeviceStore } from './create-device-store.ts';
 import type { EventLog } from './create-event-log.ts';
 import { createEventLog } from './create-event-log.ts';
@@ -16,7 +20,9 @@ import type { SettingsStore } from './create-settings-store.ts';
 import { createSettingsStore } from './create-settings-store.ts';
 
 // Everything that lives in the one SQLite file (ADR 0006), opened over a database handle; the
-// attachment store also owns a directory of files beside it (ADR 0020).
+// attachment store also owns a directory of files beside it (ADR 0020). The context tracker
+// (ADR 0042 § 20) is opened here too: its state is the session rows' context columns, and the
+// held writes of its nudge sequences.
 
 export interface Stores {
   log: EventLog;
@@ -26,17 +32,24 @@ export interface Stores {
   comments: CommentStore;
   push: PushStore;
   settings: SettingsStore;
+  context: ContextTracker;
+  // Held writes and the nudge sequences' own records (ADR 0042 § 20).
+  held: HeldStore;
 }
 
 export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: string): Stores => {
   const log = createEventLog({ db });
+  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
+  const settings = createSettingsStore({ db, reposDir });
   return {
     log,
     attachments: createAttachmentStore({ db, dir: attachmentsDir }),
-    sessions: createSessionStore({ db, lastSeq: log.lastSeq }),
+    sessions,
     devices: createDeviceStore({ db }),
     comments: createCommentStore(db),
     push: createPushStore(db),
-    settings: createSettingsStore({ db, reposDir }),
+    settings,
+    context: createContextTracker({ sessions, settings }),
+    held: createHeldStore(db),
   };
 };

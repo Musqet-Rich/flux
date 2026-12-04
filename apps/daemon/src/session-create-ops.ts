@@ -58,14 +58,22 @@ const help = async (
     resolution: { role: helpAgentSpec.role, tools: helpAgentSpec.tools },
   });
   // Deliver the question as the first user turn, the same path `agent.send` uses.
-  await ctx.supervisor(ctx.sessions.get(summary.session)).send(question);
+  // The operator asked it from a device, so the turn is theirs (ADR 0042 § 20).
+  const supervisor = ctx.supervisor(ctx.sessions.get(summary.session));
+  await supervisor.send(question, [], [], null, [], 'operator');
   return summary;
 };
 
 export const sessionCreateOps = {
+  // `opener` is the manager session opening it (ADR 0042 § 9); the wire's create passes none.
   fromParams: (
     ctx: HandlerContext,
     params: RpcMethods['sessions.create']['params'],
-  ): Promise<SessionSummary> => createSession(ctx, resolveParams(ctx, params)),
+    opener?: string,
+  ): Promise<SessionSummary> =>
+    createSession(ctx, {
+      ...resolveParams(ctx, params),
+      ...(opener === undefined ? {} : { opener }),
+    }),
   help,
 };

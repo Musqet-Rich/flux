@@ -1,6 +1,8 @@
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { settleAsks } from './settle-asks.ts';
+import type { HeldAtStart } from './settle-held-writes.ts';
+import { settleHeldWrites } from './settle-held-writes.ts';
 
 // What a daemon does on start with what the last one left behind (ADR 0017). An `ask` that
 // never got its `ask.answered` has nobody waiting for the answer any more (the registry was in
@@ -12,14 +14,19 @@ import { settleAsks } from './settle-asks.ts';
 export interface SettleOrphansOptions {
   log: EventLog;
   sessions: SessionStore;
+  // The writes a nudge sequence held when the last daemon stopped (ADR 0042 § 20), settled after
+  // the sessions are; absent where nothing can be pushed or resumed.
+  heldWrites?: Omit<HeldAtStart, 'log' | 'sessions'>;
 }
 
 export interface Settled {
   asks: number;
   sessions: number;
+  // Sessions a self-update left holding writes, for their supervisors to resume.
+  resume?: string[];
 }
 
-export const settleOrphans = ({ log, sessions }: SettleOrphansOptions): Settled => {
+export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOptions): Settled => {
   const settled: Settled = { asks: 0, sessions: 0 };
   for (const summary of sessions.list()) {
     if (summary.state !== 'running' && summary.state !== 'waiting_user') continue;
@@ -32,5 +39,6 @@ export const settleOrphans = ({ log, sessions }: SettleOrphansOptions): Settled 
     });
     settled.sessions += 1;
   }
-  return settled;
+  if (heldWrites === undefined) return settled;
+  return { ...settled, resume: settleHeldWrites.atStart({ ...heldWrites, log, sessions }) };
 };

@@ -38,6 +38,14 @@ export interface SessionSummary {
   // False once the worktree is gone from the box (removed on archive, or by hand); such a
   // session cannot be reopened.
   worktreeExists?: boolean;
+  // Context size (ADR 0042 § 20): the prompt size of the session's last main-agent model call,
+  // its level against the box's thresholds (a `ContextLevel` today, loose so a later value never
+  // fails a cached guard), and when it last compacted successfully. All absent from daemons
+  // before this shipped; the size and level are absent until the box has a reading (opencode
+  // never gives one), and `compactedAt` until a compaction succeeds.
+  contextTokens?: number;
+  contextLevel?: string;
+  compactedAt?: string;
 }
 
 export interface FileStatus {
@@ -108,6 +116,10 @@ export interface RpcMethods {
       // The box's home directory, so the device can show a path as `~/…`; absent from daemons
       // before this shipped.
       home?: string;
+      // The box tracks context size and takes the `flux.contextHighTokens`/`contextRedTokens`
+      // settings (ADR 0042 § 20); absent from daemons before this shipped, whose settings guard
+      // rejects those keys, so the device offers them only when this is true.
+      context?: boolean;
     };
   };
   'events.sync': {
@@ -173,7 +185,9 @@ export interface RpcMethods {
   'sessions.rename': { params: { session: string; title: string }; result: Record<string, never> };
   // `attachments` are ids from `attach.end`, each complete and belonging to the session. A `text`
   // that is `/clear` alone is `sessions.clear` (ADR 0034): no `msg.user`, `seq` the marker's,
-  // `commentIds` left pending, and `bad_params` with a `replyTo` or `attachments`.
+  // `commentIds` left pending, and `bad_params` with a `replyTo` or `attachments`. `draftOf` is
+  // the `seq` of a dropped held write this resends (ADR 0042 § 20), copied onto the `msg.user`; an
+  // older daemon ignores it.
   'agent.send': {
     params: {
       session: string;
@@ -181,6 +195,7 @@ export interface RpcMethods {
       commentIds?: string[];
       replyTo?: number;
       attachments?: string[];
+      draftOf?: number;
     };
     result: { seq: number };
   };
@@ -379,7 +394,8 @@ export const rpcMethods: ParamGuards = {
     isString(v['text']) &&
     isOptional(v['commentIds'], (c): c is string[] => isArrayOf(c, isString)) &&
     isOptional(v['replyTo'], (n): n is number => isInteger(n, 1)) &&
-    isOptional(v['attachments'], (a): a is string[] => isArrayOf(a, isString)),
+    isOptional(v['attachments'], (a): a is string[] => isArrayOf(a, isString)) &&
+    isOptional(v['draftOf'], (n): n is number => isInteger(n, 1)),
   'agent.answer': (v): v is RpcMethods['agent.answer']['params'] =>
     withSession(v) && isString(v['askId']) && isString(v['answer']),
   'agent.interrupt': withSession,

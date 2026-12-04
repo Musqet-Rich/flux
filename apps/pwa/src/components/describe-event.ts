@@ -1,6 +1,7 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { dropReason } from './drop-reason.ts';
 import type { EventView } from './event-view.ts';
 
 // What one timeline event looks like (EventItem.vue draws it): every event type becomes one of
@@ -46,6 +47,15 @@ const managerNote = (payload: ManagerActed): EventView => {
   return note(`Manager · ${head}${tail}`);
 };
 
+// A held write that will never be delivered (ADR 0042 § 20), and why.
+type WriteDropped = Extract<KnownEvent, { type: 'write.dropped' }>['payload'];
+const droppedNote = (payload: WriteDropped): EventView => {
+  const { by, reason } = payload;
+  const whose =
+    by === 'operator' ? 'Your message' : by === 'manager' ? "A manager's message" : 'A message';
+  return note(`${whose} was not delivered: ${dropReason(reason)}`, 'warn');
+};
+
 // The session's own lifecycle.
 const lifecycleNote = (event: KnownEvent): EventView | null => {
   if (event.type === 'session.created') return note(`Session started on ${event.payload.branch}`);
@@ -83,6 +93,12 @@ const interactionNote = (event: KnownEvent): EventView | null => {
     return note(`${event.payload.commentIds.length} comment(s) sent`);
   }
   if (event.type === 'manager.acted') return managerNote(event.payload);
+  // A manager answered the open question (ADR 0042 § 9); the `ask.answered` before it has the
+  // answer, this says who gave it.
+  if (event.type === 'manager.answered') {
+    return note(`Answered by manager session ${event.payload.actor}`);
+  }
+  if (event.type === 'write.dropped') return droppedNote(event.payload);
   return null;
 };
 

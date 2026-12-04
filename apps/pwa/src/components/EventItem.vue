@@ -4,6 +4,7 @@ import type { VNode } from 'vue';
 import { computed, ref } from 'vue';
 
 import { renderMarkdown } from '../markdown/render-markdown.ts';
+import type { HeldState } from '../store/held-writes.ts';
 import { describeEvent } from './describe-event.ts';
 import type { FetchFile } from './event-view.ts';
 import FileOffer from './FileOffer.vue';
@@ -23,16 +24,20 @@ import MessageMenu from './MessageMenu.vue';
 // `offered` row is a file the agent offered (ADR 0036), drawn as a download card (FileOffer) when
 // the parent passes the fetch it needs, and as a plain note of its name otherwise. The card is
 // keyed by the file: rows are keyed by `seq`, which is per session, so without it a card switched
-// to another session's row at the same `seq` would keep the first file's bytes.
+// to another session's row at the same `seq` would keep the first file's bytes. A message the box
+// is holding while the session saves its notes and compacts says so under its text, faded, until
+// it goes; one the box dropped says it was not sent, and the row after it says why.
 
 const props = withDefaults(
   defineProps<{
     event: FluxEvent;
     quote?: string | null;
+    // A held message (ADR 0042 § 20): `held` until the box delivers it, `dropped` if it never will.
+    held?: HeldState | null;
     thumbs?: Record<string, string>;
     fetchFile?: FetchFile | null;
   }>(),
-  { quote: null, thumbs: () => ({}), fetchFile: null },
+  { quote: null, held: null, thumbs: () => ({}), fetchFile: null },
 );
 defineEmits<{ task: [toolUseId: string]; reply: [seq: number]; jump: [seq: number] }>();
 const expanded = ref(false);
@@ -63,6 +68,9 @@ const offeredThumb = computed(() =>
   offered.value === null ? null : (props.thumbs[offered.value.id] ?? null),
 );
 const offeredName = computed(() => `File offered: ${offered.value?.name ?? ''}`);
+const heldLine = computed(() =>
+  props.held === 'held' ? 'Held while the session compacts' : 'Not delivered',
+);
 // The chip shows the quoted message's first non-blank line only; a source not in the log
 // (an older device's partial sync) still gets a chip that says what the row is.
 const quoteLine = computed(
@@ -71,7 +79,7 @@ const quoteLine = computed(
 </script>
 
 <template>
-  <article class="item" :class="[view.kind, view.tone]" :data-seq="event.seq">
+  <article class="item" :class="[view.kind, view.tone, held]" :data-seq="event.seq">
     <MessageMenu
       v-if="isMessage"
       :text="view.text"
@@ -93,6 +101,9 @@ const quoteLine = computed(
         :attachments="view.attachments"
         :thumbs="thumbs"
       />
+      <span v-if="held !== null" class="held-line"
+        ><Icon :name="held === 'held' ? 'held' : 'warning'" /> {{ heldLine }}</span
+      >
     </template>
     <FileOffer
       v-else-if="offered !== null && fetchFile !== null"
@@ -199,6 +210,20 @@ const quoteLine = computed(
 .assistant {
   align-self: flex-start;
   background: var(--panel-2);
+}
+
+/* Not sent yet, or never: the bubble is faded and dashed, and a line under the text says which. */
+.user.held,
+.user.dropped {
+  opacity: 0.7;
+  outline: 1px dashed currentcolor;
+  outline-offset: -3px;
+}
+
+.held-line {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
 }
 
 /* A file the agent offered sits on the agent's side, as wide as a reply may be. */

@@ -2,6 +2,7 @@ import type { Ephemeral } from '@flux/protocol';
 
 import type { HostTransport } from './connect-relay.ts';
 import type { UpdateService } from './handler-context.ts';
+import { selfUpdateMarker } from './self-update-marker.ts';
 import { applyUpdate } from './update/apply-update.ts';
 import { checkUpdate } from './update/check-update.ts';
 import { version } from './version.ts';
@@ -15,6 +16,8 @@ import { version } from './version.ts';
 export interface UpdateServiceConfig {
   distDir?: string | null;
   releaseRepo?: string;
+  // Where the self-update marker is left for the daemon this one restarts into (ADR 0042 § 20).
+  dataDir?: string;
 }
 
 export const createUpdateService = (
@@ -23,13 +26,19 @@ export const createUpdateService = (
   stop: () => Promise<void>,
 ): UpdateService => {
   const distDir = config.distDir ?? null;
+  // The swap is done by the time the daemon stops: the next start is this update's, and the
+  // writes a nudge sequence holds are delivered after it rather than dropped.
+  const stopForUpdate = (): Promise<void> => {
+    if (config.dataDir !== undefined) selfUpdateMarker.write(config.dataDir, new Date());
+    return stop();
+  };
   const apply = (target: string): void => {
     if (distDir === null) return;
     void applyUpdate({
       target,
       fetch: (url) => globalThis.fetch(url),
       emit: (data: Ephemeral) => void transport().broadcast({ kind: 'ephemeral', data }),
-      stop,
+      stop: stopForUpdate,
       exit: (code) => process.exit(code),
       distDir,
       ...(config.releaseRepo === undefined ? {} : { repo: config.releaseRepo }),

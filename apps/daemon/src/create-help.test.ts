@@ -50,7 +50,10 @@ test('createHelp opens a read-only session on the managed help repo and delivers
   // read-only with the help role — the spawn reads both straight off this persisted record.
   const record = sessions.get(summary.session);
   expect(record.role).toBe(helpAgentSpec.role);
-  expect(record.tools).toEqual({ mode: 'deny', list: ['Bash', 'Edit', 'Write'] });
+  expect(record.tools).toEqual({
+    mode: 'deny',
+    list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'],
+  });
 
   // session.created names the help repo; the question is logged as the first msg.user.
   const events = log.read(summary.session, 0).events;

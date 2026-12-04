@@ -1,6 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
+import type { IdleNote } from './context-pushes.ts';
 import { createDeviceStore } from './create-device-store.ts';
 import { createNotifier } from './create-notifier.ts';
 import { createPushStore } from './create-push-store.ts';
@@ -29,7 +30,11 @@ const event = (type: FluxEvent['type'], payload: unknown, session = 's1'): FluxE
   // The notifier only reads type, session and payload; the envelope is otherwise irrelevant here.
   ({ seq: 1, ts: '2026-01-01T00:00:00Z', session, type, payload });
 
-const setup = async (statusFor: (url: string) => number, muted: string[] = []) => {
+const setup = async (
+  statusFor: (url: string) => number,
+  muted: string[] = [],
+  idleNote?: (session: string) => IdleNote | null,
+) => {
   const db = openDatabase(':memory:');
   await createDeviceStore({ db }).identity();
   const push = createPushStore(db);
@@ -40,6 +45,7 @@ const setup = async (statusFor: (url: string) => number, muted: string[] = []) =
     push,
     subject: 'mailto:ops@example.com',
     enabled: (kind) => !muted.includes(kind),
+    ...(idleNote === undefined ? {} : { idleNote }),
     fetch: (input) => {
       posted.push(urlOf(input));
       return Promise.resolve(new Response(null, { status: statusFor(urlOf(input)) }));
@@ -76,4 +82,55 @@ test('forgets subscriptions the push service reports gone', async () => {
   await notifier.notify(event('notify', { level: 'blocked', summary: 'stuck' }));
   expect(posted).toHaveLength(2);
   expect(push.all().map((s) => s.endpoint)).toEqual(['https://push.example/1']);
+});
+
+test('a push of its own goes to every subscription as given', async () => {
+  const { posted, notifier } = await setup(() => 201);
+  await notifier.push({ session: 's1', type: 'context-red', summary: 'Context is 320k tokens' });
+  expect(posted).toHaveLength(2);
+});
+
+// The note rides on the idle push only, asked once as a turn goes idle.
+test('the idle push asks for its note, and nothing else does', async () => {
+  const asked: string[] = [];
+  const note = (session: string): IdleNote => {
+    asked.push(session);
+    return { text: 'Context is 320k tokens (red).', force: false };
+  };
+  const { posted, notifier } = await setup(() => 201, [], note);
+  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }));
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  expect(asked).toEqual(['s1']);
+  expect(posted).toHaveLength(4);
+});
+
+// With the idle push muted the note is still taken as the turn goes idle, so it cannot ride a
+// later turn's idle push once the trigger is back on.
+test('a muted idle push still takes its note', async () => {
+  const asked: string[] = [];
+  const note = (session: string): null => {
+    asked.push(session);
+    return null;
+  };
+  const { posted, notifier } = await setup(() => 201, ['idle'], note);
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  expect(asked).toEqual(['s1']);
+  expect(posted).toHaveLength(0);
+});
+
+// ADR 0042 § 20: a push folded into the idle push (a failed compaction while the operator was in
+// the exchange) forces it out even with idle pushes muted, once.
+test('a forced note sends the idle push even with idle pushes muted', async () => {
+  const note = vi
+    .fn<(session: string) => IdleNote | null>()
+    .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
+    .mockReturnValue(null);
+  const { posted, notifier } = await setup(() => 201, ['idle'], note);
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  await notifier.notify(event('session.state', { state: 'running' }));
+  await notifier.notify(event('session.state', { state: 'idle' }));
+  expect(posted).toHaveLength(2);
 });

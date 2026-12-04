@@ -1,183 +1,78 @@
-import type {
-  Attachment,
-  ChangedFile,
-  CodeRef,
-  Ephemeral,
-  FluxEvent,
-  SessionState,
-} from '@flux/protocol';
-import { attachment, fluxEvent } from '@flux/protocol';
+import type { Attachment, CodeRef } from '@flux/protocol';
+import { attachment } from '@flux/protocol';
 
+import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
-import type { AgentProcess } from './claude/spawn-claude.ts';
-import type { EventInput, EventLog } from './create-event-log.ts';
-import type { GitService } from './create-git-service.ts';
-import type { SessionRecord, SessionStore } from './create-session-store.ts';
+import type { ContextSequence } from './create-context-sequence.ts';
+import { createContextSequence } from './create-context-sequence.ts';
 import { DaemonError } from './daemon-error.ts';
-import type { PromptInput } from './render-prompt.ts';
+import { nudgeTexts } from './nudge-texts.ts';
 import { renderPrompt } from './render-prompt.ts';
+import type { Context } from './supervisor-context.ts';
+import { supervisorContext } from './supervisor-context.ts';
+import { supervisorTurns } from './supervisor-turns.ts';
+import type {
+  AttachedRecord,
+  Mapped,
+  Reply,
+  SendFrom,
+  SessionSupervisor,
+  SupervisorOptions,
+} from './supervisor-types.ts';
 
-// The reply shape is named through the prompt's input rather than imported from render-reply.ts
-// to stay inside the per-file import budget.
-type Reply = NonNullable<PromptInput['reply']>;
+export type {
+  AgentAdapter,
+  AttachedRecord,
+  Mapped,
+  RunningSpec,
+  SendFrom,
+  SessionSupervisor,
+  SpawnRequest,
+  SupervisorOptions,
+} from './supervisor-types.ts';
 
 // One session = one agent process + one worktree + one event stream (architecture.md § Daemon).
 // The supervisor owns the process lifecycle and is the only writer to this session's log. Which
 // agent it is speaking to is the adapter's business: a stateful line mapper (read side) and a
-// spawn function (write side), both chosen by the pool from the session's agent kind.
+// spawn function (write side), both chosen by the pool from the session's agent kind. A nudge
+// sequence (create-context-sequence.ts) may hold a write and send its own steps first.
+const { append, changedFile, checkHead, lastSpec, restates, setState, stamped } = supervisorContext;
 
-export interface SpawnRequest {
-  cwd: string;
-  session: string;
-  resume?: string;
-  // The effort to ask for: the session's configured one (ADR 0023 § 3) until the operator sets
-  // another in-band (ADR 0031), kept on the record so every later spawn asks for it too.
-  effort?: string;
-}
+const { markWrite, operatorAt, startsTurn } = supervisorTurns;
 
-// What one agent line means to the supervisor, whichever agent produced it.
-export interface Mapped {
-  events: EventInput[];
-  delta?: string;
-  agentSessionId?: string;
-  running?: boolean;
-  turnEnded?: boolean;
-  filesChanged?: boolean;
-  // Ephemeral signals (protocol.md § 6): the thinking indicator and a git state change.
-  thinking?: { active: boolean; estimatedTokens?: number };
-  vcsChanged?: string;
-  // The prompt size of one model call and the model that took it, for the status bar's context
-  // reading. The supervisor names the window (context-window.ts); the mappers stay pure.
-  context?: { tokens: number; model: string };
-  // What the agent says it is running, whenever it says so (protocol.md § 5 `agent.spec`); the
-  // supervisor logs it when it differs from the last one logged, so the mappers need no memory.
-  spec?: RunningSpec;
-  // An effort the operator set in-band and the agent confirmed (ADR 0031): the supervisor keeps
-  // it on the record, so the next spawn, whatever its cause, asks for it.
-  chosen?: { effort: string };
-}
-
-export interface RunningSpec {
-  model: string;
-  effort?: string;
-}
-
-export interface AgentAdapter {
-  // Null for a line that is not JSON; the supervisor drops those.
-  mapLine: (line: string) => Mapped | null;
-  // Forget in-flight state when the process is gone.
-  reset: () => void;
-}
-
-// A stored attachment as the message carries it: what the log records plus where it is.
-export interface AttachedRecord {
-  id: string;
-  name: string;
-  mime: string;
-  size: number;
-  path: string;
-}
-
-export interface SessionSupervisor {
-  // `reply` is the message this one answers, already read from the log by the caller;
-  // `attachments` are the files stored for it (create-attachment-store.ts).
-  send: (
-    text: string,
-    refs?: CodeRef[],
-    commentIds?: string[],
-    reply?: Reply | null,
-    attachments?: AttachedRecord[],
-  ) => Promise<number>;
-  // A flux_ask in flight: waiting_user while true, back to running when answered.
-  waiting: (on: boolean) => void;
-  interrupt: () => void;
-  close: () => Promise<void>;
-  // The agent's group is SIGKILLed now, nothing awaited (a shutdown that cannot wait).
-  kill: () => void;
-  state: () => SessionState;
-}
-
-export interface SupervisorOptions {
-  record: SessionRecord;
-  log: EventLog;
-  sessions: SessionStore;
-  git: GitService;
-  spawn: (request: SpawnRequest) => AgentProcess;
-  adapter: AgentAdapter;
-  emit: (event: FluxEvent) => void;
-  emitEphemeral: (message: Ephemeral) => void;
-}
-
-interface Context extends SupervisorOptions {
-  session: string;
-  worktree: string;
-  // Where HEAD was last found, checked against the worktree whenever the agent, or the operator
-  // on the box between agents, may have moved it, so the device's label follows a `git switch`.
-  head: string;
-  // The check a message with no agent to go to is waiting on; shared, so two messages arriving
-  // together are logged in the order they came.
-  spawnCheck: Promise<void> | null;
-  state: SessionState;
-  agentSessionId: string | null;
-  // The last `agent.spec` in the log, so a repeat from the agent (every `message_start` names
-  // the model) is not a row, across daemon restarts too. Null until the agent first says.
-  spec: RunningSpec | null;
-  // The effort the next spawn asks for: the record's, updated as the operator chooses.
-  effort: string | undefined;
-  agent: AgentProcess | null;
-  closing: boolean;
-  // Counts closes, so a message that was being prepared (its refs read, its head check run)
-  // when one came can tell, and is refused rather than spawning an agent behind it.
-  closes: number;
-  // Lines are handled strictly in order even though some handlers await git.
-  queue: Promise<void>;
-}
-
-const changedFile = (file: { path: string; status: string; from?: string }): ChangedFile => {
-  const status = file.status === '?' ? 'A' : file.status;
-  return {
-    path: file.path,
-    status: status === 'A' || status === 'D' || status === 'R' ? status : 'M',
-    ...(file.from === undefined ? {} : { from: file.from }),
-  };
+// A main-agent model call's prompt size goes to the devices as `agent.context` and to the
+// tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
+const observeContext = (ctx: Context, mapped: Mapped): void => {
+  if (mapped.context !== undefined) {
+    const window = contextWindow(mapped.context.model);
+    ctx.emitEphemeral({
+      type: 'agent.context',
+      session: ctx.session,
+      ...mapped.context,
+      ...(window === undefined ? {} : { window }),
+    });
+    const inSequence = ctx.sequence?.inSequence() ?? false;
+    const { tokens } = mapped.context;
+    const level = ctx.context?.reading(ctx.session, tokens, window, operatorAt(ctx), inSequence);
+    if (level !== undefined) ctx.sequence?.seen(level);
+  }
+  if (mapped.compacted !== undefined) {
+    ctx.context?.compacted(ctx.session, mapped.compacted.postTokens);
+  }
 };
 
-// A spec with no effort says the effort is unknown, not that there is none: a fresh process
-// restating the model before its transcript has a line does not unsay the effort on record.
-const restates = (next: RunningSpec, last: RunningSpec | null): boolean =>
-  last !== null &&
-  next.model === last.model &&
-  (next.effort === undefined || next.effort === last.effort);
-
-const lastSpec = (log: EventLog, session: string): RunningSpec | null => {
-  const event = log.lastOfType(session, 'agent.spec');
-  return event !== null && fluxEvent.isKnown(event) && event.type === 'agent.spec'
-    ? event.payload
-    : null;
-};
-
-const append = (ctx: Context, input: EventInput): FluxEvent => {
-  const event = ctx.log.append(ctx.session, input);
-  ctx.emit(event);
-  return event;
-};
-
-const setState = (ctx: Context, next: SessionState, reason?: string): void => {
-  if (ctx.state === next) return;
-  ctx.state = next;
-  ctx.sessions.setState(ctx.session, next);
-  const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
-  append(ctx, { type: 'session.state', payload });
-};
-
-// A worktree git cannot read (gone from disk) leaves the record as it was.
-const checkHead = async (ctx: Context): Promise<void> => {
-  const head = await ctx.git.head(ctx.worktree).catch(() => null);
-  if (head === null || head === ctx.head) return;
-  ctx.head = head;
-  ctx.sessions.setHead(ctx.session, head);
-  append(ctx, { type: 'session.head', payload: { head } });
+// The check once per turn, as it ends; a stream that says so again while idle is not one, unless
+// a nudge sequence is under way: it may be waiting on that turn (one the harness started with no
+// `status: requesting`, so the session never showed it running). A nudge sequence may keep the
+// session reported running, sending its next step.
+const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
+  const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
+  if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
+  await checkHead(ctx);
+  const errored = mapped.turnError === true;
+  const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored })) ?? false;
+  if (!keep) setState(ctx, 'idle');
 };
 
 const handleLine = async (ctx: Context, line: string): Promise<void> => {
@@ -187,6 +82,15 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     ctx.agentSessionId = mapped.agentSessionId;
     ctx.sessions.setAgentSessionId(ctx.session, ctx.agentSessionId);
   }
+  if (
+    mapped.turnStart === true ||
+    mapped.running === true ||
+    mapped.context !== undefined ||
+    mapped.compacting === true
+  ) {
+    supervisorTurns.started(ctx);
+  }
+  if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);
   if (mapped.running === true) setState(ctx, 'running');
   if (mapped.delta !== undefined) {
     const forSeq = ctx.log.lastSeq(ctx.session) + 1;
@@ -199,16 +103,9 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     ctx.emitEphemeral({ type: 'vcs.changed', session: ctx.session, kind: mapped.vcsChanged });
     await checkHead(ctx);
   }
-  if (mapped.context !== undefined) {
-    const window = contextWindow(mapped.context.model);
-    ctx.emitEphemeral({
-      type: 'agent.context',
-      session: ctx.session,
-      ...mapped.context,
-      ...(window === undefined ? {} : { window }),
-    });
-  }
-  for (const event of mapped.events) append(ctx, event);
+  ctx.sequence?.line(mapped);
+  observeContext(ctx, mapped);
+  for (const event of mapped.events) append(ctx, stamped(ctx, event));
   if (mapped.chosen !== undefined && mapped.chosen.effort !== ctx.effort) {
     ctx.effort = mapped.chosen.effort;
     ctx.sessions.setEffort(ctx.session, ctx.effort);
@@ -221,25 +118,48 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     const files = (await ctx.git.status(ctx.worktree)).map((f) => changedFile(f));
     append(ctx, { type: 'files.changed', payload: { files } });
   }
-  // The check once per turn, as it ends; a stream that says so again while idle is not one.
-  if (mapped.turnEnded === true && ctx.state !== 'idle') {
-    await checkHead(ctx);
-    setState(ctx, 'idle');
-  }
+  if (mapped.turnEnded === true) await turnEnded(ctx, mapped);
 };
 
-// Returns a promise so it chains on the line queue like handleLine does.
-const handleExit = (ctx: Context, code: number | null, stderr: string): Promise<void> => {
+type ExitCause = 'close' | 'interrupt' | 'unstarted' | 'other';
+
+// An end someone caused (an interrupt, restart, clear, archive or close) drops a folded push with
+// the idle push it rode on; a crash or any exit nobody caused pushes it on its own (§ 20).
+const exitEnd = (carriesOn: boolean, cause: ExitCause) => {
+  if (carriesOn) return 'carries' as const;
+  return cause === 'interrupt' || cause === 'close' ? ('caused' as const) : ('crash' as const);
+};
+
+const exitReason = (code: number | null, cause: ExitCause): string => {
+  if (cause === 'unstarted') return 'agent could not be started';
+  return code === null ? 'agent killed' : `agent exited with ${code}`;
+};
+
+// A nudge sequence may carry on past the exit (a crash nobody caused, a step's time limit),
+// keeping the session reported running; any other exit ends it. The tracker hears after the
+// sequence, so a failure the sequence folded into the idle push is kept for it when the sequence
+// carries on, dropped after an end someone caused, and otherwise pushed on its own.
+const handleExit = async (
+  ctx: Context,
+  code: number | null,
+  stderr: string,
+  unstarted: boolean,
+): Promise<void> => {
   ctx.agent = null;
+  supervisorTurns.reset(ctx);
   ctx.adapter.reset();
-  if (!ctx.closing) {
-    const why = code === null ? 'agent killed' : `agent exited with ${code}`;
+  const other = unstarted ? 'unstarted' : 'other';
+  const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : other;
+  ctx.interrupting = false;
+  const carriesOn = (await ctx.sequence?.exited(cause)) ?? false;
+  ctx.context?.exited(ctx.session, exitEnd(carriesOn, cause));
+  if (!ctx.closing && !carriesOn) {
+    const why = exitReason(code, cause);
     setState(ctx, 'ended', stderr === '' ? why : `${why}: ${stderr}`);
   }
-  return Promise.resolve();
 };
 
-const ensureAgent = (ctx: Context): AgentProcess => {
+const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
   if (ctx.agent !== null) return ctx.agent;
   const resume = ctx.agentSessionId === null ? {} : { resume: ctx.agentSessionId };
   const effort = ctx.effort === undefined ? {} : { effort: ctx.effort };
@@ -249,10 +169,30 @@ const ensureAgent = (ctx: Context): AgentProcess => {
   });
   agent.onExit((code) => {
     const stderr = agent.stderr();
-    ctx.queue = ctx.queue.then(() => handleExit(ctx, code, stderr));
+    const unstarted = agent.started?.() === false;
+    ctx.queue = ctx.queue.then(() => handleExit(ctx, code, stderr, unstarted));
   });
   ctx.agent = agent;
   return agent;
+};
+
+// One turn's input to the agent, whoever wrote it: a write delivered as it arrived, or a nudge
+// sequence's step or held writes. Synchronous, so a write's log row and its delivery are never
+// separated by another write's. A `/model` naming one may move to a model with another window
+// (ADR 0042 § 20).
+const deliver = (
+  ctx: Context,
+  prompt: string,
+  images: ImageBlock[],
+  files: AttachedRecord[],
+  from: SendFrom,
+  starts: boolean,
+): void => {
+  markWrite(ctx, from, starts);
+  ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
+  if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
+  ensureAgent(ctx).send(prompt, images);
+  setState(ctx, 'running');
 };
 
 const fileContent = (ctx: Context, ref: CodeRef): Promise<string | null> =>
@@ -286,39 +226,94 @@ const headBeforeSpawn = (ctx: Context): Promise<void> => {
 const closedMeanwhile = (): DaemonError =>
   new DaemonError('conflict', 'the session closed while the message was being prepared');
 
-const send = async (
-  ctx: Context,
-  text: string,
-  refs: CodeRef[],
-  commentIds: string[],
-  reply: Reply | null,
-  attachments: AttachedRecord[],
-): Promise<number> => {
+interface Outgoing {
+  text: string;
+  refs: CodeRef[];
+  commentIds: string[];
+  reply: Reply | null;
+  attachments: AttachedRecord[];
+  from: SendFrom;
+  draftOf?: number;
+}
+
+const senderOf = (from: SendFrom) => {
+  if (typeof from === 'object') return { kind: 'manager' as const, manager: from.manager };
+  return { kind: from };
+};
+
+// A write is delivered as it arrives, or held while a nudge sequence runs first: logged at once
+// with `deferred`, so its seq is the caller's as usual, and delivered later without a new row.
+const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const { closes } = ctx;
+  const { text, refs, reply, attachments } = out;
   const [contents, images] = await Promise.all([
     Promise.all(refs.map((ref) => fileContent(ctx, ref))),
     attachmentImages(attachments),
   ]);
-  // Refused before the head check as well as after it, so a close that came while the refs
-  // were read does not have the check write to a session being archived.
+  // Refused before the head check as well as after it, so a close that came while the refs and
+  // images were read does not have the check write to a session being archived. After the last
+  // check nothing is awaited until the write is logged and sent (or held).
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
+  const admission = ctx.sequence?.admit(text, out.from, startsTurn(ctx)) ?? 'pass';
   const payload = {
     text,
     ...(refs.length === 0 ? {} : { refs }),
-    ...(commentIds.length === 0 ? {} : { commentIds }),
+    ...(out.commentIds.length === 0 ? {} : { commentIds: out.commentIds }),
     ...(reply === null ? {} : { replyTo: reply.seq }),
     ...(attachments.length === 0 ? {} : { attachments: logged(attachments) }),
+    ...(admission === 'pass' ? {} : { deferred: true }),
+    ...(out.draftOf === undefined ? {} : { draftOf: out.draftOf }),
   };
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
-  ensureAgent(ctx).send(prompt, images);
-  setState(ctx, 'running');
+  if (admission === 'pass') {
+    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx));
+    return event.seq;
+  }
+  const kind = nudgeTexts.kindOf(text);
+  const held = { seq: event.seq, sender: senderOf(out.from), kind, prompt, files: attachments };
+  await ctx.sequence?.hold(held, admission === 'start');
   return event.seq;
 };
 
-export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {
+const sequenceOf = (ctx: Context): ContextSequence | null => {
+  const { context, held } = ctx;
+  if (context === undefined || held === undefined) return null;
+  return createContextSequence(
+    {
+      session: ctx.session,
+      worktree: ctx.worktree,
+      held,
+      tracker: context,
+      drops: { log: ctx.log, held, comments: ctx.comments ?? { unmark: () => {} }, emit: ctx.emit },
+      record: () => ctx.sessions.get(ctx.session),
+      lastSeq: () => ctx.log.lastSeq(ctx.session),
+      logUser: (text) => append(ctx, { type: 'msg.user', payload: { text } }),
+      // Nothing is sent, and no agent spawned, if the session closed while the images were read.
+      deliver: async (prompt, files, from, starts) => {
+        const { closes } = ctx;
+        const images = await attachmentImages(files);
+        if (ctx.closes !== closes) return false;
+        deliver(ctx, prompt, images, files, from, starts);
+        return true;
+      },
+      closes: () => ctx.closes,
+      interrupt: () => ctx.agent?.interrupt(),
+      started: () => ctx.started,
+      idle: () => {
+        setState(ctx, 'idle');
+      },
+      serial: (work) => {
+        ctx.queue = ctx.queue.catch(() => {}).then(work);
+      },
+    },
+    ctx.sequenceLimits,
+  );
+};
+
+const initial = (options: SupervisorOptions): Context => {
   const ctx: Context = {
     ...options,
     session: options.record.session,
@@ -333,38 +328,98 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
     closing: false,
     closes: 0,
     queue: Promise.resolve(),
+    operatorTurn: false,
+    queued: [],
+    fromSend: false,
+    started: false,
+    settle: null,
+    interrupting: false,
+    sequence: null,
   };
+  ctx.sequence = sequenceOf(ctx);
+  return ctx;
+};
+
+// The agent is gone on purpose (stop, archive, restart), so a session caught mid-turn is idle
+// now, not running forever: the next message resumes it.
+const close = async (ctx: Context): Promise<void> => {
+  ctx.closing = true;
+  ctx.closes += 1;
+  if (ctx.agent !== null) await ctx.agent.close();
+  await ctx.queue;
+  // A message waiting on its head check is refused once this returns (`closes`); waiting
+  // for a check already running keeps its `setHead` from landing on a session being archived.
+  await ctx.spawnCheck;
+  if (ctx.state === 'running' || ctx.state === 'waiting_user') {
+    setState(ctx, 'idle', 'agent closed');
+  }
+};
+
+export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {
+  const ctx = initial(options);
   return {
-    send: (text, refs = [], commentIds = [], reply = null, attachments = []) =>
-      send(ctx, text, refs, commentIds, reply, attachments),
+    send: (
+      text,
+      refs = [],
+      commentIds = [],
+      reply = null,
+      attachments = [],
+      from = 'other',
+      draftOf,
+    ) =>
+      send(ctx, {
+        text,
+        refs,
+        commentIds,
+        reply,
+        attachments,
+        from,
+        ...(draftOf === undefined ? {} : { draftOf }),
+      }),
     // An answer that lands after close (the ask's connection dropping with the agent) must not
     // put a closed session back to running.
-    waiting: (on) => {
+    waiting: (on, from = 'other') => {
       if (ctx.closing) return;
+      if (!on && from === 'operator') ctx.operatorTurn = true;
       setState(ctx, on ? 'waiting_user' : 'running');
     },
     interrupt: () => {
-      ctx.agent?.interrupt();
+      if (ctx.agent === null) return;
+      ctx.interrupting = true;
+      ctx.agent.interrupt();
     },
-    // The agent is gone on purpose (stop, archive, restart), so a session caught mid-turn is
-    // idle now, not running forever: the next message resumes it.
-    close: async () => {
-      ctx.closing = true;
-      ctx.closes += 1;
-      if (ctx.agent !== null) await ctx.agent.close();
-      await ctx.queue;
-      // A message waiting on its head check is refused once this returns (`closes`); waiting
-      // for a check already running keeps its `setHead` from landing on a session being archived.
-      await ctx.spawnCheck;
-      if (ctx.state === 'running' || ctx.state === 'waiting_user') {
-        setState(ctx, 'idle', 'agent closed');
-      }
-    },
+    close: () => close(ctx),
     kill: () => {
       ctx.closing = true;
       ctx.closes += 1;
       ctx.agent?.kill();
     },
     state: () => ctx.state,
+    ...sequenceMethods(ctx),
   };
 };
+
+// The nudge sequence's side of the supervisor (ADR 0042 § 20); with no sequence, nothing is held
+// or refused and a `flux_compact` is sent as it always was.
+const sequenceMethods = (
+  ctx: Context,
+): Pick<SessionSupervisor, 'holds' | 'holdsOperator' | 'refusal' | 'compact' | 'resume'> => ({
+  holds: (seq) => ctx.sequence?.holds(seq) ?? false,
+  holdsOperator: () => ctx.sequence?.holdsOperator() ?? false,
+  refusal: (tool) => ctx.sequence?.refusal(tool) ?? null,
+  compact: async (focus) => {
+    if (ctx.sequence?.compact(focus) === true) return;
+    const text = focus === undefined ? '/compact' : `/compact ${focus}`;
+    await send(ctx, {
+      text,
+      refs: [],
+      commentIds: [],
+      reply: null,
+      attachments: [],
+      from: 'other',
+    });
+  },
+  resume: async () => {
+    await ctx.sequence?.resume();
+  },
+});

@@ -1,5 +1,6 @@
 import { guards } from '@flux/protocol';
 
+import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
 
@@ -11,13 +12,13 @@ import type { Control } from './mcp-control.ts';
 // of their own: a fourth release asset would fail every older daemon's exact-file-set manifest
 // check, so no box could update onto it (docs/releases.md).
 
-const { isString, isRecord, isInteger, isOneOf } = guards;
+const { isString, isRecord, isInteger, isOneOf, isOptional, isArrayOf } = guards;
 
 const tools = [
   {
     name: 'flux_sessions_list',
     description:
-      'List every session in the fleet: id, title, harness, state, repo and branch. Read-only — it changes nothing and is not audited.',
+      'List every session in the fleet: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -42,7 +43,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead. `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -55,7 +56,7 @@ const tools = [
   {
     name: 'flux_session_close',
     description:
-      "Archive ANOTHER session. Archiving is REVERSIBLE — the operator can reopen it — and never deletes the worktree, branch or history. There is no delete. `target` is that session's id.",
+      "Archive ANOTHER session. Archiving is REVERSIBLE (the operator can reopen it) and never deletes the worktree, branch or history. There is no delete. `target` is that session's id. Refused while that session holds a message from the operator that it has not yet been given.",
     inputSchema: {
       type: 'object',
       properties: { target: { type: 'string', description: "The other session's id." } },
@@ -65,7 +66,7 @@ const tools = [
   {
     name: 'flux_session_read',
     description:
-      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), enough to supervise it without its whole history. `target` is that session's id; `limit` defaults to 40.",
+      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. It opens with the session's context size, level (ok, high or red) and last compaction when known. `target` is that session's id; `limit` defaults to 40.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -75,7 +76,27 @@ const tools = [
       required: ['target'],
     },
   },
+  {
+    name: 'flux_session_answer',
+    description:
+      "Answer a question ANOTHER session is waiting on (its flux_ask). You may answer only sessions you opened; for any other, tell the operator. `target` is that session's id, `askId` the ask's id from flux_sessions_list or flux_session_read, `answer` your reply (one of the options, if it gave some). The first answer wins: if the operator, a timeout or anything else settled it first, you get already_answered.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: "The other session's id." },
+        askId: { type: 'string', description: 'The id of the ask to answer.' },
+        answer: { type: 'string', description: 'Your answer.' },
+      },
+      required: ['target', 'askId', 'answer'],
+    },
+  },
 ];
+
+interface ListedAsk {
+  askId: string;
+  question: string;
+  options?: string[];
+}
 
 interface ListedSession {
   session: string;
@@ -84,7 +105,22 @@ interface ListedSession {
   state: string;
   repo: string;
   branch: string;
+  asks?: ListedAsk[];
+  contextTokens?: unknown;
+  contextLevel?: unknown;
 }
+
+const isAsk = (v: unknown): v is ListedAsk =>
+  isRecord(v) &&
+  isString(v['askId']) &&
+  isString(v['question']) &&
+  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString));
+
+// One line per ask: its id, the question and any options, each part clipped.
+const renderAsk = (a: ListedAsk): string => {
+  const options = a.options === undefined ? '' : ` [options: ${clipLine(a.options.join(' | '))}]`;
+  return `    waiting on ask ${a.askId}: ${clipLine(a.question)}${options}`;
+};
 
 const isListed = (v: unknown): v is ListedSession =>
   isRecord(v) &&
@@ -93,15 +129,28 @@ const isListed = (v: unknown): v is ListedSession =>
   isString(v['harness']) &&
   isString(v['state']) &&
   isString(v['repo']) &&
-  isString(v['branch']);
+  isString(v['branch']) &&
+  isOptional(v['asks'], (a): a is ListedAsk[] => isArrayOf(a, isAsk));
+
+// `ctx 160k high` when the box has a size (ADR 0042 § 20); nothing for a session without one.
+const context = (s: ListedSession): string => {
+  if (!isInteger(s.contextTokens)) return '';
+  const level = isString(s.contextLevel) ? ` ${s.contextLevel}` : '';
+  return `  ctx ${String(Math.round(s.contextTokens / 1000))}k${level}`;
+};
+
+// A session's line, then one indented line per question it is waiting on.
+const renderSession = (s: ListedSession): string => {
+  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}`;
+  const asks = (s.asks ?? []).map((a) => renderAsk(a));
+  return [line, ...asks].join('\n');
+};
 
 const renderList = (result: unknown): string => {
   const list = isRecord(result) && Array.isArray(result['sessions']) ? result['sessions'] : [];
   const rows = list.filter((s): s is ListedSession => isListed(s));
   if (rows.length === 0) return 'No sessions.';
-  return rows
-    .map((s) => `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}`)
-    .join('\n');
+  return rows.map((s) => renderSession(s)).join('\n');
 };
 
 // Only the fields that were provided are forwarded, so an omitted optional stays omitted rather
@@ -135,6 +184,37 @@ const openSession = async (
   return `Opened session ${id}${title === '' ? '' : ` (${title})`}`;
 };
 
+const answerAsk = async (
+  control: Control,
+  session: string,
+  input: Record<string, unknown>,
+): Promise<string> => {
+  const { target, askId, answer } = input;
+  if (!isString(target) || !isString(askId) || !isString(answer)) {
+    throw new DaemonError('bad_params', 'target, askId and answer are required');
+  }
+  if (answer.trim() === '') {
+    throw new DaemonError(
+      'bad_params',
+      'answer must not be empty: give the session a reply (one of its options, if it offered some)',
+    );
+  }
+  await control({ type: 'session.answer', session, target, askId, answer });
+  return `Answered ask ${askId} on ${target}`;
+};
+
+// A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
+// size that caused it: it is delivered after, not now.
+const sentText = (target: string, result: unknown): string => {
+  const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
+  if (!isRecord(result) || result['deferred'] !== 'context')
+    return `Sent to ${target} (seq ${seq})`;
+  const tokens = isInteger(result['contextTokens'])
+    ? ` (its context is ${Math.round(result['contextTokens'] / 1000)}k tokens)`
+    : '';
+  return `Held for ${target} (seq ${seq}): the session is saving its notes and compacting first${tokens}. Your message is delivered when that is done; you need not resend it.`;
+};
+
 const callTool =
   (control: Control, session: string) =>
   async (name: unknown, args: unknown): Promise<string> => {
@@ -149,13 +229,13 @@ const callTool =
         target: input['target'],
         text: input['text'],
       });
-      const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
-      return `Sent to ${input['target']} (seq ${seq})`;
+      return sentText(input['target'], result);
     }
     if (name === 'flux_session_close' && isString(input['target'])) {
       await control({ type: 'session.close', session, target: input['target'] });
       return `Archived ${input['target']} (reversible; the operator can reopen it)`;
     }
+    if (name === 'flux_session_answer') return answerAsk(control, session, input);
     if (name === 'flux_session_read' && isString(input['target'])) {
       const limit = isInteger(input['limit'], 1) ? { limit: input['limit'] } : {};
       const result = await control({

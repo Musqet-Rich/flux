@@ -1,4 +1,4 @@
-import type { Device, RpcMethods, Settings } from '@flux/protocol';
+import type { Device, FluxSettings, RpcMethods, Settings } from '@flux/protocol';
 
 import type { Peer } from './create-device-channels.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -37,6 +37,19 @@ const readSettings = async (ctx: HandlerContext): Promise<Settings> => ({
   agents: ctx.settings.getAgents(),
 });
 
+// A threshold that moved re-levels every session at once (ADR 0042 § 20), silently: the
+// operator just made the change, so nothing is pushed for it.
+const setFlux = (ctx: HandlerContext, patch: Partial<FluxSettings>): void => {
+  const before = ctx.settings.get();
+  const after = ctx.settings.set(patch);
+  if (
+    before.contextHighTokens !== after.contextHighTokens ||
+    before.contextRedTokens !== after.contextRedTokens
+  ) {
+    ctx.context.relevelAll();
+  }
+};
+
 export const createSettingsHandlers = (ctx: HandlerContext): SettingsHandlers => ({
   'devices.list': (_p, peer) => Promise.resolve(listDevices(ctx, peer)),
   'devices.remove': async (p) => {
@@ -57,7 +70,7 @@ export const createSettingsHandlers = (ctx: HandlerContext): SettingsHandlers =>
       throw new DaemonError('agent_unavailable', `${harness} is not installed on the box`);
     }
     if (p.harnessConfig !== undefined) await ctx.harnessConfig.write(p.harnessConfig);
-    if (p.flux !== undefined) ctx.settings.set(p.flux);
+    if (p.flux !== undefined) setFlux(ctx, p.flux);
     // The protocol guard has already rejected a blank or duplicate Agent name as `bad_params`.
     if (p.agents !== undefined) ctx.settings.setAgents(p.agents);
     return readSettings(ctx);

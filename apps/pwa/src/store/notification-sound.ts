@@ -1,4 +1,4 @@
-import type { FluxEvent } from '@flux/protocol';
+import type { Ephemeral, FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import type { SoundName } from '../sound/notification-sounds.ts';
@@ -10,8 +10,9 @@ import type { StoreInternals } from './store-state.ts';
 // Google). The device gets the same events over its socket that the box pushes from, so the
 // choice of moment mirrors the daemon's notifier (apps/daemon/src/create-notifier.ts): an ask,
 // a done or blocked notify, a session going idle after running, each subject to the box's
-// "Notify me when" settings. The sound itself is this device's choice, kept in its own storage
-// under `storageKey`; the box never learns it.
+// "Notify me when" settings, and a context crossing into red that the box marks to ring. The
+// sound itself is this device's choice, kept in its own storage under `storageKey`; the box
+// never learns it.
 
 const storageKey = 'sound';
 
@@ -61,16 +62,30 @@ const triggers = (i: StoreInternals, event: FluxEvent, wasRunning: boolean): boo
   return false;
 };
 
-// Called for every live event before the session list is patched, so `wasRunning` is the
-// state the list held before this event.
-const onEvent = (i: StoreInternals, event: FluxEvent, wasRunning: boolean): void => {
+const ring = (i: StoreInternals): void => {
   if (i.state.sound === 'none' || i.soundHush !== null) return;
-  if (!triggers(i, event, wasRunning)) return;
   i.options.playSound?.(i.state.sound);
   const schedule = i.options.schedule ?? defaultSchedule;
   i.soundHush = schedule(() => {
     i.soundHush = null;
   }, hushMs);
+};
+
+// Called for every live event before the session list is patched, so `wasRunning` is the
+// state the list held before this event.
+const onEvent = (i: StoreInternals, event: FluxEvent, wasRunning: boolean): void => {
+  if (triggers(i, event, wasRunning)) ring(i);
+};
+
+// A session's context crossed into red from a reading and the box pushed for it (ADR 0042
+// § 20): the frame says so with `ring`, and only that frame rings. The box has already applied
+// its settings (no ring with every toggle off, none while the operator is at the session), so
+// nothing is judged here.
+const onFrame = (
+  i: StoreInternals,
+  data: Extract<Ephemeral, { type: 'session.context' }>,
+): void => {
+  if (data.ring === true) ring(i);
 };
 
 export const notificationSound: {
@@ -80,4 +95,5 @@ export const notificationSound: {
   set: typeof set;
   play: typeof play;
   onEvent: typeof onEvent;
-} = { storageKey, hushMs, load, set, play, onEvent };
+  onFrame: typeof onFrame;
+} = { storageKey, hushMs, load, set, play, onEvent, onFrame };

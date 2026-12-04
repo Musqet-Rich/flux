@@ -2,6 +2,7 @@
 import type { SessionSummary } from '@flux/protocol';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 
+import { contextMark } from './context-mark.ts';
 import { escapeStack } from './escape-stack.ts';
 import type { SwitchKey } from '../store/store-state.ts';
 import Icon from './Icon.vue';
@@ -10,6 +11,8 @@ import { switchChord } from './switch-chord.ts';
 // One tab per session in creation order, plus the way to a new one. The order never follows
 // activity: with two agents working, sorting by last event made the tabs swap under the thumb.
 // Activity is shown instead: the state dot, and a count of events since the tab was last active.
+// A session whose context has grown past the box's thresholds wears an amber or red mark with
+// its size (context-mark.ts, ADR 0042 § 20).
 // The strip is on every paired screen, so its keyboard is too: the device's switch chord
 // (switch-chord.ts) steps along the tabs in this order, wrapping, and from a screen with no
 // tab of its own (the list, New, Settings, an archived session) → lands on the first tab and
@@ -53,6 +56,9 @@ watch(
   },
   { immediate: true },
 );
+
+const mark = (s: SessionSummary): ReturnType<typeof contextMark> =>
+  contextMark(s.contextTokens, s.contextLevel);
 
 const unread = (s: SessionSummary): number => Math.max(0, s.lastSeq - (seen.get(s.session) ?? 0));
 
@@ -103,6 +109,15 @@ watch(
     >
       <span class="dot" :class="s.state" />
       <span class="title">{{ s.title }}</span>
+      <span
+        v-if="mark(s) !== null"
+        class="ctx"
+        :class="mark(s)?.level"
+        role="img"
+        :aria-label="mark(s)?.label"
+        :title="mark(s)?.label"
+        >{{ mark(s)?.text }}</span
+      >
       <span v-if="unread(s) > 0" class="unread" :aria-label="`${unread(s)} new`">
         {{ unread(s) }}
       </span>
@@ -176,6 +191,26 @@ watch(
 
 .dot.idle {
   background: var(--ok);
+}
+
+/* The context mark: a small pill in the warning colour, its size inside; an unknown size leaves
+   a dot. */
+.ctx {
+  flex: none;
+  min-width: 0.5rem;
+  min-height: 0.5rem;
+  padding: 0 0.25rem;
+  border-radius: 0.55rem;
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+}
+
+.ctx.red {
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 /* Tabular digits, room for two of them: a count ticking up in a busy session would otherwise

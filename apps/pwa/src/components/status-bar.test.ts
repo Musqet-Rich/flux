@@ -128,6 +128,19 @@ test.each([
   expect(wrapper.find('.ctx').classes().toSorted()).toEqual([...expected].toSorted());
 });
 
+// ADR 0042 § 20: once the box sends its level, the colour is the box's, as on the tab, whatever
+// share of the window the size is; a level this build does not know colours nothing.
+test.each([
+  ['ok', 950_000, null, ['ctx']],
+  ['high', 160_000, 1_000_000, ['ctx', 'amber']],
+  ['high', 160_000, null, ['ctx', 'amber']],
+  ['red', 320_000, 1_000_000, ['ctx', 'red']],
+  ['purple', 950_000, 1_000_000, ['ctx']],
+])('the box level %s colours the reading', (level, tokens, window, expected) => {
+  const wrapper = mount(StatusBar, { props: { ...base, level, context: { tokens, window } } });
+  expect(wrapper.find('.ctx').classes().toSorted()).toEqual([...expected].toSorted());
+});
+
 test('a window shows a relative renewal and taps to swap for absolute times', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-08-29T12:00:00.000Z'));

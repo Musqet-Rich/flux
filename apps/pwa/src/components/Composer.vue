@@ -22,16 +22,25 @@ import Icon from './Icon.vue';
 // is nothing to send, the send button is Stop (`interrupt`): on a phone the bottom bar is where
 // the thumb already is, and the toolbar has no room to spare.
 
-const props = defineProps<{
-  store: Store;
-  session: string;
-  comments: PendingComment[];
-  reply: ReplyTarget | null;
-  // The box's title: the screen's focus chord, named, or none (SessionView, useFocusChord).
-  hint: string | undefined;
-  // The agent is running: an empty box offers Stop in place of Send.
-  busy: boolean;
-}>();
+// A dropped write offered back as a draft (store/held-writes.ts).
+type DraftOffer = Parameters<Store['restoreDraft']>[1];
+
+const props = withDefaults(
+  defineProps<{
+    store: Store;
+    session: string;
+    comments: PendingComment[];
+    reply: ReplyTarget | null;
+    // The box's title: the screen's focus chord, named, or none (SessionView, useFocusChord).
+    hint: string | undefined;
+    // The agent is running: an empty box offers Stop in place of Send.
+    busy: boolean;
+    // The operator's dropped writes the box offers back (ADR 0042 § 20), before this device's
+    // dismissals.
+    offers?: DraftOffer[];
+  }>(),
+  { offers: () => [] },
+);
 const emit = defineEmits<{ sent: []; unreply: []; resized: []; interrupt: [] }>();
 
 const draft = computed(() => props.store.composer(props.session));
@@ -103,6 +112,27 @@ const send = async (): Promise<void> => {
   if (!ok) return;
   if (props.reply !== null) emit('unreply');
 };
+
+// Dismissed here, an offer is gone from this device; resent from anywhere, from all. One restored
+// into the box is hidden while the box holds it, and back if the draft is lost (a reload, or
+// the box emptied), since the draft lives in memory only.
+const shownOffers = computed(() =>
+  props.offers.filter(
+    (o) => !props.store.draftDismissed(props.session, o.seq) && draft.value.draftOf !== o.seq,
+  ),
+);
+// One restored write at a time: its send carries one `draftOf`.
+const restoring = computed(() => draft.value.draftOf !== undefined);
+const restore = (offer: DraftOffer): void => {
+  if (props.store.restoreDraft(props.session, offer)) box.value?.focus();
+};
+// A restored draft emptied by hand is no longer that message's resend.
+watch(
+  () => blank.value && draft.value.attachments.length === 0,
+  (empty) => {
+    if (empty) Reflect.deleteProperty(draft.value, 'draftOf');
+  },
+);
 
 const remove = (commentId: string): void => {
   void props.store.removeComment(props.session, commentId);
@@ -227,6 +257,10 @@ const sendHint = computed(
       :comments="comments"
       :reply="reply"
       :attachments="draft.attachments"
+      :offers="shownOffers"
+      :restoring="restoring"
+      @restore="restore"
+      @dismiss="store.dismissDraft(session, $event)"
       @remove-comment="remove"
       @unreply="$emit('unreply')"
       @remove-attachment="store.removeAttachment(session, $event)"

@@ -92,6 +92,11 @@ const entries: readonly SettingsEntry[] = [
     'flux-notify',
     'notify me when push notifications the agent asks a question goes idle reports done or blocked',
   ),
+  field(
+    'flux',
+    'flux-context',
+    'context size marks thresholds amber red above k tokens compact nudge warn window large',
+  ),
   field('flux', 'flux-versions', 'daemon version app version build release'),
   field(
     'flux',
@@ -119,18 +124,23 @@ const isShown = (visible: ReadonlySet<string> | null, id: string): boolean =>
 // query must start a word of the entry: a prefix, so `noti` finds Notification and Notify, and
 // `mode` finds Model as well as Mode, but a run of letters inside a word (`ode`) finds nothing.
 // A field that matches shows its section's heading too; a section that matches shows all its
-// fields, since the operator named the section.
-const search = (query: string): ReadonlySet<string> | null => {
+// fields, since the operator named the section. `absent` names fields this box does not offer
+// (the context thresholds before `hello.context`): never shown, so never a heading without them.
+const search = (
+  query: string,
+  absent: ReadonlySet<string> = new Set(),
+): ReadonlySet<string> | null => {
   const typed = words(query);
   if (typed.length === 0) return null;
   const matches = (entry: SettingsEntry): boolean =>
+    !absent.has(entry.id) &&
     typed.every((word) => entry.terms.some((term) => term.startsWith(word)));
   const sections = new Set(
     entries.filter((e) => e.section === null && matches(e)).map((e) => e.id),
   );
   const shown = new Set<string>(sections);
   for (const entry of entries) {
-    if (entry.section === null) continue;
+    if (entry.section === null || absent.has(entry.id)) continue;
     if (sections.has(entry.section) || matches(entry)) {
       shown.add(entry.id);
       shown.add(entry.section);

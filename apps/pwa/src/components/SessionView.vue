@@ -44,6 +44,8 @@ const {
   awaitingCompaction,
   reply,
   quoteOf,
+  heldOf,
+  offers,
   startReply,
   cancelReply,
   comments,
@@ -186,6 +188,7 @@ watch(
       :rows="timeline"
       :earlier="earlier"
       :quote-of="quoteOf"
+      :held-of="heldOf"
       :thumbs="thumbs"
       :fetch-file="store.fetchAttachment"
       :on-main="onMain"
@@ -210,6 +213,7 @@ watch(
       :reply="reply"
       :hint="focusHint"
       :busy="busy"
+      :offers="offers"
       @sent="catchUp"
       @unreply="cancelReply"
       @interrupt="interrupt"

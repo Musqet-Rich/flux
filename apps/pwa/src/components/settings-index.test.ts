@@ -66,3 +66,13 @@ test('every entry is unique, lower-case, and every field names a real section', 
   expect(terms).toEqual(terms.map((t) => t.toLowerCase()));
   expect(terms).not.toContain('');
 });
+
+// A field the box does not offer (the context thresholds before `hello.context`) never matches,
+// alone or under its section, so a search never shows a heading with nothing under it.
+test('an absent field is never shown', () => {
+  const absent = new Set(['flux-context']);
+  expect(search('amber')).toEqual(new Set(['flux-context', 'flux']));
+  expect(search('amber', absent)).toEqual(new Set());
+  expect(search('flux', absent)?.has('flux-context')).toBe(false);
+  expect(search('flux')?.has('flux-context')).toBe(true);
+});

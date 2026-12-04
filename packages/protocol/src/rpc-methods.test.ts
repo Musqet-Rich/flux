@@ -63,6 +63,8 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['agent.send', { ...s }, false],
   ['agent.send', { ...s, text: 'go', attachments: ['a', 'b'] }, true],
   ['agent.send', { ...s, text: 'go', attachments: 'a' }, false],
+  ['agent.send', { ...s, text: 'go', draftOf: 7 }, true],
+  ['agent.send', { ...s, text: 'go', draftOf: 0 }, false],
   ['agent.answer', { ...s, askId: 'a', answer: 'y' }, true],
   ['agent.answer', { ...s, askId: 'a' }, false],
   ['agent.interrupt', s, true],

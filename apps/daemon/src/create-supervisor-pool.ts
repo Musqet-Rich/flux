@@ -1,9 +1,11 @@
 import type { Ephemeral, FluxEvent } from '@flux/protocol';
 
+import type { CommentStore } from './create-comment-store.ts';
+import type { ContextTracker } from './create-context-tracker.ts';
 import type { EventLog } from './create-event-log.ts';
 import type { GitService } from './create-git-service.ts';
 import type { SessionRecord, SessionStore } from './create-session-store.ts';
-import type { SessionSupervisor } from './create-session-supervisor.ts';
+import type { SessionSupervisor, SupervisorOptions } from './create-session-supervisor.ts';
 import { createSessionSupervisor } from './create-session-supervisor.ts';
 import { forAgent } from './for-agent.ts';
 
@@ -52,6 +54,11 @@ export interface SupervisorPoolOptions {
   env?: (session: string) => NodeJS.ProcessEnv;
   emit: (event: FluxEvent) => void;
   emitEphemeral: (message: Ephemeral) => void;
+  // Context size (ADR 0042 § 20), handed to every supervisor; absent in tests that skip it.
+  context?: ContextTracker;
+  // Held writes and the nudge sequence (ADR 0042 § 20), with the comments a dropped one carried.
+  held?: NonNullable<SupervisorOptions['held']>;
+  comments?: Pick<CommentStore, 'unmark'>;
   // How patiently an agent is closed (close-child.ts); the daemon's shutdown budget rests on it.
   closeGraceMs?: number;
 }

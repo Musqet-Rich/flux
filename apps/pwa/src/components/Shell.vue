@@ -26,10 +26,17 @@ const active = computed(() => ('session' in route.value ? route.value.session : 
 const error = computed(() => state.error?.message ?? null);
 const live = computed(() => state.sessions.filter((s) => s.archived !== true));
 // The status bar's context-window reading is per-session, kept with the open session's log view
-// (like `thinking`); off a session there is nothing to show.
-const context = computed(() =>
-  active.value === null ? null : (state.logs[active.value]?.context ?? null),
-);
+// (like `thinking`), or the size the session list carries until the agent's next model call;
+// off a session there is nothing to show. The level is the box's (ADR 0042 § 20), null from a
+// daemon before it.
+const summary = computed(() => state.sessions.find((s) => s.session === active.value));
+const context = computed(() => {
+  if (active.value === null) return null;
+  const reading = state.logs[active.value]?.context ?? null;
+  const tokens = summary.value?.contextTokens;
+  return reading ?? (tokens === undefined ? null : { tokens, window: null });
+});
+const contextLevel = computed(() => summary.value?.contextLevel ?? null);
 
 const helpOpen = ref(false);
 
@@ -106,6 +113,7 @@ watch(
     :push="state.push"
     :rate-windows="state.rateWindows"
     :context="context"
+    :level="contextLevel"
     @enable-push="enablePush"
     @dismiss="store.dismissError"
   />

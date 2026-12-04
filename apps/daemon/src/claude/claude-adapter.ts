@@ -162,7 +162,7 @@ export const claudeAdapter = (cwd: string, options: ClaudeAdapterOptions): Agent
       pending.tools.clear();
       pending.agents.clear();
       pending.thinking = null;
-      delete pending.compactResult;
+      pending.compactResults?.clear();
       forget(known);
     },
   };

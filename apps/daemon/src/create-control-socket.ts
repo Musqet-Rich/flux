@@ -36,6 +36,8 @@ export type ControlRequest =
   | { type: 'session.send'; session: string; target: string; text: string }
   | { type: 'session.close'; session: string; target: string }
   | { type: 'session.read'; session: string; target: string; limit?: number }
+  // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
+  | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -107,6 +109,10 @@ const isRequest = (v: unknown): v is ControlRequest => {
         filled(v['session']) &&
         filled(v['target']) &&
         isOptional(v['limit'], (n): n is number => isInteger(n, 1))
+      );
+    case 'session.answer':
+      return (
+        filled(v['session']) && filled(v['target']) && filled(v['askId']) && filled(v['answer'])
       );
     case 'pair':
       return true;

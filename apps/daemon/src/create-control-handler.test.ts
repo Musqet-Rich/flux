@@ -10,6 +10,36 @@ import { openDatabase } from './open-database.ts';
 // The handler behind the control socket, with a recording supervisor: an ask parks the session
 // in waiting_user and an interrupted agent (its socket gone) releases it as aborted.
 
+// A supervisor that records what it is sent and every waiting change, with who answered.
+const recording = () => {
+  const waiting: boolean[] = [];
+  const answeredBy: unknown[] = [];
+  const sends: string[] = [];
+  const supervisor: SessionSupervisor = {
+    send: (text) => {
+      sends.push(text);
+      return Promise.resolve(1);
+    },
+    waiting: (on, from) => {
+      waiting.push(on);
+      if (!on) answeredBy.push(from);
+    },
+    interrupt: () => {},
+    close: () => Promise.resolve(),
+    kill: () => {},
+    state: () => 'running',
+    holds: () => false,
+    holdsOperator: () => false,
+    refusal: () => null,
+    compact: (focus) => {
+      sends.push(focus === undefined ? '/compact' : `/compact ${focus}`);
+      return Promise.resolve();
+    },
+    resume: () => Promise.resolve(),
+  };
+  return { supervisor, waiting, answeredBy, sends };
+};
+
 const setup = () => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
@@ -23,25 +53,12 @@ const setup = () => {
     base: 'HEAD',
     harness: 'pi',
   });
-  const waiting: boolean[] = [];
-  const sends: string[] = [];
-  const supervisor: SessionSupervisor = {
-    send: (text) => {
-      sends.push(text);
-      return Promise.resolve(1);
-    },
-    waiting: (on) => {
-      waiting.push(on);
-    },
-    interrupt: () => {},
-    close: () => Promise.resolve(),
-    kill: () => {},
-    state: () => 'running',
-  };
+  const { supervisor, waiting, answeredBy, sends } = recording();
+  const asks = createAskRegistry();
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
+    asks,
     // No file is offered on these paths (flux_file_send has its own test with a real store).
     attachments: {
       offer: () => Promise.reject(new Error('unused')),
@@ -58,7 +75,7 @@ const setup = () => {
     clearSession: () => Promise.reject(new Error('unused')),
     getAgents: () => [],
   });
-  return { handle, log, waiting, sends };
+  return { handle, log, waiting, answeredBy, asks, sends };
 };
 
 test('an ask whose connection drops is answered as aborted and the session stops waiting', async () => {
@@ -83,4 +100,16 @@ test('compact sends /compact as a queued turn without touching the ask registry 
   expect(sends).toEqual(['/compact', '/compact keep the API shape']);
   expect(waiting).toEqual([]);
   expect(log.read('s1', 0).events).toEqual([]);
+});
+
+// ADR 0042 § 20: the operator's own answer puts them at the session; a manager's does not.
+test("the operator's answer marks the turn as theirs, a manager's does not", async () => {
+  const { handle, answeredBy, asks } = setup();
+  const byDevice = handle({ type: 'ask', session: 's1', question: 'go on?' });
+  asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes');
+  await byDevice;
+  const byManager = handle({ type: 'ask', session: 's1', question: 'and now?' });
+  asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes', 'mgr');
+  await byManager;
+  expect(answeredBy).toEqual(['operator', 'other']);
 });

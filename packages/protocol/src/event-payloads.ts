@@ -24,6 +24,11 @@ export type HarnessKind = (typeof harnessKinds)[number];
 const sessionStates = ['idle', 'running', 'waiting_user', 'ended'] as const;
 export type SessionState = (typeof sessionStates)[number];
 
+// A session's context level (ADR 0042 § 20): `high` above `flux.contextHighTokens` (shown amber),
+// `red` above `flux.contextRedTokens`. The values the box sends today; every wire field carrying
+// one is a loose string, so a later value never fails a cached device's guard.
+export type ContextLevel = 'ok' | 'high' | 'red';
+
 export interface TokenUsage {
   input: number;
   output: number;
@@ -80,6 +85,13 @@ export interface EventPayloads {
     replyTo?: number;
     // Files the operator attached, stored on the box (`attach.end`); absent when there are none.
     attachments?: Attachment[];
+    // Held, not yet delivered (ADR 0042 § 20): the session is saving its notes and compacting
+    // first, and delivers the held writes after as one turn, or drops each with a
+    // `write.dropped`. Absent on a message delivered as it arrived.
+    deferred?: boolean;
+    // The `seq` of a dropped write this one resends from its draft, so other devices clear the
+    // same offer (ADR 0042 § 20).
+    draftOf?: number;
   };
   'msg.assistant': { text: string };
   'tool.start': { toolId: string; name: string; input: unknown; summary: string };
@@ -90,6 +102,10 @@ export interface EventPayloads {
     numTurns?: number;
     stopReason?: string;
     usage?: TokenUsage;
+    // The session's context size as the turn ended: the prompt size of its last main-agent model
+    // call (`agent.context`), never `usage`, which sums the turn's calls. Absent when the box
+    // has no reading (opencode, or no call yet since a `/clear`).
+    contextTokens?: number;
   };
   rate_limit: { windows: RateWindow[] };
   // What the agent reports it is running (ADR 0028): the model id as the harness names it on
@@ -98,7 +114,14 @@ export interface EventPayloads {
   // configured `model`/`effort` on `SessionSummary`, which are what the session was asked for.
   'agent.spec': { model: string; effort?: string };
   ask: { askId: string; question: string; options?: string[]; timeoutAt: string };
-  'ask.answered': { askId: string; answer: string; by: 'device' | 'timeout' | 'aborted' };
+  // `manager` is the manager session that answered through `flux_session_answer` (ADR 0042 § 9);
+  // `by` stays `device` then, so a device that predates the field still reads a valid answer.
+  'ask.answered': {
+    askId: string;
+    answer: string;
+    by: 'device' | 'timeout' | 'aborted';
+    manager?: string;
+  };
   notify: { level: 'info' | 'done' | 'blocked'; summary: string };
   // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
   // at the call, stored with the session's attachments and read back with `attach.read`; `note`
@@ -151,6 +174,18 @@ export interface EventPayloads {
     target: string;
     detail: string;
   };
+  // A manager answered an open `ask` of another session (`flux_session_answer`, ADR 0042 § 9):
+  // `actor` is the manager's own session, `target` the session that asked, `askId` the ask it
+  // settled, `detail` a one-line copy of the answer. A new type rather than a `manager.acted`
+  // action, because that guard is a strict enum and a device that predates a new value would
+  // reject the whole sync page; an unknown type renders as an opaque row instead (protocol.md § 8).
+  'manager.answered': { actor: string; target: string; askId: string; detail: string };
+  // A held write (`msg.user` with `deferred`, ADR 0042 § 20) that will never be delivered: `seq`
+  // names it, `by` who sent it (`operator`, or `manager` with the manager session in `manager`;
+  // open set), `reason` why (`interrupt`, `restart`, `clear`, `archive`, `daemon restarted`,
+  // `delivery failed`; open set). A device offers the operator's back as a draft, and reverses its
+  // `comment.sent`.
+  'write.dropped': { seq: number; by: string; manager?: string; reason: string };
   raw: { agent: string; data: unknown };
 }
 
@@ -203,7 +238,9 @@ export const eventPayloads: PayloadGuards = {
     isOptional(v['refs'], (r): r is CodeRef[] => isArrayOf(r, isCodeRef)) &&
     isOptional(v['commentIds'], isStrings) &&
     isOptional(v['replyTo'], (n): n is number => isInteger(n, 1)) &&
-    isOptional(v['attachments'], (a): a is Attachment[] => isArrayOf(a, attachment.is)),
+    isOptional(v['attachments'], (a): a is Attachment[] => isArrayOf(a, attachment.is)) &&
+    isOptional(v['deferred'], isBoolean) &&
+    isOptional(v['draftOf'], (n): n is number => isInteger(n, 1)),
   'msg.assistant': (v): v is EventPayloads['msg.assistant'] => isRecord(v) && isString(v['text']),
   'tool.start': (v): v is EventPayloads['tool.start'] =>
     isRecord(v) &&
@@ -219,7 +256,8 @@ export const eventPayloads: PayloadGuards = {
     isOptional(v['durationMs'], isInteger) &&
     isOptional(v['numTurns'], isInteger) &&
     isOptional(v['stopReason'], isString) &&
-    isOptional(v['usage'], isTokenUsage),
+    isOptional(v['usage'], isTokenUsage) &&
+    isOptional(v['contextTokens'], isInteger),
   rate_limit: (v): v is EventPayloads['rate_limit'] =>
     isRecord(v) && isArrayOf(v['windows'], isRateWindow),
   'agent.spec': (v): v is EventPayloads['agent.spec'] =>
@@ -234,7 +272,8 @@ export const eventPayloads: PayloadGuards = {
     isRecord(v) &&
     isString(v['askId']) &&
     isString(v['answer']) &&
-    isOneOf(v['by'], ['device', 'timeout', 'aborted']),
+    isOneOf(v['by'], ['device', 'timeout', 'aborted']) &&
+    isOptional(v['manager'], isString),
   notify: (v): v is EventPayloads['notify'] =>
     isRecord(v) && isOneOf(v['level'], ['info', 'done', 'blocked']) && isString(v['summary']),
   'file.offered': (v): v is EventPayloads['file.offered'] =>
@@ -291,5 +330,17 @@ export const eventPayloads: PayloadGuards = {
     isOneOf(v['action'], ['open', 'send', 'close', 'read']) &&
     isString(v['target']) &&
     isString(v['detail']),
+  'manager.answered': (v): v is EventPayloads['manager.answered'] =>
+    isRecord(v) &&
+    isString(v['actor']) &&
+    isString(v['target']) &&
+    isString(v['askId']) &&
+    isString(v['detail']),
+  'write.dropped': (v): v is EventPayloads['write.dropped'] =>
+    isRecord(v) &&
+    isInteger(v['seq'], 1) &&
+    isString(v['by']) &&
+    isOptional(v['manager'], isString) &&
+    isString(v['reason']),
   raw: (v): v is EventPayloads['raw'] => isRecord(v) && isString(v['agent']) && 'data' in v,
 };

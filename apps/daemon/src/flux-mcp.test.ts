@@ -25,6 +25,10 @@ beforeEach(async () => {
     path: socketPath,
     handle: (request) => {
       requests.push(request);
+      // A question naming a manager is answered by one (ADR 0042 § 9).
+      if (request.type === 'ask' && request.question === 'manager?') {
+        return Promise.resolve({ answer: 'go', by: 'device', manager: 'm1' });
+      }
       if (request.type === 'ask') return Promise.resolve({ answer: 'ship it', by: 'device' });
       if (request.type === 'offer') return Promise.resolve({ attachment: offered });
       return Promise.resolve({});
@@ -112,6 +116,25 @@ test('initializes, lists the flux tools, and forwards ask/notify/compact to the 
     { type: 'compact', session: 's1' },
   ]);
   expect(await server.call('ping')).toMatchObject({ result: {} });
+  server.close();
+});
+
+// A manager's answer (ADR 0042 § 9) is prefixed so the agent knows the operator did not give it;
+// an operator's answer reads exactly as before.
+test('flux_ask says when a manager session answered rather than the operator', async () => {
+  const server = start();
+  const byManager = await server.call('tools/call', {
+    name: 'flux_ask',
+    arguments: { question: 'manager?' },
+  });
+  expect(byManager['result']).toEqual({
+    content: [{ type: 'text', text: 'Answered by manager session m1, not the operator: go' }],
+  });
+  const byOperator = await server.call('tools/call', {
+    name: 'flux_ask',
+    arguments: { question: 'operator?' },
+  });
+  expect(byOperator['result']).toEqual({ content: [{ type: 'text', text: 'ship it' }] });
   server.close();
 });
 

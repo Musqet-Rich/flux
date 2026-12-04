@@ -1,8 +1,15 @@
-import type { AgentTools, HarnessKind, SessionState, SessionSummary } from '@flux/protocol';
+import type {
+  AgentTools,
+  ContextLevel,
+  HarnessKind,
+  SessionState,
+  SessionSummary,
+} from '@flux/protocol';
 import { settings } from '@flux/protocol';
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 
 // Session rows (architecture.md § Daemon, Sessions). Small and boring on purpose: the event log
@@ -24,8 +31,34 @@ export interface SessionRecord extends SessionSummary {
   // (create-control-handler.ts) is stable across a restart even if the Agent is later edited.
   // Daemon-internal, not on the wire summary; absent (never false) when the Agent is not a manager.
   manager?: boolean;
+  // The manager session that opened this one with `flux_session_open` (ADR 0042 § 9), so a plain
+  // manager may answer only the asks of sessions it opened. Daemon-internal, not on the wire
+  // summary; absent when the operator opened it.
+  opener?: string;
   agentSessionId: string | null;
   archived: boolean;
+}
+
+// A session's context columns (ADR 0042 § 20, create-context-tracker.ts). `tokens` is the size
+// shown, a compaction's `postTokens` while the first reading after it is pending; `held` is the
+// size before that compaction, which every rule reads meanwhile, and `level` stays its level.
+// `window` is the model's, when known; `notified` is the highest level already acted on (pushed,
+// or raised silently), lowered only by the rules in § 20. `nudged` is the highest level a nudge
+// sequence has acted on, `pushed` the highest level the phone has been told of. `baseline` is the
+// size after the last compaction (or a sequence's failed one), from which growth of 50k re-arms a
+// column still at a level, once each (`rearm`), so a compaction landing near a threshold never
+// leaves the session to grow unflagged.
+export interface ContextState {
+  tokens: number | null;
+  held: number | null;
+  level: ContextLevel;
+  window: number | null;
+  notified: ContextLevel;
+  compactedAt: string | null;
+  nudged: ContextLevel;
+  pushed: ContextLevel;
+  baseline: number | null;
+  rearm: { notified: boolean; nudged: boolean };
 }
 
 export interface NewSession {
@@ -47,6 +80,10 @@ export interface NewSession {
   tools?: AgentTools;
   // The resolved Agent `manager` flag (ADR 0025); omitted (never false) for an ordinary Agent.
   manager?: boolean;
+  // The manager session opening this one with `flux_session_open` (ADR 0042 § 9); omitted when the
+  // operator opens it. Written with the row, so a create that fails after the insert still leaves
+  // the session answerable by its opener.
+  opener?: string;
 }
 
 export interface SessionStore {
@@ -65,6 +102,10 @@ export interface SessionStore {
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
   setArchived: (session: string, archived: boolean) => void;
+  // The context columns, read and written whole; writing them leaves `updated_at` alone, since a
+  // reading on every model call is not activity the list should sort by.
+  context: (session: string) => ContextState;
+  setContext: (session: string, state: ContextState) => void;
 }
 
 export interface SessionStoreOptions {
@@ -121,9 +162,49 @@ const stateOf = (value: unknown): SessionState => {
 };
 
 const columns =
-  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at';
-// `head` is never inserted: a session starts on its branch, and the column is set once HEAD moves.
-const readColumns = `${columns}, head`;
+  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener';
+const contextColumns =
+  'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
+// `head` and the context columns are never inserted: a session starts on its branch with no
+// reading, and each is set as it becomes known.
+const readColumns = `${columns}, head, ${contextColumns}`;
+
+const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+
+const levelOf = (value: unknown): ContextLevel => (contextLevel.isLevel(value) ? value : 'ok');
+
+// The two re-arms as bits: 1 for `notified`, 2 for `nudged`.
+const rearmOf = (value: unknown): ContextState['rearm'] => {
+  const bits = typeof value === 'number' ? value : 0;
+  return { notified: (bits & 1) === 1, nudged: (bits & 2) === 2 };
+};
+
+const rearmBits = (rearm: ContextState['rearm']): number =>
+  (rearm.notified ? 1 : 0) + (rearm.nudged ? 2 : 0);
+
+const contextOf = (row: Record<string, unknown>): ContextState => ({
+  tokens: intOrNull(row['context_tokens']),
+  held: intOrNull(row['context_held']),
+  level: levelOf(row['context_level']),
+  window: intOrNull(row['context_window']),
+  notified: levelOf(row['context_notified']),
+  compactedAt: stringOrUndefined(row['compacted_at']) ?? null,
+  nudged: levelOf(row['context_nudged']),
+  pushed: levelOf(row['context_pushed']),
+  baseline: intOrNull(row['compacted_tokens']),
+  rearm: rearmOf(row['context_rearm']),
+});
+
+// The summary's view of the columns: a size and its level only once there is a reading.
+const contextFields = (
+  row: Record<string, unknown>,
+): Pick<SessionSummary, 'contextTokens' | 'contextLevel' | 'compactedAt'> => {
+  const c = contextOf(row);
+  return {
+    ...(c.tokens === null ? {} : { contextTokens: c.tokens, contextLevel: c.level }),
+    ...(c.compactedAt === null ? {} : { compactedAt: c.compactedAt }),
+  };
+};
 
 // The insert's bound values in column order; optional fields become NULL when unset. The tool
 // policy is serialised to JSON text.
@@ -142,6 +223,7 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   i.manager === true ? 1 : null,
   ts,
   ts,
+  i.opener ?? null,
 ];
 
 const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord => ({
@@ -157,12 +239,14 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord 
   ...(stringOrUndefined(row['role']) === undefined ? {} : { role: String(row['role']) }),
   ...toolsField(row['tools']),
   ...(row['manager'] === 1 ? { manager: true } : {}),
+  ...(stringOrUndefined(row['opener']) === undefined ? {} : { opener: String(row['opener']) }),
   agentSessionId: typeof row['agent_session_id'] === 'string' ? row['agent_session_id'] : null,
   state: stateOf(row['state']),
   archived: row['archived'] === 1,
   lastSeq,
   createdAt: String(row['created_at']),
   updatedAt: String(row['updated_at']),
+  ...contextFields(row),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -180,6 +264,9 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   updatedAt: record.updatedAt,
   archived: record.archived,
   worktreeExists,
+  ...(record.contextTokens === undefined ? {} : { contextTokens: record.contextTokens }),
+  ...(record.contextLevel === undefined ? {} : { contextLevel: record.contextLevel }),
+  ...(record.compactedAt === undefined ? {} : { compactedAt: record.compactedAt }),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -187,7 +274,7 @@ const prepareStatements = (db: DatabaseSync) => {
     db.prepare(`UPDATE sessions SET ${column} = ?, updated_at = ? WHERE session = ?`);
   return {
     insert: db.prepare(
-      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?)`,
+      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?, ?)`,
     ),
     select: db.prepare(`SELECT ${readColumns} FROM sessions WHERE session = ?`),
     selectAll: db.prepare(`SELECT ${readColumns} FROM sessions ORDER BY updated_at DESC`),
@@ -198,6 +285,12 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
+    context: db.prepare(
+      `UPDATE sessions SET ${contextColumns
+        .split(', ')
+        .map((c) => `${c} = ?`)
+        .join(', ')} WHERE session = ?`,
+    ),
   };
 };
 
@@ -215,7 +308,7 @@ const setter =
 const setters = (
   st: Statements,
   set: ReturnType<typeof setter>,
-): Omit<SessionStore, 'create' | 'get' | 'list'> => ({
+): Omit<SessionStore, 'create' | 'get' | 'list' | 'context' | 'setContext'> => ({
   setState: (session, state) => {
     set(st.state, session, state);
   },
@@ -238,6 +331,20 @@ const setters = (
     set(st.archived, session, archived ? 1 : 0);
   },
 });
+
+// The context columns' bound values, in `contextColumns` order.
+const contextValues = (c: ContextState): (string | number | null)[] => [
+  c.tokens,
+  c.held,
+  c.level,
+  c.window,
+  c.notified,
+  c.compactedAt,
+  c.nudged,
+  c.pushed,
+  c.baseline,
+  rearmBits(c.rearm),
+];
 
 export const createSessionStore = (options: SessionStoreOptions): SessionStore => {
   const { db, lastSeq } = options;
@@ -264,10 +371,21 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
     return toSummary(r, worktreeExists(r.worktree));
   };
 
+  const context = (session: string): ContextState => {
+    const row = st.select.get(session);
+    if (row === undefined) throw new DaemonError('not_found', `no session ${session}`);
+    return contextOf(row);
+  };
+
   return {
     create,
     get,
     list: () => st.selectAll.all().map((row) => summary(row)),
     ...setters(st, set),
+    context,
+    setContext: (session, c) => {
+      const changed = st.context.run(...contextValues(c), session).changes;
+      if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
+    },
   };
 };

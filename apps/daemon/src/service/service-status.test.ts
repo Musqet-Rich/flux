@@ -36,7 +36,7 @@ test('systemd reports installed and active from the unit file and is-active', as
 });
 
 test('launchd reports installed and loaded from the plist and launchctl list', async () => {
-  const mac: ServiceConfig = { ...linux, host: 'launchd', home: '/Users/rich' };
+  const mac: ServiceConfig = { ...linux, host: 'launchd', home: '/Users/user' };
   const macPaths = servicePaths(mac);
   const loaded = await serviceStatus(mac, fakeIo(new Set([macPaths.launchAgent]), 0));
   expect(loaded).toEqual([
