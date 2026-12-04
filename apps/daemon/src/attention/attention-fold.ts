@@ -1,0 +1,86 @@
+import type { KnownEvent } from '@flux/protocol';
+
+import { parseReport } from '../routing/parse-report.ts';
+
+// How one logged event moves a session's latched "needs you" and "crashed" (ADR 0042 § 17), pure.
+// Set by what reached the operator: a `blocked` or a crash of a session that is not routed, a
+// field-marshal `done` whose `needs:` is not exactly `none` (unparseable counts: when unsure,
+// wake), and anything escalated to the phone (§ 10). Cleared by the session's next `operator`
+// turn, its next `done` or `blocked`, for a routed one its manager's next send, and for a crash
+// its next `running`, which clears only the "needs you" that crash set. An open ask is not
+// latched: the chip reads it off `waiting_user`, and an escalated one stops needing the operator
+// once answered, so leaving `waiting_user` clears what that escalation set. Anything else that
+// sets or clears the latch drops both markers, so a later exit never clears another cause.
+
+export interface Latches {
+  needsYou: boolean;
+  crashed: boolean;
+  // The crash is what set `needsYou`, so leaving it clears it.
+  crashNeeds: boolean;
+  // An escalation while an ask was open is what set `needsYou`, so answering it clears it.
+  askNeeds: boolean;
+}
+
+export interface FoldContext {
+  // It reports to a `chain` manager; `marshal` is a `chain` manager with no parent.
+  routed: boolean;
+  marshal: boolean;
+  parent: string | undefined;
+  // It was in a turn when this event came, and the operator had interrupted that turn.
+  inTurn: boolean;
+  interrupted: boolean;
+  // It was in `waiting_user`: an ask was open.
+  asking: boolean;
+}
+
+// `needsYou` set or cleared by something other than a crash or an escalated ask.
+const latched = (l: Latches, needsYou: boolean): Latches => ({
+  ...l,
+  needsYou,
+  crashNeeds: false,
+  askNeeds: false,
+});
+
+const notified = (l: Latches, level: string, summary: string, c: FoldContext): Latches => {
+  if (level === 'blocked') return latched(l, !c.routed);
+  if (level !== 'done') return l;
+  return latched(l, c.marshal && parseReport(summary)?.needsNone !== true);
+};
+
+const clearedBy = (provenance: readonly string[], c: FoldContext): boolean =>
+  provenance.includes('operator') ||
+  (c.parent !== undefined && provenance.includes(`manager:${c.parent}`));
+
+const escalated = (l: Latches, c: FoldContext): Latches =>
+  c.asking && (!l.needsYou || l.askNeeds)
+    ? { ...l, needsYou: true, crashNeeds: false, askNeeds: true }
+    : latched(l, true);
+
+const leftAsk = (l: Latches): Latches =>
+  l.askNeeds ? { ...l, needsYou: false, askNeeds: false } : l;
+
+const leftCrash = (l: Latches): Latches => ({
+  ...l,
+  needsYou: l.needsYou && !l.crashNeeds,
+  crashed: false,
+  crashNeeds: false,
+});
+
+const stateChanged = (l: Latches, state: string, c: FoldContext): Latches => {
+  // Keyed on the stored marker, not on having seen the ask open: after a restart the tracker never
+  // saw it, and the settle that aborts it logs `idle`.
+  const was = state === 'waiting_user' ? l : leftAsk(l);
+  if (state === 'running' || state === 'waiting_user') return was.crashed ? leftCrash(was) : was;
+  if (state !== 'ended' || !c.inTurn || c.interrupted) return was;
+  const crashNeeds = !was.needsYou && !c.routed;
+  return { ...was, needsYou: was.needsYou || crashNeeds, crashed: true, crashNeeds };
+};
+
+export const attentionFold = (l: Latches, event: KnownEvent, c: FoldContext): Latches => {
+  if (event.type === 'notify') return notified(l, event.payload.level, event.payload.summary, c);
+  if (event.type === 'turn.started') {
+    return clearedBy(event.payload.provenance ?? [], c) ? latched(l, false) : l;
+  }
+  if (event.type === 'session.state') return stateChanged(l, event.payload.state, c);
+  return event.type === 'escalated' ? escalated(l, c) : l;
+};
