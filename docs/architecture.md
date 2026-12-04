@@ -161,6 +161,16 @@ A **manager** is an opt-in Agent capability, never part of the tools floor. An A
 
 The daemon **authorises every verb** against the caller's persisted `manager` flag (`create-control-handler.ts` dispatches to `manager-control.ts`, which looks up the caller session and refuses unless `manager === true`): the control socket is local, but even a hand-crafted frame from a non-manager is rejected, and a non-manager session has no such tool in the first place. The mutating verbs also reject a missing/unknown/archived target and the caller targeting itself. Each successful mutating verb appends a **`manager.acted`** event (actor, action, target, one-line detail) to the **target** session's log, so the operator sees in that session's timeline exactly what the manager did; `list` is read-only and not audited. An answer is logged as **`manager.answered`** instead, a new event type rather than a new `manager.acted` action, so a cached PWA's strict `action` guard never rejects a sync page. No wire RPC method is added: the surface is control-socket-only, agent↔daemon.
 
+### Routing (ADR 0042 step 2, in progress)
+
+Step 2 routes a `chain` session's outcomes to its manager's inbox instead of the phone (design note §§ 5 to 8, 19). It is being built slice by slice; what has landed so far is pure, under `apps/daemon/src/routing/`, and nothing calls it yet:
+
+- `parse-report.ts`: a notify summary as `status: … / needs: … / next: …` (keys in any order or case, split by `/` or line breaks), or null when it is anything else. `needsNone` is true only for exactly `none` (any case); the daemon reads `needs:` from the summary and nowhere else.
+- `trailing-question.ts`: § 19's trailing question, the last line of the text after the turn's last notify when it ends in `?`, unless an ask follows that notify or a notify already carries a `needs:`.
+- `report-repeat.ts`: § 19's repeat rule: which sends and answers clear a pending question, whether one is pending, and whether a question is a repeat (digest, pushes nothing) and counts as a new question from below for its manager's exception.
+- `classify-turn.ts`: a turn's outcome at its end, by its most severe notify (a `blocked`, a new `needs:` or trailing question, a `done`, an `info`; a repeat only when nothing else), carrying every summary, with § 6's waking or digest verdict: a quiet `done` from a `batch` send or a `wake` turn's progress is digest, `each` beats `batch`, structural completion wakes, and a missing or unparseable report wakes.
+- `entry-text.ts`: § 8's entry text, flattened, `[flux` escaped and capped at 600 characters; a `stopped` entry's text is the last 500 characters of the reply and then the summaries, a reported turn's the summaries and then the last 200 characters after its last notify.
+
 ## Relay
 
 Hono on Node 24. Two jobs:
