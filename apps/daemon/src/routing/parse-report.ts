@@ -1,3 +1,5 @@
+import { reportKey } from './report-key.ts';
+
 // A routed child's report (ADR 0042 § 6): a `flux_notify` summary written as
 // `status: … / needs: … / next: …`. The daemon reads `needs:` from the summary only, so this is
 // the one place that decides what a child asked for. Keys may come in any order and any case,
@@ -17,7 +19,7 @@ export interface Report {
 
 type Field = 'status' | 'needs' | 'next';
 
-const keyPattern = /(^|\n|\/)\s*(status|needs|next)\s*:/giu;
+const keyPattern = new RegExp(reportKey, 'giu');
 
 const isField = (v: string): v is Field => v === 'status' || v === 'needs' || v === 'next';
 

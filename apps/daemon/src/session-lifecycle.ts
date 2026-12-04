@@ -41,6 +41,7 @@ type Ctx = Pick<
   | 'held'
   | 'comments'
   | 'chainGate'
+  | 'attention'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -162,6 +163,7 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   // Back into the manager tree without breaking its rules (ADR 0042 § 15).
   rejoinTree(ctx, record);
   ctx.sessions.setArchived(session, false);
+  ctx.attention?.treeChanged();
   return {};
 };
 

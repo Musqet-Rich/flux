@@ -138,6 +138,8 @@ const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['re
     home: ctx.home,
     context: true,
     alerts: true,
+    // The tree rows' data (ADR 0042 § 17), sent while the chain gate is open.
+    ...(ctx.attention?.live() === true ? { attention: true } : {}),
   });
 };
 
@@ -164,6 +166,8 @@ export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & Tr
     return Promise.resolve({});
   },
   'agent.interrupt': (p) => {
+    // Told first, so the turn's end reads as the operator's, never a crash (ADR 0042 § 17).
+    ctx.attention?.interrupted(p.session);
     ctx.supervisor(ctx.sessions.get(p.session)).interrupt();
     return Promise.resolve({});
   },

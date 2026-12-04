@@ -21,6 +21,18 @@ export type Ephemeral =
       contextLevel: string;
       ring?: true;
     }
+  // The manager tree's row data changed (ADR 0042 § 17). Live only: a device that missed one reads
+  // the same fields from its next `SessionSummary` (attention-summary.ts), where each absent field
+  // means the same as here. `session.parent` restates the whole tree position, so an absent
+  // `parent` is Unassigned and an absent `chain` or `down` is false.
+  | {
+      type: 'session.attention';
+      session: string;
+      attention: string;
+      lastStatus?: string;
+      unreadSeq?: number;
+    }
+  | { type: 'session.parent'; session: string; parent?: string; chain?: boolean; down?: boolean }
   | { type: 'device.revoked'; deviceId: string }
   // Self-update progress and failure (ADR 0022), session-less like `device.revoked`: the daemon
   // reports each phase as it fetches, verifies, installs and restarts, or the reason it aborted.
@@ -62,6 +74,16 @@ const shellStreams: readonly ShellStream[] = ['stdout', 'stderr'];
 
 const { isString, isInteger, isBoolean, isRecord, isOneOf, isOptional } = guards;
 
+// The manager tree's two row frames (ADR 0042 § 17).
+const isTreeFrame = (v: Record<string, unknown>): boolean =>
+  v['type'] === 'session.attention'
+    ? isString(v['attention']) &&
+      isOptional(v['lastStatus'], isString) &&
+      isOptional(v['unreadSeq'], isInteger)
+    : isOptional(v['parent'], isString) &&
+      isOptional(v['chain'], isBoolean) &&
+      isOptional(v['down'], isBoolean);
+
 const is = (v: unknown): v is Ephemeral => {
   if (!isRecord(v)) return false;
   if (v['type'] === 'device.revoked') return isString(v['deviceId']);
@@ -98,6 +120,9 @@ const is = (v: unknown): v is Ephemeral => {
         isString(v['contextLevel']) &&
         (v['ring'] === undefined || v['ring'] === true)
       );
+    case 'session.attention':
+    case 'session.parent':
+      return isTreeFrame(v);
     default:
       return false;
   }
