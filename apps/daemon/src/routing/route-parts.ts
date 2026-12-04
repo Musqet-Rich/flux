@@ -28,6 +28,7 @@ export interface Parts {
   observe: (event: KnownEvent) => void;
   interrupted: (session: string) => void;
   operatorWrote: (session: string, seq: number) => void;
+  closed: (session: string) => void;
 }
 
 // A write's sender: its `report_sends` row's manager, or the operator; null for neither (a nudge
@@ -38,12 +39,14 @@ const senderOf = (o: PartsOptions, session: string, w: TallyWrite): string | nul
   return w.operator ? 'operator' : null;
 };
 
-// The writes that count for the turn: a `{self}` turn takes none; a write carried from an earlier
-// turn counts only if this turn's provenance names its sender.
+// Whether the session's harness folds a write sent mid-turn into the running turn (Claude, pi),
+// as turn-provenance.ts's `folds`; opencode runs it as a turn of its own.
+const foldsOf = (o: PartsOptions, session: string): boolean =>
+  o.tree().get(session)?.harness !== 'opencode';
+
+// The writes the turn took (turn-tally.ts).
 const writesOf = (o: PartsOptions, session: string, t: TurnTally): TallyWrite[] =>
-  turnTally.isSelf(t)
-    ? []
-    : t.writes.filter((w) => !w.carried || t.provenance.includes(senderOf(o, session, w) ?? ''));
+  turnTally.taken(t, foldsOf(o, session));
 
 // § 5's operator message, clipped to 100 characters: the newest write the operator sent, never a
 // nudge sequence's own row (its nudge, `/compact` or resume text).
@@ -116,8 +119,7 @@ export const routeParts = (o: PartsOptions): Parts => {
     if (routesTurn(o, session, end)) {
       write(o, session, routeDrafts.turn(turnFacts(o, session, t, end)));
     }
-    const named = (w: TallyWrite): boolean => t.provenance.includes(senderOf(o, session, w) ?? '');
-    if (end !== null) turnTally.reset(t, named);
+    if (end !== null) turnTally.reset(t, foldsOf(o, session));
   };
   return {
     observe: (event) => {
@@ -130,16 +132,17 @@ export const routeParts = (o: PartsOptions): Parts => {
         write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
       }
       route(session, t, end);
-      // No process is left to take a carried write once the agent exits or is closed; the idle
-      // after a `turn.ended` keeps them, since the next turn may be theirs.
-      const gone = event.type === 'session.state' && !t.open;
-      const exited =
-        gone && (event.payload.state === 'ended' || event.payload.reason === 'agent closed');
-      if (exited || turnTally.empty(t)) tallies.delete(session);
+      if (turnTally.empty(t)) tallies.delete(session);
     },
+    // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
     interrupted: (session) => {
       const t = tallies.get(session);
-      if (t?.open === true) t.interrupted = true;
+      if (t === undefined) return;
+      t.writes = [];
+      if (t.open) t.interrupted = true;
+    },
+    closed: (session) => {
+      tallies.delete(session);
     },
     operatorWrote: (session, seq) => {
       const found = tallies.get(session)?.writes.find((w) => w.seq === seq);

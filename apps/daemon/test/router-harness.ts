@@ -9,16 +9,18 @@ import { openDatabase } from '../src/open-database.ts';
 import type { Router } from '../src/routing/create-router.ts';
 import { createRouter } from '../src/routing/create-router.ts';
 import type { InboxEntry } from '../src/routing/inbox-entry.ts';
+import type { SendFrom } from '../src/supervisor-types.ts';
 
 // The router (ADR 0042 § 5) over a real database, fed every event appended through `append`, its
 // emits collected. Tree: field marshal `fm` > generals `g`, `g2`; `g` > captains `c`, `c2`; `f` is
-// flat.
+// flat; `o`, under `g`, runs on opencode.
 // Entry ids are `e1`, `e2`, … in order.
 
 // A write, sent to a session: build one with `op` (the operator's, marked as `agent.send` marks
 // it), `self` (a nudge sequence's own row, unmarked) or `from` (a `chain` manager's, its
 // `report_sends` row recorded).
-export type Send = (session: string) => void;
+// Each logs its row and returns its seq; `from` is the sender as the supervisor tags it.
+export type Send = ((session: string) => number) & { from: SendFrom };
 
 // `end`: `idle` (`turn.ended` then idle), `crash` (`ended` with no `turn.ended`), `close` (a close's
 // idle) or `open` (left running).
@@ -58,12 +60,14 @@ const tree: [string, string | undefined, boolean][] = [
   ['c', 'g', false],
   ['c2', 'g', false],
   ['f', undefined, false],
+  ['o', 'g', false],
 ];
 
 const all = ['queued', 'in_flight', 'delivered', 'escalated', 'superseded', 'dropped'] as const;
 
 const seed = (sessions: SessionStore): void => {
   for (const [session, parent, chain] of tree) {
+    const harness = session === 'o' ? ('opencode' as const) : ('claude' as const);
     sessions.create({
       session,
       title: session,
@@ -71,7 +75,7 @@ const seed = (sessions: SessionStore): void => {
       worktree: `/w/${session}`,
       branch: 'b',
       base: 'HEAD',
-      harness: 'claude',
+      harness,
       ...(parent === undefined ? {} : { parent }),
       ...(chain ? { manager: true, chain: true } : {}),
     });
@@ -94,21 +98,26 @@ const senders = (
 ) => {
   const logged = (session: string, text: string): number =>
     append(session, 'msg.user', { text }).seq;
-  const op =
-    (text: string): Send =>
-    (session) => {
-      router.operatorWrote(session, logged(session, text));
-    };
-  const self =
-    (text: string): Send =>
-    (session) => {
-      logged(session, text);
-    };
-  const from =
-    (manager: string, text: string, report: 'each' | 'batch' = 'each'): Send =>
-    (session) => {
-      stores.reports.recordSend(session, logged(session, text), { manager, report });
-    };
+  const op = (text: string): Send =>
+    Object.assign(
+      (session: string) => {
+        const seq = logged(session, text);
+        router.operatorWrote(session, seq);
+        return seq;
+      },
+      { from: 'operator' as const },
+    );
+  const self = (text: string): Send =>
+    Object.assign((session: string) => logged(session, text), { from: 'other' as const });
+  const from = (manager: string, text: string, report: 'each' | 'batch' = 'each'): Send =>
+    Object.assign(
+      (session: string) => {
+        const seq = logged(session, text);
+        stores.reports.recordSend(session, seq, { manager, report });
+        return seq;
+      },
+      { from: { manager } },
+    );
   return { op, self, from };
 };
 

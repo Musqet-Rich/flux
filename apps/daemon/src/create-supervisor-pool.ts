@@ -65,6 +65,7 @@ export interface SupervisorPoolOptions {
   settings?: NonNullable<SupervisorOptions['settings']>;
   // How patiently an agent is closed (close-child.ts); the daemon's shutdown budget rests on it.
   closeGraceMs?: number;
+  router?: NonNullable<SupervisorOptions['router']>;
 }
 
 export const createSupervisorPool = (options: SupervisorPoolOptions): SupervisorPool => {

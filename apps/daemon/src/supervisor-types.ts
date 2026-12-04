@@ -153,6 +153,8 @@ export interface SupervisorOptions {
   // when absent), and the meter's clock (supervisor-meter.ts); a test sets both.
   settings?: { get: () => FluxSettings };
   now?: () => number;
+  // The router (ADR 0042 § 5), told when the agent is closed; absent in tests that skip routing.
+  router?: { closed: (session: string) => void };
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule

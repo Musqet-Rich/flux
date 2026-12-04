@@ -6,26 +6,26 @@ import { fluxEvent } from '@flux/protocol';
 // to its `turn.ended`, so each turn inside a nudge sequence (§ 20), which keeps the session
 // running, ends on its own; a process exit with a turn open ends it as a crash or an interrupt.
 //
-// Writes are tallied apart from the turn: those logged before the turn's `turn.started` are its
-// own, and those logged after it (folded into it, or queued for the next) count for it and are
-// carried on, counting for a later turn only if its provenance names their sender (route-parts.ts),
-// until a turn that names it ends: a harness takes one queued write per turn, so a write may wait
-// several. A write's sender is only known once its send returns, after the next turn may have
-// started, so the test waits for the turn's end rather than its `turn.started`.
+// Which writes a turn took follows turn-provenance.ts. On a harness that folds a write sent mid-turn
+// into the running turn (Claude, pi), a turn takes every write waiting when it ends: those it
+// started with and those folded in. On one that runs a queued write as its own turn (opencode), a
+// turn takes exactly the writes its `turn.started` lists. A `{self}` turn (a nudge, a compaction, a
+// resume) takes none, so a write sent during a `/compact` counts for the turn after it (slice gap
+// G1). A turn's writes are dropped when it ends, and every write when the process goes or the
+// operator interrupts, as turn-provenance.ts drops them.
 
 export interface TallyWrite {
   seq: number;
   text: string;
   // Sent by the operator (create-router.ts `operatorWrote`), not a sequence's own row.
   operator: boolean;
-  // Logged after an earlier turn started and kept past its end.
-  carried: boolean;
 }
 
 export interface TurnTally {
-  // The last `turn.started`'s provenance and seq; empty and 0 when none was seen.
+  // The last `turn.started`'s provenance, seq and listed writes; empty, 0 and empty when none.
   provenance: string[];
   startSeq: number;
+  listed: number[];
   writes: TallyWrite[];
   notifies: EventPayloads['notify'][];
   // The turn's last main-agent `msg.assistant` (§ 22 R2), and the text after its last notify.
@@ -39,12 +39,13 @@ export interface TurnTally {
 }
 
 // How an event ends the open turn: at its `turn.ended`, a crash (`ended` with no `turn.ended`),
-// or dropped (a close's idle, or an idle with no `turn.ended`, which routes nothing, § 4).
+// or dropped (an idle with no `turn.ended`, a close's, which routes nothing, § 4).
 export type TurnEnd = 'idle' | 'crashed' | 'dropped' | null;
 
 const fresh = (): TurnTally => ({
   provenance: [],
   startSeq: 0,
+  listed: [],
   writes: [],
   notifies: [],
   reply: null,
@@ -54,12 +55,14 @@ const fresh = (): TurnTally => ({
   open: false,
 });
 
-const begin = (t: TurnTally, provenance: string[], seq: number): void => {
-  Object.assign(t, { ...fresh(), writes: t.writes, provenance, startSeq: seq, open: true });
+const begin = (t: TurnTally, provenance: string[], seq: number, listed: number[]): void => {
+  Object.assign(t, { ...fresh(), writes: t.writes, provenance, startSeq: seq, listed, open: true });
 };
 
 const state = (t: TurnTally, next: string): TurnEnd => {
-  if (next === 'running' && !t.open) begin(t, [], 0);
+  if (next === 'running' && !t.open) begin(t, [], 0, []);
+  // The process is gone: nothing waiting will be taken (turn-provenance.ts `discard`).
+  if (next === 'ended' && !t.open) t.writes = [];
   if (!t.open || next === 'running' || next === 'waiting_user') return null;
   if (next === 'ended') return t.interrupted ? 'idle' : 'crashed';
   return 'dropped';
@@ -70,15 +73,19 @@ const assistant = (t: TurnTally, seq: number, text: string): void => {
   t.after = t.after === '' ? text : `${t.after}\n${text}`;
 };
 
+const started = (t: TurnTally, event: FluxEvent & { payload: EventPayloads['turn.started'] }) => {
+  begin(t, event.payload.provenance ?? [], event.seq, event.payload.writes ?? []);
+};
+
 // Folds one event into the tally; returns how the turn ended when this event ends it.
 const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   if (!fluxEvent.isKnown(event) || event.parent !== undefined) return null;
   const { seq } = event;
   if (event.type === 'session.state') return state(t, event.payload.state);
   if (event.type === 'turn.ended') return t.open ? 'idle' : null;
-  if (event.type === 'turn.started') begin(t, event.payload.provenance ?? [], seq);
+  if (event.type === 'turn.started') started(t, event);
   if (event.type === 'msg.user') {
-    t.writes.push({ seq, text: event.payload.text, operator: false, carried: false });
+    t.writes.push({ seq, text: event.payload.text, operator: false });
   }
   if (event.type === 'ask') t.askAfterLastNotify = true;
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
@@ -90,26 +97,22 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   return null;
 };
 
-// A `{self}` turn (a nudge, a compaction, a resume) takes none of the tallied writes, so a write
-// sent during a `/compact` counts for the turn after it (slice gap G1).
 const isSelf = (t: TurnTally): boolean => t.provenance.length === 1 && t.provenance[0] === 'self';
 
-// The turn was routed or dropped. Its own writes (logged before it started) are gone, and so are
-// carried ones it `named` (their sender is in its provenance); those logged after it started are
-// carried on. A `{self}` turn leaves the writes as they were.
-const reset = (t: TurnTally, named: (w: TallyWrite) => boolean): void => {
-  const after = t.writes.filter((w) => !w.carried && t.startSeq > 0 && w.seq > t.startSeq);
-  const waiting = t.writes.filter((w) => w.carried && !named(w));
-  for (const w of after) w.carried = true;
-  const kept = isSelf(t) ? t.writes : [...waiting, ...after];
-  Object.assign(t, { ...fresh(), writes: kept });
+// The writes the turn took; `folds` for a harness that folds a mid-turn write in.
+const taken = (t: TurnTally, folds: boolean): TallyWrite[] => {
+  if (isSelf(t)) return [];
+  return folds ? t.writes : t.writes.filter((w) => t.listed.includes(w.seq));
 };
 
-// Nothing is open or waiting, so the tally may be forgotten.
-const empty = (t: TurnTally): boolean => !t.open && t.writes.length === 0;
+// The turn was routed or dropped: the writes it took go with it.
+const reset = (t: TurnTally, folds: boolean): void => {
+  const gone = new Set(taken(t, folds));
+  Object.assign(t, { ...fresh(), writes: t.writes.filter((w) => !gone.has(w)) });
+};
 
 // A `turn.started` while a turn that is not `{self}` is still open: that turn never ended, so the
-// router routes it as a crash before the new one begins.
+// router routes it before the new one begins.
 const dangling = (t: TurnTally, event: FluxEvent): boolean =>
   event.type === 'turn.started' &&
   event.parent === undefined &&
@@ -117,11 +120,14 @@ const dangling = (t: TurnTally, event: FluxEvent): boolean =>
   t.startSeq > 0 &&
   !isSelf(t);
 
+// Nothing is open or waiting, so the tally may be forgotten.
+const empty = (t: TurnTally): boolean => !t.open && t.writes.length === 0;
+
 export const turnTally: {
   fresh: typeof fresh;
   observe: typeof observe;
+  taken: typeof taken;
   reset: typeof reset;
   empty: typeof empty;
-  isSelf: typeof isSelf;
   dangling: typeof dangling;
-} = { fresh, observe, reset, empty, isSelf, dangling };
+} = { fresh, observe, taken, reset, empty, dangling };

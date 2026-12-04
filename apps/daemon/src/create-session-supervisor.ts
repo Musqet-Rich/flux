@@ -210,10 +210,11 @@ const deliver = (
   files: AttachedRecord[],
   from: SendFrom,
   starts: boolean,
-  extra: { senders?: SendFrom[]; compact?: boolean } = {},
+  extra: { senders?: SendFrom[]; compact?: boolean; seq?: number } = {},
 ): void => {
   markWrite(ctx, from, starts);
-  turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact);
+  const seqs = extra.seq === undefined ? [] : [extra.seq];
+  turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact, seqs);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
@@ -306,7 +307,10 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
     const agentPrompt = meter.appended(ctx, text, prompt, starts);
-    deliver(ctx, agentPrompt, images, attachments, out.from, starts, compact);
+    deliver(ctx, agentPrompt, images, attachments, out.from, starts, {
+      ...compact,
+      seq: event.seq,
+    });
     return event.seq;
   }
   const kind = nudgeTexts.kindOf(text);
@@ -396,6 +400,7 @@ const close = async (ctx: Context): Promise<void> => {
     setState(ctx, 'idle', 'agent closed');
   }
   turnProvenance.discard(ctx);
+  ctx.router?.closed(ctx.session);
 };
 
 export const createSessionSupervisor = (options: SupervisorOptions): SessionSupervisor => {

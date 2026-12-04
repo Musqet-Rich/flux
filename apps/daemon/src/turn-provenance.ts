@@ -27,9 +27,11 @@ import type { SendFrom } from './supervisor-types.ts';
 
 // `folded`: started a turn or joined the running one; `next`: waits for a turn of its own;
 // `compact`: the agent's own `/compact`.
+// `seqs`: its `msg.user` rows, when the send path passed them.
 interface PendingWrite {
   sources: string[];
   kind: 'folded' | 'next' | 'compact';
+  seqs: number[];
 }
 
 export interface Provenance {
@@ -45,6 +47,8 @@ export interface Provenance {
   deferred: boolean;
   // Writes no turn has consumed yet, oldest first.
   unconsumed: PendingWrite[];
+  // The seqs of the writes the turn took as its own, for its `turn.started`.
+  own: number[];
 }
 
 interface ProvenanceState {
@@ -58,6 +62,7 @@ const fresh = (folds: boolean): Provenance => ({
   logged: false,
   deferred: false,
   unconsumed: [],
+  own: [],
 });
 
 // A turn ends, or a write starts the next: nothing is taken or logged for it yet.
@@ -65,6 +70,7 @@ const unlogged = (p: Provenance): void => {
   p.taken = false;
   p.logged = false;
   p.deferred = false;
+  p.own = [];
 };
 
 const sourceOf = (from: SendFrom): string => {
@@ -79,23 +85,29 @@ const isCompact = (write: PendingWrite): boolean => write.kind === 'compact';
 // A write delivered to the agent, with every sender it carries (a held batch has several);
 // `starts` when it starts a turn of its own (supervisor-turns.ts), `compact` for the agent's own
 // `flux_compact`.
-const wrote = (ctx: ProvenanceState, froms: SendFrom[], starts: boolean, compact = false): void => {
+const wrote = (
+  ctx: ProvenanceState,
+  froms: SendFrom[],
+  starts: boolean,
+  compact = false,
+  seqs: number[] = [],
+): void => {
   const p = ctx.provenance;
   const sources = froms.map((from) => sourceOf(from));
   if (starts) {
     // The binder forgets what was pending (supervisor-turns.ts `markWrite`), and so does this.
     p.turn = new Set(sources);
     unlogged(p);
-    p.unconsumed = [...p.unconsumed.filter((w) => isCompact(w)), { sources, kind: 'folded' }];
+    p.unconsumed = [...p.unconsumed.filter((w) => isCompact(w)), { sources, kind: 'folded', seqs }];
     return;
   }
   if (compact) {
-    p.unconsumed.push({ sources, kind: 'compact' });
+    p.unconsumed.push({ sources, kind: 'compact', seqs });
     return;
   }
   const joins = p.folds && p.taken;
   for (const source of joins ? sources : []) p.turn.add(source);
-  p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next' });
+  p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs });
 };
 
 // The turn takes its writes: its own (the folded ones and the oldest waiting) are consumed, the
@@ -109,6 +121,7 @@ const take = (p: Provenance): void => {
     else {
       for (const source of write.sources) p.turn.add(source);
       if (write.kind === 'next' && !own) kept.push(write);
+      else p.own.push(...write.seqs);
       if (write.kind === 'next') own = false;
     }
   }
@@ -203,6 +216,9 @@ const hasUnconsumed = (ctx: ProvenanceState): boolean => ctx.provenance.unconsum
 
 const current = (ctx: ProvenanceState): string[] => listed(ctx.provenance.turn);
 
+// The seqs of the writes the logged turn took as its own.
+const own = (ctx: ProvenanceState): number[] => ctx.provenance.own;
+
 export const turnProvenance: {
   fresh: typeof fresh;
   sourceOf: typeof sourceOf;
@@ -216,6 +232,7 @@ export const turnProvenance: {
   discard: typeof discard;
   hasUnconsumed: typeof hasUnconsumed;
   current: typeof current;
+  own: typeof own;
 } = {
   fresh,
   sourceOf,
@@ -229,4 +246,5 @@ export const turnProvenance: {
   discard,
   hasUnconsumed,
   current,
+  own,
 };
