@@ -3,6 +3,7 @@ import type { HarnessKind, SessionSummary } from '@flux/protocol';
 import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
 import type { AgentResolution } from './resolve-agent.ts';
+import { recheckPlacement } from './tree/recheck-placement.ts';
 
 // Creating a session (protocol.md § 7, `sessions.create`): make the worktree, persist the row, log
 // `session.created`. Its own module so the manager surface (ADR 0025) and the Help path (ADR 0008,
@@ -43,6 +44,14 @@ export const createSession = async (
   // `worktreesDir` is a normalised absolute path and `session` a UUID, so this is `join` here.
   const worktree = `${ctx.worktreesDir}/${session}`;
   await ctx.git.addWorktree(spec.repo, worktree, spec.branch, exists ? null : base);
+  // No await between this check and the insert; a refused create takes back what it just made.
+  try {
+    recheckPlacement(ctx, spec);
+  } catch (error) {
+    await ctx.git.removeWorktree(spec.repo, worktree, true);
+    if (!exists) await ctx.git.deleteBranch(spec.repo, spec.branch);
+    throw error;
+  }
   const record = ctx.sessions.create({
     session,
     title: spec.title ?? spec.branch,

@@ -1,3 +1,4 @@
+import { chainGate } from '../chain-gate.ts';
 import { DaemonError } from '../daemon-error.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest, OpenParams } from './manager-types.ts';
 
@@ -10,7 +11,9 @@ export const openTarget = async (
   request: Extract<ManagerRequest, { type: 'session.open' }>,
   audit: Audit,
 ): Promise<unknown> => {
-  if (request.agent !== undefined && options.sessions.get(request.session).chain !== true) {
+  const gateOpen = options.chainOpen?.() ?? chainGate.on;
+  const chainCaller = gateOpen && options.sessions.get(request.session).chain === true;
+  if (request.agent !== undefined && !chainCaller) {
     const named = options.getAgents().find((a) => a.name === request.agent);
     if (named?.manager === true) {
       throw new DaemonError('bad_params', 'a manager cannot open another manager');

@@ -8,7 +8,7 @@ import type { Placement } from './tree-rules.ts';
 
 // The tree rules (ADR 0042 § 1) on a hand-built tree, including the shapes only a re-parent can
 // reach: `fm` is the field marshal, `gen` a general under it, `cap` a captain under `gen`, `old` an
-// archived marshal whose general `orph` is orphaned, and `loose` a parentless session.
+// archived marshal whose general `orph` is orphaned, `loose` a parentless session, and `sick` a down general.
 
 const row = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary => ({
   session,
@@ -30,6 +30,7 @@ const fleet = [
   row('old', { chain: true, archived: true }),
   row('orph', { chain: true, parent: 'old' }),
   row('loose'),
+  row('sick', { chain: true, parent: 'fm', down: true }),
 ];
 
 const tree = treeIndex({ list: () => fleet });
@@ -48,7 +49,7 @@ test('a captain may go under the field marshal or a general', () => {
 });
 
 test('the parent must be a live chain manager', () => {
-  for (const parent of ['old', 'cap', 'ghost']) {
+  for (const parent of ['old', 'sick', 'cap', 'ghost']) {
     expect(place(tree, { ...captain, parent })).toThrow(/not a live chain manager/u);
   }
 });

@@ -7,6 +7,7 @@ import { dropHeldWrites } from './drop-held-writes.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { inside } from './inside.ts';
 import { settleAsks } from './settle-asks.ts';
+import { rejoinTree } from './tree/rejoin-tree.ts';
 
 // Ending a session and coming back (protocol.md § 7: `sessions.archive`, `sessions.unarchive`,
 // `sessions.clear`, `sessions.restart`), and renaming it. Archiving always closes the agent;
@@ -39,6 +40,7 @@ type Ctx = Pick<
   | 'context'
   | 'held'
   | 'comments'
+  | 'chainGate'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -157,6 +159,8 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   if (!(await exists(record.worktree))) {
     throw new DaemonError('not_found', `worktree ${record.worktree} is gone`);
   }
+  // Back into the manager tree without breaking its rules (ADR 0042 § 15).
+  rejoinTree(ctx, record);
   ctx.sessions.setArchived(session, false);
   return {};
 };

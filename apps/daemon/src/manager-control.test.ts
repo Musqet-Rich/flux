@@ -64,7 +64,7 @@ const fakeOpen =
     });
   };
 
-const setup = (agents: AgentSpec[] = []) => {
+const setup = (agents: AgentSpec[] = [], chainOpen?: boolean) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -107,6 +107,7 @@ const setup = (agents: AgentSpec[] = []) => {
       return Promise.resolve({ seq: 7 });
     },
     getAgents: () => agents,
+    ...(chainOpen === undefined ? {} : { chainOpen: () => chainOpen }),
   });
   return { handle, log, sessions, asks, emitted, sends, opened, archived, cleared };
 };
@@ -199,12 +200,27 @@ test('open refuses to launch a manager Agent (§6)', async () => {
 
 // ADR 0042 § 1: a `chain` caller's open is left to the tree rules at create, which let the field
 // marshal open a `chain` Agent.
-test('a chain caller’s open of a manager Agent goes on to the create op', async () => {
-  const { handle, opened, sessions } = setup([{ name: 'general', manager: true }]);
-  sessions.create({ ...base, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
+const chainCaller = (chainOpen: boolean) => {
+  const h = setup([{ name: 'general', manager: true }], chainOpen);
+  h.sessions.create({ ...base, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
   const request = { repo: '/r', branch: 'x', harness: 'claude' as const, agent: 'general' };
-  await handle({ type: 'session.open', session: 'fm', ...request });
+  return {
+    ...h,
+    request,
+    open: () => h.handle({ type: 'session.open', session: 'fm', ...request }),
+  };
+};
+
+test('a chain caller’s open of a manager Agent goes on to the create op', async () => {
+  const { open, opened, request } = chainCaller(true);
+  await open();
   expect(opened).toEqual([request]);
+});
+
+test('with the gate off a stored chain flag does not lift the manager-opens-manager refusal', async () => {
+  const { open, opened } = chainCaller(false);
+  await expect(open()).rejects.toThrow(/cannot open another manager/u);
+  expect(opened).toEqual([]);
 });
 
 test('send reaches the target supervisor and audits manager.acted send', async () => {

@@ -25,15 +25,25 @@ const context = (chainGate: boolean) => {
   // Written straight to the store, stale: `worker` has manager off, which settings.set would drop.
   settings.setChainAgents(['marshal', 'worker']);
   const worktrees: string[] = [];
+  const removed: string[] = [];
+  const branches: string[] = [];
   const ctx = {
     chainGate,
     agents: ['claude', 'pi'],
     worktreesDir: '/w',
     git: {
-      branches: () => Promise.resolve([]),
+      branches: () => Promise.resolve(branches),
       revParse: () => Promise.resolve('abc123'),
       addWorktree: (_repo: string, worktree: string) => {
         worktrees.push(worktree);
+        return Promise.resolve();
+      },
+      removeWorktree: (_repo: string, worktree: string) => {
+        removed.push(worktree);
+        return Promise.resolve();
+      },
+      deleteBranch: (_repo: string, branch: string) => {
+        removed.push(branch);
         return Promise.resolve();
       },
     },
@@ -41,7 +51,7 @@ const context = (chainGate: boolean) => {
     settings,
     log,
   } as unknown as HandlerContext;
-  return { ctx, sessions, worktrees };
+  return { ctx, sessions, worktrees, removed, branches };
 };
 
 const params = { repo: 'app', branch: 'feat', harness: 'claude' as const };
@@ -131,3 +141,27 @@ test('with the gate off a listed Agent opens an ordinary session, on any harness
   const pi = await sessionCreateOps.fromParams(ctx, { ...params, harness: 'pi', agent: 'marshal' });
   expect(pi).not.toHaveProperty('chain');
 });
+
+// Both pass the first check before either inserts; the re-check just before the insert refuses the
+// second, and its worktree is taken back, with its branch only when the create made it.
+test.each([
+  { existing: [], deleted: ['feat'] },
+  { existing: ['feat'], deleted: [] },
+])(
+  'two concurrent field marshal creates make one root and one conflict (branches $existing)',
+  async ({ existing, deleted }) => {
+    const { ctx, sessions, worktrees, removed, branches } = context(true);
+    branches.push(...existing);
+    const results = await Promise.allSettled([
+      sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+      sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+    ]);
+    expect(results.map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
+    expect(results).toContainEqual(
+      expect.objectContaining({ reason: expect.objectContaining({ code: 'conflict' }) }),
+    );
+    expect(sessions.list()).toHaveLength(1);
+    expect(worktrees).toHaveLength(2);
+    expect(removed).toEqual([worktrees[1], ...deleted]);
+  },
+);
