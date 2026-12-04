@@ -8,6 +8,7 @@ import { openManagerStores } from '../src/open-manager-stores.ts';
 import { openDatabase } from '../src/open-database.ts';
 import type { Router } from '../src/routing/create-router.ts';
 import { createRouter } from '../src/routing/create-router.ts';
+import { createRoutingMarks } from '../src/routing/create-routing-marks.ts';
 import type { InboxEntry } from '../src/routing/inbox-entry.ts';
 import type { SendFrom } from '../src/supervisor-types.ts';
 
@@ -172,7 +173,8 @@ export const routerHarness = (chainGate = true): RouterHarness => {
   let id = 0;
   const newId = (): string => `e${String((id += 1))}`;
   const { inbox, reports } = stores;
-  const router = createRouter({ log, sessions, inbox, reports, newId });
+  const marks = createRoutingMarks(db);
+  const router = createRouter({ log, sessions, inbox, reports, marks, newId });
   const emit = (event: FluxEvent): void => {
     emitted.push(event);
     router.observe(event);
