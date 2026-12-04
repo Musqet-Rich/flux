@@ -146,3 +146,23 @@ test('a wide screen has the tree in the sidebar, and the drawer hidden', async (
   expect(sidebar.props('paned')).toBe(true);
   box.store.stop();
 });
+
+// The status bar gets the open session's account and its account's windows; off a session, the
+// newest live windows and no account.
+test('the status bar shows the open session account and usage', async () => {
+  const box = await pairedStore([]);
+  const router = createRouter(memoryHistory());
+  const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
+  const live = [{ name: 'five_hour', utilisation: 0.1, resetsAt: '2026-12-05T01:00:00.000Z' }];
+  const usage = [{ name: 'seven_day', utilisation: 0.3, resetsAt: '2026-12-09T00:00:00.000Z' }];
+  const account = { kind: 'oauth', email: 'someone@example.com' };
+  box.store.state.rateWindows = live;
+  Object.assign(box.store.state.sessions[0] as object, { account, usage });
+  await flushPromises();
+  const bar = wrapper.findComponent({ name: 'StatusBar' });
+  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([null, live]);
+  router.go({ name: 'session', session: 's1' });
+  await flushPromises();
+  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([account, usage]);
+  box.store.stop();
+});

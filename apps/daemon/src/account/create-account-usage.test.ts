@@ -1,0 +1,118 @@
+import type { FluxEvent, RateWindow, SessionAccount } from '@flux/protocol';
+import { expect, test } from 'vitest';
+
+import { createSessionStore } from '../create-session-store.ts';
+import { openDatabase } from '../open-database.ts';
+import { createAccountUsage } from './create-account-usage.ts';
+
+// The account a spawn recorded and the usage every session on it reports, read back through the
+// session store on a real database, as the list and the PWA get them.
+
+const setup = (sessions: string[]) => {
+  const db = openDatabase(':memory:');
+  const store = createSessionStore({ db, lastSeq: () => 0, worktreeExists: () => true });
+  for (const session of sessions) {
+    store.create({
+      session,
+      title: session,
+      repo: '/repos/app',
+      worktree: `/w/${session}`,
+      branch: session,
+      base: 'abc',
+      harness: 'claude',
+    });
+  }
+  const usage = createAccountUsage(db);
+  const summary = (session: string) => store.list().find((s) => s.session === session);
+  return { db, store, usage, summary };
+};
+
+const alice: SessionAccount = { kind: 'oauth', email: 'alice@example.com', org: 'Example Org' };
+const bob: SessionAccount = { kind: 'oauth', email: 'bob@example.com' };
+const apiKey: SessionAccount = { kind: 'api_key' };
+
+const fiveHour = (utilisation: number): RateWindow => ({
+  name: 'five_hour',
+  utilisation,
+  resetsAt: '2026-12-05T03:00:00.000Z',
+});
+const weekly = (utilisation: number): RateWindow => ({
+  name: 'seven_day',
+  utilisation,
+  resetsAt: '2026-12-09T00:00:00.000Z',
+});
+
+let seq = 0;
+const rateLimit = (session: string, windows: RateWindow[]): FluxEvent => {
+  seq += 1;
+  return { seq, ts: '2026-12-04T20:00:00.000Z', session, type: 'rate_limit', payload: { windows } };
+};
+
+test('a session that never spawned since this shipped has neither field', () => {
+  const t = setup(['s1']);
+  expect(t.summary('s1')).not.toHaveProperty('account');
+  expect(t.summary('s1')).not.toHaveProperty('usage');
+});
+
+test('the recorded account comes back as recorded, and null clears it', () => {
+  const t = setup(['s1', 's2']);
+  t.usage.record('s1', alice);
+  t.usage.record('s2', apiKey);
+  expect(t.summary('s1')?.account).toEqual(alice);
+  expect(t.summary('s2')?.account).toEqual(apiKey);
+  t.usage.record('s1', null);
+  expect(t.summary('s1')).not.toHaveProperty('account');
+});
+
+test('the newest reading of each window from any session on the account is every one of its sessions', () => {
+  const t = setup(['a1', 'a2', 'b1']);
+  t.usage.record('a1', alice);
+  t.usage.record('a2', alice);
+  t.usage.record('b1', bob);
+  t.usage.observe(rateLimit('a1', [fiveHour(0.4), weekly(0.1)]));
+  t.usage.observe(rateLimit('a2', [fiveHour(0.42)]));
+  t.usage.observe(rateLimit('b1', [fiveHour(0.9)]));
+  const expected = [fiveHour(0.42), weekly(0.1)];
+  expect(t.summary('a1')?.usage).toEqual(expected);
+  expect(t.summary('a2')?.usage).toEqual(expected);
+  expect(t.summary('b1')?.usage).toEqual([fiveHour(0.9)]);
+});
+
+test('a session with no account, or an API key, keeps its own readings', () => {
+  const t = setup(['n1', 'n2', 'k1', 'k2']);
+  t.usage.record('k1', apiKey);
+  t.usage.record('k2', apiKey);
+  t.usage.observe(rateLimit('n1', [fiveHour(0.2)]));
+  t.usage.observe(rateLimit('k1', [weekly(0.3)]));
+  expect(t.summary('n1')?.usage).toEqual([fiveHour(0.2)]);
+  expect(t.summary('n2')).not.toHaveProperty('usage');
+  expect(t.summary('k1')?.usage).toEqual([weekly(0.3)]);
+  expect(t.summary('k2')).not.toHaveProperty('usage');
+});
+
+test('a /login switch moves the session to the new account and its readings', () => {
+  const t = setup(['a1', 'b1']);
+  t.usage.record('a1', alice);
+  t.usage.record('b1', bob);
+  t.usage.observe(rateLimit('b1', [fiveHour(0.7)]));
+  t.usage.observe(rateLimit('a1', [fiveHour(0.1)]));
+  t.usage.record('a1', bob);
+  expect(t.summary('a1')).toMatchObject({ account: bob, usage: [fiveHour(0.7)] });
+});
+
+test('other events and a gone session write nothing', () => {
+  const t = setup(['s1']);
+  t.usage.record('s1', alice);
+  t.usage.observe({ ...rateLimit('s1', []), type: 'session.state', payload: { state: 'idle' } });
+  t.usage.observe(rateLimit('gone', [fiveHour(0.5)]));
+  expect(t.summary('s1')).not.toHaveProperty('usage');
+  expect(t.db.prepare('SELECT COUNT(*) AS n FROM account_usage').get()).toEqual({ n: 0 });
+});
+
+test('a stored value that no longer parses reads as none rather than failing the list', () => {
+  const t = setup(['s1']);
+  t.db.exec("UPDATE sessions SET account = '{not json'");
+  t.db.exec("INSERT INTO account_usage VALUES ('s1', 'five_hour', 7, '2026-12-05T03:00:00.000Z')");
+  expect(t.summary('s1')).not.toHaveProperty('account');
+  expect(t.summary('s1')).not.toHaveProperty('usage');
+});

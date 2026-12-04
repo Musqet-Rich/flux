@@ -212,3 +212,30 @@ test('offers to enable notifications only while push is off', async () => {
   await wrapper.setProps({ push: 'on' });
   expect(wrapper.find('.push').exists()).toBe(false);
 });
+
+// The open session's Claude account: its email, the organisation beside it, both on the title; an
+// API key says so; none, or an account the device cannot name, shows nothing.
+test.each([
+  [
+    { kind: 'oauth', email: 'someone@example.com', org: 'Example Org' },
+    ['someone@example.com', ['Example Org'], 'Claude account someone@example.com (Example Org)'],
+  ],
+  [
+    { kind: 'oauth', email: 'someone@example.com' },
+    ['someone@example.com', [], 'Claude account someone@example.com'],
+  ],
+  [{ kind: 'api_key' }, ['API key', [], 'Claude: an API key']],
+])('the account %j reads %j', (account, [email, org, title]) => {
+  const wrapper = mount(StatusBar, { props: { ...base, account } });
+  const shown = wrapper.get('.account');
+  expect([
+    shown.get('.email').text(),
+    wrapper.findAll('.org').map((o) => o.text()),
+    shown.attributes('title'),
+  ]).toEqual([email, org, title]);
+});
+
+test.each([[null], [{ kind: 'later_kind' }]])('the account %j shows nothing', (account) => {
+  const wrapper = mount(StatusBar, { props: { ...base, account } });
+  expect(wrapper.find('.account').exists()).toBe(false);
+});

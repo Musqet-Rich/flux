@@ -185,6 +185,15 @@ const schema = `
     due INTEGER NOT NULL DEFAULT 0,
     errors INTEGER NOT NULL DEFAULT 0
   );
+  -- Each Claude account's latest usage windows (account/create-account-usage.ts), keyed by the
+  -- account a session runs on, or by the session while it has none.
+  CREATE TABLE IF NOT EXISTS account_usage (
+    key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    utilisation REAL NOT NULL,
+    resets_at TEXT NOT NULL,
+    PRIMARY KEY (key, name)
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
@@ -234,6 +243,8 @@ const addedColumns = [
   { table: 'sessions', column: 'crashed', type: 'INTEGER' },
   { table: 'sessions', column: 'last_status', type: 'TEXT' },
   { table: 'sessions', column: 'unread_seq', type: 'INTEGER' },
+  // The Claude account the session last spawned on, as JSON (account/account-columns.ts).
+  { table: 'sessions', column: 'account', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

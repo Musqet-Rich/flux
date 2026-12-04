@@ -379,7 +379,7 @@ test('tracks sessions: state patches, unknown sessions refresh the list, creatio
   const windows = [{ name: '5h', utilisation: 0.5, resetsAt: '2026-01-01T05:00:00Z' }];
   await relay.emit(ev(2, 'rate_limit', { windows }, 's2'));
   await until(() => store.state.rateWindows.length === 1);
-  expect(store.state.rateWindows).toEqual(windows);
+  expect([store.state.rateWindows, store.state.sessions[1]?.usage]).toEqual([windows, windows]);
   const created = await store.createSession({ repo: '/repos/r', branch: 'b', harness: 'claude' });
   expect(created.branch).toBe('b');
   expect(store.state.sessions.map((s) => s.session)).toEqual(['s1', 's2', 's3']);

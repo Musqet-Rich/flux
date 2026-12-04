@@ -40,6 +40,11 @@ const context = computed(() => {
   return reading ?? (tokens === undefined ? null : { tokens, window: null });
 });
 const contextLevel = computed(() => summary.value?.contextLevel ?? null);
+// The open session's Claude account and its account's usage windows (kept current by live
+// `rate_limit` events, store/account-usage.ts); off a session, or on one with no readings, the
+// newest windows any session reported live, as before.
+const account = computed(() => summary.value?.account ?? null);
+const rateWindows = computed(() => summary.value?.usage ?? state.rateWindows);
 
 const go = (to: Route): void => {
   props.router.go(to);
@@ -115,7 +120,8 @@ watch(
     :daemon="state.daemon"
     :error="error"
     :push="state.push"
-    :rate-windows="state.rateWindows"
+    :rate-windows="rateWindows"
+    :account="account"
     :context="context"
     :level="contextLevel"
     @enable-push="enablePush"

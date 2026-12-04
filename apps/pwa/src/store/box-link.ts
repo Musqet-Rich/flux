@@ -3,14 +3,14 @@ import { fluxEvent, guards, protocolVersion } from '@flux/protocol';
 
 import { ClientError } from '../client/client-error.ts';
 import type { Connection, ConnectionOptions } from '../client/create-connection.ts';
-import type { SessionLog } from '../client/create-session-log.ts';
 import { syncSession } from '../client/sync-session.ts';
 import { deviceChoices } from './device-choices.ts';
 import { logCache } from './log-cache.ts';
 import type { Pairing } from './pairings.ts';
 import { pairings } from './pairings.ts';
+import { accountUsage } from './account-usage.ts';
 import { storeErrors } from './store-errors.ts';
-import type { ErrorKind, LogView, StoreInternals } from './store-state.ts';
+import type { ErrorKind, LogView, SessionLog, StoreInternals } from './store-state.ts';
 
 // The store's side of the connection (architecture.md § Sync model): what to do when the channel
 // comes up, when an event or delta arrives, and when a call fails. Everything here mutates
@@ -233,6 +233,7 @@ const onEvent = (i: StoreInternals, event: FluxEvent, alert: boolean): void => {
   if (i.connection === null) return;
   if (fluxEvent.isKnown(event) && event.type === 'rate_limit') {
     i.state.rateWindows = event.payload.windows;
+    accountUsage(i.state.sessions, event.session, event.payload.windows);
   }
   const wasRunning = i.state.sessions.find((s) => s.session === event.session)?.state === 'running';
   deviceChoices.sound.onEvent(i, event, wasRunning, alert);

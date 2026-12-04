@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { AccountUsage } from './account/create-account-usage.ts';
+import { createAccountUsage } from './account/create-account-usage.ts';
 import type { Attention } from './attention/create-attention.ts';
 import { createAttention } from './attention/create-attention.ts';
 import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
@@ -26,6 +28,8 @@ export interface ManagerStores extends Routing {
   attention: Attention;
   // The chain managers' auto-compact (§ 12), opened with the settings it reads the red line from.
   openAuto: (settings: Parameters<typeof createAutoCompact>[0]['settings']) => AutoCompact;
+  // Each session's Claude account and its usage windows, shown with every summary.
+  accountUsage: AccountUsage;
 }
 
 export const openManagerStores = (
@@ -39,5 +43,6 @@ export const openManagerStores = (
     ...openRouting(db, { ...base, reports }),
     attention: createAttention({ db, sessions: base.sessions }),
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
+    accountUsage: createAccountUsage(db),
   };
 };
