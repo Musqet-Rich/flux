@@ -25,6 +25,8 @@ const setup = (chainGate = true) => {
   const now = (): Date => new Date(Date.UTC(2026, 0, 1, 0, 0, (tick += 1)));
   const sessions = createSessionStore({ db, lastSeq: stores.log.lastSeq, now });
   const closed: string[] = [];
+  // Set to make closing an agent fail.
+  const closeFails = { on: false };
   const add = (session: string, extra: object = {}, harness: 'claude' | 'pi' = 'claude') =>
     sessions.create({ ...row, harness, session, ...extra });
   add('fm', chain);
@@ -41,13 +43,13 @@ const setup = (chainGate = true) => {
     held: stores.held,
     closeSupervisor: (session: string) => {
       closed.push(session);
-      return Promise.resolve();
+      return closeFails.on ? Promise.reject(new RangeError('agent stuck')) : Promise.resolve();
     },
   } as unknown as HandlerContext;
   const state = (session: string, value: SessionState): void => {
     sessions.setState(session, value);
   };
-  return { ctx, sessions, add, closed, state };
+  return { ctx, sessions, add, closed, closeFails, state };
 };
 
 const tree = (ctx: HandlerContext) => {
@@ -164,4 +166,60 @@ test('setParent null unassigns a session, but never detaches a general', async (
   expect(() => setParent(ctx, { session: 'gen', parent: null })).toThrow(/cannot be detached/u);
   sessions.setArchived('w', true);
   expect(() => setParent(ctx, { session: 'w', parent: 'fm' })).toThrow(/archived/u);
+});
+
+test('a failed close after the change is saved still answers with what moved', async () => {
+  const { ctx, add, closeFails } = setup();
+  add('o', { opener: 'boss' });
+  closeFails.on = true;
+  await expect(setParent(ctx, { session: 'boss', parent: 'fm' })).resolves.toEqual({
+    adopted: ['o'],
+    unassigned: [],
+  });
+  await expect(setChain(ctx, { session: 'gen', chain: false })).resolves.toEqual({
+    adopted: [],
+    unassigned: ['cap'],
+  });
+});
+
+test('an orphaned general is re-parented under a new field marshal', async () => {
+  const { ctx, sessions } = setup();
+  sessions.setArchived('fm', true);
+  await setChain(ctx, { session: 'boss', chain: true });
+  await setParent(ctx, { session: 'gen', parent: 'boss' });
+  expect(tree(ctx)('gen')).toEqual({ parent: 'boss', chain: true });
+  expect(tree(ctx)('cap').parent).toBe('gen');
+});
+
+test('the field marshal is never moved under an orphaned general', () => {
+  const { ctx, add } = setup();
+  add('old', chain);
+  add('orph', { ...chain, parent: 'old' });
+  ctx.sessions.setArchived('old', true);
+  expect(() => setParent(ctx, { session: 'fm', parent: 'orph' })).toThrow(/depth 1 at most/u);
+  expect(tree(ctx)('fm')).toEqual({ parent: undefined, chain: true });
+});
+
+test('setParent counts a full parent’s children, but never the session against itself', async () => {
+  const { ctx, add } = setup();
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) add(`k${String(i)}`, { parent: 'fm' });
+  expect(() => setParent(ctx, { session: 'w', parent: 'fm' })).toThrow(/already has 8 children/u);
+  await expect(setParent(ctx, { session: 'k1', parent: 'fm' })).resolves.toEqual({
+    adopted: [],
+    unassigned: [],
+  });
+  expect(tree(ctx)('w').parent).toBeUndefined();
+});
+
+test('setParent null on the field marshal changes nothing', async () => {
+  const { ctx } = setup();
+  await expect(setParent(ctx, { session: 'fm', parent: null })).resolves.toEqual({
+    adopted: [],
+    unassigned: [],
+  });
+  expect(
+    treeIndex(ctx.sessions)
+      .roots()
+      .map((s) => s.session),
+  ).toEqual(['fm']);
 });

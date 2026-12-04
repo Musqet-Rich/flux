@@ -1,7 +1,8 @@
 // The operator's manager-tree calls (ADR 0042 § 1, protocol.md § 7), merged into `RpcMethods`.
 // Both answer with the sessions the call moved besides the one named: `adopted` now report to it
-// (a plain manager made `chain` takes the parentless sessions it opened, up to the child cap), and
-// `unassigned` lost their parent (left over past the cap, or under a manager that lost `chain`).
+// (a plain manager made `chain` takes the parentless sessions it opened, as the tree rules allow),
+// and `unassigned` are left in Unassigned: children of a manager that lost `chain`, and opened
+// sessions that could not be placed (past the child cap, or a manager that must be placed by hand).
 // Until the chain gate flips, a daemon refuses both as `bad_params`.
 
 export interface TreeChange {

@@ -2,7 +2,7 @@ import type { RpcMethods, TreeChange } from '@flux/protocol';
 
 import type { SessionRecord } from '../create-session-store.ts';
 import type { HandlerContext } from '../handler-context.ts';
-import { sessionLifecycle } from '../session-lifecycle.ts';
+import { closeChanged } from './close-changed.ts';
 import { makeChain } from './make-chain.ts';
 import { requireTree } from './require-tree.ts';
 import { treeIndex } from './tree-index.ts';
@@ -21,8 +21,10 @@ const dropChain = (ctx: HandlerContext, record: SessionRecord): Promise<TreeChan
   for (const session of plan.unchained) treeTarget.idle(ctx.sessions.get(session));
   unchain.apply(ctx.sessions, plan);
   if (record.parent !== undefined) ctx.sessions.clearParent(record.session);
-  const closing = plan.unchained.map((session) => sessionLifecycle.restart(ctx, { session }));
-  return Promise.all(closing).then(() => ({ adopted: [], unassigned: plan.unassigned }));
+  return closeChanged(ctx, plan.unchained).then(() => ({
+    adopted: [],
+    unassigned: plan.unassigned,
+  }));
 };
 
 export const setChain = (

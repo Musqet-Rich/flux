@@ -3,8 +3,8 @@ import type { TreeChange } from '@flux/protocol';
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
 import type { HandlerContext } from '../handler-context.ts';
-import { sessionLifecycle } from '../session-lifecycle.ts';
 import { adoptOpened } from './adopt-opened.ts';
+import { closeChanged } from './close-changed.ts';
 import { treeIndex } from './tree-index.ts';
 import { treeRules } from './tree-rules.ts';
 import { treeTarget } from './tree-target.ts';
@@ -40,5 +40,5 @@ export const makeChain = (
   if (parent !== undefined) ctx.sessions.setParent(session, parent);
   ctx.sessions.setChain(session);
   const change = adoptOpened(ctx.sessions, session);
-  return sessionLifecycle.restart(ctx, { session }).then(() => change);
+  return closeChanged(ctx, [session]).then(() => change);
 };

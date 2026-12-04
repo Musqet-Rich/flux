@@ -7,9 +7,9 @@ import { treeRules } from './tree-rules.ts';
 
 // A plain 0025 manager made `chain` adopts the parentless, non-archived sessions it opened (ADR
 // 0042 § 1), found from the opener recorded at open (migration 002 filled it in from older
-// `manager.acted` events), oldest first, each placed only if the tree rules pass, so the child cap
-// stops it. The rest stay Unassigned, and are named in `unassigned` so the operator can place
-// them by hand.
+// `manager.acted` events), oldest first, each placed only if the tree rules pass: the child cap
+// stops it, and a manager among them (a plain one may not sit under a `chain` one) is skipped. The
+// rest stay Unassigned, and are named in `unassigned` so the operator can place them by hand.
 
 export const adoptOpened = (sessions: SessionStore, manager: string): TreeChange => {
   const opened = sessions
