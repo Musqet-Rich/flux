@@ -54,7 +54,10 @@ type ClaudeLineBody =
   | {
       kind: 'result';
       isError: boolean;
-      costUsd?: number;
+      // `total_cost_usd`, the process's running total (restored on `--resume`), and the sum of
+      // `model_usage_since_last_result`'s `costUSD`, what this result alone cost (2.1.332 on).
+      totalCostUsd?: number;
+      sinceLastUsd?: number;
       durationMs?: number;
       numTurns?: number;
       stopReason?: string;
@@ -324,12 +327,25 @@ const streamEvent = (line: Record<string, unknown>): ClaudeLine => {
   return { kind: 'other', data: line };
 };
 
+// The cost of each model a result names since the last one, summed; undefined when the line
+// does not say (a version before the field) or says it in a shape not understood.
+const sinceLast = (models: unknown): { sinceLastUsd?: number } => {
+  if (!isRecord(models)) return {};
+  let sum = 0;
+  for (const model of Object.values(models)) {
+    if (!isRecord(model) || !isNumber(model['costUSD'])) return {};
+    sum += model['costUSD'];
+  }
+  return { sinceLastUsd: sum };
+};
+
 const result = (line: Record<string, unknown>): ClaudeLine => {
   const usage = line['usage'];
   return {
     kind: 'result',
     isError: line['is_error'] === true,
-    ...(isNumber(line['total_cost_usd']) ? { costUsd: line['total_cost_usd'] } : {}),
+    ...(isNumber(line['total_cost_usd']) ? { totalCostUsd: line['total_cost_usd'] } : {}),
+    ...sinceLast(line['model_usage_since_last_result']),
     ...(isInteger(line['duration_ms']) ? { durationMs: line['duration_ms'] } : {}),
     ...(isInteger(line['num_turns']) ? { numTurns: line['num_turns'] } : {}),
     ...(isString(line['stop_reason']) ? { stopReason: line['stop_reason'] } : {}),
