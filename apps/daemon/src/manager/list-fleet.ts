@@ -17,6 +17,9 @@ export const listFleet = (options: ManagerControlOptions, caller: SessionRecord)
         repo: s.repo,
         branch: s.branch,
         asks: managerAsks.listed(options.asks, s.session),
+        // The last report's `status:` (§ 17), so one list call replaces a read per child; only
+        // ever set behind the chain gate.
+        ...(s.lastStatus === undefined ? {} : { lastStatus: s.lastStatus }),
       },
       sessionContext.of(s),
     ),

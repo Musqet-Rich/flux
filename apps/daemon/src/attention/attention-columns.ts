@@ -1,0 +1,44 @@
+import type { AttentionSummary, SessionState } from '@flux/protocol';
+
+import { attentionChip } from './attention-chip.ts';
+
+// The session row's attention columns as the summary sends them (ADR 0042 § 17), read by the
+// session store. `needs_you` is NULL until the attention tracker has seen the session, which it
+// does only behind the chain gate, so with the gate closed every summary reads as it did before.
+// `with_manager` is read from the inbox in the same query, so it is never stale.
+
+const read = `needs_you, crashed, last_status, unread_seq, EXISTS (SELECT 1 FROM inbox
+  WHERE inbox.child = sessions.session AND inbox.manager = sessions.parent
+  AND inbox.state IN ('queued', 'in_flight')) AS with_manager`;
+
+const fields = (row: Record<string, unknown>, state: SessionState): AttentionSummary => {
+  if (typeof row['needs_you'] !== 'number') return {};
+  const status = row['last_status'];
+  const unread = row['unread_seq'];
+  const attention = attentionChip({
+    state,
+    routed: typeof row['parent'] === 'string' && row['parent'] !== '',
+    needsYou: row['needs_you'] === 1,
+    crashed: row['crashed'] === 1,
+    down: row['down'] === 1,
+    withManager: row['with_manager'] === 1,
+  });
+  return {
+    attention,
+    ...(typeof status === 'string' ? { lastStatus: status } : {}),
+    ...(typeof unread === 'number' ? { unreadSeq: unread } : {}),
+  };
+};
+
+// The three fields copied from a record onto its summary, each only when present.
+const copy = (r: AttentionSummary): AttentionSummary => ({
+  ...(r.attention === undefined ? {} : { attention: r.attention }),
+  ...(r.lastStatus === undefined ? {} : { lastStatus: r.lastStatus }),
+  ...(r.unreadSeq === undefined ? {} : { unreadSeq: r.unreadSeq }),
+});
+
+export const attentionColumns: {
+  read: string;
+  fields: typeof fields;
+  copy: typeof copy;
+} = { read, fields, copy };
