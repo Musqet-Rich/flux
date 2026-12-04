@@ -1,0 +1,30 @@
+import type { SessionRecord } from '../create-session-store.ts';
+import { DaemonError } from '../daemon-error.ts';
+import type { ManagerControlOptions, ManagerRequest } from './manager-types.ts';
+
+// While the manager is itself saving its notes and compacting (ADR 0042 § 20), its send, open and
+// close are refused, so it does nothing else in those turns.
+const refuseInSequence = (
+  options: ManagerControlOptions,
+  caller: SessionRecord,
+  type: ManagerRequest['type'],
+): void => {
+  if (type !== 'session.open' && type !== 'session.send' && type !== 'session.close') return;
+  const refused = options.supervisor(caller).refusal('manager');
+  if (refused !== null) throw new DaemonError('conflict', refused);
+};
+
+// Only the operator can drop the operator's words (ADR 0042 § 20): a manager's close or `/clear`
+// of a session holding an operator write is refused.
+const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecord): void => {
+  if (!options.supervisor(target).holdsOperator()) return;
+  throw new DaemonError(
+    'conflict',
+    `operator_write_held: session ${target.session} is holding the operator's message while it compacts; only the operator can drop it`,
+  );
+};
+
+export const managerRefusals: {
+  inSequence: typeof refuseInSequence;
+  operatorHeld: typeof refuseOperatorHeld;
+} = { inSequence: refuseInSequence, operatorHeld: refuseOperatorHeld };
