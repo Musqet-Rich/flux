@@ -28,12 +28,14 @@ interface Outcome {
 const cap = 20;
 
 // The children are the live sessions the caller opened. This reads `opener` (ADR 0042 § 9); it
-// moves to ADR 0042's `parent` when that lands.
+// moves to ADR 0042's `parent` when that lands. Sorted by id: the list is by recency, whose ties
+// would make the result's order vary from call to call.
 const childrenOf = (sessions: SessionStore, caller: string): string[] =>
   sessions
     .list()
     .filter((s) => s.archived !== true && sessions.get(s.session).opener === caller)
-    .map((s) => s.session);
+    .map((s) => s.session)
+    .toSorted((a, b) => a.localeCompare(b));
 
 // Deduplicated, never the caller itself (a manager cannot target its own session), at most `cap`.
 const targetsOf = (sessions: SessionStore, request: Broadcast): string[] => {
