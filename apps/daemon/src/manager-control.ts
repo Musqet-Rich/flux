@@ -1,7 +1,7 @@
 import { clipLine } from './clip-line.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
-import { managerBroadcast } from './manager-broadcast.ts';
+import { chainBroadcast } from './manager/chain-broadcast.ts';
 import { chainEvents } from './manager/chain-events.ts';
 import { chainScope } from './manager/chain-scope.ts';
 import { makeAudit } from './manager/make-audit.ts';
@@ -45,9 +45,7 @@ const handleManagerRequest = async (
   if (request.type === 'events.read') return chainEvents(options, caller, request);
   // Each target is a whole `session.send` back through this handler (manager-broadcast.ts).
   if (request.type === 'session.broadcast') {
-    return managerBroadcast.fan(options.sessions, request, (send) =>
-      handleManagerRequest(options, send),
-    );
+    return chainBroadcast(options, caller, request, (send) => handleManagerRequest(options, send));
   }
   managerRefusals.inSequence(options, caller, request.type);
   if (request.type === 'session.open') return managerVerbs.open(options, request, audit);
