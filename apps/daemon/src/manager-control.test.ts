@@ -279,6 +279,18 @@ test('read appends the newest assistant message in full, even beyond the window'
   expect(digest).toContain(`last assistant message (seq 1, in full):\nline one\n${report}`);
 });
 
+test('read shows a notify summary whole on one line, capped at 4,000 characters', async () => {
+  const { handle, log } = setup();
+  const long = `Health check red.\n${'detail '.repeat(40)}the end`;
+  log.append('s2', { type: 'notify', payload: { level: 'blocked', summary: long } });
+  const huge = 'x'.repeat(4_010);
+  log.append('s2', { type: 'notify', payload: { level: 'done', summary: huge } });
+  const result = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
+  const digest = (result as { digest: string }).digest;
+  expect(digest).toContain(`notify (blocked): ${long.replace('\n', ' ')}`);
+  expect(digest).toContain(`notify (done): ${'x'.repeat(4_000)}… (10 more characters)`);
+});
+
 // ADR 0042 § 20: a plain manager learns a session's size through its own tools.
 test('list and read carry the context size, level and last compaction when known', async () => {
   const { handle, sessions, log } = setup();

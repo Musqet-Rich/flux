@@ -73,6 +73,17 @@ const readCap = 40;
 // clip below cuts it off.
 const lastReplyCap = 20_000;
 
+// A notify summary is often the child's report itself, so its digest line is not clipped to 120
+// characters like the others: it is flattened to one line and kept whole up to this many characters.
+const notifyCap = 4_000;
+
+const notifyText = (summary: string): string => {
+  const flat = summary.replaceAll('\n', ' ');
+  return flat.length > notifyCap
+    ? `${flat.slice(0, notifyCap)}… (${String(flat.length - notifyCap)} more characters)`
+    : flat;
+};
+
 // The newest assistant message outside the nudge and compact turns (ADR 0042 § 20): the reply to
 // a nudge is the agent's notes about itself, not its last real reply.
 const lastReal = (
@@ -115,7 +126,7 @@ const digestLine = (event: FluxEvent): string | null => {
     return `tool: ${clipLine(event.payload.summary)}`;
   }
   if (event.type === 'notify')
-    return `notify (${event.payload.level}): ${clipLine(event.payload.summary)}`;
+    return `notify (${event.payload.level}): ${notifyText(event.payload.summary)}`;
   if (event.type === 'ask') return `ask: ${clipLine(event.payload.question)}`;
   if (event.type === 'ask.answered') return managerAsks.answeredLine(event);
   if (event.type === 'manager.answered') {
