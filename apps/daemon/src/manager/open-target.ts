@@ -26,5 +26,5 @@ export const openTarget = async (
   };
   const summary = await options.openSession(params, request.session);
   audit(summary.session, 'open', `${summary.harness} on ${summary.branch}`);
-  return { session: summary.session, title: summary.title };
+  return { session: summary.session, title: summary.title, repo: summary.repo };
 };

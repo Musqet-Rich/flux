@@ -57,7 +57,7 @@ beforeEach(async () => {
         });
       }
       if (request.type === 'session.open')
-        return Promise.resolve({ session: 'new1', title: 'Sub' });
+        return Promise.resolve({ session: 'new1', title: 'Sub', repo: '/code/app' });
       // A send to the big session is held while it compacts (ADR 0042 § 20).
       if (request.type === 'session.send' && request.target === 's4') {
         return Promise.resolve({ seq: 8, deferred: 'context', contextTokens: 312_400 });
@@ -131,13 +131,14 @@ test('advertises the six manager tools and forwards list and open', async () => 
     name: 'flux_session_open',
     arguments: { repo: '/r', branch: 'feat', harness: 'claude', title: 'Sub' },
   });
-  expect(text(opened)).toBe('Opened session new1 (Sub)');
+  // The path the repo name resolved to is said back, so the manager sees which it got.
+  expect(text(opened)).toBe('Opened session new1 (Sub) in /code/app');
   // opencode is a first-class harness (ADR 0027): the choice is forwarded, not downgraded.
   const openedOc = await server.call('tools/call', {
     name: 'flux_session_open',
     arguments: { repo: '/r', branch: 'oc', harness: 'opencode' },
   });
-  expect(text(openedOc)).toBe('Opened session new1 (Sub)');
+  expect(text(openedOc)).toBe('Opened session new1 (Sub) in /code/app');
   expect(requests).toEqual([
     { type: 'sessions.list', session: 'm1' },
     {
