@@ -286,6 +286,32 @@ type FluxEvent =
       }
     > // a held write dropped unsent (ADR 0042 § 20)
 
+  // routing audit (ADR 0042 § 16); entry kinds and reasons are open sets
+  | Envelope<
+      'routed',
+      {
+        target: string; // the manager whose inbox took the outcome
+        entryId: string; // the inbox entry; copies to several managers share it
+        kind: string; // `ask`, `done`, `blocked`, `info`, `stopped`, `crashed`, `restarted`, `idle`, `context-high`, … (an open set)
+        waking: boolean; // wakes the manager, or waits as digest
+      }
+    > // one of this session's outcomes went to a manager's inbox; on the child's log
+  | Envelope<
+      'wake',
+      {
+        entries: string[]; // the entry ids the delivery carried
+        superseded: string[]; // the entry ids they had replaced (coalescing)
+      }
+    > // a delivery to this manager, or entries riding along with the operator's message; on the manager's log
+  | Envelope<
+      'escalated',
+      {
+        reason: string; // `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm` (an open set)
+        entryId?: string; // the entry that left the inbox, when there was one
+        target?: string; // the manager whose inbox it left
+      }
+    > // an outcome of this session went to the phone instead of its manager; on the child's log
+
   // escape hatch
   | Envelope<'raw', { agent: string; data: unknown }>
 
@@ -345,6 +371,7 @@ Rules:
 - `manager.answered` is appended to the asking session's log, straight after its `ask.answered`, when a manager agent answers that session's open `ask` with `flux_session_answer` (ADR 0042 § 9). That `ask.answered` keeps `by: 'device'` and carries the optional `manager` (the answering manager's session), so a device that predates the field still reads a valid answer from a device. The answer is a new event type rather than a new `manager.acted` action because that `action` guard is a strict enum: a device that predates a new value would reject the whole `events.sync` page, while an unknown type renders as an opaque row (§ 8). `actor` is the manager's own session, `target` the asking session, `askId` the ask it settled, `detail` a one-line copy of the answer. The first answer to an ask wins, whoever gives it (a device, a manager, the timeout); a later `agent.answer` gets `not_found`, a later `flux_session_answer` `already_answered`.
 - `msg.user.deferred` (ADR 0042 § 20) marks a write the box is holding: the session's context was over a threshold when the write would have started its next turn, so the box first sends the session one message (logged as a `msg.user` beginning `Flux:`) asking it to save its notes to `.flux/state.md`, then sends `/compact` itself (logged as a `msg.user`), and only then delivers what it held. The held writes go out as one turn, in arrival order with the operator's last; a held slash command goes alone before them. A held write is logged when it arrives, with every field it was sent with, so `agent.send` returns its `seq` as usual; delivery sends that logged message to the agent and logs nothing new. The session is reported `running` from the hold until the delivered turn ends, so there is one idle. A held write that will never be delivered gets a `write.dropped`. `draftOf` is the `seq` of a dropped write a device offered back as a draft and the operator resent, so other devices clear the same offer. A device that predates either field shows the held write as delivered, and the resend as a plain message.
 - `write.dropped` is logged when a held write (`msg.user` with `deferred`) will never be delivered: the operator interrupted or restarted the session, it was cleared or archived, the daemon started after anything other than a self-update (after a self-update the held writes are delivered), or the agent could not be started to take them. `seq` names the held write, `by` and `manager` its sender. A device offers a dropped operator write back to the operator as a draft, whole (its text, attachments and refs from the logged `msg.user`), and treats it as reversing that message's `comment.sent`: the box puts those comments back to pending. Every open device shows the offer; dismissing it is local, and a resend carrying `draftOf` clears it everywhere. Additive (§ 8): a daemon that predates it never emits it, and a device that predates it renders it as an opaque row.
+- `routed`, `wake` and `escalated` are the routing audit (ADR 0042 § 16), so every suppression and merge is visible. A `routed` is appended to a child's log in the same transaction as the inbox entry it names; a `wake` to a manager's log for each delivery, or for entries riding along with the operator's message (that `msg.user` keeps only the operator's text); an `escalated` to a child's log when an entry or outcome goes to the phone instead. Nothing emits them until routing is switched on (the last step 2 PR).
 - `agent.spec` is what the agent reports it is running, as against the configured `model`/`effort` on `SessionSummary` (§ 7), which are what the session was asked for: `model` is the model id as the harness names it on its stream (Claude Code's `message_start` lines, the resolved id rather than the configured name on `init`; pi's assistant `message_end`; opencode names none), and `effort` is the level when the box can learn it — for Claude Code, from the newest assistant line of the transcript it writes under its projects directory, read at each turn's end, since its stream never says (ADR 0028), or from its confirmation of the operator's `/effort <level>`, logged at once (ADR 0031); absent when unknown, which is not the same as none: a row without an effort never unsays the effort on record. The box logs a row only when the pair differs from the last one in the session's log (a model alone differing by its model only), so the latest `agent.spec` in a log is the current spec and a session's first turn typically logs one row at its first model call (model alone) and one at its end (model and effort, once the transcript has a line). The device shows it as a chip in the toolbar and keeps it out of the timeline. Additive (§ 8): a daemon that predates it never emits it, and a device that predates it renders it as an opaque row.
 - `file.offered` is logged when the agent offers the operator a file with `flux_file_send` (ADR 0036). The box has already copied the file into the session's attachments (§ 7, `attach.*`; under `<dataDir>/attachments/<session>/`, never a worktree), so `attachment.id` is read back with `attach.read` exactly as an inbound one is, and later edits to the source do not change it. `attachment.mime` is typed from the file's extension (`application/octet-stream` when unknown) and `attachment.image` says whether the device may show a thumbnail; `note` is the agent's line about the file, absent when it gave none. It is top-level, like `ask` and `notify`, and pushes nothing. Additive (§ 8): a daemon that predates it never emits it, and a device that predates it renders it as an opaque row.
 
@@ -619,6 +646,8 @@ Turn provenance (ADR 0042 § 4, build step 2) is additive in the same way: `turn
 Context size (ADR 0042 § 20, build step 1) is additive in the same way: `turn.ended.contextTokens`, `SessionSummary.contextTokens`, `contextLevel` and `compactedAt`, `hello.context`, the two optional threshold settings and the live-only `session.context` ephemeral are all new optional fields or a new ephemeral, so `protocol` stays 2. A cached older device drops the unknown frame, ignores the new fields and never sends the new settings keys (it patches only the fields it knows); a newer device offers the thresholds only when `hello.context` is true, since an older daemon's patch guard refuses unknown keys. The `context-red` push (the box's Web Push payload, not a wire message) has a type an older service worker does not know, so it shows under its default title.
 
 The manager tree's state (ADR 0042 § 1, build step 2) is additive in the same way: `Settings.chainAgents` and `SessionSummary.parent`, `chain` and `down` are new optional fields, so `protocol` stays 2. `chainAgents` sits at the top level of `Settings`, whose guard accepts unknown keys, so a cached device's `settings.get` still passes; the device offers it only behind `hello.hierarchy` (a later step), since an older daemon's patch guard refuses the key. The tree fields are absent on every session outside the tree, so its summary is unchanged.
+
+The routing audit events (ADR 0042 § 16, build step 2) are additive in the same way: `routed`, `wake` and `escalated` are three new event types whose entry kinds and reasons are loose strings, so a later value never fails a guard, and `protocol` stays 2. A cached device renders them as opaque rows until it reloads.
 
 The app version (semver) is a separate thing, exchanged in the `hello` RPC result as `version` (§ 7, ADR 0021), never in the handshake hellos (those bytes are bound into key derivation, § 3). It is distinct from `protocol`: it moves every release, while `protocol` only changes on a breaking wire change. Being optional, adding it is additive and does not bump `protocol` — a daemon built before it shipped simply omits it, and the device feature-detects rather than assuming it is present. Version 2 (2026-08-29) changed key derivation to bind the handshake transcript (§ 3, `adr/0019`), so version 1 and 2 peers derive different keys: the relay refuses a version 1 join with `bad_version`, a box answers a version 1 device hello with its own version and no channel, and a device shown a box hello with another version reports `bad_version` rather than waiting on a channel that cannot decrypt.
 
