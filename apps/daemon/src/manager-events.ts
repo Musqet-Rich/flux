@@ -1,0 +1,151 @@
+import type { FluxEvent } from '@flux/protocol';
+import { fluxEvent, guards } from '@flux/protocol';
+
+import type { ControlRequest } from './create-control-socket.ts';
+import type { EventFilter, EventLog } from './create-event-log.ts';
+import type { SessionStore } from './create-session-store.ts';
+
+// `flux_events_read` (ADR 0025's read surface, widened): a manager reads the fleet's logged
+// notify, reply and state events with their payloads in full, instead of querying the SQLite file
+// by hand. Read-only and not audited, like `sessions.list`; authorised against the caller's
+// persisted `manager` flag by manager-control.ts before it gets here. A notify summary is never
+// clipped (it is often the child's report); a reply is capped like the read digest's last reply.
+
+type EventsRead = Extract<ControlRequest, { type: 'events.read' }>;
+type Kind = NonNullable<EventsRead['kinds']>[number];
+
+const { isString, isFilledString, isInteger, isArrayOf, isOneOf, isOptional } = guards;
+
+const kinds = ['notify', 'reply', 'state'] as const;
+const levels = ['info', 'done', 'blocked'] as const;
+const typeOf: Record<Kind, EventFilter['types'][number]> = {
+  notify: 'notify',
+  reply: 'msg.assistant',
+  state: 'session.state',
+};
+
+const defaultLimit = 50;
+const maxLimit = 200;
+// The same cap as the read digest's last reply (manager-control.ts).
+const replyCap = 20_000;
+// What one result may carry, so a page of long replies does not overrun what the agent's MCP
+// client accepts from a tool: the oldest blocks past it are left out, and the result says so.
+const outputBudget = 80_000;
+
+// A full ISO date and time with its zone, `Z` or an offset: `Date.parse` alone takes `"1"` or a
+// local-time `"Dec 4 2026"`, which would read in the box's zone.
+const iso = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/u;
+
+const isTimestamp = (v: unknown): v is string =>
+  isString(v) && iso.test(v) && !Number.isNaN(Date.parse(v));
+
+const isKinds = (v: unknown): v is Kind[] =>
+  isArrayOf(v, (k): k is Kind => isOneOf(k, kinds)) && v.length > 0;
+
+// The control-socket guard for `events.read` (create-control-socket.ts).
+const isEventsRead = (v: Record<string, unknown>): boolean =>
+  isFilledString(v['session']) &&
+  isOptional(v['target'], isFilledString) &&
+  isOptional(v['kinds'], isKinds) &&
+  isOptional(v['level'], (l): l is string => isOneOf(l, levels)) &&
+  isOptional(v['since'], isTimestamp) &&
+  isOptional(v['limit'], (n): n is number => isInteger(n, 1) && n <= maxLimit);
+
+const capped = (text: string): string =>
+  text.length > replyCap
+    ? `${text.slice(0, replyCap)}\n… (${String(text.length - replyCap)} more characters)`
+    : text;
+
+// One event as a block: a header line an agent can scan (when, whose, which seq, what kind), then
+// the payload text in full. If-chains, not a switch, keep the union narrowing.
+const block = (event: FluxEvent, title: string | undefined): string | null => {
+  if (!fluxEvent.isKnown(event)) return null;
+  const who = title === undefined ? event.session : `${event.session} (${title})`;
+  const head = `--- ${event.ts} | ${who} | seq ${String(event.seq)} | `;
+  if (event.type === 'notify')
+    return `${head}notify ${event.payload.level}\n${event.payload.summary}`;
+  if (event.type === 'msg.assistant') return `${head}reply\n${capped(event.payload.text)}`;
+  if (event.type === 'session.state') {
+    const { state, reason } = event.payload;
+    return `${head}state ${state}${reason === undefined ? '' : `: ${reason}`}`;
+  }
+  return null;
+};
+
+// Newest first until the budget, always at least one, then turned oldest first.
+const fit = (blocks: string[]): { kept: string[]; left: number } => {
+  const kept: string[] = [];
+  let used = 0;
+  for (const b of blocks) {
+    if (kept.length > 0 && used + b.length > outputBudget) break;
+    kept.push(b);
+    used += b.length + 2;
+  }
+  return { kept: kept.toReversed(), left: blocks.length - kept.length };
+};
+
+const describe = (request: EventsRead, wanted: readonly Kind[]): string => {
+  const parts = [
+    `kinds ${wanted.join(', ')}`,
+    request.target === undefined ? 'every session' : `session ${request.target}`,
+    ...(request.level === undefined ? [] : [`notify level ${request.level}`]),
+    ...(request.since === undefined ? [] : [`after ${request.since}`]),
+  ];
+  return parts.join('; ');
+};
+
+const footer = (left: number, more: boolean, limit: number): string[] => [
+  ...(left > 0
+    ? [
+        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; ask for a lower limit, or narrow by session or kinds.)`,
+      ]
+    : []),
+  ...(more
+    ? [
+        `(Older events match too: the newest ${String(limit)} are shown.${limit < maxLimit ? ` The limit goes up to ${String(maxLimit)}.` : ''})`,
+      ]
+    : []),
+];
+
+interface ReadOptions {
+  log: EventLog;
+  sessions: SessionStore;
+}
+
+// An unknown `target` is refused by the store's `get`, as on the other verbs.
+const titles = (sessions: SessionStore, target: string | undefined): Map<string, string> =>
+  target === undefined
+    ? new Map(sessions.list().map((s) => [s.session, s.title]))
+    : new Map([[target, sessions.get(target).title]]);
+
+// A `level` with no `kinds` means the notify events at that level alone.
+const read = (options: ReadOptions, request: EventsRead): { text: string; count: number } => {
+  const names = titles(options.sessions, request.target);
+  const wanted: readonly Kind[] =
+    request.kinds ?? (request.level === undefined ? kinds : ['notify']);
+  const limit = Math.min(request.limit ?? defaultLimit, maxLimit);
+  // One more than shown, to know whether older events match.
+  const found = options.log.newest({
+    types: [...new Set(wanted)].map((k) => typeOf[k]),
+    limit: limit + 1,
+    ...(request.target === undefined ? {} : { session: request.target }),
+    ...(request.since === undefined ? {} : { after: new Date(request.since).toISOString() }),
+    ...(request.level === undefined ? {} : { level: request.level }),
+  });
+  const blocks = found
+    .slice(0, limit)
+    .map((e) => block(e, names.get(e.session)))
+    .filter((b): b is string => b !== null);
+  const { kept, left } = fit(blocks);
+  const head = `Events (${describe(request, wanted)}): ${String(kept.length)}, oldest first.`;
+  if (kept.length === 0) return { text: `${head}\nNo matching events.`, count: 0 };
+  const text = [head, ...kept, ...footer(left, found.length > limit, limit)].join('\n\n');
+  return { text, count: kept.length };
+};
+
+// One value export per file (engineering.md § Code style).
+export const managerEvents: {
+  is: typeof isEventsRead;
+  read: typeof read;
+  maxLimit: number;
+} = { is: isEventsRead, read, maxLimit };
