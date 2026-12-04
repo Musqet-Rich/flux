@@ -106,10 +106,13 @@ export interface SessionStore {
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
   setArchived: (session: string, archived: boolean) => void;
-  // A session's place in the manager tree (ADR 0042 § 15): its parent cleared (Unassigned) and its
-  // `chain` flag dropped, as an unarchive that would break the tree rules needs.
+  // A session's place in the manager tree (ADR 0042 §§ 1, 15): its parent cleared (Unassigned) and
+  // its `chain` flag dropped, as an unarchive that would break the tree rules needs, or both set by
+  // the operator's tree calls (tree/set-parent.ts, tree/set-chain.ts) once the rules pass.
   clearParent: (session: string) => void;
   clearChain: (session: string) => void;
+  setParent: (session: string, parent: string) => void;
+  setChain: (session: string) => void;
   // The session meter, read by the supervisor at each write; leaves `updated_at` alone, since a
   // toggle is not activity the list should sort by.
   setMeter: (session: string, on: boolean) => void;
@@ -370,6 +373,12 @@ const setters = (
   },
   clearChain: (session) => {
     set(st.chain, session, null);
+  },
+  setParent: (session, parent) => {
+    set(st.parent, session, parent);
+  },
+  setChain: (session) => {
+    set(st.chain, session, 1);
   },
   setMeter: (session, on) => {
     const changed = st.meter.run(on ? 1 : null, session).changes;

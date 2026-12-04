@@ -6,6 +6,7 @@ import { isCodeRef } from './is-code-ref.ts';
 import type { Settings, SettingsPatch } from './settings.ts';
 import { settings } from './settings.ts';
 import { skillName } from './skill-name.ts';
+import type { TreeMethods } from './tree-methods.ts';
 
 // RPC methods (protocol.md § 7): params are validated on the box with the guards below; results
 // are validated on the device with `rpc-results.ts`.
@@ -110,7 +111,7 @@ export interface Device {
   current: boolean;
 }
 
-export interface RpcMethods {
+export interface RpcMethods extends TreeMethods {
   hello: {
     params: { protocol: number };
     result: {
@@ -155,6 +156,8 @@ export interface RpcMethods {
       // harness flags; omitted to spawn on the box defaults. Inline values override the Agent's.
       model?: string;
       effort?: string;
+      // The live `chain` manager it reports to (ADR 0042 § 1); an older daemon ignores it.
+      parent?: string;
     };
     result: SessionSummary;
   };
@@ -393,7 +396,8 @@ export const rpcMethods: ParamGuards = {
     isOptional(v['title'], isString) &&
     isOptional(v['agent'], isFilledString) &&
     isOptional(v['model'], isFilledString) &&
-    isOptional(v['effort'], isFilledString),
+    isOptional(v['effort'], isFilledString) &&
+    isOptional(v['parent'], isFilledString),
   'sessions.createHelp': (v): v is RpcMethods['sessions.createHelp']['params'] =>
     isRecord(v) && isFilledString(v['question']),
   'sessions.archive': (v): v is RpcMethods['sessions.archive']['params'] =>
@@ -407,6 +411,10 @@ export const rpcMethods: ParamGuards = {
     withSession(v) && isOptional(v['model'], isSetting) && isOptional(v['effort'], isSetting),
   'sessions.rename': (v): v is RpcMethods['sessions.rename']['params'] =>
     withSession(v) && isString(v['title']),
+  'sessions.setChain': (v): v is RpcMethods['sessions.setChain']['params'] =>
+    withSession(v) && isBoolean(v['chain']),
+  'sessions.setParent': (v): v is RpcMethods['sessions.setParent']['params'] =>
+    withSession(v) && (v['parent'] === null || isFilledString(v['parent'])),
   'sessions.setMeter': (v): v is RpcMethods['sessions.setMeter']['params'] =>
     withSession(v) && isBoolean(v['on']),
   'agent.send': (v): v is RpcMethods['agent.send']['params'] =>
