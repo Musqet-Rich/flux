@@ -11,7 +11,7 @@
     "@flux/protocol": "workspace:*",
     "@hono/node-server": "2.1.5",
     "hono": "4.13.14",
-    "ws": "8.22.1"
+    "ws": "8.23.1"
   },
   "engines": {
     "node": ">=24"
