@@ -1,0 +1,28 @@
+import { expect, test } from 'vitest';
+
+import type { HelloFlags } from './hello-flags.ts';
+import { rpcResults } from './rpc-results.ts';
+
+// The `hello` result's optional flags, as the device's guard takes them: each may be absent (a
+// daemon before it shipped), and a present one must have its type.
+
+const base = { protocol: 2, daemon: 'd', sessions: [] };
+
+const every: HelloFlags = {
+  vapidPublicKey: 'key',
+  agents: ['claude', 'pi'],
+  version: '1.0.0',
+  home: '/home/user',
+  context: true,
+  alerts: true,
+};
+
+test.each([
+  [{}, true],
+  [every, true],
+  [{ alerts: false }, true],
+  [{ alerts: 'yes' }, false],
+  [{ alerts: 1 }, false],
+])('hello with flags %j accepted=%s', (flags, expected) => {
+  expect(rpcResults.hello({ ...base, ...flags })).toBe(expected);
+});

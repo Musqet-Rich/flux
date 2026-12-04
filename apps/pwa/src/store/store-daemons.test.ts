@@ -1,5 +1,6 @@
 import { handshake } from '@flux/protocol';
 import { expect, test } from 'vitest';
+import { reactive } from 'vue';
 
 import { twoDaemons } from '../../test/two-daemons.ts';
 import { until } from '../../test/until.ts';
@@ -177,5 +178,37 @@ test('revoking this device from Settings › Devices opens the other and says so
   expect(await store.removeDevice('dev-hobby')).toBe(true);
   expect(store.state.activeDaemon).toBe(work.id);
   expect(store.state.error?.message).toBe('This device was removed from hobby.');
+  store.stop();
+});
+
+// ADR 0042 § 13: the stamp is per daemon. Switching from one that stamps to an older one puts
+// the device back on its own rule, so the older daemon's asks still ring.
+test('switching to a daemon that does not stamp falls back to the device rule', async () => {
+  const { work, hobby, make } = await setup();
+  const played = reactive<string[]>([]);
+  const store = make({
+    playSound: (name) => {
+      played.push(name);
+    },
+  });
+  await store.pair('https://relay.example', work.link);
+  await until(() => store.state.alerts);
+  await store.setSound('ping');
+  played.length = 0;
+  const ask = {
+    ...event('x'),
+    seq: 2,
+    type: 'ask',
+    payload: { askId: 'a', question: 'Which?', timeoutAt: 't' },
+  };
+  await work.relay.emit(ask);
+  await until(() => store.state.sessions[0]?.lastSeq === 2);
+  expect(played).toEqual([]);
+  await store.pair('https://relay.example', hobby.link);
+  await until(() => store.state.daemon === 'hobby');
+  expect(store.state.alerts).toBe(false);
+  await hobby.relay.emit(ask);
+  await until(() => played.length > 0);
+  expect(played).toEqual(['ping']);
   store.stop();
 });

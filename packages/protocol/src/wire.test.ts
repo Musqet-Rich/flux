@@ -13,6 +13,10 @@ const event = {
 const cases: [unknown, boolean][] = [
   [{ kind: 'event', event }, true],
   [{ kind: 'event', event: { ...event, seq: 0 } }, false],
+  [{ kind: 'event', event, alert: true }, true],
+  [{ kind: 'event', event, alert: false }, false],
+  [{ kind: 'ephemeral', data: { type: 'typing', session: 's', deviceId: 'd' }, alert: true }, true],
+  [{ kind: 'ephemeral', data: { type: 'typing', session: 's', deviceId: 'd' }, alert: 1 }, false],
   [{ kind: 'ephemeral', data: { type: 'typing', session: 's', deviceId: 'd' } }, true],
   [{ kind: 'ephemeral', data: { type: 'typing' } }, false],
   [{ kind: 'rpc', id: '1', method: 'sessions.list', params: {} }, true],

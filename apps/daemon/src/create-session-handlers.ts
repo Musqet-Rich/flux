@@ -125,20 +125,24 @@ const sendMessage = async (
 };
 
 // The tree methods ride along here (create-tree-handlers.ts), keeping the root's imports in limit.
+// `alerts`: the notifier stamps live frames (ADR 0042 § 13, create-daemon.ts).
+const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['result']> => {
+  if (peer.device !== null) ctx.devices.touch(peer.device.deviceId);
+  return Promise.resolve({
+    protocol: protocolVersion,
+    daemon: ctx.daemonName,
+    sessions: ctx.sessions.list(),
+    vapidPublicKey: ctx.vapidPublicKey,
+    agents: ctx.agents,
+    version,
+    home: ctx.home,
+    context: true,
+    alerts: true,
+  });
+};
+
 export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & TreeHandlers => ({
-  hello: (_p, peer) => {
-    if (peer.device !== null) ctx.devices.touch(peer.device.deviceId);
-    return Promise.resolve({
-      protocol: protocolVersion,
-      daemon: ctx.daemonName,
-      sessions: ctx.sessions.list(),
-      vapidPublicKey: ctx.vapidPublicKey,
-      agents: ctx.agents,
-      version,
-      home: ctx.home,
-      context: true,
-    });
-  },
+  hello: (_p, peer) => hello(ctx, peer),
   'events.sync': (p) => Promise.resolve(ctx.log.read(p.session, p.since)),
   'sessions.list': () => Promise.resolve(ctx.sessions.list()),
   'sessions.cost': (p) => Promise.resolve(cost(ctx, ctx.sessions.get(p.session).session)),

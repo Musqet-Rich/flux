@@ -123,7 +123,8 @@ export const rpcResults: ResultGuards = {
     isOptional(v['agents'], (a): a is HarnessKind[] => isArrayOf(a, isHarnessKind)) &&
     isOptional(v['version'], isString) &&
     isOptional(v['home'], isString) &&
-    isOptional(v['context'], isBoolean),
+    isOptional(v['context'], isBoolean) &&
+    isOptional(v['alerts'], isBoolean),
   'events.sync': (v): v is RpcMethods['events.sync']['result'] =>
     isRecord(v) && isArrayOf(v['events'], fluxEvent.is) && isBoolean(v['complete']),
   'sessions.list': (v): v is SessionSummary[] => isArrayOf(v, isSessionSummary),
