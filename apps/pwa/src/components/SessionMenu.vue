@@ -12,7 +12,8 @@ import SpecForm from './SpecForm.vue';
 // The session's own menu, in its toolbar: rename, set the model and effort (which restarts the
 // agent, ADR 0032), clear the agent's context, turn the session meter on or off, archive, or
 // delete. No menu library: a button with `aria-haspopup="menu"` and a `role="menu"` list it
-// shows, closed by Escape or a tap elsewhere. Archiving and deleting leave the session, so the parent is told to navigate away.
+// shows, closed by Escape or a tap elsewhere. Archiving and deleting leave the session, so the
+// parent is told to navigate away.
 
 const props = defineProps<{ store: Store; session: string }>();
 const emit = defineEmits<{ closed: [] }>();

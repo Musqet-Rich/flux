@@ -129,3 +129,21 @@ test('a session with no reading and no run yet is sent nothing extra', async () 
   expect(sent).toEqual(['go']);
   await supervisor.close();
 });
+
+test('a run ends when the session goes idle: a command turn after it shows no old time', async () => {
+  const { supervisor, sessions, sent, clock, sized } = await setup([
+    { events: [], turnEnded: true },
+    { events: [] },
+  ]);
+  sessions.setMeter('s1', true);
+  sized(142_000);
+  await supervisor.send('go');
+  await until(() => supervisor.state() === 'idle');
+  await supervisor.send('/effort high');
+  await until(() => sent.length === 2);
+  clock.now = 10 * 60_000;
+  await supervisor.send('and this');
+  await until(() => sent.length === 3);
+  expect(sent.at(-1)).toBe('and this\n\nmeter: ctx 142k / 150k');
+  await supervisor.close();
+});

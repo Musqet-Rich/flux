@@ -92,11 +92,14 @@ const turnStarted = (ctx: Context, provenance: string[]): void => {
 };
 
 // `idle` or `ended` to `running` is a turn edge: the turn's provenance follows its state row
-// (ADR 0042 § 4). `waiting_user` to `running` carries on the same turn.
+// (ADR 0042 § 4). `waiting_user` to `running` carries on the same turn. A session that stops
+// running ends the meter's run (supervisor-meter.ts): a turn it later starts by itself, or one a
+// command starts, is not the old task's.
 const setState = (ctx: Context, next: SessionState, reason?: string): void => {
   const was = ctx.state;
   if (was === next) return;
   ctx.state = next;
+  if (next === 'idle' || next === 'ended') ctx.run = null;
   ctx.sessions.setState(ctx.session, next);
   const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
   append(ctx, { type: 'session.state', payload });
