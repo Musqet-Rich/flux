@@ -33,8 +33,9 @@ export interface SequenceHost {
   ) => Promise<boolean>;
   // Counts the supervisor's closes, so a step that awaited can tell the session closed meanwhile.
   closes: () => number;
-  // Kills the agent: a step ran past its limit.
-  interrupt: () => void;
+  // Kills the agent: a step ran past its limit. `since`: the log's last seq when the limit was
+  // armed, so only a turn still open since then is taken for the step's (the router's `limited`).
+  interrupt: (since: number) => void;
   // Whether a turn has started since the last turn ended, and reporting the session idle, for a
   // held command that started none.
   started: () => boolean;
@@ -176,9 +177,10 @@ const arm = (s: Seq, run: Run, ms: number, fire: () => Promise<void>): void => {
 
 // A step past its limit: the agent is killed, and its exit carries the sequence on.
 const armStep = (s: Seq, run: Run): void => {
+  const since = s.host.lastSeq();
   arm(s, run, s.limits.stepMs, () => {
     run.limit = true;
-    s.host.interrupt();
+    s.host.interrupt(since);
     return Promise.resolve();
   });
 };

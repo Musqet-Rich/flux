@@ -4,13 +4,12 @@ import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { chainGate } from '../chain-gate.ts';
-import type { ReportStore } from '../chain-floor/create-report-store.ts';
-import type { EventLog } from '../create-event-log.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
-import type { InboxStore } from './create-inbox-store.ts';
+import { contextHigh } from './context-high.ts';
 import { routeParts } from './route-parts.ts';
+import type { PartsOptions } from './turn-sources.ts';
 
 // The router (ADR 0042 § 5): reads every logged event and, when a routed session raises an ask or
 // ends a turn, writes the outcome into its managers' inboxes with a `routed` event per entry.
@@ -26,18 +25,21 @@ export interface Router {
   // The `msg.user` at `seq` is the operator's (the send path knows; the row doesn't say), so a
   // nudge sequence's own rows never read as the operator's.
   operatorWrote: (session: string, seq: number) => void;
-  // A nudge sequence's step limit is killing the session's running turn (§ 20): not a crash.
-  limited: (session: string) => void;
+  // A nudge sequence's step limit, armed when the log stood at `since`, is killing the session's
+  // running turn (§ 20): not a crash.
+  limited: (session: string, since: number) => void;
+  // The session's context rose to `level` from a reading (§ 20): a routed session's nearest live
+  // ancestor gets a digest `context-high` entry, and true says so, so the tracker pushes nothing.
+  contextHigh: (session: string, level: 'high' | 'red', tokens: number) => boolean;
   // The session's agent was closed (any close, an idle one's included): nothing it was sent will
   // be taken now, so its tally goes.
   closed: (session: string) => void;
+  // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
+  forget: (session: string) => void;
 }
 
-export interface RouterOptions {
-  log: EventLog;
+export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
   sessions: SessionStore;
-  inbox: InboxStore;
-  reports: ReportStore;
   newId?: () => string;
 }
 
@@ -53,6 +55,7 @@ export const createRouter = (options: RouterOptions): Router => {
     tree: () => treeIndex(options.sessions),
     covers: (manager, session) => chainScope.covers(options.sessions, manager, session),
   });
+  const high = contextHigh(options, parts.write);
   return {
     connect: (given) => {
       sinks = given;
@@ -72,9 +75,13 @@ export const createRouter = (options: RouterOptions): Router => {
     closed: (session) => {
       parts.closed(session);
     },
-    limited: (session) => {
-      if (open()) parts.limited(session);
+    forget: (session) => {
+      options.marks.forget(session);
     },
+    limited: (session, since) => {
+      if (open()) parts.limited(session, since);
+    },
+    contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);
     },

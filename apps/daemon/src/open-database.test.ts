@@ -34,6 +34,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     'report_defaults',
     'report_sends',
     'routing_counts',
+    'routing_marks',
     'sessions',
     'settings',
   ]);

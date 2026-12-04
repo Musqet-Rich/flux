@@ -1,0 +1,95 @@
+import type { EventPayloads, FluxEvent } from '@flux/protocol';
+
+import type { TreeIndex } from '../tree/tree-index.ts';
+import type { Draft, Drafts, TurnFacts } from './route-drafts.ts';
+import { routeDrafts } from './route-drafts.ts';
+import { routeMarks } from './route-marks.ts';
+import { routePlan } from './route-plan.ts';
+import { subtreeQuiet } from './subtree-quiet.ts';
+import type { PartsOptions } from './turn-sources.ts';
+import { turnSources } from './turn-sources.ts';
+import type { TurnEnd, TurnTally } from './turn-tally.ts';
+
+// A routed turn's end and a raised ask, written to the inboxes (ADR 0042 §§ 5, 19), each entry
+// with its `routed` event in one transaction, emitted after it commits.
+
+const { writesOf, operatorMessage, modeOf, sourcesOf } = turnSources;
+
+// Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
+// nothing committed unbroadcast.
+const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
+  const add = (draft: Draft, id: string): void => {
+    let routed: FluxEvent | null = null;
+    o.inbox.add({ ...draft, id, child }, (s) => {
+      const payload = { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking };
+      routed = o.log.append(child, { type: 'routed', payload });
+    });
+    if (routed !== null) o.emit(routed);
+  };
+  const shared = o.newId();
+  for (const copy of drafts.copies) add(copy, shared);
+  for (const note of drafts.notes) add(note, o.newId());
+};
+
+// An in-scope manager's or the operator's write the turn took reached the session: its question
+// is answered (§ 19). The operator's write also clears the session and its ancestors when it is
+// sent (route-parts.ts); this catches one sent while a turn that then asked was still running,
+// for the session only, since an ancestor that asked after the send asked something new.
+const reachedBy = (o: PartsOptions, session: string, t: TurnTally): void => {
+  const writes = writesOf(o, session, t);
+  const reaching = writes.some((w) => {
+    const send = o.reports.sendOf(session, w.seq);
+    return w.operator || (send !== undefined && o.covers(send.manager, session));
+  });
+  if (reaching) routeMarks.reached(o.marks, o.tree(), session, false);
+};
+
+// A `chain` manager's own turn (manager-outcome.ts): its subtree and inbox as they stand now.
+const managerFacts = (o: PartsOptions, tree: TreeIndex, session: string, sources: string[]) =>
+  tree.get(session)?.chain === true
+    ? {
+        subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session),
+        nothingDue: subtreeQuiet.nothingDue(o.inbox, session),
+        gated: !sources.includes('operator'),
+      }
+    : null;
+
+const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): TurnFacts => {
+  const provenance = sourcesOf(o, session, t);
+  const tree = o.tree();
+  const plan = routePlan.plan(tree, session, provenance, o.covers);
+  const manager = managerFacts(o, tree, session, provenance);
+  const completion = manager?.subtreeQuiet === true;
+  return {
+    plan,
+    tally: t,
+    provenance,
+    crash: end === 'crashed',
+    modeOf: (m) => modeOf(o, session, t, m),
+    message: operatorMessage(o, session, t),
+    judge: routeMarks.judge(o.marks, tree, session, completion),
+    manager,
+    armed: plan.kind === 'operator' && o.marks.has(plan.targets[0] ?? '', 'armed'),
+  };
+};
+
+// A turn's outcome and the marks it leaves (route-marks.ts).
+const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): void => {
+  reachedBy(o, session, t);
+  const facts = turnFacts(o, session, t, end);
+  const drafts = routeDrafts.turn(facts);
+  write(o, session, drafts);
+  routeMarks.kept(o.marks, o.tree(), session, { ...facts, drafts });
+};
+
+// An ask is routed as it is raised, by the running turn's sources.
+const ask = (o: PartsOptions, session: string, t: TurnTally, payload: EventPayloads['ask']) => {
+  const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
+  write(o, session, routeDrafts.ask(plan, payload, operatorMessage(o, session, t)));
+};
+
+export const routeTurn: { turn: typeof turnEnd; ask: typeof ask; write: typeof write } = {
+  turn: turnEnd,
+  ask,
+  write,
+};

@@ -207,9 +207,3 @@ test('in a nudge sequence each turn routes at its own end, with only its own wri
     { kind: 'note', waking: false, operator: 'fix the typo' },
   ]);
 });
-
-test("a chain manager's own turn is not routed yet", () => {
-  const t = routerHarness();
-  t.turn('g', { provenance: ['wake'], notifies: done() });
-  expect(t.entries('fm')).toEqual([]);
-});

@@ -42,6 +42,7 @@ type Ctx = Pick<
   | 'comments'
   | 'chainGate'
   | 'attention'
+  | 'router'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -151,6 +152,7 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
     await ctx.attachments.removeSession(record.session);
   }
   ctx.sessions.setArchived(record.session, true);
+  ctx.router?.forget(record.session);
   ctx.forgetAgentSession(record.session);
   return {};
 };
@@ -163,6 +165,8 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   // Back into the manager tree without breaking its rules (ADR 0042 § 15).
   rejoinTree(ctx, record);
   ctx.sessions.setArchived(session, false);
+  // A question pending from before the archive is no repeat of anything now (ADR 0042 § 19).
+  ctx.router?.forget(session);
   ctx.attention?.treeChanged();
   return {};
 };

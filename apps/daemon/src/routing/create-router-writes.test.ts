@@ -173,10 +173,10 @@ test("a turn a nudge sequence's step limit kills ends as it stands, never as a c
   const t = routerHarness();
   const c = liveTurns(t, 'c');
   c.start();
-  t.router.limited('c');
+  t.router.limited('c', t.log.lastSeq('c'));
   c.step(t.self('save your notes'));
   c.start();
-  t.router.limited('c');
+  t.router.limited('c', t.log.lastSeq('c'));
   t.setState('c', 'ended', 'agent killed');
   expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'stopped' }]);
   expect(t.entries('g').at(-1)).toMatchObject({
