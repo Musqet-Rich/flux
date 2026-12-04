@@ -208,14 +208,20 @@ const env = (config: DaemonConfig) => ({
 
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
+// The router (ADR 0042 § 5) reads them last, and emits its own `routed` events back through here.
 // Transport exists by the time anything emits.
 const emitter =
-  (notifier: Pick<Notifier, 'notify'>, transport: () => HostTransport) =>
+  (
+    notifier: Pick<Notifier, 'notify'>,
+    transport: () => HostTransport,
+    router: Services['router'],
+  ) =>
   (event: FluxEvent): void => {
     // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
+    router.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -224,15 +230,19 @@ const emitter =
 const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
-  reposDir: string,
-  context: Services['context'],
+  config: DaemonConfig,
+  services: Pick<Services, 'context' | 'router'>,
 ) => {
+  const { context, router } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
   const emitEphemeral = (data: Ephemeral): void =>
     void transport().broadcast(notifier.ephemeralFrame(data));
-  const shell = createShellRunner({ reposDir, emitEphemeral });
+  const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
+  const emit = emitter(notifier, transport, router);
+  const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
+  router.connect({ emit, ...gate });
   context.connect({ emitEphemeral, push: notifier.push });
-  return { emit: emitter(notifier, transport), emitEphemeral, shell };
+  return { emit, emitEphemeral, shell };
 };
 
 // The session supervisor pool, with an optional close-grace override folded in (the object spread
@@ -281,13 +291,12 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
 });
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
-  const { dataDir, relayUrl, reposDir, pushSubject: subject } = config;
+  const { dataDir, relayUrl, pushSubject: subject } = config;
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
-  const { context } = services;
   const notifier = await openNotifier(services, subject);
-  const { emit, emitEphemeral, shell } = signals(notifier, () => transport, reposDir, context);
+  const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, services);
   const control = attachControl({
     ...services,
     dataDir,

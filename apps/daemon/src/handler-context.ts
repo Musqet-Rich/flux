@@ -47,6 +47,8 @@ export interface HandlerContext {
   context: Services['context'];
   // Held writes (ADR 0042 § 20): dropped by a clear, a restart or an archive.
   held: Services['held'];
+  // The router (ADR 0042 § 5), told of an operator interrupt; absent in tests that skip routing.
+  router?: Services['router'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];

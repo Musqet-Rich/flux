@@ -192,6 +192,8 @@ const addedColumns = [
   { table: 'sessions', column: 'down', type: 'INTEGER' },
   // The session meter (supervisor-meter.ts): 1 when on, NULL when off.
   { table: 'sessions', column: 'meter', type: 'INTEGER' },
+  // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
+  { table: 'inbox', column: 'also', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

@@ -48,7 +48,8 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     push: createPushStore(db),
     settings,
     context: createContextTracker({ sessions, settings }),
-    // Held writes and the nudge sequences' own records (ADR 0042 § 20), and report modes (§ 6).
-    ...openManagerStores(db),
+    // Held writes and the nudge sequences' own records (ADR 0042 § 20), report modes (§ 6), and
+    // the inboxes with their router (§§ 5, 7).
+    ...openManagerStores(db, { log, sessions }),
   };
 };

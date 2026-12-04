@@ -20,7 +20,8 @@ const text = (value: unknown): string | null => (typeof value === 'string' ? val
 const integer = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
 const ids = (value: unknown): string[] => {
-  const parsed: unknown = JSON.parse(String(value));
+  if (typeof value !== 'string') return [];
+  const parsed: unknown = JSON.parse(value);
   return guards.isArrayOf(parsed, guards.isString) ? parsed : [];
 };
 
@@ -34,6 +35,7 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   replySeq: integer(row['reply_seq']),
   askId: text(row['ask_id']),
   operator: text(row['operator']),
+  also: ids(row['also']),
   operatorPushed: row['operator_pushed'] === 1,
   stuckExempt: row['stuck_exempt'] === 1,
   state: stateOf(row['state']),

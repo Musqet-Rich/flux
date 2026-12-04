@@ -14,6 +14,7 @@ import { createDaemon } from './create-daemon.ts';
 // wire, and on through `DaemonConfig.chainGate`, where a `chain` Agent's session lists as `chain`.
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
+const fixtures = join(import.meta.dirname, '../test/fixtures/claude');
 let relay: FakeRelay;
 let frames: FrameRouter;
 let daemon: Daemon;
@@ -47,7 +48,7 @@ const setup = async (chainGate?: boolean) => {
   return { d, repo };
 };
 
-const { device, call, pair } = daemonDevice({
+const { device, call, pair, untilEvent } = daemonDevice({
   daemon: () => daemon,
   relay: () => relay,
   frames: () => frames,
@@ -78,4 +79,24 @@ test('with the gate on a chain Agent opens a chain session', async () => {
   expect(summary).toMatchObject({ chain: true });
   const listed = (await call(d, 'sessions.list', {})) as { chain?: boolean }[];
   expect(listed).toMatchObject([{ chain: true }]);
+});
+
+// The router end to end (ADR 0042 § 5, § 22 R1): an operator turn on a captain under the field
+// marshal leaves the marshal a note, logged as `routed` on the captain and sent to devices.
+test('with the gate on an operator turn on a routed captain is routed to its manager', async () => {
+  process.env['FLUX_FAKE_FIXTURE'] = join(fixtures, 'session-two-turns.jsonl');
+  const { d, repo } = await setup(true);
+  await call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] });
+  const create = async (branch: string, extra: object) =>
+    (await call(d, 'sessions.create', { repo, branch, harness: 'claude', ...extra })) as {
+      session: string;
+    };
+  const fm = await create('flux/fm', { agent: 'marshal' });
+  const cap = await create('flux/cap', { parent: fm.session });
+  await call(d, 'agent.send', { session: cap.session, text: 'go' });
+  const routed = await untilEvent(d, 'routed');
+  expect(routed).toMatchObject({
+    event: { session: cap.session, payload: { target: fm.session, kind: 'note', waking: false } },
+  });
+  delete process.env['FLUX_FAKE_FIXTURE'];
 });

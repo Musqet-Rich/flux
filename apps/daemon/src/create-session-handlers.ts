@@ -124,6 +124,14 @@ const sendMessage = async (
   return { seq };
 };
 
+// The router is told first, so the turn's end reads as the operator's, never a crash (ADR 0042
+// § 4).
+const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string, never>> => {
+  ctx.router?.interrupted(session);
+  ctx.supervisor(ctx.sessions.get(session)).interrupt();
+  return Promise.resolve({});
+};
+
 // The tree methods ride along here (create-tree-handlers.ts), keeping the root's imports in limit.
 // `alerts`: the notifier stamps live frames (ADR 0042 § 13, create-daemon.ts).
 const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['result']> => {
@@ -163,10 +171,7 @@ export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & Tr
     if (!ctx.asks.answer(p.askId, p.answer)) throw new DaemonError('not_found', 'no such ask');
     return Promise.resolve({});
   },
-  'agent.interrupt': (p) => {
-    ctx.supervisor(ctx.sessions.get(p.session)).interrupt();
-    return Promise.resolve({});
-  },
+  'agent.interrupt': (p) => interrupt(ctx, p.session),
   'comments.add': (p) => {
     ctx.sessions.get(p.session);
     const { commentId, ref, text } = ctx.comments.add(p.session, p.ref, p.text);
