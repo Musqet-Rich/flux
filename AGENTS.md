@@ -14,6 +14,6 @@ Hard rules, repeated here because they are the ones most often broken:
 
 - No new dependency without following `engineering.md` § Dependencies. If in doubt, stop and ask.
 - Never weaken lint, format or tsconfig to make something pass.
-- `vp check` must pass before every commit. The hook enforces it; do not bypass it.
+- `pnpm run check` must pass before every commit. The hook enforces it; do not bypass it.
 - Protocol changes go in `packages/protocol` first, then both ends, in one commit, with `docs/protocol.md` updated.
 - Fixtures are captured from real agent output, never hand-edited.
