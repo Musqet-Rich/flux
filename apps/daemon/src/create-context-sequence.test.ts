@@ -198,9 +198,32 @@ test("a turn the session started itself is checked as it ends; a write's turn is
   expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
   expect(h.delivered.map((d) => d.prompt)).toEqual([nudgeTexts.nudge(200_000)]);
   await h.sequence.turnEnded(ended);
-  // Nothing was held, so the compaction's end is the exchange's end.
-  expect(await compactTurn(h)).toBe(false);
+  // Nothing was held, so the session is sent a resume turn, whose end is the exchange's end (#135).
+  expect(await compactTurn(h)).toBe(true);
+  expect(h.delivered.at(-1)).toEqual({ prompt: nudgeTexts.resume, from: 'other', starts: true });
+  expect(h.sequence.admit('hi', 'operator', true)).toBe('pass');
+  expect(await h.sequence.turnEnded(ended)).toBe(false);
   expect(h.tracker.sessions.context('s1').nudged).toBe('high');
+});
+
+test('a self-started sequence with a write held during it sends the write, not a resume', async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
+  await h.sequence.hold(write(5, 'next step', manager), false);
+  await h.sequence.turnEnded(ended);
+  expect(await compactTurn(h)).toBe(true);
+  expect(h.delivered.map((d) => d.prompt)).not.toContain(nudgeTexts.resume);
+  expect(h.delivered.at(-1)?.prompt).toContain('next step');
+});
+
+test('a self-started sequence whose compaction fails sends no resume', async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  await h.sequence.turnEnded({ ...ended, fromSend: false });
+  await h.sequence.turnEnded(ended);
+  expect(await h.sequence.turnEnded(ended)).toBe(false);
+  expect(h.delivered.map((d) => d.prompt)).not.toContain(nudgeTexts.resume);
 });
 
 test('a held command with no writes behind it ends the exchange if it starts no turn', async () => {

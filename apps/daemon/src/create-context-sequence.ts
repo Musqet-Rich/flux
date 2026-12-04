@@ -96,7 +96,7 @@ const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
   if (end.fromSend || end.unconsumed || !eligible(s)) return false;
   if (!s.host.tracker.nudgeDue(s.host.session)) return false;
   if (heldNow(s) > 0) return false;
-  return begin(s);
+  return begin(s, true);
 };
 
 // The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is
