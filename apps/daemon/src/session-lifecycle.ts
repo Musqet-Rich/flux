@@ -152,6 +152,8 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
     await ctx.attachments.removeSession(record.session);
   }
   ctx.sessions.setArchived(record.session, true);
+  // Its inbox, its children and the entries about it (ADR 0042 § 15).
+  ctx.router?.archived(record.session);
   ctx.router?.forget(record.session);
   ctx.forgetAgentSession(record.session);
   return {};

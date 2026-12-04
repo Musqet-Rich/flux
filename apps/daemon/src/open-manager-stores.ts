@@ -8,6 +8,7 @@ import type { EventLog } from './create-event-log.ts';
 import type { HeldStore } from './create-held-store.ts';
 import { createHeldStore } from './create-held-store.ts';
 import type { SessionStore } from './create-session-store.ts';
+import type { SettingsStore } from './create-settings-store.ts';
 import type { InboxStore } from './routing/create-inbox-store.ts';
 import { createInboxStore } from './routing/create-inbox-store.ts';
 import type { Router } from './routing/create-router.ts';
@@ -30,7 +31,7 @@ export interface ManagerStores {
 
 export const openManagerStores = (
   db: DatabaseSync,
-  base: { log: EventLog; sessions: SessionStore },
+  base: { log: EventLog; sessions: SessionStore; settings: SettingsStore },
 ): ManagerStores => {
   const reports = createReportStore(db);
   const inbox = createInboxStore(db, () => new Date());

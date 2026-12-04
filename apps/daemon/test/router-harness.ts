@@ -4,6 +4,8 @@ import type { EventLog } from '../src/create-event-log.ts';
 import { createEventLog } from '../src/create-event-log.ts';
 import type { SessionStore } from '../src/create-session-store.ts';
 import { createSessionStore } from '../src/create-session-store.ts';
+import type { SettingsStore } from '../src/create-settings-store.ts';
+import { createSettingsStore } from '../src/create-settings-store.ts';
 import { openManagerStores } from '../src/open-manager-stores.ts';
 import { openDatabase } from '../src/open-database.ts';
 import type { Router } from '../src/routing/create-router.ts';
@@ -33,11 +35,21 @@ export interface Turn {
   end?: 'idle' | 'crash' | 'close' | 'open';
 }
 
+// A push § 15 sent to the phone (create-notifier.ts `PushMessage`).
+export interface Pushed {
+  session: string;
+  type: string;
+  summary: string;
+}
+
 export interface RouterHarness {
   log: EventLog;
   sessions: SessionStore;
   router: Router;
+  settings: SettingsStore;
   emitted: FluxEvent[];
+  // What § 15 sent to the phone.
+  pushes: Pushed[];
   append: (session: string, type: string, payload: unknown) => FluxEvent;
   setState: (session: string, state: SessionState, reason?: string) => void;
   op: (text: string) => Send;
@@ -166,24 +178,35 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
 export const routerHarness = (chainGate = true): RouterHarness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
-  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
+  // A second per row written, so sessions are created in seed order (§ 15 moves them by it).
+  const clock = { t: 0 };
+  const now = (): Date => new Date(Date.UTC(2026, 11, 4, 9) + (clock.t += 1000));
+  const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now });
   seed(sessions);
-  const stores = openManagerStores(db, { log, sessions });
+  const settings = createSettingsStore({ db, reposDir: '/r' });
+  const stores = openManagerStores(db, { log, sessions, settings });
   const emitted: FluxEvent[] = [];
   let id = 0;
   const newId = (): string => `e${String((id += 1))}`;
   const { inbox, reports } = stores;
   const marks = createRoutingMarks(db);
-  const router = createRouter({ log, sessions, inbox, reports, marks, newId });
+  const router = createRouter({ log, sessions, settings, inbox, reports, marks, newId });
+  const pushes: Pushed[] = [];
   const emit = (event: FluxEvent): void => {
     emitted.push(event);
     router.observe(event);
   };
-  router.connect({ emit, chainGate });
+  const push = (message: Pushed): Promise<void> => {
+    pushes.push(message);
+    return Promise.resolve();
+  };
+  router.connect({ emit, push, chainGate });
   return {
     log,
     sessions,
     router,
+    settings,
+    pushes,
     escalate: (manager, entry) => {
       inbox.escalate(manager, entry);
     },
