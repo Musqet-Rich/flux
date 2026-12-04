@@ -29,6 +29,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     'devices',
     'events',
     'held_writes',
+    'inbox',
     'push_subscriptions',
     'sessions',
     'settings',

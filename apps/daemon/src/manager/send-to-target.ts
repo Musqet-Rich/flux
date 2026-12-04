@@ -15,7 +15,9 @@ export const sendToTarget = async (
 ): Promise<unknown> => {
   const { text } = request;
   if (target.archived) throw new DaemonError('bad_params', `session ${target.session} is archived`);
-  managerAsks.refuseSend(options.asks, request.session, target);
+  // A `chain` caller only gets here inside its reach (chain-scope.ts), which covers answering.
+  const scoped = options.sessions.get(request.session).chain === true;
+  managerAsks.refuseSend(options.asks, request.session, target, scoped);
   // A bare `/clear` is the clear here as on `agent.send` (ADR 0034): handed to the worker it
   // would run the harness's own, leaving the box resuming the old context at the next spawn.
   if (sessionLifecycle.isClearCommand(text)) {

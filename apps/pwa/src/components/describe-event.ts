@@ -1,6 +1,7 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { describeRouting } from './describe-routing.ts';
 import { dropReason } from './drop-reason.ts';
 import type { EventView } from './event-view.ts';
 
@@ -104,7 +105,10 @@ const interactionNote = (event: KnownEvent): EventView | null => {
 
 // Lifecycle, operator-interaction and code events all render as a one-line note.
 const describeNote = (event: KnownEvent): EventView =>
-  lifecycleNote(event) ?? interactionNote(event) ?? note(`${event.type} event`);
+  lifecycleNote(event) ??
+  interactionNote(event) ??
+  describeRouting(event) ??
+  note(`${event.type} event`);
 
 type CompactBoundary = Extract<KnownEvent, { type: 'compact.boundary' }>['payload'];
 const compaction = (payload: CompactBoundary): EventView => {

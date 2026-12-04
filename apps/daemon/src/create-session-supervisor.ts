@@ -4,7 +4,7 @@ import { attachment } from '@flux/protocol';
 import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
-import type { ContextSequence, ManagerSent } from './create-context-sequence.ts';
+import type { ContextSequence } from './create-context-sequence.ts';
 import { createContextSequence } from './create-context-sequence.ts';
 import { DaemonError } from './daemon-error.ts';
 import { nudgeTexts } from './nudge-texts.ts';
@@ -37,11 +37,21 @@ export type {
 // agent it is speaking to is the adapter's business: a stateful line mapper (read side) and a
 // spawn function (write side), both chosen by the pool from the session's agent kind. A nudge
 // sequence (create-context-sequence.ts) may hold a write and send its own steps first.
-const { append, changedFile, checkHead, lastSpec, restates, setState, stamped, turnStarted } =
-  supervisorContext;
+const {
+  append,
+  changedFile,
+  checkHead,
+  lastSpec,
+  meter,
+  restates,
+  setState,
+  stamped,
+  turnStarted,
+} = supervisorContext;
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
+const { stepper, stepped } = supervisorContext.managerStep;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
 // tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
@@ -57,6 +67,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
     const inSequence = ctx.sequence?.inSequence() ?? false;
     const { tokens } = mapped.context;
     const level = ctx.context?.reading(ctx.session, tokens, window, operatorAt(ctx), inSequence);
+    meter.reading(ctx, tokens, inSequence);
     if (level !== undefined) ctx.sequence?.seen(level);
   }
   if (mapped.compacted !== undefined) {
@@ -254,30 +265,6 @@ interface Outgoing {
   step?: { manager: string };
 }
 
-// A manager's `/compact` goes only to a session that is not `down`, idle or ended, with nothing
-// sent still waiting for a turn (a `/compact` included) and no sequence under way, and that can
-// run a compaction step (ADR 0042 § 20); a turn the harness started is waited for. Judged after
-// the last await, where the write is logged and sent. Returns the sequence that runs it.
-const stepper = (ctx: Context): ContextSequence => {
-  const refuse = (why: string): DaemonError =>
-    new DaemonError('conflict', `session ${ctx.session} ${why}`);
-  if (ctx.sessions.get(ctx.session).down === true) throw refuse('is down');
-  const idle = ctx.state === 'idle' || ctx.state === 'ended';
-  if (!idle || turnProvenance.hasUnconsumed(ctx) || ctx.sequence?.active() === true) {
-    throw refuse(
-      "is busy; a manager's /compact goes only to an idle session, so send it once the session is idle",
-    );
-  }
-  if (ctx.sequence === null || !ctx.sequence.managerReady()) throw refuse("can't compact now");
-  return ctx.sequence;
-};
-
-// The manager's `/compact` runs as its step, or the send fails: nothing could be sent.
-const stepped = async (ctx: Context, sent: ManagerSent, run: ContextSequence) => {
-  if (await run.managerCompact(sent)) return sent.seq;
-  throw new DaemonError('conflict', `session ${ctx.session}: the /compact could not be sent`);
-};
-
 const senderOf = (from: SendFrom) => {
   if (typeof from === 'object') return { kind: 'manager' as const, manager: from.manager };
   return { kind: from };
@@ -299,7 +286,9 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
   const step = out.step === undefined ? null : stepper(ctx);
-  const admission = ctx.sequence?.admit(text, out.from, startsTurn(ctx)) ?? 'pass';
+  const starts = startsTurn(ctx);
+  const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';
+  meter.wrote(ctx, text, starts, admission !== 'pass');
   const payload = {
     text,
     ...(refs.length === 0 ? {} : { refs }),
@@ -316,7 +305,8 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   }
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
-    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), compact);
+    const agentPrompt = meter.appended(ctx, text, prompt, starts);
+    deliver(ctx, agentPrompt, images, attachments, out.from, starts, compact);
     return event.seq;
   }
   const kind = nudgeTexts.kindOf(text);
@@ -386,6 +376,7 @@ const initial = (options: SupervisorOptions): Context => {
     // queues it as a run, and so a turn, of its own.
     provenance: turnProvenance.fresh(options.record.harness !== 'opencode'),
     sequence: null,
+    run: null,
   };
   ctx.sequence = sequenceOf(ctx);
   return ctx;

@@ -28,6 +28,8 @@ export interface ManagerControlOptions {
   clearSession: (session: string) => Promise<{ seq: number }>;
   // The saved Agents, to refuse opening a manager (§6).
   getAgents: () => AgentSpec[];
+  // Whether the chain gate is open (ADR 0042 § 1, chain-gate.ts); absent means the gate constant.
+  chainOpen?: () => boolean;
   // The seq ranges of each session's nudge and compact turns (ADR 0042 § 20), skipped by a read
   // so it still shows the last real reply; absent in tests that do not exercise them.
   held?: { skips: (session: string) => [number, number][] };

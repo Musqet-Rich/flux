@@ -106,6 +106,16 @@ export interface SessionStore {
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
   setArchived: (session: string, archived: boolean) => void;
+  // A session's place in the manager tree (ADR 0042 §§ 1, 15): its parent cleared (Unassigned) and
+  // its `chain` flag dropped, as an unarchive that would break the tree rules needs, or both set by
+  // the operator's tree calls (tree/set-parent.ts, tree/set-chain.ts) once the rules pass.
+  clearParent: (session: string) => void;
+  clearChain: (session: string) => void;
+  setParent: (session: string, parent: string) => void;
+  setChain: (session: string) => void;
+  // The session meter, read by the supervisor at each write; leaves `updated_at` alone, since a
+  // toggle is not activity the list should sort by.
+  setMeter: (session: string, on: boolean) => void;
   // The context columns, read and written whole; writing them leaves `updated_at` alone, since a
   // reading on every model call is not activity the list should sort by.
   context: (session: string) => ContextState;
@@ -171,7 +181,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, ${contextColumns}`;
+const readColumns = `${columns}, head, down, meter, ${contextColumns}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -232,16 +242,17 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   i.chain === true ? 1 : null,
 ];
 
-// The tree columns (ADR 0042 § 1), each only when set, so a session outside the tree reads and
-// lists exactly as it did before them.
+// The tree columns (ADR 0042 § 1) and the meter flag, each only when set, so a session outside the
+// tree with no meter reads and lists exactly as it did before them.
 const treeFields = (
   row: Record<string, unknown>,
-): Pick<SessionSummary, 'parent' | 'chain' | 'down'> => {
+): Pick<SessionSummary, 'parent' | 'chain' | 'down' | 'meter'> => {
   const parent = stringOrUndefined(row['parent']);
   return {
     ...(parent === undefined ? {} : { parent }),
     ...(row['chain'] === 1 ? { chain: true } : {}),
     ...(row['down'] === 1 ? { down: true } : {}),
+    ...(row['meter'] === 1 ? { meter: true } : {}),
   };
 };
 
@@ -290,6 +301,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.parent === undefined ? {} : { parent: record.parent }),
   ...(record.chain === true ? { chain: true } : {}),
   ...(record.down === true ? { down: true } : {}),
+  ...(record.meter === true ? { meter: true } : {}),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -308,6 +320,9 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
+    parent: update('parent'),
+    chain: update('chain'),
+    meter: db.prepare('UPDATE sessions SET meter = ? WHERE session = ?'),
     context: db.prepare(
       `UPDATE sessions SET ${contextColumns
         .split(', ')
@@ -352,6 +367,22 @@ const setters = (
   },
   setArchived: (session, archived) => {
     set(st.archived, session, archived ? 1 : 0);
+  },
+  clearParent: (session) => {
+    set(st.parent, session, null);
+  },
+  clearChain: (session) => {
+    set(st.chain, session, null);
+  },
+  setParent: (session, parent) => {
+    set(st.parent, session, parent);
+  },
+  setChain: (session) => {
+    set(st.chain, session, 1);
+  },
+  setMeter: (session, on) => {
+    const changed = st.meter.run(on ? 1 : null, session).changes;
+    if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
   },
 });
 

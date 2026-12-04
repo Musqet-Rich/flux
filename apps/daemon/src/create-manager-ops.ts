@@ -1,5 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 
+import { chainGate } from './chain-gate.ts';
 import { emittingLog } from './emitting-log.ts';
 import type { HandlerContext } from './handler-context.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
@@ -15,7 +16,7 @@ import { sessionLifecycle } from './session-lifecycle.ts';
 // device-driven one does (the plain `ctx.log` appends without broadcasting).
 type ManagerOps = Pick<
   ManagerControlOptions,
-  'openSession' | 'archiveSession' | 'clearSession' | 'getAgents'
+  'openSession' | 'archiveSession' | 'clearSession' | 'getAgents' | 'chainOpen'
 >;
 
 export const createManagerOps = (
@@ -39,5 +40,6 @@ export const createManagerOps = (
     },
     clearSession: (session) => sessionLifecycle.clear(managed(), session),
     getAgents: () => getCtx().settings.getAgents(),
+    chainOpen: () => chainGate.open(getCtx()),
   };
 };

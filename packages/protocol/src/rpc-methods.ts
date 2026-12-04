@@ -6,6 +6,7 @@ import { isCodeRef } from './is-code-ref.ts';
 import type { Settings, SettingsPatch } from './settings.ts';
 import { settings } from './settings.ts';
 import { skillName } from './skill-name.ts';
+import type { TreeMethods } from './tree-methods.ts';
 
 // RPC methods (protocol.md § 7): params are validated on the box with the guards below; results
 // are validated on the device with `rpc-results.ts`.
@@ -52,6 +53,10 @@ export interface SessionSummary {
   parent?: string;
   chain?: boolean;
   down?: boolean;
+  // The session meter is on: each write the agent is sent ends with a one-line reading of its
+  // context size, time on task and tokens (agent-bound only, never in the log). Absent (never
+  // false) when off, which is the default and every session on a daemon before it shipped.
+  meter?: boolean;
 }
 
 export interface FileStatus {
@@ -106,7 +111,7 @@ export interface Device {
   current: boolean;
 }
 
-export interface RpcMethods {
+export interface RpcMethods extends TreeMethods {
   hello: {
     params: { protocol: number };
     result: {
@@ -151,6 +156,8 @@ export interface RpcMethods {
       // harness flags; omitted to spawn on the box defaults. Inline values override the Agent's.
       model?: string;
       effort?: string;
+      // The live `chain` manager it reports to (ADR 0042 § 1); an older daemon ignores it.
+      parent?: string;
     };
     result: SessionSummary;
   };
@@ -189,6 +196,9 @@ export interface RpcMethods {
   };
   // Gives the session a new title, logged as `session.renamed`; `bad_params` on a blank one.
   'sessions.rename': { params: { session: string; title: string }; result: Record<string, never> };
+  // Turns the session meter on or off (`SessionSummary.meter`), from the next write on. Nothing
+  // is logged; `not_found` for an unknown session.
+  'sessions.setMeter': { params: { session: string; on: boolean }; result: Record<string, never> };
   // `attachments` are ids from `attach.end`, each complete and belonging to the session. A `text`
   // that is `/clear` alone is `sessions.clear` (ADR 0034): no `msg.user`, `seq` the marker's,
   // `commentIds` left pending, and `bad_params` with a `replyTo` or `attachments`. `draftOf` is
@@ -386,7 +396,8 @@ export const rpcMethods: ParamGuards = {
     isOptional(v['title'], isString) &&
     isOptional(v['agent'], isFilledString) &&
     isOptional(v['model'], isFilledString) &&
-    isOptional(v['effort'], isFilledString),
+    isOptional(v['effort'], isFilledString) &&
+    isOptional(v['parent'], isFilledString),
   'sessions.createHelp': (v): v is RpcMethods['sessions.createHelp']['params'] =>
     isRecord(v) && isFilledString(v['question']),
   'sessions.archive': (v): v is RpcMethods['sessions.archive']['params'] =>
@@ -400,6 +411,12 @@ export const rpcMethods: ParamGuards = {
     withSession(v) && isOptional(v['model'], isSetting) && isOptional(v['effort'], isSetting),
   'sessions.rename': (v): v is RpcMethods['sessions.rename']['params'] =>
     withSession(v) && isString(v['title']),
+  'sessions.setChain': (v): v is RpcMethods['sessions.setChain']['params'] =>
+    withSession(v) && isBoolean(v['chain']),
+  'sessions.setParent': (v): v is RpcMethods['sessions.setParent']['params'] =>
+    withSession(v) && (v['parent'] === null || isFilledString(v['parent'])),
+  'sessions.setMeter': (v): v is RpcMethods['sessions.setMeter']['params'] =>
+    withSession(v) && isBoolean(v['on']),
   'agent.send': (v): v is RpcMethods['agent.send']['params'] =>
     withSession(v) &&
     isString(v['text']) &&

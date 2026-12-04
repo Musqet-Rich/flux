@@ -2,8 +2,10 @@ import type { EventPayloads, EventType, FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { atomically } from './atomically.ts';
 import { DaemonError } from './daemon-error.ts';
 import { eventsReadSql } from './events-read-sql.ts';
+import { laterEvent } from './later-event.ts';
 
 // Append-only per-session log with a gapless seq (protocol.md § 5, ADR 0006). This is the
 // source of truth for everything the PWA shows; the sync model in architecture.md rests on
@@ -77,12 +79,6 @@ const newestOfType = (db: DatabaseSync): EventLog['lastOfType'] => {
   };
 };
 
-// Code-unit order, as SQLite's BINARY collation compares, not the locale's.
-const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
-const later = (a: FluxEvent, b: FluxEvent): number =>
-  order(b.ts, a.ts) || order(b.session, a.session) || b.seq - a.seq;
-
 // One indexed query per type (events-read-sql.ts), each stopping at `limit`, then merged: no
 // session's whole history is read, and no sort runs over every matching row.
 const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
@@ -95,7 +91,7 @@ const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
         const rows = session === undefined ? fleet.all(params) : one.all({ ...params, session });
         return rows.map((row) => rowToEvent(String(row['session']), row));
       })
-      .toSorted(later)
+      .toSorted(laterEvent)
       .slice(0, limit);
 };
 
@@ -115,9 +111,8 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
     return typeof row?.['seq'] === 'number' ? row['seq'] : 0;
   };
 
-  const append = (session: string, input: EventInput): FluxEvent => {
-    db.exec('BEGIN IMMEDIATE');
-    try {
+  const append = (session: string, input: EventInput): FluxEvent =>
+    atomically(db, () => {
       const seq = lastSeq(session) + 1;
       const ts = now().toISOString();
       const event: unknown = {
@@ -132,13 +127,8 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
         throw new DaemonError('internal', `payload for ${input.type} is invalid`);
       }
       insert.run(session, seq, ts, input.type, JSON.stringify(input.payload), input.parent ?? null);
-      db.exec('COMMIT');
       return event;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  };
+    });
 
   const read = (session: string, since: number, limit = defaultPageSize): EventPage => {
     const rows = page.all(session, since, limit + 1);

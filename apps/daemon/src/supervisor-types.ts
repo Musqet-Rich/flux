@@ -1,4 +1,4 @@
-import type { CodeRef, Ephemeral, FluxEvent, SessionState } from '@flux/protocol';
+import type { CodeRef, Ephemeral, FluxEvent, FluxSettings, SessionState } from '@flux/protocol';
 
 import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { CommentStore } from './create-comment-store.ts';
@@ -149,6 +149,10 @@ export interface SupervisorOptions {
   // still start its own turn (supervisor-turns.ts); the defaults unless a test shortens them.
   sequenceLimits?: SequenceLimits;
   settleMs?: number;
+  // The box's settings, for the amber threshold the session meter reads against (its defaults
+  // when absent), and the meter's clock (supervisor-meter.ts); a test sets both.
+  settings?: { get: () => FluxSettings };
+  now?: () => number;
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule

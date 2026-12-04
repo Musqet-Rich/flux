@@ -1,3 +1,4 @@
+import { answerTarget } from './answer-target.ts';
 import { closeTarget } from './close-target.ts';
 import { listFleet } from './list-fleet.ts';
 import { openTarget } from './open-target.ts';
@@ -11,4 +12,12 @@ export const managerVerbs: {
   send: typeof sendToTarget;
   close: typeof closeTarget;
   read: typeof readTarget;
-} = { list: listFleet, open: openTarget, send: sendToTarget, close: closeTarget, read: readTarget };
+  answer: typeof answerTarget;
+} = {
+  list: listFleet,
+  open: openTarget,
+  send: sendToTarget,
+  close: closeTarget,
+  read: readTarget,
+  answer: answerTarget,
+};
