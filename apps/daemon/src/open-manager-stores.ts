@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { Attention } from './attention/create-attention.ts';
+import { createAttention } from './attention/create-attention.ts';
 import type { ReportStore } from './chain-floor/create-report-store.ts';
 import { createReportStore } from './chain-floor/create-report-store.ts';
 import type { EventLog } from './create-event-log.ts';
@@ -14,13 +16,15 @@ import { createRouter } from './routing/create-router.ts';
 // The stores ADR 0042's manager work keeps in the one SQLite file, opened beside the others
 // (open-stores.ts): the nudge sequences' held writes (§ 20), how chain managers want their
 // children reported (§ 6), and the chain managers' inboxes (§ 7) with the router that fills them
-// (§ 5), connected to the daemon's event sink once that exists (create-daemon.ts).
+// (§ 5), and the tree rows' attention data with the § 6 counters (§ 17), each connected to the
+// daemon's sinks once they exist (create-daemon.ts).
 
 export interface ManagerStores {
   held: HeldStore;
   reports: ReportStore;
   inbox: InboxStore;
   router: Router;
+  attention: Attention;
 }
 
 export const openManagerStores = (
@@ -34,5 +38,6 @@ export const openManagerStores = (
     reports,
     inbox,
     router: createRouter({ ...base, inbox, reports }),
+    attention: createAttention({ db, sessions: base.sessions }),
   };
 };

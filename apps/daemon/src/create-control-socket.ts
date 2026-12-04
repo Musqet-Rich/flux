@@ -10,7 +10,7 @@ import { managerEvents } from './manager-events.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
 // The Flux MCP server calls `ask`, `notify`, `compact` and `offer` (flux_file_send, ADR 0036)
-// on it from inside an agent session; `flux pair` calls `pair` and `flux devices rm` calls
+// on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels. Nothing here is reachable from
 // outside the box.
 
@@ -71,6 +71,9 @@ export type ControlRequest =
       children: true;
       report?: ReportMode;
     }
+  // The report gate's Stop hook (ADR 0042 § 19): may the running turn end? `tail` is the hook's
+  // last assistant message, `background` whether the agent has a background task open.
+  | { type: 'stop.check'; session: string; tail?: string; background?: boolean }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -170,6 +173,12 @@ const isRequest = (v: unknown): v is ControlRequest => {
       );
     case 'session.broadcast':
       return isBroadcast(v);
+    case 'stop.check':
+      return (
+        filled(v['session']) &&
+        isOptional(v['tail'], isString) &&
+        isOptional(v['background'], (b): b is boolean => typeof b === 'boolean')
+      );
     case 'pair':
       return true;
     case 'devices.rm':

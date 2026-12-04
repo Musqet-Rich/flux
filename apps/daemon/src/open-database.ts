@@ -158,6 +158,14 @@ const schema = `
     report TEXT NOT NULL,
     PRIMARY KEY (session, seq)
   );
+  -- The § 6 counters (ADR 0042 § 14's evidence for a Haiku layer, attention/routing-counts.ts):
+  -- one row per occurrence, so any window's rate can be read.
+  CREATE TABLE IF NOT EXISTS routing_counts (
+    counter TEXT NOT NULL,
+    manager TEXT NOT NULL,
+    child TEXT NOT NULL,
+    at TEXT NOT NULL
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
@@ -194,6 +202,12 @@ const addedColumns = [
   { table: 'sessions', column: 'meter', type: 'INTEGER' },
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
+  // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
+  // chain gate, first sees the session.
+  { table: 'sessions', column: 'needs_you', type: 'INTEGER' },
+  { table: 'sessions', column: 'crashed', type: 'INTEGER' },
+  { table: 'sessions', column: 'last_status', type: 'TEXT' },
+  { table: 'sessions', column: 'unread_seq', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

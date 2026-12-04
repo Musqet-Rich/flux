@@ -37,8 +37,16 @@ export interface Stores extends ManagerStores {
 
 export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: string): Stores => {
   const log = createEventLog({ db });
-  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
+  // The tracker is opened after the store that reads its columns, so the store asks it lazily.
+  const live = { attention: (): boolean => false };
+  const sessions = createSessionStore({
+    db,
+    lastSeq: log.lastSeq,
+    attentionLive: () => live.attention(),
+  });
   const settings = createSettingsStore({ db, reposDir });
+  const manager = openManagerStores(db, { log, sessions });
+  live.attention = manager.attention.live;
   return {
     log,
     attachments: createAttachmentStore({ db, dir: attachmentsDir }),
@@ -49,7 +57,7 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     settings,
     context: createContextTracker({ sessions, settings }),
     // Held writes and the nudge sequences' own records (ADR 0042 § 20), report modes (§ 6), and
-    // the inboxes with their router (§§ 5, 7).
-    ...openManagerStores(db, { log, sessions }),
+    // the inboxes with their router (§§ 5, 7), and the tree rows' attention data (§ 17).
+    ...manager,
   };
 };

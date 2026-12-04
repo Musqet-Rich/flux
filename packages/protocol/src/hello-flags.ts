@@ -20,4 +20,9 @@ export interface HelloFlags {
   // (ADR 0042 § 13); the device rings on that stamp alone when this is true, and by its own
   // reading of the settings (today's rule) otherwise.
   alerts?: boolean;
+  // The box computes the tree rows' data (ADR 0042 § 17, attention-summary.ts): a session with no
+  // `attention` then has no chip to show, rather than coming from a box that never sends one, so
+  // the device must not fall back to reading `waiting_user` as "needs you". Set while the chain
+  // gate is open.
+  attention?: boolean;
 }

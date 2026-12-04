@@ -9,6 +9,7 @@ import { settings } from '@flux/protocol';
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { attentionColumns } from './attention/attention-columns.ts';
 import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 
@@ -128,6 +129,9 @@ export interface SessionStoreOptions {
   now?: () => Date;
   // Whether a worktree path is still on disk; the default asks the filesystem.
   worktreeExists?: (path: string) => boolean;
+  // Whether the tree rows' data is on (ADR 0042 § 17, attention/): the chain gate, open and
+  // connected. Off by default, so the attention columns never reach a summary.
+  attentionLive?: () => boolean;
 }
 
 // The `agent` column predates ADR 0023 and stores the harness value (`claude`/`pi`); the value
@@ -181,7 +185,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, meter, ${contextColumns}`;
+const readColumns = `${columns}, head, down, meter, ${contextColumns}, ${attentionColumns.read}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -256,7 +260,7 @@ const treeFields = (
   };
 };
 
-const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord => ({
+const toRecord = (row: Record<string, unknown>, lastSeq: number, live: boolean): SessionRecord => ({
   session: String(row['session']),
   title: String(row['title']),
   repo: String(row['repo']),
@@ -278,6 +282,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord 
   updatedAt: String(row['updated_at']),
   ...contextFields(row),
   ...treeFields(row),
+  ...(live ? attentionColumns.fields(row, stateOf(row['state'])) : {}),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -302,6 +307,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.chain === true ? { chain: true } : {}),
   ...(record.down === true ? { down: true } : {}),
   ...(record.meter === true ? { meter: true } : {}),
+  ...attentionColumns.copy(record),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -407,7 +413,7 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
   const st = prepareStatements(db);
   const set = setter(now);
   const record = (row: Record<string, unknown>): SessionRecord =>
-    toRecord(row, lastSeq(String(row['session'])));
+    toRecord(row, lastSeq(String(row['session'])), options.attentionLive?.() === true);
 
   const get = (session: string): SessionRecord => {
     const row = st.select.get(session);

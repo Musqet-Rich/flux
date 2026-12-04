@@ -2,6 +2,7 @@
 // below and nowhere else (docs/protocol.md).
 export type { Attachment, AttachmentLimits } from './attachment.ts';
 export { attachment } from './attachment.ts';
+export type { AttentionSummary } from './attention-summary.ts';
 export { base64url } from './base64url.ts';
 export type { Bytes } from './bytes.ts';
 export { bytes } from './bytes.ts';

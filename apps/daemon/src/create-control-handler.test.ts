@@ -43,7 +43,8 @@ const recording = () => {
   return { supervisor, waiting, answeredBy, sends };
 };
 
-const setup = () => {
+// `gate` is the chain gate the handler's `chainOpen` reports (ADR 0042 § 1).
+const setup = (gate = false) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -77,8 +78,9 @@ const setup = () => {
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.reject(new Error('unused')),
     getAgents: () => [],
+    chainOpen: () => gate,
   });
-  return { handle, log, waiting, answeredBy, asks, sends };
+  return { handle, log, sessions, waiting, answeredBy, asks, sends };
 };
 
 test('an ask whose connection drops is answered as aborted and the session stops waiting', async () => {
@@ -115,4 +117,34 @@ test("the operator's answer marks the turn as theirs, a manager's does not", asy
   asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes', 'mgr');
   await byManager;
   expect(answeredBy).toEqual(['operator', 'other']);
+});
+
+// ADR 0042 § 19: the report gate's check follows the chain gate through `chainOpen`, and only reads.
+const gatedTurn = (gate: boolean) => {
+  const { handle, log, sessions } = setup(gate);
+  const row = { title: 't', repo: '/r', worktree: '/w', branch: 'b', base: 'HEAD' } as const;
+  sessions.create({ ...row, session: 'fm', harness: 'claude', manager: true, chain: true });
+  sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'fm' });
+  // Logged as the operator's, but the supervisor's live provenance (the stub's, empty) decides.
+  log.append('cap', { type: 'turn.started', payload: { provenance: ['operator'] } });
+  return { handle, log, sessions };
+};
+
+test('stop.check blocks an unreported captain turn while the chain gate is open', async () => {
+  const { handle, log } = gatedTurn(true);
+  expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({
+    block: expect.stringMatching(/^Before you stop/u),
+  });
+  expect(log.read('cap', 0).events).toHaveLength(1);
+});
+
+test('stop.check lets the same turn stop while the chain gate is shut', async () => {
+  const { handle } = gatedTurn(false);
+  expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
+});
+
+test('stop.check lets an archived session stop', async () => {
+  const { handle, sessions } = gatedTurn(true);
+  sessions.setArchived('cap', true);
+  expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
 });

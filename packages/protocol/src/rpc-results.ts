@@ -54,7 +54,10 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['parent'], isString) &&
   isOptional(v['chain'], isBoolean) &&
   isOptional(v['down'], isBoolean) &&
-  isOptional(v['meter'], isBoolean);
+  isOptional(v['meter'], isBoolean) &&
+  isOptional(v['attention'], isString) &&
+  isOptional(v['lastStatus'], isString) &&
+  isOptional(v['unreadSeq'], isInteger);
 
 const isTreeChange = (v: unknown): v is TreeChange =>
   isRecord(v) && isArrayOf(v['adopted'], isString) && isArrayOf(v['unassigned'], isString);
@@ -124,7 +127,8 @@ export const rpcResults: ResultGuards = {
     isOptional(v['version'], isString) &&
     isOptional(v['home'], isString) &&
     isOptional(v['context'], isBoolean) &&
-    isOptional(v['alerts'], isBoolean),
+    isOptional(v['alerts'], isBoolean) &&
+    isOptional(v['attention'], isBoolean),
   'events.sync': (v): v is RpcMethods['events.sync']['result'] =>
     isRecord(v) && isArrayOf(v['events'], fluxEvent.is) && isBoolean(v['complete']),
   'sessions.list': (v): v is SessionSummary[] => isArrayOf(v, isSessionSummary),

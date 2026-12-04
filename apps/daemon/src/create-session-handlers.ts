@@ -129,6 +129,8 @@ const sendMessage = async (
 // the operator's, never a crash (ADR 0042 § 4).
 const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string, never>> => {
   const supervisor = ctx.supervisor(ctx.sessions.get(session));
+  // Attention marks the interrupt either way (ADR 0042 § 17).
+  ctx.attention?.interrupted(session);
   const state = supervisor.state();
   if (state === 'running' || state === 'waiting_user') ctx.router?.interrupted(session);
   supervisor.interrupt();
@@ -149,6 +151,8 @@ const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['re
     home: ctx.home,
     context: true,
     alerts: true,
+    // The tree rows' data (ADR 0042 § 17), sent while the chain gate is open.
+    ...(ctx.attention?.live() === true ? { attention: true } : {}),
   });
 };
 

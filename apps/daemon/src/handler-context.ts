@@ -49,6 +49,9 @@ export interface HandlerContext {
   held: Services['held'];
   // The router (ADR 0042 § 5), told of an operator interrupt; absent in tests that skip routing.
   router?: Services['router'];
+  // The tree rows' data (ADR 0042 § 17): told of interrupts and tree calls; absent in tests that
+  // skip it.
+  attention?: Services['attention'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];
