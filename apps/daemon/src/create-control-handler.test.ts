@@ -125,8 +125,9 @@ const gatedTurn = (gate: boolean) => {
   const row = { title: 't', repo: '/r', worktree: '/w', branch: 'b', base: 'HEAD' } as const;
   sessions.create({ ...row, session: 'fm', harness: 'claude', manager: true, chain: true });
   sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'fm' });
-  log.append('cap', { type: 'turn.started', payload: { provenance: ['manager:fm'] } });
-  return { handle, log };
+  // Logged as the operator's, but the supervisor's live provenance (the stub's, empty) decides.
+  log.append('cap', { type: 'turn.started', payload: { provenance: ['operator'] } });
+  return { handle, log, sessions };
 };
 
 test('stop.check blocks an unreported captain turn while the chain gate is open', async () => {
@@ -139,5 +140,11 @@ test('stop.check blocks an unreported captain turn while the chain gate is open'
 
 test('stop.check lets the same turn stop while the chain gate is shut', async () => {
   const { handle } = gatedTurn(false);
+  expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
+});
+
+test('stop.check lets an archived session stop', async () => {
+  const { handle, sessions } = gatedTurn(true);
+  sessions.setArchived('cap', true);
   expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
 });

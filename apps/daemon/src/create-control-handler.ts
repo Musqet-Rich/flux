@@ -118,7 +118,10 @@ const ask = async (
 };
 
 // The report gate (ADR 0042 § 19), with the chain gate and each session's live turn provenance.
+// A late hook from an archived or ended session passes without making it a fresh supervisor.
 const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
+  const record = options.sessions.get(request.session);
+  if (record.archived || record.state === 'ended') return {};
   const gate = options.chainOpen?.();
   const provenance = (session: string): string[] =>
     options.supervisor(options.sessions.get(session)).provenance();

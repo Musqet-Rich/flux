@@ -153,3 +153,18 @@ test('a subagent notify does not pass the turn', () => {
   log.append('cap', { ...notify('done', report('none')), parent: 'tool1' });
   expect(check({ session: 'cap' })).toBe('Before you stop');
 });
+
+test("the hook's newer message joins text only partly logged, with or without a notify", () => {
+  const { turn, check, told } = setup();
+  turn('fm', ['wake'], [notify('info', report('none')), reply('Checking CI.')]);
+  expect(check({ session: 'fm', tail: 'Checking CI.' })).toBe('pass');
+  expect(check({ session: 'fm', tail: 'Merge now?' })).toBe(
+    'You ended on a question. Put it in needs',
+  );
+  turn('cap', ['manager:fm'], [notify('done', report('none')), reply('All set.')]);
+  expect(check({ session: 'cap', tail: '  All set.\n' })).toBe('pass');
+  turn('cap', ['manager:fm'], [reply('Looking.')]);
+  expect(told({ session: 'cap', tail: 'Which branch?' })).toContain(
+    'Put any question you ended on',
+  );
+});

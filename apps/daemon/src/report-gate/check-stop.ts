@@ -15,8 +15,8 @@ import { gateVerdict } from './gate-verdict.ts';
 // write folded into a running turn joins it without logging anything; the log only says where the
 // turn started. The turn's facts are its notifies and asks and the assistant text after its last
 // notify. That text arrives on stdout while notifies arrive on the control socket, so the log's
-// order across the two can lag: when nothing is logged after the last notify, the hook's own last
-// message is the tail unless it is the text already logged before that notify.
+// order across the two can lag: the hook's own last message is added to the tail unless it is
+// text already logged (after the last notify, or before it when nothing is logged after).
 
 export interface StopCheck {
   session: string;
@@ -40,21 +40,25 @@ const exempt = (sources: readonly string[]): boolean =>
 
 const turnTypes = ['notify', 'ask', 'msg.assistant'] as const;
 
-const tailOf = (after: string[], before: string | undefined, hook: string | undefined): string => {
-  if (after.length > 0) return after.join('\n');
-  return hook === undefined || hook === before ? '' : hook;
+// The logged text after the last notify, plus the hook's last message when it is newer: when it
+// is neither that text's last block nor, with none logged yet, the text logged before the notify.
+const tailOf = (after: string[], before: string[], hook: string | undefined): string => {
+  const said = hook?.trim() ?? '';
+  const known = after.length > 0 ? after : before;
+  const seen = [known.join('\n').trim(), (known.at(-1) ?? '').trim()];
+  return (said === '' || seen.includes(said) ? after : [...after, said]).join('\n');
 };
 
 const factsOf = (events: readonly FluxEvent[], request: StopCheck): Omit<GateFacts, 'role'> => {
   const notifies: GateNotify[] = [];
   const asks: number[] = [];
   let after: string[] = [];
-  let before: string | undefined;
+  let before: string[] = [];
   for (const e of events) {
     if (!fluxEvent.isKnown(e)) continue;
     if (e.type === 'notify') {
       notifies.push({ seq: e.seq, level: e.payload.level, summary: e.payload.summary });
-      before = after.at(-1) ?? before;
+      before = after.length > 0 ? after : before;
       after = [];
     } else if (e.type === 'ask') asks.push(e.seq);
     else if (e.type === 'msg.assistant') after.push(e.payload.text);
