@@ -32,17 +32,16 @@ const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
 };
 
 // An in-scope manager's or the operator's write the turn took reached the session: its question
-// is answered (§ 19), the operator's reaching its ancestors' too. The operator's also clears when
-// it is sent (route-parts.ts), for an idle session; this catches one sent while a turn that then
-// asked was still running.
+// is answered (§ 19). The operator's write also clears the session and its ancestors when it is
+// sent (route-parts.ts); this catches one sent while a turn that then asked was still running,
+// for the session only, since an ancestor that asked after the send asked something new.
 const reachedBy = (o: PartsOptions, session: string, t: TurnTally): void => {
   const writes = writesOf(o, session, t);
   const reaching = writes.some((w) => {
     const send = o.reports.sendOf(session, w.seq);
-    return send !== undefined && o.covers(send.manager, session);
+    return w.operator || (send !== undefined && o.covers(send.manager, session));
   });
-  const operator = writes.some((w) => w.operator);
-  if (reaching || operator) routeMarks.reached(o.marks, o.tree(), session, operator);
+  if (reaching) routeMarks.reached(o.marks, o.tree(), session, false);
 };
 
 // A `chain` manager's own turn (manager-outcome.ts): its subtree and inbox as they stand now.

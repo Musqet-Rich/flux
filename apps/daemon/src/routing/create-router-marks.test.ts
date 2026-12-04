@@ -85,3 +85,20 @@ test('forgetting a session (an archive or unarchive) drops its pending question'
     ['blocked', true],
   ]);
 });
+
+test("a turn taking an operator write never settles an ancestor's question asked after it", () => {
+  const t = routerHarness();
+  const o = liveTurns(t, 'o', false);
+  o.open(t.from('g', 'go'));
+  o.write(t.op('use staging'));
+  t.turn('g', { provenance: ['wake'], notifies: [blocked('which region?')] });
+  t.escalate('fm', 'e1');
+  o.end();
+  o.start();
+  o.end();
+  t.turn('g', { provenance: ['wake'], notifies: [blocked('which region?')] });
+  expect(shape(t, 'fm')).toEqual([
+    ['blocked', true],
+    ['needs', false],
+  ]);
+});
