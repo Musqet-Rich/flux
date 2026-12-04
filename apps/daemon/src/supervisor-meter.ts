@@ -10,22 +10,32 @@ import type { Context } from './supervisor-context.ts';
 // user message, the same for every harness, with no extra process and no `--settings` seam.
 
 // The run in progress: when the write that started it from idle was sent, and the prompt sizes of
-// the main agent's model calls since, summed. Nudge-sequence readings are not counted.
+// the main agent's model calls since, summed. Nudge-sequence readings are not counted. A write a
+// nudge sequence held is `held` until the first reading outside the sequence, its own turn's, and
+// its clock starts then, so the notes and compact turns are not time on task.
 export interface MeterRun {
   at: number;
   tokens: number;
+  held: boolean;
 }
 
 const now = (ctx: Context): number => (ctx.now ?? Date.now)();
 
 // A write that starts a run from idle starts the clock, whether or not the meter is on, so turning
-// it on mid-run reads true. A slash command (`/model`, `/compact`, a skill) starts no task.
-const wrote = (ctx: Context, text: string, starts: boolean): void => {
-  if (starts && !nudgeTexts.isCommand(text)) ctx.run = { at: now(ctx), tokens: 0 };
+// it on mid-run reads true. A command that only sets or shows something (`/model`, `/compact`)
+// starts no task; one that does work (a skill) does.
+const wrote = (ctx: Context, text: string, starts: boolean, held: boolean): void => {
+  if (starts && !nudgeTexts.isSetting(text)) ctx.run = { at: now(ctx), tokens: 0, held };
 };
 
 const reading = (ctx: Context, tokens: number, inSequence: boolean): void => {
-  if (ctx.run !== null && !inSequence) ctx.run.tokens += tokens;
+  const { run } = ctx;
+  if (run === null || inSequence) return;
+  if (run.held) {
+    run.at = now(ctx);
+    run.held = false;
+  }
+  run.tokens += tokens;
 };
 
 // The size shown (protocol `contextTokens`) against the amber threshold the level is judged by.

@@ -11,9 +11,8 @@ import SpecForm from './SpecForm.vue';
 
 // The session's own menu, in its toolbar: rename, set the model and effort (which restarts the
 // agent, ADR 0032), clear the agent's context, turn the session meter on or off, archive, or
-// delete. No menu library: a button
-// with `aria-haspopup="menu"` and a `role="menu"` list it shows, closed by Escape or a tap
-// elsewhere. Archiving and deleting leave the session, so the parent is told to navigate away.
+// delete. No menu library: a button with `aria-haspopup="menu"` and a `role="menu"` list it
+// shows, closed by Escape or a tap elsewhere. Archiving and deleting leave the session, so the parent is told to navigate away.
 
 const props = defineProps<{ store: Store; session: string }>();
 const emit = defineEmits<{ closed: [] }>();
@@ -143,7 +142,7 @@ const remove = async (options: DeleteOptions): Promise<void> => {
         title="Each message the agent gets ends with a line on its context size, time and tokens"
         @click="toggleMeter"
       >
-        <Icon name="compact" />Session meter: {{ meterOn ? 'on' : 'off' }}
+        <Icon name="meter" />Session meter: {{ meterOn ? 'on' : 'off' }}
       </button>
       <button type="button" role="menuitem" @click="archive"><Icon name="archive" />Archive</button>
       <button type="button" role="menuitem" class="danger" @click="startDelete">

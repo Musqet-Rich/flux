@@ -274,8 +274,8 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
   const starts = startsTurn(ctx);
-  meter.wrote(ctx, text, starts);
   const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';
+  meter.wrote(ctx, text, starts, admission !== 'pass');
   const payload = {
     text,
     ...(refs.length === 0 ? {} : { refs }),

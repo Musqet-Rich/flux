@@ -9,10 +9,11 @@ import SessionMenu from './SessionMenu.vue';
 // the summary's flag, and a tap asks the box for the other one and reads the list again.
 
 const meterBox = async () => {
-  const box = { meter: false };
+  // Listed only when on, as the box does ("absent, never false").
+  const box: { listed: { meter?: true } } = { listed: {} };
   const paired = await pairedStore([], {
     'sessions.setMeter': (p) => {
-      box.meter = p.on;
+      box.listed = p.on ? { meter: true } : {};
       return {};
     },
     'sessions.list': () => [
@@ -25,7 +26,7 @@ const meterBox = async () => {
         state: 'idle',
         lastSeq: 0,
         updatedAt: '2026-01-01T00:00:00Z',
-        meter: box.meter,
+        ...box.listed,
       },
     ],
   });

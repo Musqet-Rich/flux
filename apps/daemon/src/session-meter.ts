@@ -14,6 +14,9 @@ export interface MeterReading {
 
 const thousands = (n: number): string => `${Math.round(n / 1000)}k`;
 
+// The size is rounded down, so a session just under the threshold never reads as at it.
+const size = (n: number): string => `${Math.floor(n / 1000)}k`;
+
 const tokenCount = (n: number): string => {
   if (n >= 999_500) return `${(n / 1_000_000).toFixed(1)}M`;
   return n >= 1000 ? thousands(n) : String(n);
@@ -31,9 +34,7 @@ const duration = (ms: number): string => {
 const line = (reading: MeterReading): string | null => {
   const { context, run } = reading;
   const parts = [
-    ...(context === undefined
-      ? []
-      : [`ctx ${thousands(context.tokens)} / ${thousands(context.high)}`]),
+    ...(context === undefined ? [] : [`ctx ${size(context.tokens)} / ${thousands(context.high)}`]),
     ...(run === undefined ? [] : [`${duration(run.ms)} on task`]),
     ...(run === undefined || run.tokens === 0 ? [] : [`${tokenCount(run.tokens)} tokens`]),
   ];
