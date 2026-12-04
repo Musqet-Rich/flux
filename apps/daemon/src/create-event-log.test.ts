@@ -98,3 +98,67 @@ test('lastOfType finds the newest event of a type in one session, or none', () =
   expect(log.lastOfType('s1', 'msg.assistant')).toBeNull();
   expect(log.lastOfType('s2', 'agent.spec')?.payload).toEqual({ model: 'c' });
 });
+
+// A clock a second on per append, so every event has its own ts in append order.
+const ticking = () => {
+  let tick = 0;
+  return createEventLog({
+    db: openDatabase(':memory:'),
+    now: () => new Date(Date.UTC(2026, 11, 4, 9, 0, tick++)),
+  });
+};
+
+test('newest walks the given types across sessions, newest first, up to the limit', () => {
+  const log = ticking();
+  log.append('a', { type: 'notify', payload: { level: 'info', summary: 'a1' } });
+  log.append('b', { type: 'msg.assistant', payload: { text: 'b1' } });
+  log.append('a', { type: 'msg.user', payload: { text: 'not asked for' } });
+  log.append('a', { type: 'msg.assistant', payload: { text: 'a2' } });
+  log.append('b', { type: 'notify', payload: { level: 'done', summary: 'b2' } });
+  const all = log.newest({ types: ['notify', 'msg.assistant'], limit: 10 });
+  expect(all.map((e) => `${e.session}${e.seq}`)).toEqual(['b2', 'a3', 'b1', 'a1']);
+  const two = log.newest({ types: ['notify', 'msg.assistant'], limit: 2 });
+  expect(two.map((e) => `${e.session}${e.seq}`)).toEqual(['b2', 'a3']);
+});
+
+const of = (events: { payload: unknown }[]): unknown[] => events.map((e) => e.payload);
+
+test('newest narrows by session, by an exclusive ts bound and by a notify level', () => {
+  const log = ticking();
+  log.append('a', { type: 'notify', payload: { level: 'info', summary: 'early' } });
+  const mid = log.append('a', { type: 'notify', payload: { level: 'blocked', summary: 'stuck' } });
+  log.append('a', { type: 'msg.assistant', payload: { text: 'reply' } });
+  log.append('b', { type: 'notify', payload: { level: 'blocked', summary: 'other' } });
+  const types = ['notify', 'msg.assistant'];
+  expect(of(log.newest({ types, session: 'a', after: mid.ts, limit: 10 }))).toEqual([
+    { text: 'reply' },
+  ]);
+  // A level filters the rows that carry one; a reply has none and is kept.
+  expect(of(log.newest({ types, session: 'a', level: 'blocked', limit: 10 }))).toEqual([
+    { text: 'reply' },
+    { level: 'blocked', summary: 'stuck' },
+  ]);
+  expect(log.newest({ types: ['notify'], session: 'nobody', limit: 10 })).toEqual([]);
+});
+
+test('newest leaves out a subagent event, which is not the session speaking', () => {
+  const log = ticking();
+  log.append('s', { type: 'msg.assistant', payload: { text: 'sub' }, parent: 'toolu_1' });
+  log.append('s', { type: 'msg.assistant', payload: { text: 'top' } });
+  expect(log.newest({ types: ['msg.assistant'], limit: 10 }).map((e) => e.payload)).toEqual([
+    { text: 'top' },
+  ]);
+});
+
+// The read is one index range per type, newest first, with no sort over the matching rows. The
+// query is newestOfTypes' own, with and without a session.
+test('newest is served by the events_type_ts index', () => {
+  const db = openDatabase(':memory:');
+  const plan = db
+    .prepare(
+      "EXPLAIN QUERY PLAN SELECT session, seq, ts, type, payload, parent FROM events WHERE type = :type AND ts > :after AND (:session IS NULL OR session = :session) AND (:level IS NULL OR json_extract(payload, '$.level') IS NULL OR json_extract(payload, '$.level') = :level) AND parent IS NULL ORDER BY ts DESC, session DESC, seq DESC LIMIT :limit",
+    )
+    .all({ type: 'notify', after: '', session: 's', level: null, limit: 5 })
+    .map((row) => String(row['detail']));
+  expect(plan).toEqual(['SEARCH events USING INDEX events_type_ts (type=? AND ts>?)']);
+});

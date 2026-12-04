@@ -2,6 +2,7 @@ import { clipLine } from './clip-line.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
 import { managerAsks } from './manager-asks.ts';
+import { managerEvents } from './manager-events.ts';
 import { makeAudit } from './manager/make-audit.ts';
 import { managerRefusals } from './manager/manager-refusals.ts';
 import { managerVerbs } from './manager/manager-verbs.ts';
@@ -24,7 +25,8 @@ const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
   request.type === 'session.send' ||
   request.type === 'session.close' ||
   request.type === 'session.read' ||
-  request.type === 'session.answer';
+  request.type === 'session.answer' ||
+  request.type === 'events.read';
 
 // Authorise, then dispatch. `caller` is looked up by its session id (its FLUX_SESSION): a session
 // the store does not know, or one whose persisted `manager` flag is not true, is refused (§5).
@@ -38,6 +40,7 @@ const handleManagerRequest = async (
   }
   const audit = makeAudit(options, request.session);
   if (request.type === 'sessions.list') return managerVerbs.list(options);
+  if (request.type === 'events.read') return managerEvents.read(options, request);
   managerRefusals.inSequence(options, caller, request.type);
   if (request.type === 'session.open') return managerVerbs.open(options, request, audit);
   if (request.target === request.session) {

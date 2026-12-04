@@ -64,7 +64,7 @@ beforeEach(async () => {
       }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
       if (request.type === 'session.read') return Promise.resolve({ digest: 'user: hi', count: 1 });
-      return Promise.resolve({});
+      return Promise.resolve({ text: 'Events (…): 0', count: 0 });
     },
   });
   await control.listen();
@@ -108,7 +108,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the six manager tools and forwards list and open', async () => {
+test('advertises the seven manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -121,6 +121,7 @@ test('advertises the six manager tools and forwards list and open', async () => 
     'flux_session_close',
     'flux_session_read',
     'flux_session_answer',
+    'flux_events_read',
   ]);
   const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
   // ADR 0042 § 20: the size and level ride on the line when the box has them.
@@ -234,5 +235,51 @@ test('a daemon-side rejection is surfaced as an error result, not a crash', asyn
   expect(bad['result']).toMatchObject({ isError: true });
   const stillAlive = await server.call('ping');
   expect(stillAlive['result']).toEqual({});
+  server.close();
+});
+
+test('flux_events_read forwards only the given filters, lowers a limit past the cap', async () => {
+  const server = start();
+  const all = await server.call('tools/call', { name: 'flux_events_read', arguments: {} });
+  expect(text(all)).toBe('Events (…): 0');
+  await server.call('tools/call', {
+    name: 'flux_events_read',
+    arguments: {
+      session: 's2',
+      kinds: ['notify', 'reply'],
+      level: 'blocked',
+      since: '2026-12-04T09:00:00Z',
+      limit: 500,
+    },
+  });
+  expect(requests).toEqual([
+    { type: 'events.read', session: 'm1' },
+    {
+      type: 'events.read',
+      session: 'm1',
+      target: 's2',
+      kinds: ['notify', 'reply'],
+      level: 'blocked',
+      since: '2026-12-04T09:00:00Z',
+      limit: 200,
+    },
+  ]);
+  server.close();
+});
+
+// A bad argument gets a message saying what is wanted, and nothing reaches the daemon.
+test('flux_events_read refuses bad arguments before any request', async () => {
+  const server = start();
+  const bad = [{ kinds: ['tool'] }, { kinds: [] }, { level: 'urgent' }, { since: 'yesterday' }];
+  const replies = await Promise.all(
+    [...bad, { limit: 0 }, { session: '' }].map((args) =>
+      server.call('tools/call', { name: 'flux_events_read', arguments: args }),
+    ),
+  );
+  for (const reply of replies) {
+    expect(reply['result']).toMatchObject({ isError: true });
+    expect(text(reply)).toMatch(/^flux_events_read wants: /u);
+  }
+  expect(requests).toEqual([]);
   server.close();
 });

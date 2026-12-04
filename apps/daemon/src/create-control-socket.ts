@@ -5,6 +5,8 @@ import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
+import { managerEvents } from './manager-events.ts';
+
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
 // The Flux MCP server calls `ask`, `notify`, `compact` and `offer` (flux_file_send, ADR 0036)
 // on it from inside an agent session; `flux pair` calls `pair` and `flux devices rm` calls
@@ -38,6 +40,16 @@ export type ControlRequest =
   | { type: 'session.read'; session: string; target: string; limit?: number }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
   | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
+  // `flux_events_read`: logged events of one session (`target`) or all, filtered (manager-events.ts).
+  | {
+      type: 'events.read';
+      session: string;
+      target?: string;
+      kinds?: ('notify' | 'reply' | 'state')[];
+      level?: 'info' | 'done' | 'blocked';
+      since?: string;
+      limit?: number;
+    }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -119,7 +131,7 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'devices.rm':
       return isString(v['deviceId']);
     default:
-      return false;
+      return v['type'] === 'events.read' && managerEvents.is(v);
   }
 };
 

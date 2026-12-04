@@ -2,6 +2,7 @@ import { guards } from '@flux/protocol';
 
 import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
+import { managerEventsTool } from './manager-events-tool.ts';
 import type { Control } from './mcp-control.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
@@ -94,6 +95,7 @@ const tools = [
       required: ['target', 'askId', 'answer'],
     },
   },
+  managerEventsTool.tool,
 ];
 
 interface ListedAsk {
@@ -241,6 +243,7 @@ const callTool =
       return `Archived ${input['target']} (reversible; the operator can reopen it)`;
     }
     if (name === 'flux_session_answer') return answerAsk(control, session, input);
+    if (name === 'flux_events_read') return managerEventsTool.call(control, session, input);
     if (name === 'flux_session_read' && isString(input['target'])) {
       const limit = isInteger(input['limit'], 1) ? { limit: input['limit'] } : {};
       const result = await control({

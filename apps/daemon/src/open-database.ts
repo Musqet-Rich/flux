@@ -117,6 +117,10 @@ const schema = `
     to_seq INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS attachments_stale ON attachments (complete, created_at);
+  -- A manager's flux_events_read (manager-events.ts) walks one type's newest rows across the
+  -- fleet. Additive, so it needs no migration (ADR 0024 § 5): IF NOT EXISTS builds it once on an
+  -- older database's first boot after the update.
+  CREATE INDEX IF NOT EXISTS events_type_ts ON events (type, ts);
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.

@@ -26,6 +26,19 @@ export interface EventLog {
   // The newest event of one type in a session's log, or null when it has none: what a
   // supervisor needs to pick up where the last daemon left off without reading the log.
   lastOfType: (session: string, type: string) => FluxEvent | null;
+  // The newest top-level events (no subagent's) of the given types, across every session or one,
+  // newest first: what a manager's flux_events_read pages through (manager-events.ts).
+  newest: (filter: EventFilter) => FluxEvent[];
+}
+
+export interface EventFilter {
+  types: readonly string[];
+  session?: string;
+  // Exclusive lower bound on `ts`, an ISO timestamp as `toISOString` writes it.
+  after?: string;
+  // `payload.level`, for the types that carry one (`notify`); a row with no level is unaffected.
+  level?: string;
+  limit: number;
 }
 
 export interface EventLogOptions {
@@ -60,6 +73,31 @@ const newestOfType = (db: DatabaseSync): EventLog['lastOfType'] => {
     const row = newest.get(session, type);
     return row === undefined ? null : rowToEvent(session, row);
   };
+};
+
+// One indexed query per type (the `events_type_ts` index, open-database.ts), each walking that
+// type's rows newest first and stopping at `limit`, then merged: no session's whole history is
+// read, and no sort runs over every matching row. Ties on `ts` break on session then seq, the
+// index's own order, so a session's events keep their log order.
+// Code-unit order, as SQLite's BINARY collation compares, not the locale's.
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const later = (a: FluxEvent, b: FluxEvent): number =>
+  order(b.ts, a.ts) || order(b.session, a.session) || b.seq - a.seq;
+
+const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
+  const byType = db.prepare(
+    "SELECT session, seq, ts, type, payload, parent FROM events WHERE type = :type AND ts > :after AND (:session IS NULL OR session = :session) AND (:level IS NULL OR json_extract(payload, '$.level') IS NULL OR json_extract(payload, '$.level') = :level) AND parent IS NULL ORDER BY ts DESC, session DESC, seq DESC LIMIT :limit",
+  );
+  return ({ types, session, after, level, limit }) =>
+    types
+      .flatMap((type) =>
+        byType
+          .all({ type, after: after ?? '', session: session ?? null, level: level ?? null, limit })
+          .map((row) => rowToEvent(String(row['session']), row)),
+      )
+      .toSorted(later)
+      .slice(0, limit);
 };
 
 export const createEventLog = (options: EventLogOptions): EventLog => {
@@ -109,5 +147,5 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
     return { events, complete: rows.length <= limit };
   };
 
-  return { append, read, lastSeq, lastOfType: newestOfType(db) };
+  return { append, read, lastSeq, lastOfType: newestOfType(db), newest: newestOfTypes(db) };
 };
