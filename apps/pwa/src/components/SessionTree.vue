@@ -22,7 +22,8 @@ import SessionTreeRow from './SessionTreeRow.vue';
 // that it sends `attention`; without it, chips fall back on the session's state. The `row-extra`
 // slot is drawn after each row's title. `badge` hands the host the tree button's counts. With
 // `hearsChord`, which the host gives only the tree it shows, the device's switch chord steps along
-// the rows shown, top to bottom (useSwitchChord).
+// the rows shown, top to bottom (useSwitchChord). Each row gets the store for its menu
+// (TreeRowMenu: "Report to…").
 
 const props = defineProps<{
   store: Store;
@@ -84,6 +85,7 @@ useSwitchChord(
         :key="row.session.session"
         :row="row"
         :active="row.session.session === active"
+        :store="store"
         @select="$emit('select', row.session.session)"
         @fold="fold(row)"
         @act="$emit('release', $event === 'release' ? row.session.session : null)"
@@ -98,6 +100,7 @@ useSwitchChord(
         :key="row.session.session"
         :row="row"
         :active="row.session.session === active"
+        :store="store"
         @select="$emit('select', row.session.session)"
         @fold="fold(row)"
         @act="$emit('release', $event === 'release' ? row.session.session : null)"

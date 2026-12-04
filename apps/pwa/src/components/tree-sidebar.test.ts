@@ -153,3 +153,28 @@ test("narrowed to a phone with the focus inside, it hands the focus to the drawe
   drawer.remove();
   done();
 });
+
+const frame = (): Promise<unknown> =>
+  new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
+
+test('widened again before the next frame, or gone, it hands nothing over', async () => {
+  const { wrapper, done } = await mountSidebar(1280);
+  const drawer = document.createElement('button');
+  drawer.id = 'drawer-tree-button';
+  document.body.append(drawer);
+  const own = button(wrapper).element as HTMLElement;
+  own.focus();
+  resize(375);
+  await flushPromises();
+  resize(1280);
+  await frame();
+  expect(document.activeElement).toBe(own);
+  resize(375);
+  await flushPromises();
+  done();
+  await frame();
+  expect(document.activeElement).not.toBe(drawer);
+  drawer.remove();
+});

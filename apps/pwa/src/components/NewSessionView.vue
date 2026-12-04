@@ -4,13 +4,18 @@ import { computed, onMounted, ref } from 'vue';
 
 import { useFocusChord } from '../composables/useFocusChord.ts';
 import type { Store } from '../store/create-store.ts';
+import { parentChoices } from '../tree/parent-choices.ts';
 import { defaultBranch } from './default-branch.ts';
 import Icon from './Icon.vue';
 import { specHints } from './spec-hints.ts';
 
 // Start an agent: pick a repo (and a harness, when the box has more than one), an optional model
 // and effort, name the branch (a new one is created from the repo's HEAD, an existing one is
-// checked out), write the first prompt.
+// checked out), write the first prompt. While the box takes the tree calls (`state.hierarchy`,
+// ADR 0042 § 17) a parent picker offers the managers the session may report to
+// (parent-choices.ts): for a `chain` Agent only the field marshal, as "Make a general under",
+// with no "none", since a second root is refused, and Create held while the field marshal is full
+// or down; none for a plain manager Agent, which the box refuses a parent.
 
 const props = defineProps<{ store: Store }>();
 const emit = defineEmits<{ created: [session: string] }>();
@@ -40,6 +45,40 @@ const harness = computed({
 // seeded values (inline values win). "None" is today's bare-harness behaviour.
 const agents = computed(() => props.store.state.settings?.agents ?? []);
 const agentName = ref('');
+const chainAgent = computed(
+  () => props.store.state.settings?.chainAgents?.includes(agentName.value) === true,
+);
+const plainManager = computed(
+  () => !chainAgent.value && agents.value.find((a) => a.name === agentName.value)?.manager === true,
+);
+const parents = computed(() =>
+  props.store.state.hierarchy && !plainManager.value
+    ? parentChoices(props.store.state.sessions, { chain: chainAgent.value })
+    : [],
+);
+// A `chain` Agent with no field marshal to go under, though one is open: it is full (8
+// generals) or down. Without a parent the box would refuse a second root, so Create waits.
+const marshalBlocked = computed(
+  () =>
+    props.store.state.hierarchy &&
+    chainAgent.value &&
+    parents.value.length === 0 &&
+    props.store.state.sessions.some(
+      (s) => s.chain === true && s.parent === undefined && s.archived !== true,
+    ),
+);
+const parentPick = ref('');
+// The pick, while it is still on offer: an Agent change or the list moving can take it off.
+const parent = computed({
+  get: (): string => {
+    if (parents.value.some((p) => p.session === parentPick.value)) return parentPick.value;
+    // A `chain` Agent with no parent would be a second root, which the box refuses.
+    return chainAgent.value ? (parents.value[0]?.session ?? '') : '';
+  },
+  set: (session: string) => {
+    parentPick.value = session;
+  },
+});
 const branch = ref(defaultBranch());
 const title = ref('');
 const model = ref('');
@@ -71,7 +110,8 @@ const ready = computed(
     repo.value !== '' &&
     branch.value.trim() !== '' &&
     prompt.value.trim() !== '' &&
-    harness.value !== null,
+    harness.value !== null &&
+    !marshalBlocked.value,
 );
 
 const loadRepos = async (): Promise<void> => {
@@ -99,6 +139,7 @@ const create = async (): Promise<void> => {
       harness: chosen,
       ...(name === '' ? {} : { title: name }),
       ...(agentName.value === '' ? {} : { agent: agentName.value }),
+      ...(parent.value === '' ? {} : { parent: parent.value }),
       ...(wantModel === '' ? {} : { model: wantModel }),
       ...(wantEffort === '' ? {} : { effort: wantEffort }),
     });
@@ -138,6 +179,16 @@ onMounted(() => {
       <option value="">None</option>
       <option v-for="a in agents" :key="a.name" :value="a.name">{{ a.name }}</option>
     </select>
+    <label v-if="parents.length > 0" for="new-parent">{{
+      chainAgent ? 'Make a general under' : 'Reports to (optional)'
+    }}</label>
+    <select v-if="parents.length > 0" id="new-parent" v-model="parent" :disabled="busy">
+      <option v-if="!chainAgent" value="">Unassigned</option>
+      <option v-for="p in parents" :key="p.session" :value="p.session">{{ p.title }}</option>
+    </select>
+    <p v-if="marshalBlocked" class="error">
+      The field marshal is full or down: there is no room for a new general under it.
+    </p>
     <label for="new-model">Model (optional)</label>
     <input
       id="new-model"

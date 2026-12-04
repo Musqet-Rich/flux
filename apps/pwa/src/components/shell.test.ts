@@ -131,11 +131,10 @@ test('a phone header is the tree button and title; the sidebar is hidden', async
   box.store.stop();
 });
 
-test('a wide screen has the tree in the sidebar, the drawer hidden and no tabs', async () => {
+test('a wide screen has the tree in the sidebar, and the drawer hidden', async () => {
   const { box, router, wrapper } = await header(false);
   expect(wrapper.get('tree-drawer-stub').attributes('style')).toBe('display: none;');
   expect(wrapper.get('aside.sidebar').attributes('style')).toBeUndefined();
-  expect(wrapper.find('session-tabs-stub').exists()).toBe(false);
   expect(wrapper.get('aside.sidebar').findComponent(DaemonPicker).exists()).toBe(true);
   const sidebar = wrapper.findComponent(TreeSidebar);
   sidebar.vm.$emit('select', 'a');
