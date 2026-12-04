@@ -55,8 +55,12 @@ watch(
   phone,
   async (on) => {
     if (!on || root.value?.contains(document.activeElement) !== true) return;
+    // Each media query reports on its own, the header's perhaps after this one: by the next
+    // frame all have, and the drawer's button is drawn.
     await nextTick();
-    document.querySelector<HTMLElement>('#drawer-tree-button')?.focus();
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('#drawer-tree-button')?.focus();
+    });
   },
   { flush: 'sync' },
 );

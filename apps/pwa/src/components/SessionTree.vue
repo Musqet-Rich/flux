@@ -68,10 +68,6 @@ useSwitchChord(
     emit('select', session);
   },
 );
-// `action` is a TreeAction (tree/tree-action.ts).
-const act = (session: string, action: string): void => {
-  emit('release', action === 'release' ? session : null);
-};
 </script>
 
 <template>
@@ -90,7 +86,7 @@ const act = (session: string, action: string): void => {
         :active="row.session.session === active"
         @select="$emit('select', row.session.session)"
         @fold="fold(row)"
-        @act="act(row.session.session, $event)"
+        @act="$emit('release', $event === 'release' ? row.session.session : null)"
       >
         <template #extra><slot name="row-extra" :session="row.session" /></template>
       </SessionTreeRow>
@@ -104,7 +100,7 @@ const act = (session: string, action: string): void => {
         :active="row.session.session === active"
         @select="$emit('select', row.session.session)"
         @fold="fold(row)"
-        @act="act(row.session.session, $event)"
+        @act="$emit('release', $event === 'release' ? row.session.session : null)"
       >
         <template #extra><slot name="row-extra" :session="row.session" /></template>
       </SessionTreeRow>

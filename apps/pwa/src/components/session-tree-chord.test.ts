@@ -106,6 +106,27 @@ test("a fold made in one host's tree holds in the other's", async () => {
   done();
 });
 
+test('from an archived session → lands on Home, not after its live parent', async () => {
+  const box = await pairedStore();
+  box.store.state.sessions = [...fleet(), s('x', 5, { parent: 'g', archived: true })];
+  const { wrapper, done } = mountOn(box, 'x');
+  press('ArrowRight');
+  expect(wrapper.emitted('select')).toEqual([['m']]);
+  done();
+});
+
+test('a daemon no longer paired takes its folds with it', async () => {
+  const { box, wrapper, done } = await mountTree('m');
+  await wrapper.get('button.caret').trigger('click');
+  const daemons = box.store.state.daemons;
+  box.store.state.daemons = [];
+  await wrapper.vm.$nextTick();
+  box.store.state.daemons = daemons;
+  await wrapper.vm.$nextTick();
+  expect(wrapper.find('[data-session="c"]').exists()).toBe(true);
+  done();
+});
+
 const closer = (): void => {};
 
 test('a hidden tree, or one under something open on top, leaves the chord alone', async () => {

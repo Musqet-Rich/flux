@@ -7,7 +7,8 @@ import type { TreeRow } from '../tree/tree-types.ts';
 // per store: the phone drawer's tree and the wide sidebar's are the same tree to the operator,
 // so a fold made in one holds in the other, and the switch chord skips the same rows in both.
 // With no daemon open there is nothing to fold. A general gone from its own daemon's list leaves
-// no fold behind; leaving a daemon blanks the list with none open, which touches nothing.
+// no fold behind; leaving a daemon blanks the list with none open, which touches nothing; and a
+// daemon no longer paired takes all its folds with it.
 
 const byStore = new WeakMap<Store, Map<string, Set<string>>>();
 
@@ -46,6 +47,13 @@ export const useTreeFolds = (
       const live = new Set(ids);
       const set = folded();
       for (const session of set) if (!live.has(session)) set.delete(session);
+    },
+  );
+  watch(
+    () => store.state.daemons.map((d) => d.id),
+    (ids) => {
+      const paired = new Set(ids);
+      for (const id of foldedBy.keys()) if (!paired.has(id)) foldedBy.delete(id);
     },
   );
   return { folded, fold };

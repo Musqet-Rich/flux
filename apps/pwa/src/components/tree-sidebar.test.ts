@@ -146,6 +146,9 @@ test("narrowed to a phone with the focus inside, it hands the focus to the drawe
   (button(wrapper).element as HTMLElement).focus();
   resize(375);
   await flushPromises();
+  await new Promise((resolve) => {
+    requestAnimationFrame(resolve);
+  });
   expect(document.activeElement).toBe(drawer);
   drawer.remove();
   done();

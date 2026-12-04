@@ -17,15 +17,18 @@ import type { SessionTree, TreeSession } from '../tree/tree-types.ts';
 // hidden tree passes `off`.
 
 // Where `session` sits in `order`: its own row, or its nearest ancestor's that is shown; -1
-// when none is. Bounded by the list's length, so a parent loop cannot spin.
+// when none is, or when it is archived or gone, which has no place in the tree whatever its
+// parent's. Bounded by the list's length, so a parent loop cannot spin.
 const placeOf = (
   order: readonly string[],
   sessions: readonly TreeSession[],
   session: string | null,
 ): number => {
-  const parents = new Map(sessions.map((s) => [s.session, s.parent] as const));
-  let at = session ?? undefined;
-  for (let hops = 0; at !== undefined && hops <= sessions.length; hops += 1) {
+  const live = sessions.filter((s) => s.archived !== true);
+  const parents = new Map(live.map((s) => [s.session, s.parent] as const));
+  if (session === null || !parents.has(session)) return -1;
+  let at: string | undefined = session;
+  for (let hops = 0; at !== undefined && hops <= live.length; hops += 1) {
     const index = order.indexOf(at);
     if (index >= 0) return index;
     at = parents.get(at);
