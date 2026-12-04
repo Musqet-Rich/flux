@@ -96,7 +96,7 @@ const ask = (plan: RoutePlan, payload: EventPayloads['ask'], message: string): D
     ...extra,
     ...others(plan.targets, manager),
   }));
-  return { copies, notes: sideNote(plan, 'ask', text, {}) };
+  return { copies, notes: sideNote(plan, 'ask', text, plan.operator ? { operator: message } : {}) };
 };
 
 export const routeDrafts: { turn: typeof turn; ask: typeof ask } = { turn, ask };

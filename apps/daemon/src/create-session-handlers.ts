@@ -116,6 +116,7 @@ const sendMessage = async (
   const supervisor = ctx.supervisor(record);
   const { text, draftOf } = params;
   const seq = await supervisor.send(text, refs, commentIds, reply, files, 'operator', draftOf);
+  ctx.router?.operatorWrote(params.session, seq);
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);
@@ -124,11 +125,13 @@ const sendMessage = async (
   return { seq };
 };
 
-// The router is told first, so the turn's end reads as the operator's, never a crash (ADR 0042
-// § 4).
+// The router is told first, and only when a turn is there to stop, so the turn's end reads as
+// the operator's, never a crash (ADR 0042 § 4).
 const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string, never>> => {
-  ctx.router?.interrupted(session);
-  ctx.supervisor(ctx.sessions.get(session)).interrupt();
+  const supervisor = ctx.supervisor(ctx.sessions.get(session));
+  const state = supervisor.state();
+  if (state === 'running' || state === 'waiting_user') ctx.router?.interrupted(session);
+  supervisor.interrupt();
   return Promise.resolve({});
 };
 

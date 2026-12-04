@@ -23,6 +23,9 @@ export interface Router {
   observe: (event: FluxEvent) => void;
   // The operator interrupted the session's turn (§ 4): its end is theirs, not a crash.
   interrupted: (session: string) => void;
+  // The `msg.user` at `seq` is the operator's (the send path knows; the row doesn't say), so a
+  // nudge sequence's own rows never read as the operator's.
+  operatorWrote: (session: string, seq: number) => void;
 }
 
 export interface RouterOptions {
@@ -60,6 +63,9 @@ export const createRouter = (options: RouterOptions): Router => {
     },
     interrupted: (session) => {
       if (open()) parts.interrupted(session);
+    },
+    operatorWrote: (session, seq) => {
+      if (open()) parts.operatorWrote(session, seq);
     },
   };
 };

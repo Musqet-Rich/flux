@@ -22,6 +22,7 @@ let daemon: Daemon;
 afterEach(async () => {
   await daemon.stop();
   await relay.close();
+  delete process.env['FLUX_FAKE_FIXTURE'];
 });
 
 const setup = async (chainGate?: boolean) => {
@@ -98,5 +99,4 @@ test('with the gate on an operator turn on a routed captain is routed to its man
   expect(routed).toMatchObject({
     event: { session: cap.session, payload: { target: fm.session, kind: 'note', waking: false } },
   });
-  delete process.env['FLUX_FAKE_FIXTURE'];
 });

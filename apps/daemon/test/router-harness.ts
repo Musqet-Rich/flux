@@ -11,22 +11,26 @@ import { createRouter } from '../src/routing/create-router.ts';
 import type { InboxEntry } from '../src/routing/inbox-entry.ts';
 
 // The router (ADR 0042 § 5) over a real database, fed every event appended through `append`, its
-// emits collected. Tree: field marshal `fm` > general `g` > captains `c`, `c2`; `f` is flat.
+// emits collected. Tree: field marshal `fm` > generals `g`, `g2`; `g` > captains `c`, `c2`; `f` is
+// flat.
 // Entry ids are `e1`, `e2`, … in order.
 
+// `by`: the operator (the default, marked as the send path marks it), `self` (a nudge sequence's
+// own row, unmarked), or a `chain` manager's id (its `report_sends` row recorded).
 export interface Write {
   text: string;
-  manager?: string;
+  by?: string;
   report?: 'each' | 'batch';
 }
 
+// `end`: `idle` (`turn.ended` then idle), `crash` (`ended` with no `turn.ended`), `close` (a close's
+// idle) or `open` (left running).
 export interface Turn {
   provenance?: string[];
   writes?: Write[];
   notifies?: { level: 'info' | 'done' | 'blocked'; summary: string }[];
   reply?: string;
-  end?: SessionState;
-  reason?: string;
+  end?: 'idle' | 'crash' | 'close' | 'open';
 }
 
 export interface RouterHarness {
@@ -36,7 +40,12 @@ export interface RouterHarness {
   emitted: FluxEvent[];
   append: (session: string, type: string, payload: unknown) => FluxEvent;
   setState: (session: string, state: SessionState, reason?: string) => void;
+  write: (session: string, w: Write) => void;
   turn: (session: string, t: Turn) => void;
+  // `turn.ended`, then idle: the open turn ends.
+  finish: (session: string) => void;
+  // Marks a session `down` (§ 10).
+  setDown: (session: string) => void;
   entries: (manager: string) => InboxEntry[];
   routed: (child: string) => unknown[];
 }
@@ -44,6 +53,7 @@ export interface RouterHarness {
 const tree: [string, string | undefined, boolean][] = [
   ['fm', undefined, true],
   ['g', 'fm', true],
+  ['g2', 'fm', true],
   ['c', 'g', false],
   ['c2', 'g', false],
   ['f', undefined, false],
@@ -71,10 +81,11 @@ interface Wiring {
   log: EventLog;
   sessions: SessionStore;
   stores: ReturnType<typeof openManagerStores>;
+  router: Router;
   emit: (event: FluxEvent) => void;
 }
 
-const driver = ({ log, sessions, stores, emit }: Wiring) => {
+const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     emit(event);
@@ -86,10 +97,30 @@ const driver = ({ log, sessions, stores, emit }: Wiring) => {
   };
   const write = (session: string, w: Write): void => {
     const { seq } = append(session, 'msg.user', { text: w.text });
-    const send = { manager: w.manager ?? '', report: w.report ?? 'each' };
-    for (const _ of w.manager === undefined ? [] : [w]) {
-      stores.reports.recordSend(session, seq, send);
-    }
+    const marks: Record<string, () => void> = {
+      operator: () => {
+        router.operatorWrote(session, seq);
+      },
+      self: () => {},
+    };
+    const manager = (): void => {
+      stores.reports.recordSend(session, seq, { manager: w.by ?? '', report: w.report ?? 'each' });
+    };
+    (marks[w.by ?? 'operator'] ?? manager)();
+  };
+  const finish = (session: string): void => {
+    append(session, 'turn.ended', {});
+    setState(session, 'idle');
+  };
+  const ends = {
+    idle: finish,
+    crash: (session: string) => {
+      setState(session, 'ended', 'agent exited with 1');
+    },
+    close: (session: string) => {
+      setState(session, 'idle', 'agent closed');
+    },
+    open: () => {},
   };
   const turn = (session: string, t: Turn): void => {
     for (const w of t.writes ?? []) write(session, w);
@@ -99,9 +130,9 @@ const driver = ({ log, sessions, stores, emit }: Wiring) => {
     for (const text of t.reply === undefined ? [] : [t.reply]) {
       append(session, 'msg.assistant', { text });
     }
-    setState(session, t.end ?? 'idle', t.reason);
+    ends[t.end ?? 'idle'](session);
   };
-  return { append, setState, turn };
+  return { append, setState, write, turn, finish };
 };
 
 export const routerHarness = (chainGate = true): RouterHarness => {
@@ -125,7 +156,10 @@ export const routerHarness = (chainGate = true): RouterHarness => {
     sessions,
     router,
     emitted,
-    ...driver({ log, sessions, stores, emit }),
+    ...driver({ log, sessions, stores, router, emit }),
+    setDown: (session) => {
+      db.prepare('UPDATE sessions SET down = 1 WHERE session = ?').run(session);
+    },
     entries: (manager) => inbox.entries(manager, all),
     routed: (child) =>
       log

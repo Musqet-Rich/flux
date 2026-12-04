@@ -27,13 +27,14 @@ export interface PartsOptions {
 export interface Parts {
   observe: (event: KnownEvent) => void;
   interrupted: (session: string) => void;
+  operatorWrote: (session: string, seq: number) => void;
 }
 
-// § 5's operator message, clipped to 100 characters: the newest write no `chain` manager's send
-// recorded (a plain manager's send reads the same, which only colours the flag's text).
-const operatorMessage = (o: PartsOptions, session: string, t: TurnTally): string => {
+// § 5's operator message, clipped to 100 characters: the newest write the operator sent, never a
+// nudge sequence's own row (its nudge, `/compact` or resume text).
+const operatorMessage = (t: TurnTally): string => {
   if (t.interrupted) return 'interrupted by the operator';
-  const own = t.writes.findLast((w) => o.reports.sendOf(session, w.seq) === undefined);
+  const own = t.writes.findLast((w) => w.operator);
   return own === undefined ? 'operator involved' : entryText.short(own.text, 100);
 };
 
@@ -47,43 +48,54 @@ const modeOf = (o: PartsOptions, session: string, t: TurnTally, manager: string)
   return mine.length > 0 && mine.every((r) => r === 'batch') ? 'batch' : 'each';
 };
 
+// Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
+// nothing committed unbroadcast.
 const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
-  const events: FluxEvent[] = [];
   const add = (draft: Draft, id: string): void => {
+    let routed: FluxEvent | null = null;
     o.inbox.add({ ...draft, id, child }, (s) => {
       const payload = { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking };
-      events.push(o.log.append(child, { type: 'routed', payload }));
+      routed = o.log.append(child, { type: 'routed', payload });
     });
+    if (routed !== null) o.emit(routed);
   };
   const shared = o.newId();
   for (const copy of drafts.copies) add(copy, shared);
   for (const note of drafts.notes) add(note, o.newId());
-  for (const event of events) o.emit(event);
 };
 
-// § 4 adds `operator` to an interrupted turn; a held write's interrupted turn may have logged an
-// empty provenance (slice gap G1), so the router adds it here.
-const provenanceOf = (t: TurnTally): string[] =>
-  t.interrupted && !t.provenance.includes('operator')
-    ? [...t.provenance, 'operator']
-    : t.provenance;
+// The turn's sources: its `turn.started` provenance, which a write folded in after it never
+// reaches, plus each tallied write's sender (a `report_sends` row's manager, or the operator).
+// A `{self}` turn takes no writes (turn-tally.ts). § 4 adds `operator` to an interrupted turn,
+// whose logged provenance may be empty (slice gap G1).
+const sourcesOf = (o: PartsOptions, session: string, t: TurnTally): string[] => {
+  const writes = turnTally.isSelf(t)
+    ? []
+    : t.writes.flatMap((w) => {
+        const send = o.reports.sendOf(session, w.seq);
+        if (send !== undefined) return [`manager:${send.manager}`];
+        return w.operator ? ['operator'] : [];
+      });
+  const interrupt = t.interrupted ? ['operator'] : [];
+  return [...new Set([...t.provenance, ...writes, ...interrupt])];
+};
 
 const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): TurnFacts => {
-  const provenance = provenanceOf(t);
+  const provenance = sourcesOf(o, session, t);
   return {
     plan: routePlan.plan(o.tree(), session, provenance, o.covers),
     tally: t,
     provenance,
     crash: end === 'crashed',
     modeOf: (manager) => modeOf(o, session, t, manager),
-    message: operatorMessage(o, session, t),
+    message: operatorMessage(t),
   };
 };
 
 // A `chain` manager's own turn (its `stopped` only with a quiet subtree, structural completion,
 // the record that arms an operator note's waking `done`) is routed from the next slice.
 const routesTurn = (o: PartsOptions, session: string, end: TurnEnd): boolean =>
-  end !== null && end !== 'closed' && o.tree().get(session)?.chain !== true;
+  (end === 'idle' || end === 'crashed') && o.tree().get(session)?.chain !== true;
 
 export const routeParts = (o: PartsOptions): Parts => {
   const tallies = new Map<string, TurnTally>();
@@ -98,16 +110,22 @@ export const routeParts = (o: PartsOptions): Parts => {
       const t = tallyOf(session);
       const end = turnTally.observe(t, event);
       if (event.type === 'ask' && event.parent === undefined) {
-        const plan = routePlan.plan(o.tree(), session, t.provenance, o.covers);
-        write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
+        const plan = routePlan.plan(o.tree(), session, sourcesOf(o, session, t), o.covers);
+        write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(t)));
       }
-      if (routesTurn(o, session, end))
+      if (routesTurn(o, session, end)) {
         write(o, session, routeDrafts.turn(turnFacts(o, session, t, end)));
+      }
       if (end !== null) turnTally.reset(t);
+      if (turnTally.empty(t)) tallies.delete(session);
     },
     interrupted: (session) => {
-      const t = tallyOf(session);
-      if (t.running) t.interrupted = true;
+      const t = tallies.get(session);
+      if (t?.open === true) t.interrupted = true;
+    },
+    operatorWrote: (session, seq) => {
+      const found = tallies.get(session)?.writes.find((w) => w.seq === seq);
+      if (found !== undefined) found.operator = true;
     },
   };
 };
