@@ -304,13 +304,18 @@ export interface RpcMethods {
     params: { attachmentId: string; hash: string };
     result: { path: string; size: number };
   };
-  // A slice of a stored attachment, `length` capped at `attachment.limits.readBytes`.
+  // A slice of a stored attachment, `length` capped at `attachment.limits.readBytes`. `session`,
+  // when given, must exist and own the attachment (`not_found` otherwise); optional only so a
+  // device that predates it still reads (protocol.md § 8). The same holds for `attach.delete`.
   'attach.read': {
-    params: { attachmentId: string; offset: number; length: number };
+    params: { attachmentId: string; offset: number; length: number; session?: string };
     result: { data: string; size: number; mime: string; name: string };
   };
   // Removes an attachment the operator took off the message before sending it.
-  'attach.delete': { params: { attachmentId: string }; result: Record<string, never> };
+  'attach.delete': {
+    params: { attachmentId: string; session?: string };
+    result: Record<string, never>;
+  };
   // Operator command runner (ADR 0026): one-off, non-interactive command execution, reachable
   // only by a paired device and never exposed as an agent/`flux_*` tool. `shell.run` spawns
   // `sh -c <command>` with `cwd` defaulting to the repos dir (an optional `cwd` must resolve
@@ -461,9 +466,10 @@ export const rpcMethods: ParamGuards = {
     isString(v['attachmentId']) &&
     isInteger(v['offset']) &&
     isInteger(v['length'], 1) &&
-    v['length'] <= attachment.limits.readBytes,
+    v['length'] <= attachment.limits.readBytes &&
+    isOptional(v['session'], isString),
   'attach.delete': (v): v is RpcMethods['attach.delete']['params'] =>
-    isRecord(v) && isString(v['attachmentId']),
+    isRecord(v) && isString(v['attachmentId']) && isOptional(v['session'], isString),
   'shell.run': (v): v is RpcMethods['shell.run']['params'] =>
     isRecord(v) && isFilledString(v['command']) && isOptional(v['cwd'], isFilledString),
   'shell.interrupt': (v): v is RpcMethods['shell.interrupt']['params'] =>

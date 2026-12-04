@@ -184,3 +184,17 @@ test('an empty file is a valid attachment', async () => {
   expect(await readFile(path)).toHaveLength(0);
   expect((await store.read(id, 0, 10)).data).toBe('');
 });
+
+test('read and remove given a session refuse another session as unknown, keeping the file', async () => {
+  const { store } = await setup();
+  const data = Buffer.from('only for s1');
+  const { id, path } = await upload(store, 's1', 'mine.txt', data);
+  await expect(store.read(id, 0, 4, 's2')).rejects.toMatchObject({ code: 'not_found' });
+  await expect(store.remove(id, 's2')).rejects.toMatchObject({ code: 'not_found' });
+  expect(await readFile(path)).toEqual(data);
+  const slice = await store.read(id, 0, 4, 's1');
+  expect(Buffer.from(slice.data, 'base64').toString()).toBe('only');
+  await store.remove(id, 's1');
+  expect(await exists(path)).toBe(false);
+  await expect(store.read(id, 0, 4, 's1')).rejects.toMatchObject({ code: 'not_found' });
+});
