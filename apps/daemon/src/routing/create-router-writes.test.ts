@@ -129,7 +129,7 @@ test('a held write survives a crash mid-sequence and routes with the batch the r
   expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
 });
 
-test("a held local command's turn that never ends is dropped when the batch's turn starts", () => {
+test("a held local command's turn that never ends is dropped when the batch's turn starts, whatever it printed", () => {
   const t = routerHarness();
   const c = liveTurns(t, 'c');
   c.start();
@@ -137,8 +137,24 @@ test("a held local command's turn that never ends is dropped when the batch's tu
   const command = t.held.from('g', '/model sonnet');
   const write = t.held.from('g', 'carry on');
   c.deliverRunning([{ seq: command('c'), from: command.from }]);
+  t.append('c', 'msg.assistant', { text: 'Set model to sonnet' });
   c.deliverRunning([{ seq: write('c'), from: write.from }]);
   report(t, 'c');
   c.end();
   expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'done' }]);
+});
+
+test("a held batch's turn that never ends, its process gone mid-sequence, is a crash", () => {
+  const t = routerHarness();
+  const c = liveTurns(t, 'c');
+  c.start();
+  c.stepEnd();
+  const first = t.held.from('g', 'run the tests');
+  const next = t.held.from('g', 'then the docs');
+  const firstSeq = first('c');
+  const nextSeq = next('c');
+  c.deliverRunning([{ seq: firstSeq, from: first.from }]);
+  t.append('c', 'tool.start', { toolId: 't1', name: 'Bash', input: {}, summary: 'npm test' });
+  c.deliverRunning([{ seq: nextSeq, from: next.from }]);
+  expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'crashed', waking: true }]);
 });

@@ -1,6 +1,8 @@
 import type { EventPayloads, FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { nudgeTexts } from '../nudge-texts.ts';
+
 // A session's turns as the router (create-router.ts) needs them, read off the logged events
 // (ADR 0042 §§ 4, 5, 19, 22). A turn runs from its `turn.started` (or the session going `running`)
 // to its `turn.ended`, so each turn inside a nudge sequence (§ 20), which keeps the session
@@ -125,14 +127,19 @@ const dangling = (t: TurnTally, event: FluxEvent): boolean =>
   t.startSeq > 0 &&
   !isSelf(t);
 
-// How a dangling turn ends: the operator's interrupt; dropped when it produced nothing, as a held
-// local command (`/model`) sent in a nudge sequence does, emitting no `result` and so no
-// `turn.ended` before the sequence sends what is next (sequence-steps.ts `afterCommand`); else a
-// crash, since it never ended.
+// How a dangling turn ends: the operator's interrupt; dropped when what started it was only held
+// slash commands (`/model`), which may emit no `result` and so no `turn.ended` before the nudge
+// sequence sends what is next (sequence-steps.ts `afterCommand`), whatever they printed; else a
+// crash, since it never ended (a process that crashed mid-batch while the sequence carries on
+// shows no `ended`).
 const danglingEnd = (t: TurnTally): TurnEnd => {
   if (t.interrupted) return 'idle';
-  const silent = t.notifies.length === 0 && t.reply === null && !t.askAfterLastNotify;
-  return silent ? 'dropped' : 'crashed';
+  const listed = t.writes.filter((w) => t.listed.includes(w.seq));
+  const commands =
+    listed.length > 0 &&
+    listed.length === t.listed.length &&
+    listed.every((w) => w.deferred && nudgeTexts.isCommand(w.text));
+  return commands ? 'dropped' : 'crashed';
 };
 
 // Nothing is open or waiting, so the tally may be forgotten.
