@@ -4,12 +4,15 @@ import { fluxEvent } from '@flux/protocol';
 import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { ContextSequence } from './create-context-sequence.ts';
 import type { EventInput, EventLog } from './create-event-log.ts';
+import type { MeterRun } from './supervisor-meter.ts';
+import { supervisorMeter } from './supervisor-meter.ts';
 import type { RunningSpec, SendFrom, SupervisorOptions } from './supervisor-types.ts';
 import type { Provenance } from './turn-provenance.ts';
 import { turnProvenance } from './turn-provenance.ts';
 
 // A session supervisor's state and its smallest moves (create-session-supervisor.ts): logging,
-// the reported state, where HEAD is, and the context size stamped on a turn's end.
+// the reported state, where HEAD is, the context size stamped on a turn's end, and the session
+// meter's (supervisor-meter.ts, handed on here to keep the supervisor within its import budget).
 
 export interface Context extends SupervisorOptions {
   session: string;
@@ -51,6 +54,8 @@ export interface Context extends SupervisorOptions {
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;
+  // The run the session meter reports on (supervisor-meter.ts); null until a write starts one.
+  run: MeterRun | null;
 }
 
 const changedFile = (file: { path: string; status: string; from?: string }): ChangedFile => {
@@ -87,11 +92,14 @@ const turnStarted = (ctx: Context, provenance: string[]): void => {
 };
 
 // `idle` or `ended` to `running` is a turn edge: the turn's provenance follows its state row
-// (ADR 0042 § 4). `waiting_user` to `running` carries on the same turn.
+// (ADR 0042 § 4). `waiting_user` to `running` carries on the same turn. A session that stops
+// running ends the meter's run (supervisor-meter.ts): a turn it later starts by itself, or one a
+// command starts, is not the old task's.
 const setState = (ctx: Context, next: SessionState, reason?: string): void => {
   const was = ctx.state;
   if (was === next) return;
   ctx.state = next;
+  if (next === 'idle' || next === 'ended') ctx.run = null;
   ctx.sessions.setState(ctx.session, next);
   const payload = { state: next, ...(reason === undefined ? {} : { reason }) };
   append(ctx, { type: 'session.state', payload });
@@ -132,6 +140,7 @@ export const supervisorContext: {
   turnStarted: typeof turnStarted;
   // Turn provenance (turn-provenance.ts), reached through here by the supervisor.
   provenance: typeof turnProvenance;
+  meter: typeof supervisorMeter;
 } = {
   changedFile,
   restates,
@@ -142,4 +151,5 @@ export const supervisorContext: {
   stamped,
   turnStarted,
   provenance: turnProvenance,
+  meter: supervisorMeter,
 };

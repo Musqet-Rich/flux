@@ -10,9 +10,10 @@ import RenameForm from './RenameForm.vue';
 import SpecForm from './SpecForm.vue';
 
 // The session's own menu, in its toolbar: rename, set the model and effort (which restarts the
-// agent, ADR 0032), clear the agent's context, archive, or delete. No menu library: a button
-// with `aria-haspopup="menu"` and a `role="menu"` list it shows, closed by Escape or a tap
-// elsewhere. Archiving and deleting leave the session, so the parent is told to navigate away.
+// agent, ADR 0032), clear the agent's context, turn the session meter on or off, archive, or
+// delete. No menu library: a button with `aria-haspopup="menu"` and a `role="menu"` list it
+// shows, closed by Escape or a tap elsewhere. Archiving and deleting leave the session, so the
+// parent is told to navigate away.
 
 const props = defineProps<{ store: Store; session: string }>();
 const emit = defineEmits<{ closed: [] }>();
@@ -30,6 +31,7 @@ const busy = ref(false);
 
 const summary = computed(() => props.store.state.sessions.find((s) => s.session === props.session));
 const title = computed(() => summary.value?.title ?? '');
+const meterOn = computed(() => summary.value?.meter === true);
 
 const toggle = (): void => {
   open.value = !open.value;
@@ -75,6 +77,10 @@ const rename = async (next: string): Promise<void> => {
 };
 const clear = (): void => {
   void run(() => props.store.clearSession(props.session), false);
+};
+const toggleMeter = (): void => {
+  const on = !meterOn.value;
+  void run(() => props.store.setMeter(props.session, on), false);
 };
 const archive = (): void => {
   void run(() => props.store.archiveSession(props.session), true);
@@ -129,6 +135,15 @@ const remove = async (options: DeleteOptions): Promise<void> => {
       </button>
       <button type="button" role="menuitem" @click="clear">
         <Icon name="clear" />Clear context
+      </button>
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        :aria-checked="meterOn"
+        title="Each message the agent gets ends with a line on its context size, time and tokens"
+        @click="toggleMeter"
+      >
+        <Icon name="meter" />Session meter: {{ meterOn ? 'on' : 'off' }}
       </button>
       <button type="button" role="menuitem" @click="archive"><Icon name="archive" />Archive</button>
       <button type="button" role="menuitem" class="danger" @click="startDelete">

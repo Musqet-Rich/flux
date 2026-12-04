@@ -52,7 +52,8 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['compactedAt'], isString) &&
   isOptional(v['parent'], isString) &&
   isOptional(v['chain'], isBoolean) &&
-  isOptional(v['down'], isBoolean);
+  isOptional(v['down'], isBoolean) &&
+  isOptional(v['meter'], isBoolean);
 
 const isTokenUsage = (v: unknown): v is TokenUsage =>
   isRecord(v) &&
@@ -131,6 +132,7 @@ export const rpcResults: ResultGuards = {
   'sessions.clear': isEmpty,
   'sessions.restart': isEmpty,
   'sessions.rename': isEmpty,
+  'sessions.setMeter': isEmpty,
   'agent.send': (v): v is { seq: number } => isRecord(v) && isInteger(v['seq'], 1),
   'agent.answer': isEmpty,
   'agent.interrupt': isEmpty,

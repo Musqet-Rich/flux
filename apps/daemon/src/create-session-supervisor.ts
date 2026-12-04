@@ -37,8 +37,17 @@ export type {
 // agent it is speaking to is the adapter's business: a stateful line mapper (read side) and a
 // spawn function (write side), both chosen by the pool from the session's agent kind. A nudge
 // sequence (create-context-sequence.ts) may hold a write and send its own steps first.
-const { append, changedFile, checkHead, lastSpec, restates, setState, stamped, turnStarted } =
-  supervisorContext;
+const {
+  append,
+  changedFile,
+  checkHead,
+  lastSpec,
+  meter,
+  restates,
+  setState,
+  stamped,
+  turnStarted,
+} = supervisorContext;
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
@@ -57,6 +66,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
     const inSequence = ctx.sequence?.inSequence() ?? false;
     const { tokens } = mapped.context;
     const level = ctx.context?.reading(ctx.session, tokens, window, operatorAt(ctx), inSequence);
+    meter.reading(ctx, tokens, inSequence);
     if (level !== undefined) ctx.sequence?.seen(level);
   }
   if (mapped.compacted !== undefined) {
@@ -272,7 +282,9 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   if (ctx.closes !== closes) throw closedMeanwhile();
   if (ctx.agent === null) await headBeforeSpawn(ctx);
   if (ctx.closes !== closes) throw closedMeanwhile();
-  const admission = ctx.sequence?.admit(text, out.from, startsTurn(ctx)) ?? 'pass';
+  const starts = startsTurn(ctx);
+  const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';
+  meter.wrote(ctx, text, starts, admission !== 'pass');
   const payload = {
     text,
     ...(refs.length === 0 ? {} : { refs }),
@@ -286,7 +298,8 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
-    deliver(ctx, prompt, images, attachments, out.from, startsTurn(ctx), compact);
+    const agentPrompt = meter.appended(ctx, text, prompt, starts);
+    deliver(ctx, agentPrompt, images, attachments, out.from, starts, compact);
     return event.seq;
   }
   const kind = nudgeTexts.kindOf(text);
@@ -356,6 +369,7 @@ const initial = (options: SupervisorOptions): Context => {
     // queues it as a run, and so a turn, of its own.
     provenance: turnProvenance.fresh(options.record.harness !== 'opencode'),
     sequence: null,
+    run: null,
   };
   ctx.sequence = sequenceOf(ctx);
   return ctx;

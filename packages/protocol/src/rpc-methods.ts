@@ -52,6 +52,10 @@ export interface SessionSummary {
   parent?: string;
   chain?: boolean;
   down?: boolean;
+  // The session meter is on: each write the agent is sent ends with a one-line reading of its
+  // context size, time on task and tokens (agent-bound only, never in the log). Absent (never
+  // false) when off, which is the default and every session on a daemon before it shipped.
+  meter?: boolean;
 }
 
 export interface FileStatus {
@@ -189,6 +193,9 @@ export interface RpcMethods {
   };
   // Gives the session a new title, logged as `session.renamed`; `bad_params` on a blank one.
   'sessions.rename': { params: { session: string; title: string }; result: Record<string, never> };
+  // Turns the session meter on or off (`SessionSummary.meter`), from the next write on. Nothing
+  // is logged; `not_found` for an unknown session.
+  'sessions.setMeter': { params: { session: string; on: boolean }; result: Record<string, never> };
   // `attachments` are ids from `attach.end`, each complete and belonging to the session. A `text`
   // that is `/clear` alone is `sessions.clear` (ADR 0034): no `msg.user`, `seq` the marker's,
   // `commentIds` left pending, and `bad_params` with a `replyTo` or `attachments`. `draftOf` is
@@ -400,6 +407,8 @@ export const rpcMethods: ParamGuards = {
     withSession(v) && isOptional(v['model'], isSetting) && isOptional(v['effort'], isSetting),
   'sessions.rename': (v): v is RpcMethods['sessions.rename']['params'] =>
     withSession(v) && isString(v['title']),
+  'sessions.setMeter': (v): v is RpcMethods['sessions.setMeter']['params'] =>
+    withSession(v) && isBoolean(v['on']),
   'agent.send': (v): v is RpcMethods['agent.send']['params'] =>
     withSession(v) &&
     isString(v['text']) &&
