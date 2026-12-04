@@ -210,11 +210,10 @@ const deliver = (
   files: AttachedRecord[],
   from: SendFrom,
   starts: boolean,
-  extra: { senders?: SendFrom[]; compact?: boolean; seq?: number } = {},
+  extra: { senders?: SendFrom[]; compact?: boolean; seqs?: number[] } = {},
 ): void => {
   markWrite(ctx, from, starts);
-  const seqs = extra.seq === undefined ? [] : [extra.seq];
-  turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact, seqs);
+  turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact, extra.seqs ?? []);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
@@ -309,7 +308,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
     const agentPrompt = meter.appended(ctx, text, prompt, starts);
     deliver(ctx, agentPrompt, images, attachments, out.from, starts, {
       ...compact,
-      seq: event.seq,
+      seqs: [event.seq],
     });
     return event.seq;
   }
@@ -333,11 +332,15 @@ const sequenceOf = (ctx: Context): ContextSequence | null => {
       lastSeq: () => ctx.log.lastSeq(ctx.session),
       logUser: (text) => append(ctx, { type: 'msg.user', payload: { text } }),
       // Nothing is sent, and no agent spawned, if the session closed while the images were read.
-      deliver: async (prompt, files, from, starts, senders) => {
+      deliver: async (prompt, files, from, starts, senders, seqs) => {
         const { closes } = ctx;
         const images = await attachmentImages(files);
         if (ctx.closes !== closes) return false;
-        deliver(ctx, prompt, images, files, from, starts, senders === undefined ? {} : { senders });
+        const extra = {
+          ...(senders === undefined ? {} : { senders }),
+          ...(seqs === undefined ? {} : { seqs }),
+        };
+        deliver(ctx, prompt, images, files, from, starts, extra);
         return true;
       },
       closes: () => ctx.closes,

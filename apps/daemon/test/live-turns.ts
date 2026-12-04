@@ -17,9 +17,19 @@ export interface LiveTurns {
   // The running turn ends, and the session goes idle; `stepEnd` keeps it running (a sequence).
   end: () => void;
   stepEnd: () => void;
+  // A nudge sequence's held writes (logged already, `held`) go out as one batch turn: to an idle
+  // session, or (`deliverRunning`) while the sequence keeps it reported running.
+  deliver: (held: Held[]) => void;
+  deliverRunning: (held: Held[]) => void;
 }
 
-export const liveTurns = (t: RouterHarness, session: string, folds = true): LiveTurns => {
+export interface Held {
+  seq: number;
+  from: Send['from'];
+}
+
+// The supervisor's moves, one each, over one session's provenance state.
+const moves = (t: RouterHarness, session: string, folds: boolean) => {
   const ctx = { provenance: turnProvenance.fresh(folds) };
   const logStarted = (provenance: string[]): void => {
     const writes = [...turnProvenance.own(ctx)];
@@ -37,23 +47,52 @@ export const liveTurns = (t: RouterHarness, session: string, folds = true): Live
     turnProvenance.ended(ctx, false);
     t.append(session, 'turn.ended', {});
   };
+  // Writes that start a turn (`starts`), or wait or fold in, as the supervisor's `deliver` tells it.
+  const wrote = (held: Held[], starts: boolean): void => {
+    const seqs = held.map((h) => h.seq);
+    turnProvenance.wrote(
+      ctx,
+      held.map((h) => h.from),
+      starts,
+      false,
+      seqs,
+    );
+  };
+  const sent = (send: Send): Held[] => [{ seq: send(session), from: send.from }];
+  // A turn the box sends while the session already shows running.
+  const runningTurn = (): void => {
+    logStarted(turnProvenance.sent(ctx));
+  };
+  return { start, stepEnd, wrote, sent, runningTurn };
+};
+
+export const liveTurns = (t: RouterHarness, session: string, folds = true): LiveTurns => {
+  const { start, stepEnd, wrote, sent, runningTurn } = moves(t, session, folds);
   return {
     open: (send) => {
-      turnProvenance.wrote(ctx, [send.from], true, false, [send(session)]);
+      wrote(sent(send), true);
       start();
     },
     write: (send) => {
-      turnProvenance.wrote(ctx, [send.from], false, false, [send(session)]);
+      wrote(sent(send), false);
     },
     start,
     step: (send) => {
-      turnProvenance.wrote(ctx, [send.from], true, false, [send(session)]);
-      logStarted(turnProvenance.sent(ctx));
+      wrote(sent(send), true);
+      runningTurn();
     },
     end: () => {
       stepEnd();
       t.setState(session, 'idle');
     },
     stepEnd,
+    deliver: (held) => {
+      wrote(held, true);
+      start();
+    },
+    deliverRunning: (held) => {
+      wrote(held, true);
+      runningTurn();
+    },
   };
 };

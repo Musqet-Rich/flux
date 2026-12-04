@@ -42,6 +42,8 @@ export interface RouterHarness {
   op: (text: string) => Send;
   self: (text: string) => Send;
   from: (manager: string, text: string, report?: 'each' | 'batch') => Send;
+  // The same writes held by a nudge sequence (`deferred`), to go out later in a batch.
+  held: Pick<RouterHarness, 'op' | 'from'>;
   turn: (session: string, t: Turn) => void;
   // `turn.ended`, then idle: the open turn ends.
   finish: (session: string) => void;
@@ -90,14 +92,16 @@ interface Wiring {
   emit: (event: FluxEvent) => void;
 }
 
-// The three kinds of write, each logged as a `msg.user` and marked as its send path marks it.
+// The three kinds of write, each logged as a `msg.user` (its payload made by `row`) and marked as
+// its send path marks it.
 const senders = (
   append: (session: string, type: string, payload: unknown) => FluxEvent,
   router: Router,
   stores: Wiring['stores'],
+  row: (text: string) => object,
 ) => {
   const logged = (session: string, text: string): number =>
-    append(session, 'msg.user', { text }).seq;
+    append(session, 'msg.user', row(text)).seq;
   const op = (text: string): Send =>
     Object.assign(
       (session: string) => {
@@ -131,7 +135,8 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
     sessions.setState(session, state);
     append(session, 'session.state', { state, ...(reason === undefined ? {} : { reason }) });
   };
-  const { op, self, from } = senders(append, router, stores);
+  const { op, self, from } = senders(append, router, stores, (text) => ({ text }));
+  const held = senders(append, router, stores, (text) => ({ text, deferred: true }));
   const finish = (session: string): void => {
     append(session, 'turn.ended', {});
     setState(session, 'idle');
@@ -154,7 +159,7 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
     for (const text of t.replies ?? []) append(session, 'msg.assistant', { text });
     ends[t.end ?? 'idle'](session);
   };
-  return { append, setState, op, self, from, turn, finish };
+  return { append, setState, op, self, from, held: { op: held.op, from: held.from }, turn, finish };
 };
 
 export const routerHarness = (chainGate = true): RouterHarness => {

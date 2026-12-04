@@ -119,8 +119,11 @@ const take = (p: Provenance): void => {
   for (const write of p.unconsumed) {
     if (isCompact(write)) kept.push(write);
     else {
-      for (const source of write.sources) p.turn.add(source);
-      if (write.kind === 'next' && !own) kept.push(write);
+      const waits = write.kind === 'next' && !own;
+      // On a harness that runs each queued write as its own turn, a waiting write's sources are
+      // its own turn's, not this one's.
+      for (const source of waits && !p.folds ? [] : write.sources) p.turn.add(source);
+      if (waits) kept.push(write);
       else p.own.push(...write.seqs);
       if (write.kind === 'next') own = false;
     }

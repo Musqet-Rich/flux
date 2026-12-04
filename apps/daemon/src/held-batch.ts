@@ -11,6 +11,8 @@ export interface Batch {
   files: AttachedRecord[];
   from: SendFrom;
   senders?: SendFrom[];
+  // The held writes' `msg.user` seqs, for the turn's `turn.started` (turn-provenance.ts).
+  seqs?: number[];
 }
 
 const fromOf = (sender: Sender): SendFrom => {
@@ -30,6 +32,7 @@ const batch = (writes: HeldWrite[]): Batch => {
     files: [...files.values()],
     from: last === undefined ? 'other' : fromOf(last.sender),
     senders: ordered.map((w) => fromOf(w.sender)),
+    seqs: ordered.map((w) => w.seq),
   };
 };
 

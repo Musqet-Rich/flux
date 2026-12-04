@@ -38,7 +38,8 @@ const undeliverable = (s: Seq, run: Run): false => {
 // input was prepared, or sending failed.
 const sendOrEnd = async (s: Seq, run: Run, out: Batch, startsTurn: boolean): Promise<boolean> => {
   try {
-    if (await s.host.deliver(out.prompt, out.files, out.from, startsTurn, out.senders)) return true;
+    const { prompt, files, from, senders, seqs } = out;
+    if (await s.host.deliver(prompt, files, from, startsTurn, senders, seqs)) return true;
   } catch {
     return undeliverable(s, run);
   }
@@ -179,7 +180,7 @@ const deliverNext = async (s: Seq, run: Run, startsTurn = true): Promise<boolean
   clear(run);
   run.phase = 'deliver';
   if (command !== undefined) {
-    const out = { ...command, from: heldBatch.fromOf(command.sender) };
+    const out = { ...command, from: heldBatch.fromOf(command.sender), seqs: [command.seq] };
     if (!(await sendHeld(s, run, [command], out, startsTurn))) return false;
     arm(s, run, s.limits.commandMs, () => afterCommand(s, run));
     return true;

@@ -22,7 +22,6 @@ test('on opencode each queued write counts only for the turn that runs it', () =
   o.start();
   report(t, 'o');
   o.end();
-  t.escalate('fm', 'e3');
   o.start();
   report(t, 'o');
   o.end();
@@ -31,10 +30,7 @@ test('on opencode each queued write counts only for the turn that runs it', () =
     ['done', null],
     ['note', null],
   ]);
-  expect(t.entries('fm').map((e) => [e.kind, e.state, e.waking])).toEqual([
-    ['done', 'escalated', true],
-    ['done', 'queued', false],
-  ]);
+  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
 });
 
 test('on Claude a write folded into a turn never counts again', () => {
@@ -89,4 +85,33 @@ test('a write no turn credits with a sender does not linger into later turns', (
   report(t, 'c');
   c.end();
   expect(t.entries('g').at(-1)).toMatchObject({ kind: 'done', operator: null });
+});
+
+test('on opencode a held batch from a manager is its digest, and an operator keeps its text', () => {
+  const t = routerHarness();
+  const o = liveTurns(t, 'o', false);
+  const batch = t.held.from('g', 'held batch', 'batch');
+  o.deliver([{ seq: batch('o'), from: batch.from }]);
+  report(t, 'o');
+  o.end();
+  const steer = t.held.op('a held steer');
+  o.deliver([{ seq: steer('o'), from: steer.from }]);
+  report(t, 'o');
+  o.end();
+  expect(t.routed('o')).toMatchObject([{ kind: 'done', waking: false }, { kind: 'note' }]);
+  expect(t.entries('g').at(-1)).toMatchObject({ kind: 'note', operator: 'a held steer' });
+});
+
+test("on Claude a write held during a turn counts only for its batch's turn", () => {
+  const t = routerHarness();
+  const c = liveTurns(t, 'c');
+  c.start();
+  const held = t.held.from('fm', 'after the compaction', 'batch');
+  const seq = held('c');
+  report(t, 'c');
+  c.stepEnd();
+  c.deliverRunning([{ seq, from: held.from }]);
+  report(t, 'c');
+  c.end();
+  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
 });

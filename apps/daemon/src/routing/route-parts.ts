@@ -132,6 +132,8 @@ export const routeParts = (o: PartsOptions): Parts => {
         write(o, session, routeDrafts.ask(plan, event.payload, operatorMessage(o, session, t)));
       }
       route(session, t, end);
+      // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`).
+      if (event.type === 'session.state' && event.payload.state === 'ended') t.writes = [];
       if (turnTally.empty(t)) tallies.delete(session);
     },
     // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).

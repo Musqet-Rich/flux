@@ -11,14 +11,18 @@ import { fluxEvent } from '@flux/protocol';
 // started with and those folded in. On one that runs a queued write as its own turn (opencode), a
 // turn takes exactly the writes its `turn.started` lists. A `{self}` turn (a nudge, a compaction, a
 // resume) takes none, so a write sent during a `/compact` counts for the turn after it (slice gap
-// G1). A turn's writes are dropped when it ends, and every write when the process goes or the
-// operator interrupts, as turn-provenance.ts drops them.
+// G1). A held write (`deferred`, § 20) is taken only by the turn that lists it, its delivered
+// batch, and dropped with its `write.dropped`. A turn's writes are dropped when it ends, and every
+// write when the process goes (route-parts.ts) or the operator interrupts, as turn-provenance.ts
+// drops them.
 
 export interface TallyWrite {
   seq: number;
   text: string;
   // Sent by the operator (create-router.ts `operatorWrote`), not a sequence's own row.
   operator: boolean;
+  // Held by a nudge sequence, to be delivered later in a batch.
+  deferred: boolean;
 }
 
 export interface TurnTally {
@@ -61,8 +65,6 @@ const begin = (t: TurnTally, provenance: string[], seq: number, listed: number[]
 
 const state = (t: TurnTally, next: string): TurnEnd => {
   if (next === 'running' && !t.open) begin(t, [], 0, []);
-  // The process is gone: nothing waiting will be taken (turn-provenance.ts `discard`).
-  if (next === 'ended' && !t.open) t.writes = [];
   if (!t.open || next === 'running' || next === 'waiting_user') return null;
   if (next === 'ended') return t.interrupted ? 'idle' : 'crashed';
   return 'dropped';
@@ -85,8 +87,11 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   if (event.type === 'turn.ended') return t.open ? 'idle' : null;
   if (event.type === 'turn.started') started(t, event);
   if (event.type === 'msg.user') {
-    t.writes.push({ seq, text: event.payload.text, operator: false });
+    const deferred = event.payload.deferred === true;
+    t.writes.push({ seq, text: event.payload.text, operator: false, deferred });
   }
+  if (event.type === 'write.dropped')
+    t.writes = t.writes.filter((w) => w.seq !== event.payload.seq);
   if (event.type === 'ask') t.askAfterLastNotify = true;
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
   if (event.type === 'notify') {
@@ -102,7 +107,7 @@ const isSelf = (t: TurnTally): boolean => t.provenance.length === 1 && t.provena
 // The writes the turn took; `folds` for a harness that folds a mid-turn write in.
 const taken = (t: TurnTally, folds: boolean): TallyWrite[] => {
   if (isSelf(t)) return [];
-  return folds ? t.writes : t.writes.filter((w) => t.listed.includes(w.seq));
+  return t.writes.filter((w) => t.listed.includes(w.seq) || (folds && !w.deferred));
 };
 
 // The turn was routed or dropped: the writes it took go with it.
