@@ -51,6 +51,10 @@ export interface SessionActions extends AttachmentActions {
   renameSession: (session: string, title: string) => Promise<boolean>;
   // The session meter (protocol.md § 7): nothing is logged for it, so the list is read again.
   setMeter: (session: string, on: boolean) => Promise<boolean>;
+  // Re-parents a session (ADR 0042 § 17), only behind `hierarchy`; a plain manager given a
+  // parent becomes a general. The box sends `session.parent` for what moved; the list is read
+  // again all the same, as for the meter.
+  setParent: (session: string, parent: string | null) => Promise<boolean>;
   archiveSession: (session: string) => Promise<boolean>;
   unarchiveSession: (session: string) => Promise<boolean>;
   deleteSession: (session: string, options: DeleteOptions) => Promise<DeleteOutcome>;
@@ -95,6 +99,15 @@ const setMeter = async (i: StoreInternals, session: string, on: boolean): Promis
   await boxLink.refreshSessions(i);
 };
 
+const setParent = async (
+  i: StoreInternals,
+  session: string,
+  parent: string | null,
+): Promise<void> => {
+  await boxLink.call(i, 'sessions.setParent', { session, parent });
+  await boxLink.refreshSessions(i);
+};
+
 const unarchive = async (i: StoreInternals, session: string): Promise<void> => {
   await boxLink.call(i, 'sessions.unarchive', { session });
   await boxLink.refreshSessions(i);
@@ -135,6 +148,7 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
     renameSession: (session, title) =>
       boxLink.attempt(i, () => boxLink.call(i, 'sessions.rename', { session, title })),
     setMeter: (session, on) => boxLink.attempt(i, () => setMeter(i, session, on)),
+    setParent: (session, parent) => boxLink.attempt(i, () => setParent(i, session, parent)),
     archiveSession: (session) => boxLink.attempt(i, () => archive(i, session)),
     unarchiveSession: (session) => boxLink.attempt(i, () => unarchive(i, session)),
     deleteSession: (session, options) => remove(i, session, options),

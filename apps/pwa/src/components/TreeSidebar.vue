@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { usePhone } from '../composables/usePhone.ts';
 import { useSidebarFold } from '../composables/useSidebarFold.ts';
@@ -51,6 +51,9 @@ const daemon = computed(() => {
 });
 
 const root = ref<HTMLElement | null>(null);
+// The frame the hand-over waits for, cancelled if the sidebar goes first; and skipped if the
+// window turned wide again before it came, the drawer's button then being hidden.
+let frame: number | null = null;
 watch(
   phone,
   async (on) => {
@@ -58,12 +61,18 @@ watch(
     // Each media query reports on its own, the header's perhaps after this one: by the next
     // frame all have, and the drawer's button is drawn.
     await nextTick();
-    requestAnimationFrame(() => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = null;
+      if (!phone.value) return;
       document.querySelector<HTMLElement>('#drawer-tree-button')?.focus();
     });
   },
   { flush: 'sync' },
 );
+onBeforeUnmount(() => {
+  if (frame !== null) cancelAnimationFrame(frame);
+});
 
 const needsYou = ref(0);
 const unread = ref(0);
