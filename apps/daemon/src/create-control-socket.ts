@@ -50,6 +50,10 @@ export type ControlRequest =
       since?: string;
       limit?: number;
     }
+  // `flux_session_broadcast` (manager-broadcast.ts): `text` to each of `targets`, or to every live
+  // session the caller opened.
+  | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
+  | { type: 'session.broadcast'; session: string; text: string; children: true }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -84,16 +88,24 @@ const isOpen = (v: Record<string, unknown>): boolean =>
   isOptional(v['base'], filled) &&
   isOptional(v['title'], isString);
 
+const isAsk = (v: Record<string, unknown>): boolean =>
+  isString(v['session']) &&
+  isString(v['question']) &&
+  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString)) &&
+  isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1));
+
+// `session.broadcast` carries exactly one of a list of targets and `children: true`.
+const isBroadcast = (v: Record<string, unknown>): boolean =>
+  filled(v['session']) &&
+  filled(v['text']) &&
+  ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
+    (v['children'] === true && v['targets'] === undefined));
+
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
     case 'ask':
-      return (
-        isString(v['session']) &&
-        isString(v['question']) &&
-        isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString)) &&
-        isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1))
-      );
+      return isAsk(v);
     case 'notify':
       return (
         isString(v['session']) &&
@@ -126,6 +138,8 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return (
         filled(v['session']) && filled(v['target']) && filled(v['askId']) && filled(v['answer'])
       );
+    case 'session.broadcast':
+      return isBroadcast(v);
     case 'pair':
       return true;
     case 'devices.rm':

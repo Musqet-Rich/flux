@@ -2,6 +2,7 @@ import { guards } from '@flux/protocol';
 
 import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
+import { managerBroadcast } from './manager-broadcast.ts';
 import { managerEventsTool } from './manager-events-tool.ts';
 import type { Control } from './mcp-control.ts';
 
@@ -96,6 +97,31 @@ const tools = [
     },
   },
   managerEventsTool.tool,
+  {
+    name: 'flux_session_broadcast',
+    description:
+      'Send the same prompt to SEVERAL other sessions in one call: either `targets`, a list of session ids (duplicates and your own id are dropped), or `children: true`, every unarchived session you opened. Give exactly one. At most 20 targets. Each target is handled exactly as flux_session_send would handle it (same refusals, `/clear` clears, may be held while it compacts), and one refused target does not stop the others. Returns one line per target (sent, held or refused with the reason) and the totals.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'The message to send to each session.' },
+        targets: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 20,
+          description: 'The session ids to send to. Omit when using children.',
+        },
+        children: {
+          type: 'boolean',
+          enum: [true],
+          description:
+            'true to send to every unarchived session you opened. Omit when using targets.',
+        },
+      },
+      required: ['text'],
+    },
+  },
 ];
 
 interface ListedAsk {
@@ -244,6 +270,7 @@ const callTool =
     }
     if (name === 'flux_session_answer') return answerAsk(control, session, input);
     if (name === 'flux_events_read') return managerEventsTool.call(control, session, input);
+    if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);
     if (name === 'flux_session_read' && isString(input['target'])) {
       const limit = isInteger(input['limit'], 1) ? { limit: input['limit'] } : {};
       const result = await control({
