@@ -46,6 +46,12 @@ export interface SessionSummary {
   contextTokens?: number;
   contextLevel?: string;
   compactedAt?: string;
+  // The manager tree (ADR 0042 § 1), each absent unless set, which is always so before the box
+  // can set `chain`: `parent` is the `chain` manager this session reports to, `chain` marks a
+  // `chain` manager, and `down` one whose agent cannot run (§ 10).
+  parent?: string;
+  chain?: boolean;
+  down?: boolean;
 }
 
 export interface FileStatus {

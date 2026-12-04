@@ -186,6 +186,25 @@ test('records the opener, re-reads it across a restart, and leaves it absent whe
   expect(createSessionStore({ db, lastSeq: () => 0 }).get('child').opener).toBe('boss');
 });
 
+test('persists the tree fields across a restart and lists them only when set (ADR 0042 § 1)', () => {
+  const db = openDatabase(':memory:');
+  const store = createSessionStore({ db, lastSeq: () => 0 });
+  store.create({ ...input, session: 'marshal', manager: true, chain: true });
+  store.create({ ...input, session: 'captain', parent: 'marshal' });
+  store.create({ ...input, session: 'flat' });
+  db.prepare("UPDATE sessions SET down = 1 WHERE session = 'marshal'").run();
+  const reopened = createSessionStore({ db, lastSeq: () => 0 });
+  const listed = new Map(reopened.list().map((s) => [s.session, s]));
+  expect(listed.get('marshal')).toMatchObject({ chain: true, down: true });
+  expect(listed.get('marshal')).not.toHaveProperty('parent');
+  expect(listed.get('captain')).toMatchObject({ parent: 'marshal' });
+  expect(listed.get('captain')).not.toHaveProperty('chain');
+  for (const key of ['parent', 'chain', 'down']) {
+    expect(listed.get('flat')).not.toHaveProperty(key);
+    expect(reopened.get('flat')).not.toHaveProperty(key);
+  }
+});
+
 test('reads a stored tool policy that no longer parses as none, not a failure', () => {
   const db = openDatabase(':memory:');
   const store = createSessionStore({ db, lastSeq: () => 0 });

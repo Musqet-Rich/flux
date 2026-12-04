@@ -84,6 +84,10 @@ export interface NewSession {
   // operator opens it. Written with the row, so a create that fails after the insert still leaves
   // the session answerable by its opener.
   opener?: string;
+  // The manager tree (ADR 0042 § 1): the `chain` manager this one reports to, and whether it is a
+  // `chain` manager itself, resolved at create like `manager`; each omitted when unset.
+  parent?: string;
+  chain?: boolean;
 }
 
 export interface SessionStore {
@@ -162,12 +166,12 @@ const stateOf = (value: unknown): SessionState => {
 };
 
 const columns =
-  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener';
+  'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener, parent, chain';
 const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, ${contextColumns}`;
+const readColumns = `${columns}, head, down, ${contextColumns}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -224,7 +228,22 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   ts,
   ts,
   i.opener ?? null,
+  i.parent ?? null,
+  i.chain === true ? 1 : null,
 ];
+
+// The tree columns (ADR 0042 § 1), each only when set, so a session outside the tree reads and
+// lists exactly as it did before them.
+const treeFields = (
+  row: Record<string, unknown>,
+): Pick<SessionSummary, 'parent' | 'chain' | 'down'> => {
+  const parent = stringOrUndefined(row['parent']);
+  return {
+    ...(parent === undefined ? {} : { parent }),
+    ...(row['chain'] === 1 ? { chain: true } : {}),
+    ...(row['down'] === 1 ? { down: true } : {}),
+  };
+};
 
 const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord => ({
   session: String(row['session']),
@@ -247,6 +266,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number): SessionRecord 
   createdAt: String(row['created_at']),
   updatedAt: String(row['updated_at']),
   ...contextFields(row),
+  ...treeFields(row),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -267,6 +287,9 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.contextTokens === undefined ? {} : { contextTokens: record.contextTokens }),
   ...(record.contextLevel === undefined ? {} : { contextLevel: record.contextLevel }),
   ...(record.compactedAt === undefined ? {} : { compactedAt: record.compactedAt }),
+  ...(record.parent === undefined ? {} : { parent: record.parent }),
+  ...(record.chain === true ? { chain: true } : {}),
+  ...(record.down === true ? { down: true } : {}),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -274,7 +297,7 @@ const prepareStatements = (db: DatabaseSync) => {
     db.prepare(`UPDATE sessions SET ${column} = ?, updated_at = ? WHERE session = ?`);
   return {
     insert: db.prepare(
-      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?, ?)`,
+      `INSERT INTO sessions (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'idle', 0, ?, ?, ?, ?, ?)`,
     ),
     select: db.prepare(`SELECT ${readColumns} FROM sessions WHERE session = ?`),
     selectAll: db.prepare(`SELECT ${readColumns} FROM sessions ORDER BY updated_at DESC`),
