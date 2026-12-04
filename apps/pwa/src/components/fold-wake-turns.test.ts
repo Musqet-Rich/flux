@@ -1,0 +1,87 @@
+import type { EventPayloads, EventType, FluxEvent } from '@flux/protocol';
+import { expect, test } from 'vitest';
+
+import type { TimelineEntry } from './fold-tool-runs.ts';
+import type { WakeFold, WakeTurn } from './fold-wake-turns.ts';
+import { foldWakeTurns } from './fold-wake-turns.ts';
+
+// A manager's wake turns behind one "Woke for N" row (ADR 0042 § 7, Rendering): which rows fold,
+// which stay out, and what keeps a turn flat. The spans are given (store/wake-turns.test.ts
+// covers finding them); rows are the chat's, so no `turn.started`.
+
+const ev = <T extends EventType>(seq: number, type: T, payload: EventPayloads[T]): FluxEvent => ({
+  seq,
+  ts: '2026-01-01T00:00:00Z',
+  session: 's1',
+  type,
+  payload,
+});
+const wake = (seq: number): FluxEvent => ev(seq, 'wake', { entries: ['e1'], superseded: [] });
+const user = (seq: number): FluxEvent => ev(seq, 'msg.user', { text: 'text' });
+const state = (seq: number): FluxEvent => ev(seq, 'session.state', { state: 'idle' });
+const say = (seq: number): FluxEvent => ev(seq, 'msg.assistant', { text: 'said' });
+const notify = (seq: number): FluxEvent =>
+  ev(seq, 'notify', { level: 'blocked', summary: 'which way?' });
+const answered = (seq: number): FluxEvent =>
+  ev(seq, 'ask.answered', { askId: 'a', answer: 'yes', by: 'device' });
+const start = (seq: number): FluxEvent =>
+  ev(seq, 'tool.start', { toolId: `t${seq}`, name: 'Bash', input: {}, summary: 'Bash: ls' });
+const end = (seq: number): FluxEvent =>
+  ev(seq, 'tool.end', { toolId: `t${seq}`, ok: true, summary: 'Bash ok' });
+
+const span = (over: Partial<WakeTurn>): WakeTurn => ({
+  seq: 100,
+  from: 1,
+  until: null,
+  entries: 3,
+  writes: [2],
+  notified: false,
+  ...over,
+});
+
+const label = (entry: TimelineEntry): string =>
+  entry.kind === 'row' ? `${entry.seq}:${entry.row.type}` : `${entry.seq}:fold`;
+const labels = (entries: TimelineEntry[]): string => entries.map((inner) => label(inner)).join(' ');
+const show = (entry: TimelineEntry | WakeFold): string =>
+  entry.kind === 'wake'
+    ? `${entry.text} [${labels(entry.entries)}] kept [${labels(entry.kept)}]`
+    : label(entry);
+const shape = (rows: FluxEvent[], turns: WakeTurn[], keepFrom: number | null = null): string[] =>
+  foldWakeTurns(rows, turns, keepFrom).map((entry) => show(entry));
+
+test("a wake turn's rows, its tool runs folded inside, sit behind one row", () => {
+  const rows = [wake(1), user(2), start(3), end(4), start(5), end(6), say(7), state(8), say(9)];
+  expect(shape(rows, [span({ until: 9 })])).toEqual([
+    'Woke for 3 reports [1:wake 2:msg.user 6:fold 7:msg.assistant 8:session.state] kept []',
+    '9:msg.assistant',
+  ]);
+});
+
+test('with a notify, it and the last reply stay out, in log order when open', () => {
+  const rows = [wake(1), user(2), say(3), say(4), notify(5), state(6)];
+  expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:msg.assistant 5:notify 6:session.state] kept [4:msg.assistant 5:notify]',
+  ]);
+});
+
+test("an answer stays out; a message the turn didn't take ends it, whatever the span says", () => {
+  const rows = [wake(1), user(2), say(3), answered(4), user(5), say(6)];
+  expect(shape(rows, [span({ entries: null })])).toEqual([
+    'Woke [1:wake 2:msg.user 3:msg.assistant 4:ask.answered] kept [4:ask.answered]',
+    '5:msg.user',
+    '6:msg.assistant',
+  ]);
+});
+
+test("a span reaching the caller's hold stays flat; one with nothing to hide has no row", () => {
+  const rows = [wake(1), user(2), say(3)];
+  expect(shape(rows, [span({})], 3)).toEqual(['1:wake', '2:msg.user', '3:msg.assistant']);
+  expect(shape([notify(5)], [span({})])).toEqual(['5:notify']);
+});
+
+test('a window starting past earlier turns skips them, and a cut turn keeps what is left', () => {
+  const turns = [span({ seq: 50, until: 4 }), span({ seq: 100, from: 10, writes: [] })];
+  expect(shape([say(12), notify(13)], turns)).toEqual([
+    'Woke for 3 reports [12:msg.assistant 13:notify] kept [13:notify]',
+  ]);
+});
