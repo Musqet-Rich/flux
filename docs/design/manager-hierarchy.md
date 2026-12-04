@@ -2,7 +2,7 @@
 
 The detailed design behind [ADR 0042](../adr/0042-manager-hierarchy.md). The ADR records the decision; this note is the specification, built and tested slice by slice. Section numbers (§ 1 to § 21) are the ones the ADR cites.
 
-Status, 2026-11-30: build step 1 (Consequences: `flux_session_answer`, open asks in the list and read, sends refused while an ask is open, and § 20's context tracking, marks, notes and compaction) is approved, and its text here is the spec. Step 2 onwards is not approved; it is revisited after step 1 has run in real use for about a week, and this note will change before then.
+Status: build step 1 (Consequences: `flux_session_answer`, open asks in the list and read, sends refused while an ask is open, and § 20's context tracking, marks, notes and compaction) was approved on 2026-11-30 and shipped in 1.3.0. Steps 2 and 3 were approved on 2026-12-04, and their text here is the spec. The later steps (§ 14's aide, § 21's contracts) are not approved.
 
 Amends:
 
@@ -325,20 +325,24 @@ Three constraints govern every choice:
 
 ### Navigation (PWA, core)
 
-17. **On a phone, the field marshal is home and a tree replaces the tabs.** The state chips, `SessionSummary.attention` and the release action ship with routing (build step 2), shown on today's tabs, so a hold, a paused breaker or a needs-you session is never invisible. The drawer follows in step 3.
+17. **The field marshal is home, and a tree replaces the tabs: a drawer on a phone, a sidebar on wide screens.** The state chips, `SessionSummary.attention` and the release action ship with routing (build step 2), shown on today's tabs, so a hold, a paused breaker or a needs-you session is never invisible. The tree follows in step 3.
     - **Header.** Below 768 px wide, the header is three things:
       - a **tree button** top left, badged with the number of sessions needing the operator;
       - the open session's **title and state dot**, which opens the tree when tapped;
       - the runner, help and settings buttons, as today.
 
-      The daemon picker moves into the tree's header, since a daemon is the root of its tree. The tab strip is gone on narrow screens.
+      The daemon picker moves into the tree's header, since a daemon is the root of its tree. The tab strip is gone; wide screens get the sidebar below.
 
     - **Home.** Launch and the tree's top "Home" row open the field marshal, if there is one. A notification still opens the session it is about.
     - **The tree is a left drawer**, full height and 85% wide, opened from the button. There is no edge swipe, because that collides with the browser's back gesture.
       - A drawer, not a bottom sheet, because a tall list wants the full height and a sheet fights the composer and keyboard.
       - Its header has the daemon picker and a **New session** button, and its foot links to Archived.
       - Tapping a row opens that session and closes the drawer.
-      - On wide screens the tab strip stays in its current order (tabs never move under the thumb), and the tree button sits left of it.
+    - **Wide screens (768 px and over) get a left sidebar instead of the tab strip.** There is plenty of horizontal room, so the tree stays in view.
+      - The sidebar holds the same tree as the drawer: the same header (daemon picker, **New session**), rows, chips, folding and Archived link. The tab strip is gone at every width.
+      - It sits left of the session panes (ADR 0033's split panes keep the rest of the width) and is about 280 px wide.
+      - A button at its top collapses it to a narrow rail that keeps the tree button and its badge; the rail's button expands it again. Collapsed or not is remembered per device.
+      - Tapping a row opens that session in the focused pane; the sidebar stays open.
     - **Each row** shows:
       - the session's role (marshal, general, captain) by indentation and an icon;
       - its title;
@@ -461,7 +465,7 @@ Three constraints govern every choice:
      - The answer is logged so a cached older PWA still syncs (§ 9). Its `manager.answered` event renders there as an opaque row.
   2. **Then the routing core with the report gate:** §§ 1–13, 15, 16, 18, 19 and the rest of 20 (`/compact` tagging and the `context-high` entry). That includes the `routing: off` kill switch, archive handling and orphans (§ 15), the audit rows (§ 16), `/compact` tagging, so a manager compacting a captain is never gated, and § 17's state chips and release action on today's tabs. Only §§ 14 (the aide) and 21, and § 17's drawer, wait. The storm limit and breaker (§ 11), restarts and manager auto-compact (§ 12) and the notifier (§ 13) ship with routing, so it is cost-bounded and the phone and the manager never both act on one event. This fixes the silent-question incident.
      - **Safe partway through.** Step 2 lands as several PRs, and releases are cut between merges. Its first PR adds a daemon constant that refuses `chain` everywhere it can be set (the places § 19 lists); its last PR flips it. Until then no session is `chain` or has a `chain` parent, so no Stop hook is spawned and nothing routes. What does go live for every session as each PR lands is listed in the Amends header: the `alert` stamp and ring (behind the `hello` flag, § 13), `turn.started` rows, `attention` chips, and `/compact` tagging and its refusal. Each is safe alone.
-     - In step 2, parents are set only as `chain` managers open their own children. The PWA's "Report to…" and re-parenting live in the step 3 drawer, so until then existing sessions can't be adopted from the PWA, and an orphan left by archiving the field marshal stays an orphan, pushing to the phone under § 15.
+     - In step 2, parents are set only as `chain` managers open their own children. The PWA's "Report to…" and re-parenting live in the step 3 tree, so until then existing sessions can't be adopted from the PWA, and an orphan left by archiving the field marshal stays an orphan, pushing to the phone under § 15.
   3. **Then the tree drawer** (§ 17), the only part of the core that is deferred.
   4. **Then the rest.**
 - Migration is opt-in. Nothing routes until the operator runs a `chain` Agent. Existing sessions keep a null `parent` and appear under Unassigned. Adoption is one "Report to…" per session until a bulk action exists.

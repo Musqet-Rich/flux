@@ -1,6 +1,6 @@
 # 0042: Manager hierarchy: a chain of command with event-driven upward routing
 
-Status: accepted in part, 2026-11-30. Build step 1 is accepted. Step 2 onwards is proposed, and is revisited after step 1 has run in real use for about a week. The specification is the design note, [docs/design/manager-hierarchy.md](../design/manager-hierarchy.md); "§ N" below means its section N.
+Status: accepted in part. Build step 1 was accepted on 2026-11-30. Steps 2 and 3 were accepted on 2026-12-04, after step 1 had run in real use for about a week. The later steps (4) are still proposed. The specification is the design note, [docs/design/manager-hierarchy.md](../design/manager-hierarchy.md); "§ N" below means its section N.
 
 ## Context
 
@@ -43,8 +43,8 @@ The brief asked for a Haiku layer to filter children's reports. Daemon rules do 
    - `flux_session_answer` answers a child's open ask; open asks show in `flux_sessions_list` and `flux_session_read`; a send to a session with an open ask is refused. A plain 0025 manager answers only sessions it opened.
    - Context size (the prompt size of the last main-agent model call) is shown with an amber mark above 150k and red above 300k, both settings, for Claude and pi. Crossing red pushes once, unless the operator is at the session.
    - Before a Claude session's next turn-starting write over a threshold, the daemon holds the write while the session saves notes to `.flux/state.md` and compacts, once per level, reporting the session `running` throughout. Turns the session starts itself are checked when they end.
-2. **Step 2 (proposed):** the routing core (§§ 1–13, 15, 16, 18, 19). It lands behind a daemon constant that refuses `chain` until its last PR, so a release cut partway through routes nothing.
-3. **Step 3:** the tree drawer that replaces the tabs on a phone.
+2. **Step 2 (accepted):** the routing core (§§ 1–13, 15, 16, 18, 19). It lands behind a daemon constant that refuses `chain` until its last PR, so a release cut partway through routes nothing.
+3. **Step 3 (accepted):** the tree replaces the tabs: a drawer on a phone, and a collapsible left sidebar on wide screens.
 4. **Later:** the read-only Haiku aide (§ 14) and contracts (§ 21).
 
 ## Trade-offs
