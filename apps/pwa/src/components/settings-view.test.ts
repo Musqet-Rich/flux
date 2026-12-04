@@ -106,7 +106,11 @@ test('the search index and the screen agree, and every labelled control is searc
   expect(new Set(onScreen)).toEqual(new Set(settingsIndex.entries.map((e) => e.id)));
   expect(onScreen.length).toBe(new Set(onScreen).size);
 
-  const labels = wrapper.findAll('.sections label, .sections legend');
+  // The CLAUDE.md starter wizard's questions are exempt (settings-index.ts says why); it shows
+  // only for an empty file, which this fixture does not have.
+  const labels = wrapper
+    .findAll('.sections label, .sections legend')
+    .filter((l) => l.element.closest('.wizard') === null);
   expect(labels.length).toBeGreaterThan(20);
   // A field-level section's root, or no unit at all: neither is a place a label may sit.
   const notAUnit = new Set<string | null>([...settingsIndex.entries.map((e) => e.section), '']);

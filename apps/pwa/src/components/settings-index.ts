@@ -48,7 +48,9 @@ const themeNames = Object.values(presets)
 const fontNames = (part: 'text' | 'code'): string => fonts.families[part].join(' ');
 
 // The editors (agents, skills, harness config) are whole sections: hiding a row of one would
-// hide an unsaved edit, so their fields are words on the section entry.
+// hide an unsaved edit, so their fields are words on the section entry. The CLAUDE.md starter
+// wizard's questions are not: it shows only for an empty file and asks rather than names a
+// setting, so the section is found by what it is (starter, wizard, questions), not by them.
 const entries: readonly SettingsEntry[] = [
   section('devices', 'devices paired phone laptop'),
   field('devices', 'devices-list', 'devices list revoke remove paired last seen this device'),
@@ -113,7 +115,10 @@ const entries: readonly SettingsEntry[] = [
     'agents saved agent add name harness model effort role tools tool names all allow-list allow deny-list deny none manager delete',
   ),
   section('skills', 'skills skill.md add name body slash command instruction file delete'),
-  section('harness-config', 'harness config claude.md settings.json global json markdown rules'),
+  section(
+    'harness-config',
+    'harness config claude.md settings.json global json markdown rules instructions starter wizard questions template',
+  ),
 ];
 
 // Whether an id is shown under the search's answer: everything while it is null.
