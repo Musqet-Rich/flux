@@ -121,6 +121,35 @@ test('a chain manager may not open a plain manager, nor a ninth live child', asy
   expect(open).toThrow(/already has 8 children/u);
 });
 
+// The operator may create a session under a manager (§ 1), a general under the field marshal
+// included; a plain manager Agent with a `parent` is refused, and so is any `parent` with the gate
+// off, before a worktree is made.
+test('the operator’s create with a parent places it by the tree rules', async () => {
+  const { ctx, worktrees } = context(true);
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const gen = await sessionCreateOps.fromParams(ctx, {
+    ...params,
+    agent: 'marshal',
+    parent: fm.session,
+  });
+  expect(gen).toMatchObject({ chain: true, parent: fm.session });
+  const cap = await sessionCreateOps.fromParams(ctx, { ...params, parent: gen.session });
+  expect(cap).toMatchObject({ parent: gen.session });
+  expect(cap).not.toHaveProperty('chain');
+  expect(() =>
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'boss', parent: fm.session }),
+  ).toThrow(/plain manager/u);
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, parent: cap.session })).toThrow(
+    /not a live chain manager/u,
+  );
+  expect(worktrees).toHaveLength(3);
+  const off = context(false);
+  expect(() => sessionCreateOps.fromParams(off.ctx, { ...params, parent: fm.session })).toThrow(
+    /not switched on/u,
+  );
+  expect(off.worktrees).toEqual([]);
+});
+
 test('with the gate off a manager’s open sets no parent', async () => {
   const { ctx, sessions } = context(false);
   sessions.create({ ...row, session: 'boss', worktree: '/w/boss', manager: true });

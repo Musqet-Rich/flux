@@ -66,6 +66,11 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   'sessions.clear': [{}, 'done'],
   'sessions.rename': [{}, 'x'],
   'sessions.restart': [{}, 'ok'],
+  'sessions.setChain': [{ adopted: ['a'], unassigned: [] }, { adopted: [] }],
+  'sessions.setParent': [
+    { adopted: [], unassigned: ['b'] },
+    { adopted: [1], unassigned: [] },
+  ],
   'agent.send': [{ seq: 3 }, { seq: 0 }],
   'agent.answer': [{}, []],
   'agent.interrupt': [{}, 1],

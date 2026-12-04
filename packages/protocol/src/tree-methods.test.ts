@@ -1,0 +1,35 @@
+import { expect, test } from 'vitest';
+
+import { rpcMethods } from './rpc-methods.ts';
+import { rpcResults } from './rpc-results.ts';
+import type { TreeChange, TreeMethods } from './tree-methods.ts';
+
+// The operator's tree calls (ADR 0042 § 1): their params on the box, and `TreeChange` on the
+// device for both.
+
+const s = { session: 's' };
+
+const params: [keyof TreeMethods, unknown, boolean][] = [
+  ['sessions.setChain', { ...s, chain: true }, true],
+  ['sessions.setChain', { ...s, chain: 'yes' }, false],
+  ['sessions.setChain', s, false],
+  ['sessions.setParent', { ...s, parent: 'fm' }, true],
+  ['sessions.setParent', { ...s, parent: null }, true],
+  ['sessions.setParent', { ...s, parent: '' }, false],
+  ['sessions.setParent', s, false],
+];
+
+test.each(params)('%s params %j accepted=%s', (method, value, expected) => {
+  expect(rpcMethods[method](value)).toBe(expected);
+});
+
+const change: TreeChange = { adopted: ['a'], unassigned: ['b'] };
+
+test.each([
+  [change, true],
+  [{ adopted: [] }, false],
+  [{ adopted: [1], unassigned: [] }, false],
+])('a TreeChange result %j accepted=%s', (value, expected) => {
+  expect(rpcResults['sessions.setChain'](value)).toBe(expected);
+  expect(rpcResults['sessions.setParent'](value)).toBe(expected);
+});

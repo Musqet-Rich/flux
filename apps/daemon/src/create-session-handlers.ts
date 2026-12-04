@@ -2,6 +2,8 @@ import type { CodeRef, RpcMethods, TokenUsage } from '@flux/protocol';
 import { attachment, fluxEvent, protocolVersion } from '@flux/protocol';
 
 import type { Peer } from './create-device-channels.ts';
+import type { TreeHandlers } from './create-tree-handlers.ts';
+import { createTreeHandlers } from './create-tree-handlers.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { quotedMessage } from './quoted-message.ts';
@@ -121,7 +123,8 @@ const sendMessage = async (
   return { seq };
 };
 
-export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers => ({
+// The tree methods ride along here (create-tree-handlers.ts), keeping the root's imports in limit.
+export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & TreeHandlers => ({
   hello: (_p, peer) => {
     if (peer.device !== null) ctx.devices.touch(peer.device.deviceId);
     return Promise.resolve({
@@ -148,6 +151,7 @@ export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers => (
   },
   'sessions.restart': (p) => sessionLifecycle.restart(ctx, p),
   'sessions.rename': (p) => Promise.resolve(sessionLifecycle.rename(ctx, p.session, p.title)),
+  ...createTreeHandlers(ctx),
   'agent.send': (p) => sendMessage(ctx, p),
   'agent.answer': (p) => {
     if (!ctx.asks.answer(p.askId, p.answer)) throw new DaemonError('not_found', 'no such ask');
