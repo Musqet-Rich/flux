@@ -19,6 +19,20 @@ let socketPath: string;
 let control: ControlSocket;
 let requests: ControlRequest[];
 
+// A broadcast's per-target outcomes as the daemon returns them (manager-broadcast.ts).
+const broadcastReply = {
+  results: [
+    { target: 's2', outcome: 'sent', seq: 7 },
+    { target: 's4', outcome: 'held', seq: 8, contextTokens: 312_400 },
+    { target: 's5', outcome: 'refused', reason: 'session s5 is archived' },
+  ],
+  sent: 1,
+  held: 1,
+  refused: 1,
+};
+
+const eventsReply = { text: 'Events (…): 0', count: 0 };
+
 beforeEach(async () => {
   socketPath = join(await mkdtemp(join(tmpdir(), 'flux-mgr-mcp-')), 'control.sock');
   requests = [];
@@ -64,7 +78,7 @@ beforeEach(async () => {
       }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
       if (request.type === 'session.read') return Promise.resolve({ digest: 'user: hi', count: 1 });
-      return Promise.resolve({});
+      return Promise.resolve(request.type === 'session.broadcast' ? broadcastReply : eventsReply);
     },
   });
   await control.listen();
@@ -108,7 +122,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the six manager tools and forwards list and open', async () => {
+test('advertises the eight manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -121,6 +135,8 @@ test('advertises the six manager tools and forwards list and open', async () => 
     'flux_session_close',
     'flux_session_read',
     'flux_session_answer',
+    'flux_events_read',
+    'flux_session_broadcast',
   ]);
   const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
   // ADR 0042 § 20: the size and level ride on the line when the box has them.
@@ -234,5 +250,109 @@ test('a daemon-side rejection is surfaced as an error result, not a crash', asyn
   expect(bad['result']).toMatchObject({ isError: true });
   const stillAlive = await server.call('ping');
   expect(stillAlive['result']).toEqual({});
+  server.close();
+});
+
+test('flux_events_read forwards only the given filters, lowers a limit past the cap', async () => {
+  const server = start();
+  const all = await server.call('tools/call', { name: 'flux_events_read', arguments: {} });
+  expect(text(all)).toBe('Events (…): 0');
+  await server.call('tools/call', {
+    name: 'flux_events_read',
+    arguments: {
+      session: 's2',
+      kinds: ['notify', 'reply'],
+      level: 'blocked',
+      since: '2026-12-04T09:00:00Z',
+      limit: 500,
+    },
+  });
+  expect(requests).toEqual([
+    { type: 'events.read', session: 'm1' },
+    {
+      type: 'events.read',
+      session: 'm1',
+      target: 's2',
+      kinds: ['notify', 'reply'],
+      level: 'blocked',
+      since: '2026-12-04T09:00:00Z',
+      limit: 200,
+    },
+  ]);
+  server.close();
+});
+
+// A bad argument gets a message saying what is wanted, and nothing reaches the daemon.
+test('flux_events_read refuses bad arguments before any request', async () => {
+  const server = start();
+  const bad = [{ kinds: ['tool'] }, { kinds: [] }, { level: 'urgent' }, { since: 'yesterday' }];
+  const replies = await Promise.all(
+    [...bad, { limit: 0 }, { session: '' }].map((args) =>
+      server.call('tools/call', { name: 'flux_events_read', arguments: args }),
+    ),
+  );
+  for (const reply of replies) {
+    expect(reply['result']).toMatchObject({ isError: true });
+    expect(text(reply)).toMatch(/^flux_events_read wants: /u);
+  }
+  expect(requests).toEqual([]);
+  server.close();
+});
+
+test('flux_session_broadcast forwards targets or children and renders a line per target', async () => {
+  const server = start();
+  const listed = await server.call('tools/call', {
+    name: 'flux_session_broadcast',
+    arguments: { text: 'go', targets: ['s2', 's4', 's5'] },
+  });
+  expect(text(listed)).toBe(
+    [
+      's2: sent (seq 7)',
+      's4: held (seq 8): saving its notes and compacting first, its context is 312k tokens; delivered when that is done, no need to resend',
+      's5: refused: session s5 is archived',
+      'Broadcast to 3 sessions: 1 sent, 1 held, 1 refused.',
+    ].join('\n'),
+  );
+  await server.call('tools/call', {
+    name: 'flux_session_broadcast',
+    arguments: { text: 'go', children: true },
+  });
+  await server.call('tools/call', {
+    name: 'flux_session_broadcast',
+    arguments: { text: 'go', targets: ['s2'], children: false },
+  });
+  expect(requests).toEqual([
+    { type: 'session.broadcast', session: 'm1', text: 'go', targets: ['s2', 's4', 's5'] },
+    { type: 'session.broadcast', session: 'm1', text: 'go', children: true },
+    { type: 'session.broadcast', session: 'm1', text: 'go', targets: ['s2'] },
+  ]);
+  server.close();
+});
+
+test('flux_session_broadcast refuses a malformed call before any request', async () => {
+  const server = start();
+  const cases = [
+    [{ text: 'go' }, 'give exactly one of targets (a list of session ids) or children: true'],
+    [
+      { text: 'go', targets: ['s2'], children: true },
+      'give exactly one of targets (a list of session ids) or children: true',
+    ],
+    [
+      { text: 'go', children: false },
+      'give exactly one of targets (a list of session ids) or children: true',
+    ],
+    [{ text: '', targets: ['s2'] }, 'text is required'],
+    [{ text: 'go', targets: ['s2', ''] }, 'targets must be a list of session ids'],
+    [{ text: 'go', targets: 's2' }, 'targets must be a list of session ids'],
+  ] as const;
+  const replies = await Promise.all(
+    cases.map(([args]) =>
+      server.call('tools/call', { name: 'flux_session_broadcast', arguments: args }),
+    ),
+  );
+  expect(replies.map((r) => r['result'])).toEqual(
+    cases.map(([, message]) => ({ content: [{ type: 'text', text: message }], isError: true })),
+  );
+  expect(requests).toEqual([]);
   server.close();
 });

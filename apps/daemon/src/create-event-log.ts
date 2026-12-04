@@ -3,6 +3,7 @@ import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { DaemonError } from './daemon-error.ts';
+import { eventsReadSql } from './events-read-sql.ts';
 
 // Append-only per-session log with a gapless seq (protocol.md § 5, ADR 0006). This is the
 // source of truth for everything the PWA shows; the sync model in architecture.md rests on
@@ -26,6 +27,20 @@ export interface EventLog {
   // The newest event of one type in a session's log, or null when it has none: what a
   // supervisor needs to pick up where the last daemon left off without reading the log.
   lastOfType: (session: string, type: string) => FluxEvent | null;
+  // The newest top-level events (no subagent's) of the given types, across every session or one,
+  // newest first: what a manager's flux_events_read reads (manager-events.ts).
+  newest: (filter: EventFilter) => FluxEvent[];
+}
+
+export interface EventFilter {
+  // Only these are indexed for it (events-read-sql.ts).
+  types: readonly ('notify' | 'msg.assistant' | 'session.state')[];
+  session?: string;
+  // Exclusive lower bound on `ts`, an ISO timestamp as `toISOString` writes it.
+  after?: string;
+  // `payload.level`, for the types that carry one (`notify`); a row with no level is unaffected.
+  level?: string;
+  limit: number;
 }
 
 export interface EventLogOptions {
@@ -60,6 +75,28 @@ const newestOfType = (db: DatabaseSync): EventLog['lastOfType'] => {
     const row = newest.get(session, type);
     return row === undefined ? null : rowToEvent(session, row);
   };
+};
+
+// Code-unit order, as SQLite's BINARY collation compares, not the locale's.
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+const later = (a: FluxEvent, b: FluxEvent): number =>
+  order(b.ts, a.ts) || order(b.session, a.session) || b.seq - a.seq;
+
+// One indexed query per type (events-read-sql.ts), each stopping at `limit`, then merged: no
+// session's whole history is read, and no sort runs over every matching row.
+const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
+  const fleet = db.prepare(eventsReadSql.fleet);
+  const one = db.prepare(eventsReadSql.session);
+  return ({ types, session, after, level, limit }) =>
+    types
+      .flatMap((type) => {
+        const params = { type, after: after ?? '', level: level ?? null, limit };
+        const rows = session === undefined ? fleet.all(params) : one.all({ ...params, session });
+        return rows.map((row) => rowToEvent(String(row['session']), row));
+      })
+      .toSorted(later)
+      .slice(0, limit);
 };
 
 export const createEventLog = (options: EventLogOptions): EventLog => {
@@ -109,5 +146,5 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
     return { events, complete: rows.length <= limit };
   };
 
-  return { append, read, lastSeq, lastOfType: newestOfType(db) };
+  return { append, read, lastSeq, lastOfType: newestOfType(db), newest: newestOfTypes(db) };
 };

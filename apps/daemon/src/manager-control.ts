@@ -1,9 +1,9 @@
 import { clipLine } from './clip-line.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
-import { managerAsks } from './manager-asks.ts';
+import { managerBroadcast } from './manager-broadcast.ts';
+import { managerEvents } from './manager-events.ts';
 import { chainScope } from './manager/chain-scope.ts';
-import type { ScopedVerb } from './manager/chain-scope.ts';
 import { makeAudit } from './manager/make-audit.ts';
 import { managerRefusals } from './manager/manager-refusals.ts';
 import { managerVerbs } from './manager/manager-verbs.ts';
@@ -26,17 +26,9 @@ const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
   request.type === 'session.send' ||
   request.type === 'session.close' ||
   request.type === 'session.read' ||
-  request.type === 'session.answer';
-
-const verbOf: Record<
-  Exclude<ManagerRequest['type'], 'sessions.list' | 'session.open'>,
-  ScopedVerb
-> = {
-  'session.send': 'send',
-  'session.close': 'close',
-  'session.read': 'read',
-  'session.answer': 'answer',
-};
+  request.type === 'session.answer' ||
+  request.type === 'events.read' ||
+  request.type === 'session.broadcast';
 
 // Authorise, then dispatch. `caller` is looked up by its session id (its FLUX_SESSION): a session
 // the store does not know, or one whose persisted `manager` flag is not true, is refused (§5).
@@ -50,6 +42,13 @@ const handleManagerRequest = async (
   }
   const audit = makeAudit(options, request.session);
   if (request.type === 'sessions.list') return managerVerbs.list(options, caller);
+  if (request.type === 'events.read') return managerEvents.read(options, request);
+  // Each target is a whole `session.send` back through this handler (manager-broadcast.ts).
+  if (request.type === 'session.broadcast') {
+    return managerBroadcast.fan(options.sessions, request, (send) =>
+      handleManagerRequest(options, send),
+    );
+  }
   managerRefusals.inSequence(options, caller, request.type);
   if (request.type === 'session.open') return managerVerbs.open(options, request, audit);
   if (request.target === request.session) {
@@ -57,12 +56,11 @@ const handleManagerRequest = async (
   }
   const target = options.sessions.get(request.target);
   // A `chain` manager reaches only its subtree (ADR 0042 § 2); a plain one is not narrowed.
-  chainScope.refuse(options.sessions, caller, target, verbOf[request.type]);
+  chainScope.refuse(options.sessions, caller, target, request.type);
   if (request.type === 'session.send') return managerVerbs.send(options, request, target, audit);
   if (request.type === 'session.close') return managerVerbs.close(options, target, audit);
   if (request.type === 'session.answer') {
-    const scoped = caller.chain === true;
-    return managerAsks.answer(options.asks, options.log, request, target, scoped);
+    return managerVerbs.answer(options, request, caller, target);
   }
   return managerVerbs.read(options, request, target, audit);
 };

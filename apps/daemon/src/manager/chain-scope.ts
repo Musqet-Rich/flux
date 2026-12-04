@@ -10,7 +10,18 @@ import { treeIndex } from '../tree/tree-index.ts';
 // parentless sessions. A plain 0025 manager is not narrowed. Only the chain gate makes a session
 // `chain`, so with it off every check here passes and nothing changes.
 
-export type ScopedVerb = 'read' | 'send' | 'close' | 'answer';
+type ScopedVerb = 'read' | 'send' | 'close' | 'answer';
+
+// The targeted requests and the verb each is; `events.read` with a target is a read.
+const verbOf = {
+  'session.send': 'send',
+  'session.close': 'close',
+  'session.read': 'read',
+  'session.answer': 'answer',
+  'events.read': 'read',
+} as const satisfies Record<string, ScopedVerb>;
+
+export type ScopedRequest = keyof typeof verbOf;
 
 const isMarshal = (caller: SessionRecord): boolean => caller.parent === undefined;
 
@@ -29,8 +40,9 @@ const refuseOutside = (
   sessions: SessionStore,
   caller: SessionRecord,
   target: SessionRecord,
-  verb: ScopedVerb,
+  request: ScopedRequest,
 ): void => {
+  const verb = verbOf[request];
   if (reaches(sessions, caller, target, verb)) return;
   const reach = isMarshal(caller) ? 'your subtree and parentless sessions' : 'your subtree';
   throw new DaemonError(
@@ -44,12 +56,17 @@ const refuseOutside = (
 const answers = (sessions: SessionStore, caller: SessionRecord, target: SessionRecord): boolean =>
   caller.chain === true && reaches(sessions, caller, target, 'answer');
 
+// A general's descendants, the most it may read; undefined for anyone else, who reads everything.
+const subtree = (all: SessionSummary[], caller: SessionRecord): SessionSummary[] | undefined => {
+  if (caller.chain !== true || isMarshal(caller)) return undefined;
+  const tree = treeIndex({ list: () => all });
+  return all.filter((s) => tree.isDescendant(s.session, caller.session));
+};
+
 // The sessions the caller's list shows: a general's descendants, else all of them.
 const listed = (sessions: SessionStore, caller: SessionRecord): SessionSummary[] => {
   const all = sessions.list();
-  if (caller.chain !== true || isMarshal(caller)) return all;
-  const tree = treeIndex({ list: () => all });
-  return all.filter((s) => tree.isDescendant(s.session, caller.session));
+  return subtree(all, caller) ?? all;
 };
 
 export const chainScope: {
