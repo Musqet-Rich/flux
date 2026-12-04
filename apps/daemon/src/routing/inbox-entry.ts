@@ -1,0 +1,63 @@
+// One entry in a `chain` manager's inbox (ADR 0042 § 7): an outcome of a session it manages,
+// waiting to be delivered as a wake, or riding along with the operator's next message.
+//
+// States: `queued` → `in_flight` (bound to the wake turn by `wakeSeq`) → `delivered`; back to
+// `queued` on a failed or interrupted turn; `escalated` once it went to the phone instead (§ 10);
+// `superseded` when a newer entry replaced it (coalescing); `dropped` when its ask was settled
+// some other way (§ 9).
+export type EntryState =
+  | 'queued'
+  | 'in_flight'
+  | 'delivered'
+  | 'escalated'
+  | 'superseded'
+  | 'dropped';
+
+export interface NewEntry {
+  // Copies routed to several managers share one id (§ 5), so ids are unique per manager only.
+  id: string;
+  // The manager whose inbox holds it.
+  manager: string;
+  // The session it is about.
+  child: string;
+  // `ask`; a note (`context-high`, `write.dropped`, `note`); or a state entry: a turn report
+  // (`done`, `blocked`, `needs`, `info`, `stopped`), `crashed`, `restarted`, `idle`, …
+  kind: string;
+  waking: boolean;
+  // The entry's line, already flattened, escaped and capped (routing/entry-text.ts).
+  text: string;
+  // The seq of the turn's final reply, its last `msg.assistant` (§ 22 R2), on the child's log;
+  // absent when the turn had none.
+  replySeq?: number;
+  // The ask an `ask` entry stands for, so settling it elsewhere drops the entry (§ 9).
+  askId?: string;
+  // § 5's `operator involved`: the operator's message, clipped; absent when not involved.
+  operator?: string;
+  // § 20's flags a `context-high` entry carries, kept across coalescing.
+  operatorPushed?: boolean;
+  stuckExempt?: boolean;
+}
+
+export interface InboxEntry {
+  id: string;
+  manager: string;
+  child: string;
+  kind: string;
+  waking: boolean;
+  text: string;
+  replySeq: number | null;
+  askId: string | null;
+  operator: string | null;
+  operatorPushed: boolean;
+  stuckExempt: boolean;
+  state: EntryState;
+  // What it superseded, one line ("crashed 10:02 → done 10:20"); empty when nothing.
+  history: string;
+  // The ids it superseded, oldest first, for the `wake` event.
+  supersedes: string[];
+  // The seq of the `wake` event, on the manager's log, of the delivery carrying it.
+  wakeSeq: number | null;
+  failures: number;
+  createdAt: string;
+  updatedAt: string;
+}

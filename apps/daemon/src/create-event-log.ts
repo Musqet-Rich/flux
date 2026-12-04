@@ -2,6 +2,7 @@ import type { EventPayloads, EventType, FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { atomically } from './atomically.ts';
 import { DaemonError } from './daemon-error.ts';
 import { eventsReadSql } from './events-read-sql.ts';
 
@@ -115,9 +116,8 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
     return typeof row?.['seq'] === 'number' ? row['seq'] : 0;
   };
 
-  const append = (session: string, input: EventInput): FluxEvent => {
-    db.exec('BEGIN IMMEDIATE');
-    try {
+  const append = (session: string, input: EventInput): FluxEvent =>
+    atomically(db, () => {
       const seq = lastSeq(session) + 1;
       const ts = now().toISOString();
       const event: unknown = {
@@ -132,13 +132,8 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
         throw new DaemonError('internal', `payload for ${input.type} is invalid`);
       }
       insert.run(session, seq, ts, input.type, JSON.stringify(input.payload), input.parent ?? null);
-      db.exec('COMMIT');
       return event;
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw error;
-    }
-  };
+    });
 
   const read = (session: string, since: number, limit = defaultPageSize): EventPage => {
     const rows = page.all(session, since, limit + 1);

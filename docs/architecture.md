@@ -167,13 +167,14 @@ The daemon **authorises every verb** against the caller's persisted `manager` fl
 
 ### Routing (ADR 0042 step 2, in progress)
 
-Step 2 routes a `chain` session's outcomes to its manager's inbox instead of the phone (design note §§ 5 to 8, 19). It is being built slice by slice; what has landed so far is pure, under `apps/daemon/src/routing/`, and nothing calls it yet:
+Step 2 routes a `chain` session's outcomes to its manager's inbox instead of the phone (design note §§ 5 to 8, 19). It is being built slice by slice; what has landed so far is under `apps/daemon/src/routing/`, and nothing calls it yet:
 
 - `parse-report.ts`: a notify summary as `status: … / needs: … / next: …` (keys in any order or case, split by `/` or line breaks), or null when it is anything else. `needsNone` is true only for exactly `none` (any case); the daemon reads `needs:` from the summary and nowhere else.
 - `trailing-question.ts`: § 19's trailing question, the last line of the text after the turn's last notify when it ends in `?`, unless an ask follows that notify or a notify already carries a `needs:`.
 - `report-repeat.ts`: § 19's repeat rule: which sends and answers clear a pending question, whether one is pending, and whether a question is a repeat (digest, pushes nothing) and counts as a new question from below for its manager's exception.
 - `classify-turn.ts`: a turn's outcome at its end, by its most severe notify (a `blocked`, a new `needs:` or trailing question, a `done`, an `info`; a repeat only when nothing else), carrying every summary, whether it had a `done` and whether it is `stopped` (a repeated `blocked` or `needs:` is not), with § 6's waking or digest verdict: a quiet `done` from a `batch` send or a `wake` turn's progress is digest, `each` beats `batch`, structural completion wakes, and a missing or unparseable report wakes.
 - `entry-text.ts`: § 8's entry text, flattened, `[flux` escaped and capped at 600 characters; a `stopped` entry's text is the last 500 characters of the reply and then the summaries, a reported turn's the summaries and then the last 200 characters after its last notify, with whatever decided the turn (its deciding summary or trailing question) first so the cap never cuts it.
+- `create-inbox-store.ts`: § 7's inbox, the `inbox` table. An entry is `queued`, then `in_flight` bound to the `wake` that carried it, then `delivered`; back to `queued` on a failed turn (counting the failure) or, for asks and waking entries, an operator interrupt; `escalated`, `superseded` or `dropped` (its ask settled elsewhere) otherwise. Per child it keeps open asks, notes, and one queued state entry, the newest (`coalesce-entry.ts`), which inherits waking, § 20's flags, a one-line history and the superseded ids. Each entry keeps the seq of its turn's final reply (§ 22). It writes only for a `chain` manager, in one transaction with the `routed` event its caller appends, so with the chain gate off it writes nothing. Nothing opens it yet; the router (S2-11) will.
 
 ## Relay
 

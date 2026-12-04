@@ -1,0 +1,46 @@
+import { guards } from '@flux/protocol';
+
+import type { EntryState, InboxEntry } from './inbox-entry.ts';
+
+// An `inbox` row (open-database.ts) as an entry.
+
+const states: readonly EntryState[] = [
+  'queued',
+  'in_flight',
+  'delivered',
+  'escalated',
+  'superseded',
+  'dropped',
+];
+
+const stateOf = (value: unknown): EntryState => states.find((s) => s === value) ?? 'queued';
+
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
+const integer = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+
+const ids = (value: unknown): string[] => {
+  const parsed: unknown = JSON.parse(String(value));
+  return guards.isArrayOf(parsed, guards.isString) ? parsed : [];
+};
+
+export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
+  id: String(row['id']),
+  manager: String(row['manager']),
+  child: String(row['child']),
+  kind: String(row['kind']),
+  waking: row['waking'] === 1,
+  text: String(row['text']),
+  replySeq: integer(row['reply_seq']),
+  askId: text(row['ask_id']),
+  operator: text(row['operator']),
+  operatorPushed: row['operator_pushed'] === 1,
+  stuckExempt: row['stuck_exempt'] === 1,
+  state: stateOf(row['state']),
+  history: String(row['history']),
+  supersedes: ids(row['supersedes']),
+  wakeSeq: integer(row['wake_seq']),
+  failures: Number(row['failures']),
+  createdAt: String(row['created_at']),
+  updatedAt: String(row['updated_at']),
+});

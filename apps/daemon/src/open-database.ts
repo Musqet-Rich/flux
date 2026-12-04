@@ -118,6 +118,29 @@ const schema = `
     to_seq INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS attachments_stale ON attachments (complete, created_at);
+  -- The chain managers' inboxes (ADR 0042 § 7, routing/create-inbox-store.ts).
+  CREATE TABLE IF NOT EXISTS inbox (
+    manager TEXT NOT NULL,
+    id TEXT NOT NULL,
+    child TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    state TEXT NOT NULL,
+    waking INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    history TEXT NOT NULL,
+    supersedes TEXT NOT NULL,
+    reply_seq INTEGER,
+    ask_id TEXT,
+    operator TEXT,
+    operator_pushed INTEGER,
+    stuck_exempt INTEGER,
+    wake_seq INTEGER,
+    failures INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (manager, id)
+  );
+  CREATE INDEX IF NOT EXISTS inbox_ask ON inbox (ask_id) WHERE ask_id IS NOT NULL;
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.

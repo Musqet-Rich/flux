@@ -2,6 +2,8 @@ import type { Attachment } from './attachment.ts';
 import { attachment } from './attachment.ts';
 import { guards } from './guards.ts';
 import { isCodeRef } from './is-code-ref.ts';
+import type { RoutingPayloads } from './routing-payloads.ts';
+import { routingPayloads } from './routing-payloads.ts';
 
 // Payload shapes and guards for every event type (protocol.md § 5). One guard per type, looked up
 // by the envelope guard in flux-event.ts. Adding an event means a type, a guard and a test here.
@@ -59,7 +61,8 @@ export interface ChangedFile {
   from?: string;
 }
 
-export interface EventPayloads {
+// The routing audit events (`routed`, `wake`, `escalated`, ADR 0042 § 16): routing-payloads.ts.
+export interface EventPayloads extends RoutingPayloads {
   'session.created': {
     repo: string;
     worktree: string;
@@ -217,6 +220,7 @@ const isChangedFile = (v: unknown): v is ChangedFile =>
   isOptional(v['from'], isString);
 
 export const eventPayloads: PayloadGuards = {
+  ...routingPayloads,
   'session.created': (v): v is EventPayloads['session.created'] =>
     isRecord(v) &&
     isString(v['repo']) &&
