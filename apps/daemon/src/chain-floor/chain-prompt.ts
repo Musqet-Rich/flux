@@ -1,0 +1,87 @@
+import type { SessionSummary } from '@flux/protocol';
+
+import { treeIndex } from '../tree/tree-index.ts';
+
+// The lines a session in the manager tree gets appended to its system prompt at each spawn (ADR
+// 0042 §§ 1, 3, 6, 8, 18, 22), after the Flux prompt and before its Agent's role. A routed child
+// (one whose parent is a live session) learns its depth and the report format; a captain also
+// learns to keep a background watch while it waits on CI or a review (§ 22). A `chain` manager
+// learns that it has no `flux_ask`, how wakes work and the § 18 role lines for its rank. A session
+// outside the tree gets nothing, so with the chain gate off every prompt is what it was.
+
+const report =
+  'Report through flux_notify, with the summary written as `status: <what you did> / needs: ' +
+  '<what you need, or exactly none> / next: <what you do next>`. The daemon reads `needs:` from ' +
+  'that summary only: write exactly `needs: none` when you need nothing; anything else wakes ' +
+  'your manager, and so does a report it cannot parse. Use level done when your task is ' +
+  'complete, blocked when you cannot go on, info for progress.';
+
+const watch =
+  "If you're waiting on CI or a review, keep a background watch running, or you'll be reported " +
+  'idle: once nothing runs and nothing is queued to you, your manager is told you are idle.';
+
+const noAsk =
+  'You have no flux_ask, whatever the text above says: a blocked manager would stop its whole ' +
+  'subtree. Put a question in flux_notify with level blocked and end your turn; the answer ' +
+  'arrives as an ordinary message from your parent or the operator.';
+
+const wakes = [
+  'How wakes work: reports from the sessions under you arrive as messages from the daemon, not ' +
+    'from the operator. Each starts `[flux wake] <n> entries; context <k> tokens`, then one line ' +
+    'per entry, `[flux] <entry id> <session> "<title>" <kind>: <text>`, with the turn\'s final ' +
+    'reply as an indented block under it.',
+  'A blocked, a question, any `needs:` other than exactly `none`, a crash, a stop without a ' +
+    'report, and a done from a `report: "each"` send wake you. A done with `needs: none` from a ' +
+    '`report: "batch"` send waits in a digest until none of that batch is still running; a ' +
+    'question a child already raised is not raised again. Wakes are at least 2 minutes apart, ' +
+    'and anything else pending rides along with the next one.',
+  "Answer a child's flux_ask with flux_session_answer. Delivery can repeat: record the entry ids " +
+    'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
+].join('\n');
+
+const discipline = [
+  'Keep the campaign state in a notes file, with the entry ids delivered to you.',
+  'End each wake turn as read, act, log and stop.',
+  'Use flux_session_read with brief: true first; read in full only when the report is not enough.',
+  'Close finished captains: each manager has room for 8 sessions under it.',
+  'Send parallel work, and work queues, with report: "batch".',
+].join('\n');
+
+const marshal =
+  'You are the field marshal, the root of the chain: reach the operator through flux_notify.';
+
+const general = [
+  'You are a general under the field marshal.',
+  'Hand external waits (CI, review bots) to a captain, which waits on a small context of its ' +
+    'own, rather than ending your turn with nothing running.',
+  'Send done only when a phase is complete, not after each dispatch.',
+  "Relay the operator's answer to a captain's question promptly.",
+].join('\n');
+
+// Its parent, when it has one that is not archived: the manager its reports go to.
+const liveParent = (
+  tree: ReturnType<typeof treeIndex>,
+  s: SessionSummary,
+): SessionSummary | undefined => {
+  const parent = s.parent === undefined ? undefined : tree.get(s.parent);
+  return parent?.archived === true ? undefined : parent;
+};
+
+// The appended lines for `session`, or undefined when it is outside the tree.
+export const chainPrompt = (
+  sessions: { list: () => SessionSummary[] },
+  session: string,
+): string | undefined => {
+  const tree = treeIndex(sessions);
+  const self = tree.get(session);
+  if (self === undefined) return undefined;
+  const parent = liveParent(tree, self);
+  const manager = self.chain === true;
+  if (parent === undefined && !manager) return undefined;
+  const depth = `You are at depth ${String(tree.depth(session))} of the Flux command chain (the field marshal is 0).`;
+  const reports =
+    parent === undefined ? [] : [`You report to manager session ${parent.session}. ${report}`];
+  const rank = self.parent === undefined ? marshal : general;
+  const lines = manager ? [noAsk, wakes, discipline, rank] : [watch];
+  return [depth, ...reports, ...lines].join('\n\n');
+};

@@ -1,0 +1,66 @@
+import type { SessionSummary } from '@flux/protocol';
+import { expect, test } from 'vitest';
+
+import { chainPrompt } from './chain-prompt.ts';
+
+// The appended lines by place in the tree: `fm` the field marshal, `gen` a general, `cap` its
+// captain, `orph` a general whose marshal `old` is archived, `flat` outside the tree.
+const row = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary =>
+  ({ session, title: session, state: 'idle', ...extra }) as SessionSummary;
+
+const sessions = {
+  list: (): SessionSummary[] => [
+    row('fm', { chain: true }),
+    row('gen', { chain: true, parent: 'fm' }),
+    row('cap', { parent: 'gen' }),
+    row('old', { chain: true, archived: true }),
+    row('orph', { chain: true, parent: 'old' }),
+    row('flat'),
+  ],
+};
+
+const prompt = (session: string): string => chainPrompt(sessions, session) ?? '';
+
+test('a session outside the tree, or unknown, gets nothing appended', () => {
+  expect(chainPrompt(sessions, 'flat')).toBeUndefined();
+  expect(chainPrompt(sessions, 'gone')).toBeUndefined();
+});
+
+test('a captain gets its depth, the report format and the background-watch line, not the manager lines', () => {
+  const text = prompt('cap');
+  expect(text).toContain('You are at depth 2 of the Flux command chain');
+  expect(text).toContain('You report to manager session gen.');
+  expect(text).toContain('`status: <what you did> / needs: <what you need, or exactly none>');
+  expect(text).toContain(
+    "If you're waiting on CI or a review, keep a background watch running, or you'll be reported idle",
+  );
+  expect(text).not.toContain('flux_ask');
+  expect(text).not.toContain('How wakes work');
+});
+
+test('a general reports to the marshal and gets no flux_ask, how wakes work and its role lines', () => {
+  const text = prompt('gen');
+  expect(text).toContain('depth 1');
+  expect(text).toContain('You report to manager session fm.');
+  expect(text).toContain('You have no flux_ask');
+  expect(text).toContain('How wakes work');
+  expect(text).toContain('exactly `none`');
+  expect(text).toContain('flux_session_read with brief: true first');
+  expect(text).toContain('report: "batch"');
+  expect(text).toContain('Hand external waits (CI, review bots) to a captain');
+  expect(text).not.toContain('keep a background watch');
+});
+
+test('the field marshal reports to nobody and reaches the operator through flux_notify', () => {
+  const text = prompt('fm');
+  expect(text).toContain('depth 0');
+  expect(text).not.toContain('You report to');
+  expect(text).toContain('You are the field marshal');
+  expect(text).toContain('You have no flux_ask');
+});
+
+test('an orphaned general keeps the manager lines but reports to no archived marshal', () => {
+  const text = prompt('orph');
+  expect(text).not.toContain('You report to');
+  expect(text).toContain('You are a general');
+});

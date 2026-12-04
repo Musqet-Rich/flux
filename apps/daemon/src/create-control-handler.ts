@@ -146,6 +146,14 @@ export const createControlHandler = (
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);
+    // A `chain` manager has no flux_ask (ADR 0042 § 3): its server does not list it, and a call
+    // that reaches the box anyway is refused, since a blocked manager stops its whole subtree.
+    if (record.chain === true) {
+      throw new DaemonError(
+        'bad_params',
+        'a chain manager has no flux_ask: put the question in flux_notify with level blocked and end your turn',
+      );
+    }
     return ask(options, record.session, request, signal);
   };
 };
