@@ -14,8 +14,8 @@ import { specHints } from './spec-hints.ts';
 // checked out), write the first prompt. While the box takes the tree calls (`state.hierarchy`,
 // ADR 0042 § 17) a parent picker offers the managers the session may report to
 // (parent-choices.ts): for a `chain` Agent only the field marshal, as "Make a general under",
-// with no "none", since a second root is refused;
-// none for a plain manager Agent, which the box refuses a parent.
+// with no "none", since a second root is refused, and Create held while the field marshal is full
+// or down; none for a plain manager Agent, which the box refuses a parent.
 
 const props = defineProps<{ store: Store }>();
 const emit = defineEmits<{ created: [session: string] }>();
@@ -55,6 +55,17 @@ const parents = computed(() =>
   props.store.state.hierarchy && !plainManager.value
     ? parentChoices(props.store.state.sessions, { chain: chainAgent.value })
     : [],
+);
+// A `chain` Agent with no field marshal to go under, though one is open: it is full (8
+// generals) or down. Without a parent the box would refuse a second root, so Create waits.
+const marshalBlocked = computed(
+  () =>
+    props.store.state.hierarchy &&
+    chainAgent.value &&
+    parents.value.length === 0 &&
+    props.store.state.sessions.some(
+      (s) => s.chain === true && s.parent === undefined && s.archived !== true,
+    ),
 );
 const parentPick = ref('');
 // The pick, while it is still on offer: an Agent change or the list moving can take it off.
@@ -99,7 +110,8 @@ const ready = computed(
     repo.value !== '' &&
     branch.value.trim() !== '' &&
     prompt.value.trim() !== '' &&
-    harness.value !== null,
+    harness.value !== null &&
+    !marshalBlocked.value,
 );
 
 const loadRepos = async (): Promise<void> => {
@@ -174,6 +186,9 @@ onMounted(() => {
       <option v-if="!chainAgent" value="">Unassigned</option>
       <option v-for="p in parents" :key="p.session" :value="p.session">{{ p.title }}</option>
     </select>
+    <p v-if="marshalBlocked" class="error">
+      The field marshal is full or down: there is no room for a new general under it.
+    </p>
     <label for="new-model">Model (optional)</label>
     <input
       id="new-model"

@@ -24,7 +24,10 @@ const s = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary
   ...extra,
 });
 
-const mountForm = async (hierarchy: boolean) => {
+const mountForm = async (
+  hierarchy: boolean,
+  sessions = [s('m', { chain: true }), s('g', { chain: true, parent: 'm' })],
+) => {
   const box = await pairedStore([], {
     'repos.list': () => ({ repos: [{ path: '/repos/a', name: 'a', branches: ['main'] }] }),
     'settings.get': () =>
@@ -38,7 +41,7 @@ const mountForm = async (hierarchy: boolean) => {
     'sessions.create': (p) => s('s9', { repo: p.repo, branch: p.branch }),
     'agent.send': () => ({ seq: 1 }),
   });
-  box.store.state.sessions = [s('m', { chain: true }), s('g', { chain: true, parent: 'm' })];
+  box.store.state.sessions = sessions;
   box.store.state.hierarchy = hierarchy;
   const wrapper = mount(NewSessionView, { props: { store: box.store } });
   await until(() => Reflect.get(wrapper.vm, 'agents').length === 2);
@@ -95,6 +98,30 @@ test('a chain Agent goes under the field marshal without a pick', async () => {
   await wrapper.get('form').trigger('submit');
   await until(() => box.calls('agent.send').length === 1);
   expect(box.calls('sessions.create')[0]).toMatchObject({ agent: 'general', parent: 'm' });
+  wrapper.unmount();
+  box.store.stop();
+});
+
+// The field marshal with its 8 generals: no room for another.
+const full = [
+  s('m', { chain: true }),
+  ...['0', '1', '2', '3', '4', '5', '6', '7'].map((n) => s(`g${n}`, { chain: true, parent: 'm' })),
+];
+
+test.each([
+  ['full', full],
+  ['down', [s('m', { chain: true, down: true })]],
+])('a chain Agent says so and holds Create while the field marshal is %s', async (_, fleet) => {
+  const { box, wrapper } = await mountForm(true, fleet);
+  await wrapper.get('#new-prompt').setValue('go');
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+  await wrapper.get('#new-agent').setValue('general');
+  expect(wrapper.find('#new-parent').exists()).toBe(false);
+  expect(wrapper.get('p.error').text()).toContain('The field marshal is full or down');
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+  await wrapper.get('form').trigger('submit');
+  await flushPromises();
+  expect(box.calls('sessions.create')).toEqual([]);
   wrapper.unmount();
   box.store.stop();
 });
