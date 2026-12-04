@@ -1,6 +1,6 @@
 # Manager hierarchy: design note
 
-The detailed design behind [ADR 0042](../adr/0042-manager-hierarchy.md). The ADR records the decision; this note is the specification, built and tested slice by slice. Section numbers (§ 1 to § 21) are the ones the ADR cites.
+The detailed design behind [ADR 0042](../adr/0042-manager-hierarchy.md). The ADR records the decision; this note is the specification, built and tested slice by slice. Section numbers (§ 1 to § 22) are the ones the ADR cites.
 
 Status: build step 1 (Consequences: `flux_session_answer`, open asks in the list and read, sends refused while an ask is open, and § 20's context tracking, marks, notes and compaction) was approved on 2026-11-30 and shipped in 1.3.0. Steps 2 and 3 were approved on 2026-12-04, and their text here is the spec. The later steps (§ 14's aide, § 21's contracts) are not approved.
 
@@ -110,7 +110,7 @@ Three constraints govern every choice:
    - **Sender.** If the provenance includes `manager:<id>`, that manager is a live `chain` manager, and its § 2 scope still covers the session, the outcome goes to **that manager's inbox**, whether or not it is an ancestor. If that manager isn't the session's nearest live ancestor, the ancestor gets a digest note, so two managers never act on one captain unknowingly.
    - **Ancestor.** Otherwise, if the session has a live `chain` ancestor and the turn isn't `operator`-only, the outcome goes to the **nearest live ancestor**. That covers a dead sender, a `wake` turn, and a turn the harness started with no write.
    - **Flat.** Otherwise it behaves flat, exactly as today.
-   - If the provenance includes `operator`, the outcome also behaves flat (phone and sound as today).
+   - If the provenance includes `operator`, the outcome also behaves flat (phone and sound as today), except in a session with a live `chain` ancestor, which never pushes itself (§ 22).
    - An `operator`-only turn in a session with a live `chain` ancestor also leaves a note in the nearest live ancestor's inbox. The note is waking for a `blocked` or `crashed`, and for a `done` when that ancestor's last turn that wasn't `operator`-only or `self` ended with a `blocked` or a `needs:` other than `none` (a trailing question treated as `needs:` included), since the operator may just have settled what it was waiting on and nothing else would wake it. That `done` note is waking at most once per such ancestor turn, recorded against it like late completion's record, and an ancestor turn whose only `blocked` or `needs:` was a § 19 repeat doesn't re-arm it; so the operator chatting through fifteen turns with a captain wakes the general once. It is digest otherwise, and it carries the operator's message, clipped to 100 characters. A routed entry from a turn whose provenance includes `operator` carries the same `operator involved` flag and message.
 
      The flag is informational. The manager carries on with its campaign without contradicting what the operator said, and the daemon enforces the hold-back with an **operator hold** on the session.
@@ -144,7 +144,8 @@ Three constraints govern every choice:
      - every `ask`, `crashed` and `restarted`, and every `blocked` except a `chain` manager's § 19 repeat;
      - every `done` from an `each` send;
      - any `needs:` other than `none`;
-     - any report missing or unparseable, which includes every `stopped`.
+     - any report missing or unparseable, which includes every `stopped`;
+     - an `idle` from a captain under an `each` send (§ 22; from a `batch` send it is digest).
 
      When unsure, wake.
 
@@ -192,7 +193,7 @@ Three constraints govern every choice:
    ```
    [flux] <entry id> <child id> "<title>" <kind>: <text>
    ```
-   - `text` is the question and options, the report, or for `stopped` the last 500 characters of the last reply.
+   - `text` is the question and options, or the report. The turn's final reply follows as its own block (§ 22), which for `stopped` is all there is.
    - It is flattened, capped at 600 characters, and any `[flux` inside it is escaped.
    - `chain` managers get appended lines covering the format, that wakes come from subordinates and not from the operator, `flux_session_answer`, and ending the turn once acted.
    - `flux_session_read` gains `brief: true`, which returns the last report only, at most 600 characters.
@@ -244,7 +245,7 @@ Three constraints govern every choice:
 ### The operator
 
 13. **Phone and sound.** The notifier is the single judge. It decides before the broadcast and stamps `alert: true` on the live frame of every event that **qualifies** under the settings, whether or not a push subscription exists. The stamp for a `notify` is decided from the turn's provenance at the moment of the notify. If the operator joins the turn afterwards, the idle at its end carries the stamp under `operator` provenance. The PWA's in-app sound rings on that stamp alone, and replayed history never rings. A stamping daemon says so with an optional `alerts: true` on the `hello` result; without it, the PWA falls back to today's rule. The stamp, the flag and the PWA's ring change land in one PR, so no release carries one without the others.
-    - A turn with any `operator` provenance qualifies as today under `notifyOnAsk`, `notifyOnIdle` and `notifyOnDone`.
+    - A turn with any `operator` provenance qualifies as today under `notifyOnAsk`, `notifyOnIdle` and `notifyOnDone`, except in a session with a live `chain` ancestor, whose events qualify only through escalation (§ 22).
     - A purely manager-driven or wake turn in a routed session qualifies only through escalation.
     - The field marshal reports in the same `status / needs / next` format.
       - Its `blocked`, or its `info` with a new `needs:`, qualifies under `notifyOnAsk` or `notifyOnDone`, unless it is a § 19 repeat (§ 19).
@@ -383,7 +384,7 @@ Three constraints govern every choice:
 ### No silent questions, context size, contracts
 
 19. **A question to a human is never silent.** The incident that prompted this: a captain ended its turn with questions in plain chat, with no ask and no notify, and sat idle for over 30 minutes on the critical path.
-    - **Already covered.** Under § 5 that turn is a `stopped`. It wakes the manager 5 seconds later, carrying the last 500 characters of the reply, which is where the questions are. The incident happened because routing isn't built yet, so the routing core (step 2) fixes it (Consequences).
+    - **Already covered.** Under § 5 that turn is a `stopped`. It wakes the manager 5 seconds later, carrying the turn's final reply (§ 22), which is where the questions are. The incident happened because routing isn't built yet, so the routing core (step 2) fixes it (Consequences).
     - **Options weighed:**
       - **(a) Detect a question in the last reply** with a heuristic or a Haiku classifier, and raise an implicit `blocked`. **Rejected as a gate.** `stopped` already wakes on every silent stop, so a classifier could only hold back or reword that wake, and its false negative is exactly the silent question. It stays the deferred Haiku demoter of § 14.
       - **(b) Force a structured report before the turn may end.** **Chosen**, as a complement.
@@ -454,6 +455,16 @@ Three constraints govern every choice:
       - A contract other campaigns need is relayed by its general with a `relay: <path>@<sha>` line in a notify, which routes the same way to the field marshal. A `contract:` line from a session with no live `chain` ancestor is only logged. A `contract:` line from a manager is logged, not routed, so a general echoing its captain's contract in a status costs nothing. The role text says the relay notify still needs `status / needs / next` if it is the turn's last.
     - **Starting dependents.** The general opens them with `flux_session_open` `base: <sha>`, so they build against the contract without waiting for the merge.
     - **A published contract is frozen.** A change is a new `contract:` line with a new sha, which wakes the general again to tell the dependents. Dependents rebase with `git rebase --onto origin/main <contract-sha>` once the provider squash-merges. On each head check, if a session's stored `base` is no longer an ancestor of HEAD, the daemon resets it to the merge-base of HEAD and the session's base branch (the branch `sessions.create`'s `base` named, stored at create in a new `baseRef` column since today only the resolved sha is kept, and only when `base` names a branch, the check `git.pr` already makes, so a dependent opened at a contract sha falls back to the default branch; its remote-tracking ref as last fetched if the repo has a remote, else the local one) and broadcasts the change, so the diff and log don't fill with main's history. Reconciling a contract that changed after dependents started is the general's job, not the daemon's.
+
+22. **Routing additions (Rich, 2026-12-04).** Four rules for step 2, shipped with the flip. Where they meet an earlier section, they win.
+    - **Only the manager notifies the operator.** A session with a live `chain` ancestor never pushes, rings or stamps `alert` itself, whatever its turn's provenance. Its notifies and asks are routed (§ 5); an `operator` turn's outcome goes to the nearest live ancestor under § 5's operator-only note rules, and the operator still sees it in that session's own chat. The one path from such a session to the phone is § 10's escalation, so a `down` or stuck manager can't swallow an ask. The field marshal, having no ancestor, notifies as § 13 says.
+    - **The reply comes back.** Every routed entry carries its turn's final reply: the last `msg.assistant` of the turn, outside § 20's nudge and compact turns. The wake text gives it as an indented block under the entry's line, flattened, with `[flux` escaped. It is capped at 4,000 characters, with `… (N more characters)` when cut, the same cap as a notify summary in `flux_session_read`. A turn with no reply carries none.
+    - **Events arrive as messages.** A manager gets its sessions' notifies, replies, asks and state outcomes (`stopped`, `crashed`, `restarted`, `idle`) as § 7 deliveries, so it needs no watcher of its own. No new mechanism; § 8's text renders every outcome kind.
+    - **Idle lane.** A routed captain that becomes quiet under § 4's test (not `running`, no open ask, no hold, no open background task) with no unconsumed write raises `idle` ("idle, nothing queued"), once per quiet spell.
+      - If it is quiet when its turn ends, `idle` is a flag on that turn's entry, not a second entry. If it goes quiet later (a task ends, a hold ends), `idle` is its own entry, routed like an `ancestor` outcome.
+      - Waking from an `each` send, digest from a `batch` one, whose finished batch already flushes.
+      - Never raised for a `chain` manager, whose quiet is § 6's subtree completion.
+      - The daemon can't see PRs. A captain waiting on CI or a review keeps a background watch open, and its appended lines say so; without one it is reported idle, correctly, since nothing would wake it.
 
 ## Consequences
 
