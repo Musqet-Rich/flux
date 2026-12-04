@@ -136,6 +136,7 @@ const schema = `
     stuck_exempt INTEGER,
     wake_seq INTEGER,
     failures INTEGER NOT NULL,
+    arrived_at TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (manager, id)

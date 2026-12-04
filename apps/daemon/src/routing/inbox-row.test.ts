@@ -20,6 +20,7 @@ test('a row with a state or ids this build does not know still reads', () => {
     stuck_exempt: 1,
     wake_seq: null,
     failures: 2,
+    arrived_at: 't',
     created_at: 't',
     updated_at: 't',
   };

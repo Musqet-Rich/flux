@@ -41,6 +41,7 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   supersedes: ids(row['supersedes']),
   wakeSeq: integer(row['wake_seq']),
   failures: Number(row['failures']),
+  arrivedAt: String(row['arrived_at']),
   createdAt: String(row['created_at']),
   updatedAt: String(row['updated_at']),
 });
