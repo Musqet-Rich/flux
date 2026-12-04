@@ -121,7 +121,8 @@ const release = (): void => {};
         tabindex="-1"
         @keydown.tab="trap"
       >
-        <!-- attentionCapable: from the box's `hello.attention` once PR #165 puts it on the store. -->
+        <!-- #167: pass `store.state.attentionCapable` (from `hello.attention`) once it merges. -->
+
         <SessionTree
           :store="store"
           :active="active"
