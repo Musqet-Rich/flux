@@ -16,6 +16,7 @@ const every: HelloFlags = {
   context: true,
   alerts: true,
   attention: true,
+  preview: true,
 };
 
 test.each([
@@ -26,6 +27,8 @@ test.each([
   [{ alerts: 1 }, false],
   [{ attention: false }, true],
   [{ attention: 'yes' }, false],
+  [{ preview: false }, true],
+  [{ preview: 'yes' }, false],
 ])('hello with flags %j accepted=%s', (flags, expected) => {
   expect(rpcResults.hello({ ...base, ...flags })).toBe(expected);
 });

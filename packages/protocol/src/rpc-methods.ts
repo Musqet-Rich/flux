@@ -60,6 +60,9 @@ export interface SessionSummary extends AttentionSummary {
   // context size, time on task and tokens (agent-bound only, never in the log). Absent (never
   // false) when off, which is the default and every session on a daemon before it shipped.
   meter?: boolean;
+  // The address the session's Preview tab frames (`sessions.setPreview`, ADR 0044), the
+  // operator's own tunnel; absent when unset, and from daemons before it shipped.
+  previewUrl?: string;
 }
 
 export interface FileStatus {
@@ -185,6 +188,13 @@ export interface RpcMethods extends TreeMethods {
   // Turns the session meter on or off (`SessionSummary.meter`), from the next write on. Nothing
   // is logged; `not_found` for an unknown session.
   'sessions.setMeter': { params: { session: string; on: boolean }; result: Record<string, never> };
+  // Sets the URL the session's Preview tab frames (ADR 0044), or clears it with `null`; logged as
+  // `session.preview`. The box checks the URL with `previewUrl.is`, as it checks a title's length
+  // on a rename: `bad_params` for one it refuses, or for an archived session.
+  'sessions.setPreview': {
+    params: { session: string; url: string | null };
+    result: Record<string, never>;
+  };
   // `attachments` are ids from `attach.end`, each complete and belonging to the session. A `text`
   // that is `/clear` alone is `sessions.clear` (ADR 0034): no `msg.user`, `seq` the marker's,
   // `commentIds` left pending, and `bad_params` with a `replyTo` or `attachments`. `draftOf` is
@@ -403,6 +413,8 @@ export const rpcMethods: ParamGuards = {
     withSession(v) && (v['parent'] === null || isFilledString(v['parent'])),
   'sessions.setMeter': (v): v is RpcMethods['sessions.setMeter']['params'] =>
     withSession(v) && isBoolean(v['on']),
+  'sessions.setPreview': (v): v is RpcMethods['sessions.setPreview']['params'] =>
+    withSession(v) && (v['url'] === null || isString(v['url'])),
   'agent.send': (v): v is RpcMethods['agent.send']['params'] =>
     withSession(v) &&
     isString(v['text']) &&

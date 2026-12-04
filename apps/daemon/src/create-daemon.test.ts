@@ -96,6 +96,7 @@ const firstHello = {
   home: expect.any(String),
   context: true,
   alerts: true,
+  preview: true,
 };
 
 test('pair, create a session, talk to the agent, sync the log', async () => {

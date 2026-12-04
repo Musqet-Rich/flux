@@ -10,6 +10,7 @@ const cases: [string, string, Route][] = [
   ['/runner', '', { name: 'runner' }],
   ['/s/abc', '', { name: 'session', session: 'abc' }],
   ['/s/abc/changes', '', { name: 'changes', session: 'abc' }],
+  ['/s/abc/preview', '', { name: 'preview', session: 'abc' }],
   ['/s/a%2Fb/diff', '?path=src%2Fx.ts', { name: 'diff', session: 'a/b', path: 'src/x.ts' }],
   [
     '/s/abc/diff',
