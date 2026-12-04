@@ -174,6 +174,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   i.state.daemonVersion = hello.version ?? null;
   i.state.home = hello.home ?? null;
   i.state.contextSettings = hello.context === true;
+  i.state.alerts = hello.alerts === true;
   // A self-update succeeded when the box comes back on the version we asked it to install: the
   // channel dropped on its exit, reconnect brought the new `hello.version`, so clear the banner.
   if (i.state.update.target !== null && hello.version === i.state.update.target) {
@@ -218,7 +219,8 @@ const patchSummary = (i: StoreInternals, event: FluxEvent): void => {
   else if (event.type === 'session.head') summary.head = event.payload.head;
 };
 
-const onEvent = (i: StoreInternals, event: FluxEvent): void => {
+// `alert` is the box's stamp on the live frame (ADR 0042 § 13); only live frames come here.
+const onEvent = (i: StoreInternals, event: FluxEvent, alert: boolean): void => {
   // Before the connection is adopted (mid-pairing) nothing can be asked back; hello will bring
   // the session list and every open log syncs after it.
   if (i.connection === null) return;
@@ -226,7 +228,7 @@ const onEvent = (i: StoreInternals, event: FluxEvent): void => {
     i.state.rateWindows = event.payload.windows;
   }
   const wasRunning = i.state.sessions.find((s) => s.session === event.session)?.state === 'running';
-  deviceChoices.sound.onEvent(i, event, wasRunning);
+  deviceChoices.sound.onEvent(i, event, wasRunning, alert);
   patchSummary(i, event);
   const log = i.logs.get(event.session);
   if (log === undefined) return;
@@ -290,13 +292,14 @@ const onShellExit = (
 };
 
 // The box's judgement of a session's context size (ADR 0042 § 20): the tab's mark reads it off
-// the summary, the status bar's reading off the open log's view, and a frame with `ring` rings.
-// No log needs to be open: the mark is on every tab.
+// the summary, the status bar's reading off the open log's view, and a frame the box marked to
+// ring rings. No log needs to be open: the mark is on every tab.
 const onContext = (
   i: StoreInternals,
   data: Extract<Ephemeral, { type: 'session.context' }>,
+  alert: boolean,
 ): void => {
-  deviceChoices.sound.onFrame(i, data);
+  deviceChoices.sound.onFrame(i, data, alert);
   const { session, contextTokens, contextLevel } = data;
   const summary = i.state.sessions.find((s) => s.session === session);
   if (summary !== undefined) {
@@ -312,7 +315,7 @@ const onContext = (
       : { tokens: contextTokens, window: view.context?.window ?? null };
 };
 
-const onEphemeral = (i: StoreInternals, data: Ephemeral): void => {
+const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void => {
   if (data.type === 'device.revoked') {
     if (data.deviceId === i.deviceId) void unpair(i, revokedReason(i));
     return;
@@ -339,7 +342,7 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral): void => {
     return;
   }
   if (data.type === 'session.context') {
-    onContext(i, data);
+    onContext(i, data, alert);
     return;
   }
   const log = i.logs.get(data.session);
@@ -372,11 +375,11 @@ const options = (i: StoreInternals, link: object): LinkOptions => {
   const live = (): boolean => i.link === link;
   return {
     socket: i.options.socket,
-    onEvent: (event) => {
-      if (live()) onEvent(i, event);
+    onEvent: (event, alert) => {
+      if (live()) onEvent(i, event, alert);
     },
-    onEphemeral: (data) => {
-      if (live()) onEphemeral(i, data);
+    onEphemeral: (data, alert) => {
+      if (live()) onEphemeral(i, data, alert);
     },
     onStatus: (status) => {
       if (live()) onStatus(i, status);

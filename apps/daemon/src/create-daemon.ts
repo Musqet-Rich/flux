@@ -206,12 +206,14 @@ const env = (config: DaemonConfig) => ({
   claudeCommand: config.claudeCommand ?? 'claude',
 });
 
-// Events go to every device and to the notifier; transport exists by the time anything emits.
+// Events go to the notifier, then to every device, the live frame stamped `alert` when the
+// notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
+// Transport exists by the time anything emits.
 const emitter =
-  (notifier: { notify: (event: FluxEvent) => Promise<void> }, transport: () => HostTransport) =>
+  (notifier: Pick<Notifier, 'notify'>, transport: () => HostTransport) =>
   (event: FluxEvent): void => {
-    void transport().broadcast({ kind: 'event', event });
-    void notifier.notify(event);
+    const { alert } = notifier.notify(event);
+    void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -223,8 +225,13 @@ const signals = (
   reposDir: string,
   context: Services['context'],
 ) => {
-  const emitEphemeral = (data: Ephemeral): void =>
-    void transport().broadcast({ kind: 'ephemeral', data });
+  // A context frame the tracker marked to ring carries the same stamp: the tracker pushed for it.
+  const emitEphemeral = (data: Ephemeral): void => {
+    const alert = data.type === 'session.context' && data.ring === true;
+    void transport().broadcast(
+      alert ? { kind: 'ephemeral', data, alert } : { kind: 'ephemeral', data },
+    );
+  };
   const shell = createShellRunner({ reposDir, emitEphemeral });
   context.connect({ emitEphemeral, push: notifier.push });
   return { emit: emitter(notifier, transport), emitEphemeral, shell };

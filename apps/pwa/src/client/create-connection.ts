@@ -36,8 +36,9 @@ export interface ConnectionOptions {
   keys: KeyPair;
   boxPub: Bytes;
   socket: SocketFactory;
-  onEvent: (event: FluxEvent) => void;
-  onEphemeral: (data: Ephemeral) => void;
+  // `alert`: the box stamped this live frame as one it would push for (ADR 0042 § 13).
+  onEvent: (event: FluxEvent, alert: boolean) => void;
+  onEphemeral: (data: Ephemeral, alert: boolean) => void;
   onStatus?: (status: ConnectionStatus) => void;
   // A handshake that cannot succeed until someone acts (the box on another protocol version):
   // the connection keeps retrying at the full backoff, and this says why to the operator.
@@ -175,9 +176,10 @@ const onText = (state: State, text: string): void => {
 const dispatch = (state: State, plaintext: Bytes): void => {
   const message: unknown = JSON.parse(bytes.toUtf8(plaintext));
   if (!wire.is(message)) return;
-  if (message.kind === 'event') state.options.onEvent(message.event);
-  else if (message.kind === 'ephemeral') state.options.onEphemeral(message.data);
-  else state.rpc.receive(message);
+  if (message.kind === 'event') state.options.onEvent(message.event, message.alert === true);
+  else if (message.kind === 'ephemeral') {
+    state.options.onEphemeral(message.data, message.alert === true);
+  } else state.rpc.receive(message);
 };
 
 // The relay broadcasts every frame the box sends to every guest. Once this channel is up,

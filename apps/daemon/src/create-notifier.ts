@@ -8,10 +8,20 @@ import { sendPush } from './web-push/send-push.ts';
 
 // Decides which events reach the operator's lock screen (architecture.md § Notifications): an
 // ask, a done/blocked notify, and a session going idle after running. Sends to every
-// subscription, forgets the dead ones, never throws into the event path.
+// subscription, forgets the dead ones, never throws into the event path. It is the single judge
+// (ADR 0042 § 13): an event qualifies whether or not any subscription exists, and the caller
+// stamps `alert` on its live frame from the same answer, so a device rings exactly when the box
+// would push.
+
+// Whether the event qualified, and the push under way when it did.
+export interface Judgement {
+  alert: boolean;
+  sent: Promise<void>;
+}
 
 export interface Notifier {
-  notify: (event: FluxEvent) => Promise<void>;
+  // Judges at once, before the caller broadcasts the event; the push itself completes later.
+  notify: (event: FluxEvent) => Judgement;
   // A push that is not an event's, such as `context-red` (create-context-tracker.ts), sent as
   // given; the caller has already applied its own rule for whether to send.
   push: (message: PushMessage) => Promise<void>;
@@ -101,11 +111,11 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
   };
   return {
     vapidPublicKey: base64url.encode(vapid.publicKey),
-    notify: async (event) => {
+    notify: (event) => {
       const was = track(event);
       const message = messageFor(event, () => was, enabled, idleNote);
-      if (message === null) return;
-      await send(message);
+      if (message === null) return { alert: false, sent: Promise.resolve() };
+      return { alert: true, sent: send(message) };
     },
     push: send,
   };

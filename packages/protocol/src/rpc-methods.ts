@@ -2,6 +2,7 @@ import { attachment } from './attachment.ts';
 import type { CodeRef, HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import type { FluxEvent } from './flux-event.ts';
 import { guards } from './guards.ts';
+import type { HelloFlags } from './hello-flags.ts';
 import { isCodeRef } from './is-code-ref.ts';
 import type { Settings, SettingsPatch } from './settings.ts';
 import { settings } from './settings.ts';
@@ -114,24 +115,7 @@ export interface Device {
 export interface RpcMethods extends TreeMethods {
   hello: {
     params: { protocol: number };
-    result: {
-      protocol: number;
-      daemon: string;
-      sessions: SessionSummary[];
-      vapidPublicKey?: string;
-      // Harnesses whose binary the box found at start; absent from older daemons (claude only).
-      agents?: HarnessKind[];
-      // The daemon's app version (semver, ADR 0021); absent from daemons built before this
-      // shipped, so the device feature-detects rather than assuming it is present.
-      version?: string;
-      // The box's home directory, so the device can show a path as `~/…`; absent from daemons
-      // before this shipped.
-      home?: string;
-      // The box tracks context size and takes the `flux.contextHighTokens`/`contextRedTokens`
-      // settings (ADR 0042 § 20); absent from daemons before this shipped, whose settings guard
-      // rejects those keys, so the device offers them only when this is true.
-      context?: boolean;
-    };
+    result: HelloFlags & { protocol: number; daemon: string; sessions: SessionSummary[] };
   };
   'events.sync': {
     params: { session: string; since: number };

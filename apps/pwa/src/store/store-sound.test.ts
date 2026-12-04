@@ -31,7 +31,8 @@ const summary = (session: string, state: 'running' | 'idle'): SessionSummary => 
 
 // A box holding `r`, running, and `i`, idle. Every `settings.get` lands on `fetches`, a
 // reactive list so `until` can wait for one; `refuse.now` makes the box answer with an error.
-const box = async (settings: Settings) => {
+// `alerts` is the box's `hello.alerts`: it stamps the frames it would push for (ADR 0042 § 13).
+const box = async (settings: Settings, alerts: boolean) => {
   const fetches = reactive<string[]>([]);
   const refuse = { now: false };
   const handlers: Handlers = {
@@ -39,6 +40,7 @@ const box = async (settings: Settings) => {
       protocol: 1,
       daemon: 'box',
       sessions: [summary('r', 'running'), summary('i', 'idle')],
+      alerts,
     }),
     'pair.request': () => ({ deviceId: 'dev-1' }),
     'settings.get': () => {
@@ -54,11 +56,11 @@ const box = async (settings: Settings) => {
 // delivers after `emit` resolves.
 const emitter = (store: Store, relay: FakeRelay) => {
   const seqs = new Map<string, number>();
-  return async (session: string, type: string, payload: unknown): Promise<void> => {
+  return async (session: string, type: string, payload: unknown, alert = false): Promise<void> => {
     const seq = (seqs.get(session) ?? 1) + 1;
     seqs.set(session, seq);
     const event: FluxEvent = { seq, ts: '2026-01-01T00:00:00Z', session, type, payload };
-    await relay.emit(event);
+    await relay.emit(event, alert);
     await until(() => store.state.sessions.find((s) => s.session === session)?.lastSeq === seq);
   };
 };
@@ -66,8 +68,8 @@ const emitter = (store: Store, relay: FakeRelay) => {
 type Storage = ReturnType<typeof storeOptions>['storage'];
 
 // `storage` is given to bring a second store up on the first's, as the next page load would.
-const setup = async (storage?: Storage, settings = settingsFixture()) => {
-  const { relay, fetches, refuse } = await box(settings);
+const setup = async (storage?: Storage, settings = settingsFixture(), alerts = false) => {
+  const { relay, fetches, refuse } = await box(settings, alerts);
   const played = reactive<string[]>([]);
   const timers: (() => void)[] = [];
   const options = storeOptions({
@@ -204,4 +206,28 @@ test('triggers arriving together ring once; the box settings silence the ones tu
   expect(timers).toHaveLength(1);
   store.stop();
   expect(timers).toHaveLength(0);
+});
+
+// ADR 0042 § 13: a stamping box is the single judge. The device rings on the stamp alone, so an
+// event the device's own rule would ring for is silent unstamped, and a stamped one rings even
+// where that rule would not (the box judged it with what it knows: provenance, the tree).
+test('from a box that stamps its frames, only the stamp rings', async () => {
+  const { store, relay, played, emit, quiet } = await setup(undefined, settingsFixture(), true);
+  await until(() => store.state.alerts);
+  await store.setSound('ping');
+  played.length = 0;
+  await emit('i', 'ask', { askId: 'a1', question: 'Which?', timeoutAt: 't' });
+  await emit('r', 'session.state', { state: 'idle' });
+  expect(played).toEqual([]);
+  await emit('i', 'notify', { level: 'info', summary: 'progress' }, true);
+  expect(played).toEqual(['ping']);
+  quiet();
+  const red = { type: 'session.context', session: 'i', contextLevel: 'red', ring: true } as const;
+  await relay.ephemeral(red);
+  await until(() => store.state.sessions[1]?.contextLevel === 'red');
+  expect(played).toEqual(['ping']);
+  await relay.ephemeral({ ...red, contextLevel: 'amber' }, true);
+  await until(() => store.state.sessions[1]?.contextLevel === 'amber');
+  expect(played).toEqual(['ping', 'ping']);
+  store.stop();
 });
