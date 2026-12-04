@@ -47,8 +47,10 @@ export interface AttachmentStore {
   begin: (session: string, name: string, mime: string, size: number) => Promise<string>;
   chunk: (id: string, index: number, data: string) => Promise<void>;
   end: (id: string, hash: string) => Promise<{ path: string; size: number }>;
-  read: (id: string, offset: number, length: number) => Promise<AttachmentSlice>;
-  remove: (id: string) => Promise<void>;
+  // `read` and `remove` given a `session` refuse an attachment of any other session as unknown,
+  // so one session's id never reaches another's file (`attach.read`, `attach.delete`).
+  read: (id: string, offset: number, length: number, session?: string) => Promise<AttachmentSlice>;
+  remove: (id: string, session?: string) => Promise<void>;
   // Copies the file at `source` (absolute) in as an offered attachment of `session`; refuses a
   // missing file, a directory, anything not a regular file and anything over the offer cap.
   offer: (session: string, source: string) => Promise<AttachmentRecord>;
@@ -155,7 +157,8 @@ interface Shared {
   dir: string;
   now: () => Date;
   uploads: Map<string, Upload>;
-  record: (id: string) => AttachmentRecord;
+  // The row `id` names, `not_found` if there is none or, given `session`, it is another's.
+  record: (id: string, session?: string) => AttachmentRecord;
   // Deletes the file (or aborts its upload) and the row.
   drop: (r: AttachmentRecord) => Promise<void>;
 }
@@ -163,10 +166,13 @@ interface Shared {
 const shared = (options: AttachmentStoreOptions): Shared => {
   const sql = prepare(options.db);
   const uploads = new Map<string, Upload>();
-  const record = (id: string): AttachmentRecord => {
+  const record = (id: string, session?: string): AttachmentRecord => {
     const row = sql.byId.get(id);
-    if (row === undefined) throw new DaemonError('not_found', `no attachment ${id}`);
-    return toRecord(options.dir, row);
+    const found = row === undefined ? null : toRecord(options.dir, row);
+    if (found === null || (session !== undefined && found.session !== session)) {
+      throw new DaemonError('not_found', `no attachment ${id}`);
+    }
+    return found;
   };
   const drop = async (r: AttachmentRecord): Promise<void> => {
     const pending = uploads.get(r.id);
@@ -257,12 +263,12 @@ export const createAttachmentStore = (options: AttachmentStoreOptions): Attachme
   void sweep(s).catch(() => null);
   return {
     ...uploading(s),
-    read: async (id, offset, length) => {
-      const r = s.record(id);
+    read: async (id, offset, length, session) => {
+      const r = s.record(id, session);
       if (!r.complete) throw new DaemonError('not_found', `attachment ${id} is still uploading`);
       return readSlice(r, offset, length);
     },
-    remove: async (id) => s.drop(s.record(id)),
+    remove: async (id, session) => s.drop(s.record(id, session)),
     offer: (session, source) => offer(s, session, source),
     get: (session, ids) =>
       ids.map((id) => {

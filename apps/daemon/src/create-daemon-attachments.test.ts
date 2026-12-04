@@ -59,7 +59,7 @@ const pairedSession = async () => {
     branch: 'flux/attach',
     harness: 'claude',
   })) as { session: string };
-  return { d, session: created.session, root };
+  return { d, session: created.session, root, repo };
 };
 
 // Two chunks, then end with the real hash; a repeated chunk on the way is refused.
@@ -169,4 +169,32 @@ test('an attachment the operator removes before sending is deleted', async () =>
     'not_found',
   );
   await expect(call(d, 'attach.delete', { attachmentId })).rejects.toThrow('not_found');
+});
+
+// A device names the session it reads or deletes for (protocol.md § 7): through another
+// session's id, or one that does not exist, the file is unknown and stays. A call naming none,
+// from a device that predates the field, still works.
+test('attach.read and attach.delete refuse an attachment through another session', async () => {
+  const { d, session, root, repo } = await pairedSession();
+  dataDir = join(root, 'data');
+  const other = (await call(d, 'sessions.create', {
+    repo,
+    branch: 'flux/other',
+    harness: 'claude',
+  })) as { session: string };
+  const data = Buffer.from('belongs to the first session');
+  const attachmentId = await upload(d, session, data);
+  const read = (named: string) =>
+    call(d, 'attach.read', { attachmentId, offset: 0, length: 4, session: named });
+  const remove = (named: string) => call(d, 'attach.delete', { attachmentId, session: named });
+  await expect(read(other.session)).rejects.toThrow(`not_found: no attachment ${attachmentId}`);
+  await expect(read('nope')).rejects.toThrow('not_found: no session nope');
+  await expect(remove(other.session)).rejects.toThrow(`not_found: no attachment ${attachmentId}`);
+  await expect(remove('nope')).rejects.toThrow('not_found: no session nope');
+  expect(await read(session)).toMatchObject({ data: data.subarray(0, 4).toString('base64') });
+  expect(await call(d, 'attach.read', { attachmentId, offset: 0, length: 4 })).toMatchObject({
+    size: data.length,
+  });
+  await remove(session);
+  await expect(read(session)).rejects.toThrow('not_found');
 });

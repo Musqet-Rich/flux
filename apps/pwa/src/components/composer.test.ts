@@ -114,7 +114,7 @@ test('send is disabled while a file uploads; × removes a chip and deletes it on
   await wrapper.find('.chip .remove').trigger('click');
   expect(chips(wrapper)).toEqual([]);
   await until(() => calls('attach.delete').length === 1);
-  expect(calls('attach.delete')).toEqual([{ attachmentId: 'id-notes.txt' }]);
+  expect(calls('attach.delete')).toEqual([{ attachmentId: 'id-notes.txt', session: 's1' }]);
   expect(store.composer('s1').text).toBe('wait');
   wrapper.unmount();
   store.stop();
