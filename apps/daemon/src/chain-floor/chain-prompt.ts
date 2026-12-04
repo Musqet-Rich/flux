@@ -41,6 +41,12 @@ const wakes = [
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
 ].join('\n');
 
+// The field marshal's addition to the wakes block (§ 6): how its generals' progress reaches it.
+const marshalWakes =
+  "A general's progress done with `needs: none` is digest: it never ages out, and flushes when " +
+  "your whole subtree goes quiet. A manager's done with its whole subtree quiet always wakes " +
+  'its parent, whatever `needs:` says.';
+
 const discipline = [
   'Keep the campaign state in a notes file, with the entry ids delivered to you.',
   'End each wake turn as read, act, log and stop.',
@@ -60,14 +66,14 @@ const general = [
   "Relay the operator's answer to a captain's question promptly.",
 ].join('\n');
 
-// Its parent, when it is live (neither archived nor down, as the tree rules have it): the manager
-// its reports go to.
+// Its parent, unless archived: the manager its reports go to. A `down` parent still counts, since
+// its children stay routed and § 10's escalation covers it.
 const liveParent = (
   tree: ReturnType<typeof treeIndex>,
   s: SessionSummary,
 ): SessionSummary | undefined => {
   const parent = s.parent === undefined ? undefined : tree.get(s.parent);
-  return parent?.archived === true || parent?.down === true ? undefined : parent;
+  return parent?.archived === true ? undefined : parent;
 };
 
 // The appended lines for `session`, or undefined when it is outside the tree.
@@ -84,7 +90,9 @@ export const chainPrompt = (
   const depth = `You are at depth ${String(tree.depth(session))} of the Flux command chain (the field marshal is 0).`;
   const reports =
     parent === undefined ? [] : [`You report to manager session ${parent.session}. ${report}`];
-  const rank = self.parent === undefined ? marshal : general;
-  const lines = manager ? [noAsk, wakes, discipline, rank] : [watch];
+  const isMarshal = self.parent === undefined;
+  const rank = isMarshal ? marshal : general;
+  const block = isMarshal ? `${wakes}\n${marshalWakes}` : wakes;
+  const lines = manager ? [noAsk, block, discipline, rank] : [watch];
   return [depth, ...reports, ...lines].join('\n\n');
 };
