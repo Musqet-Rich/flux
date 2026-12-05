@@ -9,8 +9,8 @@ import type { ChipCount, TreeSession } from './tree-types.ts';
 // activity, so it is never hidden behind `running` or `idle`. A chip is the box's snake_case
 // `attention` value as sent; the row's CSS class is that value too.
 
-// The chips in precedence order, the first that applies winning. `paused_since_restart` is not
-// on the wire yet: S2-17 (§ 12) supplies it, ranked here with the other pause.
+// The chips in precedence order, the first that applies winning. `paused_since_restart` (§ 12)
+// ranks with the other pause.
 const precedence = [
   'needs_you',
   'down',

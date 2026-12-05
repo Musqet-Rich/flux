@@ -44,8 +44,10 @@ import { wakeRows } from './wake-rows.ts';
 //
 // With the chain gate closed it reads nothing and sends nothing. With `routing: off`
 // (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
-// in flight and tracks pacing and rate limits. Settling an in-flight wake across a restart is
-// S2-17's.
+// in flight and tracks pacing and rate limits.
+//
+// Restarts (§ 12, settle-restart.ts): the deliveries pause set at a start shuts the send gate for
+// every manager until the operator's first send to a `chain` manager, or "resume all".
 
 // What a wake needs of the manager's supervisor.
 export type WakeTarget = Pick<SessionSupervisor, 'send' | 'state' | 'unconsumed'>;
@@ -82,6 +84,12 @@ export interface Delivery {
   holdEnded: (session: string) => void;
   // The operator tapped "release" on its row (`sessions.release`): a tripped breaker resets too.
   release: (session: string) => void;
+  // Connected with the chain gate open.
+  live: () => boolean;
+  // § 12: lifts the deliveries pause, if set, and looks at every `chain` manager's inbox again.
+  resumeAll: () => void;
+  // Looks at every `chain` manager's inbox again, lifting nothing (a self-update's start).
+  look: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -97,11 +105,13 @@ export interface DeliveryOptions extends StormsOptions {
   flush?: Flush;
   // The operator holds (§ 5, hold/hold-gate.ts); none holds nothing.
   hold?: HoldGate;
+  // § 12's deliveries pause (restart-pause.ts); none never pauses.
+  pause?: { paused: () => boolean; lift: () => boolean };
   now?: () => number;
   schedule?: (run: () => void, ms: number) => Timer;
 }
 
-const { firstWaitMs, maxDelayMs, spacingMs, realSchedule } = deliveryPace;
+const { firstWaitMs, maxDelayMs, spacingMs, realSchedule, forget, isConflict } = deliveryPace;
 
 // The delivery's state: one `Pace` per manager, each harness's last `rate_limit` windows.
 interface Core {
@@ -116,6 +126,7 @@ interface Core {
   paces: Map<string, Pace>;
   limits: Map<HarnessKind, readonly RateWindow[]>;
   storms: Storms;
+  pause: DeliveryOptions['pause'];
   sinks: DeliverySinks | null;
   stopped: boolean;
 }
@@ -156,10 +167,6 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   c.storms.settled(c.inbox.settle(manager, b.wakeSeq, outcome));
   poke(c, manager, false);
 };
-
-// The supervisor's `conflict`: another write got in first, or the session closed meanwhile.
-const isConflict = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'conflict';
 
 // Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
@@ -259,13 +266,6 @@ const rideAlong = (c: Core, manager: string): RideAlong | null => {
   return { text, failed };
 };
 
-// A burst wait is forgotten, its timer with it.
-const forget = (p: Pace): void => {
-  p.firstAt = null;
-  p.timer?.cancel();
-  p.timer = null;
-};
-
 const gate = (c: Live, manager: string, at: number) => {
   const record = recordOf(c.sessions, manager);
   const supervisor = record === null ? null : c.sinks.supervisor(record);
@@ -274,7 +274,7 @@ const gate = (c: Live, manager: string, at: number) => {
     state: supervisor?.state() ?? 'ended',
     unconsumed: supervisor?.unconsumed() ?? false,
     windows: (record === null ? undefined : c.limits.get(record.harness)) ?? [],
-    paused: c.storms.paused(manager),
+    paused: c.storms.paused(manager) || c.pause?.paused() === true,
     now: at,
   });
   return { verdict, supervisor };
@@ -386,6 +386,7 @@ const stormEdges = (c: Core) => ({
   live: (): boolean => isOpen(c) && routingOn(c),
   changed: (): void => c.sinks?.treeChanged?.(),
   phone: c.sinks?.push ?? null,
+  restartPaused: (): boolean => c.pause?.paused() === true,
 });
 
 const interrupted = (c: Core, session: string): void => {
@@ -419,6 +420,23 @@ const holdCalls = (c: Core): Pick<Delivery, 'holdEnded' | 'release'> => {
   };
 };
 
+// Every burst wait starts again from now and each `chain` manager is looked at.
+const look = (c: Core): void => {
+  for (const p of c.paces.values()) forget(p);
+  for (const s of c.sessions.list()) if (s.chain === true) poke(c, s.session, false);
+};
+
+// § 12's deliveries pause lifts, if set: every stuck clock starts again from now, and the tree
+// rows' chips move. Only the operator lifts it: a send to a `chain` manager, or "resume all".
+const resumeAll = (c: Core): void => {
+  if (!isOpen(c)) return;
+  if (c.pause?.lift() === true) {
+    c.storms.resumed();
+    c.sinks.treeChanged?.();
+  }
+  look(c);
+};
+
 // The delivery's state from its options: the real clock and timers unless given.
 const coreOf = (options: DeliveryOptions): Core => {
   const now = options.now ?? Date.now;
@@ -428,7 +446,8 @@ const coreOf = (options: DeliveryOptions): Core => {
   const flush = options.flush ?? deliveryPace.noFlush;
   const hold = options.hold ?? deliveryPace.noHold;
   const state = { paces: new Map(), limits: new Map(), sinks: null, stopped: false };
-  return { log, sessions, inbox, settings, flush, hold, now, schedule, storms, ...state };
+  const pause = options.pause;
+  return { log, sessions, inbox, settings, flush, hold, now, schedule, storms, pause, ...state };
 };
 
 export const createDelivery = (options: DeliveryOptions): Delivery => {
@@ -444,10 +463,14 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     interrupted: (session) => {
       interrupted(c, session);
     },
-    // The operator's send resets the manager's tripped breaker (§ 11).
+    // The operator's send resets the manager's tripped breaker (§ 11), and a send to any `chain`
+    // manager lifts the deliveries pause (§ 12).
     operatorWrote: (session) => {
       if (isOpen(c)) c.storms.reset(session);
       operatorTurn(c, session);
+      if (c.pause?.paused() === true && recordOf(c.sessions, session)?.chain === true) {
+        resumeAll(c);
+      }
     },
     rideAlong: (session) => rideAlong(c, session),
     stormDue: (manager) => c.storms.flushDue(manager),
@@ -458,6 +481,13 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       switched(c);
     },
     ...holdCalls(c),
+    live: () => isOpen(c),
+    resumeAll: () => {
+      resumeAll(c);
+    },
+    look: () => {
+      if (isOpen(c)) look(c);
+    },
     stop: () => {
       c.stopped = true;
       c.storms.stop();

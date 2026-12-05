@@ -48,7 +48,8 @@ export interface Router extends RouterOverride {
   // The session's agent was closed (any close, an idle one's included): nothing it was sent will
   // be taken now, so its tally goes.
   closed: (session: string) => void;
-  // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
+  // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts),
+  // and what the router held of it in memory, as on a close.
   forget: (session: string) => void;
   // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
   note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
@@ -191,11 +192,10 @@ export const createRouter = (options: RouterOptions): Router => {
     interrupted: (session) => {
       if (open()) parts.interrupted(session);
     },
-    closed: (session) => {
-      parts.closed(session);
-    },
+    closed: parts.closed,
     forget: (session) => {
       options.marks.forget(session);
+      parts.closed(session);
     },
     limited: (session, since) => {
       if (open()) parts.limited(session, since);

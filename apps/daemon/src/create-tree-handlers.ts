@@ -22,14 +22,14 @@ export type TreeHandlers = Pick<
 >;
 
 // The operator's "release" on a row (§ 17): ends the session's operator hold (§ 5) and resets a
-// tripped breaker (§ 11). With no session it is "resume all", § 12's deliveries-paused flag,
-// which is S2-17's; until then it changes nothing.
+// tripped breaker (§ 11). With no session it is "resume all": it lifts § 12's deliveries pause.
 const release = (
   ctx: HandlerContext,
   session: string | undefined,
 ): Promise<Record<string, never>> => {
   requireTree(ctx);
-  if (session !== undefined) {
+  if (session === undefined) ctx.delivery?.resumeAll();
+  else {
     ctx.sessions.get(session);
     // The breaker resets even if ending the hold throws.
     try {

@@ -10,8 +10,8 @@ import type { TreeRole, TreeRow } from './tree-types.ts';
 
 export type TreeAction = 'release' | 'resume-all';
 
-// The `attention` value for a manager whose deliveries are paused since a restart. The wire has
-// no such value yet: S2-17 (§ 12) supplies it, in the snake_case of the other attention values.
+// The `attention` value the box sends for a `chain` manager while deliveries are paused since a
+// restart (§ 12).
 const pausedSinceRestart = 'paused_since_restart';
 
 const managers: ReadonlySet<TreeRole> = new Set(['marshal', 'general']);

@@ -6,7 +6,6 @@ import type { HeldStore, HeldWrite } from './create-held-store.ts';
 import type { PushMessage } from './create-notifier.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { dropHeldWrites } from './drop-held-writes.ts';
-import { selfUpdateMarker } from './self-update-marker.ts';
 
 // What a daemon start does with the writes a nudge sequence was holding when the last daemon
 // stopped (ADR 0042 § 20, amending ADR 0017's restart). After a self-update the held writes are
@@ -22,6 +21,8 @@ export interface SettleHeldOptions {
   sessions: Pick<SessionStore, 'get'>;
   settings: { get: () => FluxSettings };
   push: (message: PushMessage) => Promise<void>;
+  // The chain gate is open, so the routing work of a start runs after this.
+  routed?: boolean;
 }
 
 const titleOf = (sessions: SettleHeldOptions['sessions'], session: string): string => {
@@ -45,9 +46,22 @@ const summary = (lines: string[]): string =>
 const anyToggle = (flux: FluxSettings): boolean =>
   flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
 
+// After a self-update with the chain gate open (`routed`), a held `wake` (ADR 0042 § 7) is
+// dropped, not delivered: the start sends its entries back to `queued` and wakes the manager
+// afresh (delivery/settle-restart.ts), so its old text would carry them twice. With the gate
+// closed nothing is dropped, as before.
+const dropWakes = (options: SettleHeldOptions, sessions: readonly string[]): string[] => {
+  for (const session of sessions) {
+    const wakes = options.held.held(session).filter((w) => w.sender.kind === 'wake');
+    const seqs = wakes.map((w) => w.seq);
+    if (seqs.length > 0) dropHeldWrites(options, session, 'daemon restarted', seqs);
+  }
+  return options.held.sessions();
+};
+
 const settle = (options: SettleHeldOptions, selfUpdate: boolean): string[] => {
   const sessions = options.held.sessions();
-  if (selfUpdate) return sessions;
+  if (selfUpdate) return options.routed === true ? dropWakes(options, sessions) : sessions;
   const lines: string[] = [];
   let first: string | null = null;
   for (const session of sessions) {
@@ -64,17 +78,11 @@ const settle = (options: SettleHeldOptions, selfUpdate: boolean): string[] => {
   return [];
 };
 
+// At start, alongside settling, the self-update marker (self-update-marker.ts) decides, read
+// once by settle-orphans.ts, which hands the same answer to ADR 0042 § 12's restart.
 export interface HeldAtStart extends SettleHeldOptions {
   dataDir: string;
   now: Date;
 }
 
-// At start, alongside settling: the marker decides. Returns the sessions a self-update left
-// holding writes, for their supervisors to resume.
-const atStart = (options: HeldAtStart): string[] =>
-  settle(options, selfUpdateMarker.consume(options.dataDir, options.now));
-
-export const settleHeldWrites: { settle: typeof settle; atStart: typeof atStart } = {
-  settle,
-  atStart,
-};
+export const settleHeldWrites: { settle: typeof settle } = { settle };

@@ -10,9 +10,9 @@ import type { SessionRecord } from '../create-session-store.ts';
 // unconsumed write, `until` is a recheck after the turn binder's settle window (30 seconds),
 // which may forget a folded write without logging anything.
 //
-// Shut too while the manager's breaker is tripped (`paused`, § 11), until the operator resets it.
-// The operator hold (§ 5) is delivery's own check beside this one. Still to come, each with its
-// slice: the deliveries-paused flag after a restart (S2-17) and a due compaction going first
+// Shut too while the manager's breaker is tripped (`paused`, § 11), until the operator resets it,
+// and while § 12's deliveries pause is set (delivery passes both as `paused`). The operator hold
+// (§ 5) is delivery's own check beside this one. Still to come: a due compaction going first
 // (S2-18).
 
 export interface GateInput {

@@ -93,7 +93,8 @@ interface Parts {
   gate: PairingGate;
   agents: HarnessKind[];
   shell: ShellRunner;
-  // Sends the `restarted` push when a start drops held writes (ADR 0042 § 20).
+  // Sends the `restarted` push when a start drops held writes or interrupted routed work (ADR
+  // 0042 §§ 12, 20).
   push: Notifier['push'];
 }
 
@@ -119,6 +120,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
   try {
     // First-run seed of the default Agents (Help); idempotent, daemon-only (ADR 0008).
     parts.services.settings.seedDefaults();
+    // Settling, then ADR 0042 § 12's routing work, before any held write is resumed.
     const settled = parts.services.settle(parts.push);
     // Writes a self-update left held are delivered once settling is done (ADR 0042 § 20).
     for (const session of settled.resume ?? []) {

@@ -32,8 +32,8 @@ export interface Services extends Stores {
   git: GitService;
   // Refuses (`conflict`) while another daemon holds the directory (ADR 0017).
   lock: () => DaemonLock;
-  // `push` sends the `restarted` push when held writes are dropped (ADR 0042 § 20).
-  settle: (push?: NonNullable<SettleOrphansOptions['heldWrites']>['push']) => Settled;
+  // `push` sends the one `restarted` push a start makes (ADR 0042 §§ 12, 20).
+  settle: (push?: Push) => Settled;
   close: () => void;
 }
 
@@ -44,6 +44,27 @@ export interface ServicesOptions {
   // The environment's repositories directory; the settings store overrides it once one is set.
   reposDir: string;
 }
+
+type Push = NonNullable<SettleOrphansOptions['heldWrites']>['push'];
+
+// A start settles, in order (ADR 0017, ADR 0042 §§ 12, 20): what the last daemon left
+// (settle-orphans.ts, which reads the self-update marker and drops or keeps held writes, a held
+// `wake` dropped either way), then the routing work (delivery/settle-restart.ts). Settling's
+// held-write push is kept back so the restart sends one push in all. The daemon resumes the
+// sessions a self-update left holding writes (`resume`) only after both.
+const settle = (stores: Stores, dataDir: string, push: Push): Settled => {
+  const held: Parameters<Push>[0][] = [];
+  const keep: Push = (message) => {
+    held.push(message);
+    return Promise.resolve();
+  };
+  const now = new Date();
+  const heldWrites = { ...stores, dataDir, push: keep, now, routed: stores.delivery.live() };
+  const settled = settleOrphans({ ...stores, heldWrites });
+  const interrupted = settled.interrupted ?? [];
+  stores.restart({ selfUpdate: settled.selfUpdate === true, now, interrupted, held }, push);
+  return settled;
+};
 
 export const openServices = (options: ServicesOptions): Services => {
   const worktreesDir = join(options.dataDir, 'worktrees');
@@ -60,12 +81,7 @@ export const openServices = (options: ServicesOptions): Services => {
     git: createGitService(),
     lock: () => acquireDaemonLock(options.dataDir),
     settle: (push) =>
-      settleOrphans({
-        ...stores,
-        ...(push === undefined
-          ? {}
-          : { heldWrites: { ...stores, dataDir: options.dataDir, push, now: new Date() } }),
-      }),
+      push === undefined ? settleOrphans(stores) : settle(stores, options.dataDir, push),
     close: () => {
       asks.close();
       db.close();

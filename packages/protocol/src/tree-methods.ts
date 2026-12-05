@@ -21,7 +21,7 @@ export interface TreeMethods {
     result: TreeChange;
   };
   // Ends the session's operator hold (§ 5), its managers told "released by operator". With no
-  // session it is "resume all" (§ 12's deliveries-paused flag, a later slice). Refused like the
+  // session it is "resume all": it lifts § 12's deliveries pause after a restart. Refused like the
   // two above while the chain gate is closed.
   'sessions.release': { params: { session?: string }; result: Record<string, never> };
 }
