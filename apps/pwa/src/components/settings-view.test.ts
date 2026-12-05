@@ -167,3 +167,36 @@ test('nothing matching says so, and clearing or Escape brings everything back', 
   expect((search.element as HTMLInputElement).value).toBe('');
   stop();
 });
+
+// Opened straight from a reload the link is not up yet: the screen asks once the box answers,
+// rather than failing offline and staying on "Loading…" until it is reopened.
+test('opened while the box is away, fetches its settings once it is back', async () => {
+  const box = await pairedStore([], {
+    'devices.list': () => [],
+    'settings.get': () => settingsFixture(),
+    'skills.list': () => ({ skills: [] }),
+    'daemon.checkUpdate': () => ({
+      current: '1.4.0',
+      latest: null,
+      available: false,
+      verified: null,
+    }),
+  });
+  box.relay.hostLeave();
+  await until(() => box.store.state.status !== 'connected');
+  const wrapper = mount(SettingsView, { props: { store: box.store } });
+  await flushPromises();
+  for (const method of ['settings.get', 'devices.list', 'skills.list', 'daemon.checkUpdate']) {
+    expect(box.calls(method)).toHaveLength(0);
+  }
+  expect(box.store.state.settings).toBeNull();
+  box.relay.hostJoin();
+  await until(() => box.store.state.settings !== null);
+  // At least once: with a sound chosen the reconnect itself asks for settings too.
+  expect(box.calls('settings.get').length).toBeGreaterThan(0);
+  expect(box.calls('devices.list')).toHaveLength(1);
+  await until(() => box.calls('skills.list').length === 1);
+  await until(() => box.calls('daemon.checkUpdate').length === 1);
+  wrapper.unmount();
+  box.store.stop();
+});

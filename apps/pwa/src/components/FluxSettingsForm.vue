@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { FluxSettings, HarnessKind } from '@flux/protocol';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
+import { useWhenConnected } from '../composables/useWhenConnected.ts';
 import type { Store } from '../store/create-store.ts';
 import { version as appVersion } from '../version.ts';
 import ContextThresholds from './ContextThresholds.vue';
@@ -112,9 +113,12 @@ const retryUpdate = async (): Promise<void> => {
   await props.store.updateDaemon(target);
 };
 
-onMounted(() => {
-  void props.store.checkUpdate();
-});
+useWhenConnected(
+  () => props.store.state.status,
+  () => {
+    void props.store.checkUpdate();
+  },
+);
 
 const fields = [
   'reposDir',

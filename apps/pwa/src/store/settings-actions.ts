@@ -1,5 +1,6 @@
 import type { SettingsPatch } from '@flux/protocol';
 
+import { ClientError } from '../client/client-error.ts';
 import type { SoundName } from '../sound/notification-sounds.ts';
 import { boxLink } from './box-link.ts';
 import { foldedStrips } from './folded-strips.ts';
@@ -73,7 +74,8 @@ const checkUpdate = async (i: StoreInternals): Promise<void> => {
     i.state.updateCheck = await boxLink.call(i, 'daemon.checkUpdate', {});
   } catch {
     if (i.link !== link) return;
-    i.state.updateCheck = {
+    // A refetch that failed (the link dropped mid-call) keeps the answer already shown.
+    i.state.updateCheck ??= {
       current: i.state.daemonVersion ?? '',
       latest: null,
       available: false,
@@ -104,9 +106,12 @@ const refreshSkills = async (i: StoreInternals): Promise<void> => {
   const link = i.link;
   try {
     await relistSkills(i);
-  } catch {
+  } catch (error) {
     if (i.link !== link) return;
-    // Older daemon or offline: keep any list already fetched, else show none.
+    // Offline: no answer yet, so the list stays unknown (null) and the next fetch once connected
+    // seeds it; an editor that took an empty list would never reseed. An older daemon, without
+    // the methods: keep any list already fetched, else show none.
+    if (error instanceof ClientError && error.code === 'offline') return;
     i.state.skills = i.state.skills ?? [];
   }
 };

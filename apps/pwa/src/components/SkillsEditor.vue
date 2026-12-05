@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Skill } from '@flux/protocol';
 import { skillName } from '@flux/protocol';
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
+import { useWhenConnected } from '../composables/useWhenConnected.ts';
 import type { Store } from '../store/create-store.ts';
 import Icon from './Icon.vue';
 
@@ -49,9 +50,12 @@ watch(
   { immediate: true },
 );
 
-onMounted(() => {
-  void props.store.refreshSkills();
-});
+useWhenConnected(
+  () => props.store.state.status,
+  () => {
+    void props.store.refreshSkills();
+  },
+);
 
 const names = computed(() => rows.value.map((r) => r.name.trim()));
 const storedBody = (name: string): string | null =>
