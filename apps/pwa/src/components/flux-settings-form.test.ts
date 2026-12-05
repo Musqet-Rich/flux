@@ -319,3 +319,32 @@ test('searching for routing shows no Save while the switch is not offered', asyn
   wrapper.unmount();
   box.store.stop();
 });
+
+// The ask-tool switch: only from a box that sends `askTool`, since an older one refuses the key.
+test('the ask-tool switch shows only when the box sends askTool and saves flux.askTool', async () => {
+  let current: Settings = settingsFixture();
+  const box = await pairedStore([], {
+    'settings.get': () => current,
+    'settings.set': (p) => {
+      current = { ...current, flux: { ...current.flux, ...p.flux } };
+      return current;
+    },
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find('input.ask-tool').exists()).toBe(false);
+  current = settingsFixture({ flux: { ...settingsFixture().flux, askTool: true } });
+  await box.store.refreshSettings();
+  await flushPromises();
+  const ask = wrapper.find<HTMLInputElement>('input.ask-tool');
+  expect(ask.element.checked).toBe(true);
+  expect(wrapper.find('[data-setting="flux-ask-tool"]').text()).toMatch(
+    /^Ask tool \(flux_ask\)[^]*flux_ask[^]*blocked[^]*started or restarted after the change\.$/u,
+  );
+  await ask.setValue(false);
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ flux: { askTool: false } }]);
+  box.store.stop();
+});

@@ -20,8 +20,15 @@ defineEmits<{ back: [] }>();
 
 const query = ref('');
 const trimmed = computed(() => query.value.trim());
-// The context thresholds are on screen only for a box that takes them (`hello.context`).
-const absent = computed(() => new Set(props.store.state.contextSettings ? [] : ['flux-context']));
+// The context thresholds are on screen only for a box that takes them (`hello.context`), the
+// ask-tool switch only for a box that sends it.
+const absent = computed(
+  () =>
+    new Set([
+      ...(props.store.state.contextSettings ? [] : ['flux-context']),
+      ...(props.store.state.settings?.flux.askTool === undefined ? ['flux-ask-tool'] : []),
+    ]),
+);
 const visible = computed(() => settingsIndex.search(trimmed.value, absent.value));
 
 const clear = (): void => {

@@ -31,9 +31,10 @@ export const whatsNew: WhatsNewSection[] = [
       "When you answer the operator's own message in a session with no manager, your reply is the status: no flux_notify is needed, and a reply ending on a question reaches the operator once. Sessions with a manager still report every turn.",
       'The reply push is skipped while the operator has that session open and active in the app.',
       'Cancelling flux_ask now settles the question as aborted on the box too.',
-      'The sidebar header is tidier and session titles keep their words before the state chip gives way.',
       'Managers have flux_session_wait: it waits until a session is idle, asks a question, or reports done or blocked (up to 60 minutes), instead of polling flux_session_read.',
       "Deleting a session's worktree is now refused before the session is stopped when it holds uncommitted or unpushed work, so a refused delete leaves the agent running.",
+      'The sidebar header is tidier: the collapse button sits in it, New session is a + button, and session titles take priority over the count and state chip.',
+      'Settings has an Ask tool (flux_ask) switch, on by default. Off, sessions started or restarted after the change have no flux_ask: they raise decisions in their reply and end the turn blocked with the question in needs:.',
     ],
   },
 ];

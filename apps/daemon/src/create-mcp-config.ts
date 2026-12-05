@@ -23,19 +23,22 @@ const serverEntry = (args: string[], socket: string, session: string) => ({
 // `manager` is the resolved session flag: only a manager session gets the `flux-manager` server.
 // When false the config is byte-identical to a non-manager build (a single `flux` server).
 // `chain` (ADR 0042 § 3) starts both servers with --chain: the floor drops flux_ask and the manager
-// tools gain `report` and `brief`; when false neither server's arguments change.
+// tools gain `report` and `brief`; when false neither server's arguments change. `ask` false (the
+// operator's ask-tool switch off) starts the `flux` server with --no-ask, which drops flux_ask from
+// the floor; a chain manager's --chain already does, so it is not repeated there.
 export const createMcpConfig = (
   options: McpConfigOptions,
-): ((session: string, manager: boolean, chain?: boolean) => string) => {
+): ((session: string, manager: boolean, chain?: boolean, ask?: boolean) => string) => {
   const dir = join(options.dataDir, 'mcp');
   mkdirSync(dir, { recursive: true });
   const fluxEntry = fluxMcpEntry();
-  return (session, manager, chain = false) => {
+  return (session, manager, chain = false, ask = true) => {
     const path = join(dir, `${session}.json`);
     const tail = chain ? ['--chain'] : [];
+    const noAsk = ask || chain ? [] : ['--no-ask'];
     const config = {
       mcpServers: {
-        flux: serverEntry([fluxEntry, ...tail], options.controlSocket, session),
+        flux: serverEntry([fluxEntry, ...tail, ...noAsk], options.controlSocket, session),
         ...(manager
           ? {
               'flux-manager': serverEntry(

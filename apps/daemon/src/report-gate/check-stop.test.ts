@@ -18,7 +18,8 @@ const notify = (level: 'info' | 'done' | 'blocked', summary: string): EventInput
 });
 const reply = (text: string): EventInput => ({ type: 'msg.assistant', payload: { text } });
 
-const setup = () => {
+// `withheld` are the sessions spawned with the ask-tool switch off (ADR 0050).
+const setup = (withheld: string[] = []) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -39,7 +40,12 @@ const setup = () => {
   const fold = (session: string, source: string): void => {
     live.set(session, [...new Set(live.get(session)), source]);
   };
-  const base = { log, sessions, provenance: (id: string) => [...new Set(live.get(id))] };
+  const base = {
+    log,
+    sessions,
+    provenance: (id: string) => [...new Set(live.get(id))],
+    askWithheld: (id: string) => withheld.includes(id),
+  };
   // The first words of what the agent is told, or `pass`; the gate on, unset (its constant) or off.
   const check = (request: StopCheck): string => said(checkStop({ ...base, gate: true }, request));
   const unset = (request: StopCheck): string => said(checkStop(base, request));
@@ -167,4 +173,13 @@ test("the hook's newer message joins text only partly logged, with or without a 
   expect(told({ session: 'cap', tail: 'Which branch?' })).toContain(
     'Put any question you ended on',
   );
+});
+
+test('a captain spawned without flux_ask is told to report blocked, not to ask', () => {
+  const { turn, told } = setup(['cap']);
+  turn('cap', ['manager:fm'], [reply('hm')]);
+  expect(told({ session: 'cap' })).toMatch(
+    /^Before you stop: end with flux_notify done, or blocked/u,
+  );
+  expect(told({ session: 'cap' })).not.toContain('flux_ask');
 });

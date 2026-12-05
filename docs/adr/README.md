@@ -55,4 +55,5 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0047 | Pure progress is digest from any turn                                                              | accepted         |
 | 0048 | A self-update waits for busy sessions, warns them first, and tells them after                      | accepted         |
 | 0049 | When the operator wrote, the reply is the status                                                   | accepted         |
+| 0050 | An operator switch takes flux_ask away from new sessions                                           | accepted         |
 | 0051 | One what's-new source, bundled, read by help, the update message and the release notes             | accepted         |

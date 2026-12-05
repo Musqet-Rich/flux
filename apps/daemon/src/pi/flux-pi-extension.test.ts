@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { prTools } from '../pr-tools.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
@@ -19,6 +19,11 @@ type Tool = Parameters<PiExtensionApi['registerTool']>[0];
 const seen: unknown[] = [];
 let server: Server | null = null;
 const savedEnv = { ...process.env };
+
+// An ask-tool switch inherited from the shell running the tests must not hide flux_ask.
+beforeEach(() => {
+  delete process.env['FLUX_ASK_TOOL'];
+});
 
 afterEach(() => {
   server?.close();
@@ -100,6 +105,16 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   expect(registered['flux_pr_status']?.promptGuidelines[0]).toContain('flux_pr_status');
   expect(registered['flux_pr_wait']?.promptGuidelines[0]).toContain('flux_pr_wait');
   expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
+});
+
+test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
+  process.env['FLUX_ASK_TOOL'] = 'off';
+  expect(Object.keys(tools())).toEqual([
+    'flux_notify',
+    'flux_file_send',
+    'flux_pr_status',
+    'flux_pr_wait',
+  ]);
 });
 
 test('flux_ask blocks on the daemon and returns the answer; flux_notify returns at once', async () => {

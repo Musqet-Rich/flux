@@ -73,6 +73,12 @@ test('the floor drops flux_ask for a chain manager and keeps the rest', async ()
   expect((await listed([])).map((t) => t.name)).toContain('flux_ask');
 });
 
+test('--no-ask (the ask-tool switch off) drops flux_ask from the floor and keeps the rest', async () => {
+  const names = (await listed(['--no-ask'])).map((t) => t.name);
+  expect(names).not.toContain('flux_ask');
+  expect(names).toContain('flux_notify');
+});
+
 test('a chain manager’s tools take report and brief; a plain manager’s are unchanged', async () => {
   const chain = await listed(['--manager', '--chain']);
   expect(paramsOf(chain, 'flux_session_open')).toContain('report');

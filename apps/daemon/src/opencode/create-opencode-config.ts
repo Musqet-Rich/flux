@@ -16,16 +16,25 @@ export interface OpencodeConfigOptions {
   controlSocket: string;
 }
 
-// The Flux prompt (flux-prompt.ts), then the appended text.
-const instructions = (role: string | undefined): string => fluxPrompt.system(role);
+// The Flux prompt (flux-prompt.ts), its decision line following `ask` as the server's tools do,
+// then the appended text.
+const instructions = (role: string | undefined, ask: boolean): string =>
+  fluxPrompt.system(role, { ask });
 
-const config = (options: OpencodeConfigOptions, session: string, instructionsPath: string) => ({
+// `ask` false (the operator's ask-tool switch off, or a `chain` manager) starts the Flux server
+// without flux_ask.
+const config = (
+  options: OpencodeConfigOptions,
+  session: string,
+  instructionsPath: string,
+  ask: boolean,
+) => ({
   $schema: 'https://opencode.ai/config.json',
   instructions: [instructionsPath],
   mcp: {
     flux: {
       type: 'local',
-      command: [process.execPath, fluxMcpEntry()],
+      command: [process.execPath, fluxMcpEntry(), ...(ask ? [] : ['--no-ask'])],
       environment: { FLUX_CONTROL_SOCKET: options.controlSocket, FLUX_SESSION: session },
       enabled: true,
     },
@@ -34,16 +43,16 @@ const config = (options: OpencodeConfigOptions, session: string, instructionsPat
 
 export const createOpencodeConfig = (
   options: OpencodeConfigOptions,
-): ((session: string, role?: string) => string) => {
+): ((session: string, role?: string, ask?: boolean) => string) => {
   const dir = join(options.dataDir, 'opencode');
   mkdirSync(dir, { recursive: true });
-  return (session, role) => {
+  return (session, role, ask = true) => {
     const instructionsPath = join(dir, `${session}.md`);
     const configPath = join(dir, `${session}.json`);
-    writeFileSync(instructionsPath, instructions(role));
+    writeFileSync(instructionsPath, instructions(role, ask));
     writeFileSync(
       configPath,
-      `${JSON.stringify(config(options, session, instructionsPath), null, 2)}\n`,
+      `${JSON.stringify(config(options, session, instructionsPath, ask), null, 2)}\n`,
     );
     return configPath;
   };

@@ -292,6 +292,7 @@ test('settings: runtime values persist, env is read-only, harness config files a
       contextHighTokens: 150_000,
       contextRedTokens: 300_000,
       routing: true,
+      askTool: true,
     },
     env: {
       relayUrl: relay.url,

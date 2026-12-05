@@ -26,6 +26,10 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
   pairingUrl: () => string;
   revokeDevice: (deviceId: string) => Promise<void>;
   askTimeoutMs?: number;
+  // Whether the session's live agent was spawned without flux_ask (the ask-tool switch,
+  // create-ask-tool-spawns.ts); absent in tests that skip it, where every agent but a chain
+  // manager has it.
+  askWithheld?: (session: string) => boolean;
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;
@@ -128,6 +132,30 @@ const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
   return checkStop({ ...options, provenance, ...(gate === undefined ? {} : { gate }) }, request);
 };
 
+// Throws when the session's agent has no flux_ask, so a call that reaches the box anyway is
+// refused before anything is logged.
+const refuseAsk = (
+  options: ControlHandlerOptions,
+  record: { session: string; chain?: boolean },
+): void => {
+  // A `chain` manager has no flux_ask (ADR 0042 § 3): its server does not list it, and a blocked
+  // manager would stop its whole subtree.
+  if (record.chain === true) {
+    throw new DaemonError(
+      'bad_params',
+      'a chain manager has no flux_ask: put the question in your reply, then end the turn with flux_notify level blocked and the question in needs:',
+    );
+  }
+  // The ask-tool switch off. Judged by the agent's spawn, not the current switch, so an agent
+  // given the tool before the switch went off keeps it (create-ask-tool-spawns.ts).
+  if (options.askWithheld?.(record.session) === true) {
+    throw new DaemonError(
+      'bad_params',
+      'flux_ask is switched off on this box: put the question in your reply, then end the turn with flux_notify level blocked and the question in needs:',
+    );
+  }
+};
+
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
@@ -165,14 +193,7 @@ export const createControlHandler = (
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);
-    // A `chain` manager has no flux_ask (ADR 0042 § 3): its server does not list it, and a call
-    // that reaches the box anyway is refused, since a blocked manager stops its whole subtree.
-    if (record.chain === true) {
-      throw new DaemonError(
-        'bad_params',
-        'a chain manager has no flux_ask: put the question in flux_notify with level blocked and end your turn',
-      );
-    }
+    refuseAsk(options, record);
     return ask(options, record.session, request, signal);
   };
 };

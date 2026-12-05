@@ -158,6 +158,18 @@ test('chain agents round-trip in their own row; a bad row reads as none (ADR 004
   }
 });
 
+test('the ask tool is on until stored off, in its own row clear of the flux row', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  expect(store.getAskTool()).toBe(true);
+  store.setAskTool(false);
+  expect(createSettingsStore({ db, reposDir: '/x' }).getAskTool()).toBe(false);
+  expect(store.set({ askTool: true, notifyOnDone: false })).not.toHaveProperty('askTool');
+  expect(store.getAskTool()).toBe(false);
+  store.setAskTool(true);
+  expect(store.getAskTool()).toBe(true);
+});
+
 test('seedDefaults adds the Help Agent once, never duplicates, and survives a reopen', () => {
   const db = openDatabase(':memory:');
   const store = createSettingsStore({ db, reposDir: defaults.reposDir });

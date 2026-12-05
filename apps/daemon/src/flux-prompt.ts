@@ -5,9 +5,14 @@
 // survives whatever the role says.
 //
 // `decisions` is the one piece that raises a decision to the operator, chosen by the builder's
-// `ask` option (default true): `on` sends it through flux_ask; `off` is for a session without
-// flux_ask, and says the same for now until its own wording (raise it in the reply, end the turn
-// blocked with `needs:`) lands with the setting that selects it. `operatorReply` (ADR 0049) is
+// `ask` option (default true): `on` sends it through flux_ask; `off` is for a session spawned
+// without flux_ask (the operator's ask-tool switch, ADR 0050, or a `chain` manager, ADR 0042 § 3),
+// and has it raised in the reply, the turn ended blocked with the question in `needs:`, naming
+// the report format since the field marshal has no format line. It says the blocked notify holds
+// even on the operator's own turn, where `operatorReply` otherwise needs none (ADR 0049 § 4:
+// `blocked` stays the path for real decisions on any turn). The
+// spawn passes the same decision that gates the tool, so the prompt always agrees with the tool
+// list. `operatorReply` (ADR 0049) is
 // appended only for a session with no live parent (operator-prompt.ts): a flat session or the
 // field marshal, whose only other input is a prefixed wake, can tell the operator's message
 // apart; a child cannot tell its manager's send from the operator's, so it always reports.
@@ -18,7 +23,13 @@ const asked =
   'For any material decision (design choices, destructive actions, ambiguous requirements) ' +
   'call flux_ask instead of guessing.';
 
-const decisions: { on: string; off: string } = { on: asked, off: asked };
+const raised =
+  'For any material decision (design choices, destructive actions, ambiguous requirements), ' +
+  'do not guess: raise it in your reply with the problem, your recommendation and the options, ' +
+  'then end the turn with flux_notify level "blocked" and the question in needs: (status / needs / ' +
+  "next), even when you are answering the operator's own message.";
+
+const decisions: { on: string; off: string } = { on: asked, off: raised };
 
 const reports =
   'Call flux_notify with level "done" when the task is complete and "blocked" when you cannot ' +

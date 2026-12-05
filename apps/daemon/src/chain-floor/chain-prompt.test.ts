@@ -53,6 +53,9 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).toContain('depth 1');
   expect(text).toContain('You report to manager session fm.');
   expect(text).toContain('You have no flux_ask');
+  // The off decision line above it says how to raise a question (ADR 0050); this does not repeat it.
+  expect(text).not.toContain('whatever the text above says');
+  expect(text).toContain('is answered by an ordinary message');
   expect(text).toContain('How wakes work');
   expect(text).toContain('exactly `none`');
   expect(text).toContain('a restart');

@@ -28,6 +28,9 @@ export interface SettingsStore {
   // The routing kill switch (ADR 0042 § 15), its own row; on unless stored off.
   getRouting: () => boolean;
   setRouting: (on: boolean) => void;
+  // Whether new sessions get `flux_ask`, its own row like routing; on unless stored off.
+  getAskTool: () => boolean;
+  setAskTool: (on: boolean) => void;
   // First-run seeding of the default Agents (the "Help" Agent). Runs once ever, guarded by a
   // marker row: it adds "Help" only when no Agent of that name exists, and never re-adds it after
   // the operator deletes it — so it neither clobbers an operator's edits nor resurrects a deletion.
@@ -61,6 +64,7 @@ const agentsKey = 'agents';
 const seededKey = 'defaults_seeded';
 const chainAgentsKey = 'chain_agents';
 const routingKey = 'routing';
+const askToolKey = 'ask_tool';
 
 const defaults = (reposDir: string): FluxSettings => ({
   reposDir,
@@ -184,6 +188,17 @@ const routingRow = (
   },
 });
 
+// Its own row, like routing, so a rolled-back daemon never meets the key in the `flux` row.
+const askToolRow = (
+  value: (row: string) => unknown,
+  upsert: StatementSync,
+): Pick<SettingsStore, 'getAskTool' | 'setAskTool'> => ({
+  getAskTool: () => value(askToolKey) !== 'off',
+  setAskTool: (on) => {
+    upsert.run(askToolKey, on ? 'on' : 'off');
+  },
+});
+
 export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
@@ -218,6 +233,7 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
       upsert.run(chainAgentsKey, JSON.stringify(names));
     },
     ...routingRow(value, upsert),
+    ...askToolRow(value, upsert),
     seedDefaults: () => {
       const saved = getAgents();
       const upgraded = saved.map((agent) => upgradeHelpAgent(agent));

@@ -26,12 +26,23 @@ export interface GateFacts {
   tail: string;
   // The agent has a background task open (the hook's `background_tasks`).
   background: boolean;
+  // The agent was spawned with flux_ask (ADR 0050; never a `chain` manager), so the captain's
+  // texts may point it there.
+  ask: boolean;
 }
 
 export interface GateVerdict {
   // Absent when the turn may end; otherwise what the agent is told.
   block?: string;
 }
+
+// A captain spawned without flux_ask (ADR 0050) is told to raise the question in a blocked notify.
+const captainWithoutAsk = {
+  reason:
+    'Before you stop: end with flux_notify done, or blocked with the question in needs: if you need an answer, as status / needs / next.',
+  question:
+    'You ended on a question. Put it in needs: of a flux_notify level blocked (status / needs / next), or drop it if it needs no answer.',
+};
 
 const reasons: Record<GateRole, string> = {
   captain:
@@ -60,6 +71,12 @@ const reported = (f: GateFacts): boolean =>
   (f.role === 'captain' && f.asks.length > 0) ||
   f.notifies.some((n) => passes(f.role, f.background, n));
 
+const reasonFor = (f: GateFacts): string =>
+  f.role === 'captain' && !f.ask ? captainWithoutAsk.reason : reasons[f.role];
+
+const questionFor = (f: GateFacts): string =>
+  f.role === 'captain' && !f.ask ? captainWithoutAsk.question : questions[f.role];
+
 export const gateVerdict = (f: GateFacts): GateVerdict => {
   const last = f.notifies.at(-1)?.seq ?? -1;
   const question = trailingQuestion({
@@ -68,6 +85,6 @@ export const gateVerdict = (f: GateFacts): GateVerdict => {
     notifies: f.notifies,
   });
   if (!reported(f))
-    return { block: question === null ? reasons[f.role] : reasons[f.role] + alsoQuestion };
-  return question === null ? {} : { block: questions[f.role] };
+    return { block: question === null ? reasonFor(f) : reasonFor(f) + alsoQuestion };
+  return question === null ? {} : { block: questionFor(f) };
 };

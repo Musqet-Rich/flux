@@ -33,10 +33,12 @@ const listDevices = (ctx: HandlerContext, peer: Peer): Device[] =>
   });
 
 const readSettings = async (ctx: HandlerContext): Promise<Settings> => ({
-  // `routing` (ADR 0042 § 15) likewise only once `chain` can be set.
-  flux: chainGate.open(ctx)
-    ? { ...ctx.settings.get(), routing: ctx.settings.getRouting() }
-    : ctx.settings.get(),
+  // `routing` (ADR 0042 § 15) likewise only once `chain` can be set; `askTool` always.
+  flux: {
+    ...ctx.settings.get(),
+    ...(chainGate.open(ctx) ? { routing: ctx.settings.getRouting() } : {}),
+    askTool: ctx.settings.getAskTool(),
+  },
   env: ctx.env,
   harnessConfig: await ctx.harnessConfig.read(),
   agents: ctx.settings.getAgents(),
@@ -57,10 +59,12 @@ const setRouting = (ctx: HandlerContext, on: boolean | undefined): void => {
 // A threshold that moved re-levels every session at once (ADR 0042 § 20), silently: the
 // operator just made the change, so nothing is pushed for it.
 const setFlux = (ctx: HandlerContext, patch: Partial<FluxSettings>): void => {
-  const { routing, ...rest } = patch;
+  const { routing, askTool, ...rest } = patch;
   const before = ctx.settings.get();
   const after = ctx.settings.set(rest);
   setRouting(ctx, routing);
+  // Read at each spawn, so only sessions started after this see it (protocol.md § 7).
+  if (askTool !== undefined) ctx.settings.setAskTool(askTool);
   if (
     before.contextHighTokens !== after.contextHighTokens ||
     before.contextRedTokens !== after.contextRedTokens
