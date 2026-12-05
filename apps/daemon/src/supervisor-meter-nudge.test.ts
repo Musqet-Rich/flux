@@ -26,6 +26,9 @@ test("with the meter on, the sequence's steps and its held write go out as they 
   await h.supervisor.send('carry on', [], [], null, [], 'operator');
   await until(() => h.sent().length === 4);
   await until(() => h.supervisor.state() === 'idle');
+  // One reading, the held write's turn: the first turn's and the notes turn's went with the
+  // compaction. Read before `next` is sent, whose own turn's reading may land at any time after.
+  expect(h.sessions.meterSpan('s1')).toMatchObject({ tokens: 19_535, from: 'compaction' });
   await h.supervisor.send('next', [], [], null, [], 'operator');
   await until(() => h.sent().length === 5);
   expect(h.sent()).toEqual([
@@ -35,8 +38,5 @@ test("with the meter on, the sequence's steps and its held write go out as they 
     'carry on',
     'next\n\nmeter: ctx 19k / 15k, 0 min and 20k tokens since last compaction',
   ]);
-  // One reading, the held write's turn: the first turn's and the notes turn's went with the
-  // compaction.
-  expect(h.sessions.meterSpan('s1')).toMatchObject({ tokens: 19_535, from: 'compaction' });
   await h.supervisor.close();
 });

@@ -92,10 +92,18 @@ export type SendFrom = 'operator' | 'other' | 'wake' | { manager: string };
 // ask, notify and file offer, and a plain manager's send, open and close.
 export type SequenceTool = 'ask' | 'notify' | 'offer' | 'manager';
 
+// Queued inbox entries riding along with an operator write (ADR 0042 § 7): their wake text, and
+// what settles them when the write fails before it reaches the agent.
+export interface RideAlong {
+  text: string;
+  failed: () => void;
+}
+
 export interface SessionSupervisor {
   // `reply` is the message this one answers, already read from the log by the caller;
   // `attachments` are the files stored for it (create-attachment-store.ts); `draftOf` the dropped
-  // held write it resends (ADR 0042 § 20).
+  // held write it resends (ADR 0042 § 20); `ride`, asked for the queued inbox entries that ride
+  // along with an operator write starting a turn of its own (ADR 0042 § 7): their wake text.
   send: (
     text: string,
     refs?: CodeRef[],
@@ -104,6 +112,7 @@ export interface SessionSupervisor {
     attachments?: AttachedRecord[],
     from?: SendFrom,
     draftOf?: number,
+    ride?: () => RideAlong | null,
   ) => Promise<number>;
   // A flux_ask in flight: waiting_user while true, back to running when answered. `from` is who
   // answered: the operator's answer marks the turn as theirs, as their write would.

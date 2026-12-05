@@ -34,6 +34,9 @@ export interface InboxStore {
     ids: readonly string[],
     emit: (moved: InboxEntry[]) => number,
   ) => InboxEntry[];
+  // A wake for these queued entries could not be made (its move rolled back): one more failure
+  // each, so a recurring fault shows as one does on a failed turn.
+  failQueued: (manager: string, ids: readonly string[]) => void;
   // Settles the entries bound to `wakeSeq`; a second call for it finds none.
   settle: (manager: string, wakeSeq: number, outcome: WakeOutcome) => void;
   // The entry went to the phone; false when it was no longer `queued` or `in_flight`.
@@ -89,6 +92,10 @@ const statements = (db: DatabaseSync) => ({
       WHERE manager = ? AND wake_seq = ? AND state = 'in_flight' RETURNING *`,
   ),
   failed: requeued(db, 'failures = failures + 1,'),
+  failQueued: db.prepare(
+    `UPDATE inbox SET failures = failures + 1, updated_at = ?
+      WHERE manager = ? AND id = ? AND state = 'queued'`,
+  ),
   refused: requeued(db, ''),
   interrupted: db.prepare(
     `UPDATE inbox SET
@@ -222,6 +229,9 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
         }
         return moved;
       }),
+    failQueued: (manager, ids) => {
+      for (const id of ids) st.failQueued.run(stamp(), manager, id);
+    },
     settle: (manager, wakeSeq, outcome) => {
       atomically(db, () => {
         const at = stamp();

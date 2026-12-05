@@ -5,7 +5,7 @@ import { routingGate } from '../routing/routing-gate.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
-import type { SessionSupervisor } from '../supervisor-types.ts';
+import type { RideAlong, SessionSupervisor } from '../supervisor-types.ts';
 import { sendGate } from './send-gate.ts';
 import type { Binding } from './wake-binding.ts';
 import { wakeBinding } from './wake-binding.ts';
@@ -20,9 +20,15 @@ import { wakeRows } from './wake-rows.ts';
 // `wake` row, the wake text's `msg.user`, `running`, and that turn's `turn.started`, which lists
 // the `msg.user` in `writes` like any write delivered as it arrives.
 //
-// With the chain gate closed or `routing: off` (routing-gate.ts) it reads nothing and sends
-// nothing, so nothing queued before the switch is delivered after it. Riding along
-// with the operator's message is S2-12b's; settling an in-flight wake across a restart, S2-17's.
+// Riding along (§ 7): an operator write to the manager that starts a turn of its own takes the
+// queued entries with it, their wake text ahead of the operator's (the supervisor asks
+// `rideAlong` as it logs the write), so the log reads `wake`, the operator's `msg.user` with only
+// their text, `running`, and a `turn.started` naming both `operator` and `wake`, bound as above.
+//
+// With the chain gate closed it reads nothing and sends nothing. With `routing: off`
+// (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
+// in flight and tracks pacing and rate limits. Settling an in-flight wake across a restart is
+// S2-17's.
 
 // What a wake needs of the manager's supervisor.
 export type WakeTarget = Pick<SessionSupervisor, 'send' | 'state' | 'unconsumed'>;
@@ -41,6 +47,12 @@ export interface Delivery {
   interrupted: (session: string) => void;
   // The operator wrote to the session: a turn it joins counts as theirs for pacing.
   operatorWrote: (session: string) => void;
+  // The operator's write is about to start a turn on the session (§ 7, Riding along): its queued
+  // entries go with it, moved to `in_flight` under a `wake` row logged now. Their wake text and
+  // what settles them as failed should the write not reach the agent; null when nothing rides.
+  rideAlong: (session: string) => RideAlong | null;
+  // The operator switched routing (§ 15): no burst wait carries across the switch.
+  switched: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -67,8 +79,10 @@ const spacingMs = 120_000;
 interface Pace {
   // When a waking entry was first seen queued, since the last delivery.
   firstAt: number | null;
-  // The last delivery's start, or the end of the last operator turn.
+  // The last delivery's start, or the end of the last operator turn; `lastBy`, the binding of the
+  // delivery that set it, until anything else does.
   lastAt: number | null;
+  lastBy: Binding | null;
   operatorTurn: boolean;
   binding: Binding | null;
   timer: Timer | null;
@@ -111,6 +125,7 @@ const paceOf = (c: Core, manager: string): Pace => {
   const found = c.paces.get(manager) ?? {
     firstAt: null,
     lastAt: null,
+    lastBy: null,
     operatorTurn: false,
     binding: null,
     timer: null,
@@ -145,26 +160,65 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
 const isConflict = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'conflict';
 
-// A send refused with `conflict` puts its entries back without a failure, and gives back the
-// pacing slot it took: nothing was sent. Any other rejection (a spawn that throws) is a failure.
-// The `wake` row commits with the entries' move to `in_flight` and is emitted before the
-// supervisor logs the wake text, so the rows land in § 7's order.
-const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
-  const made: { wake: FluxEvent | null } = { wake: null };
-  const moved = c.inbox.start(manager, ids, (entries) => {
-    made.wake = wakeEvent(c.log, manager, entries);
-    return made.wake.seq;
-  });
-  const { wake } = made;
-  if (wake === null) return;
+// Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
+// emitted before the supervisor logs the write that carries them, so the rows land in § 7's
+// order. Null when none was still queued. The text is made inside the move, so a throw there
+// rolls the row back, counting a failure against the entries still queued; an emit that throws
+// once bound sends them back as failed, so no binding is left with nothing to settle it.
+const claim = (c: Live, manager: string, ids: string[]) => {
+  const made: { wake: FluxEvent | null; text: string } = { wake: null, text: '' };
+  try {
+    c.inbox.start(manager, ids, (entries) => {
+      made.text = textOf(c, manager, entries);
+      made.wake = wakeEvent(c.log, manager, entries);
+      return made.wake.seq;
+    });
+  } catch (error) {
+    c.inbox.failQueued(manager, ids);
+    throw error;
+  }
+  const { wake, text } = made;
+  if (wake === null) return null;
   const binding = wakeBinding.bind(wake.seq);
   const p = paceOf(c, manager);
-  const before = p.lastAt;
   p.binding = binding;
-  p.lastAt = c.now();
   p.firstAt = null;
-  c.sinks.emit(wake);
-  s.send(textOf(c, manager, moved), [], [], null, [], 'wake')
+  try {
+    c.sinks.emit(wake);
+  } catch (error) {
+    settle(c, manager, binding, 'failed');
+    throw error;
+  }
+  return { binding, text };
+};
+
+// A claim that throws is logged, never thrown on (into a timer, or the operator's write): null.
+const tryClaim = (c: Live, manager: string, ids: string[]) => {
+  try {
+    return claim(c, manager, ids);
+  } catch (error) {
+    console.error(`flux daemon: session ${manager}: no wake made: ${String(error)}`);
+    return null;
+  }
+};
+
+// A send refused with `conflict` puts its entries back without a failure, and gives back the
+// pacing slot it took unless something has taken it since: nothing was sent. Any other rejection
+// (a spawn that throws) is a failure. The slot is taken before the claim, so a claim that fails
+// is retried only after the spacing, armed now since its timer has fired.
+const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
+  const p = paceOf(c, manager);
+  const before = p.lastAt;
+  p.lastAt = c.now();
+  p.lastBy = null;
+  const claimed = tryClaim(c, manager, ids);
+  if (claimed === null) {
+    poke(c, manager, false);
+    return;
+  }
+  const { binding, text } = claimed;
+  p.lastBy = binding;
+  s.send(text, [], [], null, [], 'wake')
     .then((seq) => {
       binding.msgSeq = seq;
       return seq;
@@ -173,9 +227,34 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
       if (c.stopped) return;
       console.error(`flux daemon: session ${manager}: wake not sent: ${String(error)}`);
       const refused = isConflict(error);
-      if (refused && p.binding === binding) p.lastAt = before;
+      if (refused && p.lastBy === binding) p.lastAt = before;
       settle(c, manager, binding, refused ? 'refused' : 'failed');
     });
+};
+
+// Every queued entry goes with the operator's write, waking or not, with no pacing or send gate:
+// the operator is sending anyway. Not while a wake is in flight, nor to an archived or `down`
+// manager. A ride that cannot be made is logged, and the operator's write goes alone. `failed`
+// does nothing once the turn has started: the turn's own end settles the entries then.
+const rideAlong = (c: Core, manager: string): RideAlong | null => {
+  if (!isOpen(c) || !routingOn(c) || paceOf(c, manager).binding !== null) return null;
+  const r = recordOf(c.sessions, manager);
+  if (r?.chain !== true || r.archived || r.down === true) return null;
+  const ids = c.inbox.entries(manager, ['queued']).map((e) => e.id);
+  const claimed = ids.length === 0 ? null : tryClaim(c, manager, ids);
+  if (claimed === null) return null;
+  const { binding, text } = claimed;
+  const failed = (): void => {
+    if (!binding.started) settle(c, manager, binding, 'failed');
+  };
+  return { text, failed };
+};
+
+// A burst wait is forgotten, its timer with it.
+const forget = (p: Pace): void => {
+  p.firstAt = null;
+  p.timer?.cancel();
+  p.timer = null;
 };
 
 const gate = (c: Live, manager: string, at: number) => {
@@ -195,7 +274,13 @@ const gate = (c: Live, manager: string, at: number) => {
 // timer delivers, so a wake is never sent from inside another event's emit.
 const poke = (c: Core, manager: string, fromTimer: boolean): void => {
   const p = paceOf(c, manager);
-  if (!isOpen(c) || !routingOn(c) || p.binding !== null) return;
+  if (!isOpen(c) || p.binding !== null) return;
+  // With routing off no burst wait runs on, so one begun before the switch never cuts short the
+  // first wait after it.
+  if (!routingOn(c)) {
+    forget(p);
+    return;
+  }
   const queued = c.inbox.entries(manager, ['queued']);
   if (!queued.some((e) => e.waking)) {
     p.firstAt = null;
@@ -224,6 +309,7 @@ const operatorTurn = (c: Core, session: string): Pace | null => {
   const p = paceOf(c, session);
   p.operatorTurn = true;
   p.lastAt = c.now();
+  p.lastBy = null;
   return p;
 };
 
@@ -241,6 +327,7 @@ const onManager = (c: Core, manager: string, event: KnownEvent): void => {
   if (p.operatorTurn && (event.type === 'turn.ended' || quiet)) {
     p.operatorTurn = false;
     p.lastAt = c.now();
+    p.lastBy = null;
   }
   if (quiet) poke(c, manager, false);
 };
@@ -284,6 +371,10 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     },
     operatorWrote: (session) => {
       operatorTurn(c, session);
+    },
+    rideAlong: (session) => rideAlong(c, session),
+    switched: () => {
+      for (const p of c.paces.values()) forget(p);
     },
     stop: () => {
       c.stopped = true;
