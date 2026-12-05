@@ -13,7 +13,8 @@
 #      (engineering.md § TypeScript, § Code style, § Vue, § Testing).
 #   6. If package.json, pnpm-workspace.yaml or pnpm-lock.yaml is staged, the
 #      lockfile must already match (`pnpm install --frozen-lockfile
-#      --lockfile-only --offline`), so CI does not fail at install.
+#      --lockfile-only --offline`), so CI does not fail at install. The
+#      lockfile is restored from the index afterwards, since pnpm rewrites it.
 #   7. `pnpm run check` (fmt check + lint + typecheck + test) must pass.
 # The check runs against the STAGED INDEX, not the working tree: unstaged edits
 # to tracked files are saved as a patch and taken out of the worktree for the
@@ -122,11 +123,18 @@ if ! sh "$rules" --staged; then
 fi
 
 # Lockfile drift: only when a manifest or the lockfile is staged. --lockfile-only
-# touches neither node_modules nor the network (--offline), never rewrites the
-# lockfile under --frozen-lockfile, and exits 1 when package.json and
-# pnpm-lock.yaml disagree; the same condition fails CI at install.
+# touches neither node_modules nor the network (--offline), and exits 1 when
+# package.json and pnpm-lock.yaml disagree; the same condition fails CI at
+# install. Even under --frozen-lockfile, pnpm re-serialises the lockfile when a
+# manifest changed (blank lines, `optionalDependencies: null`), so the file is
+# put back from the index afterwards, pass or fail: the worktree matches the
+# index here (unstaged edits are set aside above), and the check must leave
+# tracked files as it found them.
 if ! git diff --cached --quiet -- package.json '*/package.json' pnpm-workspace.yaml pnpm-lock.yaml; then
-  if ! corepack pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts; then
+  drift=0
+  corepack pnpm install --frozen-lockfile --lockfile-only --offline --ignore-scripts || drift=1
+  git checkout -q -- pnpm-lock.yaml
+  if [ "$drift" = 1 ]; then
     echo "pre-commit: pnpm-lock.yaml does not match package.json; run 'corepack pnpm install' and stage the lockfile; commit refused" >&2
     exit 1
   fi
