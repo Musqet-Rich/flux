@@ -163,9 +163,9 @@ const eligible = (s: Seq): boolean => {
   return record.harness === 'claude' && !record.archived && existsSync(s.host.worktree);
 };
 
-// A `chain` manager is never nudged: its auto-compact (ADR 0042 § 12) runs instead.
-const managed = (s: Seq): boolean =>
-  s.host.record().chain === true && s.host.tracker.auto !== undefined;
+// A `chain` manager, with the chain gate open, is never nudged: its auto-compact (ADR 0042 § 12)
+// runs instead.
+const managed = (s: Seq): boolean => s.host.tracker.auto?.chain(s.host.session) === true;
 
 const clear = (run: Run): void => {
   if (run.timer !== null) clearTimeout(run.timer);

@@ -227,7 +227,7 @@ const endCompaction = async (
   clear(run);
   const writes = held.held(session);
   // A `chain` manager's trigger follows its compaction, a manager's `/compact` to it included.
-  const ran = tracker.auto?.ran(session, outcome) ?? outcome;
+  const ran = tracker.auto?.ran(session, outcome, run.auto) ?? outcome;
   const counted = run.auto ? ran : outcome;
   if (counted !== 'errored' && run.managerSent === null) {
     const fold = writes.length === 0 || writes.some((w) => w.sender.kind === 'operator');

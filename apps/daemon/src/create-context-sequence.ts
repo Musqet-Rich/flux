@@ -88,9 +88,11 @@ const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
     return endCompaction(s, run, end.errored ? 'errored' : 'failed', causes.boundary);
   }
   // A write held while the batch was being sent goes after the batch's turn.
-  if (run.phase === 'deliver' || heldNow(s) > 0) return deliverNext(s, run);
+  if (run.phase === 'deliver' || heldNow(s) > 0) {
+    return (await deliverNext(s, run)) || afterExchange(s, end);
+  }
   finish(s, run);
-  return false;
+  return afterExchange(s, end);
 };
 
 // A `chain` manager's turn that ends above its trigger makes its compaction due (ADR 0042 § 12);
@@ -103,6 +105,10 @@ const autoStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
   if (heldNow(s) > 0 || !tracker.auto.sendable(session)) return false;
   return begin(s);
 };
+
+// The exchange's last turn ended: a `chain` manager's trigger is checked as at any turn's end.
+const afterExchange = (s: Seq, end: TurnEnd): Promise<boolean> =>
+  s.run === null && managed(s) ? autoStart(s, end) : Promise.resolve(false);
 
 // A turn the session started itself, ending over a threshold with nothing pending behind it,
 // runs the sequence at once.
@@ -186,7 +192,9 @@ const admit = (s: Seq, text: string, from: SendFrom, startsTurn: boolean): Admis
 const resume = async (s: Seq): Promise<void> => {
   const row = s.host.held.sequence(s.host.session);
   if (row === null && s.host.held.held(s.host.session).length === 0) return;
-  if (row !== null && (row.landed || row.phase === 'deliver')) {
+  // A `chain` manager whose compaction is no longer due gets its held writes directly.
+  const undue = managed(s) && s.host.tracker.auto?.due(s.host.session) !== true;
+  if (undue || (row !== null && (row.landed || row.phase === 'deliver'))) {
     const run = sequenceRun.fresh('deliver', levelNow(s));
     s.run = run;
     await deliverNext(s, run);

@@ -1,35 +1,13 @@
 import { expect, test } from 'vitest';
 
-import type { SequenceHarness } from '../test/sequence-host.ts';
-import { sequenceHarness } from '../test/sequence-host.ts';
-import { nudgeTexts } from './nudge-texts.ts';
+import { autoHarness } from '../test/auto-compact-harness.ts';
 
 // A `chain` manager's auto-compact (ADR 0042 § 12) as the nudge sequence runs it, over the real
 // tracker and stores: never a nudge, the `/compact` alone once a turn ends above the trigger, the
 // trigger following each compaction, and the red push only once the compaction has run.
 
-const ended = { fromSend: true, unconsumed: false, errored: false };
-const compact = `/compact ${nudgeTexts.managerFocus}`;
-
-const manager = (harness = 'claude'): SequenceHarness => {
-  const h = sequenceHarness();
-  h.tracker.db
-    .prepare('UPDATE sessions SET chain = 1, agent = ? WHERE session = ?')
-    .run(harness, 's1');
-  return h;
-};
-
-const prompts = (h: SequenceHarness): string[] => h.delivered.map((d) => d.prompt);
-const auto = (h: SequenceHarness) => h.tracker.db.prepare('SELECT * FROM auto_compact').get();
-
-// The compaction's turn ends with a boundary at `post`, then the first reading after it.
-const lands = async (h: SequenceHarness, post: number, reading: number): Promise<boolean> => {
-  h.sequence.line({ events: [], compacted: { postTokens: post } });
-  h.tracker.tracker.compacted('s1', post);
-  const keep = await h.sequence.turnEnded(ended);
-  h.read(reading);
-  return keep;
-};
+const { compact, ended, lands, manager, prompts } = autoHarness;
+const auto = autoHarness.row;
 
 test('a manager turn ending above 100k sends the /compact alone, and its size sets the trigger', async () => {
   const h = manager();
@@ -66,9 +44,7 @@ test('due with a write behind the turn, it runs before the next turn-starting wr
   expect(await h.sequence.turnEnded({ ...ended, unconsumed: true })).toBe(false);
   expect(h.sequence.admit('/model opus', 'operator', true)).toBe('pass');
   expect(h.sequence.admit('carry on', 'operator', true)).toBe('start');
-  const seq = h.host.logUser('carry on').seq;
-  const held = { seq, sender: { kind: 'operator' as const }, kind: 'write' as const };
-  await h.sequence.hold({ ...held, prompt: 'carry on', files: [] }, true);
+  await autoHarness.hold(h, 'carry on', true);
   expect(prompts(h)).toEqual([compact]);
   expect(await lands(h, 40_000, 95_000)).toBe(true);
   expect(prompts(h)).toEqual([compact, 'carry on']);

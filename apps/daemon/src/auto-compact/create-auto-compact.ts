@@ -1,20 +1,29 @@
 import type { FluxSettings } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { chainGate } from '../chain-gate.ts';
 import { contextLevel } from '../context-level.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import type { AutoCompactState, Ran } from './auto-compact-rules.ts';
 import { autoCompactRules } from './auto-compact-rules.ts';
 
 // A `chain` manager's auto-compact (ADR 0042 § 12) over its `auto_compact` row, kept across a
-// restart. Only a `chain` manager on Claude (the harness with `/compact`) is governed, and only
-// while auto-compact is on for it; for every other session each call does nothing, so with the
-// chain gate closed nothing here acts. The nudge sequence (create-context-sequence.ts) runs the
-// compaction, and the tracker (create-context-tracker.ts) reports each compaction's size.
+// restart. Only a `chain` manager, with the chain gate open, counts; of those only one on Claude
+// (the harness with `/compact`) is governed, and only while auto-compact is on for it. For every
+// other session each call does nothing, so with the gate closed nothing here acts. The nudge
+// sequence (create-context-sequence.ts) runs the compaction, and the tracker
+// (create-context-tracker.ts) reports each compaction's size.
 
 export interface AutoCompact {
-  // § 12 governs the session's context: no nudge, and no red push while its compaction can fix it.
+  // The chain-gate override, as the router's; until connected the gate's own value holds.
+  connect: (sinks: { chainGate?: boolean }) => void;
+  // A `chain` manager, with the gate open: never nudged (§ 20).
+  chain: (session: string) => boolean;
+  // Auto-compact is on for the session: a `chain` manager on Claude, not switched off.
   governs: (session: string) => boolean;
+  // Its red crossing is held back, since its due compaction will run first: governed, with a
+  // trigger below red (a failure's uncapped trigger may sit above it).
+  quiet: (session: string) => boolean;
   // A turn other than a `self` one ended; true when the compaction is due now.
   turnEnded: (session: string) => boolean;
   // Due, and no compaction's first reading is still pending.
@@ -23,8 +32,10 @@ export interface AutoCompact {
   // turn-starting write. The check S2-12's pacing and in-flight wakes, S2-14's operator holds,
   // S2-16's breaker and S2-17's deliveries pause plug into; none exists yet, so always true.
   sendable: (session: string) => boolean;
-  // The daemon's compaction ended; returns what it counts as (a third errored one is failed).
-  ran: (session: string, outcome: Ran) => Ran;
+  // A compaction step the daemon ran ended: its own (`auto`) or a manager's `/compact`. Returns
+  // what it counts as: a third errored auto-compaction in a row is failed; a manager's errored
+  // `/compact` counts for nothing here.
+  ran: (session: string, outcome: Ran, auto: boolean) => Ran;
   // Any successful compaction's size, at the first reading after it.
   landed: (session: string, post: number) => void;
   // `sessions.clear`: back to the 100k trigger.
@@ -51,7 +62,7 @@ const stateOf = (row: Record<string, unknown> | undefined): AutoCompactState =>
       };
 
 // The rows, and what every call reads: the red line in force (capped by the model's window when
-// known), and whether the session is a `chain` manager on Claude.
+// known), and whether the session is a `chain` manager with the gate open.
 const parts = ({ db, sessions, settings }: Options) => {
   const read = db.prepare('SELECT * FROM auto_compact WHERE session = ?');
   const write = db.prepare(
@@ -59,7 +70,9 @@ const parts = ({ db, sessions, settings }: Options) => {
       VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const forget = db.prepare('DELETE FROM auto_compact WHERE session = ?');
+  const gate: { chainGate?: boolean } = {};
   return {
+    gate,
     get: (session: string): AutoCompactState => stateOf(read.get(session)),
     set: (session: string, s: AutoCompactState): void => {
       write.run(session, s.trigger, s.uncapped ? 1 : 0, s.post, s.due ? 1 : 0, s.errors);
@@ -75,20 +88,34 @@ const parts = ({ db, sessions, settings }: Options) => {
       };
       return contextLevel.effective(t, sessions.context(session).window).red;
     },
-    manager: (session: string): boolean => {
-      const record = sessions.get(session);
-      return record.chain === true && record.harness === 'claude';
-    },
+    chain: (session: string): boolean =>
+      chainGate.open(gate) && sessions.get(session).chain === true,
   };
+};
+
+// A failure moves the trigger, and is logged.
+const failedLine = (session: string, s: AutoCompactState): void => {
+  const next = Math.round((s.trigger ?? 0) / 1000);
+  console.error(
+    `flux daemon: session ${session}: compaction failed; auto-compact next at ${next}k`,
+  );
 };
 
 export const createAutoCompact = (options: Options): AutoCompact => {
   const { sessions } = options;
-  const { get, set, forget, red, manager } = parts(options);
+  const { gate, get, set, forget, red, chain } = parts(options);
+  const manager = (session: string): boolean =>
+    chain(session) && sessions.get(session).harness === 'claude';
   const governs = (session: string): boolean =>
     manager(session) && !autoCompactRules.off(get(session), red(session));
   return {
+    connect: (sinks) => {
+      if (sinks.chainGate !== undefined) gate.chainGate = sinks.chainGate;
+    },
+    chain,
     governs,
+    quiet: (session) =>
+      governs(session) && autoCompactRules.trigger(get(session), red(session)) < red(session),
     turnEnded: (session) => {
       const c = sessions.context(session);
       if (!governs(session) || c.held !== null || c.tokens === null) return false;
@@ -99,15 +126,12 @@ export const createAutoCompact = (options: Options): AutoCompact => {
     due: (session) =>
       governs(session) && get(session).due && sessions.context(session).held === null,
     sendable: () => true,
-    ran: (session, outcome) => {
-      if (!manager(session)) return outcome;
+    ran: (session, outcome, auto) => {
+      if (!manager(session) || (!auto && outcome === 'errored')) return outcome;
       const c = sessions.context(session);
       const ended = autoCompactRules.ran(get(session), outcome, c.held ?? c.tokens ?? 0);
       set(session, ended.next);
-      if (ended.outcome === 'failed') {
-        const next = Math.round((ended.next.trigger ?? 0) / 1000);
-        console.error(`flux daemon: session ${session}: auto-compact failed; next at ${next}k`);
-      }
+      if (ended.outcome === 'failed') failedLine(session, ended.next);
       return ended.outcome;
     },
     landed: (session, post) => {

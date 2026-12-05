@@ -171,15 +171,19 @@ const ordinary = (
   const red = contextLevel.effective(t, prior).red;
   const live = !sessions.get(session).archived;
   const entry = rose && live && routed(tr, session, after, tokens);
-  // A `chain` manager under auto-compact is pushed only once its compaction has run (§ 12).
-  const governed = tr.options.auto?.governs(session) ?? false;
+  // A `chain` manager whose due compaction will run first is not pushed at the crossing (§ 12),
+  // and red is not recorded as told, so a red reading once auto-compact no longer holds it back
+  // (switched off, or a failure's trigger above red) still crosses and pushes.
+  const quiet = crossed && (tr.options.auto?.quiet(session) ?? false);
   const outcome =
-    crossed && live && !entry && !governed
+    crossed && live && !entry && !quiet
       ? contextPushes.crossing(tr.pushes, session, tokens, red, op)
       : 'none';
   const judged = contextRearm.spendRaised(grown, next);
+  const heard = told(judged, after, outcome);
   const stored: ContextState = {
-    ...told(judged, after, outcome),
+    ...heard,
+    ...(quiet ? { notified: contextLevel.min(heard.notified, 'high') } : {}),
     tokens,
     held: null,
     level: after,
