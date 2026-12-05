@@ -49,6 +49,8 @@ export interface RouterHarness {
   router: Router;
   inbox: ReturnType<typeof openManagerStores>['inbox'];
   reports: ReturnType<typeof openManagerStores>['reports'];
+  // The background PR waits' store (ADR 0058), which the daemon's own router reads (`own`).
+  prWakeStore: ReturnType<typeof openManagerStores>['prWakeStore'];
   settings: SettingsStore;
   emitted: FluxEvent[];
   // What § 15 sent to the phone.
@@ -213,7 +215,31 @@ const inboxMoves = (
 // sessions waiting on a PR (ADR 0058 § 5).
 type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold' | 'waiting'>;
 
-export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): RouterHarness => {
+// The daemon's router (`own`), or one built over the stores' inbox and reports, with its own
+// marks and ids.
+const routerOf = (
+  db: Parameters<typeof openManagerStores>[0],
+  w: Pick<Wiring, 'log' | 'sessions' | 'stores'> & { settings: SettingsStore },
+  quiet: QuietOptions,
+  own: boolean,
+): Router => {
+  // The daemon's router runs its own clock, timers and waits: a test's would be ignored.
+  if (own && Object.keys(quiet).length > 0) throw new TypeError('`own` takes no quiet options');
+  if (own) return w.stores.router;
+  let id = 0;
+  const newId = (): string => `e${String((id += 1))}`;
+  const { inbox, reports } = w.stores;
+  const marks = createRoutingMarks(db);
+  const { log, sessions, settings } = w;
+  return createRouter({ log, sessions, settings, inbox, reports, marks, newId, ...quiet });
+};
+
+// `own`: the router openManagerStores wires, as the daemon runs it, rather than one built here.
+export const routerHarness = (
+  chainGate = true,
+  quiet: QuietOptions = {},
+  own = false,
+): RouterHarness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   // A second per row written, so sessions are created in seed order (§ 15 moves them by it).
@@ -224,11 +250,8 @@ export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): Route
   const settings = createSettingsStore({ db, reposDir: '/r' });
   const stores = openManagerStores(db, { log, sessions, settings });
   const emitted: FluxEvent[] = [];
-  let id = 0;
-  const newId = (): string => `e${String((id += 1))}`;
   const { inbox, reports } = stores;
-  const marks = createRoutingMarks(db);
-  const router = createRouter({ log, sessions, settings, inbox, reports, marks, newId, ...quiet });
+  const router = routerOf(db, { log, sessions, settings, stores }, quiet, own);
   const pushes: Pushed[] = [];
   const verdicts: RouterHarness['verdicts'] = [];
   const emit = observer(router, emitted, verdicts);
@@ -244,6 +267,7 @@ export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): Route
     verdicts,
     inbox,
     reports,
+    prWakeStore: stores.prWakeStore,
     settings,
     pushes,
     ...inboxMoves(inbox, log),

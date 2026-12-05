@@ -104,3 +104,19 @@ test('a late stopped is digest while the general waits on a PR; a late done stil
     ['g', 'done', true, false],
   ]);
 });
+
+// The daemon's own router (open-manager-stores.ts) reads a pending `pr_wake` row as the session
+// waiting on its PR.
+test("the daemon's router reads a pending background wait from the store", () => {
+  const t = routerHarness(true, {}, true);
+  const ref = { owner: 'o', name: 'r', number: 7 };
+  const wake = { session: 'c', ref, until: 'merged' as const, started: 1, deadline: 2 };
+  t.prWakeStore.put(wake);
+  t.turn('c', fromG(t));
+  t.prWakeStore.drop('c', ref);
+  t.turn('c', fromG(t));
+  expect(entries(t, 'g').map((e) => e.slice(0, 3))).toEqual([
+    ['c', 'stopped', false],
+    ['c', 'stopped', true],
+  ]);
+});

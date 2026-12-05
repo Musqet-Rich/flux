@@ -134,6 +134,27 @@ test('a stop keeps the wait and says nothing; the next start runs it again, one 
   expect(next.store.all()).toEqual([]);
 });
 
+// § 4: a kept wait runs again with `since`, so a review submitted while the daemon was down counts:
+// by its time (pr-wait-since.ts `before`) and by the `pr.changed` the new daemon's first poll logs
+// against the kept baseline. Without `since` neither counts, the first read being the baseline.
+test('a review submitted while the daemon was down ends a kept review wait', async () => {
+  const first = rig();
+  first.h.github.set('o/r#7', {});
+  first.wakes.start(wait('review'));
+  await poll(first);
+  first.wakes.stop();
+  const next = rig(first.h.db);
+  next.h.clock.ms += 10 * 60_000;
+  const submittedAt = new Date(next.h.clock.ms - 5 * 60_000).toISOString();
+  next.h.github.set('o/r#7', { reviews: [{ state: 'APPROVED', author: 'rich', submittedAt }] });
+  next.wakes.resume();
+  await poll(next);
+  expect(next.heads()).toEqual([
+    'Background wait on o/r#7 ended: Done waiting: a new review came in.',
+  ]);
+  expect(next.store.all()).toEqual([]);
+});
+
 test('a send that fails is logged and the wait dropped; a deleted session is skipped quietly', async () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   const failing = rig(undefined, () => Promise.reject(new DaemonError('internal', 'no agent')));
