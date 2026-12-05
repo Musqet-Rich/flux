@@ -1,16 +1,20 @@
 import { guards } from '@flux/protocol';
 
+import { controlLost } from './control-lost.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
 import type { PrAnswer, PrOutcome, PrUntil } from './pr-control.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 import { prToolsText } from './pr-tools-text.ts';
+import { waitAgain } from './wait-again.ts';
 
 // The Flux PR tools (ADR 0045, Consequences) on the ordinary `flux` MCP server (flux-mcp.ts):
 // flux_pr_status and flux_pr_wait answer from the daemon's one PR poller over the control socket
 // (`pr.status`, `pr.wait`; pr-control.ts), so an agent never polls GitHub itself. Asking about a
 // PR also adds it to the watch list, so its checks, reviews and merge reach the session's log.
+// Both change nothing, so a daemon restart under one is carried across (wait-again.ts): the call
+// is made again, the wait with the same arguments and what is left of its timeout.
 
 const { isString, isRecord, isInteger, isOneOf } = guards;
 
@@ -32,6 +36,9 @@ const outcomes: readonly PrOutcome[] = [
   'told',
 ];
 const maxMinutes = 60;
+// The daemon's own defaults (pr-control.ts), the budget for carrying a call across a restart.
+const defaultWaitMs = 30 * 60_000;
+const statusWaitMs = 90_000;
 
 const prParam = {
   type: 'string',
@@ -128,26 +135,36 @@ const timeoutOf = (minutes: unknown): { timeoutMs?: number } => {
   return { timeoutMs: Math.min(minutes, maxMinutes) * 60_000 };
 };
 
+// A status is asked again as it was; a wait the same, with the time it has left.
+const status = async (
+  control: Control,
+  target: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const first = { type: 'pr.status', ...target };
+  const calls = { first, again: () => first };
+  const answered = await waitAgain.run(control, calls, statusWaitMs, signal);
+  if (answered === null) return controlLost.interrupted('flux_pr_status');
+  return prToolsText(asAnswer(answered.result));
+};
+
 const call =
   (control: Control, session: string) =>
   async (name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
     const ref = refOf(args['pr']);
     const target = { session, repo: prPollerRef.repoOf(ref), number: ref.number };
-    if (name === 'flux_pr_status') {
-      return prToolsText(asAnswer(await control({ type: 'pr.status', ...target }, signal)));
-    }
+    if (name === 'flux_pr_status') return status(control, target, signal);
     const until = args['until'];
     if (!isOneOf(until, untils)) {
       throw new DaemonError('bad_params', `until must be one of ${untils.join(', ')}`);
     }
-    const request = {
-      type: 'pr.wait',
-      ...target,
-      until,
-      ...shaOf(args['sha']),
-      ...timeoutOf(args['timeoutMinutes']),
-    };
-    return prToolsText(asAnswer(await control(request, signal)), until);
+    const timeout = timeoutOf(args['timeoutMinutes']);
+    const first = { type: 'pr.wait', ...target, until, ...shaOf(args['sha']), ...timeout };
+    const again = ({ timeoutMs }: { timeoutMs: number }) => ({ ...first, timeoutMs });
+    const budget = timeout.timeoutMs ?? defaultWaitMs;
+    const answered = await waitAgain.run(control, { first, again }, budget, signal);
+    if (answered === null) return controlLost.interrupted('flux_pr_wait');
+    return prToolsText(asAnswer(answered.result), until);
   };
 
 export const prTools: {

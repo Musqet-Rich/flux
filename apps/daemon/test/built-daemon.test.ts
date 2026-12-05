@@ -253,7 +253,10 @@ test('flux-mcp initializes and reports a missing, silent or rubbish daemon per c
   mcp.send({ id: 3, method: 'tools/call', params: notify });
   expect(await mcp.next()).toMatchObject({
     id: 3,
-    result: { isError: true, content: [{ text: 'flux daemon closed without replying' }] },
+    result: {
+      isError: true,
+      content: [{ text: expect.stringContaining('flux daemon closed without replying') }],
+    },
   });
   await hangsUp.close();
 

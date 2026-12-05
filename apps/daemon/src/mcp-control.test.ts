@@ -3,9 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { prControlRig } from '../test/pr-control-rig.ts';
+import { controlLost } from './control-lost.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { createControlSocket } from './create-control-socket.ts';
 import { mcpControl } from './mcp-control.ts';
+import { prControl } from './pr-control.ts';
 
 // The control-socket client's cancel (flux-mcp.ts passes the MCP call's signal): against a real
 // control socket whose handler never answers, so only the cancel can end the call.
@@ -45,5 +48,23 @@ test('a call cancelled in flight rejects at once and its daemon-side signal abor
   await expect(call).rejects.toThrow('cancelled');
   await gone;
   expect(signal.aborted).toBe(true);
+  await socket.close();
+});
+
+// pr-control.ts refuses a wait its daemon's stop cut short, in words the client knows as the
+// connection lost, so a wait is carried to the next daemon (wait-again.ts) as for a close.
+test('a wait refused because the daemon is stopping rejects as the connection dropped', async () => {
+  const { h, options } = prControlRig.setup();
+  h.poller.halt();
+  const path = join(await mkdtemp(join(tmpdir(), 'flux-mcp-control-')), 'control.sock');
+  const socket = createControlSocket({
+    path,
+    handle: (request, signal) =>
+      prControl.wait(options, request as Parameters<typeof prControl.wait>[1], signal),
+  });
+  await socket.listen();
+  const call = mcpControl(path)(prControlRig.wait('merged'));
+  const error: unknown = await call.catch((e: unknown) => e);
+  expect(controlLost.kindOf(error)).toBe('dropped');
   await socket.close();
 });

@@ -19,7 +19,11 @@ import { waitPending } from './wait-pending.ts';
 // letting go of writes no turn took. Its one timer is the deadline.
 //
 // A wait changes nothing (no audit, no row, no state), so it is safe to re-issue: the manager may
-// simply call it again, and nothing here remembers the first.
+// simply call it again, and nothing here remembers the first. One the tool re-issues after a daemon
+// restart (wait-again.ts) says when the first began (`since`): its wait counts from then, and a done
+// or blocked report logged since then counts as if this wait had seen it. Only the target's last
+// report is kept across a restart (attention/last-report.ts), so one logged during the gap and
+// followed by any other report is missed.
 
 type WaitRequest = Extract<ManagerRequest, { type: 'session.wait' }>;
 
@@ -140,6 +144,17 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
   });
 };
 
+// A re-issued wait's done or blocked report from before it was made, when logged since `since`.
+const reportedSince = (
+  options: ManagerControlOptions,
+  session: string,
+  since: number | undefined,
+): Waiting['reported'] => {
+  const last = since === undefined ? null : (options.lastReports?.get(session) ?? null);
+  if (last === null || since === undefined || Date.parse(last.at) < since) return null;
+  return last.kind === 'done' || last.kind === 'blocked' ? last.kind : null;
+};
+
 export const waitTarget = async (
   options: ManagerControlOptions,
   request: WaitRequest,
@@ -147,12 +162,13 @@ export const waitTarget = async (
   signal?: AbortSignal,
 ): Promise<WaitAnswer> => {
   const ms = Math.min(request.timeoutMs ?? defaultMs, maxMs);
+  const now = Date.now();
   const w: Waiting = {
     options,
     until: request.until,
     session: target.session,
-    started: Date.now(),
-    reported: null,
+    started: Math.min(request.since ?? now, now),
+    reported: reportedSince(options, target.session, request.since),
   };
   const first = look(w);
   if (first.end !== null) return answer(w, first.end, first);

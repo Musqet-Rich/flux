@@ -19,6 +19,7 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'A flux_pr_wait or flux_session_wait cut off by a daemon restart reconnects and carries on; other Flux tools say the daemon restarted and the call may not have completed.',
       'A self-update now warns busy sessions first and waits for them to go idle, at most 10 minutes; Settings shows the wait and offers Update now.',
       'After an update each session it stopped is told what was stopped (background tasks, subagents, an open question) so it can re-arm them and carry on.',
       'flux_help has a "what\'s new" topic, and the message after an update lists what is new in the version installed.',

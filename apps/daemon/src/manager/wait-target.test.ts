@@ -232,3 +232,33 @@ test('a done report logged while an archive runs meets the wait once a refused a
   rig.waits.archiveFailed('kid');
   expect((await waiting.answer).outcome).toBe('met');
 });
+
+// A wait re-issued after a daemon restart (wait-again.ts) says when the first began.
+const start = Date.parse('2026-12-05T10:00:00Z');
+
+test('a re-issued done wait counts a done report logged since its first start', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(start);
+  const rig = setup();
+  const since = start - 60_000;
+  await notify(rig, 'done', 'status: shipped');
+  const { outcome, text } = await wait(rig, 'done', { since }).answer;
+  expect(outcome).toBe('met');
+  expect(text).toBe('met: kid reported done\nstate: running\nlast: done 0m ago: status: shipped');
+});
+
+test('a done report from before the first start, or a fresh wait, does not count', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(start);
+  const rig = setup();
+  await notify(rig, 'done', 'status: shipped');
+  vi.setSystemTime(start + 60_000);
+  const before = wait(rig, 'done', { since: start + 1 });
+  const fresh = wait(rig, 'done');
+  await settle();
+  expect(before.settled()).toBe(false);
+  expect(fresh.settled()).toBe(false);
+  rig.state('kid', 'idle');
+  expect(await before.answer).toMatchObject({ outcome: 'idle' });
+  expect(await fresh.answer).toMatchObject({ outcome: 'idle' });
+});

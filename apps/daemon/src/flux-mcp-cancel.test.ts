@@ -89,22 +89,10 @@ test('a cancel naming no call in flight changes nothing; an uncancelled call is 
   server.send({ id: 3, method: 'ping' });
   await pinged;
   expect(signal.aborted).toBe(false);
-  // The daemon going away answers the call with an error, rather than leaving it hanging.
-  const replied = server.next();
-  await socket.close();
-  await replied;
-  expect(server.lines).toEqual([
-    { jsonrpc: '2.0', id: 3, result: {} },
-    {
-      jsonrpc: '2.0',
-      id: 1,
-      result: {
-        content: [{ type: 'text', text: 'flux daemon closed without replying' }],
-        isError: true,
-      },
-    },
-  ]);
+  expect(server.lines).toEqual([{ jsonrpc: '2.0', id: 3, result: {} }]);
+  // The daemon going away is a restart the wait is carried across (flux-mcp-reconnect.test.ts).
   server.child.kill();
+  await socket.close();
 });
 
 test('cancelling flux_ask settles the ask as aborted, with no response; a late answer is refused', async () => {

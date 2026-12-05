@@ -249,6 +249,7 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
   if (!watched(options, ref)) return answer(ref, 'unwatched', last);
   const woken = await nextPoll(options, w.deadline - clock(options)(), w.signal);
   if (woken === 'halted') {
+    // The client knows this text (control-lost.ts) and carries the wait to the next daemon.
     throw new DaemonError('internal', 'the daemon is stopping; ask again once it is back');
   }
   // Each read is a new sighting; the same one again is no read at all.
