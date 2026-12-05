@@ -2,7 +2,7 @@ import type { FluxSettings } from '@flux/protocol';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { contextTrackerHarness } from '../test/context-tracker-harness.ts';
 import { createCommentStore } from './create-comment-store.ts';
@@ -87,6 +87,24 @@ test('after any other start every held write is dropped, and one push names them
   // The operator's next send skips the nudge once, where their write was dropped.
   expect(h.held.skipNudge('s1')).toBe(true);
   expect(h.held.skipNudge('s2')).toBe(false);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+test("a background PR wait's held news is dropped and logged, never pushed to send again", () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const h = setup();
+  h.held.hold('s3', { seq: 1, sender: { kind: 'pr' }, kind: 'write', prompt: 'd', files: [] });
+  h.settle();
+  expect(h.held.sessions()).toEqual([]);
+  expect(h.pushes.map((p) => p.summary)).toEqual([
+    expect.stringContaining('a message from s2 to s1; a message to s2. Send again'),
+  ]);
+  expect(logged.mock.calls).toEqual([
+    ["flux daemon: session s3: background PR wait's news dropped by the restart"],
+  ]);
 });
 
 test('with every notify toggle off nothing is pushed, and a box with nothing held is silent', () => {
