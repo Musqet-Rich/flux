@@ -134,8 +134,9 @@ test('a stop keeps the wait and says nothing; the next start runs it again, one 
   expect(next.store.all()).toEqual([]);
 });
 
-// § 4: a kept wait runs again with `since`, so a review submitted while the daemon was down counts,
-// though the new daemon's first read, its baseline, already holds it.
+// § 4: a kept wait runs again with `since`, so a review submitted while the daemon was down counts:
+// by its time (pr-wait-since.ts `before`) and by the `pr.changed` the new daemon's first poll logs
+// against the kept baseline. Without `since` neither counts, the first read being the baseline.
 test('a review submitted while the daemon was down ends a kept review wait', async () => {
   const first = rig();
   first.h.github.set('o/r#7', {});
@@ -149,7 +150,7 @@ test('a review submitted while the daemon was down ends a kept review wait', asy
   next.wakes.resume();
   await poll(next);
   expect(next.heads()).toEqual([
-    expect.stringMatching(/^Background wait on o\/r#7 ended: .*review/iu),
+    'Background wait on o/r#7 ended: Done waiting: a new review came in.',
   ]);
   expect(next.store.all()).toEqual([]);
 });
