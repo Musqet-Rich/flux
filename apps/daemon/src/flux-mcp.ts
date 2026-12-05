@@ -14,9 +14,9 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // flux_compact, flux_file_send (ADR 0036), flux_help and the PR tools flux_pr_status and
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
-// (help/manual.ts) with no round-trip. A PR tool call the client cancels (MCP
-// `notifications/cancelled`) drops its control connection, so the daemon's wait ends too. Spawned by the agent per session with FLUX_CONTROL_SOCKET
-// and FLUX_SESSION in env. Started with --manager it serves the manager tools instead
+// (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
+// gets no response; a PR tool's also drops its control connection, so the daemon's wait ends too.
+// Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started with --manager it serves the manager tools instead
 // (manager-tools.ts, ADR 0025): one file carries both servers so a release needs no extra asset.
 // Started with --stop-hook it is instead the report gate's Stop hook (ADR 0042 § 19,
 // report-gate/run-stop-hook.ts), run once per stop and exiting.

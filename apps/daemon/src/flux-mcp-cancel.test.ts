@@ -16,7 +16,6 @@ import { prControl } from './pr-control.ts';
 // timer and sending no response for the cancelled call.
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
-type WaitRequest = Parameters<typeof prControl.wait>[1];
 interface Started {
   answer: Promise<unknown>;
   signal: AbortSignal;
@@ -26,15 +25,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// A control socket that sends every request to a real wait, and says when one has begun.
-const daemon = async () => {
+// A control socket that sends every request to the real `verb` (pr-control.ts), and says when one
+// has begun. Only PR requests reach it, all of the one verb.
+const daemon = async (verb: 'status' | 'wait' = 'wait') => {
   const { options } = prControlRig.setup();
   const path = join(await mkdtemp(join(tmpdir(), 'flux-mcp-cancel-')), 'control.sock');
   const begun = Promise.withResolvers<Started>();
   const socket = createControlSocket({
     path,
     handle: (request, signal) => {
-      const answer = prControl.wait(options, request as WaitRequest, signal);
+      const answer = prControl[verb](options, request as never, signal);
       begun.resolve({ answer, signal });
       return answer;
     },
@@ -64,46 +64,58 @@ const mcp = (socketPath: string) => {
   return { child, lines, send, next };
 };
 
-const waitCall = (id: number) => ({
+const waitCall = (id: number, name = 'flux_pr_wait') => ({
   id,
   method: 'tools/call',
-  params: { name: 'flux_pr_wait', arguments: { pr: 'o/r#7', until: 'merged' } },
+  params: { name, arguments: { pr: 'o/r#7', until: 'merged' } },
 });
 
-test('cancelling flux_pr_wait ends the daemon-side wait, with no response, waiter or timer left', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  const { path, socket, started } = await daemon();
-  const server = mcp(path);
-  server.send(waitCall(1));
-  const { answer, signal } = await started;
-  // The wait's timeout is the only timer running while it waits on the next poll.
-  expect(vi.getTimerCount()).toBe(1);
-  server.send({ method: 'notifications/cancelled', params: { requestId: 1, reason: 'Esc' } });
-  expect(await answer).toMatchObject({ outcome: 'timeout' });
-  expect(signal.aborted).toBe(true);
-  expect(vi.getTimerCount()).toBe(0);
-  // The next line out is the ping's: the cancelled call is never answered.
-  const pinged = server.next();
-  server.send({ id: 2, method: 'ping' });
-  await pinged;
-  expect(server.lines).toEqual([{ jsonrpc: '2.0', id: 2, result: {} }]);
-  server.child.kill();
-  await socket.close();
-});
+// A status of a PR not read yet waits (at most 90 seconds) for the poll that reads it.
+test.each([
+  ['flux_pr_wait', 'wait', 'timeout'],
+  ['flux_pr_status', 'status', 'pending'],
+] as const)(
+  'cancelling %s ends the daemon-side wait, with no response, waiter or timer left',
+  async (tool, verb, outcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { path, socket, started } = await daemon(verb);
+    const server = mcp(path);
+    server.send(waitCall(1, tool));
+    const { answer, signal } = await started;
+    // The wait's timeout is the only timer running while it waits on the next poll.
+    expect(vi.getTimerCount()).toBe(1);
+    server.send({ method: 'notifications/cancelled', params: { requestId: 1, reason: 'Esc' } });
+    expect(await answer).toMatchObject({ outcome });
+    expect(signal.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+    // The next line out is the ping's: the cancelled call is never answered.
+    const pinged = server.next();
+    server.send({ id: 2, method: 'ping' });
+    await pinged;
+    expect(server.lines).toEqual([{ jsonrpc: '2.0', id: 2, result: {} }]);
+    server.child.kill();
+    await socket.close();
+  },
+);
 
 test('a cancel naming no call in flight changes nothing; an uncancelled call is answered', async () => {
   const { path, socket, started } = await daemon();
   const server = mcp(path);
   server.send({ method: 'notifications/cancelled', params: { requestId: 9 } });
-  const replied = server.next();
   server.send(waitCall(1));
   const { signal } = await started;
   server.send({ method: 'notifications/cancelled', params: { requestId: 2 } });
+  // A ping answered after both stray cancels: the call's connection is still open.
+  const pinged = server.next();
+  server.send({ id: 3, method: 'ping' });
+  await pinged;
+  expect(signal.aborted).toBe(false);
   // The daemon going away answers the call with an error, rather than leaving it hanging.
+  const replied = server.next();
   await socket.close();
   await replied;
-  expect(signal.aborted).toBe(true);
   expect(server.lines).toEqual([
+    { jsonrpc: '2.0', id: 3, result: {} },
     {
       jsonrpc: '2.0',
       id: 1,
