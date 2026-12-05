@@ -72,8 +72,10 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
       { session: 'i', tasks: [], asking: false, idle: true, running: false },
     ],
   };
+  // No notes: the real what's-new section for 1.6.0 would put its own wording in the message.
   await tellUpdated(stopped, {
     version: '1.6.0',
+    notes: [],
     routed: new Set(['w']),
     send: (session, text) => {
       sent.set(session, text);

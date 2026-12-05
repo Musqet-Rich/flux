@@ -17,7 +17,7 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
-    version: 'Unreleased',
+    version: '1.6.0',
     bullets: [
       'A flux_pr_wait or flux_session_wait cut off by a daemon restart reconnects and carries on; other Flux tools say the daemon restarted and the call may not have completed.',
       'A self-update now warns busy sessions first and waits for them to go idle, at most 10 minutes; Settings shows the wait and offers Update now.',
