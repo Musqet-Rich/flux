@@ -108,7 +108,7 @@ const track = (answer: Promise<WaitAnswer>): Waiting => {
     done = true;
   };
   // Both ways, so a refused wait leaves no second, unhandled rejection behind.
-  void answer.then(mark, mark);
+  void answer.then(mark).catch(mark);
   return { answer, settled: () => done };
 };
 

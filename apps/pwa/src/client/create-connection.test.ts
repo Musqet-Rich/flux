@@ -298,10 +298,10 @@ test('a hello that times out drops the channel and redoes the handshake', async 
   // A hello from before the box answered again may still time out and cut this socket once
   // more; the next channel answers.
   const daemon = (): Promise<string | null> =>
-    connection.call('hello', { protocol: protocolVersion }).then(
-      (reply) => reply.daemon,
-      () => null,
-    );
+    connection
+      .call('hello', { protocol: protocolVersion })
+      .then((reply) => reply.daemon)
+      .catch(() => null);
   await expect.poll(daemon).toBe('box');
   connection.stop();
 });

@@ -20,10 +20,9 @@ const setup = async (): Promise<{ dir: string; target: string }> => {
 };
 
 const exists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
+  access(path)
+    .then(() => true)
+    .catch(() => false);
 
 test('copies a regular file, creating the directory, and returns its size and sha256', async () => {
   const { dir, target } = await setup();

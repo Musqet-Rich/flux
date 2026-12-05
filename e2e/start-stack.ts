@@ -71,10 +71,9 @@ const requireBuilt = async (): Promise<void> => {
   const files = [relayBin, daemonBin, join(pwaDist, 'index.html')];
   const missing = await Promise.all(
     files.map((file) =>
-      access(file).then(
-        () => null,
-        () => file,
-      ),
+      access(file)
+        .then(() => null)
+        .catch(() => file),
     ),
   );
   const first = missing.find((file) => file !== null);

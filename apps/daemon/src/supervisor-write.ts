@@ -14,10 +14,10 @@ import { turnProvenance } from './turn-provenance.ts';
 
 // A file at a revision, or null when it is binary or can't be read.
 const fileContent = (ctx: Context, ref: CodeRef): Promise<string | null> =>
-  ctx.git.show(ctx.worktree, ref.path, ref.rev).then(
-    (file) => (file.binary ? null : file.content),
-    () => null,
-  );
+  ctx.git
+    .show(ctx.worktree, ref.path, ref.rev)
+    .then((file) => (file.binary ? null : file.content))
+    .catch(() => null);
 
 const logged = (files: AttachedRecord[]): Attachment[] =>
   files.map(({ id, name, mime, size }) => ({

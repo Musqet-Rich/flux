@@ -76,7 +76,7 @@ export const attachmentUpload = async (path: string, size: number): Promise<Uplo
   // caller decides whether the upload goes on.
   const queue = <T>(step: () => Promise<T>): Promise<T> => {
     const run = state.chain.then(step);
-    state.chain = run.then(settled, settled);
+    state.chain = run.then(settled).catch(settled);
     return run;
   };
   return {

@@ -13,7 +13,7 @@ import type { DaemonStash, StoreInternals } from './store-state.ts';
 // record of which daemon was open last up to date. Apart only to keep each file small.
 
 const serial = <T>(i: StoreInternals, change: () => Promise<T>): Promise<T> => {
-  const run = i.serial.then(change, change);
+  const run = i.serial.catch(() => null).then(change);
   i.serial = run.catch(() => null);
   return run;
 };
@@ -206,10 +206,10 @@ const revoke = async (
       resolve(false);
     }, revokeWaitMs);
   });
-  const answered = connection.call('devices.remove', { deviceId }).then(
-    () => true,
-    (error: unknown) => error instanceof ClientError && error.code === 'not_paired',
-  );
+  const answered = connection
+    .call('devices.remove', { deviceId })
+    .then(() => true)
+    .catch((error: unknown) => error instanceof ClientError && error.code === 'not_paired');
   try {
     return await Promise.race([answered, late]);
   } finally {

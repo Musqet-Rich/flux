@@ -32,10 +32,9 @@ const thrown = (fn: () => unknown): string => {
 };
 
 const exists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
+  access(path)
+    .then(() => true)
+    .catch(() => false);
 
 // Uploads `data` in chunks of `chunk` bytes and ends with its real hash.
 const upload = async (
@@ -86,6 +85,8 @@ test('a chunk out of order, repeated, oversized or beyond the declared size is r
   const big = Buffer.alloc(512 * 1024 + 1).toString('base64');
   await expect(store.chunk(id, 1, big)).rejects.toMatchObject({ message: /512 KiB/u });
   await expect(store.chunk('nope', 0, 'AA==')).rejects.toMatchObject({ code: 'not_found' });
+  // Abort the open upload so its file handle is closed, not left for the garbage collector.
+  await store.remove(id);
 });
 
 test('a hash mismatch or a short upload deletes the partial file and its row', async () => {
@@ -117,6 +118,7 @@ test('the per-file cap is too_large; get refuses another session and an unfinish
   expect(thrown(() => store.get('s1', [open]))).toBe('bad_params');
   await expect(store.read(open, 0, 1)).rejects.toMatchObject({ code: 'not_found' });
   expect(thrown(() => store.get('s1', ['nope']))).toBe('not_found');
+  await store.remove(open);
 });
 
 test('a session id that escapes the directory is refused before anything is written', async () => {

@@ -122,7 +122,7 @@ const update = (storage: Storage, change: (current: Pairings) => Pairings): Prom
   };
   const locked = (): Promise<Pairings> =>
     storage.exclusive === undefined ? run() : storage.exclusive(lockName, run);
-  const queued = (writes.get(storage) ?? Promise.resolve()).then(locked, locked);
+  const queued = (writes.get(storage) ?? Promise.resolve()).catch(() => null).then(locked);
   writes.set(
     storage,
     queued.catch(() => null),

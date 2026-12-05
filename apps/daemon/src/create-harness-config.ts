@@ -48,10 +48,9 @@ const check = (patch: Partial<HarnessConfig>): void => {
 // a half-written config, keeping the mode of the file it replaces. A symlinked file is
 // replaced by a regular file (ADR 0015).
 const replaceFile = async (path: string, text: string): Promise<void> => {
-  const mode = await stat(path).then(
-    (s) => s.mode & 0o777,
-    () => 0o600,
-  );
+  const mode = await stat(path)
+    .then((s) => s.mode & 0o777)
+    .catch(() => 0o600);
   const temp = `${path}.${process.pid}.tmp`;
   await writeFile(temp, text, { encoding: 'utf8', mode });
   await rename(temp, path);

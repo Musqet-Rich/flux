@@ -38,6 +38,6 @@ export const ensureHelpRepo = (dataDir: string, git: HelpRepoGit): Promise<strin
     if (inFlight.get(dataDir) === run) inFlight.delete(dataDir);
   };
   inFlight.set(dataDir, run);
-  void run.then(forget, forget);
+  void run.then(forget).catch(forget);
   return run;
 };
