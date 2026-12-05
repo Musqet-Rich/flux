@@ -5,8 +5,8 @@ import Icon from './Icon.vue';
 
 // The tree button (ADR 0042 § 17), the same in the phone's header (TreeDrawer) and the wide
 // screen's sidebar (TreeSidebar: leading the tree's header, or alone on the rail folded): the
-// tree icon, badged with how many sessions need the
-// operator, or a dot instead when none does but something is unread, both counts on its name.
+// tree icon, badged with how many sessions need the operator, or a dot instead when none does but
+// something is unread, both counts on its name.
 // What it opens is the host's: its `aria-*` attributes and click fall through to the button.
 // `daemon`, the open daemon's label, joins its name where nothing else on screen shows it (the
 // sidebar folded to its rail).

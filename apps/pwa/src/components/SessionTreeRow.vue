@@ -141,8 +141,8 @@ const foldLabel = computed(() => {
 }
 
 /* The title takes the room the marks leave (basis 0, so they keep their width first); once it
-   is down to a few words the marks wrap under it, the chip at the right, never clipped or
-   spilled over the row's menu. */
+   is down to a few words the marks wrap under it, the chip at the right, never spilled over the
+   row's buttons. */
 .title {
   flex: 1 1 0;
   min-width: min(4rem, 100%);
@@ -184,9 +184,13 @@ const foldLabel = computed(() => {
   padding: 0.25rem 0.5rem;
 }
 
+/* Whole unless alone on a line narrower than its text (a long chip beside Resume all). */
 .chip {
   flex: none;
   margin-left: auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.7rem;
   line-height: 1.1rem;
