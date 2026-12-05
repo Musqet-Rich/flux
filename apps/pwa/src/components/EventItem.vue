@@ -179,6 +179,12 @@ const quoteLine = computed(
   padding-right: 2rem;
 }
 
+/* The menu's room is at the top right; the stamp below it reaches the bubble's normal inset so
+   both sides' times sit at the same bottom-right corner (MessageBody.vue). */
+.assistant :deep(.stamp) {
+  margin-right: -1.2rem;
+}
+
 .quote {
   display: block;
   width: 100%;

@@ -15,8 +15,8 @@ test("today's message shows HH:MM, the full date and time in the title", () => {
 });
 
 test('an earlier day adds the day and month, an earlier year the year too', () => {
-  expect(messageTime(iso(2026, 11, 4, 23, 59), now, 'en-GB')?.short).toBe('4 Dec 23:59');
-  expect(messageTime(iso(2025, 11, 31, 8, 30), now, 'en-GB')?.short).toBe('31 Dec 2025 08:30');
+  expect(messageTime(iso(2026, 11, 4, 23, 59), now, 'en-GB')?.short).toBe('4 Dec, 23:59');
+  expect(messageTime(iso(2025, 11, 31, 8, 30), now, 'en-GB')?.short).toBe('31 Dec 2025, 08:30');
 });
 
 test('the clock is 24-hour in any locale, and just past midnight reads 00', () => {
@@ -28,7 +28,11 @@ test('the clock is 24-hour in any locale, and just past midnight reads 00', () =
 test('a message from just before midnight is not today once the day turns', () => {
   const late = iso(2026, 11, 5, 23, 58);
   expect(messageTime(late, new Date(2026, 11, 5, 23, 59), 'en-GB')?.short).toBe('23:58');
-  expect(messageTime(late, new Date(2026, 11, 6, 0, 1), 'en-GB')?.short).toBe('5 Dec 23:58');
+  expect(messageTime(late, new Date(2026, 11, 6, 0, 1), 'en-GB')?.short).toBe('5 Dec, 23:58');
+});
+
+test("an earlier day follows the locale's own order", () => {
+  expect(messageTime(iso(2026, 11, 4, 23, 59), now, 'en-US')?.short).toBe('Dec 4, 23:59');
 });
 
 test('a timestamp that does not parse shows nothing', () => {

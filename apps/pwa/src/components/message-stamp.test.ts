@@ -33,7 +33,7 @@ test("both sides' bubbles show the logged time, with the full date and time as t
   for (const type of ['msg.user', 'msg.assistant']) {
     const item = mount(EventItem, { props: { event: ev(type, { text: 'hi' }, ts) } });
     const stamp = item.find('.item > time.stamp');
-    expect(stamp.text()).toBe('09:07');
+    expect(stamp.text()).toBe(messageTime(ts, now)?.short);
     expect(stamp.attributes('datetime')).toBe(ts);
     expect(stamp.attributes('title')).toBe(messageTime(ts, now)?.full);
     // Last in the bubble, under the text.
@@ -54,10 +54,11 @@ test('a bubble left open overnight gains its date once the day turns', async () 
   vi.setSystemTime(new Date(2026, 11, 5, 23, 59, 30));
   const ts = new Date(2026, 11, 5, 23, 58).toISOString();
   const item = mount(EventItem, { props: { event: ev('msg.user', { text: 'late' }, ts) } });
-  expect(item.find('.stamp').text()).toBe('23:58');
+  expect(item.find('.stamp').text()).toBe(messageTime(ts, new Date())?.short);
   await vi.advanceTimersByTimeAsync(31_000);
-  expect(item.find('.stamp').text()).not.toBe('23:58');
-  expect(item.find('.stamp').text()).toContain('23:58');
+  // Past midnight the same message is yesterday's, so it gains its date.
+  expect(item.find('.stamp').text()).toBe(messageTime(ts, new Date())?.short);
+  expect(item.find('.stamp').text()).not.toBe(messageTime(ts, new Date(ts))?.short);
 });
 
 test('held and dropped bubbles keep their stamp; rows that are not bubbles have none', () => {
@@ -65,7 +66,7 @@ test('held and dropped bubbles keep their stamp; rows that are not bubbles have 
   const held = mount(EventItem, {
     props: { event: ev('msg.user', { text: 'wait', deferred: true }, ts), held: 'held' },
   });
-  expect(held.find('.stamp').text()).toBe('09:07');
+  expect(held.find('.stamp').text()).toBe(messageTime(ts, now)?.short);
   const note = mount(EventItem, {
     props: { event: ev('session.renamed', { title: 'Fix login' }, ts) },
   });
