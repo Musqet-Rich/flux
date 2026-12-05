@@ -27,6 +27,8 @@ export interface WaitingWrite {
   // The sender as turn provenance names it: `operator`, `manager:<session>`, `wake` or `self`.
   from: string;
   why: 'held' | 'queued' | 'waiting';
+  // The sequence's step (ADR 0042 § 20) waiting behind a turn the harness started, by its row.
+  step?: StepRef['kind'];
 }
 
 export interface TurnRead {
@@ -61,8 +63,15 @@ const of = (options: ManagerControlOptions, target: SessionRecord): TurnRead => 
     .filter((w) => !onTurn.has(w.seq))
     .map((w): WaitingWrite => ({ seq: w.seq, from: sourceOf(w.sender), why: 'held' }));
   const queued = writes.queued.map((w): WaitingWrite => ({ seq: w.seq, from: w.source, why }));
-  const step = writes.step === undefined ? {} : { step: writes.step };
-  return { state: target.state, turn: writes.turn, ...step, pending: [...held, ...queued] };
+  const { step } = writes;
+  if (step?.queued !== true) {
+    const on = step === undefined ? {} : { step };
+    return { state: target.state, turn: writes.turn, ...on, pending: [...held, ...queued] };
+  }
+  // A step queued behind the turn is waiting, not what the session is on.
+  const from = step.manager === undefined ? 'self' : `manager:${step.manager}`;
+  const ahead: WaitingWrite = { seq: step.seq, from, why, step: step.kind };
+  return { state: target.state, turn: writes.turn, pending: [ahead, ...held, ...queued] };
 };
 
 const ago = (ts: string, now: number): string => {
@@ -95,8 +104,10 @@ const whyText = {
   waiting: 'waiting for a turn',
 } as const;
 
-const waitingLine = (w: WaitingWrite): string =>
-  `${whyText[w.why]}: message ${String(w.seq)} from ${named(w.from)}`;
+const waitingLine = (w: WaitingWrite): string => {
+  const step = w.step === undefined ? '' : `${w.step} step, `;
+  return `${whyText[w.why]}: ${step}message ${String(w.seq)} from ${named(w.from)}`;
+};
 
 // What the session is on: its turn's writes, else the sequence's step (sent with no write of its
 // own), else a turn the harness started.

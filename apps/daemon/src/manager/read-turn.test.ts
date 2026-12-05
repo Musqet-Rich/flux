@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { createEventLog } from '../create-event-log.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import { openDatabase } from '../open-database.ts';
+import type { ManagerControlOptions } from './manager-types.ts';
 import { readTurn } from './read-turn.ts';
 
 // The read's opening lines and its last-reply label (ADR 0046) on their own; the reported
@@ -125,5 +126,22 @@ test('a dropped write, a skipped row and the running step are no newer message',
   const skipped = (seq: number): boolean => seq === kept;
   expect(readTurn.lastReply(h.log, 's', skipped, onStep).split('\n')[2]).toBe(
     'last assistant message (seq 2, in full):',
+  );
+});
+
+// A compaction step waiting behind a turn the harness started reads as queued, first, as a held
+// write does (#231), not as what the session is on.
+test('a compaction step queued behind a turn reads as queued, named as the step', () => {
+  const h = setup();
+  const step = { kind: 'compaction' as const, seq: 5, manager: 'm1', queued: true as const };
+  const inFlight = () => ({ turn: [], queued: [{ seq: 7, source: 'operator' }], step });
+  const options = { supervisor: () => ({ inFlight }) } as unknown as ManagerControlOptions;
+  h.sessions.setState('s', 'running');
+  const read = readTurn.of(options, h.record());
+  expect(read.step).toBeUndefined();
+  expect(readTurn.lines(h.log, h.record(), read, t0)).toBe(
+    'state: running, on a turn no write started\n' +
+      'queued behind the turn: compaction step, message 5 from manager m1\n' +
+      'queued behind the turn: message 7 from operator\n',
   );
 });
