@@ -440,11 +440,24 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       ctx.agent?.kill();
     },
     state: () => ctx.state,
-    provenance: () => turnProvenance.current(ctx),
-    unconsumed: () => turnProvenance.hasUnconsumed(ctx),
+    ...provenanceMethods(ctx),
     ...sequenceMethods(ctx),
   };
 };
+
+// Turn provenance (ADR 0042 § 4) as the supervisor's callers read it: the running turn's sources,
+// whether a write is still waiting for a turn, and the writes in flight for a manager's read
+// (ADR 0046).
+const provenanceMethods = (
+  ctx: Context,
+): Pick<SessionSupervisor, 'provenance' | 'unconsumed' | 'inFlight'> => ({
+  provenance: () => turnProvenance.current(ctx),
+  unconsumed: () => turnProvenance.hasUnconsumed(ctx),
+  inFlight: () => {
+    const step = ctx.sequence?.step() ?? null;
+    return { ...turnProvenance.inFlight(ctx), ...(step === null ? {} : { step }) };
+  },
+});
 
 // The nudge sequence's side of the supervisor (ADR 0042 § 20); with no sequence, nothing is held
 // or refused and a `flux_compact` is sent as it always was.

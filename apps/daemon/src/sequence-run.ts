@@ -7,7 +7,13 @@ import type { HeldStore, HeldWrite } from './create-held-store.ts';
 import type { DropDeps } from './drop-held-writes.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import type { NotesStamp } from './notes-file.ts';
-import type { AttachedRecord, Mapped, SendFrom, SequenceTool } from './supervisor-types.ts';
+import type {
+  AttachedRecord,
+  Mapped,
+  SendFrom,
+  SequenceTool,
+  StepRef,
+} from './supervisor-types.ts';
 
 // A nudge sequence's state and its smallest moves (create-context-sequence.ts): what it runs on,
 // the step it is on, and the timers that bound each step.
@@ -83,6 +89,8 @@ export interface ContextSequence {
   holds: (seq: number) => boolean;
   holdsOperator: () => boolean;
   resume: () => Promise<void>;
+  // The step the session is on, for a manager's read (ADR 0046); null between steps.
+  step: () => StepRef | null;
 }
 
 // A manager's `/compact`: its text, its logged row and the manager that sent it.

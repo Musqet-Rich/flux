@@ -44,6 +44,7 @@ const fakeSupervisor =
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => false,
+    inFlight: () => ({ turn: [], queued: [] }),
     managerCompact: (text) => {
       sends.push({ target: record.session, text: `compact:${text}` });
       return Promise.resolve(43);
@@ -400,7 +401,7 @@ test('list and read carry the context size, level and last compaction when known
   const read = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
   expect(read).toMatchObject({ contextTokens: 312_400, contextLevel: 'red' });
   expect((read as { digest: string }).digest).toBe(
-    'context: 312400 tokens, level red, last compacted 2026-11-30T10:00:00.000Z\nuser: hello',
+    'state: idle\ncontext: 312400 tokens, level red, last compacted 2026-11-30T10:00:00.000Z\nuser: hello',
   );
 });
 
@@ -408,7 +409,7 @@ test('read with no assistant message adds no last-message section', async () => 
   const { handle, log } = setup();
   log.append('s2', { type: 'msg.user', payload: { text: 'hello' } });
   const result = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
-  expect((result as { digest: string }).digest).toBe('user: hello');
+  expect((result as { digest: string }).digest).toBe('state: idle\nuser: hello');
 });
 
 test('the mutating and reading verbs reject the caller targeting itself', async () => {

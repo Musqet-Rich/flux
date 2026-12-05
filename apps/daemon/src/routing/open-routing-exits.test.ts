@@ -32,6 +32,7 @@ const setup = () => {
     send: () => Promise.resolve(0),
     state: () => 'idle' as const,
     unconsumed: () => false,
+    inFlight: () => ({ turn: [], queued: [] }),
   };
   stores.router.connect({ emit, chainGate: true });
   stores.delivery.connect({ emit, supervisor: () => target, chainGate: true });

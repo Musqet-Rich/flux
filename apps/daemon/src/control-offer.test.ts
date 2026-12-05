@@ -31,6 +31,7 @@ const idleSupervisor: ReturnType<Parameters<typeof createControlHandler>[0]['sup
   resume: () => Promise.resolve(),
   provenance: () => [],
   unconsumed: () => false,
+  inFlight: () => ({ turn: [], queued: [] }),
   managerCompact: () => Promise.resolve(0),
 };
 

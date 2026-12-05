@@ -43,6 +43,7 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
   resume: () => Promise.resolve(),
   provenance: () => [],
   unconsumed: () => false,
+  inFlight: () => ({ turn: [], queued: [] }),
   managerCompact: () => Promise.resolve(0),
 });
 

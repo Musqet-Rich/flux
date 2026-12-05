@@ -211,3 +211,47 @@ test('an interrupt with no turn running leaves no provenance behind', () => {
   interrupted(s);
   expect(turnProvenance.current(s)).toEqual([]);
 });
+
+// What a manager's read names (ADR 0046): the writes the turn is on and those queued behind it.
+test("a read sees the turn's own write, a write folded into it, and one waiting for its own turn", () => {
+  const folding = at();
+  wrote(folding, ['operator'], true, false, [3]);
+  edge(folding);
+  wrote(folding, [m1], false, false, [4]);
+  expect(turnProvenance.inFlight(folding)).toEqual({
+    turn: [
+      { seq: 3, source: 'operator' },
+      { seq: 4, source: 'manager:m1' },
+    ],
+    queued: [],
+  });
+  // The turn ends with the binder still holding a write: the folded one waits for a turn now.
+  ended(folding, true);
+  expect(turnProvenance.inFlight(folding)).toEqual({
+    turn: [],
+    queued: [{ seq: 4, source: 'manager:m1' }],
+  });
+  const queuing = at(false);
+  wrote(queuing, ['operator'], true, false, [3]);
+  edge(queuing);
+  wrote(queuing, [m1], false, false, [4]);
+  expect(turnProvenance.inFlight(queuing)).toEqual({
+    turn: [{ seq: 3, source: 'operator' }],
+    queued: [{ seq: 4, source: 'manager:m1' }],
+  });
+});
+
+test('a held batch pairs each row with its sender; a wake riding along has no row of its own', () => {
+  const batch = at();
+  wrote(batch, [m1, 'operator'], true, false, [7, 8]);
+  edge(batch);
+  expect(turnProvenance.inFlight(batch).turn).toEqual([
+    { seq: 7, source: 'manager:m1' },
+    { seq: 8, source: 'operator' },
+  ]);
+  expect(turnProvenance.own(batch)).toEqual([7, 8]);
+  const rider = at();
+  wrote(rider, ['wake', 'operator'], true, false, [9]);
+  edge(rider);
+  expect(turnProvenance.inFlight(rider).turn).toEqual([{ seq: 9, source: 'operator' }]);
+});

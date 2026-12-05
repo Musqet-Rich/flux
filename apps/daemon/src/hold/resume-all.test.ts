@@ -27,6 +27,7 @@ const setup = () => {
     send: () => Promise.resolve(0),
     state: () => 'idle' as const,
     unconsumed: () => false,
+    inFlight: () => ({ turn: [], queued: [] }),
   };
   const treeChanged = (): void => {
     changed.count += 1;

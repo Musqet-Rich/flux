@@ -120,3 +120,17 @@ test('a send that fails after the wait logs the /compact as never sent', async (
   expect(await h.sequence.turnEnded(ended)).toBe(false);
   expect(drops(h)).toEqual(dropped('delivery failed'));
 });
+
+// A manager's read names the step by its own row and its manager (ADR 0046), even when a turn the
+// harness started logged rows after it, so the step's range starts past them.
+test("the step it is on is the manager's /compact row, after a harness turn's rows too", async () => {
+  const direct = sequenceHarness();
+  await compact(direct);
+  expect(direct.sequence.step()).toEqual({ kind: 'compaction', seq: 1, manager: 'm1' });
+  const h = await waiting();
+  expect(h.sequence.step()).toBeNull();
+  h.tracker.log.append('s1', { type: 'msg.assistant', payload: { text: 'harness reply' } });
+  h.setStarted(false);
+  expect(await h.sequence.turnEnded(ended)).toBe(true);
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq: 1, manager: 'm1' });
+});

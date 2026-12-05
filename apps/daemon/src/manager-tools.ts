@@ -68,7 +68,7 @@ const tools = [
   {
     name: 'flux_session_read',
     description:
-      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. It opens with the session's context size, level (ok, high or red) and last compaction when known. `target` is that session's id; `limit` defaults to 40.",
+      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. It opens with what the session is doing: its state and, while it works, the message its turn is on (seq, sender, how long ago it was delivered) or the notes or compaction step it is on, then any message held while it compacts, queued behind the turn, or waiting for a turn; then its context size, level (ok, high or red) and last compaction when known. The last assistant message is labelled when it came before the message the turn is on, or when a newer message came after it. `target` is that session's id; `limit` defaults to 40.",
     inputSchema: {
       type: 'object',
       properties: {
