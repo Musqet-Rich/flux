@@ -51,6 +51,22 @@ test('a turn with no report is a waking stopped carrying the reply tail', () => 
   ]);
 });
 
+test('a turn its agent paused to compact is a digest stopped; a /compact in its own turn is not one', () => {
+  const t = routerHarness();
+  t.from('g', 'go')('c');
+  t.setState('c', 'running');
+  t.append('c', 'turn.started', { provenance: ['manager:g'] });
+  // The agent's `flux_compact` (ADR 0055): its `/compact` row is logged inside the turn.
+  t.self('/compact keep the plan')('c');
+  t.finish('c');
+  t.turn('c', { provenance: ['self'] });
+  t.turn('c', { ...fromG(t, 'each'), writes: [t.from('g', 'again'), t.self('/compact')] });
+  expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
+    ['stopped', false],
+    ['stopped', true],
+  ]);
+});
+
 test('a sender that is not the nearest ancestor gets the entry and the ancestor a digest note', () => {
   const t = routerHarness();
   t.turn('c', { provenance: ['manager:fm'], writes: [t.from('fm', 'x')], notifies: done() });

@@ -45,6 +45,7 @@ const fakeSupervisor =
     provenance: () => [],
     interrupted: () => false,
     unconsumed: () => false,
+    compacting: () => false,
     inFlight: () => ({ turn: [], queued: [] }),
     managerCompact: (text) => {
       sends.push({ target: record.session, text: `compact:${text}` });

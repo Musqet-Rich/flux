@@ -39,14 +39,10 @@ const decide = async (args: readonly string[], text: string): Promise<string> =>
     return '';
   }
   const last = input['last_assistant_message'];
-  // It lists only tasks still running; one that ended is gone from it
-  // (fixtures/claude/stop-hook-tasks.hook-input.jsonl), so only the count is read.
-  const tasks = input['background_tasks'];
   const reply = await mcpControl(socket)({
     type: 'stop.check',
     session,
     ...(isString(last) ? { tail: last } : {}),
-    background: Array.isArray(tasks) && tasks.length > 0,
   });
   const reason = isRecord(reply) ? reply['block'] : undefined;
   return isString(reason) ? JSON.stringify({ decision: 'block', reason }) : '';

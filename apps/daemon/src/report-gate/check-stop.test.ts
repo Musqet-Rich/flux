@@ -40,10 +40,16 @@ const setup = (withheld: string[] = []) => {
   const fold = (session: string, source: string): void => {
     live.set(session, [...new Set(live.get(session)), source]);
   };
+  // Sessions whose agent called flux_compact this turn.
+  const compacting = new Set<string>();
+  const compact = (session: string): void => {
+    compacting.add(session);
+  };
   const base = {
     log,
     sessions,
     provenance: (id: string) => [...new Set(live.get(id))],
+    compacting: (id: string) => compacting.has(id),
     askWithheld: (id: string) => withheld.includes(id),
   };
   // The first words of what the agent is told, or `pass`; the gate on, unset (its constant) or off.
@@ -52,7 +58,7 @@ const setup = (withheld: string[] = []) => {
   const off = (request: StopCheck): string => said(checkStop({ ...base, gate: false }, request));
   const told = (request: StopCheck): string =>
     ({ block: 'pass', ...checkStop({ ...base, gate: true }, request) }).block;
-  return { log, turn, fold, check, unset, off, told };
+  return { log, turn, fold, compact, check, unset, off, told };
 };
 
 const said = (verdict: GateVerdict): string =>
@@ -117,11 +123,20 @@ test('an ask in the turn passes a captain', () => {
   expect(check({ session: 'cap' })).toBe('pass');
 });
 
-test('a quiet info passes a captain only while it has a background task open', () => {
+test('any notify in the turn passes, sent alone or among other calls, parseable or not', () => {
   const { turn, check } = setup();
-  turn('cap', ['manager:fm'], [notify('info', report('none'))]);
+  turn('cap', ['manager:fm'], [notify('info', report('none')), reply('Waiting on CI.')]);
+  expect(check({ session: 'cap' })).toBe('pass');
+  turn('fm', ['wake'], [reply('Checking.'), notify('info', 'status: x | needs: none | next: y')]);
+  expect(check({ session: 'fm', tail: 'Done for now.' })).toBe('pass');
+});
+
+test('a turn pausing to compact passes with no notify', () => {
+  const { turn, compact, check } = setup();
+  turn('cap', ['manager:fm'], [reply('Compacting before the next item.')]);
   expect(check({ session: 'cap' })).toBe('Before you stop');
-  expect(check({ session: 'cap', background: true })).toBe('pass');
+  compact('cap');
+  expect(check({ session: 'cap' })).toBe('pass');
 });
 
 test('the text after the last notify decides a trailing question', () => {

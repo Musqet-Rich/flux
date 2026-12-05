@@ -57,6 +57,9 @@ export interface Provenance {
   own: WriteRef[];
   // The operator interrupted the turn (ADR 0049: its end is no reply).
   stopped: boolean;
+  // The agent called `flux_compact` in the turn (ADR 0055), whether its `/compact` was sent or a
+  // nudge sequence took it; reset when the turn ends or a write starts the next.
+  paused: boolean;
 }
 
 interface ProvenanceState {
@@ -72,6 +75,7 @@ const fresh = (folds: boolean): Provenance => ({
   unconsumed: [],
   own: [],
   stopped: false,
+  paused: false,
 });
 
 // A turn ends, or a write starts the next: nothing is taken or logged for it yet.
@@ -81,6 +85,7 @@ const unlogged = (p: Provenance): void => {
   p.deferred = false;
   p.own = [];
   p.stopped = false;
+  p.paused = false;
 };
 
 const sourceOf = (from: SendFrom): string => {
@@ -252,6 +257,14 @@ const discard = (ctx: ProvenanceState): void => {
 
 const hasUnconsumed = (ctx: ProvenanceState): boolean => ctx.provenance.unconsumed.length > 0;
 
+// The agent called `flux_compact` in the running turn (ADR 0055).
+const pausing = (ctx: ProvenanceState): void => {
+  ctx.provenance.paused = true;
+};
+
+// Whether the agent called `flux_compact` in the running turn.
+const paused = (ctx: ProvenanceState): boolean => ctx.provenance.paused;
+
 const current = (ctx: ProvenanceState): string[] => listed(ctx.provenance.turn);
 
 // The turn is the daemon's own alone (`{self}`), as a compaction's turn is.
@@ -292,6 +305,8 @@ export const turnProvenance: {
   interrupted: typeof interrupted;
   discard: typeof discard;
   hasUnconsumed: typeof hasUnconsumed;
+  pausing: typeof pausing;
+  paused: typeof paused;
   current: typeof current;
   selfOnly: typeof selfOnly;
   own: typeof own;
@@ -310,6 +325,8 @@ export const turnProvenance: {
   interrupted,
   discard,
   hasUnconsumed,
+  pausing,
+  paused,
   current,
   selfOnly,
   own,

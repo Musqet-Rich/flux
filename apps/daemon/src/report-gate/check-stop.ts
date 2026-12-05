@@ -11,18 +11,18 @@ import { gateVerdict } from './gate-verdict.ts';
 // turn may end. The daemon decides on every call whether the gate applies (gate-role.ts), so a
 // session re-parented since its spawn is judged where it sits now. A turn the operator is part of
 // is exempt, and so is one that is the session's own alone (`{self}`); with any other source, a
-// `self` counts for nothing (§ 4). Who the turn is for is the supervisor's live provenance, since a
-// write folded into a running turn joins it without logging anything; the log only says where the
-// turn started. The turn's facts are its notifies and asks and the assistant text after its last
-// notify. That text arrives on stdout while notifies arrive on the control socket, so the log's
+// `self` counts for nothing (§ 4). A turn whose agent called `flux_compact` is pausing to compact
+// and passes too, a trailing question included (ADR 0055). Who the turn is for is the
+// supervisor's live provenance, since a write folded into a running turn joins it without logging
+// anything; the log only says where the turn started. The turn's facts are its notifies and asks
+// and the assistant text after its last notify. That text arrives on stdout while notifies arrive on the control socket, so the log's
 // order across the two can lag: the hook's own last message is added to the tail unless it is
 // text already logged (after the last notify, or before it when nothing is logged after).
 
 export interface StopCheck {
   session: string;
-  // The hook input's `last_assistant_message` and whether its `background_tasks` is non-empty.
+  // The hook input's `last_assistant_message`.
   tail?: string;
-  background?: boolean;
 }
 
 export interface CheckStopOptions {
@@ -30,6 +30,9 @@ export interface CheckStopOptions {
   sessions: Pick<SessionStore, 'get'>;
   // The running turn's sources (turn-provenance.ts), from the session's supervisor.
   provenance: (session: string) => string[];
+  // Whether the agent called `flux_compact` in the running turn (turn-provenance.ts `paused`);
+  // absent means it did not.
+  compacting?: (session: string) => boolean;
   // The chain gate's test override (chain-gate.ts); absent means the gate constant.
   gate?: boolean;
   // Whether the session's latest agent was spawned with the ask-tool switch off (ADR 0050);
@@ -69,8 +72,7 @@ const factsOf = (
     } else if (e.type === 'ask') asks.push(e.seq);
     else if (e.type === 'msg.assistant') after.push(e.payload.text);
   }
-  const tail = tailOf(after, before, request.tail);
-  return { notifies, asks, tail, background: request.background === true };
+  return { notifies, asks, tail: tailOf(after, before, request.tail) };
 };
 
 export const checkStop = (options: CheckStopOptions, request: StopCheck): GateVerdict => {
@@ -79,6 +81,7 @@ export const checkStop = (options: CheckStopOptions, request: StopCheck): GateVe
   if (role === null) return {};
   const started = options.log.lastOfType(request.session, 'turn.started');
   if (started === null || exempt(options.provenance(request.session))) return {};
+  if (options.compacting?.(request.session) === true) return {};
   const events = options.log.typedSince(request.session, started.seq, turnTypes);
   // The same decision the spawn made: a `chain` manager never has flux_ask, the switch may have
   // taken it from anyone else.

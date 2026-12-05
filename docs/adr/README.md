@@ -57,3 +57,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0049 | When the operator wrote, the reply is the status                                                   | accepted         |
 | 0050 | An operator switch takes flux_ask away from new sessions                                           | accepted         |
 | 0051 | One what's-new source, bundled, read by help, the update message and the release notes             | accepted         |
+| 0055 | Any notify passes the report gate, and so does a turn pausing to compact                           | accepted         |

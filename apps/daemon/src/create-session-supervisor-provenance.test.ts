@@ -72,10 +72,12 @@ test("the agent's own /compact adds nothing to the turn it is sent in, and its o
   await h.supervisor.compact('keep the plan');
   expect(h.supervisor.provenance()).toEqual(['manager:m1']);
   expect(h.supervisor.unconsumed()).toBe(true);
+  // The calling turn is pausing to compact, so the report gate passes it (ADR 0055).
+  expect(h.supervisor.compacting()).toBe(true);
   // Its own lines take it (here inside the calling turn, which the fake leaves unanswered).
   await until(() => types(h.emitted).includes('compact.boundary'));
   await until(() => h.supervisor.state() === 'idle');
-  expect(h.supervisor.unconsumed()).toBe(false);
+  expect([h.supervisor.unconsumed(), h.supervisor.compacting()]).toEqual([false, false]);
   await h.supervisor.close();
 });
 

@@ -168,6 +168,8 @@ export interface SessionSupervisor {
   // (empty between turns), and whether any write sent is still waiting for a turn to take it.
   provenance: () => string[];
   unconsumed: () => boolean;
+  // Whether the agent called `flux_compact` in the running turn (ADR 0055).
+  compacting: () => boolean;
   // The writes the running turn is on and those queued behind it, for a manager's read (ADR 0046).
   inFlight: () => InFlight;
   // The operator interrupted the turn running now (ADR 0049: its end is no reply).

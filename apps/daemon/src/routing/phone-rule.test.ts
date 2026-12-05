@@ -213,3 +213,15 @@ test("a judgement that throws still forgets what the turn left, so its idle isn'
   expect(ended).toEqual(mute);
   expect(b.judge(b.event('session.state', { state: 'idle' }))).toEqual({ kind: 'flat' });
 });
+
+test("the field marshal's wake turn paused to compact pushes nothing at its end (ADR 0055)", () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
+  const from = woken(t, { replies: ['Compacting now.'], end: 'open' });
+  t.self('/compact keep the plan')('fm');
+  t.finish('fm');
+  expect(ruled(t, 'fm', from).filter(([type]) => type === 'turn.ended')).toEqual([
+    ['turn.ended', mute],
+  ]);
+});
