@@ -18,8 +18,9 @@ const updated = {
       ],
       asking: false,
       idle: false,
+      running: false,
     },
-    { session: 'b', tasks: [], asking: true, idle: false },
+    { session: 'b', tasks: [], asking: true, idle: false, running: false },
   ],
 };
 
@@ -44,7 +45,7 @@ test('each stopped session is sent one message naming the versions and its stopp
 });
 
 test('the extra section is appended last, and a marker without versions still reads', () => {
-  const stopped = { session: 'a', tasks: [], asking: false, idle: false };
+  const stopped = { session: 'a', tasks: [], asking: false, idle: false, running: false };
   const to = { from: null, to: '1.6.0' };
   const text = updateTexts.restarted(to, stopped, false, "What's new: x");
   expect(text.startsWith('Flux: Flux was updated to 1.6.0,')).toBe(true);
@@ -61,8 +62,14 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
     from: '1.5.0',
     to: '1.6.0',
     sessions: [
-      { session: 'w', tasks: [{ description: 'Explore the repo' }], asking: false, idle: false },
-      { session: 'i', tasks: [], asking: false, idle: true },
+      {
+        session: 'w',
+        tasks: [{ description: 'Explore the repo' }],
+        asking: false,
+        idle: false,
+        running: false,
+      },
+      { session: 'i', tasks: [], asking: false, idle: true, running: false },
     ],
   };
   await tellUpdated(stopped, {
@@ -88,6 +95,20 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
   expect([updateTexts.isOwn(worker), updateTexts.isOwn(idle)]).toEqual([true, true]);
   expect(updateTexts.isOwn(updateTexts.warning('1.5.0', '1.6.0', 1))).toBe(true);
   expect(updateTexts.isOwn('Flux: your context is 100k tokens.')).toBe(false);
+});
+
+// A turn the cap or the operator's now cut off: the tool call it was in (a `flux_pr_wait`) saw only
+// its connection close.
+test('a session stopped mid-turn is told to call its interrupted tool again, unless routed', () => {
+  const versions = { from: '1.5.0', to: '1.6.0' };
+  const line = 'was interrupted with an error such as "Connection closed"; call it again.';
+  const mid = { session: 'a', tasks: [], asking: false, idle: false, running: true };
+  expect(updateTexts.restarted(versions, mid, false)).toContain(
+    `Any tool call you were in when the daemon stopped (for example flux_pr_wait or another Flux tool) ${line}`,
+  );
+  expect(updateTexts.restarted(versions, { ...mid, running: false }, false)).not.toContain(line);
+  // A routed worker stands down: it must not call anything again.
+  expect(updateTexts.restarted(versions, mid, true)).not.toContain(line);
 });
 
 test('a send that fails loses only that message', async () => {

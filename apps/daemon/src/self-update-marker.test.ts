@@ -43,14 +43,21 @@ test('a record is written whole and read back, and a stale one tells nobody', ()
     from: '1.5.0',
     to: '1.6.0',
     sessions: [
-      { session: 'a', tasks: [{ description: 'dev server' }], asking: false, idle: false },
+      {
+        session: 'a',
+        tasks: [{ description: 'dev server' }],
+        asking: false,
+        idle: false,
+        running: true,
+      },
       {
         session: 'b',
         tasks: [{ description: 'review', agentType: 'Explore' }],
         asking: true,
         idle: false,
+        running: false,
       },
-      { session: 'c', tasks: [], asking: false, idle: true },
+      { session: 'c', tasks: [], asking: false, idle: true, running: false },
     ],
   };
   selfUpdateMarker.write(dir, at('2026-11-30T10:00:00Z'), record);
@@ -71,7 +78,9 @@ test('what in a record is not one is left out', () => {
   expect(selfUpdateMarker.consume(dir, at('2026-11-30T10:01:00Z'))).toEqual({
     from: null,
     to: null,
-    sessions: [{ session: 'a', tasks: [{ description: 'x' }], asking: false, idle: false }],
+    sessions: [
+      { session: 'a', tasks: [{ description: 'x' }], asking: false, idle: false, running: false },
+    ],
   });
   writeFileSync(join(dir, 'self-update'), JSON.stringify({ at: '2026-11-30T10:00:00Z' }));
   expect(selfUpdateMarker.consume(dir, at('2026-11-30T10:01:00Z'))).toEqual(bare);

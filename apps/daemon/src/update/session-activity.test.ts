@@ -130,9 +130,10 @@ test('what the restart stops is every session whose process is alive, with every
       tasks: [{ description: 'task t1', agentType: 'Explore' }],
       asking: false,
       idle: false,
+      running: true,
     },
-    { session: 'q', tasks: [], asking: true, idle: false },
-    { session: 'i', tasks: [], asking: false, idle: true },
+    { session: 'q', tasks: [], asking: true, idle: false, running: false },
+    { session: 'i', tasks: [], asking: false, idle: true, running: false },
   ]);
 });
 
@@ -146,14 +147,43 @@ test('an agent exit or an ended session takes its process and its tasks', () => 
   const off = a.onChange(() => {
     changes += 1;
   });
-  a.exited('x');
-  a.exited('unknown');
+  a.exited('x', true);
+  a.exited('unknown', true);
   a.observe(state('y', 'ended'));
   expect(a.busy()).toEqual([]);
   expect(a.stopping()).toEqual([]);
   off();
   a.observe(state('y', 'running'));
   expect(changes).toBe(3);
+});
+
+// The field case: a session inside a long tool call (a `flux_pr_wait`) has a running turn, so it
+// is busy, and the marker records that its turn was running.
+test('a session inside a long tool call is busy, and stopped mid-turn', () => {
+  const a = sessionActivity(() => 0);
+  a.observe(state('w', 'running'));
+  a.observe(event('w', 'tool.start', { toolUseId: 'u', name: 'mcp__flux__flux_pr_wait' }));
+  expect(a.busy()).toEqual(['w']);
+  expect(a.stopping()).toEqual([
+    { session: 'w', tasks: [], asking: false, idle: false, running: true },
+  ]);
+});
+
+// ADR 0042 § 20: a nudge sequence may carry on past a crash nobody caused, the session kept
+// running and its next step spawning a new process with no state logged.
+test('a crash a sequence carries past leaves the session running and alive, its tasks gone', () => {
+  const a = sessionActivity(() => 0);
+  a.observe(state('s', 'running'));
+  a.observe(started('s', 't1', true));
+  a.exited('s', false);
+  expect(a.busy()).toEqual(['s']);
+  expect(a.stopping()).toEqual([
+    { session: 's', tasks: [], asking: false, idle: false, running: true },
+  ]);
+  // Not carried past: the supervisor logs it ended.
+  a.observe(state('s', 'ended'));
+  expect(a.busy()).toEqual([]);
+  expect(a.stopping()).toEqual([]);
 });
 
 test('events that are not state or task events change nothing', () => {

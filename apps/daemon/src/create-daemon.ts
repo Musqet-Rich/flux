@@ -316,7 +316,7 @@ const buildSupervisors = (
       ...services.router,
       exited: (session, caused) => {
         services.router.exited(session, caused);
-        services.update.exited(session);
+        services.update.exited(session, caused);
       },
     },
     emit,

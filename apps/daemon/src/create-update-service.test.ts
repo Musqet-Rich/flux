@@ -75,7 +75,7 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
   r.service.observe(state('idle', 'running'));
   r.service.observe(state('idle', 'idle'));
   r.service.observe(state('gone', 'running'));
-  r.service.exited('gone');
+  r.service.exited('gone', true);
   r.service.apply(target);
   await vi.waitFor(() => {
     expect(r.writes.map((w) => w.session)).toEqual(['busy']);
@@ -97,8 +97,8 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
   const updated = selfUpdateMarker.consume(r.dataDir, new Date());
   expect(updated?.to).toBe(target);
   expect(updated?.sessions).toEqual([
-    { session: 'busy', tasks: [], asking: false, idle: true },
-    { session: 'idle', tasks: [], asking: false, idle: true },
+    { session: 'busy', tasks: [], asking: false, idle: true, running: false },
+    { session: 'idle', tasks: [], asking: false, idle: true, running: false },
   ]);
   r.writes.length = 0;
   await r.service.tell(updated as SelfUpdate, ['busy']);
@@ -117,7 +117,9 @@ test('the operator’s now ends the wait with the session still busy', async () 
   expect(r.service.apply(target, true)).toBeNull();
   expect(await r.exited).toBe(0);
   const updated = selfUpdateMarker.consume(r.dataDir, new Date());
-  expect(updated?.sessions).toEqual([{ session: 'busy', tasks: [], asking: false, idle: false }]);
+  expect(updated?.sessions).toEqual([
+    { session: 'busy', tasks: [], asking: false, idle: false, running: true },
+  ]);
 });
 
 test('now with no update running starts one that does not wait', async () => {

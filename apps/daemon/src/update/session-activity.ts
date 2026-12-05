@@ -18,8 +18,8 @@ import { updateTexts } from './update-texts.ts';
 
 export interface SessionActivity {
   observe: (event: FluxEvent) => void;
-  // The session's process exited: it is no longer alive, and its tasks went with it.
-  exited: (session: string) => void;
+  // The session's process exited, its tasks with it; `caused` by a close or an interrupt.
+  exited: (session: string, caused: boolean) => void;
   busy: () => string[];
   state: (session: string) => SessionState;
   hold: (session: string) => void;
@@ -108,6 +108,7 @@ const read = (sessions: Sessions, event: FluxEvent, now: number): boolean => {
 const lapse = (s: Session): number =>
   s.held ?? (s.idleSince === null ? Infinity : s.idleSince + lapseMs);
 
+// A turn that runs is busy whatever it is doing, a long tool call (a `flux_pr_wait`) included.
 const isBusy = (s: Session, now: number, pending: boolean): boolean =>
   s.state === 'running' ||
   s.warned === 'sent' ||
@@ -121,7 +122,20 @@ const stopped = (session: string, s: Session): StoppedSession => ({
   ),
   asking: s.state === 'waiting_user',
   idle: s.state === 'idle' && s.tasks.size === 0,
+  running: s.state === 'running',
 });
+
+// A close or an interrupt leaves no process, whatever state is logged next. A crash nobody caused
+// may be carried past by a nudge sequence (ADR 0042 § 20), which keeps the session running and
+// spawns a new process with no state logged; when it is not, the session is logged `ended`, which
+// takes the rest. So only its tasks go then.
+const exited = (s: Session | undefined, caused: boolean, now: number): void => {
+  if (s !== undefined && caused) {
+    onState(s, s.state === 'ended' ? 'ended' : 'idle', now);
+    gone(s);
+  }
+  s?.tasks.clear();
+};
 
 // `pending`: whether a write sent to the session waits for a turn to take it.
 export const sessionActivity = (
@@ -137,13 +151,8 @@ export const sessionActivity = (
     observe: (event) => {
       if (read(sessions, event, now())) changed();
     },
-    // No turn runs without a process, whatever state is logged next.
-    exited: (session) => {
-      const s = sessions.get(session);
-      if (s !== undefined) {
-        onState(s, s.state === 'ended' ? 'ended' : 'idle', now());
-        gone(s);
-      }
+    exited: (session, caused) => {
+      exited(sessions.get(session), caused, now());
       changed();
     },
     busy: () =>

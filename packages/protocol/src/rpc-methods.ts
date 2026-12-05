@@ -281,8 +281,10 @@ export interface RpcMethods extends TreeMethods {
   // ephemerals, and success has no event (the channel drops and the device reads the new
   // `hello.version` on reconnect). Refused with `unsupported` for a target that is not valid
   // semver, not newer than the running build, below the 1.0.0 floor, or on a daemon run from
-  // source. While the daemon waits for busy sessions before the swap (ADR 0048), a second call
-  // with `now: true` cuts the wait short; one without it changes nothing.
+  // source. One update runs at a time (ADR 0048): while it is under way a call for another
+  // version is refused with `conflict`, and one for the same version changes nothing unless it
+  // says `now: true`, which ends (or skips) its wait for busy sessions before the swap. `now: true`
+  // with no update running starts one that does not wait.
   'daemon.update': { params: { version: string; now?: boolean }; result: Record<string, never> };
   // Update discovery + a verify-only dry-run (ADR 0021/0022): the daemon asks GitHub for the
   // newest published release, and, when that release is one it could install, fetches and

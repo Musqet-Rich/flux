@@ -58,8 +58,14 @@ test('the start after a self-update tells each session it stopped, once', async 
   await call(d, 'sessions.archive', { session: archived });
   await updateDaemonRig.daemon().stop();
   const sessions = [
-    { session: told, tasks: [{ description: 'npm run dev' }], asking: false, idle: false },
-    { session: archived, tasks: [], asking: false, idle: false },
+    {
+      session: told,
+      tasks: [{ description: 'npm run dev' }],
+      asking: false,
+      idle: false,
+      running: false,
+    },
+    { session: archived, tasks: [], asking: false, idle: false, running: false },
   ];
   selfUpdateMarker.write(config.dataDir, new Date(), { from: '1.5.0', to: target, sessions });
   await restart(config);
