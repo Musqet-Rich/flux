@@ -17,8 +17,9 @@ import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 export interface DeliveryHarness {
   log: EventLog;
   delivery: Delivery;
-  // The manager's supervisor's answers to the send gate, and whether it refuses the wake.
-  manager: { state: SessionState; unconsumed: boolean; refuse: boolean };
+  // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
+  // `conflict`, or a failure of its own (a spawn that throws); null to take it.
+  manager: { state: SessionState; unconsumed: boolean; refuse: 'conflict' | 'broken' | null };
   sent: string[];
   // Every timer delay asked for.
   delays: number[];
@@ -95,11 +96,13 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
     delivery.observe(event);
     return event;
   };
-  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: false };
+  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: null };
   const sent: string[] = [];
   const target: WakeTarget = {
     send: (text) => {
-      if (manager.refuse) return Promise.reject(new DaemonError('conflict', 'refused'));
+      if (manager.refuse === 'conflict') return Promise.reject(new DaemonError('conflict', 'no'));
+      if (manager.refuse === 'broken')
+        return Promise.reject(new DaemonError('agent_unavailable', 'spawn'));
       sent.push(text);
       return Promise.resolve(append('m', 'msg.user', { text }).seq);
     },

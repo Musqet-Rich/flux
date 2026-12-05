@@ -202,7 +202,7 @@ test('an operator write folded into the wake turn counts for pacing', () => {
 
 test('a refused wake goes back to the inbox with no failure', async () => {
   const h = deliveryHarness();
-  h.manager.refuse = true;
+  h.manager.refuse = 'conflict';
   h.add({ id: 'e1' });
   h.advance(5000);
   await flush();
@@ -211,7 +211,7 @@ test('a refused wake goes back to the inbox with no failure', async () => {
 
 test('a wake refused after the daemon stopped writes nothing', async () => {
   const h = deliveryHarness();
-  h.manager.refuse = true;
+  h.manager.refuse = 'conflict';
   h.add({ id: 'e1' });
   h.advance(5000);
   h.delivery.stop();
@@ -225,4 +225,48 @@ test('a far-off rate-limit reset never asks a timer for more than it can wait', 
   h.append('c', 'rate_limit', { windows: [{ name: '7d', utilisation: 1, resetsAt }] });
   h.add({ id: 'e1' });
   expect(Math.max(...h.delays)).toBeLessThanOrEqual(2 ** 31 - 1);
+});
+
+test('a wake that fails to send for any other reason counts a failure', async () => {
+  const h = deliveryHarness();
+  h.manager.refuse = 'broken';
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  await flush();
+  expect(h.entries()).toMatchObject([{ state: 'queued', failures: 1 }]);
+});
+
+test('a refused wake gives back its pacing slot', async () => {
+  const h = deliveryHarness();
+  h.manager.refuse = 'conflict';
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  await flush();
+  h.manager.refuse = null;
+  h.advance(5000);
+  expect(h.sent).toHaveLength(1);
+});
+
+test('a held wake dropped after the operator interrupts counts no failure', async () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  await flush();
+  h.delivery.interrupted('m');
+  const [user] = h.log.read('m', 1, 1).events;
+  h.append('m', 'write.dropped', { seq: user?.seq, by: 'operator', reason: 'interrupted' });
+  expect(h.entries()).toMatchObject([{ state: 'queued', failures: 0 }]);
+});
+
+test("an operator's answer on the manager counts for pacing", () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.append('m', 'turn.started', { provenance: ['wake'] });
+  h.advance(3 * minute);
+  h.append('m', 'ask.answered', { askId: 'a1', answer: 'yes', by: 'device' });
+  h.turn();
+  h.add({ id: 'e2', kind: 'blocked' });
+  h.advance(minute);
+  expect(h.sent).toHaveLength(1);
 });

@@ -10,8 +10,10 @@ import type { WakeOutcome } from '../routing/create-inbox-store.ts';
 // - the process ending (a crash, or before the turn started), or an idle with no `turn.ended`
 //   (a close mid-turn): back to `queued` with a failure;
 // - the wake write dropped by a nudge sequence (§ 20): the same;
-// - after an operator interrupt, either end is `interrupted`: digest counts as delivered, asks and
-//   waking entries go back to ride along with the operator's next message.
+// - after an operator interrupt of the wake turn, either end is `interrupted`: digest counts as
+//   delivered, asks and waking entries go back to ride along with the operator's next message;
+// - an operator interrupt before the wake turn started (its write held by a nudge sequence, say)
+//   makes a failing end `refused`: back to `queued` with no failure, since the operator caused it.
 
 export interface Binding {
   wakeSeq: number;
@@ -19,6 +21,8 @@ export interface Binding {
   msgSeq: number | null;
   started: boolean;
   interrupted: boolean;
+  // The operator interrupted before the wake's turn started.
+  cutShort: boolean;
 }
 
 const bind = (wakeSeq: number): Binding => ({
@@ -26,11 +30,13 @@ const bind = (wakeSeq: number): Binding => ({
   msgSeq: null,
   started: false,
   interrupted: false,
+  cutShort: false,
 });
 
 const ended = (b: Binding, failed: boolean): WakeOutcome => {
   if (b.interrupted) return 'interrupted';
-  return failed ? 'failed' : 'delivered';
+  if (!failed) return 'delivered';
+  return b.cutShort ? 'refused' : 'failed';
 };
 
 // How the manager's event settles the binding, or null when it does not.

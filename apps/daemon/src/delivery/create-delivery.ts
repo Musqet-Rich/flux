@@ -159,13 +159,15 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   if (p.binding !== b) return;
   p.binding = null;
   c.inbox.settle(manager, b.wakeSeq, outcome);
-  // G14 (after #172): route-marks.ts `judge` reads whether this wake carried a new, non-repeat
-  // question from below; hand it the entries bound to `b.wakeSeq` here.
   poke(c, manager, false);
 };
 
-// A refused send (`conflict`, the session closing meanwhile) puts its entries back without a
-// failure: nothing was delivered or failed.
+// The supervisor's `conflict`: another write got in first, or the session closed meanwhile.
+const isConflict = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'conflict';
+
+// A send refused with `conflict` puts its entries back without a failure, and gives back the
+// pacing slot it took: nothing was sent. Any other rejection (a spawn that throws) is a failure.
 // The `wake` row commits with the entries' move to `in_flight` and is emitted before the
 // supervisor logs the wake text, so the rows land in § 7's order.
 const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
@@ -178,6 +180,7 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
   if (wake === null) return;
   const binding = wakeBinding.bind(wake.seq);
   const p = paceOf(c, manager);
+  const before = p.lastAt;
   p.binding = binding;
   p.lastAt = c.now();
   p.firstAt = null;
@@ -190,7 +193,9 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
     .catch((error: unknown) => {
       if (c.stopped) return;
       console.error(`flux daemon: session ${manager}: wake not sent: ${String(error)}`);
-      settle(c, manager, binding, 'refused');
+      const refused = isConflict(error);
+      if (refused && p.binding === binding) p.lastAt = before;
+      settle(c, manager, binding, refused ? 'refused' : 'failed');
     });
 };
 
@@ -234,7 +239,9 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
 };
 
 // The operator is at the session: no wake until 2 minutes after this turn of theirs ends.
-const operatorTurn = (c: Core, session: string): Pace => {
+// Only for a live `chain` manager, so no other session gets a pace.
+const operatorTurn = (c: Core, session: string): Pace | null => {
+  if (!isOpen(c) || recordOf(c.sessions, session)?.chain !== true) return null;
   const p = paceOf(c, session);
   p.operatorTurn = true;
   p.lastAt = c.now();
@@ -245,9 +252,11 @@ const onManager = (c: Core, manager: string, event: KnownEvent): void => {
   const p = paceOf(c, manager);
   const outcome = p.binding === null ? null : wakeBinding.observe(p.binding, event);
   if (outcome !== null && p.binding !== null) settle(c, manager, p.binding, outcome);
-  if (event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true) {
-    operatorTurn(c, manager);
-  }
+  const answered = event.type === 'ask.answered' && event.payload.by === 'device';
+  const operatorStart =
+    event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true;
+  // An operator's answer carries the turn on as theirs (a manager's answer names `manager`).
+  if (operatorStart || (answered && event.payload.manager === undefined)) operatorTurn(c, manager);
   const state = event.type === 'session.state' ? event.payload.state : null;
   const quiet = state === 'idle' || state === 'ended';
   if (p.operatorTurn && (event.type === 'turn.ended' || quiet)) {
@@ -287,8 +296,11 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       observe(c, event);
     },
     interrupted: (session) => {
-      const p = operatorTurn(c, session);
-      if (p.binding?.started === true) p.binding.interrupted = true;
+      const b = operatorTurn(c, session)?.binding;
+      if (b !== null && b !== undefined) {
+        if (b.started) b.interrupted = true;
+        else b.cutShort = true;
+      }
     },
     operatorWrote: (session) => {
       operatorTurn(c, session);
