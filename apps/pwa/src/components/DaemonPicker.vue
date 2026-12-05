@@ -9,8 +9,9 @@ import PairDaemonDialog from './PairDaemonDialog.vue';
 
 // The header's daemon picker (ADR 0037), there once two or more daemons are paired: the open
 // daemon's name opens a menu of the others to switch to, and "Pair another daemon". Switching
-// lets the open daemon go and opens the chosen one (Shell goes to its sessions). A daemon here,
-// never a box: several daemons can share a machine. No menu library, as for the session menu.
+// lets the open daemon go and opens the chosen one (useDaemonLanding lands on a session there).
+// A daemon here, never a box: several daemons can share a machine. No menu library, as for the
+// session menu.
 
 const props = defineProps<{ store: Store }>();
 

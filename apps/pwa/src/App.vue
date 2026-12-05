@@ -4,6 +4,7 @@ import { computed, onMounted } from 'vue';
 
 import Home from './components/Home.vue';
 import Shell from './components/Shell.vue';
+import { useDaemonLanding } from './composables/useDaemonLanding.ts';
 import { useLaunchHome } from './composables/useLaunchHome.ts';
 import { notificationOpens } from './push/notification-opens.ts';
 import { browserHistory } from './router/browser-history.ts';
@@ -20,6 +21,8 @@ const paired = computed(() => store.state.phase === 'paired');
 const error = computed(() => store.state.error?.message ?? null);
 // `daemon` is null until a hello answers; useLaunchHome latches the first list it is handed.
 useLaunchHome(() => (store.state.daemon === null ? null : store.state.sessions), router);
+// A switch to another daemon lands on a session there once it answers.
+useDaemonLanding(store.state, router);
 
 // A pairing link lands here with its payload in the fragment (protocol.md § 1); it is cleared
 // before anything else reads the URL so it never survives a reload.
@@ -29,8 +32,9 @@ const pairFromFragment = async (fragment: string): Promise<void> => {
   router.replace({ name: 'sessions' });
 };
 
-// A tap on another daemon's notification while the app is open: that daemon opens (Shell goes
-// to its sessions on the switch), then the session the notice was about.
+// A tap on another daemon's notification while the app is open: that daemon opens
+// (useDaemonLanding goes to its sessions on the switch), then the session the notice was about,
+// which leaves useDaemonLanding nothing to land on.
 const openFromNotification = async (daemon: string, session: string | null): Promise<void> => {
   if (!(await store.switchDaemon(daemon)) || session === null) return;
   router.go({ name: 'session', session });
