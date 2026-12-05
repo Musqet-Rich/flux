@@ -1,0 +1,115 @@
+import { expect, test } from 'vitest';
+
+import type { PrAnswer } from './pr-control.ts';
+import type { PrState } from './pr-poller-parse.ts';
+import { prToolsText } from './pr-tools-text.ts';
+
+// What an agent reads back from flux_pr_status and flux_pr_wait.
+
+const at = '2026-12-05T10:00:00.000Z';
+
+const state = (over: Partial<PrState> = {}): PrState => ({
+  repo: 'o/r',
+  number: 7,
+  url: 'https://github.com/o/r/pull/7',
+  state: 'OPEN',
+  author: 'agent',
+  headRef: 'feature',
+  headSha: '0123456789abcdef',
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'BLOCKED',
+  reviewDecision: null,
+  labels: [],
+  reviews: [],
+  checks: { state: null, runs: [] },
+  ...over,
+});
+
+const answer = (outcome: PrAnswer['outcome'], s: PrState | null = state()): PrAnswer => ({
+  repo: 'o/r',
+  number: 7,
+  outcome,
+  sighting: { state: s, at },
+});
+
+test('a status is the state alone, every part on its line', () => {
+  expect(prToolsText(answer('known')).split('\n')).toEqual([
+    'o/r#7 is OPEN: https://github.com/o/r/pull/7',
+    'author agent, branch feature at 0123456789ab',
+    'checks: none reported yet',
+    'review decision: none',
+    'merge state: BLOCKED (mergeable: MERGEABLE)',
+    `Read from GitHub at ${at} by the daemon's poller, which asks about every watched PR about once a minute; asking again sooner returns the same answer.`,
+  ]);
+});
+
+test('checks name what failed and what still runs; reviews the last three; labels when any', () => {
+  const runs = [
+    { name: 'lint', conclusion: 'FAILURE' },
+    { name: 'skip', conclusion: 'SKIPPED' },
+    ...Array.from({ length: 10 }, (_, i) => ({ name: `t${String(i)}`, conclusion: null })),
+  ];
+  const reviews = ['a', 'b', 'c', ''].map((author) => ({
+    state: 'COMMENTED',
+    author,
+    submittedAt: at,
+  }));
+  const text = prToolsText(
+    answer(
+      'known',
+      state({
+        author: '',
+        checks: { state: 'FAILURE', runs },
+        reviews,
+        reviewDecision: 'REVIEW_REQUIRED',
+        labels: ['review-me'],
+      }),
+    ),
+  );
+  expect(text).toContain('author unknown,');
+  expect(text).toContain(
+    'checks: failed: lint (failure); still running: t0, t1, t2, t3, t4, t5, t6, t7 and 2 more (of 12)',
+  );
+  expect(text).toContain(
+    `review decision: REVIEW_REQUIRED; latest: b COMMENTED at ${at}, c COMMENTED at ${at}, unknown COMMENTED at ${at}`,
+  );
+  expect(text).toContain('labels: review-me');
+  const passed = { state: 'SUCCESS', runs: [{ name: 'test', conclusion: 'SUCCESS' }] };
+  expect(prToolsText(answer('known', state({ checks: passed })))).toContain('checks: all 1 passed');
+});
+
+const first = (a: PrAnswer, until?: Parameters<typeof prToolsText>[1]): string =>
+  prToolsText(a, until).split('\n', 1).join('');
+
+test('a wait says first how it ended', () => {
+  expect(first(answer('met'), 'checks')).toBe(
+    'Done waiting: every check on the head has finished.',
+  );
+  expect(first(answer('met'))).toBe('Done waiting: answered.');
+  expect(first(answer('ended', state({ state: 'MERGED' })), 'review')).toBe(
+    'Stopped waiting: the PR is merged.',
+  );
+  expect(first(answer('ended', state({ state: 'CLOSED' })), 'review')).toBe(
+    'Stopped waiting: the PR is closed.',
+  );
+  expect(first(answer('stuck', state({ mergeStateStatus: 'DIRTY' })), 'clean')).toContain(
+    'merge conflicts',
+  );
+  expect(first(answer('stuck'), 'clean')).toContain('checks failed');
+  expect(first(answer('timeout'), 'merged')).toBe(
+    'Stopped waiting: the time ran out before it merged.',
+  );
+  expect(first(answer('timeout'))).toBe('Stopped waiting: the time ran out before an answer.');
+});
+
+test('with no state, the line alone', () => {
+  expect(prToolsText({ ...answer('pending'), sighting: null })).toMatch(
+    /^o\/r#7 is watched now, but .* flux_pr_wait\.$/u,
+  );
+  expect(prToolsText(answer('gone', null))).toBe(
+    'GitHub says o/r#7 does not exist, or this login cannot see it. It is no longer watched.',
+  );
+  expect(prToolsText({ ...answer('told'), sighting: null })).toBe(
+    'This session was already told o/r#7 merged; a merged PR is not polled again.',
+  );
+});

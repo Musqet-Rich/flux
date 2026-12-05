@@ -33,3 +33,7 @@ On 2026-12-04 eight sessions on one box each polled GitHub through `gh` (`gh pr 
 - A head first seen sets the baseline without an event, so the first head of a PR is never told as `head`; its checks verdict is.
 - A PR whose close was logged and that is reopened outside Flux is not watched again until a session publishes it or asks about it.
 - A tick asked for while one is in flight joins it, so two polls never apply out of order, and a tick after the daemon stops makes no call.
+
+## Follow-up: the Flux PR tools (2026-12-05)
+
+`flux_pr_status` and `flux_pr_wait` landed on the ordinary `flux` MCP server (`pr-tools.ts`, served by `pr-control.ts`), as this decision foresaw; they add no GitHub call and no second cadence. Asking about a PR makes the asking session an owner (§ 1, § 5). The answers come from the last state each poll read, kept in memory after the PR leaves the list so a wait on a merge still reads it. A sighting older than 3 minutes does not answer a call: a PR nobody watched since, or one GitHub has been failing on, is read again first. A status of a PR not read yet waits at most 90 seconds for the next poll; a wait re-reads after every poll until its condition holds, the PR merges or closes, or its timeout (default 30 minutes, at most 60) runs out. A PR the session's log says merged is answered from the log, since it is never watched again.

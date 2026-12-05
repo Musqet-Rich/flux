@@ -7,13 +7,15 @@ import type { PrCache } from './pr-cache.ts';
 import { prCache } from './pr-cache.ts';
 import type { PrPollerFetchOptions } from './pr-poller-fetch.ts';
 import { prPollerFetch } from './pr-poller-fetch.ts';
+import type { PrKnown } from './pr-known.ts';
+import { prKnown } from './pr-known.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerSeed } from './pr-poller-seed.ts';
 import type { PrWatchStore } from './pr-watch-store.ts';
 
 // The daemon's one GitHub poller (ADR 0045), so sessions stop polling `gh` themselves. It watches
 // only the PRs sessions own: those a session published (`pr.published`, read back from the logs on
-// start) and, later, those an agent asks about. Every minute it asks GitHub about all of them in as
+// start) and those an agent asks about through the Flux PR tools (pr-control.ts). Every minute it asks GitHub about all of them in as
 // few GraphQL queries as the size cap allows, and appends `pr.changed` to each owning session's
 // log for what changed. With nothing to watch it makes no call at all.
 
@@ -46,6 +48,11 @@ export interface PrPoller {
   // One poll: prune ended sessions, fetch, log changes, schedule the next. A call while one is in
   // flight joins it; after `stop` it does nothing.
   tick: () => Promise<void>;
+  // Resolves true when the next poll ends, fetched or failed, and false once the poller has
+  // halted (at once after): the Flux PR tools wait on it to read `known` again.
+  polled: () => Promise<boolean>;
+  // The last state GitHub gave for a PR, kept after it leaves the list (pr-known.ts).
+  known: PrKnown['get'];
   cache: Pick<PrCache, 'refs' | 'state' | 'owners'>;
 }
 
@@ -65,9 +72,26 @@ const liveness =
 
 interface Loop {
   tick: () => Promise<void>;
+  polled: () => Promise<boolean>;
   start: () => void;
   stop: () => void;
 }
+
+// The callers of `polled`, woken together at a poll's end (true) or at the stop (false).
+const waitList = () => {
+  let waiters: ((polled: boolean) => void)[] = [];
+  return {
+    add: (): Promise<boolean> =>
+      new Promise((resolve) => {
+        waiters.push(resolve);
+      }),
+    wake: (polled: boolean): void => {
+      const woken = waiters;
+      waiters = [];
+      for (const resolve of woken) resolve(polled);
+    },
+  };
+};
 
 // One chain of polls: a tick cancels the one scheduled and schedules the next; a tick while one
 // is in flight joins it, so two chains never run and two fetches never apply out of order.
@@ -79,6 +103,7 @@ const loop = (
   let cancel: (() => void) | null = null;
   let flight: Promise<void> | null = null;
   let stopped = false;
+  const waiters = waitList();
   const run = async (): Promise<void> => {
     cancel?.();
     cancel = null;
@@ -87,6 +112,7 @@ const loop = (
       console.error(`flux daemon: PR poller: ${String(error)}`);
       return intervalMs;
     });
+    waiters.wake(!stopped);
     if (!stopped) cancel = schedule(() => void tick(), delay);
   };
   const tick = (): Promise<void> => {
@@ -98,6 +124,7 @@ const loop = (
   };
   return {
     tick,
+    polled: () => (stopped ? Promise.resolve(false) : waiters.add()),
     start: () => {
       cancel = schedule(() => void tick(), intervalMs);
     },
@@ -105,6 +132,7 @@ const loop = (
       stopped = true;
       cancel?.();
       cancel = null;
+      waiters.wake(false);
     },
   };
 };
@@ -146,6 +174,20 @@ const guarded = (store: PrWatchStore, stopped: () => boolean): Parameters<typeof
   },
 });
 
+// The cache the fetcher applies an answer to, every state it puts (or a PR GitHub says is gone)
+// noted in `known` first, so the tools can read it even after the PR leaves the list.
+const sighted = (cache: PrCache, known: PrKnown, now: () => string): PrCache => ({
+  ...cache,
+  put: (ref, state) => {
+    known.see(ref, state, now());
+    cache.put(ref, state);
+  },
+  forget: (ref) => {
+    known.see(ref, null, now());
+    cache.forget(ref);
+  },
+});
+
 // Adds one owner to the watch list, its baseline seeded from what its log already says.
 const watcher =
   (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean) =>
@@ -155,17 +197,33 @@ const watcher =
     cache.watch(session, ref, prPollerSeed.one(options.log.prHistory(session), ref, at));
   };
 
+// Watches each PR an event says was published. Called from the emitter of whatever logged the
+// event, which must not fail for the poller.
+const observer =
+  (watch: ReturnType<typeof watcher>) =>
+  (event: FluxEvent): void => {
+    try {
+      const ref = prPollerSeed.publishedRef(event);
+      if (ref !== null) watch(event.session, ref, event.ts);
+    } catch (error) {
+      console.error(`flux daemon: PR poller: watching: ${String(error)}`);
+    }
+  };
+
 export const prPoller = (options: PrPollerOptions): PrPoller => {
-  const { log, sessions, store } = options;
+  const { log, store } = options;
   let halted = false;
   let stopped = false;
   const cache = prCache(guarded(store, () => stopped));
-  const live = liveness(sessions);
+  const live = liveness(options.sessions);
   const intervalMs = options.intervalMs ?? defaultIntervalMs;
+  const known = prKnown();
   // A poll in flight when the daemon halts logs nothing: agents are being stopped under it.
   const append: PrPollerFetchOptions['log']['append'] = (session, input) =>
     halted ? null : log.append(session, input);
-  const fetcher = prPollerFetch({ ...options, log: { append }, cache, intervalMs, live });
+  const stamp = (): string => (options.now?.() ?? new Date()).toISOString();
+  const seen = sighted(cache, known, stamp);
+  const fetcher = prPollerFetch({ ...options, log: { append }, cache: seen, intervalMs, live });
   const polls = loop(
     options.schedule,
     async () => {
@@ -189,19 +247,13 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
       stopped = true;
       polls.stop();
     },
-    observe: (event) => {
-      // Called from the emitter of whatever logged the event, which must not fail for the poller.
-      try {
-        const ref = prPollerSeed.publishedRef(event);
-        if (ref !== null) watch(event.session, ref, event.ts);
-      } catch (error) {
-        console.error(`flux daemon: PR poller: watching: ${String(error)}`);
-      }
-    },
+    observe: observer(watch),
     watch: (session, ref) => {
       watch(session, ref);
     },
     tick: polls.tick,
+    polled: polls.polled,
+    known: known.get,
     cache,
   };
 };

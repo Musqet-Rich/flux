@@ -148,3 +148,10 @@ test('stop.check lets an archived session stop', async () => {
   sessions.setArchived('cap', true);
   expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
 });
+
+test("the PR tools' verbs are not this handler's: attach-control.ts sends them elsewhere", async () => {
+  const { handle } = setup();
+  await expect(
+    handle({ type: 'pr.status', session: 's1', repo: 'o/r', number: 7 }),
+  ).rejects.toThrow('pr.status is not handled here');
+});

@@ -157,6 +157,17 @@ export const manual: ManualSection[] = [
     ].join(' '),
   },
   {
+    title: 'Pull requests and CI',
+    keywords: ['pr', 'pull', 'request', 'github', 'ci', 'checks', 'review', 'merge', 'gh', 'rate'],
+    body: [
+      'The box asks GitHub about every pull request its sessions opened once a minute, in one query,',
+      'and shows each new head, checks result, review and merge in that session’s chat. Agents read',
+      'the same answers with the flux_pr_status and flux_pr_wait tools instead of polling gh',
+      'themselves, so a fleet of sessions does not spend the account’s GitHub rate limit. Asking',
+      'about a PR a session did not open also watches it for that session.',
+    ].join(' '),
+  },
+  {
     title: 'Compaction',
     keywords: ['compact', 'compaction', 'context', 'token', 'shrink', 'window'],
     body: [

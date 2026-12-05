@@ -1,0 +1,117 @@
+import { guards } from '@flux/protocol';
+
+import { DaemonError } from './daemon-error.ts';
+import type { Control } from './mcp-control.ts';
+import type { PrAnswer, PrUntil } from './pr-control.ts';
+import type { PrRef } from './pr-poller-ref.ts';
+import { prPollerRef } from './pr-poller-ref.ts';
+import { prToolsText } from './pr-tools-text.ts';
+
+// The Flux PR tools (ADR 0045, Consequences) on the ordinary `flux` MCP server (flux-mcp.ts):
+// flux_pr_status and flux_pr_wait answer from the daemon's one PR poller over the control socket
+// (`pr.status`, `pr.wait`; pr-control.ts), so an agent never polls GitHub itself. Asking about a
+// PR also adds it to the watch list, so its checks, reviews and merge reach the session's log.
+
+const { isString, isRecord, isInteger, isOneOf } = guards;
+
+const untils: readonly PrUntil[] = ['checks', 'review', 'clean', 'merged', 'change'];
+const maxMinutes = 60;
+
+const prParam = {
+  type: 'string',
+  description:
+    'The pull request: its URL (https://github.com/owner/name/pull/123) or owner/name#123.',
+};
+
+const definitions = [
+  {
+    name: 'flux_pr_status',
+    description:
+      "A GitHub pull request's state as the Flux daemon last read it: open, merged or closed, the head, every check and which failed or are still running, the reviews and review decision, mergeability and labels. Use this INSTEAD OF `gh pr view`, `gh pr checks` or any loop of them: the daemon asks GitHub once a minute for every session together, so this costs no API calls, and polling `gh` yourself spends the account's shared rate limit. Asking about a PR also watches it, so its changes are logged to your session. A PR not read yet is answered after the next poll, within about a minute.",
+    inputSchema: { type: 'object', properties: { pr: prParam }, required: ['pr'] },
+  },
+  {
+    name: 'flux_pr_wait',
+    description:
+      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer. Blocks your turn until then or until `timeoutMinutes`.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        pr: prParam,
+        until: { type: 'string', enum: untils },
+        sha: {
+          type: 'string',
+          description:
+            'Optional: the commit you pushed (full or abbreviated); `checks` and `clean` wait for it to be the head.',
+        },
+        timeoutMinutes: {
+          type: 'integer',
+          minimum: 1,
+          maximum: maxMinutes,
+          description: 'Optional: give up after this long (default 30, at most 60).',
+        },
+      },
+      required: ['pr', 'until'],
+    },
+  },
+];
+
+// `owner/name#123`, or a github.com pull request URL.
+const refOf = (pr: unknown): PrRef => {
+  const text = isString(pr) ? pr.trim() : '';
+  const short = /^([^/#\s]+\/[^/#\s]+)#(\d+)$/u.exec(text);
+  const ref =
+    short === null
+      ? /\/pull\/\d+\/?$/u.test(text)
+        ? prPollerRef.parse(text, 0)
+        : null
+      : prPollerRef.parse(short[1] ?? '', Number(short[2]));
+  if (ref === null) {
+    throw new DaemonError(
+      'bad_params',
+      'pr must be a pull request URL (https://github.com/owner/name/pull/123) or owner/name#123',
+    );
+  }
+  return ref;
+};
+
+// The daemon's own shape (pr-control.ts), checked only as far as the text needs to trust it.
+const isAnswer = (v: unknown): v is PrAnswer =>
+  isRecord(v) &&
+  isString(v['repo']) &&
+  isInteger(v['number'], 1) &&
+  isString(v['outcome']) &&
+  (v['sighting'] === null || isRecord(v['sighting']));
+
+const asAnswer = (result: unknown): PrAnswer => {
+  if (!isAnswer(result))
+    throw new DaemonError('internal', 'the daemon sent an unreadable PR answer');
+  return result;
+};
+
+const call =
+  (control: Control, session: string) =>
+  async (name: string, args: Record<string, unknown>): Promise<string> => {
+    const ref = refOf(args['pr']);
+    const target = { session, repo: prPollerRef.repoOf(ref), number: ref.number };
+    if (name === 'flux_pr_status') {
+      return prToolsText(asAnswer(await control({ type: 'pr.status', ...target })));
+    }
+    const until = args['until'];
+    if (!isOneOf(until, untils)) {
+      throw new DaemonError('bad_params', `until must be one of ${untils.join(', ')}`);
+    }
+    const sha = isString(args['sha']) && args['sha'] !== '' ? { sha: args['sha'] } : {};
+    const minutes = args['timeoutMinutes'];
+    const timeout = isInteger(minutes, 1)
+      ? { timeoutMs: Math.min(minutes, maxMinutes) * 60_000 }
+      : {};
+    const request = { type: 'pr.wait', ...target, until, ...sha, ...timeout };
+    return prToolsText(asAnswer(await control(request)), until);
+  };
+
+export const prTools: {
+  definitions: typeof definitions;
+  names: readonly string[];
+  call: typeof call;
+} = { definitions, names: definitions.map((d) => d.name), call };

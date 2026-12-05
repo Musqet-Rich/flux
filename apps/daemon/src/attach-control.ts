@@ -5,11 +5,14 @@ import { createControlHandler } from './create-control-handler.ts';
 import type { ControlSocket } from './create-control-socket.ts';
 import { createControlSocket } from './create-control-socket.ts';
 import { createManagerOps } from './create-manager-ops.ts';
+import type { PrControlOptions } from './pr-control.ts';
+import { prControl } from './pr-control.ts';
 import type { HandlerContext } from './handler-context.ts';
 
 // Wires the control socket (ADR 0008) to its handler at `<dataDir>/control.sock`. The manager ops
 // (ADR 0025) are built here from a lazy `ctx` getter, so the composition root can wire the socket
-// before the handler context exists (create-daemon.ts).
+// before the handler context exists (create-daemon.ts). The PR tools' verbs (`pr.status`,
+// `pr.wait`, ADR 0045) go straight to pr-control.ts: they read only the PR poller and the log.
 
 export interface AttachedControl extends ControlSocket {
   path: string;
@@ -21,15 +24,28 @@ export interface AttachControlOptions extends Omit<
 > {
   dataDir: string;
   ctx: () => HandlerContext;
+  prPoller: PrControlOptions['prPoller'];
 }
 
 export const attachControl = (options: AttachControlOptions): AttachedControl => {
-  const { dataDir, ctx, ...handler } = options;
+  const { dataDir, ctx, prPoller, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
+  const handle = createControlHandler({ ...handler, ...managerOps });
+  const prs = { prPoller, log: options.log };
   const socket = createControlSocket({
     path,
-    handle: createControlHandler({ ...handler, ...managerOps }),
+    // Async, so a refusal (an unknown session) is a reply, not a throw out of the socket.
+    handle: async (request, signal) => {
+      if (request.type === 'pr.status' || request.type === 'pr.wait') {
+        // An unknown session is refused, not quietly given nothing.
+        options.sessions.get(request.session);
+        return request.type === 'pr.status'
+          ? prControl.status(prs, request, signal)
+          : prControl.wait(prs, request, signal);
+      }
+      return handle(request, signal);
+    },
   });
   return { path, ...socket };
 };
