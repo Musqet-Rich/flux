@@ -259,6 +259,18 @@ const setMeter = (ctx: Ctx, session: string, on: boolean): Record<string, never>
   return {};
 };
 
+// The Preview tab's URL (ADR 0044), checked by the store. Like a message, it is refused on an
+// archived session, which is read-only until it is reopened. Logged so every device's summary follows
+// (`session.preview`), on the live stream and on replay.
+const setPreview = (ctx: Ctx, session: string, url: string | null): Record<string, never> => {
+  if (ctx.sessions.get(session).archived) {
+    throw new DaemonError('bad_params', `session ${session} is archived`);
+  }
+  ctx.sessions.setPreview(session, url);
+  ctx.log.append(session, { type: 'session.preview', payload: { url } });
+  return {};
+};
+
 export const sessionLifecycle: {
   archive: typeof archive;
   unarchive: typeof unarchive;
@@ -267,4 +279,5 @@ export const sessionLifecycle: {
   restart: typeof restart;
   rename: typeof rename;
   setMeter: typeof setMeter;
-} = { archive, unarchive, clear, isClearCommand, restart, rename, setMeter };
+  setPreview: typeof setPreview;
+} = { archive, unarchive, clear, isClearCommand, restart, rename, setMeter, setPreview };

@@ -1,6 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
-import { reactive } from 'vue';
+import { reactive, ref } from 'vue';
 
 import { useSessionTimeline } from './useSessionTimeline.ts';
 
@@ -156,4 +156,43 @@ test('selfOf names the messages a self turn took', () => {
   ];
   const { selfOf } = useSessionTimeline(() => events);
   expect(events.map((e) => selfOf(e))).toEqual([false, false, true, false]);
+});
+
+// A wake turn's text (ADR 0042 § 7) is the box's too; main's wake turns go to the timeline, and
+// a task's chat has none. A new event that changes no turn hands the timeline the same list.
+test("selfOf names a wake turn's text, and wakes are main's", () => {
+  const events = reactive([
+    event(1, 'wake', { entries: ['e1'], superseded: [] }),
+    event(2, 'msg.user', { text: '[flux wake] 1 entries' }),
+    event(3, 'turn.started', { provenance: ['wake'], writes: [2] }),
+  ]);
+  const { selfOf, wakes, select } = useSessionTimeline(() => events);
+  expect(selfOf(event(2, 'msg.user', { text: 'x' }))).toBe(true);
+  const before = wakes.value;
+  expect(before.map((turn) => turn.seq)).toEqual([3]);
+  events.push(event(4, 'msg.assistant', { text: 'ok' }));
+  expect(wakes.value).toBe(before);
+  select('task-1');
+  expect(wakes.value).toEqual([]);
+  select(null);
+  expect(wakes.value.map((turn) => turn.seq)).toEqual([3]);
+});
+
+// The session screen is reused across sessions: another session's log refolds from the start,
+// and its wake turns replace the last one's even when both folds changed as often.
+test("switching to another session's log hands over its wake turns", () => {
+  const first = [
+    event(1, 'msg.user', { text: 'a' }),
+    event(2, 'turn.started', { provenance: ['wake'], writes: [1] }),
+  ];
+  const second = [
+    event(5, 'msg.user', { text: 'b' }),
+    event(6, 'turn.started', { provenance: ['wake'], writes: [5] }),
+  ];
+  const log = ref(first);
+  const { wakes, selfOf } = useSessionTimeline(() => log.value);
+  expect(wakes.value.map((turn) => turn.seq)).toEqual([2]);
+  log.value = second;
+  expect(wakes.value.map((turn) => turn.seq)).toEqual([6]);
+  expect(selfOf(event(1, 'msg.user', { text: 'a' }))).toBe(false);
 });

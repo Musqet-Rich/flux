@@ -66,6 +66,7 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   'sessions.clear': [{}, 'done'],
   'sessions.rename': [{}, 'x'],
   'sessions.setMeter': [{}, 'on'],
+  'sessions.setPreview': [{}, null],
   'sessions.restart': [{}, 'ok'],
   'sessions.setChain': [{ adopted: ['a'], unassigned: [] }, { adopted: [] }],
   'sessions.setParent': [
@@ -223,4 +224,10 @@ test('daemon.checkUpdate accepts its nullable shape and rejects the wrong one', 
   expect(
     check({ current: '1.0.0', latest: null, available: false, verified: null, reason: 1 }),
   ).toBe(false);
+});
+
+test('sessions.list accepts a Preview URL and rejects the wrong type', () => {
+  const url = 'https://box.tail1234.ts.net:5173';
+  expect(rpcResults['sessions.list']([{ ...summary, previewUrl: url }])).toBe(true);
+  expect(rpcResults['sessions.list']([{ ...summary, previewUrl: null }])).toBe(false);
 });

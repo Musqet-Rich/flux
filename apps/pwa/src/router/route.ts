@@ -10,6 +10,7 @@ export type Route =
   | { name: 'runner' }
   | { name: 'session'; session: string }
   | { name: 'changes'; session: string }
+  | { name: 'preview'; session: string }
   | { name: 'files'; session: string; path: string }
   | { name: 'diff'; session: string; path: string; from?: string }
   | { name: 'edit'; session: string; path: string; dir?: string };
@@ -39,6 +40,7 @@ const parse = (pathname: string, search = ''): Route => {
   const id = decodeURIComponent(session);
   if (parts.length === 2) return { name: 'session', session: id };
   if (tail === 'changes' && parts.length === 3) return { name: 'changes', session: id };
+  if (tail === 'preview' && parts.length === 3) return { name: 'preview', session: id };
   if (tail === 'files' && parts.length === 3)
     return { name: 'files', session: id, path: new URLSearchParams(search).get('path') ?? '' };
   const isFile = (tail === 'diff' || tail === 'edit') && parts.length === 3;
@@ -54,6 +56,7 @@ const path = (r: Route): string => {
   const base = `/s/${encodeURIComponent(r.session)}`;
   if (r.name === 'session') return base;
   if (r.name === 'changes') return `${base}/changes`;
+  if (r.name === 'preview') return `${base}/preview`;
   if (r.name === 'files')
     return r.path === ''
       ? `${base}/files`

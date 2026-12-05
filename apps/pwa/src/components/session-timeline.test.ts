@@ -154,3 +154,30 @@ test('an open fold stays open, and the same element, across a trim and Show earl
   expect(wrapper.find<HTMLDetailsElement>('details.fold').element).toBe(fold.element);
   expect(fold.element.open).toBe(true);
 });
+
+// A wake turn (ADR 0042 § 7) is one button over its rows: closed, only its reply and notify show
+// under it; open, every row of the turn, in log order.
+const at = (row: FluxEvent, seqAt: number): FluxEvent => ({ ...row, seq: seqAt });
+const seqs = (wrapper: VueWrapper): string[] =>
+  wrapper.findAll('.timeline > .item').map((item) => item.attributes('data-seq') ?? '');
+
+test("a wake turn's row is a button that opens its rows in place", async () => {
+  const rows = [
+    at(ev('wake', { entries: ['e1', 'e2'], superseded: [] }), 901),
+    at(ev('msg.user', { text: '[flux wake] 2 entries' }), 902),
+    at(ev('msg.assistant', { text: 'Noted.' }), 903),
+    at(ev('notify', { level: 'done', summary: 'all good' }), 904),
+  ];
+  const wrapper = mountTimeline(rows);
+  const wake = { seq: 1000, from: 901, until: null, entries: 2, writes: [902], notified: true };
+  await wrapper.setProps({ wakes: [wake] });
+  const button = wrapper.get('button.woke');
+  expect(button.text()).toBe('Woke for 2 reports');
+  expect(button.attributes('aria-expanded')).toBe('false');
+  expect(seqs(wrapper)).toEqual(['903', '904']);
+  await button.trigger('click');
+  expect(button.attributes('aria-expanded')).toBe('true');
+  expect(seqs(wrapper)).toEqual(['901', '902', '903', '904']);
+  await button.trigger('click');
+  expect(seqs(wrapper)).toEqual(['903', '904']);
+});
