@@ -95,7 +95,8 @@ export type SequenceTool = 'ask' | 'notify' | 'offer' | 'manager';
 export interface SessionSupervisor {
   // `reply` is the message this one answers, already read from the log by the caller;
   // `attachments` are the files stored for it (create-attachment-store.ts); `draftOf` the dropped
-  // held write it resends (ADR 0042 § 20).
+  // held write it resends (ADR 0042 § 20); `ride`, asked for the queued inbox entries that ride
+  // along with an operator write starting a turn of its own (ADR 0042 § 7): their wake text.
   send: (
     text: string,
     refs?: CodeRef[],
@@ -104,6 +105,7 @@ export interface SessionSupervisor {
     attachments?: AttachedRecord[],
     from?: SendFrom,
     draftOf?: number,
+    ride?: () => string | null,
   ) => Promise<number>;
   // A flux_ask in flight: waiting_user while true, back to running when answered. `from` is who
   // answered: the operator's answer marks the turn as theirs, as their write would.

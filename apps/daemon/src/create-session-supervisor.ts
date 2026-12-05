@@ -50,7 +50,7 @@ const {
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
-const { closedMeanwhile, fileContent, logged, senderOf } = supervisorWrite;
+const { closedMeanwhile, fileContent, logged, rideOf, senderOf } = supervisorWrite;
 const { stepper, stepped } = supervisorContext.managerStep;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
@@ -244,6 +244,7 @@ interface Outgoing {
   attachments: AttachedRecord[];
   from: SendFrom;
   draftOf?: number;
+  ride?: () => string | null;
   compact?: boolean;
   // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
   step?: { manager: string };
@@ -277,6 +278,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
     ...(admission === 'pass' ? {} : { deferred: true }),
     ...(out.draftOf === undefined ? {} : { draftOf: out.draftOf }),
   };
+  const rode = admission === 'pass' ? rideOf(ctx, text, out.ride, starts) : null;
   const event = append(ctx, { type: 'msg.user', payload });
   const prompt = renderPrompt({ text, refs, contents, reply, attachments });
   if (step !== null && out.step !== undefined) {
@@ -284,9 +286,11 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   }
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
-    const agentPrompt = meter.appended(ctx, text, prompt);
+    const rider = rode === null ? {} : { senders: ['wake', out.from] satisfies SendFrom[] };
+    const agentPrompt = meter.appended(ctx, text, rode === null ? prompt : `${rode}\n\n${prompt}`);
     deliver(ctx, agentPrompt, images, attachments, out.from, starts, {
       ...compact,
+      ...rider,
       seqs: [event.seq],
     });
     return event.seq;
@@ -399,6 +403,7 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       attachments = [],
       from = 'other',
       draftOf,
+      ride,
     ) =>
       send(ctx, {
         text,
@@ -408,6 +413,7 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
         attachments,
         from,
         ...(draftOf === undefined ? {} : { draftOf }),
+        ...(ride === undefined ? {} : { ride }),
       }),
     // An answer that lands after close (the ask's connection dropping with the agent) must not
     // put a closed session back to running.

@@ -13,7 +13,8 @@ import type { WakeOutcome } from '../routing/create-inbox-store.ts';
 // - after an operator interrupt of the wake turn, either end is `interrupted`: digest counts as
 //   delivered, asks and waking entries go back to ride along with the operator's next message;
 // - an operator interrupt before the wake turn started (its write held by a nudge sequence, say)
-//   makes a failing end `refused`: back to `queued` with no failure, since the operator caused it.
+//   makes a failing end before that turn starts `refused`: back to `queued` with no failure, since
+//   the operator caused it. A wake turn that starts after it and then fails is `failed` as usual.
 
 export interface Binding {
   wakeSeq: number;
@@ -21,7 +22,7 @@ export interface Binding {
   msgSeq: number | null;
   started: boolean;
   interrupted: boolean;
-  // The operator interrupted before the wake's turn started.
+  // The operator interrupted before the wake's turn started, and it has not started since.
   cutShort: boolean;
 }
 
@@ -42,7 +43,9 @@ const ended = (b: Binding, failed: boolean): WakeOutcome => {
 // How the manager's event settles the binding, or null when it does not.
 const observe = (b: Binding, event: KnownEvent): WakeOutcome | null => {
   if (event.type === 'turn.started') {
-    if (event.payload.provenance?.includes('wake') === true) b.started = true;
+    if (event.payload.provenance?.includes('wake') !== true) return null;
+    b.started = true;
+    b.cutShort = false;
     return null;
   }
   if (event.type === 'turn.ended') {
