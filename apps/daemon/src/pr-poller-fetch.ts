@@ -38,7 +38,8 @@ const tell = (options: PrPollerFetchOptions, ref: PrRef, session: string, state:
   const { changes, next } = prPollerDiff(owner[1], state);
   let base = owner[1];
   for (const payload of changes) {
-    log.append(session, { type: 'pr.changed', payload });
+    // Null once the poller has halted: the rest is told by the next daemon, from this baseline.
+    if (log.append(session, { type: 'pr.changed', payload }) === null) return;
     base = prPollerBaseline.after(base, payload);
     cache.setBaseline(ref, session, base);
   }
@@ -46,9 +47,16 @@ const tell = (options: PrPollerFetchOptions, ref: PrRef, session: string, state:
   else cache.setBaseline(ref, session, next);
 };
 
-// Applies one query's answer. An owner whose append fails (its log refused the row) keeps the
-// baseline it reached and is told the rest on the next poll; the other owners are told now, and
-// the poll is not a failure: GitHub answered, so nothing backs off.
+// Applies one owner's share of an answer.
+const applyOwner = (options: PrPollerFetchOptions, ref: PrRef, session: string, state: PrState) => {
+  // Archived while the query was out: it owns nothing now and is told nothing.
+  if (options.live(session)) tell(options, ref, session, state);
+  else options.cache.release(ref, session);
+};
+
+// Applies one query's answer. An owner whose append or row write fails (its log or the table
+// refused it) keeps the baseline it reached and is told the rest on the next poll; the other owners
+// are told now, and the poll is not a failure: GitHub answered, so nothing backs off.
 const apply = (options: PrPollerFetchOptions, result: PollResult): void => {
   const { cache } = options;
   for (const ref of cache.refs()) {
@@ -56,18 +64,19 @@ const apply = (options: PrPollerFetchOptions, result: PollResult): void => {
     if (state === undefined) continue;
     // GitHub says the PR does not exist, or this login can no longer see it.
     if (state === null) {
-      cache.forget(ref);
+      try {
+        cache.forget(ref);
+      } catch (error) {
+        console.error(
+          `flux daemon: PR poller: forgetting ${prPollerRef.key(ref)}: ${String(error)}`,
+        );
+      }
       continue;
     }
     cache.put(ref, state);
     for (const [session] of cache.owners(ref)) {
-      // Archived while the query was out: it owns nothing now and is told nothing.
-      if (!options.live(session)) {
-        cache.release(ref, session);
-        continue;
-      }
       try {
-        tell(options, ref, session, state);
+        applyOwner(options, ref, session, state);
       } catch (error) {
         // Retried next poll from the baseline it reached.
         console.error(`flux daemon: PR poller: telling ${session}: ${String(error)}`);

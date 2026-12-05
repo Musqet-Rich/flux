@@ -7,9 +7,10 @@ import { prPollerRef } from './pr-poller-ref.ts';
 // pause before the budget runs out. Owner and name are safe to inline: `prPollerRef` admits only the
 // characters GitHub allows in them.
 
-// What one PR costs in nodes: itself, up to 20 labels, the last 30 reviews (a PR author's thread replies count among them), the head commit and
-// up to 50 checks on it. 25 PRs stay far below GitHub's 500,000-node limit and cost the one
-// point a query is charged at minimum; past that the poller splits into more queries.
+// What one PR costs in nodes: itself, up to 20 labels, the last 30 reviews (a PR author's thread
+// replies count among them), the head commit and up to 50 checks on it. 25 PRs stay far below
+// GitHub's 500,000-node limit and cost the one point a query is charged at minimum; past that the
+// poller splits into more queries.
 const maxPerQuery = 25;
 
 const fields = `fragment PrFields on PullRequest {

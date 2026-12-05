@@ -62,7 +62,7 @@ const publishedIn = (events: FluxEvent[]): Published[] => {
 // One session's PRs to watch at a first start: every PR published since the epoch, and the newest
 // from before it, each recorded quietly when nothing about it is told yet, so the first deploy
 // does not log the history of PRs nobody watched into every live session (and on to managers);
-// none whose merge, or a close since its last publication, is already logged.
+// none whose merge or close is already logged (a close logged before a reopen still counts).
 const forSession = (session: string, events: FluxEvent[]): SeedEntry[] => {
   const published = publishedIn(events);
   const recent = published.filter((p) => p.at >= epoch);

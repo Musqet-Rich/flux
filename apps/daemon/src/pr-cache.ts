@@ -19,7 +19,8 @@ export interface PrCache {
   setBaseline: (ref: PrRef, session: string, baseline: Baseline) => void;
   // Removes one owner, and the PR with its last.
   release: (ref: PrRef, session: string) => void;
-  // Removes every owner that `live` says has ended.
+  // Removes every owner that `live` says has ended. One whose row will not drop is kept for the
+  // next prune; the rest are still removed.
   prune: (live: (session: string) => boolean) => void;
   forget: (ref: PrRef) => void;
   state: (ref: PrRef) => PrState | undefined;
@@ -35,18 +36,22 @@ type Store = Pick<PrWatchStore, 'put' | 'drop'>;
 
 // Taking owners off, each one's row with it: one owner (and the PR with its last), or every owner.
 const removers = (entries: Map<string, Entry>, states: Map<string, PrState>, store: Store) => {
+  // The PR leaves memory even when a row will not drop: a row left behind is restored on the next
+  // start and forgotten again there, while a PR left in memory would be polled for no one.
   const forget = (key: string): void => {
     const entry = entries.get(key);
+    entries.delete(key);
+    states.delete(key);
     if (entry !== undefined) {
       for (const session of entry.owners.keys()) store.drop(session, entry.ref);
     }
-    entries.delete(key);
-    states.delete(key);
   };
+  // The row goes first: an owner whose row will not drop stays, and the next prune tries again.
   const release = (key: string, session: string): void => {
     const entry = entries.get(key);
-    if (entry === undefined || !entry.owners.delete(session)) return;
+    if (entry?.owners.has(session) !== true) return;
     store.drop(session, entry.ref);
+    entry.owners.delete(session);
     if (entry.owners.size === 0) forget(key);
   };
   return { forget, release };
@@ -79,7 +84,14 @@ export const prCache = (store: Store): PrCache => {
     },
     prune: (live) => {
       for (const [key, entry] of entries) {
-        for (const session of entry.owners.keys()) if (!live(session)) release(key, session);
+        for (const session of entry.owners.keys()) {
+          if (live(session)) continue;
+          try {
+            release(key, session);
+          } catch (error) {
+            console.error(`flux daemon: PR poller: releasing ${session}: ${String(error)}`);
+          }
+        }
       }
     },
     forget: (ref) => {

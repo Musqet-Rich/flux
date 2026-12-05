@@ -154,6 +154,7 @@ test('a session publishing a PR with a history is told its checks, not its old r
 
 test('a table that refuses a write while pruning leaves the polls running', async () => {
   const h = prPollerHarness();
+  h.github.set('o/r#7', {});
   h.publish('s1', 'o/r', 7);
   h.sessions.setArchived('s1', true);
   h.db.exec(
@@ -161,6 +162,62 @@ test('a table that refuses a write while pruning leaves the polls running', asyn
   );
   await h.poller.tick();
   expect(h.delays).toEqual([60_000]);
+  // The owner whose row would not drop is kept, and released once the table takes the delete.
+  expect(h.poller.cache.refs().flatMap((ref) => h.poller.cache.owners(ref))).toHaveLength(1);
+  h.db.exec('DROP TRIGGER refuse');
+  await h.poller.tick();
+  expect(h.poller.cache.refs()).toEqual([]);
+  expect(h.db.prepare('SELECT COUNT(*) AS n FROM pr_watch').get()).toEqual({ n: 0 });
+});
+
+test('a PR GitHub no longer has leaves memory even when its row will not drop', async () => {
+  const h = prPollerHarness();
+  h.publish('s1', 'o/r', 7);
+  h.db.exec(
+    "CREATE TRIGGER refuse BEFORE DELETE ON pr_watch BEGIN SELECT RAISE(ABORT, 'database is locked'); END",
+  );
+  await h.poller.tick();
+  expect(h.poller.cache.refs()).toEqual([]);
+  expect(h.delays).toEqual([60_000]);
+});
+
+test('a session store error other than not found keeps the owner and its row', async () => {
+  const h = prPollerHarness();
+  h.github.set('o/r#7', {});
+  h.publish('s1', 'o/r', 7);
+  h.sessions.get = () => {
+    throw new Error('database is locked');
+  };
+  await h.poller.tick();
+  expect(h.poller.cache.refs().map((ref) => ref.number)).toEqual([7]);
+  expect(h.db.prepare('SELECT COUNT(*) AS n FROM pr_watch').get()).toEqual({ n: 1 });
+});
+
+test('a halted poller still watches a PR published as the daemon winds down', () => {
+  const h = prPollerHarness();
+  h.poller.halt();
+  h.publish('s1', 'o/r', 7);
+  expect(h.db.prepare('SELECT number FROM pr_watch').all()).toEqual([{ number: 7 }]);
+  h.poller.stop();
+  h.publish('s2', 'o/r', 8);
+  expect(h.db.prepare('SELECT number FROM pr_watch').all()).toEqual([{ number: 7 }]);
+});
+
+test('a poll in flight when the poller halts logs nothing and keeps the baseline', async () => {
+  const h = prPollerHarness();
+  h.poller.start();
+  h.github.set('o/r#7', { checks: 'SUCCESS' });
+  h.publish('s1', 'o/r', 7);
+  const flight = h.poller.tick();
+  h.poller.halt();
+  await flight;
+  expect(h.changes('s1')).toEqual([]);
+  h.poller.stop();
+  const after = prPollerHarness(h.db);
+  after.github.set('o/r#7', { checks: 'SUCCESS' });
+  after.poller.start();
+  await after.poller.tick();
+  expect(after.changes('s1')).toEqual([pr('checks_passed')]);
 });
 
 test('a GitHub limit named only in a REST-shaped message still waits 15 minutes', async () => {

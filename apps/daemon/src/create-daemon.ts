@@ -148,7 +148,9 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
-  parts.services.prPoller.stop();
+  // Halted, not stopped: a PR published while the agents wind down is still watched, and
+  // `services.close` stops it before the database closes.
+  parts.services.prPoller.halt();
   parts.services.delivery.stop();
   parts.services.router.stopping();
   parts.services.holds.stop();

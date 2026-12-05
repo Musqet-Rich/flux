@@ -35,6 +35,10 @@ export interface PrPoller {
   // Reads the watch list back (from the logs on the box's first start, else from `pr_watch`) and
   // schedules the first tick.
   start: () => void;
+  // Ends the polls: a poll in flight logs nothing more. A published PR is still watched, so one an
+  // agent publishes while the daemon winds down is not lost; `stop` ends that too.
+  halt: () => void;
+  // Halts, then writes nothing more: the database is about to close.
   stop: () => void;
   // Every logged event passes through here; a `pr.published` adds its PR to the watch list.
   observe: (event: FluxEvent) => void;
@@ -142,15 +146,25 @@ const guarded = (store: PrWatchStore, stopped: () => boolean): Parameters<typeof
   },
 });
 
+// Adds one owner to the watch list, its baseline seeded from what its log already says.
+const watcher =
+  (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean) =>
+  (session: string, ref: PrRef, since?: string): void => {
+    if (cache.owners(ref).some(([owner]) => owner === session) || !live(session)) return;
+    const at = since ?? (options.now?.() ?? new Date()).toISOString();
+    cache.watch(session, ref, prPollerSeed.one(options.log.prHistory(session), ref, at));
+  };
+
 export const prPoller = (options: PrPollerOptions): PrPoller => {
   const { log, sessions, store } = options;
+  let halted = false;
   let stopped = false;
   const cache = prCache(guarded(store, () => stopped));
   const live = liveness(sessions);
   const intervalMs = options.intervalMs ?? defaultIntervalMs;
-  // A poll in flight when the daemon stops logs nothing: the log may be closing under it.
+  // A poll in flight when the daemon halts logs nothing: agents are being stopped under it.
   const append: PrPollerFetchOptions['log']['append'] = (session, input) =>
-    stopped ? null : log.append(session, input);
+    halted ? null : log.append(session, input);
   const fetcher = prPollerFetch({ ...options, log: { append }, cache, intervalMs, live });
   const polls = loop(
     options.schedule,
@@ -160,17 +174,18 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     },
     intervalMs,
   );
-  const watch = (session: string, ref: PrRef, since?: string): void => {
-    if (cache.owners(ref).some(([owner]) => owner === session) || !live(session)) return;
-    const at = since ?? (options.now?.() ?? new Date()).toISOString();
-    cache.watch(session, ref, prPollerSeed.one(log.prHistory(session), ref, at));
-  };
+  const watch = watcher(options, cache, live);
   return {
     start: () => {
       begin(options, cache, live);
       polls.start();
     },
+    halt: () => {
+      halted = true;
+      polls.stop();
+    },
     stop: () => {
+      halted = true;
       stopped = true;
       polls.stop();
     },
