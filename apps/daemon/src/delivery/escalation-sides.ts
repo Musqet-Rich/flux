@@ -6,6 +6,7 @@ import { entryText } from '../routing/entry-text.ts';
 import type { InboxEntry } from '../routing/inbox-entry.ts';
 import { overrideParts } from '../routing/override-parts.ts';
 import { phoneEntry } from '../routing/phone-entry.ts';
+import { unrouteContext } from '../routing/unroute-context.ts';
 import type { PushFold } from '../routing/create-push-fold.ts';
 import type { EscalationEdges, EscalationOptions } from './create-escalation.ts';
 
@@ -18,6 +19,9 @@ import type { EscalationEdges, EscalationOptions } from './create-escalation.ts'
 
 export interface EscalationSides {
   escalate: (entry: InboxEntry, reason: string) => void;
+  // One entry alone to the phone, with no copies and no note (§ 10's `parent_down` for a down
+  // manager, as § 15's does): `escalated` on the child's log, pushed unless the phone has it.
+  alone: (entry: InboxEntry, reason: string) => void;
   // A harness held by a rate limit for over 10 minutes: its managers with waking entries queued.
   rateLimited: (held: readonly { session: string; waiting: number }[]) => void;
 }
@@ -62,24 +66,56 @@ const copiesOf = (o: Options, e: InboxEntry, skip: (c: InboxEntry) => boolean): 
 
 const none = (): boolean => false;
 
+type Send = (message: { session: string; type: string; summary: string }) => boolean;
+
+// An entry to the phone under its toggle; an ask already pushed counts as told, and is not pushed
+// again.
+const onceOf = (o: Options, state: SidesState, send: Send) => {
+  const phone = phoneEntry(o.settings, send);
+  return (e: InboxEntry): boolean => {
+    if (e.askId !== null && state.asks.has(e.askId)) return true;
+    const sent = phone(e);
+    if (sent && e.askId !== null) state.asks.add(e.askId);
+    // A `context-high` entry pushed counts as heard at its level (§ 20's `contextPushed`).
+    if (sent && e.kind === 'context-high') unrouteContext.pushed(o.sessions, e.child);
+    return sent;
+  };
+};
+
+const rateLimited = (
+  o: Options,
+  edges: EscalationEdges,
+  send: Send,
+  held: readonly { session: string; waiting: number }[],
+): void => {
+  for (const { session } of held) {
+    const payload = { reason: 'rate_limited', target: session };
+    edges.emit(o.log.append(session, { type: 'escalated', payload }));
+  }
+  const [first] = held;
+  const flux = o.settings.get();
+  const any = flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
+  if (first === undefined || !any) return;
+  const titles = held.map((h) => `"${titleOf(o, h.session)}"`).join(', ');
+  const waiting = held.reduce((sum, h) => sum + h.waiting, 0);
+  send({
+    session: first.session,
+    type: 'notify',
+    summary: `${titles} held by a usage limit; ${String(waiting)} waiting`,
+  });
+};
+
 export const escalationSides = (
   o: Options,
   edges: EscalationEdges,
   state: SidesState,
 ): EscalationSides => {
-  const send = (message: { session: string; type: string; summary: string }): boolean => {
+  const send: Send = (message) => {
     if (edges.push === null) return false;
     o.fold.send(edges.push, message);
     return true;
   };
-  const phone = phoneEntry(o.settings, send);
-  // An ask already pushed counts as told, and is not pushed again.
-  const once = (e: InboxEntry): boolean => {
-    if (e.askId !== null && state.asks.has(e.askId)) return true;
-    const sent = phone(e);
-    if (sent && e.askId !== null) state.asks.add(e.askId);
-    return sent;
-  };
+  const once = onceOf(o, state, send);
   return {
     escalate: (entry, reason) => {
       // On the box's UTC clock, as coalescing's history is.
@@ -91,22 +127,11 @@ export const escalationSides = (
         note(o, edges.emit, e, entryText.clip(words));
       }
     },
+    alone: (entry, reason) => {
+      overrideParts.escalate({ ...o, emit: edges.emit, phone: once }, entry, reason);
+    },
     rateLimited: (held) => {
-      for (const { session } of held) {
-        const payload = { reason: 'rate_limited', target: session };
-        edges.emit(o.log.append(session, { type: 'escalated', payload }));
-      }
-      const [first] = held;
-      const flux = o.settings.get();
-      const any = flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
-      if (first === undefined || !any) return;
-      const titles = held.map((h) => `"${titleOf(o, h.session)}"`).join(', ');
-      const waiting = held.reduce((sum, h) => sum + h.waiting, 0);
-      send({
-        session: first.session,
-        type: 'notify',
-        summary: `${titles} held by a usage limit; ${String(waiting)} waiting`,
-      });
+      rateLimited(o, edges, send, held);
     },
   };
 };

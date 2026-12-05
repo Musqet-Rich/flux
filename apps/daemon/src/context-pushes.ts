@@ -73,14 +73,14 @@ export type ExitEnd = 'carries' | 'crash' | 'caused';
 
 // The session's process exited (create-context-tracker.ts `exited`). A folded push is kept when
 // the sequence carries on, pushed on its own after a crash, and dropped with the rest after an end
-// someone caused, who knows already.
-const exited = (s: PushState, session: string, end: ExitEnd): void => {
+// someone caused, who knows already. True when a folded push went on its own.
+const exited = (s: PushState, session: string, end: ExitEnd): boolean => {
   const pending = s.notes.get(session);
-  if (pending === undefined || (pending.force && end === 'carries')) return;
+  if (pending === undefined || (pending.force && end === 'carries')) return false;
   s.notes.delete(session);
-  if (pending.force && end === 'crash') {
-    void s.push?.({ session, type: 'context-red', summary: pending.text });
-  }
+  if (!pending.force || end !== 'crash') return false;
+  void s.push?.({ session, type: 'context-red', summary: pending.text });
+  return true;
 };
 
 const failed = (cause: string, tokens: number): string =>

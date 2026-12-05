@@ -58,6 +58,8 @@ export interface Storms {
   forget: (child: string) => void;
   // A logged event: an `ask` arms its last call (§ 10).
   observe: (event: FluxEvent) => void;
+  // The manager's wake turn crashed, nobody causing it: it is `down` (§ 10).
+  down: (manager: string) => void;
   stop: () => void;
 }
 
@@ -158,6 +160,7 @@ export const createStorms = (options: Options): Storms => {
     flushDue: child.flushDue,
     forget: child.forget,
     observe: escalation.observe,
+    down: escalation.down,
     stop: () => {
       breaker.stop();
       child.stop();

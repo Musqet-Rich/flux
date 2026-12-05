@@ -19,7 +19,10 @@ export interface ClockInput {
   holds: readonly Hold[];
   // The wake an `in_flight` entry is bound to: its start, and whether it rides along with the
   // operator's message; null when its row can't be read, when the entry's own `updatedAt` (set as
-  // it went in flight) stands in for a paced wake's start, so the clock still fires.
+  // it went in flight) stands in for a paced wake's start, so the clock still fires. A ride whose
+  // row can't be read is then timed as a paced wake and escalates as stuck at 15 minutes: an
+  // accepted cost (G42), since the row is written in the transaction that moved the entry, so
+  // only a damaged log loses it, and a wrong push beats a wake that never ends going unseen.
   wake: { at: number; ride: boolean } | null;
   // No clock runs from before this: the manager's breaker reset then (§ 11), so its entries start
   // afresh, as § 12 resets every clock when deliveries resume; 0 when none.
@@ -39,8 +42,10 @@ const heldWithin = (holds: readonly Hold[], from: number, to: number): number =>
 const age = (since: number, i: ClockInput): number =>
   i.now - since - heldWithin(i.holds, since, i.now);
 
+// An entry held not deliverable (`stuckExempt`, § 20's folded push) runs no clock: both start
+// when it is released (create-inbox-store.ts `release`).
 const stuck = (e: InboxEntry, i: ClockInput): boolean => {
-  if (!e.waking) return false;
+  if (!e.waking || e.stuckExempt) return false;
   const from = (at: string): number => Math.max(Date.parse(at), i.floor);
   if (e.state === 'queued') {
     return (

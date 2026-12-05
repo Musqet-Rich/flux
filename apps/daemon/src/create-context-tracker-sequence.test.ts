@@ -104,6 +104,18 @@ test('a failed compaction pushes, or folds into the idle push, and re-arms from 
   expect(h.pushes).toEqual([]);
 });
 
+test('a folded push heard after a re-level raises only what was told, capped by it', () => {
+  const h = contextTrackerHarness();
+  // An operator's reading: the crossing is folded too, so nothing has raised `pushed` yet.
+  h.tracker.reading('s2', 320_000, undefined, true);
+  h.tracker.sequenceEnded('s2', { outcome: 'failed', seen: 'red', cause: 'x', fold: true });
+  h.settings.set({ contextHighTokens: 350_000, contextRedTokens: 400_000 });
+  h.tracker.relevelAll();
+  h.tracker.idleNote('s2');
+  // The re-level lowered `notified`; the idle push carrying the fold doesn't raise it back.
+  expect(h.sessions.context('s2')).toMatchObject({ notified: 'ok', pushed: 'ok' });
+});
+
 test('growth of 50k past the compaction re-arms a level still held, once per column', () => {
   const h = contextTrackerHarness();
   h.tracker.reading('s1', 320_000, undefined, false);

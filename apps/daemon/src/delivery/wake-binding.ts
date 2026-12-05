@@ -24,10 +24,14 @@ export interface Binding {
   interrupted: boolean;
   // The operator interrupted before the wake's turn started, and it has not started since.
   cutShort: boolean;
+  // It rides along with the operator's write (§ 7): a crash in it never marks the manager `down`,
+  // since § 10 names a wake turn.
+  ride: boolean;
 }
 
-const bind = (wakeSeq: number): Binding => ({
+const bind = (wakeSeq: number, ride = false): Binding => ({
   wakeSeq,
+  ride,
   msgSeq: null,
   started: false,
   interrupted: false,

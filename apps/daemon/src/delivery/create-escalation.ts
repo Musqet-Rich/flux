@@ -11,6 +11,8 @@ import type { RateHolds } from './rate-holds.ts';
 import { rateHolds } from './rate-holds.ts';
 import { stuckClock } from './stuck-clock.ts';
 import { escalationSides } from './escalation-sides.ts';
+import type { DownOptions, ManagerDown } from './manager-down.ts';
+import { managerDown } from './manager-down.ts';
 
 // § 10's escalation, the safety valve (ADR 0042), run with the storms (create-storms.ts) for
 // delivery. Every 30 seconds while `live` (the chain gate open and routing on) it looks at each
@@ -26,9 +28,10 @@ import { escalationSides } from './escalation-sides.ts';
 // clocks of that manager's entries. These pushes, and § 11's storm pushes, go through § 10's fold
 // (create-push-fold.ts). With the chain gate closed nothing is ever live, so the timer does
 // nothing. Last calls are kept in memory, from the `ask` events seen live; a restart aborts open
-// asks anyway (§ 12).
+// asks anyway (§ 12). A manager whose wake turn crashed is marked `down` here (manager-down.ts),
+// its entries sent on to its next live ancestor or to the phone as `parent_down`.
 
-export interface EscalationOptions {
+export interface EscalationOptions extends DownOptions {
   log: EventLog;
   sessions: SessionStore;
   inbox: InboxStore;
@@ -45,6 +48,9 @@ export interface EscalationEdges {
   live: () => boolean;
   // The manager's breaker is tripped (§ 11).
   paused: (manager: string) => boolean;
+  // A manager was marked `down` or came back (manager-down.ts), and delivery's look at an inbox.
+  changed?: () => void;
+  poke?: (manager: string) => void;
 }
 
 export interface Escalation {
@@ -55,6 +61,8 @@ export interface Escalation {
   // The manager's tripped breaker was reset: its entries' clocks start again now (§ 12 resets
   // every clock when deliveries resume, the same way), so its backlog doesn't all go at once.
   reset: (manager: string) => void;
+  // The manager's process exited during a wake turn, nobody causing it (§ 10): it is `down`.
+  down: (manager: string) => void;
   // Anything folded goes now, rather than being lost with its timer.
   stop: () => void;
 }
@@ -77,6 +85,7 @@ interface State {
   // When each manager's breaker was last reset (§ 11): no clock runs from before that.
   floors: Map<string, number>;
   timer: { cancel: () => void } | null;
+  down: ManagerDown;
 }
 
 const harnessOf = (s: State, session: string): HarnessKind | null => {
@@ -200,6 +209,7 @@ const stateOf = (o: State['o']): State => ({
   told: new Map(),
   floors: new Map(),
   timer: null,
+  down: managerDown(o),
 });
 
 export const createEscalation = (given: EscalationOptions): Escalation => {
@@ -211,7 +221,9 @@ export const createEscalation = (given: EscalationOptions): Escalation => {
       if (s.timer === null) arm(s);
     },
     observe: (event) => {
-      if (fluxEvent.isKnown(event)) observe(s, event);
+      if (!fluxEvent.isKnown(event)) return;
+      observe(s, event);
+      if (s.edges !== null) s.down.observe(event, s.edges);
     },
     send: (message) => {
       const push = s.edges?.push ?? null;
@@ -221,6 +233,11 @@ export const createEscalation = (given: EscalationOptions): Escalation => {
     },
     reset: (manager) => {
       s.floors.set(manager, o.now());
+    },
+    down: (manager) => {
+      const edges = s.edges;
+      if (edges !== null && edges.live())
+        s.down.mark(manager, edges, sidesOf(s, edges, o.now()).alone);
     },
     stop: () => {
       s.timer?.cancel();
