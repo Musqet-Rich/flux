@@ -16,6 +16,8 @@ After a self-update the agents on the box are told what was stopped (ADR 0048), 
 3. **Maintaining it.** A PR that changes what an agent or the operator sees adds a bullet under `Unreleased`. Cutting a release renames `Unreleased` to the version in the version-bump commit.
 4. **A release with no section fails.** The release workflow runs `scripts/whats-new.mjs <version>` before it builds or drafts anything; with no section for that version it exits non-zero and the release stops. Failing, not warning: a warning in a workflow log nobody reads would ship a release whose update message and help topic say nothing, and the fix (rename the heading, move the tag) is cheap.
 
+5. **A prerelease borrows, it does not get a section** (amended 2026-12-05, #228). The release notes of a prerelease `X.Y.Z-rc.N` take its own section if one exists, else `X.Y.Z`'s, else `Unreleased`, and fail only when none of those has bullets. An rc is cut from main before the rename, so `Unreleased` is what it ships; a section per prerelease would stay in the source and be listed again under every later version's help topic. The box's two readings are unchanged: a prerelease is never offered by self-update, and its help topic lists the releases below it. The release workflow marks a prerelease's draft as one (so `releases/latest` skips it) and pushes the relay image under its version tag only.
+
 ## Consequences
 
 - A behaviour change has two places to describe it: its PR and a bullet. The bullet is for the reader on the box, so it is short and says what changed, not how.
