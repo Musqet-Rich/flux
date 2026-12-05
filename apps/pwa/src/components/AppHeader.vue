@@ -5,17 +5,18 @@ import { usePhone } from '../composables/usePhone.ts';
 import type { Store } from '../store/create-store.ts';
 import HelpModal from './HelpModal.vue';
 import Icon from './Icon.vue';
+import StaleApp from './StaleApp.vue';
 import TreeDrawer from './TreeDrawer.vue';
 import UnknownDevice from './UnknownDevice.vue';
 
 // The bar above every screen: on a phone (ADR 0042 § 17) the tree button and the open
 // session's title (TreeDrawer), the daemon picker living in the tree's header; on a wider
 // screen nothing at its start, the tree being the sidebar's (TreeSidebar, which Shell places).
-// Then the command runner, help and settings buttons; under it, the banner for an open daemon
-// that no longer knows this device. It owns the help modal its button opens, a created help
-// session coming out as a `select`. Its own component so Shell keeps its dependency budget;
-// `screen` is the route name, so the runner and settings buttons can show which of them is
-// open.
+// Then the command runner, help and settings buttons; under it, the banners for an open daemon
+// that no longer knows this device and for an app older than the daemon. It owns the help
+// modal its button opens, a created help session coming out as a `select`. Its own component
+// so Shell keeps its dependency budget; `screen` is the route name, so the runner and settings
+// buttons can show which of them is open.
 
 defineProps<{
   store: Store;
@@ -82,6 +83,7 @@ const onHelpCreated = (session: { session: string }): void => {
   </header>
   <HelpModal v-if="helpOpen" :store="store" @created="onHelpCreated" @close="helpOpen = false" />
   <UnknownDevice :store="store" />
+  <StaleApp :store="store" />
 </template>
 
 <style scoped>

@@ -1,6 +1,7 @@
 import type { ComputedRef } from 'vue';
 import { computed, reactive, readonly, ref } from 'vue';
 
+import type { SyncStorage } from '../browser-storage.ts';
 import type { Fonts } from './fonts.ts';
 import { fonts as families } from './fonts.ts';
 import type { Theme } from './theme.ts';
@@ -37,12 +38,6 @@ export interface Appearance {
   setFontSize: (px: number) => void;
   setTheme: (theme: Theme | null) => void;
   setFonts: (fonts: Fonts) => void;
-}
-
-// The slice of `window.localStorage` used; tests hand in a map.
-export interface SyncStorage {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
 }
 
 // The system's preference and a way to hear it change; `matchMedia` in the browser.

@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       "flux_sessions_list shows a last report for sessions that last reported before 1.6.0, read once from their logs. A general's unknown-repo refusal names only repositories within its reach.",
+      'The app shows "Flux has updated" with a Reload button when the daemon is on a newer version than the open app, so an old tab picks up the new app.',
     ],
   },
   {

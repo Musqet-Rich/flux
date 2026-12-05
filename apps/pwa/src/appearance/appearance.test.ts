@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
-import type { SyncStorage, SystemScheme } from './appearance.ts';
+import type { SyncStorage } from '../browser-storage.ts';
+import type { SystemScheme } from './appearance.ts';
 import { appearance } from './appearance.ts';
 import { presets } from './presets.ts';
 
