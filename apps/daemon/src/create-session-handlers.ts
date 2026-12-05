@@ -79,6 +79,7 @@ const operatorSent = (ctx: HandlerContext, session: string, text: string, sent: 
   ctx.router?.operatorWrote(session, sent.seq);
   ctx.delivery?.operatorWrote(session);
   ctx.holds?.sent(session, text, sent.seq, sent.deferred);
+  ctx.attention?.operatorWrote(session);
 };
 
 const sendMessage = async (

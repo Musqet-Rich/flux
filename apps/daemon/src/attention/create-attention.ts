@@ -31,6 +31,8 @@ export interface Attention {
   live: () => boolean;
   // The operator interrupted the session's turn: its end is theirs, never a crash.
   interrupted: (session: string) => void;
+  // The operator wrote to the session (ADR 0057): a "needs you" clears even mid-turn.
+  operatorWrote: (session: string) => void;
   // The tree may have moved: each session whose parent, chain or down changed gets its frames.
   treeChanged: () => void;
   // Writes the unread seqs a turn's events kept in memory, before a session list is sent.
@@ -100,6 +102,19 @@ const treeFrames = (sessions: SessionStore, frames: AttentionFrames): void => {
   }
 };
 
+// Only a turn in progress can be interrupted; a late tap must not hide the next turn's crash.
+const interruptedTurn = (p: Parts, session: string): void => {
+  const run = runOf(p.runs, session);
+  if (run.inTurn) run.interrupted = true;
+};
+
+// The operator's message cleared a latched "needs you" (ADR 0057): its chip goes to devices.
+const operatorCleared = (p: Parts, frames: AttentionFrames, session: string): void => {
+  guarded(session, 'attention', () => {
+    if (p.row.operatorWrote(session)) frames.attention(p.sessions.get(session));
+  });
+};
+
 // Every session gets its columns. No ask survives a start (settle-orphans.ts aborts any left open,
 // without telling this tracker), so an escalated ask's needs you goes with it.
 const started = (db: DatabaseSync): void => {
@@ -139,10 +154,11 @@ export const createAttention = (options: {
       }
     },
     live: open,
-    // Only a turn in progress can be interrupted; a late tap must not hide the next turn's crash.
     interrupted: (session) => {
-      const run = open() ? runOf(parts.runs, session) : null;
-      if (run?.inTurn === true) run.interrupted = true;
+      if (open()) interruptedTurn(parts, session);
+    },
+    operatorWrote: (session) => {
+      if (open()) operatorCleared(parts, frames, session);
     },
     treeChanged: () => {
       if (open()) treeFrames(sessions, frames);

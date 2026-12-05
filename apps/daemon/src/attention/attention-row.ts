@@ -103,6 +103,9 @@ const latchesAfter = (
 export interface AttentionRow {
   fold: (event: KnownEvent, record: SessionSummary, run: Run) => boolean;
   flush: () => void;
+  // The operator's message joined a running turn (ADR 0057): a latched "needs you" clears, as an
+  // `operator` turn would, but not one an open escalated ask set. True when the row changed.
+  operatorWrote: (session: string) => boolean;
 }
 
 export const attentionRow = (db: DatabaseSync): AttentionRow => {
@@ -140,5 +143,11 @@ export const attentionRow = (db: DatabaseSync): AttentionRow => {
     write.run(...next, unread, event.session);
     return true;
   };
-  return { fold, flush };
+  // As `latched` in the fold: clearing drops the crash's marker too.
+  const clearNeeds = db.prepare(
+    `UPDATE sessions SET needs_you = 0, crashed = CASE WHEN crashed IS NULL THEN NULL ELSE 1 END
+      WHERE session = ? AND needs_you = 1`,
+  );
+  const operatorWrote = (session: string): boolean => clearNeeds.run(session).changes > 0;
+  return { fold, flush, operatorWrote };
 };

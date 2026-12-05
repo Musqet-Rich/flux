@@ -59,3 +59,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0051 | One what's-new source, bundled, read by help, the update message and the release notes             | accepted         |
 | 0055 | Any notify passes the report gate, and so does a turn pausing to compact                           | accepted         |
 | 0056 | A manager's /compact to a busy session is queued, not refused                                      | accepted         |
+| 0057 | "Needs you" clears on an operator message mid-turn and on the field marshal's quiet info           | accepted         |
