@@ -187,6 +187,32 @@ test('a daemon that stops under a wait refuses it rather than spinning', async (
   await expect(prControl.wait(options, wait('merged'))).rejects.toThrow('the daemon is stopping');
 });
 
+test('a poll that halts part way still answers a wait with what it already read', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  // The poll reads (and logs) a push, then the daemon halts before the wait hears of it: the next
+  // daemon starts from the moved baseline and would not count the push.
+  const halting = {
+    ...options,
+    prPoller: {
+      watch: h.poller.watch,
+      known: h.poller.known,
+      cache: h.poller.cache,
+      polled: async (): Promise<boolean> => {
+        h.github.set('o/r#7', { head: 'sha2' });
+        await h.poller.tick();
+        return false;
+      },
+    },
+  };
+  expect(await prControl.wait(halting, wait('change'))).toMatchObject({
+    outcome: 'met',
+    sighting: { state: { headSha: 'sha2' } },
+  });
+});
+
 test('a wait on a named commit stops when someone else pushes over it', async () => {
   const { h, options } = setup();
   h.github.set('o/r#7', { head: 'aaaa1', checks: 'PENDING', running: ['test'] });

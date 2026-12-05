@@ -13,7 +13,7 @@ const start = Date.parse('2026-12-04T20:00:00Z');
 const setup = (): { h: PrPollerHarness; options: PrControlOptions; clock: { ms: number } } => {
   const h = prPollerHarness();
   const clock = { ms: start };
-  return { h, options: { prPoller: h.poller, log: h.log, now: () => clock.ms }, clock };
+  return { h, options: { prPoller: h.poller, log: h.log, now: () => clock.ms, booted: 0 }, clock };
 };
 
 const status = { type: 'pr.status', session: 's1', repo: 'o/r', number: 7 } as const;
