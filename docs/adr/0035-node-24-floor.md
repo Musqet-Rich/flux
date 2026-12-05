@@ -16,3 +16,4 @@ The hook accepts Node 24 or later. `.node-version` stays at 24, so CI's required
 
 - Local `check` can run on a newer Node than the required CI jobs. A change that only works on the newer Node is caught by the required jobs on 24, not locally.
 - Revisit the floor when Node 24 leaves maintenance, by moving `.node-version`, `engines` and the CI matrix together.
+- tsdown 0.23 (the daemon and relay build) supports Node 24.11+ and 26+ but not 25, so a build on Node 25 is unsupported even though the hook accepts it. Running `check` there is unaffected. CI and the release build never use 25.
