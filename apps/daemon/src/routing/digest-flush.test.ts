@@ -75,9 +75,11 @@ test("a general's progress flushes when its holder's subtree goes quiet, not by 
   t.turn('c', { provenance: ['operator'], writes: [t.op('look')], end: 'open' });
   t.turn('g', { provenance: ['wake'], notifies: done });
   expect(shape(t, 'fm')).toEqual([['g', 'done', false, null, 'waiting']]);
+  // c2's finished batch is due in g's inbox, so g's late completion waits.
+  t.turn('c2', { ...fromG(t, 'batch'), notifies: done });
   t.finish('c');
   expect(flushOf(t, arrived(t, 'fm') + 2 * hour).due('fm')).toBe(false);
-  t.turn('c2', { ...fromG(t, 'batch'), notifies: done });
+  t.turn('g2', { provenance: ['manager:fm'], writes: [t.from('fm', 'check')], notifies: done });
   expect(t.entries('fm')[0]?.progress).toBe('due');
   expect(flushOf(t).due('fm')).toBe(true);
 });

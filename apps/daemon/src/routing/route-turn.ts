@@ -115,11 +115,16 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
   };
 };
 
+// A turn that was neither `operator`-only nor `self` (§§ 5, 6).
+const ownTurn = (provenance: readonly string[]): boolean => {
+  const sources = provenance.filter((s) => s !== 'self');
+  return sources.length === 0 ? provenance.length === 0 : !sources.every((s) => s === 'operator');
+};
+
 // § 6: a turn that wasn't `operator`-only or `self` leaving a `chain` ancestor's whole subtree
 // quiet makes the flush of that ancestor's queued progress entries due (digest-flush.ts).
 const progressDue = (o: PartsOptions, session: string, provenance: readonly string[]): void => {
-  const sources = provenance.filter((s) => s !== 'self');
-  if (sources.length === 0 ? provenance.length > 0 : sources.every((s) => s === 'operator')) return;
+  if (!ownTurn(provenance)) return;
   const tree = o.tree();
   for (const a of tree.ancestors(session)) {
     const chain = tree.get(a)?.chain === true;
@@ -134,6 +139,8 @@ const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): 
   const drafts = routeDrafts.turn(facts);
   write(o, session, drafts);
   progressDue(o, session, facts.provenance);
+  // § 6's late completion judges a manager by its last such turn (late-completion.ts).
+  if (facts.manager !== null && ownTurn(facts.provenance)) o.late.ended(session, drafts, t);
   // A `{self}` turn (§ 20's nudge or compaction) is no new work: what is pending stays.
   if (facts.plan.kind !== 'self') o.idle.ended(session, facts.check);
   routeMarks.kept(o.marks, o.tree(), session, { ...facts, drafts });
