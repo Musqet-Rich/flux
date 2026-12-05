@@ -64,7 +64,8 @@ test('a repeated question, or one the parent holds waking, makes the late stoppe
   expect(kinds(held, 'fm')).toEqual([['g', 'stopped', false]]);
 });
 
-test('a general kept active by its own task reports once the task stops counting', () => {
+// g reports progress with a background task left open, and c finishes: only the task holds g.
+const taskHeld = () => {
   const rig = quietRig.create();
   const t = routerHarness(true, rig.options);
   t.turn('c', { provenance: ['operator'], writes: [t.op('look')], end: 'open' });
@@ -73,9 +74,24 @@ test('a general kept active by its own task reports once the task stops counting
   t.append('g', 'task.started', task);
   t.finish('g');
   t.finish('c');
+  return { rig, t };
+};
+
+test('a general kept active by its own task reports once the task stops counting', () => {
+  const { rig, t } = taskHeld();
   expect(kinds(t, 'fm')).toEqual([['g', 'done', false]]);
   rig.advance(30 * minute);
   expect(kinds(t, 'fm')).toEqual([['g', 'done', true]]);
+});
+
+test('an operator turn on the general moves the lapse: the old timer does not fire it early', () => {
+  const { rig, t } = taskHeld();
+  rig.advance(25 * minute);
+  t.turn('g', { provenance: ['operator'], writes: [t.op('still there?')] });
+  rig.advance(5 * minute);
+  expect(lateDone(t)).toEqual([]);
+  rig.advance(25 * minute);
+  expect(lateDone(t)).toHaveLength(1);
 });
 
 test('an unchain or an archive takes the record: nothing reports later', () => {

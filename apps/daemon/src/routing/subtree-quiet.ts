@@ -43,8 +43,6 @@ const wakingQueued = (inbox: InboxStore, manager: string): boolean =>
   inbox.entries(manager, ['queued']).some((e) => e.waking);
 
 export interface QuietExtra {
-  // A descendant whose turn is ending now, still `running` in the store: not busy.
-  ending?: string;
   // What § 6's digest flush reads: a descendant manager with a flush due is not quiet.
   flush?: DigestFlushOptions;
 }
@@ -60,11 +58,7 @@ const quiet = (
   probe: QuietProbe,
   extra: QuietExtra = {},
 ): boolean =>
-  descendants(tree, session).every(
-    (d) =>
-      !active(d.session === extra.ending ? { ...d, state: 'idle' } : d, probe) &&
-      !due(inbox, d, extra.flush),
-  );
+  descendants(tree, session).every((d) => !active(d, probe) && !due(inbox, d, extra.flush));
 
 // No waking entry queued or in flight, no digest in flight, and no digest flush due.
 const nothingDue = (o: DigestFlushOptions, manager: string): boolean =>

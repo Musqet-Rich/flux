@@ -121,25 +121,14 @@ const ownTurn = (provenance: readonly string[]): boolean => {
   return sources.length === 0 ? provenance.length === 0 : !sources.every((s) => s === 'operator');
 };
 
-// § 6: a turn that wasn't `operator`-only or `self` leaving a `chain` ancestor's whole subtree
-// quiet makes the flush of that ancestor's queued progress entries due (digest-flush.ts).
-const progressDue = (o: PartsOptions, session: string, provenance: readonly string[]): void => {
-  if (!ownTurn(provenance)) return;
-  const tree = o.tree();
-  for (const a of tree.ancestors(session)) {
-    const chain = tree.get(a)?.chain === true;
-    const extra = { ending: session, flush: o };
-    if (chain && subtreeQuiet.quiet(tree, o.inbox, a, o.quiet, extra)) o.inbox.progressDue(a);
-  }
-};
-
 // A turn's outcome and the marks it leaves (route-marks.ts).
 const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): void => {
   reachedBy(o, session, t);
   const facts = turnFacts(o, session, t, end);
   const drafts = routeDrafts.turn(facts);
   write(o, session, drafts);
-  progressDue(o, session, facts.provenance);
+  // § 6's progress flush, marked once the session is at rest (progress-flush.ts).
+  o.late.progress.ended(session, facts.plan.kind === 'self' ? null : ownTurn(facts.provenance));
   // § 6's late completion judges a manager by its last such turn (late-completion.ts).
   if (facts.manager !== null && ownTurn(facts.provenance)) o.late.ended(session, drafts, t);
   // A `{self}` turn (§ 20's nudge or compaction) is no new work: what is pending stays.

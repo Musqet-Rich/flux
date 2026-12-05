@@ -109,8 +109,10 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   if (turnTally.empty(t)) st.tallies.delete(session);
   // A session at rest may have finished a campaign above it, or its own (§ 6's late completion).
   const state = event.type === 'session.state' ? event.payload.state : null;
-  if (event.parent === undefined && (state === 'idle' || state === 'ended'))
+  if (event.parent === undefined && (state === 'idle' || state === 'ended')) {
+    o.late.progress.atRest(session);
     o.late.recheck(session);
+  }
 };
 
 // § 4's quiet test and § 22's idle lane over the tallies.

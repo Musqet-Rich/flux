@@ -1,6 +1,8 @@
 import type { InboxStore } from './create-inbox-store.ts';
 import type { Timer } from './idle-watch.ts';
 import type { OpenTasks } from './open-tasks.ts';
+import type { ProgressFlush } from './progress-flush.ts';
+import { progressFlush } from './progress-flush.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
 import { entryText } from './entry-text.ts';
 import type { Draft, Drafts } from './route-drafts.ts';
@@ -40,6 +42,8 @@ export interface LateCompletion {
   // Re-runs the test on the session and each of its ancestors.
   recheck: (session: string) => void;
   forget: (session: string) => void;
+  // § 6's progress flush, which rests on the same turn ends (progress-flush.ts).
+  progress: ProgressFlush;
 }
 
 export interface LateOptions extends DigestFlushOptions {
@@ -55,7 +59,8 @@ export interface LateOptions extends DigestFlushOptions {
 
 interface State {
   records: Map<string, TurnRecord>;
-  timers: Map<string, Timer>;
+  // Each armed timer with the lapse it was armed for.
+  timers: Map<string, { at: number; timer: Timer }>;
 }
 
 const recordOf = (drafts: Drafts, t: TurnTally): TurnRecord => {
@@ -90,19 +95,23 @@ const draftOf = (o: LateOptions, r: TurnRecord, parent: string, manager: string)
 };
 
 const cancel = (st: State, manager: string): void => {
-  st.timers.get(manager)?.cancel();
+  st.timers.get(manager)?.timer.cancel();
   st.timers.delete(manager);
 };
 
-// Not yet: if the manager's own task still counts, look again when it lapses.
+// Not yet: if the manager's own task still counts, look again when it lapses. A lapse that has
+// moved (the session ran again, an operator turn included, which records nothing) replaces the
+// timer, and one that fires before the lapse it finds arms again rather than taking it as lapsed.
 const arm = (o: LateOptions, st: State, manager: string): void => {
   const at = o.tasks.lapsesAt(manager);
-  if (at === null || st.timers.has(manager)) return;
+  if (at === null || st.timers.get(manager)?.at === at) return;
+  cancel(st, manager);
   const timer = o.schedule(() => {
     st.timers.delete(manager);
-    fire(o, st, manager, true);
+    const now = o.tasks.lapsesAt(manager);
+    fire(o, st, manager, now !== null && now <= o.now());
   }, at - o.now());
-  st.timers.set(manager, timer);
+  st.timers.set(manager, { at, timer });
 };
 
 const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void => {
@@ -120,7 +129,9 @@ const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void 
 
 export const lateCompletion = (o: LateOptions): LateCompletion => {
   const st: State = { records: new Map(), timers: new Map() };
+  const progress = progressFlush(o);
   return {
+    progress,
     ended: (manager, drafts, tally) => {
       st.records.set(manager, recordOf(drafts, tally));
       cancel(st, manager);
@@ -131,6 +142,7 @@ export const lateCompletion = (o: LateOptions): LateCompletion => {
     forget: (session) => {
       st.records.delete(session);
       cancel(st, session);
+      progress.forget(session);
     },
   };
 };

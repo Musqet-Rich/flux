@@ -2,12 +2,13 @@ import type { FluxEvent, FluxSettings, HarnessKind, KnownEvent, RateWindow } fro
 import { fluxEvent } from '@flux/protocol';
 
 import { routingGate } from '../routing/routing-gate.ts';
-import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
 import type { RideAlong, SessionSupervisor } from '../supervisor-types.ts';
 import type { Storms, StormsOptions } from './create-storms.ts';
 import { createStorms } from './create-storms.ts';
+import type { Flush, Pace, Timer } from './delivery-pace.ts';
+import { deliveryPace } from './delivery-pace.ts';
 import { sendGate } from './send-gate.ts';
 import type { Binding } from './wake-binding.ts';
 import { wakeBinding } from './wake-binding.ts';
@@ -34,7 +35,7 @@ import { wakeRows } from './wake-rows.ts';
 //
 // A digest flush that has become due (§ 6, routing/digest-flush.ts) starts a wake as a waking
 // entry does, with the same pacing; a timer waits for the oldest `batch` digest to age out, and a
-// child going idle looks at its manager's inbox again, since its batch may have finished.
+// session going idle pokes every `chain` manager above it (delivery-pace.ts `chainAbove`).
 //
 // With the chain gate closed it reads nothing and sends nothing. With `routing: off`
 // (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
@@ -76,12 +77,8 @@ export interface Delivery {
   stop: () => void;
 }
 
-export interface Timer {
-  cancel: () => void;
-}
-
+// The log, sessions and inbox come with the storms' options (create-storms.ts).
 export interface DeliveryOptions extends StormsOptions {
-  log: EventLog;
   sessions: SessionStore;
   inbox: InboxStore;
   // Whether the operator has routing on (§ 15): off, nothing queued is delivered. The notify
@@ -93,43 +90,11 @@ export interface DeliveryOptions extends StormsOptions {
   schedule?: (run: () => void, ms: number) => Timer;
 }
 
-export interface Flush {
-  due: (manager: string) => boolean;
-  agesAt: (manager: string) => number | null;
-}
-
-const never: Flush = { due: () => false, agesAt: () => null };
-
-const firstWaitMs = 5000;
-// The longest delay a timer takes; a longer one fires at once. A hold past it rechecks then.
-const maxDelayMs = 2 ** 31 - 1;
-const spacingMs = 120_000;
-
-interface Pace {
-  // When a waking entry was first seen queued, since the last delivery.
-  firstAt: number | null;
-  // The last delivery's start, or the end of the last operator turn; `lastBy`, the binding of the
-  // delivery that set it, until anything else does.
-  lastAt: number | null;
-  lastBy: Binding | null;
-  operatorTurn: boolean;
-  binding: Binding | null;
-  timer: Timer | null;
-}
-
-const realSchedule = (run: () => void, ms: number): Timer => {
-  const handle = setTimeout(run, Math.max(0, ms));
-  handle.unref();
-  return {
-    cancel: () => {
-      clearTimeout(handle);
-    },
-  };
-};
+const { firstWaitMs, maxDelayMs, spacingMs, realSchedule } = deliveryPace;
 
 // The delivery's state: one `Pace` per manager, each harness's last `rate_limit` windows.
 interface Core {
-  log: EventLog;
+  log: DeliveryOptions['log'];
   sessions: SessionStore;
   inbox: InboxStore;
   settings: DeliveryOptions['settings'];
@@ -153,14 +118,7 @@ const isOpen = (c: Core): c is Live => !c.stopped && c.sinks !== null && routing
 const routingOn = (c: Live): boolean => routingGate.on(c.sinks, c.settings);
 
 const paceOf = (c: Core, manager: string): Pace => {
-  const found = c.paces.get(manager) ?? {
-    firstAt: null,
-    lastAt: null,
-    lastBy: null,
-    operatorTurn: false,
-    binding: null,
-    timer: null,
-  };
+  const found = c.paces.get(manager) ?? deliveryPace.fresh();
   c.paces.set(manager, found);
   return found;
 };
@@ -386,18 +344,7 @@ const observe = (c: Core, event: FluxEvent): void => {
   // manager above it (§ 6): the router marks progress at the turn's end, before this idle.
   const state = event.type === 'session.state' ? event.payload.state : null;
   if (state === 'idle' || state === 'ended')
-    for (const m of chainAbove(c, record)) poke(c, m, false);
-};
-
-// The `chain` managers above the session, nearest first; a cycle in the stored tree ends the walk.
-const chainAbove = (c: Core, record: SessionRecord | null): string[] => {
-  const found: string[] = [];
-  let parent = record?.parent;
-  while (parent !== undefined && !found.includes(parent)) {
-    found.push(parent);
-    parent = recordOf(c.sessions, parent)?.parent;
-  }
-  return found.filter((m) => recordOf(c.sessions, m)?.chain === true);
+    for (const m of deliveryPace.chainAbove(c.sessions, record)) poke(c, m, false);
 };
 
 // What the storms (create-storms.ts) reach of the delivery once it has its sinks.
@@ -430,23 +377,19 @@ const switched = (c: Core): void => {
   for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
 };
 
-export const createDelivery = (options: DeliveryOptions): Delivery => {
+// The delivery's state from its options: the real clock and timers unless given.
+const coreOf = (options: DeliveryOptions): Core => {
   const now = options.now ?? Date.now;
   const schedule = options.schedule ?? realSchedule;
-  const c: Core = {
-    log: options.log,
-    sessions: options.sessions,
-    inbox: options.inbox,
-    settings: options.settings,
-    flush: options.flush ?? never,
-    now,
-    schedule,
-    paces: new Map(),
-    limits: new Map(),
-    storms: createStorms({ ...options, now, schedule }),
-    sinks: null,
-    stopped: false,
-  };
+  const { log, sessions, inbox, settings } = options;
+  const storms = createStorms({ ...options, now, schedule });
+  const flush = options.flush ?? deliveryPace.noFlush;
+  const state = { paces: new Map(), limits: new Map(), sinks: null, stopped: false };
+  return { log, sessions, inbox, settings, flush, now, schedule, storms, ...state };
+};
+
+export const createDelivery = (options: DeliveryOptions): Delivery => {
+  const c = coreOf(options);
   return {
     connect: (given) => {
       c.sinks = given;

@@ -37,6 +37,10 @@ const deliver = (t: RouterHarness, manager: string): void => {
   t.inbox.settle(manager, wakeOf(t, manager), 'delivered');
 };
 
+// The progress marks of the manager's queued entries that carry one.
+const progressOf = (t: RouterHarness, manager: string) =>
+  t.inbox.entries(manager, ['queued']).flatMap((e) => (e.progress === null ? [] : [e.progress]));
+
 const finishDone = (t: RouterHarness, session: string): void => {
   t.append(session, 'notify', done[0]);
   t.finish(session);
@@ -124,4 +128,19 @@ test("a storm flush delivery reports due counts as due, for § 6's nothing due",
     stormDue: (manager) => manager === 'g',
   });
   expect([storms.due('g'), storms.due('g2')]).toEqual([true, false]);
+});
+
+test('a turn the session carries straight on from marks no progress flush until it rests', () => {
+  const t = routerHarness(true, quietRig.create().options);
+  t.turn('c', { provenance: ['operator'], writes: [t.op('look')], end: 'open' });
+  t.turn('g2', { provenance: ['manager:fm'], writes: [t.from('fm', 'go')], end: 'open' });
+  t.turn('g', { provenance: ['wake'], notifies: done });
+  t.finish('c');
+  expect(progressOf(t, 'fm')).toEqual(['waiting']);
+  // g2's turn ends but a § 20 sequence keeps it running into its next turn.
+  t.append('g2', 'turn.ended', {});
+  t.append('g2', 'turn.started', { provenance: ['self'] });
+  expect(progressOf(t, 'fm')).toEqual(['waiting']);
+  t.finish('g2');
+  expect(progressOf(t, 'fm')).toEqual(['due']);
 });
