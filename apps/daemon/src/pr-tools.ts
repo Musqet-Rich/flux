@@ -25,6 +25,7 @@ const outcomes: readonly PrOutcome[] = [
   'moved',
   'timeout',
   'unwatched',
+  'no_checks',
   'pending',
   'gone',
   'refused',
@@ -42,13 +43,13 @@ const definitions = [
   {
     name: 'flux_pr_status' as const,
     description:
-      "A GitHub pull request's state as the Flux daemon last read it: open, merged or closed, the head, every check and which failed or are still running, the reviews and review decision, mergeability and labels. Use this INSTEAD OF `gh pr view`, `gh pr checks` or any loop of them: the daemon asks GitHub once a minute for every session together, so this costs no API calls, and polling `gh` yourself spends the account's shared rate limit. Asking about a PR also watches it, so its changes are logged to your session. A PR not read yet is answered after the next poll, within about a minute.",
+      "A GitHub pull request's state as the Flux daemon last read it: open, merged or closed, the head, every check and which failed or are still running, the reviews and review decision, mergeability and labels. Use this INSTEAD OF `gh pr view`, `gh pr checks` or any loop of them: the daemon asks GitHub once a minute for every session together, so this costs no API calls, and polling `gh` yourself spends the account's shared rate limit. Asking about a PR also watches it, so its changes are logged to your session, until a day after you last ask, at most 20 such PRs per session (asking about another drops the one you asked about least lately); a PR you published stays watched until it merges or closes. A PR not read yet is answered after the next poll, within about a minute.",
     inputSchema: { type: 'object', properties: { pr: prParam }, required: ['pr'] },
   },
   {
     name: 'flux_pr_wait' as const,
     description:
-      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; a head no check runs on never finishes, so give a short timeout where CI may not run), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes`.",
+      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; if no check at all shows on the head for three minutes of waiting, the wait stops and says no CI runs on it), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes`.",
     inputSchema: {
       type: 'object',
       properties: {

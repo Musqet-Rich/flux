@@ -22,6 +22,39 @@ test('a checks wait answers once every check on the head has finished', async ()
   expect(answer.sighting?.state?.checks.state).toBe('FAILURE');
 });
 
+test('a checks wait on a head with no check at all ends after the grace, not the timeout', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('checks'));
+  await settle();
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  // The poller read the head at the start; three minutes on, still nothing.
+  clock.ms += 3 * 60_000;
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'no_checks',
+    sighting: { state: { checks: { state: null, runs: [] } } },
+  });
+});
+
+test('the no-CI grace counts from the wait, not only from a head read long before', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', {});
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  // An hour on, the same head (CI may start without a push: a draft marked ready).
+  clock.ms += 60 * 60_000;
+  h.clock.ms += 60 * 60_000;
+  await h.poller.tick();
+  const waiting = prControl.wait(options, wait('checks'));
+  expect(await pending(waiting)).toBe(true);
+  clock.ms += 3 * 60_000;
+  h.clock.ms += 3 * 60_000;
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'no_checks' });
+});
+
 test('a wait already answered when it is made returns at once', async () => {
   const { h, options } = setup();
   h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });

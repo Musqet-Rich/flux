@@ -87,7 +87,7 @@ test('checks name what failed and what still runs; reviews the last three; label
     prToolsText(answer('known', state({ checks: { state: 'FAILURE', runs: many } }))),
   ).toContain('checks: FAILURE: none failed or running of the first 50 listed');
   expect(prToolsText(answer('known', state({ checks: { state: 'PENDING', runs: [] } })))).toContain(
-    'checks: PENDING: none failed or running of 0',
+    'checks: PENDING: none listed for this head yet',
   );
 });
 
@@ -156,8 +156,15 @@ test('a head moved past the named commit, and a PR no longer watched, say so', (
   );
   expect(first({ ...answer('moved'), sighting: null }, 'checks')).toContain('another commit');
   expect(first(answer('unwatched'), 'review')).toBe(
-    'Stopped waiting: o/r#7 is no longer watched (the sessions that owned it were archived), so it will not be read again. This is the last state read.',
+    'Stopped waiting: o/r#7 is no longer watched (the sessions that owned it were archived, or stopped watching it: asked about over a day ago, or dropped past the cap on PRs one session asks about), so it will not be read again. This is the last state read; asking about it again watches it again.',
   );
+});
+
+test('a head with no CI says so, naming the head', () => {
+  expect(first(answer('no_checks'), 'checks')).toBe(
+    `Stopped waiting: no check has been reported on head 0123456789ab in three minutes of waiting on it (last read ${at}), so no CI runs on this head (or none that reports to GitHub). There is nothing to wait for; if you expected CI, check its triggers.`,
+  );
+  expect(first({ ...answer('no_checks'), sighting: null }, 'checks')).toContain('head unknown');
 });
 
 test('a rollup with no state reads as none', () => {

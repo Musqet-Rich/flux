@@ -17,6 +17,8 @@ const names = (list: string[]): string =>
 const checksLine = (checks: PrState['checks']): string => {
   const { runs, state } = checks;
   if (state === null && runs.length === 0) return 'none reported yet';
+  // A rollup for another commit than the head (pr-poller-parse.ts): the head's are not known yet.
+  if (state === 'PENDING' && runs.length === 0) return 'PENDING: none listed for this head yet';
   const running = runs.filter((r) => r.conclusion === null).map((r) => r.name);
   const bad = runs
     .filter((r) => r.conclusion !== null && !passing.has(r.conclusion))
@@ -90,7 +92,9 @@ const headlines: Record<PrOutcome, Headline> = {
   moved: (_pr, state) =>
     `Stopped waiting: the head moved to ${state?.headSha.slice(0, 12) ?? 'another commit'}, not the commit you named, so its checks will never run on yours. Wait again on the new head if it is yours to wait on.`,
   unwatched: (pr) =>
-    `Stopped waiting: ${pr} is no longer watched (the sessions that owned it were archived), so it will not be read again. This is the last state read.`,
+    `Stopped waiting: ${pr} is no longer watched (the sessions that owned it were archived, or stopped watching it: asked about over a day ago, or dropped past the cap on PRs one session asks about), so it will not be read again. This is the last state read; asking about it again watches it again.`,
+  no_checks: (_pr, state, _until, at) =>
+    `Stopped waiting: no check has been reported on head ${state?.headSha.slice(0, 12) ?? 'unknown'} in three minutes of waiting on it (last read ${at ?? 'at an unknown time'}), so no CI runs on this head (or none that reports to GitHub). There is nothing to wait for; if you expected CI, check its triggers.`,
   gone: (pr) => `GitHub says ${pr} does not exist, or this login cannot see it. It is not watched.`,
   told: (pr) => `This session was already told ${pr} merged; a merged PR is not polled again.`,
 };

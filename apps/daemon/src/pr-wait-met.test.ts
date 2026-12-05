@@ -138,3 +138,29 @@ test('a checks or clean wait on a named commit ends when another head holds for 
   expect(met('checks', from, other, undefined, other)).toBe('met');
   expect(met('review', from, other, 'abc1', other)).toBeNull();
 });
+
+// The grace a head may show no check for (`noChecksGraceMs`).
+const noChecksGraceMs = 3 * 60_000;
+
+// A checks wait whose head was first read `headAgeMs` ago.
+const look = (now: PrState, headAgeMs: number, sha?: string) =>
+  prWaitMet({ until: 'checks', from: pr(), now, headAgeMs, ...(sha === undefined ? {} : { sha }) });
+
+test('change: a rollup for another commit than the head is no change of the checks', () => {
+  const other = pr({ checks: { state: 'PENDING', runs: [] } });
+  expect(met('change', pr({ checks: passed }), other)).toBeNull();
+  expect(met('change', other, pr({ checks: passed }))).toBe('met');
+});
+
+test('checks: a head with no check at all past the grace has no CI; pending is not none', () => {
+  const none = pr({ checks: { state: null, runs: [] } });
+  expect(look(none, noChecksGraceMs - 1)).toBeNull();
+  expect(look(none, noChecksGraceMs)).toBe('no_checks');
+  expect(look(none, noChecksGraceMs, 'abc')).toBe('no_checks');
+  // Another head than the one named, a rollup for another commit, or a wait on something else.
+  expect(look(none, noChecksGraceMs, 'fff')).toBeNull();
+  expect(look(pr({ checks: { state: 'PENDING', runs: [] } }), noChecksGraceMs)).toBeNull();
+  expect(met('clean', pr(), none)).toBeNull();
+  // No age given counts as just read.
+  expect(met('checks', pr(), none)).toBeNull();
+});

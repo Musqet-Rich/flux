@@ -1,6 +1,6 @@
 {
   "data": {
-    "rateLimit": { "remaining": 4303, "resetAt": "2026-12-05T09:42:17Z", "cost": 1 },
+    "rateLimit": { "remaining": 4360, "resetAt": "2026-12-05T11:43:28Z", "cost": 1 },
     "r0": {
       "p0": {
         "number": 104,
@@ -9,122 +9,114 @@
         "author": { "login": "dependabot" },
         "headRefName": "dependabot/github_actions/actions/upload-artifact-7.0.2",
         "headRefOid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
-        "mergeable": "UNKNOWN",
-        "mergeStateStatus": "UNKNOWN",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BEHIND",
         "reviewDecision": null,
         "labels": { "nodes": [{ "name": "dependencies" }, { "name": "github_actions" }] },
         "reviews": { "nodes": [] },
-        "commits": {
-          "nodes": [
-            {
-              "commit": {
-                "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
-                "statusCheckRollup": {
-                  "state": "FAILURE",
-                  "contexts": {
-                    "nodes": [
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "FAILURE"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      }
-                    ]
-                  }
-                }
+        "statusCheckRollup": {
+          "state": "FAILURE",
+          "commit": { "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a" },
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
               }
-            }
-          ]
+            ]
+          }
         }
       },
       "p1": {
@@ -139,117 +131,109 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "commits": {
-          "nodes": [
-            {
-              "commit": {
-                "oid": "f62932f53f4d483a86033ffa9644caaca367a046",
-                "statusCheckRollup": {
-                  "state": "SUCCESS",
-                  "contexts": {
-                    "nodes": [
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      }
-                    ]
-                  }
-                }
+        "statusCheckRollup": {
+          "state": "SUCCESS",
+          "commit": { "oid": "f62932f53f4d483a86033ffa9644caaca367a046" },
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
               }
-            }
-          ]
+            ]
+          }
         }
       },
       "p2": {
@@ -264,117 +248,109 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "commits": {
-          "nodes": [
-            {
-              "commit": {
-                "oid": "886c585300cd30db48b0fc8bef9b56b2ed2f54d9",
-                "statusCheckRollup": {
-                  "state": "SUCCESS",
-                  "contexts": {
-                    "nodes": [
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      }
-                    ]
-                  }
-                }
+        "statusCheckRollup": {
+          "state": "SUCCESS",
+          "commit": { "oid": "886c585300cd30db48b0fc8bef9b56b2ed2f54d9" },
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
               }
-            }
-          ]
+            ]
+          }
         }
       },
       "p3": {
@@ -389,117 +365,109 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "commits": {
-          "nodes": [
-            {
-              "commit": {
-                "oid": "b0fe5db17bddfa94737744683b7f24cb1984d253",
-                "statusCheckRollup": {
-                  "state": "SUCCESS",
-                  "contexts": {
-                    "nodes": [
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      }
-                    ]
-                  }
-                }
+        "statusCheckRollup": {
+          "state": "SUCCESS",
+          "commit": { "oid": "b0fe5db17bddfa94737744683b7f24cb1984d253" },
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
               }
-            }
-          ]
+            ]
+          }
         }
       },
       "p4": {
@@ -514,117 +482,109 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "commits": {
-          "nodes": [
-            {
-              "commit": {
-                "oid": "d4872a8ac11648760e49d070db1221fb38f20048",
-                "statusCheckRollup": {
-                  "state": "SUCCESS",
-                  "contexts": {
-                    "nodes": [
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "check (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "audit (prod deps, fail on high or critical)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "e2e (node 26)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SKIPPED"
-                      },
-                      {
-                        "__typename": "CheckRun",
-                        "name": "commits (PR title and every commit are Conventional Commits)",
-                        "status": "COMPLETED",
-                        "conclusion": "SUCCESS"
-                      }
-                    ]
-                  }
-                }
+        "statusCheckRollup": {
+          "state": "SUCCESS",
+          "commit": { "oid": "d4872a8ac11648760e49d070db1221fb38f20048" },
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
               }
-            }
-          ]
+            ]
+          }
         }
       }
     }

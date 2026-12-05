@@ -27,9 +27,11 @@ export interface PrPollerHarness extends Pick<ContextTrackerHarness, 'db' | 'log
   pending: () => number;
   // The `pr.changed` payloads in `session`'s log, oldest first.
   changes: (session: string) => unknown[];
+  // The poller's clock: a test moves it forward by setting `ms`.
+  clock: { ms: number };
 }
 
-const now = new Date('2026-12-04T20:00:00Z');
+const start = Date.parse('2026-12-04T20:00:00Z');
 
 const publishedPayload = (repo: string, number: number) => ({
   provider: 'github',
@@ -39,9 +41,17 @@ const publishedPayload = (repo: string, number: number) => ({
   action: 'created',
 });
 
+const publisher = (db: DatabaseSync) => (session: string, repo: string, number: number, at: Date) =>
+  createEventLog({ db, now: () => at }).append(session, {
+    type: 'pr.published',
+    payload: publishedPayload(repo, number),
+  });
+
 export const prPollerHarness = (existing?: DatabaseSync): PrPollerHarness => {
   const { db, log, sessions } = contextTrackerHarness(existing);
   const github = fakeGitHub();
+  const clock = { ms: start };
+  const now = () => new Date(clock.ms);
   const delays: number[] = [];
   const timers = new Set<number>();
   const poller = prPoller({
@@ -56,15 +66,11 @@ export const prPollerHarness = (existing?: DatabaseSync): PrPollerHarness => {
         timers.delete(id);
       };
     },
-    now: () => now,
+    now,
   });
-  const published = (session: string, repo: string, number: number, at: Date) =>
-    createEventLog({ db, now: () => at }).append(session, {
-      type: 'pr.published',
-      payload: publishedPayload(repo, number),
-    });
+  const published = publisher(db);
   const publish = (session: string, repo: string, number: number): void => {
-    poller.observe(published(session, repo, number, now));
+    poller.observe(published(session, repo, number, now()));
   };
   const publishedAt = (session: string, repo: string, number: number, at: string): void => {
     published(session, repo, number, new Date(at));
@@ -85,5 +91,6 @@ export const prPollerHarness = (existing?: DatabaseSync): PrPollerHarness => {
     publish,
     publishedAt,
     changes,
+    clock,
   };
 };
