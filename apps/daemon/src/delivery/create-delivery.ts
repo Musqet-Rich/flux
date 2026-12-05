@@ -162,7 +162,8 @@ const isConflict = (error: unknown): boolean =>
 
 // Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
-// order. Null when none was still queued.
+// order. Null when none was still queued. A throw once bound (the text, the emit) sends them back
+// as failed, so no binding is left with nothing to settle it.
 const claim = (c: Live, manager: string, ids: string[]) => {
   const made: { wake: FluxEvent | null } = { wake: null };
   const moved = c.inbox.start(manager, ids, (entries) => {
@@ -175,8 +176,14 @@ const claim = (c: Live, manager: string, ids: string[]) => {
   const p = paceOf(c, manager);
   p.binding = binding;
   p.firstAt = null;
-  c.sinks.emit(wake);
-  return { binding, text: textOf(c, manager, moved) };
+  try {
+    const text = textOf(c, manager, moved);
+    c.sinks.emit(wake);
+    return { binding, text };
+  } catch (error) {
+    settle(c, manager, binding, 'failed');
+    throw error;
+  }
 };
 
 // A send refused with `conflict` puts its entries back without a failure, and gives back the
@@ -206,17 +213,27 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
 
 // Every queued entry goes with the operator's write, waking or not, with no pacing or send gate:
 // the operator is sending anyway. Not while a wake is in flight, nor to an archived or `down`
-// manager.
+// manager. A ride that cannot be made is logged, and the operator's write goes alone. `failed`
+// does nothing once the turn has started: the turn's own end settles the entries then.
+const tryClaim = (c: Live, manager: string, ids: string[]) => {
+  try {
+    return claim(c, manager, ids);
+  } catch (error) {
+    console.error(`flux daemon: session ${manager}: nothing rode along: ${String(error)}`);
+    return null;
+  }
+};
+
 const rideAlong = (c: Core, manager: string): RideAlong | null => {
   if (!isOpen(c) || !routingOn(c) || paceOf(c, manager).binding !== null) return null;
   const r = recordOf(c.sessions, manager);
   if (r?.chain !== true || r.archived || r.down === true) return null;
   const ids = c.inbox.entries(manager, ['queued']).map((e) => e.id);
-  const claimed = ids.length === 0 ? null : claim(c, manager, ids);
+  const claimed = ids.length === 0 ? null : tryClaim(c, manager, ids);
   if (claimed === null) return null;
   const { binding, text } = claimed;
   const failed = (): void => {
-    settle(c, manager, binding, 'failed');
+    if (!binding.started) settle(c, manager, binding, 'failed');
   };
   return { text, failed };
 };

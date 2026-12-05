@@ -203,7 +203,8 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
 // (ADR 0042 § 20). For turn provenance (turn-provenance.ts): `senders`, every sender a held batch
 // carries (`from` alone otherwise), and `compact`, the agent's own `flux_compact`. A turn started
 // while the session is already reported running (a nudge sequence's next step) crosses no edge,
-// so its `turn.started` is logged here.
+// so its `turn.started` is logged here. The agent is spawned first, so a spawn that throws leaves
+// no write waiting for a turn that will never come.
 const deliver = (
   ctx: Context,
   prompt: string,
@@ -213,12 +214,13 @@ const deliver = (
   starts: boolean,
   extra: { senders?: SendFrom[]; compact?: boolean; seqs?: number[] } = {},
 ): void => {
+  const agent = ensureAgent(ctx);
   markWrite(ctx, from, starts);
   turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact, extra.seqs ?? []);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
-  ensureAgent(ctx).send(prompt, images);
+  agent.send(prompt, images);
   setState(ctx, 'running');
 };
 

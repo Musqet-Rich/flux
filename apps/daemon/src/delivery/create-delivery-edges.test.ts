@@ -125,3 +125,14 @@ test('a ride whose write never reached the agent sends its entries back as faile
   h.advance(5000);
   expect(h.sent).toHaveLength(1);
 });
+
+test('a ride whose turn has started is settled by that turn, not by its failure hook', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  const r = ride(h);
+  h.append('m', 'turn.started', { provenance: ['operator', 'wake'] });
+  r?.failed();
+  expect(h.states()).toEqual({ e1: 'in_flight' });
+  h.append('m', 'turn.ended', {});
+  expect(h.states()).toEqual({ e1: 'delivered' });
+});
