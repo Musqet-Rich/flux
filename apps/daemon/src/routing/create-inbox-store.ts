@@ -405,7 +405,9 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
         return moved;
       }),
     failQueued: (manager, ids) => {
-      for (const id of ids) st.failQueued.run(stamp(), manager, id);
+      atomically(db, () => {
+        for (const id of ids) st.failQueued.run(stamp(), manager, id);
+      });
     },
     settle: (manager, wakeSeq, outcome) =>
       atomically(db, () => settle(st, stamp(), { manager, wakeSeq, outcome })),

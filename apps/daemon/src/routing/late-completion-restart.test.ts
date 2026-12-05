@@ -78,3 +78,14 @@ test('a sibling’s turn after the start doesn’t judge the cut general; the ca
     ['g', 'done', true, 'queued'],
   ]);
 });
+
+test('archiving the session the start caught frees its general to be judged', () => {
+  const t = stoppedMidTurn();
+  t.router.started(['c']);
+  t.sessions.setArchived('c', true);
+  t.turn('c2', { provenance: ['operator'], writes: [t.op('and you?')] });
+  expect(fmDone(t)).toEqual([
+    ['g', 'done', false, 'superseded'],
+    ['g', 'done', true, 'queued'],
+  ]);
+});

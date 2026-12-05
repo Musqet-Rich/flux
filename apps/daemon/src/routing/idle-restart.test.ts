@@ -38,3 +38,31 @@ test('an ask takes it back before the stop', () => {
   t.router.started([]);
   expect(idles(t)).toEqual([]);
 });
+
+test('between the stop and the closes, a lapse that raises it still clears the mark', () => {
+  const { rig, t } = quietRig.pendingIdle();
+  t.router.stopping();
+  rig.advance(30 * quietRig.minute);
+  expect(idles(t)).toEqual([[true, '']]);
+  t.router.closed('c');
+  t.router.started([]);
+  expect(idles(t)).toHaveLength(1);
+});
+
+test('one not quiet at the start says the process ended when it is raised later', () => {
+  const { rig, t } = quietRig.pendingIdle();
+  t.router.stopping();
+  t.router.closed('c');
+  rig.c.held.add('c');
+  t.router.started([]);
+  expect(idles(t)).toEqual([]);
+  rig.c.held.delete('c');
+  t.router.quietChanged('c');
+  expect(idles(t)).toEqual([[true, 'idle: the process ended with a background task open']]);
+});
+
+test('an exit the operator caused releases it as digest, saying the process ended', () => {
+  const { t } = quietRig.pendingIdle();
+  t.router.exited('c', true);
+  expect(idles(t)).toEqual([[false, 'idle: the process ended with a background task open']]);
+});

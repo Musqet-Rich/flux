@@ -115,10 +115,25 @@ const arm = (o: LateOptions, st: State, manager: string): void => {
   st.timers.set(manager, { at, timer });
 };
 
+// Cut while a session the start caught mid-turn is still below it and live: one archived,
+// detached or moved off since (or unchained above) no longer holds it back.
+const stillCut = (o: LateOptions, st: State, manager: string): boolean => {
+  const sessions = st.cut.get(manager);
+  if (sessions === undefined) return false;
+  const tree = o.tree();
+  for (const s of sessions) {
+    const below = s === manager || tree.ancestors(s).includes(manager);
+    if (tree.get(s)?.archived === true || !below) sessions.delete(s);
+  }
+  if (sessions.size > 0) return true;
+  st.cut.delete(manager);
+  return false;
+};
+
 const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void => {
   const r = lateRecord.read(o.marks.late(manager));
   const parent = routePlan.nearestLive(o.tree(), manager);
-  if (r === null || r.woke || parent === null || st.cut.has(manager)) return;
+  if (r === null || r.woke || parent === null || stillCut(o, st, manager)) return;
   if (!qualifies(o, manager, lapsed)) {
     if (!lapsed) arm(o, st, manager);
     return;
@@ -126,6 +141,14 @@ const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void 
   cancel(st, manager);
   save(o, manager, { ...r, woke: true });
   o.write(manager, { copies: [draftOf(o, r, parent, manager)], notes: [] });
+};
+
+// The session no longer holds any manager back.
+const uncut = (st: State, session: string): void => {
+  for (const [m, sessions] of st.cut) {
+    sessions.delete(session);
+    if (sessions.size === 0) st.cut.delete(m);
+  }
 };
 
 // Each recorded manager is judged, but one with sessions the start caught mid-turn below it is
@@ -155,10 +178,7 @@ export const lateCompletion = (o: LateOptions): LateCompletion => {
       resume(o, st, interrupted);
     },
     turnEnded: (session) => {
-      for (const [m, sessions] of st.cut) {
-        sessions.delete(session);
-        if (sessions.size === 0) st.cut.delete(m);
-      }
+      uncut(st, session);
     },
     closed: (session) => {
       cancel(st, session);
@@ -166,6 +186,7 @@ export const lateCompletion = (o: LateOptions): LateCompletion => {
     },
     forget: (session) => {
       st.cut.delete(session);
+      uncut(st, session);
       o.marks.setLate(session, null);
       cancel(st, session);
       progress.forget(session);

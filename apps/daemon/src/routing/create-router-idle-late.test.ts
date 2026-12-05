@@ -24,14 +24,14 @@ test('a timer that fires a little before its time still raises the idle', () => 
   expect(kinds(t, 'g').slice(1)).toEqual(idleOnly);
 });
 
-test("a process that exits by itself raises the idle; one the operator ends doesn't", () => {
+test('a process that exits by itself raises the idle; one the operator ends raises it as digest', () => {
   const ending = pendingIdle();
   ending.t.router.exited('c', false);
   expect(kinds(ending.t, 'g').slice(1)).toEqual(idleOnly);
   const closing = pendingIdle();
   closing.t.router.exited('c', true);
   closing.rig.advance(60 * minute);
-  expect(kinds(closing.t, 'g')).toEqual([doneQueued]);
+  expect(kinds(closing.t, 'g')).toEqual([doneQueued, ['c', 'idle', 'queued', false, false]]);
 });
 
 test("an exit a nudge sequence carries on past leaves none of the old process's tasks open", () => {

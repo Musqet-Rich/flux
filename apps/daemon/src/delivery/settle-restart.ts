@@ -88,24 +88,29 @@ const notice = (o: RestartOptions, f: RestartFacts, named: string[], push: Push)
   void push({ session, type: 'restarted', summary: summary(o, f.held, named, n) });
 };
 
-// Steps 1, 2, 4 and 5; returns the managers to name. A fault is logged, never thrown, so the pause
-// and the push, or a self-update's look, still follow (slice gap G47).
-const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { session: string }[]) => {
+// One step of the routing work: a fault is logged, never thrown, and the rest still run.
+const step = <T>(what: string, run: () => T, otherwise: T): T => {
   try {
-    o.inbox.prune(new Date(f.now.getTime() - keepMs));
-    const inFlight = settleEntries(
-      o,
-      chain.map((s) => s.session),
-    );
-    const interrupted = { sessions: f.interrupted, inFlight };
-    const named = restartEntries.tell(o, interrupted, o.settings.getRouting(), f.selfUpdate);
-    // Before the push, so what late completion queues is counted in it.
-    o.recheck?.(f.interrupted);
-    return named;
+    return run();
   } catch (error) {
-    console.error(`flux daemon: restart routing work failed: ${String(error)}`);
-    return [];
+    console.error(`flux daemon: restart ${what} failed: ${String(error)}`);
+    return otherwise;
   }
+};
+
+// Steps 1, 2, 4 and 5, each guarded on its own, so the pause and the push, or a self-update's
+// look, still follow (slice gap G47); returns the managers to name.
+const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { session: string }[]) => {
+  step('prune', () => o.inbox.prune(new Date(f.now.getTime() - keepMs)), 0);
+  const managers = chain.map((s) => s.session);
+  const inFlight = step('requeue', () => settleEntries(o, managers), new Set<string>());
+  const interrupted = { sessions: f.interrupted, inFlight };
+  const routing = o.settings.getRouting();
+  const tell = (): string[] => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
+  const named = step('entries', tell, []);
+  // Before the push, so what late completion queues is counted in it.
+  step('late completion', () => o.recheck?.(f.interrupted) ?? null, null);
+  return named;
 };
 
 export const settleRestart =
