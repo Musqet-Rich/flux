@@ -37,6 +37,7 @@ const context = (chainGate: boolean) => {
     git: {
       branches: () => Promise.resolve(branches),
       revParse: () => Promise.resolve('abc123'),
+      fetchOrigin: () => Promise.resolve(null),
       addWorktree: (_repo: string, worktree: string) => {
         worktrees.push(worktree);
         return Promise.resolve();

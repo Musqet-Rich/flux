@@ -24,6 +24,7 @@ const context = (failAppend: boolean) => {
     git: {
       branches: () => Promise.resolve([]),
       revParse: () => Promise.resolve('abc123'),
+      fetchOrigin: () => Promise.resolve(null),
       addWorktree: () => Promise.resolve(),
     },
     sessions,
@@ -44,4 +45,44 @@ test('a session the operator opens has no opener', async () => {
   const { ctx, sessions } = context(false);
   const summary = await createSession(ctx, spec);
   expect('opener' in sessions.get(summary.session)).toBe(false);
+});
+
+// Friction F13: a manager's new branch fetches origin first and, with no base given, starts from
+// the remote's default branch; an explicit base is still fetched for; the operator's keeps HEAD.
+test.each([
+  [{ opener: 'mgr' }, ['fetch'], 'origin/main'],
+  [{ opener: 'mgr', base: 'origin/dev' }, ['fetch'], 'origin/dev'],
+  [{}, [], 'HEAD'],
+  [{ base: 'v1' }, [], 'v1'],
+])('a create with %o fetches %o and reads its base from %s', async (extra, fetched, rev) => {
+  const { ctx } = context(false);
+  const calls: string[] = [];
+  const read: string[] = [];
+  const git = {
+    ...ctx.git,
+    fetchOrigin: () => {
+      calls.push('fetch');
+      return Promise.resolve('origin/main');
+    },
+    revParse: (_repo: string, r: string) => {
+      read.push(r);
+      return Promise.resolve('abc123');
+    },
+  };
+  await createSession({ ...ctx, git }, { ...spec, ...extra });
+  expect([calls, read]).toEqual([fetched, [rev]]);
+});
+
+test("a manager's open falls back to HEAD when origin names no default branch", async () => {
+  const { ctx } = context(false);
+  const read: string[] = [];
+  const git = {
+    ...ctx.git,
+    revParse: (_repo: string, r: string) => {
+      read.push(r);
+      return Promise.resolve('abc123');
+    },
+  };
+  await createSession({ ...ctx, git }, { ...spec, opener: 'mgr' });
+  expect(read).toEqual(['HEAD']);
 });

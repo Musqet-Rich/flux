@@ -6,6 +6,7 @@ import { basename, join } from 'node:path';
 import { DaemonError } from './daemon-error.ts';
 import { fileContent } from './file-content.ts';
 import type { GitActions, Runner } from './git-actions.ts';
+import { fetchOrigin } from './fetch-origin.ts';
 import { gitActions } from './git-actions.ts';
 import { runCommand } from './run-command.ts';
 
@@ -43,6 +44,8 @@ export interface GitService extends GitActions {
   // not the session's work, and it is what the PR title and the "last commit" line are about.
   log: (worktree: string, base: string, limit: number) => Promise<Commit[]>;
   branches: (repo: string) => Promise<string[]>;
+  // Fetches `origin` and names its default branch (`origin/main`), or null (fetch-origin.ts).
+  fetchOrigin: (repo: string) => Promise<string | null>;
   revParse: (repo: string, rev: string) => Promise<string>;
   // `base` null checks out an existing branch instead of creating one.
   addWorktree: (repo: string, path: string, branch: string, base: string | null) => Promise<void>;
@@ -312,6 +315,11 @@ export const createGitService = (options: GitServiceOptions = {}): GitService =>
         ]),
       ),
     branches: (repo) => localBranches(git, repo),
+    fetchOrigin: (repo) =>
+      fetchOrigin(
+        (cwd, args) => runCommand('git', args, { cwd, env, code: 'git_error', timeoutMs: 60_000 }),
+        repo,
+      ),
     revParse: async (repo, rev) => (await git(repo, ['rev-parse', '--verify', rev])).trim(),
     addWorktree: async (repo, path, branch, base) => {
       const args = base === null ? [path, branch] : ['-b', branch, path, base];

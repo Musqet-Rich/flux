@@ -37,7 +37,11 @@ const tools = [
         agent: { type: 'string', description: 'Name of a saved Agent to seed model/effort/role.' },
         model: { type: 'string' },
         effort: { type: 'string' },
-        base: { type: 'string', description: 'Base branch or commit the new branch starts from.' },
+        base: {
+          type: 'string',
+          description:
+            "Base branch or commit the new branch starts from. `origin` is fetched first; with no base, a new branch starts from the remote's default branch (origin/HEAD, e.g. origin/main), or the repository's HEAD when it has none.",
+        },
         title: { type: 'string' },
       },
       required: ['repo', 'branch', 'harness'],
