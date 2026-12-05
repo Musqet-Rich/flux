@@ -35,7 +35,9 @@ const hold = (s: Services, session: string, sender: { kind: 'wake' | 'operator' 
   return seq;
 };
 
-const stopped = async (): Promise<{ s: Services; dataDir: string; wakeSeq: number }> => {
+const stopped = async (
+  chainGate = true,
+): Promise<{ s: Services; dataDir: string; wakeSeq: number }> => {
   const dataDir = await mkdtemp(join(tmpdir(), 'flux-start-'));
   dirs.push(dataDir);
   const s = openServices({ dataDir, claudeDir: dataDir, reposDir: '/r' });
@@ -57,7 +59,7 @@ const stopped = async (): Promise<{ s: Services; dataDir: string; wakeSeq: numbe
   const wakeSeq = hold(s, 'm', { kind: 'wake' });
   hold(s, 'c', { kind: 'operator' });
   const target = { send, state: () => 'idle' as const, unconsumed: () => false };
-  s.delivery.connect({ emit: () => {}, supervisor: () => target, chainGate: true });
+  s.delivery.connect({ emit: () => {}, supervisor: () => target, chainGate });
   return { s, dataDir, wakeSeq };
 };
 
@@ -101,5 +103,16 @@ test('after any other start the held-write push is kept back and sent once, with
     /^Flux restarted; these held messages were not delivered: .* 1 waking entry waits until you send to a manager\.$/u,
   );
   expect(s.pause.paused()).toBe(true);
+  s.close();
+});
+
+test('with the chain gate closed a self-update delivers the held wake as before', async () => {
+  const { s, dataDir } = await stopped(false);
+  selfUpdateMarker.write(dataDir, new Date());
+  const { settled, e1 } = settle(s);
+  expect(dropped(s, 'm')).toEqual([]);
+  expect(s.held.held('m')).toHaveLength(1);
+  expect(settled.resume?.toSorted()).toEqual(['c', 'm']);
+  expect(e1?.state).toBe('in_flight');
   s.close();
 });

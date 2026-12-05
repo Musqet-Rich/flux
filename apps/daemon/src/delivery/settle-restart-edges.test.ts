@@ -93,3 +93,25 @@ test('a turn with no routed work (operator-only or self) tells nobody', () => {
   expect(h.entries().filter((e) => e.kind === 'restarted')).toEqual([]);
   expect(run.pushes.map((p) => p.summary)).toEqual([`Flux restarted. ${waits}`]);
 });
+
+test('a turn with no turn.started counts as routed work', () => {
+  const h = midWake();
+  settle(h, { selfUpdate: true, interrupted: ['c'] });
+  expect(kinds(h).at(-1)).toEqual(['r1', 'restarted', true, 'queued']);
+});
+
+test('a send logged after the last turn.started counts as routed work, whoever ran that turn', () => {
+  const h = midWake();
+  h.append('c', 'turn.started', { provenance: ['operator'] });
+  h.append('c', 'msg.user', { text: 'go on' });
+  settle(h, { selfUpdate: true, interrupted: ['c'] });
+  expect(kinds(h).at(-1)).toEqual(['r1', 'restarted', true, 'queued']);
+});
+
+test('a self-update with no chain manager left clears a pause left behind', () => {
+  const h = deliveryHarness();
+  h.sessions.clearChain('m');
+  restartPause(h.db).pause(new Date(h.now()));
+  settle(h, { selfUpdate: true });
+  expect(paused(h)).toBe(false);
+});

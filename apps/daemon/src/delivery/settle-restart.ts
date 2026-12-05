@@ -14,7 +14,7 @@ import type { RestartPause } from './restart-pause.ts';
 //    (restart-entries.ts): a `restarted` entry, waking only after a self-update, so a stopped
 //    fleet doesn't restart itself; none with routing off, though the push still names them.
 // 3. After a self-update every manager is looked at, so what is queued goes; a pause a crash left
-//    set stays set, since only the operator lifts it. After any other start the deliveries pause
+//    set stays set, since only the operator lifts it, unless no `chain` manager is left. After any other start the deliveries pause
 //    is set if a `chain` manager exists, and cleared if none does (restart-pause.ts), and one
 //    `restarted` push names the interrupted managers, the held writes dropped (§ 20) and the
 //    waking entries now held back, if one of those exists and a notify toggle is on. A start that
@@ -94,6 +94,7 @@ export const settleRestart =
     );
     const interrupted = { sessions: f.interrupted, inFlight };
     const named = restartEntries.tell(o, interrupted, o.settings.getRouting(), f.selfUpdate);
-    if (f.selfUpdate) o.delivery.look();
-    else notice(o, f, named, push);
+    if (!f.selfUpdate) notice(o, f, named, push);
+    else if (chain.some((s) => s.archived !== true)) o.delivery.look();
+    else o.pause.lift();
   };

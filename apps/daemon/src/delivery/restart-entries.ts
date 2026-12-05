@@ -12,8 +12,9 @@ import { treeIndex } from '../tree/tree-index.ts';
 // Who a start tells of routed work it interrupted (ADR 0042 § 12, settle-restart.ts). A session
 // caught mid-turn had routed work when it was a `chain` manager with entries in flight, or when
 // its turn's `turn.started` provenance is not only `operator` and `self` (a manager's send, a
-// wake, or no sender at all, which routes to its ancestor; a turn with no `turn.started` counts
-// too). Its nearest live manager is named, and with `write` gets a `restarted` entry, waking after
+// wake, or no sender at all, which routes to its ancestor). A turn with no `turn.started` counts
+// too, and so does one whose last `msg.user` came after its last `turn.started`: the daemon
+// stopped between a send and the turn it started, and the row doesn't say who sent it. Its nearest live manager is named, and with `write` gets a `restarted` entry, waking after
 // a self-update, or, for a `chain` manager, which resumes its own captains from its own entries,
 // a digest note, so no two levels resume one captain. The interrupted managers are named too.
 
@@ -39,6 +40,7 @@ const routedTurn = (o: EntriesOptions, session: string, inFlight: ReadonlySet<st
   if (inFlight.has(session)) return true;
   const start = o.log.lastOfType(session, 'turn.started');
   if (start === null || !fluxEvent.isKnown(start) || start.type !== 'turn.started') return true;
+  if ((o.log.lastOfType(session, 'msg.user')?.seq ?? 0) > start.seq) return true;
   const p = start.payload.provenance ?? [];
   return p.length === 0 || p.some((source) => !unrouted.has(source));
 };
