@@ -4,13 +4,22 @@
 // is a bare footer, and Claude Code's many reminders roughly doubled its turns in the same tests.
 // Pure; the supervisor gathers the numbers (supervisor-meter.ts).
 
+// Where the span starts: the session's last compaction, its last `/clear`, or its creation when
+// it has had neither.
+export type SpanStart = 'compaction' | 'clear' | 'start';
+
 export interface MeterReading {
   // The context size and the amber threshold it is measured against; absent when unknown.
   context?: { tokens: number; high: number };
-  // The current run so far, from the write that started it from idle; absent when this write is
-  // the one starting it, since nothing has run yet.
-  run?: { ms: number; tokens: number };
+  // The time and tokens since the span's start.
+  span?: { ms: number; tokens: number; from: SpanStart };
 }
+
+const since: Record<SpanStart, string> = {
+  compaction: 'since last compaction',
+  clear: 'since /clear',
+  start: 'since the session started',
+};
 
 const thousands = (n: number): string => `${Math.round(n / 1000)}k`;
 
@@ -30,13 +39,17 @@ const duration = (ms: number): string => {
   return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 };
 
+const spanPart = (span: NonNullable<MeterReading['span']>): string => {
+  const tokens = span.tokens === 0 ? '' : ` and ${tokenCount(span.tokens)} tokens`;
+  return `${duration(span.ms)}${tokens} ${since[span.from]}`;
+};
+
 // Null when there is nothing to report.
 const line = (reading: MeterReading): string | null => {
-  const { context, run } = reading;
+  const { context, span } = reading;
   const parts = [
     ...(context === undefined ? [] : [`ctx ${size(context.tokens)} / ${thousands(context.high)}`]),
-    ...(run === undefined ? [] : [`${duration(run.ms)} on task`]),
-    ...(run === undefined || run.tokens === 0 ? [] : [`${tokenCount(run.tokens)} tokens`]),
+    ...(span === undefined ? [] : [spanPart(span)]),
   ];
   return parts.length === 0 ? null : `meter: ${parts.join(', ')}`;
 };

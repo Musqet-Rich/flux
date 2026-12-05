@@ -34,11 +34,11 @@ const meta = JSON.parse(read('meta.json')) as {
 test('the write sent ends with the line the formatter makes today', () => {
   const line = sessionMeter.line({
     context: { tokens: 142_400, high: 150_000 },
-    run: { ms: 47 * 60_000, tokens: 3_140_000 },
+    span: { ms: 47 * 60_000, tokens: 3_140_000, from: 'compaction' },
   });
-  expect(line).toBe('meter: ctx 142k / 150k, 47 min on task, 3.1M tokens');
+  expect(line).toBe('meter: ctx 142k / 150k, 47 min and 3.1M tokens since last compaction');
   expect(meta.input[0]?.message.content).toMatch(
-    /\n\nmeter: ctx 142k \/ 150k, 47 min on task, 3\.1M tokens$/u,
+    /\n\nmeter: ctx 142k \/ 150k, 47 min and 3\.1M tokens since last compaction$/u,
   );
 });
 
@@ -51,5 +51,5 @@ test('the write is never echoed, so nothing maps it to a message of the operator
   const types = mappedTypes(lines);
   expect(lines.filter((l) => l['type'] === 'user')).toEqual([]);
   expect(types).not.toContain('msg.user');
-  expect(JSON.stringify(lines)).not.toContain('min on task');
+  expect(JSON.stringify(lines)).not.toContain('since last compaction');
 });

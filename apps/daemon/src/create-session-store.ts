@@ -12,6 +12,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { attentionColumns } from './attention/attention-columns.ts';
 import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
+import type { MeterColumns } from './session-meter-columns.ts';
+import { sessionMeterColumns } from './session-meter-columns.ts';
 
 // Session rows (architecture.md § Daemon, Sessions). Small and boring on purpose: the event log
 // is the history, this is only what the daemon needs to reattach and what the list screen shows.
@@ -91,7 +93,8 @@ export interface NewSession {
   chain?: boolean;
 }
 
-export interface SessionStore {
+// The meter's columns (session-meter-columns.ts) are the store's too.
+export interface SessionStore extends MeterColumns {
   create: (input: NewSession) => SessionRecord;
   get: (session: string) => SessionRecord;
   // Every session, archived ones included, each saying whether its worktree is still there.
@@ -363,11 +366,21 @@ const checkedPreview = (url: string | null): string | null => {
   throw new DaemonError('bad_params', `not an http or https URL of at most ${limit} characters`);
 };
 
+// What `setters` makes: every setter but the meter's and the context's, written on their own.
+type ColumnSetters = Omit<
+  SessionStore,
+  | 'create'
+  | 'get'
+  | 'list'
+  | 'context'
+  | 'setContext'
+  | 'meterSpan'
+  | 'addMeterTokens'
+  | 'startMeterSpan'
+>;
+
 // One column each, in the row of the session named.
-const setters = (
-  st: Statements,
-  set: ReturnType<typeof setter>,
-): Omit<SessionStore, 'create' | 'get' | 'list' | 'context' | 'setContext'> => ({
+const setters = (st: Statements, set: ReturnType<typeof setter>): ColumnSetters => ({
   setState: (session, state) => {
     set(st.state, session, state);
   },
@@ -465,5 +478,6 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
       const changed = st.context.run(...contextValues(c), session).changes;
       if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
     },
+    ...sessionMeterColumns(db, now),
   };
 };
