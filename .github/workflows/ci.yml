@@ -71,10 +71,9 @@ jobs:
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm run check
 
-  # Node 26 forward-compatibility. The daemon's floor is Node 24 (engines
-  # ">=24", pinned in .node-version) because it uses the built-in node:sqlite,
-  # unflagged only from Node 24; Node 26 is a valid deployment target in use, so
-  # the suite is run on it here too. These are separate jobs, not a matrix on the
+  # Node 26 forward-compatibility. The floor is Node 24.11 (engines
+  # ">=24.11", ADR 0035) and .node-version pins a 24.x above it. Node 26 is a
+  # valid deployment target in use, so the suite is run on it here too. These are separate jobs, not a matrix on the
   # jobs above, so the six ruleset-required contexts keep their exact names
   # (check/e2e). They are advisory until promoted to required in
   # .github/rulesets/main.json, so a Node 26 toolchain hiccup never blocks a merge.
