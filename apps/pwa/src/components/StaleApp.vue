@@ -11,7 +11,7 @@ import { version } from '../version.ts';
 // `hello` with a newer version than this build, so this tab predates the relay's current app
 // and lacks whatever the box's release added (a drain shown in Settings, presence, …). Reload
 // fetches the relay's current build; the service worker caches nothing. A daemon older than the
-// app is the usual spread (§ 5) and a reload cannot change it, so it gets no banner. The relay
+// app gets OldBox.vue's banner instead, since a reload cannot change it. The relay
 // may not be redeployed onto the box's release yet, so the text promises no version. Not now is
 // kept in `localStorage`, across reloads and launches, for that daemon version and older ones
 // (several daemons may differ, ADR 0037), until a newer one answers; a stored value that is not
