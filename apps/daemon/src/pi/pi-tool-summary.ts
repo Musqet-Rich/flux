@@ -41,6 +41,10 @@ const startSummary = (name: string, args: unknown, cwd: string): string => {
       return clip(`notify ${str(input['level'])}: ${str(input['summary'])}`);
     case 'flux_file_send':
       return clip(`offer file ${relative(input['path'], cwd)}`);
+    case 'flux_pr_status':
+      return clip(`pr status ${str(input['pr'])}`);
+    case 'flux_pr_wait':
+      return clip(`pr wait ${str(input['pr'])} until ${str(input['until'])}`);
     default:
       return clip(name);
   }

@@ -5,7 +5,7 @@ import { treeIndex } from '../tree/tree-index.ts';
 // The lines a session in the manager tree gets appended to its system prompt at each spawn (ADR
 // 0042 §§ 1, 3, 6, 8, 18, 22), after the Flux prompt and before its Agent's role. A routed child
 // (one whose parent is a live session) learns its depth and the report format; a captain also
-// learns to keep a background watch while it waits on CI or a review (§ 22). A `chain` manager
+// learns to wait on CI or a review with flux_pr_wait rather than sit idle (§ 22). A `chain` manager
 // learns that it has no `flux_ask`, how wakes work and the § 18 role lines for its rank. A session
 // outside the tree gets nothing, so with the chain gate off every prompt is what it was.
 
@@ -16,9 +16,13 @@ const report =
   'your manager, and so does a report it cannot parse. Use level done when your task is ' +
   'complete, blocked when you cannot go on, info for progress.';
 
-// Word for word from the slice plan (R4), capitalised only to start the sentence.
+// § 22: a captain that ends its turn with nothing running while it waits is reported idle. The PR
+// tools (ADR 0045) are its watch: flux_pr_wait blocks the turn until the PR moves, at no API cost.
 const watch =
-  "If you're waiting on CI or a review, keep a background watch running, or you'll be reported idle";
+  "If you're waiting on CI, a review or a merge, wait on the PR with flux_pr_wait (until " +
+  'checks, review, clean or merged) rather than polling gh, and use flux_pr_status for a ' +
+  "one-off read. Don't end your turn with nothing running while you wait, or you'll be " +
+  'reported idle.';
 
 const noAsk =
   'You have no flux_ask, whatever the text above says: a blocked manager would stop its whole ' +

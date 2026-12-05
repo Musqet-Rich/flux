@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
+import { prTools } from '../pr-tools.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
 import fluxPiExtension from './flux-pi-extension.ts';
 
-// The extension registers the two Flux tools with pi and forwards each call over the control
+// The extension registers the Flux tools with pi and forwards each call over the control
 // socket. The socket end is a tiny server here; the real one is create-control-socket.ts, and
 // the wire it speaks is the one flux-mcp.ts uses (ADR 0008).
 
@@ -61,7 +62,13 @@ const tools = (): Record<string, Tool> => {
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual(['flux_ask', 'flux_notify', 'flux_file_send']);
+  expect(Object.keys(registered)).toEqual([
+    'flux_ask',
+    'flux_notify',
+    'flux_file_send',
+    'flux_pr_status',
+    'flux_pr_wait',
+  ]);
   expect(registered['flux_file_send']?.parameters).toMatchObject({
     type: 'object',
     required: ['path'],
@@ -75,6 +82,19 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
     required: ['summary', 'level'],
   });
   expect(registered['flux_ask']?.promptGuidelines[0]).toContain('flux_ask');
+  // The PR tools carry flux-mcp.ts's names, descriptions and schemas (pr-tools.ts), plus pi's own.
+  const [status, wait] = prTools.definitions;
+  expect(registered['flux_pr_status']).toMatchObject({
+    description: status?.description,
+    parameters: status?.inputSchema,
+  });
+  expect(registered['flux_pr_wait']).toMatchObject({
+    description: wait?.description,
+    parameters: wait?.inputSchema,
+  });
+  expect(registered['flux_pr_status']?.promptGuidelines[0]).toContain('flux_pr_status');
+  expect(registered['flux_pr_wait']?.promptGuidelines[0]).toContain('flux_pr_wait');
+  expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
 });
 
 test('flux_ask blocks on the daemon and returns the answer; flux_notify returns at once', async () => {
@@ -185,4 +205,79 @@ test('aborting the signal while flux_ask waits hangs up on the daemon and fails 
   controller.abort();
   await expect(waiting).rejects.toThrow('aborted by the operator');
   await closed;
+});
+
+// flux_pr_status and flux_pr_wait (ADR 0045) send the same `pr.status` and `pr.wait` lines as
+// flux-mcp.ts and read the daemon's answer back as the same text (pr-tools-text.ts).
+test('the PR tools forward to the daemon and read its answer back as text', async () => {
+  // The status finds the PR not read yet; the wait runs out of time.
+  const outcomes = ['pending', 'timeout'];
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(() => {
+    const result = { repo: 'o/r', number: 7, outcome: outcomes.shift(), sighting: null };
+    return `${JSON.stringify({ ok: true, result })}\n`;
+  });
+  process.env['FLUX_SESSION'] = 's1';
+  const registered = tools();
+  const status = await registered['flux_pr_status']?.execute('t1', {
+    pr: 'https://github.com/o/r/pull/7',
+  });
+  expect(status?.content[0]?.text).toContain('has not read o/r#7 from GitHub yet');
+  const wait = await registered['flux_pr_wait']?.execute('t2', {
+    pr: 'o/r#7',
+    until: 'checks',
+    sha: 'abc1234',
+    timeoutMinutes: 90,
+  });
+  expect(wait?.content[0]?.text).toContain('the time ran out before every check');
+  await expect(
+    registered['flux_pr_wait']?.execute('t3', { pr: 'o/r#7', until: 'soon' }),
+  ).rejects.toThrow('until must be one of');
+  await expect(registered['flux_pr_status']?.execute('t4', { pr: 'seven' })).rejects.toThrow(
+    'pr must be a pull request URL',
+  );
+  expect(seen).toEqual([
+    { type: 'pr.status', session: 's1', repo: 'o/r', number: 7 },
+    {
+      type: 'pr.wait',
+      session: 's1',
+      repo: 'o/r',
+      number: 7,
+      until: 'checks',
+      sha: 'abc1234',
+      timeoutMs: 3_600_000,
+    },
+  ]);
+});
+
+// A wait holds the socket open until the PR moves; aborting the turn must let go of it, which the
+// daemon reads as the waiter gone (attach-control.ts).
+test('aborting the signal while flux_pr_wait waits hangs up on the daemon and fails the call', async () => {
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '');
+  const controller = new AbortController();
+  const closed = new Promise<void>((resolve) => {
+    server?.on('connection', (socket) => {
+      socket.on('close', () => {
+        resolve();
+      });
+    });
+  });
+  const waiting = tools()['flux_pr_wait']?.execute(
+    't',
+    { pr: 'o/r#7', until: 'merged' },
+    controller.signal,
+  );
+  controller.abort();
+  await expect(waiting).rejects.toThrow('aborted by the operator');
+  await closed;
+});
+
+// pi may pass a signal that is already aborted: the call fails at once, without asking the daemon.
+test('a flux_pr_wait whose signal is already aborted fails without connecting', async () => {
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '');
+  const controller = new AbortController();
+  controller.abort();
+  await expect(
+    tools()['flux_pr_wait']?.execute('t', { pr: 'o/r#7', until: 'merged' }, controller.signal),
+  ).rejects.toThrow('aborted by the operator');
+  expect(seen).toEqual([]);
 });

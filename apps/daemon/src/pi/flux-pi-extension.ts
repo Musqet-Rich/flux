@@ -1,9 +1,13 @@
 import { connect } from 'node:net';
 
-// The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify and
-// flux_file_send (ADR 0036) are a pi extension loaded with `--extension`. Each call goes to the
-// daemon over the control socket exactly as flux-mcp.ts does. Self-contained on purpose: pi loads
-// this file through jiti from the daemon's dist directory, outside any workspace resolution.
+import { prTools } from '../pr-tools.ts';
+
+// The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify,
+// flux_file_send (ADR 0036) and the PR tools flux_pr_status and flux_pr_wait (ADR 0045) are a pi
+// extension loaded with `--extension`. Each call goes to the daemon over the control socket exactly
+// as flux-mcp.ts does. pi loads the built file through jiti from the daemon's dist directory,
+// outside any workspace resolution, so the build bundles what it imports into this one file
+// (tsdown.config.ts; test/built-daemon.test.ts checks no import survives).
 
 interface ToolResult {
   content: { type: 'text'; text: string }[];
@@ -60,7 +64,7 @@ const readReply = (line: string): { ok: true; result: unknown } | { ok: false; e
 };
 
 // One connection per call, one line back, accumulated by hand (see flux-mcp.ts for why).
-const control = (request: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
+const exchange = (request: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
   new Promise((resolve, reject) => {
     const client = connect(socketPath());
     let buffer = '';
@@ -106,6 +110,12 @@ const control = (request: Record<string, unknown>, signal?: AbortSignal): Promis
       fail('flux daemon closed without replying');
     });
   });
+
+// pi may hand over a signal already aborted, whose listener would never fire: fail without asking.
+const control = (request: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
+  signal?.aborted === true
+    ? Promise.reject(new FluxPiError('aborted by the operator'))
+    : exchange(request, signal);
 
 const text = (value: string): ToolResult => ({
   content: [{ type: 'text', text: value }],
@@ -192,6 +202,40 @@ const fileSendTool: ToolDefinition = {
   execute: (_id, params) => fileSend(params),
 };
 
+// pi's own fields for the PR tools; name, description and schema are flux-mcp.ts's (pr-tools.ts).
+const prLabels: Record<
+  (typeof prTools.definitions)[number]['name'],
+  Pick<ToolDefinition, 'label' | 'promptSnippet' | 'promptGuidelines'>
+> = {
+  flux_pr_status: {
+    label: 'Read a pull request',
+    promptSnippet: "Read a GitHub pull request's checks, reviews and merge state",
+    promptGuidelines: [
+      'Use flux_pr_status instead of `gh pr view` or `gh pr checks` to read a pull request.',
+    ],
+  },
+  flux_pr_wait: {
+    label: 'Wait on a pull request',
+    promptSnippet: 'Wait until a GitHub pull request finishes its checks, is reviewed or merges',
+    promptGuidelines: [
+      'Use flux_pr_wait instead of `gh pr checks --watch`, `gh run watch` or a sleep loop when waiting on CI, a review or a merge.',
+    ],
+  },
+};
+
+// The PR tools parse, ask and format exactly as flux-mcp.ts's do; only the socket is this file's,
+// so an abort hangs up and the daemon lets go of a wait.
+const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinition => ({
+  name: definition.name,
+  ...prLabels[definition.name],
+  description: definition.description,
+  parameters: definition.inputSchema,
+  execute: async (_id, params, signal) =>
+    text(
+      await prTools.call((request) => control(request, signal), session())(definition.name, params),
+    ),
+});
+
 const fluxPiExtension = (pi: PiExtensionApi): void => {
   pi.registerTool({
     name: 'flux_ask',
@@ -239,6 +283,7 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
     execute: (_id, params) => notify(params),
   });
   pi.registerTool(fileSendTool);
+  for (const definition of prTools.definitions) pi.registerTool(prTool(definition));
 };
 
 // pi's extension contract is a default export (docs/adr/0016); the named export is for tests.

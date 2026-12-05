@@ -45,3 +45,5 @@ On 2026-12-04 eight sessions on one box each polled GitHub through `gh` (`gh pr 
 - **Merged, per the log.** If the session's log says a PR merged, the tools answer from the log, since a merged PR is never watched again.
 
 A PR asked about stays watched like a published one, until it merges or closes or its session is archived. Nothing caps how many one session asks about, and there is no unwatch. The cost is one GraphQL point a minute per 25 PRs, from a budget separate from REST's. A cap or an expiry for PRs that were only asked about is left for when it matters.
+
+pi has no MCP client, so the pi extension (ADR 0016) registers the same two tools from `pr-tools.ts`, bundled into `flux-pi-extension.mjs` rather than shipped as a file of its own (`releases.md` § Adding a bundle file). The chain floor's line for a captain (ADR 0042 § 22) points it at `flux_pr_wait` instead of a background watch.
