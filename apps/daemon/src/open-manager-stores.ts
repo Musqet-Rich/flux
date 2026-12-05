@@ -8,11 +8,9 @@ import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
 import { createAutoCompact } from './auto-compact/create-auto-compact.ts';
 import type { ReportStore } from './chain-floor/create-report-store.ts';
 import { createReportStore } from './chain-floor/create-report-store.ts';
-import type { EventLog } from './create-event-log.ts';
 import type { HeldStore } from './create-held-store.ts';
 import { createHeldStore } from './create-held-store.ts';
-import type { SessionStore } from './create-session-store.ts';
-import type { SettingsStore } from './create-settings-store.ts';
+import { createSessionWaits } from './manager/create-session-waits.ts';
 import type { Routing } from './routing/open-routing.ts';
 import { openRouting } from './routing/open-routing.ts';
 
@@ -33,11 +31,14 @@ export interface ManagerStores extends Routing {
   accountUsage: AccountUsage;
   // Each session's last report (ADR 0046 § 2), kept by the attention tracker, read by the list.
   lastReports: Attention['lastReports'];
+  // The managers' `flux_session_wait`s (ADR 0046 § 1), woken from the event fan-out.
+  waits: ReturnType<typeof createSessionWaits>;
 }
 
 export const openManagerStores = (
   db: DatabaseSync,
-  base: { log: EventLog; sessions: SessionStore; settings: SettingsStore },
+  // What the router reads (routing/open-routing.ts), typed from it to keep this file's imports few.
+  base: Pick<Parameters<typeof openRouting>[1], 'log' | 'sessions' | 'settings'>,
 ): ManagerStores => {
   const reports = createReportStore(db);
   const attention = createAttention({ db, sessions: base.sessions });
@@ -49,5 +50,6 @@ export const openManagerStores = (
     lastReports: attention.lastReports,
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
     accountUsage: createAccountUsage(db),
+    waits: createSessionWaits(),
   };
 };

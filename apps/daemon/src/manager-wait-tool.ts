@@ -1,0 +1,57 @@
+import { guards } from '@flux/protocol';
+
+import { DaemonError } from './daemon-error.ts';
+import type { Control } from './mcp-control.ts';
+
+// The `flux_session_wait` manager tool (ADR 0046 § 1); the daemon does the waiting
+// (manager/wait-target.ts). The call's signal goes to the control connection, so an MCP cancel
+// drops it and the daemon-side wait ends with it, as flux_pr_wait's does (mcp-control.ts).
+
+const { isNumber, isOneOf, isRecord, isString } = guards;
+
+const untils = ['idle', 'question', 'done', 'blocked'] as const;
+
+const tool = {
+  name: 'flux_session_wait',
+  description:
+    "Wait, without polling, until ANOTHER session reaches a point you can act on, instead of calling flux_session_read on a sleep timer. `until` is one of: `idle` (its turn has ended and no write to it is held or queued; a message you just sent with flux_session_send counts as pending, so call this straight after a send to wait for that turn), `question` (it has an open question), `done` or `blocked` (it reports that after the wait began). It returns early when what you wait for cannot happen until someone acts: the session goes idle (for question, done and blocked), it asks a question (for anything but question), it reports the other of done and blocked, or it ends or is archived; a session already idle with nothing pending returns at once. `timeoutMinutes` is 1 to 60, 10 by default. The result says whether the wait was met, ended early (and why) or timed out, then the session's state, any writes it has not yet run, any question it is waiting on and its last report, so you need no read to act on it. Your turn is blocked while it waits; it costs nothing meanwhile. Same reach as flux_session_read.",
+  inputSchema: {
+    type: 'object',
+    properties: {
+      target: { type: 'string', description: "The other session's id." },
+      until: { type: 'string', enum: [...untils] },
+      timeoutMinutes: {
+        type: 'number',
+        minimum: 1,
+        maximum: 60,
+        description: 'How long to wait at most, in minutes (default 10).',
+      },
+    },
+    required: ['target', 'until'],
+  },
+};
+
+const bad =
+  'flux_session_wait wants: target a session id; until idle, question, done or blocked; timeoutMinutes a number from 1 to 60';
+
+const request = (session: string, input: Record<string, unknown>): Record<string, unknown> => {
+  const { target, until, timeoutMinutes: minutes } = input;
+  const timed = minutes === undefined || (isNumber(minutes) && minutes >= 1 && minutes <= 60);
+  if (!isString(target) || target === '' || !isOneOf(until, untils) || !timed) {
+    throw new DaemonError('bad_params', bad);
+  }
+  const timeout = minutes === undefined ? {} : { timeoutMs: Math.round(minutes * 60_000) };
+  return { type: 'session.wait', session, target, until, ...timeout };
+};
+
+const call = async (
+  control: Control,
+  session: string,
+  input: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<string> => {
+  const result = await control(request(session, input), signal);
+  return isRecord(result) && isString(result['text']) ? result['text'] : '(no answer)';
+};
+
+export const managerWaitTool: { tool: typeof tool; call: typeof call } = { tool, call };

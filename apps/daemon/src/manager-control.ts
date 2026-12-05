@@ -26,15 +26,18 @@ const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
   request.type === 'session.send' ||
   request.type === 'session.close' ||
   request.type === 'session.read' ||
+  request.type === 'session.wait' ||
   request.type === 'session.answer' ||
   request.type === 'events.read' ||
   request.type === 'session.broadcast';
 
 // Authorise, then dispatch. `caller` is looked up by its session id (its FLUX_SESSION): a session
 // the store does not know, or one whose persisted `manager` flag is not true, is refused (§5).
+// `signal` aborts when the caller's connection goes (an MCP cancel); only a wait listens to it.
 const handleManagerRequest = async (
   options: ManagerControlOptions,
   request: ManagerRequest,
+  signal?: AbortSignal,
 ): Promise<unknown> => {
   const caller = options.sessions.get(request.session);
   if (caller.manager !== true) {
@@ -62,6 +65,8 @@ const handleManagerRequest = async (
   if (request.type === 'session.answer') {
     return managerVerbs.answer(options, request, caller, target);
   }
+  // Read-only and not audited, like the list: a manager may wait on a session many times.
+  if (request.type === 'session.wait') return managerVerbs.wait(options, request, target, signal);
   return managerVerbs.read(options, request, target, audit);
 };
 

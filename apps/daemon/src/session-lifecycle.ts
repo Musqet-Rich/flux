@@ -46,6 +46,7 @@ type Ctx = Pick<
   | 'delivery'
   | 'holds'
   | 'inbox'
+  | 'waits'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -145,6 +146,9 @@ const removeWorktree = async (
 
 const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, never>> => {
   const record = ctx.sessions.get(params.session);
+  // A manager waiting on the session (ADR 0046 § 1) is told first, as an archive logs no event of
+  // its own and closing the agent would otherwise end the wait as a plain idle.
+  ctx.waits?.archived(record.session);
   dropHeld(ctx, record.session, 'archive');
   await closeAgent(ctx, record.session);
   if (params.removeWorktree === true) {

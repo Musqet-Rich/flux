@@ -64,6 +64,8 @@ export interface HandlerContext {
   // The operator holds (ADR 0042 § 5): started by the operator's send and interrupt, ended by
   // `sessions.release`; absent in tests that skip them.
   holds?: Services['holds'];
+  // The managers' session waits (ADR 0046 § 1): an archive, which logs no event, wakes them.
+  waits?: Services['waits'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];

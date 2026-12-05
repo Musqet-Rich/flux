@@ -75,6 +75,18 @@ test("archiving keeps the session's attachments; deleting it takes the directory
   expect(() => ctx.attachments.get('s1', [id])).toThrow(/no attachment/u);
 });
 
+test("an archive wakes a manager's wait on the session, since it logs no event (ADR 0046 § 1)", async () => {
+  const { ctx, create, root, stores } = await setup();
+  await create('s1', join(root, 'data', 'worktrees', 's1'));
+  const heard: unknown[] = [];
+  stores.waits.watch('s1', (event) => {
+    heard.push(event);
+  });
+  await sessionLifecycle.archive({ ...ctx, waits: stores.waits }, { session: 's1' });
+  expect(heard).toEqual([null]);
+  expect(ctx.sessions.get('s1').archived).toBe(true);
+});
+
 test('only a worktree under the data directory is ever removed', async () => {
   const { repo, ctx, sessions, git, closed } = await setup();
   const base = await git.revParse(repo, 'main');
