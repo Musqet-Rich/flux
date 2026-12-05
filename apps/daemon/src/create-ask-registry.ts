@@ -61,6 +61,12 @@ export const createAskRegistry = (): AskRegistry => {
           settle(open.askId, { answer: '', by: 'timeout' });
         }, timeoutMs);
         pending.set(open.askId, { open, resolve, timer });
+        // A connection already gone never fires `abort`, so its ask settles here instead of
+        // waiting out the timeout, whatever the caller awaited before asking.
+        if (signal?.aborted === true) {
+          settle(open.askId, { answer: '', by: 'aborted' });
+          return;
+        }
         signal?.addEventListener(
           'abort',
           () => {

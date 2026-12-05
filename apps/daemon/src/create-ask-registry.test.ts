@@ -55,6 +55,15 @@ test('an aborted signal settles the ask as aborted, and a late answer is refused
   expect(asks.answer('a3', 'late')).toBe(false);
 });
 
+test('a signal aborted before the ask settles it as aborted at once', async () => {
+  const asks = createAskRegistry();
+  const gone = new AbortController();
+  gone.abort();
+  expect(await asks.ask(open('a1'), 60_000, gone.signal)).toEqual({ answer: '', by: 'aborted' });
+  expect(asks.pending()).toEqual([]);
+  expect(asks.answer('a1', 'late')).toBe(false);
+});
+
 test('a manager answer resolves the ask as from a device, naming the manager', async () => {
   const asks = createAskRegistry();
   const waiting = asks.ask(open('m1'), 60_000);

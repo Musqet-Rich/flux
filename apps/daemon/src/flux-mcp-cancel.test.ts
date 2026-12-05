@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { askCancelRig } from '../test/ask-cancel-rig.ts';
 import { prCancelRig } from '../test/pr-cancel-rig.ts';
@@ -110,6 +110,11 @@ test('a cancel naming no call in flight changes nothing; an uncancelled call is 
 test('cancelling flux_ask settles the ask as aborted, with no response; a late answer is refused', async () => {
   const { path, socket, harness, started } = await askCancelRig.daemon();
   const server = mcp(path, 'kid');
+  // Torn down however the test ends, so a failed expectation leaves no child or socket behind.
+  onTestFinished(async () => {
+    server.child.kill();
+    await socket.close();
+  });
   server.send({
     id: 1,
     method: 'tools/call',
@@ -135,6 +140,4 @@ test('cancelling flux_ask settles the ask as aborted, with no response; a late a
   server.send({ id: 2, method: 'ping' });
   await pinged;
   expect(server.lines).toEqual([{ jsonrpc: '2.0', id: 2, result: {} }]);
-  server.child.kill();
-  await socket.close();
 });

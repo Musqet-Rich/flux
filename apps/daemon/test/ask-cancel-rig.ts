@@ -1,6 +1,7 @@
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { expect } from 'vitest';
 
 import type { ControlSocket } from '../src/create-control-socket.ts';
 import { createControlSocket } from '../src/create-control-socket.ts';
@@ -33,7 +34,8 @@ const daemon = async (): Promise<AskCancelDaemon> => {
     handle: (request, signal) => {
       const answer = harness.handle(request, signal);
       // The handler opens the ask before its first await, so it is pending by now.
-      begun.resolve({ answer, signal, askId: harness.asks.pending().at(-1) ?? '' });
+      const askId = harness.asks.pending().at(-1) ?? expect.unreachable('the ask is not pending');
+      begun.resolve({ answer, signal, askId });
       return answer;
     },
   });
