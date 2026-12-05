@@ -19,8 +19,9 @@ export interface ChildDeps {
   schedule: (run: () => void, ms: number) => StormTimer;
   // A storm began for `child`, for the reason given.
   tripped: (child: string, why: string) => void;
-  // Asks of a child in a storm go to the phone (copies of one ask share an id).
-  asks: (entries: InboxEntry[]) => void;
+  // Asks of a child in a storm go to the phone: every copy leaves its inbox, and an id not in
+  // `pushed` (copies of one ask share an id) is pushed and added to it.
+  asks: (entries: InboxEntry[], pushed: Set<string>) => void;
   // The window ended: these managers hold entries it demoted, which flush now.
   ended: (managers: string[]) => void;
 }
@@ -28,7 +29,8 @@ export interface ChildDeps {
 export interface StormChild {
   // An entry about `child` went to `manager`'s inbox (its `routed` event).
   routed: (child: string, manager: string, entryId: string) => void;
-  // A wake turn settled, delivering these entries. `live`: routing is on, so storms count and act.
+  // A wake turn settled, delivering these entries. Entries it sent back to `queued` are demoted
+  // again for a child in a storm whatever routing is; `live` (routing on) counts the delivered.
   settled: (delivered: readonly InboxEntry[], live: boolean) => void;
   // Entries a storm demoted wait queued in the manager's inbox after their window ended.
   flushDue: (manager: string) => boolean;
@@ -47,8 +49,9 @@ interface Child {
   delivered: Seen[];
   recent: Seen[];
   timer: StormTimer | null;
-  // The ids of the entries this storm demoted.
+  // The ids of the entries this storm demoted, and of the asks it pushed to the phone.
   demoted: Set<string>;
+  pushed: Set<string>;
 }
 
 interface State {
@@ -78,6 +81,7 @@ const childOf = (s: State, child: string): Child => {
     recent: [],
     timer: null,
     demoted: new Set<string>(),
+    pushed: new Set<string>(),
   };
   s.children.set(child, found);
   return found;
@@ -85,7 +89,8 @@ const childOf = (s: State, child: string): Child => {
 
 // In a storm: its queued asks go to the phone, its other waking entries to digest.
 const act = (d: ChildDeps, child: string, c: Child): void => {
-  d.asks(d.inbox.about(child).filter((e) => e.state === 'queued' && e.kind === 'ask'));
+  const asks = d.inbox.about(child).filter((e) => e.state === 'queued' && e.kind === 'ask');
+  d.asks(asks, c.pushed);
   for (const e of d.inbox.demote(child)) c.demoted.add(e.id);
 };
 
@@ -94,6 +99,7 @@ const end = (s: State, child: string, c: Child): void => {
   c.timer = null;
   for (const id of c.demoted) s.flush.set(id, child);
   c.demoted.clear();
+  c.pushed.clear();
   if (c.delivered.length === 0 && c.recent.length === 0) s.children.delete(child);
   const queued = s.d.inbox.about(child).filter((e) => e.state === 'queued' && s.flush.has(e.id));
   const managers = [...new Set(queued.map((e) => e.manager))];
@@ -161,9 +167,8 @@ export const stormChild = (d: ChildDeps): StormChild => {
     },
     settled: (delivered, live) => {
       prune(s);
-      if (!live) return;
-      count(s, delivered);
       for (const [child, c] of s.children) if (c.timer !== null) act(d, child, c);
+      if (live) count(s, delivered);
     },
     flushDue: (manager) =>
       d.inbox.entries(manager, ['queued']).some((e) => s.flush.get(e.id) === e.child),

@@ -80,3 +80,35 @@ test('an ask copied to two managers leaves both inboxes and is pushed once', () 
   expect(entry(h, 'a1')?.state).toBe('escalated');
   expect(h.pushes.filter((p) => p.type === 'ask')).toHaveLength(1);
 });
+
+test('an ask raised mid-storm is pushed once, though its copies arrive one at a time', () => {
+  const h = deliveryHarness();
+  second(h);
+  looping(h);
+  h.add({ id: 'a2', kind: 'ask', askId: 'ask2', text: 'left or right?' });
+  h.add({ id: 'a2', manager: 'h2', kind: 'ask', askId: 'ask2', text: 'left or right?' });
+  expect(h.inbox.entries('h2', ['escalated']).map((e) => e.id)).toEqual(['a2']);
+  expect(h.pushes.filter((p) => p.type === 'ask')).toHaveLength(1);
+});
+
+test('a flush that came due while routing was off goes once it is back on', () => {
+  const h = deliveryHarness();
+  looping(h);
+  h.routing.on = false;
+  h.advance(61 * minute);
+  expect(h.sent).toEqual([]);
+  h.routing.on = true;
+  h.delivery.switched();
+  h.advance(5000);
+  expect(h.sent).toHaveLength(1);
+});
+
+test('an entry sent back to queued while routing is off is still demoted', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e0', kind: 'done', text: 'first' });
+  h.advance(5000);
+  looping(h);
+  h.routing.on = false;
+  h.turn({ error: true });
+  expect(entry(h, 'e3')).toMatchObject({ state: 'queued', waking: false });
+});

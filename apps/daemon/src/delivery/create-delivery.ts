@@ -381,6 +381,20 @@ const stormEdges = (c: Core) => ({
   changed: (): void => c.sinks?.treeChanged?.(),
 });
 
+const interrupted = (c: Core, session: string): void => {
+  const b = operatorTurn(c, session)?.binding;
+  if (b === null || b === undefined) return;
+  if (b.started) b.interrupted = true;
+  else b.cutShort = true;
+};
+
+// A storm's flush that came due while routing was off (§ 11) is looked at again, so it does not
+// wait for the manager's next event; no other burst wait starts at the switch.
+const switched = (c: Core): void => {
+  for (const p of c.paces.values()) forget(p);
+  for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
+};
+
 export const createDelivery = (options: DeliveryOptions): Delivery => {
   const now = options.now ?? Date.now;
   const schedule = options.schedule ?? realSchedule;
@@ -406,11 +420,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       observe(c, event);
     },
     interrupted: (session) => {
-      const b = operatorTurn(c, session)?.binding;
-      if (b !== null && b !== undefined) {
-        if (b.started) b.interrupted = true;
-        else b.cutShort = true;
-      }
+      interrupted(c, session);
     },
     // The operator's send resets the manager's tripped breaker (§ 11).
     operatorWrote: (session) => {
@@ -422,7 +432,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       c.storms.forget(session);
     },
     switched: () => {
-      for (const p of c.paces.values()) forget(p);
+      switched(c);
     },
     stop: () => {
       c.stopped = true;

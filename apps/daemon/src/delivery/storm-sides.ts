@@ -36,8 +36,9 @@ const titleOf = (sessions: SessionStore, session: string): string => {
 };
 
 export interface StormSides {
-  // Asks of a child in a storm go to the phone: every copy leaves its inbox, one push per ask.
-  asks: (entries: readonly InboxEntry[]) => void;
+  // Asks of a child in a storm go to the phone: every copy leaves its inbox, and an ask whose id is
+  // not yet in `pushed` (the storm's own record) is pushed once and added to it.
+  asks: (entries: readonly InboxEntry[], pushed: Set<string>) => void;
   // A child's storm began: its parent's note and the `storm` push.
   childTripped: (child: string, why: string) => void;
   // A manager's breaker tripped: the episode's `storm` push.
@@ -89,11 +90,10 @@ export const stormSides = (o: SidesOptions): StormSides => {
   // reach the phone, sending nothing.
   const allowed = phoneEntry(o.settings, () => true);
   return {
-    asks: (entries) => {
-      const told = new Set<string>();
+    asks: (entries, pushed) => {
       for (const e of entries) {
-        if (!escalate(o, e) || told.has(e.id)) continue;
-        told.add(e.id);
+        if (!escalate(o, e) || pushed.has(e.id)) continue;
+        pushed.add(e.id);
         phone(e);
       }
     },
