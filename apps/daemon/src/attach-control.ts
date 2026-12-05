@@ -32,7 +32,7 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
   const handle = createControlHandler({ ...handler, ...managerOps });
-  const prs = { prPoller, log: options.log };
+  const prs = { prPoller, log: options.log, booted: Date.now() };
   const socket = createControlSocket({
     path,
     // Async, so a refusal (an unknown session) is a reply, not a throw out of the socket.

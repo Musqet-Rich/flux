@@ -7,6 +7,7 @@ import type { PrAnswer, PrOutcome, PrUntil } from './pr-control.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 import { prToolsText } from './pr-tools-text.ts';
+import type { Asked } from './wait-again.ts';
 import { waitAgain } from './wait-again.ts';
 
 // The Flux PR tools (ADR 0045, Consequences) on the ordinary `flux` MCP server (flux-mcp.ts):
@@ -14,7 +15,8 @@ import { waitAgain } from './wait-again.ts';
 // (`pr.status`, `pr.wait`; pr-control.ts), so an agent never polls GitHub itself. Asking about a
 // PR also adds it to the watch list, so its checks, reviews and merge reach the session's log.
 // Both change nothing, so a daemon restart under one is carried across (wait-again.ts): the call
-// is made again, the wait with the same arguments and what is left of its timeout.
+// is made again, the wait with the same arguments, what is left of its timeout and its first start
+// (`since`, pr-wait-since.ts).
 
 const { isString, isRecord, isInteger, isOneOf } = guards;
 
@@ -164,7 +166,8 @@ const call =
     }
     const timeout = timeoutOf(args['timeoutMinutes']);
     const first = { type: 'pr.wait', ...target, until, ...shaOf(args['sha']), ...timeout };
-    const again = ({ timeoutMs }: { timeoutMs: number }) => ({ ...first, timeoutMs });
+    // Re-issued with its first start, so what happened while the daemon was down still counts.
+    const again = ({ timeoutMs, since }: Asked) => ({ ...first, timeoutMs, since });
     const budget = timeout.timeoutMs ?? defaultWaitMs;
     const answered = await waitAgain.run(control, { first, again }, budget, signal);
     if (answered === null) return controlLost.interrupted('flux_pr_wait');

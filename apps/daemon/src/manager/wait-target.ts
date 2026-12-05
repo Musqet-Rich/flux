@@ -1,4 +1,5 @@
 import type { KnownEvent } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
 
 import { lastReport } from '../attention/last-report.ts';
 import type { SessionRecord } from '../create-session-store.ts';
@@ -21,9 +22,8 @@ import { waitPending } from './wait-pending.ts';
 // A wait changes nothing (no audit, no row, no state), so it is safe to re-issue: the manager may
 // simply call it again, and nothing here remembers the first. One the tool re-issues after a daemon
 // restart (wait-again.ts) says when the first began (`since`): its wait counts from then, and a done
-// or blocked report logged since then counts as if this wait had seen it. Only the target's last
-// report is kept across a restart (attention/last-report.ts), so one logged during the gap and
-// followed by any other report is missed.
+// or blocked report logged since then counts as if this wait had seen it, read back from the
+// target's log, so one followed by other reports during the gap still counts.
 
 type WaitRequest = Extract<ManagerRequest, { type: 'session.wait' }>;
 
@@ -34,6 +34,8 @@ export interface WaitAnswer {
 
 const maxMs = 60 * 60_000;
 const defaultMs = 10 * 60_000;
+// The most reports a re-issued wait reads back; a target reports far less than this in an hour.
+const sinceLimit = 500;
 
 interface Looked {
   end: WaitEnd | null;
@@ -144,15 +146,21 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
   });
 };
 
-// A re-issued wait's done or blocked report from before it was made, when logged since `since`.
+// A re-issued wait's first done or blocked report logged since `since`, read from the target's log
+// (its newest `sinceLimit` reports, far more than an hour holds), so one followed by other reports
+// during the gap still counts.
 const reportedSince = (
   options: ManagerControlOptions,
   session: string,
   since: number | undefined,
 ): Waiting['reported'] => {
-  const last = since === undefined ? null : (options.lastReports?.get(session) ?? null);
-  if (last === null || since === undefined || Date.parse(last.at) < since) return null;
-  return last.kind === 'done' || last.kind === 'blocked' ? last.kind : null;
+  if (since === undefined) return null;
+  const after = new Date(since - 1).toISOString();
+  const kinds = options.log
+    .newest({ types: ['notify'], session, after, limit: sinceLimit })
+    .map((event) => (fluxEvent.isKnown(event) ? lastReport.of(event)?.kind : undefined))
+    .filter((kind) => kind === 'done' || kind === 'blocked');
+  return kinds.at(-1) ?? null;
 };
 
 export const waitTarget = async (
