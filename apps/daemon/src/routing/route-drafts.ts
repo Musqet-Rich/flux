@@ -37,6 +37,12 @@ export interface TurnFacts {
   manager: ManagerFacts | null;
   // The `operator` plan's ancestor is armed: its next `done` note wakes it, once (§ 5).
   armed: boolean;
+  // § 22's idle lane (idle-lane.ts): a routed captain's turn that left it quiet, waking from an
+  // `each` send (`idleWoke` when only the flag made it so, for when new work takes it back).
+  idle: boolean;
+  // A turn with no sender that follows one whose `idle` waits, from `batch` sends only (the turn a
+  // task's end starts): judged as from a `batch` send (R4: a batch child's idle is digest).
+  batchIdle: boolean;
 }
 
 type Extra = Pick<Draft, 'replySeq' | 'operator' | 'askId'>;
@@ -93,6 +99,12 @@ const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => 
   return { copies: [], notes, outcome: base, spent };
 };
 
+// The `report` modes a target's outcome is judged by (`batchIdle`, above).
+const sendsOf = (f: TurnFacts, manager: string): ReportMode[] => {
+  if (f.plan.kind === 'senders') return [f.modeOf(manager)];
+  return f.batchIdle ? ['batch'] : [];
+};
+
 const turn = (f: TurnFacts): Drafts => {
   const { plan, tally } = f;
   if (plan.kind === 'self') return none;
@@ -118,10 +130,19 @@ const turn = (f: TurnFacts): Drafts => {
   if (plan.kind === 'operator') return operatorNote(f, raw, extra);
   const base = outcomeOf(f, []);
   const copies = plan.targets.flatMap((manager): Draft[] => {
-    const found = outcomeOf(f, plan.kind === 'senders' ? [f.modeOf(manager)] : []);
+    const found = outcomeOf(f, sendsOf(f, manager));
     if (found === null) return [];
     const { kind, waking, text } = tally.limited ? limitedOf(found) : found;
-    return [{ manager, kind, waking, text, ...extra, ...others(plan.targets, manager) }];
+    const draft = { manager, kind, waking, text, ...extra, ...others(plan.targets, manager) };
+    if (!f.idle) return [draft];
+    // R4: waking from an `each` send, a § 19 repeat's too, since the repeat holds back the question,
+    // not the idle news. An ancestor's outcome counts as `each`, but for a `wake` turn's progress.
+    const each =
+      plan.kind === 'senders'
+        ? f.modeOf(manager) === 'each'
+        : !f.batchIdle && !f.provenance.includes('wake');
+    const woke = each && !waking ? { idleWoke: true } : {};
+    return [{ ...draft, idle: true, waking: waking || each, ...woke }];
   });
   if (base === null) return { copies, notes: [], outcome: raw };
   const words = tally.limited ? `${limitedOf(base).kind}, ${limitWords}` : base.kind;

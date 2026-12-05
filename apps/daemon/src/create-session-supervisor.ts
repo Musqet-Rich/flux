@@ -172,6 +172,7 @@ const handleExit = async (
   const other = unstarted ? 'unstarted' : 'other';
   const cause = ctx.closing ? 'close' : ctx.interrupting ? 'interrupt' : other;
   ctx.interrupting = false;
+  ctx.router?.exited(ctx.session, cause === 'interrupt' || cause === 'close');
   const carriesOn = (await ctx.sequence?.exited(cause)) ?? false;
   ctx.context?.exited(ctx.session, exitEnd(carriesOn, cause));
   if (!ctx.closing && !carriesOn) {
