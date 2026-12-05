@@ -16,6 +16,8 @@ import { turnTally } from './turn-tally.ts';
 export interface PartsOptions extends QuietParts {
   log: EventLog;
   inbox: InboxStore;
+  // The clock § 6's digest flush ages `batch` entries by (digest-flush.ts).
+  now: () => number;
   reports: ReportStore;
   marks: RoutingMarks;
   emit: (event: FluxEvent) => void;

@@ -17,14 +17,16 @@ import type { TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
 
 const { writesOf, operatorMessage, modeOf, sourcesOf, anySent } = turnSources;
 
-type Writing = Pick<PartsOptions, 'inbox' | 'log' | 'emit' | 'newId'>;
+type Writing = Pick<PartsOptions, 'inbox' | 'log' | 'emit' | 'newId' | 'reports'>;
 
 // Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
-// nothing committed unbroadcast.
+// nothing committed unbroadcast. A `batch` digest entry takes its child's batch tag (§ 6).
 const write = (o: Writing, child: string, drafts: Drafts): void => {
   const add = (draft: Draft, id: string): void => {
     let routed: FluxEvent | null = null;
-    o.inbox.add({ ...draft, id, child }, (s) => {
+    const batch =
+      draft.digest === 'batch' ? { batch: o.reports.batchOf(draft.manager, child) ?? 0 } : {};
+    o.inbox.add({ ...draft, ...batch, id, child }, (s) => {
       const payload = { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking };
       routed = o.log.append(child, { type: 'routed', payload });
     });
@@ -53,7 +55,7 @@ const managerFacts = (o: PartsOptions, tree: TreeIndex, session: string, sources
   tree.get(session)?.chain === true
     ? {
         subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session, o.quiet),
-        nothingDue: subtreeQuiet.nothingDue(o.inbox, session),
+        nothingDue: subtreeQuiet.nothingDue(o, session),
         gated: !sources.includes('operator'),
       }
     : null;
@@ -113,12 +115,25 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
   };
 };
 
+// § 6: a turn that wasn't `operator`-only or `self` leaving a `chain` ancestor's whole subtree
+// quiet makes the flush of that ancestor's queued progress entries due (digest-flush.ts).
+const progressDue = (o: PartsOptions, session: string, provenance: readonly string[]): void => {
+  const sources = provenance.filter((s) => s !== 'self');
+  if (sources.length === 0 ? provenance.length > 0 : sources.every((s) => s === 'operator')) return;
+  const tree = o.tree();
+  for (const a of tree.ancestors(session)) {
+    const chain = tree.get(a)?.chain === true;
+    if (chain && subtreeQuiet.quiet(tree, o.inbox, a, o.quiet, session)) o.inbox.progressDue(a);
+  }
+};
+
 // A turn's outcome and the marks it leaves (route-marks.ts).
 const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): void => {
   reachedBy(o, session, t);
   const facts = turnFacts(o, session, t, end);
   const drafts = routeDrafts.turn(facts);
   write(o, session, drafts);
+  progressDue(o, session, facts.provenance);
   // A `{self}` turn (§ 20's nudge or compaction) is no new work: what is pending stays.
   if (facts.plan.kind !== 'self') o.idle.ended(session, facts.check);
   routeMarks.kept(o.marks, o.tree(), session, { ...facts, drafts });

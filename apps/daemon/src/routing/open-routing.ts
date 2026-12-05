@@ -7,10 +7,12 @@ import { createInboxStore } from './create-inbox-store.ts';
 import type { Router, RouterOptions } from './create-router.ts';
 import { createRouter } from './create-router.ts';
 import { createRoutingMarks } from './create-routing-marks.ts';
+import { treeIndex } from '../tree/tree-index.ts';
+import { digestFlush } from './digest-flush.ts';
 
 // The routing core's stores (ADR 0042 §§ 5, 7, 19), opened together for open-manager-stores.ts:
 // the chain managers' inboxes, the router's marks, the router that fills the inboxes, and the
-// delivery that empties them into wakes (§§ 7–8).
+// delivery that empties them into wakes (§§ 7–8), flushing digests as they come due (§ 6).
 
 export interface Routing {
   inbox: InboxStore;
@@ -24,6 +26,8 @@ export const openRouting = (
 ): Routing => {
   const inbox = createInboxStore(db, () => new Date());
   const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db) });
-  const delivery = createDelivery({ ...base, inbox });
+  const tree = () => treeIndex(base.sessions);
+  const flush = digestFlush({ ...base, inbox, tree, now: Date.now });
+  const delivery = createDelivery({ ...base, inbox, flush });
   return { inbox, router, delivery };
 };

@@ -23,7 +23,6 @@ import { turnTally } from './turn-tally.ts';
 
 export interface PartsInput extends Omit<PartsOptions, keyof QuietParts> {
   held: (session: string) => boolean;
-  now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
 }
 
@@ -124,12 +123,17 @@ const quietParts = (input: PartsInput, tallies: State['tallies']) => {
 };
 
 // The idle lane sees every event even when routing one throws: it runs, then the original error
-// goes on to be logged (create-router.ts).
+// goes on to be logged (create-router.ts). Should the lane throw too, its error is logged here,
+// so the routing error is the one that goes on (slice gap G36).
 const seen = (event: KnownEvent, routing: () => void, watch: Pick<IdleWatch, 'observe'>): void => {
   try {
     routing();
   } catch (error) {
-    watch.observe(event);
+    try {
+      watch.observe(event);
+    } catch (lane) {
+      console.error(`flux daemon: session ${event.session}: idle lane failed: ${String(lane)}`);
+    }
     throw error;
   }
   watch.observe(event);

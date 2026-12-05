@@ -25,6 +25,10 @@ import { wakeRows } from './wake-rows.ts';
 // `rideAlong` as it logs the write), so the log reads `wake`, the operator's `msg.user` with only
 // their text, `running`, and a `turn.started` naming both `operator` and `wake`, bound as above.
 //
+// A digest flush that has become due (§ 6, routing/digest-flush.ts) starts a wake as a waking
+// entry does, with the same pacing; a timer waits for the oldest `batch` digest to age out, and a
+// child going idle looks at its manager's inbox again, since its batch may have finished.
+//
 // With the chain gate closed it reads nothing and sends nothing. With `routing: off`
 // (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
 // in flight and tracks pacing and rate limits. Settling an in-flight wake across a restart is
@@ -67,9 +71,18 @@ export interface DeliveryOptions {
   inbox: InboxStore;
   // Whether the operator has routing on (§ 15): off, nothing queued is delivered.
   settings: { getRouting: () => boolean };
+  // § 6's digest flush (routing/digest-flush.ts `DigestFlush`); none never flushes.
+  flush?: Flush;
   now?: () => number;
   schedule?: (run: () => void, ms: number) => Timer;
 }
+
+export interface Flush {
+  due: (manager: string) => boolean;
+  agesAt: (manager: string) => number | null;
+}
+
+const never: Flush = { due: () => false, agesAt: () => null };
 
 const firstWaitMs = 5000;
 // The longest delay a timer takes; a longer one fires at once. A hold past it rechecks then.
@@ -104,6 +117,7 @@ interface Core {
   sessions: SessionStore;
   inbox: InboxStore;
   settings: DeliveryOptions['settings'];
+  flush: Flush;
   now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
   paces: Map<string, Pace>;
@@ -282,8 +296,10 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
     return;
   }
   const queued = c.inbox.entries(manager, ['queued']);
-  if (!queued.some((e) => e.waking)) {
+  if (!queued.some((e) => e.waking) && !c.flush.due(manager)) {
     p.firstAt = null;
+    const ages = c.flush.agesAt(manager);
+    if (ages !== null) later(c, manager, ages);
     return;
   }
   const t = c.now();
@@ -340,6 +356,13 @@ const observe = (c: Core, event: FluxEvent): void => {
     c.limits.set(record.harness, event.payload.windows);
   }
   if (record?.chain === true) onManager(c, event.session, event);
+  // A child gone idle may have finished its manager's batch (§ 6).
+  const parent = record?.parent;
+  const state = event.type === 'session.state' ? event.payload.state : null;
+  const idle = state === 'idle' || state === 'ended';
+  if (idle && parent !== undefined && recordOf(c.sessions, parent)?.chain === true) {
+    poke(c, parent, false);
+  }
 };
 
 export const createDelivery = (options: DeliveryOptions): Delivery => {
@@ -348,6 +371,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     sessions: options.sessions,
     inbox: options.inbox,
     settings: options.settings,
+    flush: options.flush ?? never,
     now: options.now ?? Date.now,
     schedule: options.schedule ?? realSchedule,
     paces: new Map(),

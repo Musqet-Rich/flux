@@ -1,21 +1,28 @@
 import type { FluxEvent, SessionState } from '@flux/protocol';
 
-import type { EventLog } from '../src/create-event-log.ts';
 import { createEventLog } from '../src/create-event-log.ts';
 import { createSessionStore } from '../src/create-session-store.ts';
 import { DaemonError } from '../src/daemon-error.ts';
 import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
 import { createDelivery } from '../src/delivery/create-delivery.ts';
 import { openDatabase } from '../src/open-database.ts';
+import { createReportStore } from '../src/chain-floor/create-report-store.ts';
 import { createInboxStore } from '../src/routing/create-inbox-store.ts';
-import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
+import { digestFlush } from '../src/routing/digest-flush.ts';
+import { treeIndex } from '../src/tree/tree-index.ts';
 
+type Inbox = ReturnType<typeof createInboxStore>;
+type InboxEntry = ReturnType<Inbox['entries']>[number];
+type NewEntry = Parameters<Inbox['add']>[0];
 // Delivery (ADR 0042 § 7) over a real database: a `chain` manager `m` with a child `c`, a clock
 // and timers the test moves (`advance`), and the manager's supervisor faked at its edge: it logs
 // the wake's `msg.user` as the supervisor does and keeps the texts it was sent.
 
 export interface DeliveryHarness {
-  log: EventLog;
+  log: ReturnType<typeof createEventLog>;
+  // The sessions and `report` modes § 6's digest flush reads (routing/digest-flush.ts).
+  sessions: ReturnType<typeof createSessionStore>;
+  reports: ReturnType<typeof createReportStore>;
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
   // `conflict`, or a failure of its own (a spawn that throws); null to take it.
@@ -85,12 +92,16 @@ const stores = (clock: { t: number }) => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now: date });
   sessions.create(record('m'));
   sessions.create(record('c', 'm'));
-  return { log, sessions, inbox: createInboxStore(db, date) };
+  return { log, sessions, inbox: createInboxStore(db, date), reports: createReportStore(db) };
 };
 
 // Adds an entry to `m`'s inbox and emits its `routed` event, as the router does.
 const adder =
-  (log: EventLog, inbox: ReturnType<typeof stores>['inbox'], delivery: Delivery) =>
+  (
+    log: ReturnType<typeof createEventLog>,
+    inbox: ReturnType<typeof stores>['inbox'],
+    delivery: Delivery,
+  ) =>
   (entry: Partial<NewEntry> & { id: string }): void => {
     let routed: FluxEvent | null = null;
     inbox.add(
@@ -125,11 +136,13 @@ const fakeTarget = (
 
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const { log, sessions, inbox } = stores(clock);
+  const { log, sessions, inbox, reports } = stores(clock);
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
   const settings = { getRouting: () => routing.on };
-  const delivery = createDelivery({ log, sessions, inbox, settings, now: () => clock.t, schedule });
+  const now = (): number => clock.t;
+  const flush = digestFlush({ tree: () => treeIndex(sessions), inbox, reports, now });
+  const delivery = createDelivery({ log, sessions, inbox, settings, flush, now, schedule });
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
@@ -153,6 +166,8 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
     Object.fromEntries(entries().map((e) => [e.id, e.state]));
   return {
     log,
+    sessions,
+    reports,
     delivery,
     manager,
     sent,
