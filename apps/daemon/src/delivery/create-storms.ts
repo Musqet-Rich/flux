@@ -62,6 +62,8 @@ export interface Storms {
   observe: (event: FluxEvent) => void;
   // § 12's deliveries pause lifted: every `chain` manager's stuck clocks start again now.
   resumed: () => void;
+  // The manager's wake turn crashed, nobody causing it: it is `down` (§ 10).
+  down: (manager: string) => void;
   stop: () => void;
 }
 
@@ -167,6 +169,7 @@ export const createStorms = (options: Options): Storms => {
     resumed: () => {
       for (const s of options.sessions.list()) if (s.chain === true) escalation.reset(s.session);
     },
+    down: escalation.down,
     stop: () => {
       breaker.stop();
       child.stop();

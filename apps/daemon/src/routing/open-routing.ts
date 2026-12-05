@@ -38,6 +38,8 @@ export const openRouting = (
   base: Omit<RouterOptions, 'inbox' | 'marks' | 'newId' | 'fold'>,
 ): Routing => {
   const inbox = createInboxStore(db, () => new Date());
+  // A daemon start drops the held writes a folded push waited on, so no entry stays held (§ 20).
+  inbox.release(null, false);
   const fold = createPushFold();
   const marks = createRoutingMarks(db);
   const after: { ended: HoldsOptions['ended'] } = { ended: () => {} };

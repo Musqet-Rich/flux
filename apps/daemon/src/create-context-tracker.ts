@@ -20,8 +20,12 @@ export interface ContextSinks {
   emitEphemeral: (message: Ephemeral) => void;
   push: (message: PushMessage) => Promise<void>;
   // The router (ADR 0042 § 20): a rise past `notified` for a routed session becomes a digest
-  // `context-high` entry for its manager instead of a push; true when it did.
-  routeHigh?: (session: string, level: 'high' | 'red', tokens: number) => boolean;
+  // `context-high` entry for its manager instead of a push; true when it did. With `failed`, a
+  // nudge sequence's failure or still-red push, made whatever the ancestry: the entry is waking.
+  routeHigh?: (session: string, level: 'high' | 'red', tokens: number, failed?: Outcome) => boolean;
+  // The idle push a failure push was folded into went, or was dropped: the router releases the
+  // session's held entry (§ 20).
+  released?: (session: string, pushed: boolean) => void;
 }
 
 // How a nudge sequence's compaction step ended: its outcome, the highest level seen from its start
@@ -108,6 +112,11 @@ interface Tracker {
   estimates: Map<string, number>;
   // Sessions whose pending compaction was a nudge sequence's: red at its first reading pushes.
   stillRedCheck: Set<string>;
+  // Sessions with a failure or still-red push folded into their next idle push, at the level it
+  // names: counted as heard (`pushed`) only once that push goes. A fold dropped unsent (an
+  // interrupt, `/clear`) leaves `pushed` lower than main did, which raised it at the fold: § 20
+  // counts only a push actually sent, and only the drop rules read `pushed`.
+  folded: Map<string, ContextLevel>;
 }
 
 const thresholds = (tr: Tracker): Thresholds => thresholdsOf(tr.options.settings.get());
@@ -146,6 +155,28 @@ const judge = (
   const nudged = contextLevel.lowered(c.nudged, tokens, t, prior);
   const next = { ...c, notified, nudged, pushed: contextLevel.min(c.pushed, notified) };
   return { after, next, crossed, rose };
+};
+
+// A nudge sequence's failure or still-red push (§ 20): a routed session's manager gets a waking
+// entry too; a folded push is not yet heard, so `pushed` waits for the idle push carrying it.
+const failure = (tr: Tracker, session: string, level: ContextLevel, tokens: number, o: Outcome) => {
+  if (level !== 'ok') tr.sinks?.routeHigh?.(session, level, tokens, o);
+  if (o === 'folded')
+    tr.folded.set(session, contextLevel.max(tr.folded.get(session) ?? 'ok', level));
+  return o === 'folded' ? 'none' : o;
+};
+
+// The idle push carrying a folded failure push went (`pushed`) or was dropped (§ 20).
+const release = (tr: Tracker, session: string, pushed: boolean): void => {
+  const level = tr.folded.get(session);
+  if (level === undefined) return;
+  tr.folded.delete(session);
+  // Only `pushed` moves, and never past `notified`: a re-level since the fold (a threshold or
+  // window change) may have lowered it, and the next real crossing must still push.
+  const c = tr.options.sessions.context(session);
+  const heard = contextLevel.max(c.pushed, contextLevel.min(level, c.notified));
+  if (pushed) tr.options.sessions.setContext(session, { ...c, pushed: heard });
+  tr.sinks?.released?.(session, pushed);
 };
 
 // A rise past what was told, for a routed session, is its manager's entry (ADR 0042 § 20).
@@ -221,7 +252,7 @@ const afterCompaction = (
   let ring = false;
   if (tr.stillRedCheck.delete(session) && level === 'red' && !sessions.get(session).archived) {
     const outcome = contextPushes.sequence(tr.pushes, session, contextPushes.stillRed(size), op);
-    stored = told(stored, level, outcome);
+    stored = told(stored, level, failure(tr, session, level, size, outcome));
     ring = outcome === 'pushed';
   }
   sessions.setContext(session, stored);
@@ -260,6 +291,7 @@ const compacted = (tr: Tracker, session: string, postTokens: number | undefined)
   const now = (tr.options.now ?? (() => new Date()))();
   // A note from before the compaction no longer describes the session.
   tr.pushes.notes.delete(session);
+  release(tr, session, false);
   tr.estimates.delete(session);
   sessions.setContext(session, {
     ...c,
@@ -286,7 +318,7 @@ const sequenceEnded = (tr: Tracker, session: string, end: SequenceEnd): void => 
   if (level !== 'ok' && !sessions.get(session).archived) {
     const summary = contextPushes.failed(end.cause ?? 'no compaction boundary', size);
     const outcome = contextPushes.sequence(tr.pushes, session, summary, end.fold);
-    next = told(next, level, outcome);
+    next = told(next, level, failure(tr, session, level, size, outcome));
     ring = outcome === 'pushed';
   }
   sessions.setContext(session, next);
@@ -315,6 +347,7 @@ const cleared = (tr: Tracker, session: string): void => {
   };
   sessions.setContext(session, next);
   tr.pushes.notes.delete(session);
+  release(tr, session, false);
   tr.estimates.delete(session);
   tr.stillRedCheck.delete(session);
   tr.options.auto?.cleared(session);
@@ -359,6 +392,20 @@ const nudgeDue = (tr: Tracker, session: string): boolean => {
   return c.held === null && contextLevel.rank(c.level) > contextLevel.rank(c.nudged);
 };
 
+// A folded failure push still waiting (the sequence carries on) keeps its entry held.
+const exited = (tr: Tracker, session: string, end: ExitEnd): void => {
+  const sent = contextPushes.exited(tr.pushes, session, end);
+  if (!tr.pushes.notes.has(session)) release(tr, session, sent);
+};
+
+// A note that forces its push is always sent with it (create-notifier.ts).
+const idleNote = (tr: Tracker, session: string): IdleNote | null => {
+  const note = tr.pushes.notes.get(session) ?? null;
+  tr.pushes.notes.delete(session);
+  if (note?.force === true) release(tr, session, true);
+  return note;
+};
+
 export const createContextTracker = (options: ContextTrackerOptions): ContextTracker => {
   const pushes: PushState = { settings: options.settings, push: null, notes: new Map() };
   const tr: Tracker = {
@@ -368,6 +415,7 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
     modelChanged: new Set<string>(),
     estimates: new Map<string, number>(),
     stillRedCheck: new Set<string>(),
+    folded: new Map<string, ContextLevel>(),
   };
   return {
     ...(options.auto === undefined ? {} : { auto: options.auto }),
@@ -398,12 +446,8 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
       relevelAll(tr);
     },
     exited: (session, end = 'caused') => {
-      contextPushes.exited(pushes, session, end);
+      exited(tr, session, end);
     },
-    idleNote: (session) => {
-      const note = pushes.notes.get(session) ?? null;
-      pushes.notes.delete(session);
-      return note;
-    },
+    idleNote: (session) => idleNote(tr, session),
   };
 };

@@ -12,7 +12,8 @@ import { entryText } from './entry-text.ts';
 export interface PushFold {
   // `push` is the sink in force at the call; the follow-up uses the latest one given.
   send: (push: (message: PushMessage) => Promise<void>, message: PushMessage) => void;
-  // Sends any follow-up now and arms nothing more.
+  // Sends any follow-up now. A `send` after it still folds as before (the router may push after
+  // delivery stops), and its follow-up's timer is unref'd, so it never holds the process open.
   stop: () => void;
 }
 
@@ -63,9 +64,11 @@ interface State {
   timer: { cancel: () => void } | null;
 }
 
+// A push that fails (a `gone` endpoint after the services closed, at shutdown) is dropped here:
+// the notifier logs its own failures, and nothing may reject unhandled.
 const sendNow = (o: Clock, s: State, message: PushMessage): void => {
   s.lastAt = o.now();
-  void s.push?.(message);
+  void s.push?.(message).catch(() => {});
 };
 
 const flush = (o: Clock, s: State): void => {

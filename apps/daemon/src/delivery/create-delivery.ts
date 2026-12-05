@@ -189,7 +189,7 @@ const claim = (c: Live, manager: string, ids: string[], ride: boolean) => {
   }
   const { wake, text } = made;
   if (wake === null) return null;
-  const binding = wakeBinding.bind(wake.seq);
+  const binding = wakeBinding.bind(wake.seq, ride);
   const p = paceOf(c, manager);
   p.binding = binding;
   p.firstAt = null;
@@ -243,6 +243,11 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
     });
 };
 
+// The manager's queued entries but those held not deliverable (§ 20's folded failure push,
+// `stuckExempt`), which wait for the exchange they were folded into to end.
+const deliverable = (c: Core, manager: string) =>
+  c.inbox.entries(manager, ['queued']).filter((e) => !e.stuckExempt);
+
 // Every queued entry goes with the operator's write, waking or not, with no pacing or send gate:
 // the operator is sending anyway. Not while a wake is in flight, nor to an archived or `down`
 // manager. A ride that cannot be made is logged, and the operator's write goes alone. `failed`
@@ -251,7 +256,7 @@ const rideAlong = (c: Core, manager: string): RideAlong | null => {
   if (!isOpen(c) || !routingOn(c) || paceOf(c, manager).binding !== null) return null;
   const r = recordOf(c.sessions, manager);
   if (r?.chain !== true || r.archived || r.down === true) return null;
-  const ids = c.inbox.entries(manager, ['queued']).map((e) => e.id);
+  const ids = deliverable(c, manager).map((e) => e.id);
   const claimed = ids.length === 0 ? null : tryClaim(c, manager, ids, true);
   if (claimed === null) return null;
   const { binding, text } = claimed;
@@ -286,7 +291,7 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
     forget(p);
     return;
   }
-  const queued = c.inbox.entries(manager, ['queued']);
+  const queued = deliverable(c, manager);
   const flushing = c.flush.due(manager) || c.storms.flushDue(manager);
   if (!queued.some((e) => e.waking) && !flushing) {
     p.firstAt = null;
@@ -330,8 +335,14 @@ const operatorTurn = (c: Core, session: string): Pace | null => {
 
 const onManager = (c: Core, manager: string, event: KnownEvent): void => {
   const p = paceOf(c, manager);
+  const ride = p.binding?.ride === true;
   const outcome = p.binding === null ? null : wakeBinding.observe(p.binding, event);
   if (outcome !== null && p.binding !== null) settle(c, manager, p.binding, outcome);
+  // The process ended under a paced wake (not a ride) with no operator interrupt (`interrupted`,
+  // `refused`) and no close (which ends nothing): the manager is `down` (§ 10), once its entries
+  // are back.
+  const ended = event.type === 'session.state' && event.payload.state === 'ended';
+  if (outcome === 'failed' && ended && !ride) c.storms.down(manager);
   const answered = event.type === 'ask.answered' && event.payload.by === 'device';
   const operatorStart =
     event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true;
