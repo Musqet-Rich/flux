@@ -68,13 +68,19 @@ test('session.attention sets the chip, status line and unread seq, and clears wh
     attention: 'needs_you',
     lastStatus: 'blocked on review',
     unreadSeq: 7,
+    prWait: 268,
   });
   await until(() => store.state.sessions[0]?.attention === 'needs_you');
-  expect(store.state.sessions[0]).toMatchObject({ lastStatus: 'blocked on review', unreadSeq: 7 });
+  expect(store.state.sessions[0]).toMatchObject({
+    lastStatus: 'blocked on review',
+    unreadSeq: 7,
+    prWait: 268,
+  });
   await relay.ephemeral({ type: 'session.attention', session: 's1', attention: 'running' });
   await until(() => store.state.sessions[0]?.attention === 'running');
   expect(store.state.sessions[0]?.lastStatus).toBeUndefined();
   expect(store.state.sessions[0]?.unreadSeq).toBeUndefined();
+  expect(store.state.sessions[0]?.prWait).toBeUndefined();
   store.stop();
 });
 

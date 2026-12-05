@@ -14,6 +14,9 @@ test('the guard takes both verbs in their shapes and nothing else', () => {
   expect(prControl.is({ ...status, repo: '' })).toBe(false);
   expect(prControl.is({ ...status, session: '' })).toBe(false);
   expect(prControl.is(wait('checks', { sha: 'not-a-sha' }))).toBe(false);
+  // ADR 0058's background wait, flagged only as true.
+  expect(prControl.is(wait('merged', { background: true, timeoutMs: 86_400_000 }))).toBe(true);
+  expect(prControl.is(wait('merged', { background: false }))).toBe(false);
   expect(prControl.is(wait('checks', { timeoutMs: 0 }))).toBe(false);
   expect(prControl.is({ ...wait('checks'), until: 'never' })).toBe(false);
   expect(prControl.is({ type: 'notify', session: 's1' })).toBe(false);

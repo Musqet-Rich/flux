@@ -5,6 +5,7 @@ import { createControlHandler } from './create-control-handler.ts';
 import type { ControlSocket } from './create-control-socket.ts';
 import { createControlSocket } from './create-control-socket.ts';
 import { createManagerOps } from './create-manager-ops.ts';
+import type { PrWakes } from './create-pr-wakes.ts';
 import type { PrControlOptions } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 import type { HandlerContext } from './handler-context.ts';
@@ -12,7 +13,8 @@ import type { HandlerContext } from './handler-context.ts';
 // Wires the control socket (ADR 0008) to its handler at `<dataDir>/control.sock`. The manager ops
 // (ADR 0025) are built here from a lazy `ctx` getter, so the composition root can wire the socket
 // before the handler context exists (create-daemon.ts). The PR tools' verbs (`pr.status`,
-// `pr.wait`, ADR 0045) go straight to pr-control.ts: they read only the PR poller and the log.
+// `pr.wait`, ADR 0045) go straight to pr-control.ts: they read only the PR poller and the log. A
+// background `pr.wait` (ADR 0058) goes to the daemon's kept waits (create-pr-wakes.ts) instead.
 
 export interface AttachedControl extends ControlSocket {
   path: string;
@@ -25,10 +27,11 @@ export interface AttachControlOptions extends Omit<
   dataDir: string;
   ctx: () => HandlerContext;
   prPoller: PrControlOptions['prPoller'];
+  prWakes: Pick<PrWakes, 'start'>;
 }
 
 export const attachControl = (options: AttachControlOptions): AttachedControl => {
-  const { dataDir, ctx, prPoller, ...handler } = options;
+  const { dataDir, ctx, prPoller, prWakes, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
   const handle = createControlHandler({ ...handler, ...managerOps });
@@ -40,8 +43,9 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
       if (request.type === 'pr.status' || request.type === 'pr.wait') {
         // An unknown session is refused, not quietly given nothing.
         options.sessions.get(request.session);
-        return request.type === 'pr.status'
-          ? prControl.status(prs, request, signal)
+        if (request.type === 'pr.status') return prControl.status(prs, request, signal);
+        return request.background === true
+          ? prWakes.start(request)
           : prControl.wait(prs, request, signal);
       }
       return handle(request, signal);

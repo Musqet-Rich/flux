@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { contextTrackerHarness } from '../test/context-tracker-harness.ts';
 import { DaemonError } from './daemon-error.ts';
 import { prPollerDaemon } from './pr-poller-daemon.ts';
+import { prWakeStore } from './pr-wake-store.ts';
 
 // The poller as the daemon runs it (ADR 0045), end to end below the timer: the real git service
 // runs a fake `gh` (the process boundary) that answers with the captured batch, and what the
@@ -33,7 +34,10 @@ const fakeGh = async (): Promise<NodeJS.ProcessEnv> => {
 
 test("a published PR's changes reach the session's log and the devices", async () => {
   const { db, log, sessions } = contextTrackerHarness();
-  const { prPoller } = prPollerDaemon({ db, log, sessions }, await fakeGh());
+  const { prPoller } = prPollerDaemon(
+    { db, log, sessions, prWakeStore: prWakeStore(db) },
+    await fakeGh(),
+  );
   const emitted: FluxEvent[] = [];
   prPoller.connect((event) => {
     emitted.push(event);
@@ -73,7 +77,10 @@ test("a published PR's changes reach the session's log and the devices", async (
 
 test('a device sink that throws after the row is logged does not make the poller log it again', async () => {
   const { db, log, sessions } = contextTrackerHarness();
-  const { prPoller } = prPollerDaemon({ db, log, sessions }, await fakeGh());
+  const { prPoller } = prPollerDaemon(
+    { db, log, sessions, prWakeStore: prWakeStore(db) },
+    await fakeGh(),
+  );
   prPoller.connect(() => {
     throw new DaemonError('internal', 'broadcast failed');
   });

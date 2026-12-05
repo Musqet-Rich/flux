@@ -34,6 +34,9 @@ export interface TurnFacts {
   completion: boolean;
   // The agent paused the turn to compact (`flux_compact`, ADR 0055): a missing report is digest.
   paused?: boolean;
+  // The session waits on a PR (a pending background `flux_pr_wait`, ADR 0058 § 5): the wait's own
+  // send will wake it, so a missing report is digest too.
+  waiting?: boolean;
 }
 
 // `none` is a turn with no notify and no trailing question: a missing report.
@@ -108,8 +111,9 @@ const isWaking = (f: TurnFacts, c: Candidate): boolean => {
   // still wakes, and the idle lane (idle-lane.ts) and late completion still catch a session that
   // stops for good.
   if (c.kind === 'info') return !(c.report !== null && c.report.needsNone);
-  // A turn the agent paused to compact reports after it (ADR 0055): its silence wakes no one.
-  if (c.kind === 'none') return f.paused !== true;
+  // A turn the agent paused to compact reports after it (ADR 0055), and one waiting on a PR is
+  // woken by the wait's end (ADR 0058): either's silence wakes no one.
+  if (c.kind === 'none') return f.paused !== true && f.waiting !== true;
   return c.kind !== 'repeat';
 };
 

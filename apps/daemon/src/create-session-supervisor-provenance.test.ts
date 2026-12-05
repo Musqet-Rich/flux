@@ -65,6 +65,22 @@ test('a write during a running turn joins it, starts nothing, and is settled by 
   await h.supervisor.close();
 });
 
+// ADR 0058: a background PR wait's end is its own source, never `self`, and joins a running turn
+// on a folding harness as a manager's send does.
+test("a background PR wait's send is the `pr` source, alone or folded into a running turn", async () => {
+  const alone = await sessionHarness();
+  await alone.supervisor.send('merged', [], [], null, [], 'pr');
+  await until(() => types(alone.emitted).includes('turn.ended'));
+  expect(started(alone.emitted)).toEqual([['pr']]);
+  await alone.supervisor.close();
+  const h = await sessionHarness({ FLUX_FAKE_HANG_PREFIX: 'go' });
+  await h.supervisor.send('go', [], [], null, [], 'operator');
+  await h.supervisor.send('merged', [], [], null, [], 'pr');
+  expect(h.supervisor.provenance()).toEqual(['operator', 'pr']);
+  await until(() => h.supervisor.state() === 'idle');
+  await h.supervisor.close();
+});
+
 test("the agent's own /compact adds nothing to the turn it is sent in, and its own is self", async () => {
   const env = { FLUX_FAKE_FIXTURE: compactFixture, FLUX_FAKE_BY_KIND: '1' };
   const h = await sessionHarness({ ...env, FLUX_FAKE_HANG_PREFIX: 'go' });

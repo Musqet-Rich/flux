@@ -92,3 +92,48 @@ test('an answer not in the daemon’s shape is an error, not a guess', async () 
   // An outcome a newer daemon added, which this build cannot word.
   await expect(status({ ...pending, outcome: 'later' })).rejects.toThrow('unreadable PR answer');
 });
+
+// ADR 0058: a background wait returns at once, for up to a day; a blocking one keeps its hour.
+test('a background wait goes to the daemon as such and says what it watches and until when', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const daemon = (request: Record<string, unknown>) => {
+    sent.push(request);
+    return Promise.resolve({ deadline: '2026-12-06T20:00:00.000Z', replaced: true });
+  };
+  const call = prTools.call(daemon, 's1');
+  const base = { pr: 'o/r#7', until: 'merged', background: true };
+  expect(await call('flux_pr_wait', { ...base, timeoutMinutes: 1440 })).toBe(
+    'Waiting in the background on o/r#7 until it merges, giving up at 2026-12-06T20:00:00.000Z.' +
+      ' This replaces your earlier wait on it.\n' +
+      'You can end your turn now. When the wait ends, however it ends, the daemon sends you a ' +
+      'message starting "Background wait on o/r#7 ended:", which starts a turn if you are idle.',
+  );
+  expect(sent).toMatchObject([
+    { type: 'pr.wait', until: 'merged', timeoutMs: 1440 * 60_000, background: true },
+  ]);
+  calls.length = 0;
+  const blocking = prTools.call(control({ ...pending, outcome: 'timeout' }), 's1');
+  await blocking('flux_pr_wait', { ...base, background: false, timeoutMinutes: 60 });
+  expect(calls).toEqual([
+    {
+      type: 'pr.wait',
+      session: 's1',
+      repo: 'o/r',
+      number: 7,
+      until: 'merged',
+      timeoutMs: 3_600_000,
+    },
+  ]);
+  await expect(call('flux_pr_wait', { ...base, timeoutMinutes: 1441 })).rejects.toThrow(
+    'timeoutMinutes must be a whole number from 1 to 1440',
+  );
+  await expect(call('flux_pr_wait', { ...base, background: 'yes' })).rejects.toThrow(
+    'background must be true or false',
+  );
+  await expect(
+    call('flux_pr_wait', { ...base, background: false, timeoutMinutes: 61 }),
+  ).rejects.toThrow(
+    'timeoutMinutes is at most 60 for a wait that blocks your turn; pass `background: true`',
+  );
+  expect(sent).toHaveLength(1);
+});

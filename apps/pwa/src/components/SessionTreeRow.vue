@@ -32,6 +32,7 @@ const mark = computed(() =>
   contextMark(props.row.session.contextTokens, props.row.session.contextLevel),
 );
 const action = computed(() => treeAction.of(props.row));
+const chipLabel = computed(() => treeChip.label(props.row.chip, props.row.session.prWait));
 // A general with nothing beneath has nothing to fold.
 const branch = computed(() =>
   props.row.branch === null || props.row.branch.counts.length === 0 ? null : props.row.branch,
@@ -94,7 +95,7 @@ const foldLabel = computed(() => {
           ><template v-else>{{ row.unread }}</template
           ><span class="visually-hidden"> new</span></span
         >
-        <span class="chip" :class="row.chip">{{ treeChip.label(row.chip) }}</span>
+        <span class="chip" :class="row.chip">{{ chipLabel }}</span>
       </span>
       <span v-if="line !== null && line !== ''" class="line">{{ line }}</span>
       <span v-if="hint !== null" class="line hint">{{ hint }}</span>
@@ -218,6 +219,11 @@ const foldLabel = computed(() => {
 
 .chip.idle {
   color: var(--ok);
+}
+
+/* Waiting on a PR (ADR 0058) is idle by choice: shown subdued, with the PR's number. */
+.chip.waiting_on_pr {
+  border-style: dotted;
 }
 
 /* "With manager" is routed and pending: shown subdued. */

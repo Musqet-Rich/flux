@@ -35,6 +35,7 @@ export const attentionFrames = (emit: (data: Ephemeral) => void): AttentionFrame
         attention: s.attention,
         ...(s.lastStatus === undefined ? {} : { lastStatus: s.lastStatus }),
         ...(s.unreadSeq === undefined ? {} : { unreadSeq: s.unreadSeq }),
+        ...(s.prWait === undefined ? {} : { prWait: s.prWait }),
       };
       const key = JSON.stringify(frame);
       if (sent.get(s.session) === key) return;

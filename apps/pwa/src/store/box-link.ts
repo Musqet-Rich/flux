@@ -334,7 +334,12 @@ const onTree = (
   if (summary === undefined) return;
   const fields: Record<string, string | number | boolean | undefined> =
     data.type === 'session.attention'
-      ? { attention: data.attention, lastStatus: data.lastStatus, unreadSeq: data.unreadSeq }
+      ? {
+          attention: data.attention,
+          lastStatus: data.lastStatus,
+          unreadSeq: data.unreadSeq,
+          prWait: data.prWait,
+        }
       : { parent: data.parent, chain: data.chain, down: data.down, wasUnder: data.wasUnder };
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined) Reflect.deleteProperty(summary, key);

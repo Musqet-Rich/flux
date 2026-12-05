@@ -74,6 +74,7 @@ Three constraints govern every choice:
    - `operator`;
    - `manager:<id>`;
    - `wake`;
+   - `pr` (the end of a background `flux_pr_wait`, ADR 0058: never `self`, so its turn routes to the nearest live ancestor like any non-operator turn);
    - `self` (`flux_compact` and other daemon sends).
 
    A **`self` turn** is one whose provenance is exactly `{self}`. A turn that also carries another source is gated, classified and routed by that source as if `self` were absent.
@@ -355,6 +356,7 @@ Three constraints govern every choice:
       - **needs you:** any of these that reached the operator, flat or escalated: an open ask, a `blocked`, a `crashed`, or a field-marshal `done` with a `needs:` other than `none`;
       - **with manager:** routed and pending, shown subdued;
       - running;
+      - **waiting on PR #<n>:** a background `flux_pr_wait` is pending (ADR 0058 § 6), ranked just below running and above idle;
       - idle;
       - crashed;
       - down;
@@ -466,7 +468,7 @@ Three constraints govern every choice:
       - If it is quiet when its turn ends, `idle` is a flag on that turn's entry, not a second entry. If it goes quiet later (a task ends, a hold ends), `idle` is its own entry, routed like an `ancestor` outcome.
       - Waking from an `each` send, digest from a `batch` one, whose finished batch already flushes.
       - Never raised for a `chain` manager, whose quiet is § 6's subtree completion.
-      - A captain waiting on CI or a review waits in `flux_pr_wait` (ADR 0045's PR tools, which block its turn until the PR moves), and its appended lines say so; one that ends its turn with nothing running is reported idle, correctly, since nothing would wake it.
+      - A captain waiting on CI or a review waits in `flux_pr_wait` (ADR 0045's PR tools, which block its turn until the PR moves), and its appended lines say so; one that ends its turn with nothing running is reported idle, correctly, since nothing would wake it. One that ends its turn with a background `flux_pr_wait` pending is waiting on that PR (ADR 0058 § 5): its idle, a turn with no report, a manager's quiet-subtree `stopped` and a late `stopped` go as digest until the wait's own send wakes it.
 
 ## Consequences
 

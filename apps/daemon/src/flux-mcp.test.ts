@@ -240,7 +240,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
       pr: 'o/r#7',
       until: 'checks',
       sha: 'abc1234',
-      timeoutMinutes: 90,
+      timeoutMinutes: 60,
     }),
   ).toEqual({
     content: [
@@ -248,6 +248,11 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
     ],
   });
   expect(await text('flux_pr_wait', { pr: 'o/r#7', until: 'soon' })).toMatchObject({
+    isError: true,
+  });
+  // A blocking wait keeps its hour; a longer one is the background's (ADR 0058).
+  expect(await text('flux_pr_wait', { pr: 'o/r#7', until: 'checks', timeoutMinutes: 90 })).toEqual({
+    content: [{ type: 'text', text: expect.stringContaining('pass `background: true`') }],
     isError: true,
   });
   expect(await text('flux_pr_status', { pr: 'seven' })).toMatchObject({ isError: true });

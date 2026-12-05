@@ -86,10 +86,10 @@ export interface AttachedRecord {
 }
 
 // Who wrote a message: the operator from a device, a manager (its session, ADR 0025), a wake
-// (ADR 0042 § 4), or anything else (the daemon's own sends, the `self` source). An operator write
-// marks its turn, so a red crossing in it is not pushed to the phone of someone already at the
-// session (ADR 0042 § 20).
-export type SendFrom = 'operator' | 'other' | 'wake' | { manager: string };
+// (ADR 0042 § 4), the end of a background PR wait (ADR 0058, the `pr` source), or anything else
+// (the daemon's own sends, the `self` source). An operator write marks its turn, so a red crossing
+// in it is not pushed to the phone of someone already at the session (ADR 0042 § 20).
+export type SendFrom = 'operator' | 'other' | 'wake' | 'pr' | { manager: string };
 
 // What the control handler may be refused during a nudge sequence (ADR 0042 § 20): the agent's
 // ask, notify and file offer, and a plain manager's send, open and close.

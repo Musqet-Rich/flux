@@ -4,6 +4,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { EventLog } from './create-event-log.ts';
 import type { GitService } from './create-git-service.ts';
 import { createGitService } from './create-git-service.ts';
+import type { PrWakes, PrWakesOptions } from './create-pr-wakes.ts';
+import { createPrWakes } from './create-pr-wakes.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { emittingLog } from './emitting-log.ts';
 import type { PrPoller } from './pr-poller.ts';
@@ -14,7 +16,8 @@ import { prWatchStore } from './pr-watch-store.ts';
 // (ADR 0045) that asks GitHub through that service's `gh`, so both run under one environment.
 // The poller's timer is a real one, unref'd so a poll waiting to run never holds the process
 // open, and its `pr.changed` appends reach the devices once the composition root connects the
-// emitter (the services open before the transport exists, as the context tracker's do).
+// emitter (the services open before the transport exists, as the context tracker's do). The
+// background PR waits (ADR 0058, create-pr-wakes.ts) wait on that poller.
 
 export interface DaemonPrPoller extends PrPoller {
   connect: (emit: (event: FluxEvent) => void) => void;
@@ -23,11 +26,17 @@ export interface DaemonPrPoller extends PrPoller {
 export interface GitHubServices {
   git: GitService;
   prPoller: DaemonPrPoller;
+  prWakes: PrWakes;
 }
 
 // `env` is for tests, which put a fake `gh` first on PATH; the daemon runs under its own.
 export const prPollerDaemon = (
-  stores: { log: EventLog; sessions: SessionStore; db: DatabaseSync },
+  stores: {
+    log: EventLog;
+    sessions: SessionStore;
+    db: DatabaseSync;
+    prWakeStore: PrWakesOptions['store'];
+  },
   env?: NodeJS.ProcessEnv,
 ): GitHubServices => {
   const git = createGitService(env === undefined ? {} : { env });
@@ -56,5 +65,7 @@ export const prPollerDaemon = (
   const connect = (emit: (event: FluxEvent) => void): void => {
     sink = emit;
   };
-  return { git, prPoller: { ...poller, connect } };
+  const prs = { prPoller: poller, log: stores.log, booted: Date.now() };
+  const prWakes = createPrWakes({ store: stores.prWakeStore, prs });
+  return { git, prPoller: { ...poller, connect }, prWakes };
 };

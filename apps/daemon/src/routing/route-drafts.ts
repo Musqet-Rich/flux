@@ -152,10 +152,12 @@ const turn = (f: TurnFacts): Drafts => {
     if (!f.idle) return [flushed(f, draft)];
     // R4: waking from an `each` send, a § 19 repeat's too, since the repeat holds back the question,
     // not the idle news. An ancestor's outcome counts as `each`, but for a `wake` turn's progress.
+    // A session waiting on a PR (ADR 0058 § 5) is idle by choice: its idle wakes no one.
     const each =
-      plan.kind === 'senders'
+      f.judge.waiting !== true &&
+      (plan.kind === 'senders'
         ? f.modeOf(manager) === 'each'
-        : !f.batchIdle && !f.provenance.includes('wake');
+        : !f.batchIdle && !f.provenance.includes('wake'));
     const woke = each && !waking ? { idleWoke: true } : {};
     return [flushed(f, { ...draft, idle: true, waking: waking || each, ...woke })];
   });

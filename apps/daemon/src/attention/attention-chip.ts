@@ -1,12 +1,14 @@
 import type { SessionState } from '@flux/protocol';
 
 // A session's one state chip (ADR 0042 § 17), pure, by the chip precedence: needs you, down,
-// crashed, paused, paused since restart, held, with manager, running, idle. "Needs you" is what reached the operator: the
-// latched facts (attention-fold.ts) or an open ask of a session that is not routed, whose ask comes
-// to the operator directly; a routed child's ask goes to its manager (§ 22 R1), so it shows as
-// `with_manager` once the router has queued it. `paused`: its breaker is tripped (§ 11).
-// `paused_since_restart`: a `chain` manager while § 12's box-wide deliveries pause is set, the row
-// "resume all" shows on. `held`: an operator hold started by an interrupt stands (§ 5).
+// crashed, paused, paused since restart, held, with manager, running, waiting on PR, idle.
+// "Needs you" is what reached the operator: the latched facts (attention-fold.ts) or an open ask
+// of a session that is not routed, whose ask comes to the operator directly; a routed child's ask
+// goes to its manager (§ 22 R1), so it shows as `with_manager` once the router has queued it.
+// `paused`: its breaker is tripped (§ 11). `paused_since_restart`: a `chain` manager while § 12's
+// box-wide deliveries pause is set, the row "resume all" shows on. `held`: an operator hold
+// started by an interrupt stands (§ 5). `waiting_on_pr`: a background PR wait is pending (ADR
+// 0058 § 6); a session at work still shows `running`, one sitting idle on the PR shows the wait.
 
 export interface ChipInputs {
   state: SessionState;
@@ -20,6 +22,7 @@ export interface ChipInputs {
   paused?: boolean;
   pausedSinceRestart?: boolean;
   held?: boolean;
+  waitingOnPr?: boolean;
 }
 
 export type Chip =
@@ -31,6 +34,7 @@ export type Chip =
   | 'held'
   | 'with_manager'
   | 'running'
+  | 'waiting_on_pr'
   | 'idle';
 
 export const attentionChip = (i: ChipInputs): Chip => {
@@ -41,5 +45,6 @@ export const attentionChip = (i: ChipInputs): Chip => {
   if (i.pausedSinceRestart === true) return 'paused_since_restart';
   if (i.held === true) return 'held';
   if (i.withManager) return 'with_manager';
-  return i.state === 'running' || i.state === 'waiting_user' ? 'running' : 'idle';
+  if (i.state === 'running' || i.state === 'waiting_user') return 'running';
+  return i.waitingOnPr === true ? 'waiting_on_pr' : 'idle';
 };

@@ -86,6 +86,7 @@ const isPrRequest = (v: Record<string, unknown>): boolean => {
     isOneOf(v['until'], untils) &&
     isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{7,40}$/iu.test(s)) &&
     isOptional(v['since'], (n): n is number => isInteger(n, 1)) &&
+    isOptional(v['background'], (b): b is true => b === true) &&
     timed
   );
 };
@@ -289,14 +290,17 @@ const halted = (options: PrControlOptions, w: Waiting, before: PrSighting | unde
   throw new DaemonError('internal', 'the daemon is stopping; ask again once it is back');
 };
 
+// `capMs` is the longest the wait may run, and run back (`since`): a blocking wait's hour, or a
+// background wait's day (create-pr-wakes.ts, ADR 0058).
 const wait = async (
   options: PrControlOptions,
   request: WaitRequest,
   signal?: AbortSignal,
+  capMs = maxWaitMs,
 ): Promise<PrAnswer> => {
   const ref = refOf(request);
   const started = clock(options)();
-  const deadline = started + Math.min(request.timeoutMs ?? defaultWaitMs, maxWaitMs);
+  const deadline = started + Math.min(request.timeoutMs ?? defaultWaitMs, capMs);
   const settled = begin(options, request.session, ref);
   if (settled !== null) return settled;
   const from = fresh(options, options.prPoller.known(ref))?.state ?? null;
@@ -304,7 +308,7 @@ const wait = async (
   const since =
     request.since === undefined
       ? {}
-      : { since: Math.min(Math.max(request.since, started - maxWaitMs), started) };
+      : { since: Math.min(Math.max(request.since, started - capMs), started) };
   return look(options, { request, ref, started, deadline, from, signal, ...since });
 };
 

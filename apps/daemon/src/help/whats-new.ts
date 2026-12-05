@@ -19,6 +19,8 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'flux_pr_wait takes background: true: it returns at once, waits up to a day and messages the session when it ends. Its quiet turns meanwhile wake no manager, and the tree shows "waiting on PR #<n>".',
+      'A blocking flux_pr_wait asking for more than 60 minutes is refused, saying to use background: true.',
       'Pre-release versions order by SemVer: 1.7.0-rc.10 is newer than 1.7.0-rc.9, for self-update and for what is new.',
       "flux_session_open fetches origin first, and a new branch with no base starts from the remote's default branch (origin/main) rather than the repository's local HEAD.",
       "flux_pr_wait refuses a sha longer than 40 hex digits (a SHA-256 hash) by saying GitHub's commits are 40-digit SHA-1, rather than calling it not a commit hash.",
