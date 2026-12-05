@@ -195,14 +195,14 @@ test("a phone rule's verdict decides: mute, push under its triggers or always, e
   expect(posted).toHaveLength(4);
 });
 
-// A routed session's muted idle still takes its note, and a forced one still goes: it carries a
-// push folded into it (§ 20), not the session's own outcome.
+// A routed session's muted idle still takes its note, and a forced one still goes, idle pushes off
+// or not: it carries a push folded into it (§ 20), not the session's own outcome.
 test('a muted idle takes its note, and sends only a forced one', async () => {
   const note = vi
     .fn<(session: string) => IdleNote | null>()
     .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
     .mockReturnValue({ text: 'Context is 320k tokens (red).', force: false });
-  const { posted, notifier } = await setup(() => 201, [], note, mute);
+  const { posted, notifier } = await setup(() => 201, ['idle'], note, mute);
   const turn = () => [
     notifier.notify(event('session.state', { state: 'running' })),
     notifier.notify(event('session.state', { state: 'idle' })),

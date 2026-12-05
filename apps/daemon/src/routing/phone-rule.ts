@@ -61,27 +61,30 @@ const forget = (k: Kept, session: string): void => {
   k.joined.delete(session);
 };
 
+// A new turn, or the process gone: nothing kept from before applies. A state the turn passes
+// through (`waiting_user`, `running` again) keeps it.
 const reset = (k: Kept, event: KnownEvent): void => {
-  if (event.type !== 'turn.started' && (event.type !== 'session.state' || isIdle(event))) return;
-  forget(k, event.session);
+  const gone = event.type === 'session.state' && event.payload.state === 'ended';
+  if (event.type === 'turn.started' || gone) forget(k, event.session);
 };
 
 // A notify of a top manager's turn. Muted on a wake turn, it is held for the turn's end. The
 // first one after the operator joins the turn also carries the held ones (marshal-phone.ts
-// `joined`), so none is left stale for the end; held ones never make a later one a repeat.
+// `joined`) and spends them, so none is left stale for the end.
 const notified = (o: PhoneOptions, k: Kept, event: KnownEvent & { type: 'notify' }) => {
   const { session, payload } = event;
   const turn = o.peek(session);
   const held = k.held.get(session) ?? [];
   const verdict = marshalPhone.notify(o, session, payload, turn, held);
   if (turn?.sources.includes('wake') !== true) return verdict;
-  if (verdict.kind === 'mute') {
+  if (!turn.sources.includes('operator')) {
     k.held.set(session, [...held, payload]);
     return verdict;
   }
   if (k.joined.has(session)) return verdict;
   k.joined.add(session);
-  return marshalPhone.joined(verdict, held);
+  k.held.delete(session);
+  return marshalPhone.joined(verdict, held, payload);
 };
 
 const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): PhoneVerdict => {
@@ -91,8 +94,7 @@ const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): 
   const turn = o.peek(session);
   if (!ends(event) || turn === null) return flat;
   if (event.type === 'turn.ended') k.idles.set(session, marshalPhone.idle(turn.sources));
-  const held = k.joined.has(session) ? [] : (k.held.get(session) ?? []);
-  return marshalPhone.ended(o, tree, session, turn, held);
+  return marshalPhone.ended(o, tree, session, turn, k.held.get(session) ?? []);
 };
 
 const unrouted = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): PhoneVerdict => {

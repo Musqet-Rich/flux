@@ -46,15 +46,22 @@ const subtree = (tree: TreeIndex, session: string): string[] => [
   ...tree.liveChildren(session).flatMap((c) => subtree(tree, c.session)),
 ];
 
-// `session` is about to move under `parent` (null: detached, so out of every tree). A mark on it
-// or below it stays only while the relaying manager's subtree still holds the new parent, so a
-// no-op move or a re-parent within that subtree keeps it.
+// The ancestors `id` will have once `session`, at or above it, moves under `parent`.
+const ancestorsAfter = (tree: TreeIndex, id: string, session: string, parent: string | null) => {
+  const old = tree.ancestors(id);
+  const kept = id === session ? [] : old.slice(0, old.indexOf(session) + 1);
+  return parent === null ? kept : [...kept, parent, ...tree.ancestors(parent)];
+};
+
+// `session` is about to move under `parent` (null: detached). A mark on it or below it stays only
+// while the relaying manager will still be an ancestor of the marked session, so a no-op move, a
+// re-parent within that manager's subtree, or a move of that manager itself keeps it.
 const moved = (marks: RoutingMarks, tree: TreeIndex, session: string, parent: string | null) => {
   for (const id of subtree(tree, session)) {
     const by = marks.relayOf(id);
-    const stays =
-      parent !== null && by !== null && (parent === by || tree.isDescendant(parent, by));
-    if (by !== null && !stays) marks.setRelay(id, null);
+    if (by !== null && !ancestorsAfter(tree, id, session, parent).includes(by)) {
+      marks.setRelay(id, null);
+    }
   }
 };
 

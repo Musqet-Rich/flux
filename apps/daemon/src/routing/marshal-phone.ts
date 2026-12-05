@@ -46,8 +46,8 @@ const selfOnly = (sources: readonly string[]): boolean =>
   sources.length === 1 && sources[0] === 'self';
 
 // A repeat: the session's question is still pending from an earlier turn, or this turn already
-// asked one (§ 19), not counting the notifies a wake turn held back (`held`, judged apart). A
-// wake turn's notify waits for the turn's end.
+// asked one (§ 19), not counting the notifies a wake turn still holds back (`held`, judged apart).
+// A repeat pushes nothing, on any turn. A wake turn's notify waits for the turn's end.
 const notify = (
   o: MarshalOptions,
   session: string,
@@ -59,10 +59,8 @@ const notify = (
   const operator = sources.includes('operator');
   if (!operator && (selfOnly(sources) || sources.includes('wake'))) return mute;
   const asked = turn?.notifies.some((m) => !held.includes(m) && question(m)) === true;
-  if (question(n) && !o.marks.has(session, 'pending') && !asked) {
-    return push(asking, 'notify', n.summary);
-  }
-  return operator ? flat : mute;
+  if (!question(n)) return operator ? flat : mute;
+  return o.marks.has(session, 'pending') || asked ? mute : push(asking, 'notify', n.summary);
 };
 
 // What the idle after a turn with these sources gets.
@@ -80,10 +78,12 @@ const today = (notifies: readonly Notify[]) => {
   return told === undefined ? null : push(['done'], 'notify', told.summary);
 };
 
-// The first notify after the operator joined a wake turn: its own push, else the held notifies'
-// as today, else its own verdict.
-const joined = (verdict: PhoneVerdict, held: readonly Notify[]): PhoneVerdict =>
-  verdict.kind === 'push' ? verdict : (today(held) ?? verdict);
+// The first notify after the operator joined a wake turn (`n`, judged `verdict`): its own push,
+// else today's rule over the held ones and it together (a held question wins, else the newest
+// `done` or `blocked`), else its own verdict. A held question pushed here makes any later one a
+// repeat, since the turn's notifies hold it.
+const joined = (verdict: PhoneVerdict, held: readonly Notify[], n: Notify): PhoneVerdict =>
+  verdict.kind === 'push' ? verdict : (today([...held, n]) ?? verdict);
 
 // A relay: its new question (a `needs:`, a trailing one), else as today, else as an idle.
 const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>) => {

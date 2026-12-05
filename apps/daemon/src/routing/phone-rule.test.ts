@@ -1,7 +1,13 @@
+import type { FluxEvent, KnownEvent } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import type { RouterHarness, Turn } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
+import { openDatabase } from '../open-database.ts';
+import { treeIndex } from '../tree/tree-index.ts';
+import { createRoutingMarks } from './create-routing-marks.ts';
+import { phoneRule } from './phone-rule.ts';
 
 // ADR 0042 §§ 13 and 22's phone rule, judged before the router reads each event, over the real
 // stores. Tree: fm > g, g2; g > c, c2, o; f flat.
@@ -164,4 +170,35 @@ test('a fault in the rule leaves the event flat', () => {
   };
   t.append('c', 'notify', note('done'));
   expect(t.verdicts.at(-1)?.verdict).toEqual({ kind: 'flat' });
+});
+
+const known = (event: FluxEvent): KnownEvent => {
+  if (!fluxEvent.isKnown(event)) throw new TypeError(`unknown event ${event.type}`);
+  return event;
+};
+
+// The rule on its own, over the harness's stores, with a tree that throws while `broken` and a
+// field marshal wake turn always open.
+const brittle = (t: RouterHarness) => {
+  const state = { broken: false };
+  const tree = () => {
+    if (state.broken) throw new TypeError('store gone');
+    return treeIndex(t.sessions);
+  };
+  const turn = { sources: ['wake'], notifies: [], outcome: (): undefined => {} };
+  const marks = createRoutingMarks(openDatabase(':memory:'));
+  const rule = phoneRule({ inbox: t.inbox, marks, tree, covers: () => false, peek: () => turn });
+  const event = (type: string, payload: object) =>
+    known(t.log.append('fm', { type, payload } as never));
+  return { state, judge: rule.judge, event };
+};
+
+test("a judgement that throws still forgets what the turn left, so its idle isn't muted", () => {
+  const b = brittle(routerHarness());
+  const ended = b.judge(b.event('turn.ended', {}));
+  b.state.broken = true;
+  expect(() => b.judge(b.event('session.state', { state: 'ended' }))).toThrow(TypeError);
+  b.state.broken = false;
+  expect(ended).toEqual(mute);
+  expect(b.judge(b.event('session.state', { state: 'idle' }))).toEqual({ kind: 'flat' });
 });
