@@ -1,15 +1,22 @@
 import { guards } from '@flux/protocol';
 
+import { controlLost } from './control-lost.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
+import type { Asked } from './wait-again.ts';
+import { waitAgain } from './wait-again.ts';
 
 // The `flux_session_wait` manager tool (ADR 0046 § 1); the daemon does the waiting
 // (manager/wait-target.ts). The call's signal goes to the control connection, so an MCP cancel
-// drops it and the daemon-side wait ends with it, as flux_pr_wait's does (mcp-control.ts).
+// drops it and the daemon-side wait ends with it, as flux_pr_wait's does (mcp-control.ts). A daemon
+// restart under it is carried across (wait-again.ts): the wait is made again with the time it has
+// left and `since`, its first start, so a done or blocked report logged after that still counts.
 
 const { isNumber, isOneOf, isRecord, isString } = guards;
 
 const untils = ['idle', 'question', 'done', 'blocked'] as const;
+// The daemon's default (manager/wait-target.ts), the budget for carrying it across a restart.
+const defaultMs = 10 * 60_000;
 
 const tool = {
   name: 'flux_session_wait',
@@ -50,7 +57,12 @@ const call = async (
   input: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<string> => {
-  const result = await control(request(session, input), signal);
+  const first = request(session, input);
+  const again = (asked: Asked) => ({ ...first, ...asked });
+  const budget = isNumber(first['timeoutMs']) ? first['timeoutMs'] : defaultMs;
+  const answered = await waitAgain.run(control, { first, again }, budget, signal);
+  if (answered === null) return controlLost.interrupted('flux_session_wait');
+  const result = answered.result;
   return isRecord(result) && isString(result['text']) ? result['text'] : '(no answer)';
 };
 

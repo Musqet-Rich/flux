@@ -116,7 +116,7 @@ const track = (answer: Promise<WaitAnswer>): Waiting => {
 const wait = (
   rig: Rig,
   until: WaitUntil,
-  extra: { timeoutMs?: number; signal?: AbortSignal; session?: string } = {},
+  extra: { timeoutMs?: number; since?: number; signal?: AbortSignal; session?: string } = {},
 ): Waiting => {
   const { signal, session = 'mgr', ...rest } = extra;
   const request = { type: 'session.wait', session, target: 'kid', until, ...rest } as const;

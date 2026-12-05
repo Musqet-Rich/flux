@@ -1,13 +1,13 @@
-import { connect } from 'node:net';
-
+import { mcpControl } from '../mcp-control.ts';
 import { prTools } from '../pr-tools.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify,
 // flux_file_send (ADR 0036) and the PR tools flux_pr_status and flux_pr_wait (ADR 0045) are a pi
 // extension loaded with `--extension`. Each call goes to the daemon over the control socket exactly
-// as flux-mcp.ts does. pi loads the built file through jiti from the daemon's dist directory,
-// outside any workspace resolution, so the build bundles what it imports into this one file
-// (tsdown.config.ts; test/built-daemon.test.ts checks no import survives).
+// as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built file through
+// jiti from the daemon's dist directory, outside any workspace resolution, so the build bundles
+// what it imports into this one file (tsdown.config.ts; test/built-daemon.test.ts checks that
+// nothing is left for jiti to resolve).
 
 interface ToolResult {
   content: { type: 'text'; text: string }[];
@@ -49,73 +49,20 @@ class FluxPiError extends Error {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
-// The daemon's one reply line: the result, or the reason it said no.
-const readReply = (line: string): { ok: true; result: unknown } | { ok: false; error: string } => {
-  let reply: unknown;
+// The control-socket client flux-mcp.ts uses (mcp-control.ts), so a daemon restart reads the same
+// here: a wait carried across it (wait-again.ts), any other call told it may not have completed.
+// An abort hangs up the connection, which is what tells the daemon the call is over (an ask
+// settles as aborted, a PR wait ends); the model reads it as pi's abort, not the client's cancel.
+const aborted = async <T>(call: Promise<T>, signal?: AbortSignal): Promise<T> => {
   try {
-    reply = JSON.parse(line);
-  } catch {
-    return { ok: false, error: 'flux daemon sent an unreadable reply' };
+    return await call;
+  } catch (error) {
+    throw signal?.aborted === true ? new FluxPiError('aborted by the operator') : error;
   }
-  if (isRecord(reply) && reply['ok'] === true) return { ok: true, result: reply['result'] };
-  const error =
-    isRecord(reply) && typeof reply['error'] === 'string' ? reply['error'] : 'bad reply';
-  return { ok: false, error };
 };
 
-// One connection per call, one line back, accumulated by hand (see flux-mcp.ts for why).
-const exchange = (request: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
-  new Promise((resolve, reject) => {
-    const client = connect(socketPath());
-    let buffer = '';
-    let settled = false;
-    // A settled call stops listening, so calls on one turn's signal do not pile listeners on it.
-    const settle = (outcome: () => void): void => {
-      if (settled) return;
-      settled = true;
-      signal?.removeEventListener('abort', hangUp);
-      client.end();
-      outcome();
-    };
-    const fail = (message: string): void => {
-      settle(() => {
-        reject(new FluxPiError(message));
-      });
-    };
-    // Hanging up is what tells the daemon the call is over (an ask settles as aborted, a PR wait
-    // ends).
-    const hangUp = (): void => {
-      client.destroy();
-      fail('aborted by the operator');
-    };
-    client.on('error', (error) => {
-      fail(`flux daemon unreachable: ${error.message}`);
-    });
-    signal?.addEventListener('abort', hangUp, { once: true });
-    client.on('connect', () => {
-      client.write(`${JSON.stringify(request)}\n`);
-    });
-    client.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString();
-      const end = buffer.indexOf('\n');
-      if (end === -1) return;
-      const reply = readReply(buffer.slice(0, end));
-      if (reply.ok) {
-        settle(() => {
-          resolve(reply.result);
-        });
-      } else fail(reply.error);
-    });
-    client.on('close', () => {
-      fail('flux daemon closed without replying');
-    });
-  });
-
-// pi may hand over a signal already aborted, whose listener would never fire: fail without asking.
 const control = (request: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> =>
-  signal?.aborted === true
-    ? Promise.reject(new FluxPiError('aborted by the operator'))
-    : exchange(request, signal);
+  aborted(mcpControl(socketPath())(request, signal), signal);
 
 const text = (value: string): ToolResult => ({
   content: [{ type: 'text', text: value }],
@@ -223,17 +170,15 @@ const prLabels: Record<
   },
 };
 
-// The PR tools parse, ask and format exactly as flux-mcp.ts's do; only the socket is this file's,
-// so an abort hangs up and the daemon lets go of a wait.
+// The PR tools parse, ask, carry a wait across a daemon restart and format exactly as flux-mcp.ts's
+// do; an abort hangs up and the daemon lets go of a wait, and one during a reconnect stops it.
 const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinition => ({
   name: definition.name,
   ...prLabels[definition.name],
   description: definition.description,
   parameters: definition.inputSchema,
   execute: async (_id, params, signal) =>
-    text(
-      await prTools.call((request) => control(request, signal), session())(definition.name, params),
-    ),
+    text(await aborted(prTools.call(control, session())(definition.name, params, signal), signal)),
 });
 
 // The operator's ask-tool switch (protocol.md § 7): the daemon sets `FLUX_ASK_TOOL=off` on a spawn

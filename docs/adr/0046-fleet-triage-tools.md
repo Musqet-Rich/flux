@@ -36,3 +36,7 @@ The field marshals have run the fleet through the ADR 0025 manager tools for a w
 - Nothing is backfilled from the log: every session shows no `last:` line until it next reports.
 - A `question` whose ask is no longer open shows as `question (settled)`: an answer, a timeout or the session ending all settle it.
 - The report kind is a rule over the notify level and the ask. A worker that sends `info` with `needs:` set reads as `progress`. Its needs are still in the summary, and § 19 still wakes its manager for it.
+
+## Follow-up: a wait across a daemon restart (2026-12-05)
+
+`flux_session_wait` is carried across a daemon restart as `flux_pr_wait` is (ADR 0045, Follow-up: a wait across a daemon restart): cut off, it reconnects and asks again with what is left of its timeout, or returns a plain result telling the manager to call it again when the daemon is not back in time. A re-issued wait carries `since`, when the first began (epoch ms, an optional field on the internal `session.wait` control request), so it reports the whole time waited and a `done` or `blocked` report logged since then still meets it: the target's last report (§ 2) survives the restart on its session row. Only that last report is kept, so one logged during the outage and followed by another report before the wait is re-issued is missed.

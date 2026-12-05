@@ -17,6 +17,8 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
 // gets no response; flux_ask's, a PR tool's or the manager tool flux_session_wait's also drops its
 // control connection, so the daemon's side ends too (the ask settles as aborted, the wait stops).
+// A daemon restart under a call is told apart from a refusal (control-lost.ts): the waits reconnect
+// and carry on (wait-again.ts), any other tool says the call may not have completed.
 // Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started
 // with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
 // carries both servers so a release needs no extra asset.
@@ -233,8 +235,14 @@ const handle = async (message: Record<string, unknown>): Promise<void> => {
   else if (id !== undefined) respond(id, { error: { code: -32601, message: 'method not found' } });
 };
 
+// The agent gone (stdin closed) ends every call in flight, so a wait carried across a restart does
+// not keep this process alive, retrying for a client that is no longer there.
 const serve = (): void => {
-  createInterface({ input: process.stdin }).on('line', (line) => {
+  const lines = createInterface({ input: process.stdin });
+  lines.on('close', () => {
+    for (const call of inflight.values()) call.abort();
+  });
+  lines.on('line', (line) => {
     if (line.trim() === '') return;
     let message: unknown;
     try {

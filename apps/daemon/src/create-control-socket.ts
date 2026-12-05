@@ -50,13 +50,15 @@ export type ControlRequest =
   | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
   // `flux_session_wait` (ADR 0046 § 1): blocks until the target meets `until` or returns early;
   // `timeoutMs` is held to an hour (manager/wait-target.ts). The tool asks for 1 to 60 minutes;
-  // there is no floor here. A wait changes nothing, so it is safe to re-issue.
+  // there is no floor here. A wait changes nothing, so it is safe to re-issue; one re-issued after
+  // a daemon restart (wait-again.ts) carries `since`, when the first began (epoch ms).
   | {
       type: 'session.wait';
       session: string;
       target: string;
       until: 'idle' | 'question' | 'done' | 'blocked';
       timeoutMs?: number;
+      since?: number;
     }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
   | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
@@ -92,7 +94,8 @@ export type ControlRequest =
   | { type: 'stop.check'; session: string; tail?: string; background?: boolean }
   // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
   // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
-  | { type: 'pr.status'; session: string; repo: string; number: number }
+  // A status's `timeoutMs` (held to its 90 seconds) bounds one re-issued after a restart.
+  | { type: 'pr.status'; session: string; repo: string; number: number; timeoutMs?: number }
   | {
       type: 'pr.wait';
       session: string;
@@ -170,7 +173,8 @@ const isWait = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['target']) &&
   isOneOf(v['until'], ['idle', 'question', 'done', 'blocked']) &&
-  isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1));
+  isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1)) &&
+  isOptional(v['since'], (n): n is number => isInteger(n, 1));
 
 const isNotify = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&
