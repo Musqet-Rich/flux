@@ -83,6 +83,7 @@ test('lists every event type from protocol.md § 5', () => {
       'routed',
       'wake',
       'escalated',
+      'pr.changed',
       'agent.spec',
       'raw',
     ].toSorted(),

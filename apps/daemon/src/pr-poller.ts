@@ -1,0 +1,184 @@
+import type { FluxEvent } from '@flux/protocol';
+
+import type { EventLog } from './create-event-log.ts';
+import type { SessionStore } from './create-session-store.ts';
+import type { PrCache } from './pr-cache.ts';
+import { prCache } from './pr-cache.ts';
+import type { PrPollerFetchOptions } from './pr-poller-fetch.ts';
+import { prPollerFetch } from './pr-poller-fetch.ts';
+import type { PrRef } from './pr-poller-ref.ts';
+import { prPollerSeed } from './pr-poller-seed.ts';
+import type { PrWatchStore } from './pr-watch-store.ts';
+
+// The daemon's one GitHub poller (ADR 0045), so sessions stop polling `gh` themselves. It watches
+// only the PRs sessions own: those a session published (`pr.published`, read back from the logs on
+// start) and, later, those an agent asks about. Every minute it asks GitHub about all of them in as
+// few GraphQL queries as the size cap allows, and appends `pr.changed` to each owning session's
+// log for what changed. With nothing to watch it makes no call at all.
+
+export interface PrPollerOptions {
+  // Appends here must reach the devices too (emitting-log.ts).
+  log: Pick<EventLog, 'append' | 'prHistory'>;
+  sessions: Pick<SessionStore, 'get'>;
+  // The watch list and baselines across a restart (pr-watch-store.ts).
+  store: PrWatchStore;
+  // Runs one GraphQL document through `gh api graphql` and returns the response body.
+  graphql: (query: string) => Promise<string>;
+  // Runs `run` once after `ms`; returns a cancel. Tests pass a recorder and call `tick` instead.
+  schedule: (run: () => void, ms: number) => () => void;
+  now?: () => Date;
+  intervalMs?: number;
+}
+
+export interface PrPoller {
+  // Reads the watch list back (from the logs on the box's first start, else from `pr_watch`) and
+  // schedules the first tick.
+  start: () => void;
+  stop: () => void;
+  // Every logged event passes through here; a `pr.published` adds its PR to the watch list.
+  observe: (event: FluxEvent) => void;
+  watch: (session: string, ref: PrRef) => void;
+  // One poll: prune ended sessions, fetch, log changes, schedule the next. A call while one is in
+  // flight joins it; after `stop` it does nothing.
+  tick: () => Promise<void>;
+  cache: Pick<PrCache, 'refs' | 'state' | 'owners'>;
+}
+
+const defaultIntervalMs = 60_000;
+
+const liveness =
+  (sessions: PrPollerOptions['sessions']) =>
+  (session: string): boolean => {
+    try {
+      return !sessions.get(session).archived;
+    } catch {
+      return false;
+    }
+  };
+
+interface Loop {
+  tick: () => Promise<void>;
+  start: () => void;
+  stop: () => void;
+}
+
+// One chain of polls: a tick cancels the one scheduled and schedules the next; a tick while one
+// is in flight joins it, so two chains never run and two fetches never apply out of order.
+const loop = (
+  schedule: PrPollerOptions['schedule'],
+  poll: () => Promise<number>,
+  intervalMs: number,
+): Loop => {
+  let cancel: (() => void) | null = null;
+  let flight: Promise<void> | null = null;
+  let stopped = false;
+  const run = async (): Promise<void> => {
+    cancel?.();
+    cancel = null;
+    // Nothing a poll throws ends the chain: the timer calls `tick` unawaited.
+    const delay = await poll().catch((error: unknown) => {
+      console.error(`flux daemon: PR poller: ${String(error)}`);
+      return intervalMs;
+    });
+    if (!stopped) cancel = schedule(() => void tick(), delay);
+  };
+  const tick = (): Promise<void> => {
+    if (stopped) return Promise.resolve();
+    flight ??= run().finally(() => {
+      flight = null;
+    });
+    return flight;
+  };
+  return {
+    tick,
+    start: () => {
+      cancel = schedule(() => void tick(), intervalMs);
+    },
+    stop: () => {
+      stopped = true;
+      cancel?.();
+      cancel = null;
+    },
+  };
+};
+
+// The list a start begins from. The box's first start of a poller reads it from the logs, every
+// PR with nothing told about it recorded quietly (ADR 0045 § 6); every later start reads the rows
+// the last daemon kept, so what changed while it was down is told.
+const restore = (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean): void => {
+  const { store, log } = options;
+  if (!store.seeded()) {
+    for (const e of prPollerSeed.start(log.prHistory(), live)) {
+      cache.watch(e.session, e.ref, e.baseline);
+    }
+    store.markSeeded();
+    return;
+  }
+  for (const row of store.all()) {
+    if (live(row.session) && !row.baseline.merged) cache.watch(row.session, row.ref, row.baseline);
+    else store.drop(row.session, row.ref);
+  }
+};
+
+// A list that cannot be read back starts empty rather than failing the daemon's start.
+const begin = (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean): void => {
+  try {
+    restore(options, cache, live);
+  } catch (error) {
+    console.error(`flux daemon: PR poller: watch list unread: ${String(error)}`);
+  }
+};
+
+// Nothing is written once the daemon stops: the database may be closing under a poll in flight.
+const guarded = (store: PrWatchStore, stopped: () => boolean): Parameters<typeof prCache>[0] => ({
+  put: (...row) => {
+    if (!stopped()) store.put(...row);
+  },
+  drop: (...row) => {
+    if (!stopped()) store.drop(...row);
+  },
+});
+
+export const prPoller = (options: PrPollerOptions): PrPoller => {
+  const { log, sessions, store } = options;
+  let stopped = false;
+  const cache = prCache(guarded(store, () => stopped));
+  const live = liveness(sessions);
+  const intervalMs = options.intervalMs ?? defaultIntervalMs;
+  // A poll in flight when the daemon stops logs nothing: the log may be closing under it.
+  const append: PrPollerFetchOptions['log']['append'] = (session, input) =>
+    stopped ? null : log.append(session, input);
+  const fetcher = prPollerFetch({ ...options, log: { append }, cache, intervalMs, live });
+  const polls = loop(
+    options.schedule,
+    async () => {
+      cache.prune(live);
+      return fetcher.poll();
+    },
+    intervalMs,
+  );
+  const watch = (session: string, ref: PrRef, since?: string): void => {
+    if (cache.owners(ref).some(([owner]) => owner === session) || !live(session)) return;
+    const at = since ?? (options.now?.() ?? new Date()).toISOString();
+    cache.watch(session, ref, prPollerSeed.one(log.prHistory(session), ref, at));
+  };
+  return {
+    start: () => {
+      begin(options, cache, live);
+      polls.start();
+    },
+    stop: () => {
+      stopped = true;
+      polls.stop();
+    },
+    observe: (event) => {
+      const ref = prPollerSeed.publishedRef(event);
+      if (ref !== null) watch(event.session, ref, event.ts);
+    },
+    watch: (session, ref) => {
+      watch(session, ref);
+    },
+    tick: polls.tick,
+    cache,
+  };
+};

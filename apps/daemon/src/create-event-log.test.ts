@@ -182,3 +182,31 @@ test('newest breaks a tie on ts by session, then seq', () => {
   expect(order(log.newest({ types, limit: 10 }))).toEqual(['b2', 'b1', 'a2', 'a1']);
   expect(order(log.newest({ types, session: 'a', limit: 10 }))).toEqual(['a2', 'a1']);
 });
+
+const where = (events: { session: string; seq: number }[]) => events.map((e) => [e.session, e.seq]);
+
+test('prHistory lists the PR events of one session or all, by session then seq', () => {
+  const log = setup();
+  const published = {
+    provider: 'github',
+    url: 'u',
+    repo: 'o/r',
+    identifier: '1',
+    action: 'created',
+  };
+  const changed = { repo: 'o/r', number: 1, url: 'u', change: 'merged', headSha: 'a' };
+  expect(log.prHistory()).toEqual([]);
+  log.append('s2', { type: 'pr.published', payload: published });
+  log.append('s1', { type: 'pr.published', payload: published });
+  log.append('s1', { type: 'msg.user', payload: { text: 'hi' } });
+  log.append('s1', { type: 'pr.changed', payload: changed });
+  expect(where(log.prHistory())).toEqual([
+    ['s1', 1],
+    ['s1', 3],
+    ['s2', 1],
+  ]);
+  expect(where(log.prHistory('s1'))).toEqual([
+    ['s1', 1],
+    ['s1', 3],
+  ]);
+});

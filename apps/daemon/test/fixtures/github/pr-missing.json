@@ -1,0 +1,141 @@
+{
+  "data": {
+    "rateLimit": { "remaining": 4804, "resetAt": "2026-12-05T09:42:17Z", "cost": 1 },
+    "r0": {
+      "p0": null,
+      "p1": {
+        "number": 202,
+        "url": "https://github.com/Acme-Acme/flux/pull/202",
+        "state": "OPEN",
+        "author": { "login": "Acme-Acme" },
+        "headRefName": "feat/message-timestamps",
+        "headRefOid": "7e83e3c39e2f1be142d772b745006a7e59ec30a8",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BLOCKED",
+        "reviewDecision": null,
+        "labels": { "nodes": [] },
+        "reviews": { "nodes": [] },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "7e83e3c39e2f1be142d772b745006a7e59ec30a8",
+                "statusCheckRollup": {
+                  "state": "FAILURE",
+                  "contexts": {
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "audit (prod deps, fail on high or critical)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "audit (prod deps, fail on high or critical)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "commits (PR title and every commit are Conventional Commits)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "commits (PR title and every commit are Conventional Commits)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": ["r0", "p0"],
+      "locations": [{ "line": 1, "column": 99 }],
+      "message": "Could not resolve to a PullRequest with the number of 99999."
+    }
+  ]
+}

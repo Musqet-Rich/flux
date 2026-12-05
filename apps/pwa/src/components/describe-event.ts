@@ -1,6 +1,7 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { describePrChange } from './describe-pr-change.ts';
 import { describeRouting } from './describe-routing.ts';
 import { dropReason } from './drop-reason.ts';
 import type { EventView } from './event-view.ts';
@@ -138,7 +139,8 @@ const compaction = (payload: CompactBoundary): EventView => {
 };
 
 // Claude Code's own signals (protocol.md § 5): a task around a tool call, a PR the agent
-// opened, a hook that failed, a compaction. Null for every other type.
+// opened, a hook that failed, a compaction; and what the box's PR poller saw happen to a PR.
+// Null for every other type.
 const describeSignal = (event: KnownEvent): EventView | null => {
   if (event.type === 'task.started') {
     const { background, description, agentType, toolUseId } = event.payload;
@@ -168,6 +170,7 @@ const describeSignal = (event: KnownEvent): EventView | null => {
     return { kind: 'warning', text, detail, tone: 'warn', icon: 'warning' };
   }
   if (event.type === 'compact.boundary') return compaction(event.payload);
+  if (event.type === 'pr.changed') return describePrChange(event.payload);
   return null;
 };
 

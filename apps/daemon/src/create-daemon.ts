@@ -132,6 +132,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     }
     await parts.control.listen();
     parts.transport.start();
+    parts.services.prPoller.start();
     return settled;
   } catch (error) {
     state.lock.release();
@@ -147,6 +148,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  parts.services.prPoller.stop();
   parts.services.delivery.stop();
   parts.services.router.stopping();
   parts.services.holds.stop();
@@ -228,12 +230,16 @@ const env = (config: DaemonConfig) => ({
 // delivery (§ 7), which wakes managers from that inbox. Keep the router before delivery: a child's
 // idle marks § 6's progress flush in the router, and delivery reads it on that same idle. The
 // account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
-// finds reaches the devices before the event they fold under that account. Transport exists by the time anything emits.
+// finds reaches the devices before the event they fold under that account. The PR poller (ADR 0045)
+// learns of each published PR from them. Transport exists by the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
-    sinks: Pick<Services, 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds'>,
+    sinks: Pick<
+      Services,
+      'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller'
+    >,
   ) =>
   (event: FluxEvent): void => {
     sinks.accountUsage.observe(event);
@@ -245,18 +251,20 @@ const emitter =
     sinks.router.observe(event);
     sinks.attention.observe(event);
     sinks.delivery.observe(event);
+    sinks.prPoller.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
 // session-less ephemeral broadcast, and the command runner (ADR 0026) that broadcasts through it.
-// The context tracker (ADR 0042 § 20) sends its frames and its push through the same two.
+// The context tracker (ADR 0042 § 20) sends its frames and its push through the same two, and the
+// PR poller (ADR 0045) its `pr.changed` appends through the first.
 const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   config: DaemonConfig,
   services: Pick<
     Services,
-    'context' | 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds'
+    'context' | 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller'
   >,
 ) => {
   const { context, router, attention } = services;
@@ -274,6 +282,7 @@ const signals = (
   context.connect({ emitEphemeral, push: notifier.push, routeHigh, released });
   const read = config.claudeAccount;
   if (read !== undefined) services.accountUsage.connect({ read, emitEphemeral });
+  services.prPoller.connect(emit);
   return { emit, emitEphemeral, shell };
 };
 

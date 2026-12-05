@@ -1,0 +1,213 @@
+import type { PrChanged } from '@flux/protocol';
+import { expect, test } from 'vitest';
+
+import { githubFixture } from '../test/github-fixture.ts';
+import { prPollerBaseline } from './pr-poller-baseline.ts';
+import { prPollerDiff } from './pr-poller-diff.ts';
+import type { PrState } from './pr-poller-parse.ts';
+import { prPollerParse } from './pr-poller-parse.ts';
+
+// What the poller logs for one PR against what one session's log already says (ADR 0045).
+
+const state = (over: Partial<PrState>): PrState => ({
+  repo: 'o/r',
+  number: 7,
+  url: 'u',
+  state: 'OPEN',
+  author: 'agent',
+  headRef: 'b',
+  headSha: 'h1',
+  mergeable: 'MERGEABLE',
+  mergeStateStatus: 'CLEAN',
+  reviewDecision: null,
+  labels: [],
+  reviews: [],
+  checks: { state: null, runs: [] },
+  ...over,
+});
+
+const changed = (change: string, extra: Partial<PrChanged> = {}): PrChanged => ({
+  repo: 'o/r',
+  number: 7,
+  url: 'u',
+  change,
+  headSha: 'h1',
+  ...extra,
+});
+
+const fresh = prPollerBaseline.empty();
+
+test('a head first seen is recorded quietly; checks still running or expected say nothing', () => {
+  const pending = state({ checks: { state: 'EXPECTED', runs: [] } });
+  expect(prPollerDiff(fresh, pending)).toEqual({
+    changes: [],
+    next: { ...fresh, headSha: 'h1' },
+  });
+});
+
+test('a failure is told once every check has finished, naming every failing run', () => {
+  const runs = [
+    { name: 'a', conclusion: 'TIMED_OUT' },
+    { name: 'b', conclusion: 'SUCCESS' },
+    { name: 'c', conclusion: null },
+    { name: 'd', conclusion: 'STARTUP_FAILURE' },
+  ];
+  const running = prPollerDiff(fresh, state({ checks: { state: 'ERROR', runs } }));
+  expect(running.changes).toEqual([]);
+  const done = runs.with(2, { name: 'c', conclusion: 'CANCELLED' });
+  const { changes } = prPollerDiff(running.next, state({ checks: { state: 'ERROR', runs: done } }));
+  expect(changes).toEqual([changed('checks_failed', { failedChecks: ['a', 'c', 'd'] })]);
+});
+
+test("the PR author's own comment replies are not told as reviews", () => {
+  const reviews = [
+    { state: 'COMMENTED', author: 'agent', submittedAt: '2026-12-04T10:00:00Z' },
+    { state: 'COMMENTED', author: 'bot', submittedAt: '2026-12-04T11:00:00Z' },
+  ];
+  expect(prPollerDiff(fresh, state({ reviews })).changes).toEqual([
+    changed('review', {
+      reviewState: 'COMMENTED',
+      reviewer: 'bot',
+      reviewedAt: '2026-12-04T11:00:00Z',
+    }),
+  ]);
+});
+
+test('every review submitted since the last one logged is told, in submission order', () => {
+  const reviews = [
+    { state: 'APPROVED', author: 'y', submittedAt: '2026-12-04T11:00:00Z' },
+    // Started earlier as a draft, so listed first, but submitted last.
+    { state: 'CHANGES_REQUESTED', author: 'x', submittedAt: '2026-12-04T11:30:00Z' },
+    { state: 'COMMENTED', author: 'w', submittedAt: '2026-12-04T09:00:00Z' },
+    { state: 'PENDING', author: 'z', submittedAt: '' },
+  ].toReversed();
+  const logged = prPollerBaseline.fold([
+    changed('review', {
+      reviewState: 'COMMENTED',
+      reviewer: 'w',
+      reviewedAt: '2026-12-04T09:00:00Z',
+    }),
+  ]);
+  const { changes, next } = prPollerDiff(logged, state({ reviews }));
+  expect(changes).toEqual([
+    changed('review', {
+      reviewState: 'APPROVED',
+      reviewer: 'y',
+      reviewedAt: '2026-12-04T11:00:00Z',
+    }),
+    changed('review', {
+      reviewState: 'CHANGES_REQUESTED',
+      reviewer: 'x',
+      reviewedAt: '2026-12-04T11:30:00Z',
+    }),
+  ]);
+  expect(prPollerDiff(next, state({ reviews })).changes).toEqual([]);
+});
+
+test('a second review submitted the same second as one logged is still told', () => {
+  const at = '2026-12-04T11:00:00Z';
+  const reviews = [
+    { state: 'APPROVED', author: 'y', submittedAt: at },
+    { state: 'CHANGES_REQUESTED', author: 'x', submittedAt: at },
+  ];
+  const logged = prPollerBaseline.fold([
+    changed('review', { reviewState: 'APPROVED', reviewer: 'y', reviewedAt: at }),
+  ]);
+  const { changes, next } = prPollerDiff(logged, state({ reviews }));
+  expect(changes).toEqual([
+    changed('review', { reviewState: 'CHANGES_REQUESTED', reviewer: 'x', reviewedAt: at }),
+  ]);
+  expect(prPollerDiff(next, state({ reviews })).changes).toEqual([]);
+});
+
+test('a review dismissed after it was told is not told again', () => {
+  const at = '2026-12-04T11:00:00Z';
+  const approved = [{ state: 'APPROVED', author: 'y', submittedAt: at }];
+  const { next } = prPollerDiff(fresh, state({ reviews: approved }));
+  const dismissed = [{ state: 'DISMISSED', author: 'y', submittedAt: at }];
+  expect(prPollerDiff(next, state({ reviews: dismissed })).changes).toEqual([]);
+});
+
+test('a merge logged is the end; a close is told once and again only after a reopen', () => {
+  const merged = prPollerBaseline.fold([changed('merged')]);
+  expect(prPollerDiff(merged, state({ state: 'MERGED', headSha: 'h9' }))).toEqual({
+    changes: [],
+    next: merged,
+  });
+  const closed = prPollerBaseline.fold([changed('closed')]);
+  expect(prPollerDiff(closed, state({ state: 'CLOSED' })).changes).toEqual([]);
+  const reopened = prPollerDiff(closed, state({ state: 'OPEN' })).next;
+  expect(prPollerDiff(reopened, state({ state: 'CLOSED' })).changes).toEqual([changed('closed')]);
+});
+
+test('a quiet baseline records everything it sees and logs none of it, once', () => {
+  const reviews = [{ state: 'APPROVED', author: 'x', submittedAt: 't1' }];
+  const old = state({ state: 'MERGED', reviews, checks: { state: 'SUCCESS', runs: [] } });
+  expect(prPollerDiff({ ...fresh, quiet: true }, old)).toEqual({
+    changes: [],
+    next: {
+      ...fresh,
+      headSha: 'h1',
+      verdict: 'h1:passed',
+      reviewedAt: 't1',
+      reviewedKeys: ['x'],
+      merged: true,
+    },
+  });
+  const open = state({ state: 'OPEN', checks: { state: 'FAILURE', runs: [] } });
+  const { next } = prPollerDiff({ ...fresh, quiet: true }, open);
+  expect(prPollerDiff(next, state({ headSha: 'h2' })).changes).toEqual([
+    changed('head', { headSha: 'h2' }),
+  ]);
+});
+
+test('the baseline keeps the last head through a change it does not know', () => {
+  const base = prPollerBaseline.fold([
+    changed('checks_failed'),
+    changed('labelled', { headSha: '' }),
+  ]);
+  expect(base).toEqual({ ...fresh, headSha: 'h1', verdict: 'h1:failed' });
+  expect(prPollerDiff(base, state({ headSha: 'h2', state: 'CLOSED' })).changes).toEqual([
+    changed('head', { headSha: 'h2' }),
+    changed('closed', { headSha: 'h2' }),
+  ]);
+});
+
+// Captured answers: an open PR of ours whose end-to-end checks failed (each check also has a
+// skipped run of the same name), merged ones, and two of cli/cli's with bot and human reviews.
+const toldOf = (name: string) => {
+  const { body, slots } = githubFixture(name);
+  const { prs } = prPollerParse(body, slots);
+  // toEqual passes over the fields a change leaves undefined.
+  return (key: string) =>
+    prPollerDiff(fresh, prs.get(key) as PrState).changes.map((c) => ({
+      change: c.change,
+      failedChecks: c.failedChecks,
+      reviewer: c.reviewer,
+      reviewState: c.reviewState,
+    }));
+};
+
+test('a first sight of real PRs tells failed checks by name, every review, and the merge', () => {
+  const batch = toldOf('pr-batch');
+  expect(batch('acme-acme/flux#202')).toEqual([
+    {
+      change: 'checks_failed',
+      failedChecks: [
+        'e2e (Playwright flow against the built relay, daemon and PWA)',
+        'e2e (node 26)',
+      ],
+    },
+  ]);
+  expect(batch('acme-acme/flux#147')).toEqual([{ change: 'checks_passed' }, { change: 'merged' }]);
+  const reviewed = toldOf('pr-reviews');
+  expect(reviewed('cli/cli#15239')).toEqual([
+    { change: 'checks_passed' },
+    { change: 'review', reviewer: 'copilot-pull-request-reviewer', reviewState: 'COMMENTED' },
+    { change: 'review', reviewer: 'babakks', reviewState: 'APPROVED' },
+    { change: 'merged' },
+  ]);
+  expect(reviewed('cli/cli#15237')).toEqual([
+    { change: 'review', reviewer: 'copilot-pull-request-reviewer', reviewState: 'COMMENTED' },
+  ]);
+});

@@ -19,6 +19,7 @@ export type {
   EventType,
   HarnessKind,
   LineRange,
+  PrChanged,
   RateWindow,
   SessionState,
   TokenUsage,

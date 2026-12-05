@@ -1,0 +1,49 @@
+import { DatabaseSync } from 'node:sqlite';
+import { expect, test } from 'vitest';
+
+import { prPollerBaseline } from './pr-poller-baseline.ts';
+import { prWatchStore } from './pr-watch-store.ts';
+
+// The poller's watch list kept across a restart (ADR 0045 § 5), over the real schema.
+
+const setup = () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  db.exec(
+    'CREATE TABLE pr_watch (session TEXT NOT NULL, pr TEXT NOT NULL, repo TEXT NOT NULL, number INTEGER NOT NULL, baseline TEXT NOT NULL, PRIMARY KEY (session, pr))',
+  );
+  return { db, store: prWatchStore(db) };
+};
+
+const ref = { owner: 'Acme', name: 'flux', number: 7 };
+
+test('keeps one row per owner and PR, its latest baseline, until dropped', () => {
+  const { store } = setup();
+  const base = prPollerBaseline.empty();
+  store.put('s1', ref, base);
+  store.put('s2', ref, base);
+  store.put('s1', ref, { ...base, headSha: 'h2' });
+  expect(store.all()).toEqual([
+    { session: 's1', ref, baseline: { ...base, headSha: 'h2' } },
+    { session: 's2', ref, baseline: base },
+  ]);
+  store.drop('s1', { ...ref, owner: 'acme' });
+  expect(store.all().map((row) => row.session)).toEqual(['s2']);
+});
+
+test('a row it cannot read is skipped and dropped', () => {
+  const { db, store } = setup();
+  db.exec("INSERT INTO pr_watch VALUES ('s1', 'o/r#1', 'o/r', 1, 'not json')");
+  db.exec("INSERT INTO pr_watch VALUES ('s1', 'o/r#2', 'o/r', 2, '{\"headSha\":3}')");
+  db.exec("INSERT INTO pr_watch VALUES ('s1', 'bad#3', 'not a repo', 3, '{}')");
+  expect(store.all()).toEqual([]);
+  expect(db.prepare('SELECT COUNT(*) AS n FROM pr_watch').get()?.['n']).toBe(0);
+});
+
+test('the first start is marked once', () => {
+  const { store } = setup();
+  expect(store.seeded()).toBe(false);
+  store.markSeeded();
+  store.markSeeded();
+  expect(store.seeded()).toBe(true);
+});

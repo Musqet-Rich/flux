@@ -1,5 +1,6 @@
 import type { Commit, FileContent, FileStatus, Repo } from '@flux/protocol';
 import { readdir, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
 import { DaemonError } from './daemon-error.ts';
@@ -57,6 +58,10 @@ export interface GitService extends GitActions {
   // is deleted too, that no remote-tracking ref and no surviving local branch holds.
   unpushed: (worktree: string, branch: string | null) => Promise<Unpushed>;
   listRepos: (root: string) => Promise<Repo[]>;
+  // One GraphQL document through `gh api graphql`, as the box's `gh` login, for the PR poller
+  // (ADR 0045); the response body, also when gh exits non-zero over an answer with `errors` in
+  // it. Bounded to 30 s, since a poll must not hang the next.
+  graphql: (query: string) => Promise<string>;
 }
 
 export interface GitServiceOptions {
@@ -271,6 +276,17 @@ const unpushed = async (
   return { detached, commits };
 };
 
+// gh prints the answer and exits 1 when it carries `errors` beside `data` (a PR of the batch not
+// found), so the answer is kept; the caller reads `errors` itself.
+const graphql = (env: NodeJS.ProcessEnv, query: string): Promise<string> =>
+  runCommand('gh', ['api', 'graphql', '--raw-field', `query=${query}`], {
+    cwd: tmpdir(),
+    env,
+    code: 'gh_error',
+    timeoutMs: 30_000,
+    outputOnFailure: true,
+  });
+
 export const createGitService = (options: GitServiceOptions = {}): GitService => {
   const env = cleanEnv(options.env ?? process.env);
   const git: Runner = (cwd, args) => runCommand('git', args, { cwd, env, code: 'git_error' });
@@ -312,5 +328,6 @@ export const createGitService = (options: GitServiceOptions = {}): GitService =>
     },
     unpushed: (worktree, branch) => unpushed(git, worktree, branch),
     listRepos: (root) => listRepos(git, root),
+    graphql: (query) => graphql(env, query),
   };
 };

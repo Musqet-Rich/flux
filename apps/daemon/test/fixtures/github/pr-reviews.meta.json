@@ -1,0 +1,6 @@
+{
+  "refs": ["Acme-Acme/flux#153", "cli/cli#15239", "cli/cli#15237"],
+  "status": 0,
+  "stderr": "",
+  "query": "query { rateLimit { remaining resetAt cost } r0: repository(owner: \"Acme-Acme\", name: \"flux\") { p0: pullRequest(number: 153) { ...PrFields } } r1: repository(owner: \"cli\", name: \"cli\") { p0: pullRequest(number: 15239) { ...PrFields } p1: pullRequest(number: 15237) { ...PrFields } } }\nfragment PrFields on PullRequest {\n  number url state author { login } headRefName headRefOid mergeable mergeStateStatus reviewDecision\n  labels(first: 20) { nodes { name } }\n  reviews(last: 10) { nodes { state submittedAt author { login } } }\n  commits(last: 1) { nodes { commit { oid statusCheckRollup { state\n    contexts(first: 50) { nodes { __typename\n      ... on CheckRun { name status conclusion }\n      ... on StatusContext { context state } } } } } } }\n}"
+}

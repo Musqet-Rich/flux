@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
 import { eventsReadSql } from './events-read-sql.ts';
+import { prPollerSql } from './pr-poller-sql.ts';
 import { runMigrations } from './run-migrations.ts';
 
 // One SQLite file for everything the daemon persists (ADR 0006). The schema is applied on every
@@ -201,6 +202,17 @@ const schema = `
     manager TEXT NOT NULL,
     PRIMARY KEY (session, manager)
   );
+  -- The PR poller's watch list (ADR 0045 § 5, pr-watch-store.ts): one row per watched PR
+  -- (pr, its lowercased owner/name#number) and owning session, with that owner's baseline as
+  -- JSON, so a restart picks up where the last daemon left off.
+  CREATE TABLE IF NOT EXISTS pr_watch (
+    session TEXT NOT NULL,
+    pr TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    baseline TEXT NOT NULL,
+    PRIMARY KEY (session, pr)
+  );
   -- Each Claude account's latest usage windows (account/create-account-usage.ts), keyed by the
   -- account a session runs on, or by the session while it has none.
   CREATE TABLE IF NOT EXISTS account_usage (
@@ -311,6 +323,7 @@ export const openDatabase = (path: string): DatabaseSync => {
   addMissingColumns(db);
   // After the columns: the read indexes name events.parent, which an older table gains above.
   db.exec(eventsReadSql.indexes);
+  db.exec(prPollerSql.indexes);
   runMigrations(db);
   return db;
 };

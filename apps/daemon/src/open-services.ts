@@ -7,13 +7,13 @@ import type { SkillsStore } from './create-skills-store.ts';
 import { createSkillsStore } from './create-skills-store.ts';
 import type { AskRegistry } from './create-ask-registry.ts';
 import { createAskRegistry } from './create-ask-registry.ts';
-import type { GitService } from './create-git-service.ts';
-import { createGitService } from './create-git-service.ts';
 import type { DaemonLock } from './acquire-daemon-lock.ts';
 import { acquireDaemonLock } from './acquire-daemon-lock.ts';
 import { openDatabase } from './open-database.ts';
 import type { Stores } from './open-stores.ts';
 import { openStores } from './open-stores.ts';
+import type { GitHubServices } from './pr-poller-daemon.ts';
+import { prPollerDaemon } from './pr-poller-daemon.ts';
 import type { Settled, SettleOrphansOptions } from './settle-orphans.ts';
 import { settleOrphans } from './settle-orphans.ts';
 
@@ -29,7 +29,9 @@ export interface Services extends Stores {
   // Box-side skills under `<claudeDir>/skills` (protocol.md § 7 `skills.*`).
   skills: SkillsStore;
   asks: AskRegistry;
-  git: GitService;
+  git: GitHubServices['git'];
+  // Watches the sessions' pull requests on GitHub (ADR 0045); started and stopped with the daemon.
+  prPoller: GitHubServices['prPoller'];
   // Refuses (`conflict`) while another daemon holds the directory (ADR 0017).
   lock: () => DaemonLock;
   // `push` sends the one `restarted` push a start makes (ADR 0042 §§ 12, 20).
@@ -72,17 +74,20 @@ export const openServices = (options: ServicesOptions): Services => {
   const db = openDatabase(join(options.dataDir, 'flux.sqlite'));
   const asks = createAskRegistry();
   const stores = openStores(db, options.reposDir, join(options.dataDir, 'attachments'));
+  const { git, prPoller } = prPollerDaemon({ ...stores, db });
   return {
     ...stores,
     worktreesDir,
     harnessConfig: createHarnessConfig(options.claudeDir),
     skills: createSkillsStore(join(options.claudeDir, 'skills')),
     asks,
-    git: createGitService(),
+    git,
+    prPoller,
     lock: () => acquireDaemonLock(options.dataDir),
     settle: (push) =>
       push === undefined ? settleOrphans(stores) : settle(stores, options.dataDir, push),
     close: () => {
+      prPoller.stop();
       asks.close();
       db.close();
     },
