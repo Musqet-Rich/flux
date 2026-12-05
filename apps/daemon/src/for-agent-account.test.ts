@@ -11,8 +11,8 @@ import { createSessionStore } from './create-session-store.ts';
 import { createSupervisorPool } from './create-supervisor-pool.ts';
 import { openDatabase } from './open-database.ts';
 
-// Each Claude spawn records the account its reader returns at that moment, so a `/login` switch
-// shows from the next spawn; a pi spawn records none. The fake agents write their argv, which is
+// Each Claude spawn records the account its reader returns at that moment (a reading records it
+// too, create-account-usage.test.ts); a pi spawn records none. The fake agents write their argv, which is
 // how the test knows a spawn happened.
 
 const fakeClaude = `${import.meta.dirname}/../test/fake-claude.ts`;

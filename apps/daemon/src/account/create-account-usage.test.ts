@@ -135,21 +135,37 @@ test('a spawn records the login and says so once; an unchanged one says nothing'
   expect(t.frames).toEqual([{ type: 'session.account', session: 's1', account: alice }]);
 });
 
-test('a /login seen at a reading files it under the new account and restates the session', () => {
-  const t = connected(['a1', 'a2'], alice);
-  t.usage.spawned('a1');
-  t.usage.spawned('a2');
+// The box has one login, so the other live Claude sessions that had an account follow it; an
+// archived one keeps the account it ran on, and one never read stays unread.
+test('a /login seen at a reading moves every live session, the reading under the new account', () => {
+  const t = connected(['a1', 'a2', 'a3', 'n1'], alice);
+  for (const s of ['a1', 'a2', 'a3']) t.usage.spawned(s);
+  t.store.setArchived('a3', true);
   t.usage.observe(rateLimit('a1', [fiveHour(0.91)]));
   t.now.login = bob;
+  t.frames.length = 0;
   t.usage.observe(rateLimit('a1', [fiveHour(0)]));
-  expect(t.summary('a1')).toMatchObject({ account: bob, usage: [fiveHour(0)] });
-  expect(t.summary('a2')).toMatchObject({ account: alice, usage: [fiveHour(0.91)] });
-  expect(t.frames.at(-1)).toEqual({
-    type: 'session.account',
-    session: 'a1',
-    account: bob,
-    usage: [fiveHour(0)],
-  });
+  const shown = ['a1', 'a2', 'a3', 'n1'].map((s) => [t.summary(s)?.account, t.summary(s)?.usage]);
+  expect(shown).toEqual([
+    [bob, [fiveHour(0)]],
+    [bob, [fiveHour(0)]],
+    [alice, [fiveHour(0.91)]],
+    [undefined, undefined],
+  ]);
+  expect(t.frames).toEqual([
+    { type: 'session.account', session: 'a2', account: bob },
+    { type: 'session.account', session: 'a1', account: bob, usage: [fiveHour(0)] },
+  ]);
+});
+
+test('a failure while filing or at a spawn is logged, not thrown', () => {
+  const t = connected(['s1'], alice);
+  t.db.exec('DROP TABLE account_usage');
+  t.now.login = bob;
+  expect(() => {
+    t.usage.observe(rateLimit('s1', [fiveHour(0.5)]));
+    t.usage.spawned('s1');
+  }).not.toThrow();
 });
 
 test('a session that read before it had an account drops its own readings for the account', () => {

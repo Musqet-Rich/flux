@@ -119,3 +119,17 @@ test('a rewritten config is read again, an unchanged one from the cache', () => 
   const first = reader();
   expect(reader()).toBe(first);
 });
+
+// Caught mid-write, the config keeps the account last read until it parses again.
+test('a config that stops parsing keeps the last account, and is read again after', () => {
+  const path = write(home, '.claude.json', config(fakeEmail));
+  const reader = claudeAccountReader({}, home);
+  expect(reader()?.email).toBe(fakeEmail);
+  writeFileSync(path, '{"oauthAcc');
+  expect(reader()?.email).toBe(fakeEmail);
+  writeFileSync(path, config('other@example.com'));
+  utimesSync(path, new Date(3000), new Date(3000));
+  expect(reader()?.email).toBe('other@example.com');
+  rmSync(path);
+  expect(reader()).toBeNull();
+});

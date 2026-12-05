@@ -2,8 +2,8 @@ import type { RateWindow, SessionAccount, SessionSummary } from '@flux/protocol'
 import { eventPayloads, guards } from '@flux/protocol';
 
 // The session row's account and its usage as the summary sends them, read by the session store.
-// `account` is the JSON the spawn recorded (create-account-usage.ts), NULL for a session that never
-// spawned Claude since this shipped. Usage limits are the account's, so the windows are read in the
+// `account` is the JSON a spawn or a reading recorded (create-account-usage.ts), NULL for a session
+// with neither since this shipped. Usage limits are the account's, so the windows are read in the
 // same query from `account_usage` under the account's key, which every session on the account
 // writes; a session without a named account keys its readings by its own id.
 

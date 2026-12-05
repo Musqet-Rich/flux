@@ -409,7 +409,12 @@ type Ephemeral =
       unreadSeq?: number;
     } // the tree row's chip, status line or unread seq changed (ADR 0042 § 17)
   | { type: 'session.parent'; session: string; parent?: string; chain?: boolean; down?: boolean } // the session's place in the manager tree changed: the whole position, an absent field meaning none or false
-  | { type: 'session.account'; session: string; account?: SessionAccount; usage?: RateWindow[] } // the session's Claude account changed (§ 7 `SessionSummary.account`): at a spawn, or with a `rate_limit` reading after a `/login`; restates the account and its usage whole, an absent field meaning none
+  | {
+      type: 'session.account';
+      session: string;
+      account?: { kind: string; email?: string; org?: string };
+      usage?: RateWindow[];
+    } // the session's Claude account changed (§ 7 `SessionSummary.account`): at a spawn, or with a `rate_limit` reading after a `/login`; restates the account and its usage whole, an absent field meaning none
   | { type: 'device.revoked'; deviceId: string } // box → the device being revoked, then the box forgets its channel
   | { type: 'update.progress'; phase: 'fetching' | 'verifying' | 'installing' | 'restarting' } // self-update phase (ADR 0022)
   | {
@@ -681,7 +686,7 @@ Context size (ADR 0042 § 20, build step 1) is additive in the same way: `turn.e
 
 The alert stamp (ADR 0042 § 13) is additive in the same way: the envelope's `alert` and `hello.alerts` are new optional fields, so `protocol` stays 2. A cached older device ignores both and rings by its own rule; a newer device with an older box sees no `hello.alerts` and does the same. The stamp, the flag and the device's ring shipped in one release, so no box stamps without devices that honour it, and no device waits on a stamp no box sends.
 
-The session's account and usage are additive in the same way: `SessionSummary.account` and `usage` are new optional fields, so `protocol` stays 2 and a cached device ignores them. `session.account` (§ 6) is a new ephemeral that a cached device drops. Between lists a device keeps both current from that frame, which the box sends whenever a session's stored account changes, and by folding each live `rate_limit` event into the summaries of every session on the logging session's account, as the box does. The box sends the frame before the event whose reading revealed the change, so the fold lands under the new account. Readings logged before the box shipped this are not carried over.
+The session's account and usage are additive in the same way: `SessionSummary.account` and `usage` are new optional fields, so `protocol` stays 2 and a cached device ignores them. `session.account` (§ 6) is a new ephemeral that a cached device drops. Between lists a device keeps both current from that frame, which the box sends whenever a session's stored account changes, and by folding each live `rate_limit` event into the summaries of every session on the logging session's account, as the box does. The box sends the frame before the event whose reading revealed the change, so the fold lands under the new account. A change the box sees for one session moves every other live Claude session that had an account, each with its own frame, since the box has one login. A dropped frame leaves the device folding readings under the account it last knew until its next list. Readings logged before the box shipped this are not carried over.
 
 The tree rows' data (ADR 0042 § 17) is additive too: `SessionSummary.attention`, `lastStatus` and `unreadSeq`, `hello.attention` and the two frames `session.attention` and `session.parent` are optional or new, so `protocol` stays 2. `attention` is a loose string, so a later chip never fails a cached guard.
 

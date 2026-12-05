@@ -48,12 +48,13 @@ const configFile = (env: Env, home: string): string => {
   return wins ? legacyPath : main;
 };
 
-const oauthAccount = (path: string): SessionAccount | null => {
+// Undefined when the file is there but cannot be read or parsed.
+const oauthAccount = (path: string): SessionAccount | null | undefined => {
   let config: unknown;
   try {
     config = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
-    return null;
+    return undefined;
   }
   const oauth = isRecord(config) ? config['oauthAccount'] : undefined;
   if (!isRecord(oauth) || !isFilledString(oauth['emailAddress'])) return null;
@@ -72,6 +73,9 @@ const overridden = (env: Env): SessionAccount | null | undefined => {
   return on ? null : undefined;
 };
 
+// A config that is there but will not parse (caught mid-write: Claude Code falls back to writing
+// it in place) keeps the account last read and is read again next time, so a session's account
+// never flickers off and on. A missing config is no account.
 export const claudeAccountReader = (env: Env, home: string): (() => SessionAccount | null) => {
   let cached: { key: string; account: SessionAccount | null } | null = null;
   return () => {
@@ -79,8 +83,12 @@ export const claudeAccountReader = (env: Env, home: string): (() => SessionAccou
     if (fixed !== undefined) return fixed;
     const path = configFile(env, home);
     const stat = statOf(path);
-    const key = stat === null ? `${path}:none` : `${path}:${stat.size}:${stat.mtimeMs}`;
-    if (cached?.key !== key) cached = { key, account: oauthAccount(path) };
-    return cached.account;
+    if (stat === null) return null;
+    const key = `${path}:${stat.size}:${stat.mtimeMs}`;
+    if (cached?.key === key) return cached.account;
+    const account = oauthAccount(path);
+    if (account === undefined) return cached?.account ?? null;
+    cached = { key, account };
+    return account;
   };
 };
