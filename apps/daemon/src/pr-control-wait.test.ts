@@ -1,0 +1,174 @@
+import { expect, test } from 'vitest';
+
+import { prControlRig } from '../test/pr-control-rig.ts';
+import { prControl } from './pr-control.ts';
+
+// flux_pr_wait's daemon side (ADR 0045), over the real poller as in pr-control.test.ts.
+
+const { setup, status, wait, settle, pending } = prControlRig;
+
+test('a checks wait answers once every check on the head has finished', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', { checks: 'PENDING', running: ['test'] });
+  const waiting = prControl.wait(options, wait('checks'));
+  await settle();
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.set('o/r#7', { checks: 'FAILURE', failed: ['test'] });
+  await h.poller.tick();
+  const answer = await waiting;
+  expect(answer.outcome).toBe('met');
+  expect(answer.sighting?.state?.checks.state).toBe('FAILURE');
+});
+
+test('a wait already answered when it is made returns at once', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  expect(await prControl.wait(options, wait('checks'))).toMatchObject({ outcome: 'met' });
+});
+
+test('a change wait measures from the first state read, not from nothing', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('change'));
+  await settle();
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.set('o/r#7', { head: 'sha2' });
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met', sighting: { state: { headSha: 'sha2' } } });
+});
+
+test('a merge answers a merged wait, though the poll also takes the PR off the list', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('merged'));
+  await settle();
+  await h.poller.tick();
+  h.github.set('o/r#7', { state: 'MERGED' });
+  await settle();
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met', sighting: { state: { state: 'MERGED' } } });
+  expect(h.poller.cache.refs()).toEqual([]);
+});
+
+test('GitHub refusing to say ends a wait as refused, and the PR stays watched', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('review'));
+  await settle();
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.forbid('o/r#7');
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'refused', sighting: { refused: 'FORBIDDEN' } });
+  // Asked about while refused, s2 is watched too: it is asked about whatever s1 does.
+  const asked = prControl.status(options, { ...status, session: 's2' });
+  expect(await asked).toMatchObject({ outcome: 'refused' });
+  // FORBIDDEN keeps it watched (ADR 0045 § 7); only NOT_FOUND makes it gone.
+  const owners = h.poller.cache.owners({ owner: 'o', name: 'r', number: 7 });
+  expect(owners.map(([s]) => s)).toEqual(['s1', 's2']);
+});
+
+test('a PR that disappears ends a wait as gone; one no longer watched ends with what was read', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('review'));
+  const missing = prControl.wait(options, { ...wait('review'), number: 9 });
+  await settle();
+  await h.poller.tick();
+  expect(await missing).toMatchObject({ outcome: 'gone', number: 9 });
+  h.sessions.setArchived('s1', true);
+  await h.poller.tick();
+  // Its owner archived, nothing will read it again: the wait ends with the last state read.
+  expect(await waiting).toMatchObject({
+    outcome: 'unwatched',
+    sighting: { state: { state: 'OPEN' } },
+  });
+});
+
+test('a wait runs out at its timeout with the last state read', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('merged', { timeoutMs: 60_000 }));
+  await settle();
+  clock.ms += 61_000;
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'timeout',
+    sighting: { state: { state: 'OPEN' } },
+  });
+});
+
+test('a wait the real timer ends answers timeout; one never read says nothing more', async () => {
+  const { options } = setup();
+  expect(await prControl.wait(options, wait('merged', { timeoutMs: 1 }))).toEqual({
+    repo: 'o/r',
+    number: 7,
+    outcome: 'timeout',
+    sighting: null,
+  });
+});
+
+test('a caller that goes away ends its wait', async () => {
+  const { options } = setup();
+  const gone = new AbortController();
+  const waiting = prControl.wait(options, wait('merged'), gone.signal);
+  gone.abort();
+  expect(await waiting).toMatchObject({ outcome: 'timeout' });
+  const status2 = prControl.status(options, { ...status, number: 8 }, AbortSignal.abort());
+  expect(await status2).toMatchObject({ outcome: 'pending' });
+});
+
+test('a daemon that stops under a wait refuses it rather than spinning', async () => {
+  const { h, options } = setup();
+  const waiting = prControl.wait(options, wait('merged'));
+  await settle();
+  h.poller.halt();
+  await expect(waiting).rejects.toThrow('the daemon is stopping');
+  await expect(prControl.wait(options, wait('merged'))).rejects.toThrow('the daemon is stopping');
+});
+
+test('a wait on a named commit stops when someone else pushes over it', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', { head: 'aaaa1', checks: 'PENDING', running: ['test'] });
+  const waiting = prControl.wait(options, wait('checks', { sha: 'bbbb2' }));
+  await settle();
+  await h.poller.tick();
+  h.github.set('o/r#7', { head: 'bbbb2', checks: 'PENDING', running: ['test'] });
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.set('o/r#7', { head: 'cccc3', checks: 'SUCCESS', passed: ['test'] });
+  await h.poller.tick();
+  // One read of a third head may be a push in between: it must hold for a second.
+  expect(await pending(waiting)).toBe(true);
+  // A poll that fails reads nothing new: the same read is not a second one.
+  h.github.fail('boom');
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.fail(null);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'moved',
+    sighting: { state: { headSha: 'cccc3' } },
+  });
+});
+
+test('a wait that runs out on an old read says it is old, not that time ran out', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  clock.ms += 10 * 60_000;
+  const waiting = prControl.wait(options, wait('checks', { timeoutMs: 60_000 }));
+  await settle();
+  h.github.fail('rate limit');
+  clock.ms += 61_000;
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'stale',
+    sighting: { state: { checks: { state: 'SUCCESS' } } },
+  });
+});
