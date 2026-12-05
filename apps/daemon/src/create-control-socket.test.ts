@@ -189,6 +189,28 @@ test('a broadcast carries text and exactly one of a target list and children: tr
   expect(seen).toEqual(good);
 });
 
+test("the list's filters pass in their shapes and nothing else does (ADR 0046 § 4)", async () => {
+  const good = [
+    { type: 'sessions.list', session: 'm', repo: 'flux', state: ['idle', 'waiting_user'] },
+    { type: 'sessions.list', session: 'm', children: true, all: true },
+  ];
+  const bad = [
+    { type: 'sessions.list', session: 'm', repo: '' },
+    { type: 'sessions.list', session: 'm', state: [] },
+    { type: 'sessions.list', session: 'm', state: 'idle' },
+    { type: 'sessions.list', session: 'm', state: ['asleep'] },
+    { type: 'sessions.list', session: 'm', children: false },
+    { type: 'sessions.list', session: 'm', all: 'yes' },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(rejected.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});
+
 test('a stale socket file is replaced on listen', async () => {
   await socket.close();
   const again = createControlSocket({ path, handle: () => Promise.resolve({}) });

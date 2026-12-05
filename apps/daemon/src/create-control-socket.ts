@@ -7,6 +7,8 @@ import { createInterface } from 'node:readline';
 
 import type { ReportMode } from './chain-floor/create-report-store.ts';
 import { managerEvents } from './manager-events.ts';
+import type { FleetFilter } from './manager/fleet-filter.ts';
+import { fleetFilter } from './manager/fleet-filter.ts';
 import type { PrUntil } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 
@@ -26,7 +28,8 @@ export type ControlRequest =
   | { type: 'compact'; session: string; focus?: string }
   // `path` is the agent's, absolute or relative to the session's worktree.
   | { type: 'offer'; session: string; path: string; note?: string }
-  | { type: 'sessions.list'; session: string }
+  // `flux_sessions_list` (ADR 0046 § 4): the filters, each optional (manager/fleet-filter.ts).
+  | ({ type: 'sessions.list'; session: string } & FleetFilter)
   | {
       type: 'session.open';
       session: string;
@@ -173,7 +176,7 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'offer':
       return filled(v['session']) && filled(v['path']) && isOptional(v['note'], isString);
     case 'sessions.list':
-      return filled(v['session']);
+      return fleetFilter.isList(v);
     case 'session.open':
       return isOpen(v);
     case 'session.send':

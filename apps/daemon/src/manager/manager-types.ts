@@ -1,6 +1,7 @@
 import type { AgentSpec, FluxEvent, RpcMethods, SessionSummary } from '@flux/protocol';
 
 import type { ReportStore } from '../chain-floor/create-report-store.ts';
+import type { LastReports } from '../attention/last-report.ts';
 import type { AskRegistry } from '../create-ask-registry.ts';
 import type { ControlRequest } from '../create-control-socket.ts';
 import type { EventLog } from '../create-event-log.ts';
@@ -45,6 +46,12 @@ export interface ManagerControlOptions {
     refuse: (manager: string, target: string) => void;
     kind: (session: string) => string | null;
   };
+  // A repository name or path resolved as the open resolves it (resolve-repo-name.ts), refusing an
+  // unknown or ambiguous name with the candidates; the list's `repo` filter (ADR 0046 § 4). Absent
+  // in tests that do not exercise it, where the path is taken as given.
+  resolveRepo?: (repo: string) => Promise<string>;
+  // Each session's last report (ADR 0046 § 2), shown by the list; absent in tests that skip it.
+  lastReports?: Pick<LastReports, 'get'>;
 }
 
 export type ManagerRequest = Extract<

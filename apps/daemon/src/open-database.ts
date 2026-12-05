@@ -310,6 +310,12 @@ const addedColumns = [
   // poller lets go of it after a day without asking (ADR 0045, follow-up); NULL for one that
   // published the PR.
   { table: 'pr_watch', column: 'asked', type: 'TEXT' },
+  // Each session's last report, its kind, summary, seq and time (ADR 0046 § 2,
+  // attention/last-report.ts); NULL until the session first reports.
+  { table: 'sessions', column: 'report_kind', type: 'TEXT' },
+  { table: 'sessions', column: 'report_summary', type: 'TEXT' },
+  { table: 'sessions', column: 'report_seq', type: 'INTEGER' },
+  { table: 'sessions', column: 'report_at', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

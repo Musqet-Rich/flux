@@ -36,7 +36,14 @@ const acted = (h: ReturnType<typeof setup>): number =>
 test('a general lists only its subtree; the field marshal and a plain manager list everything', async () => {
   const h = setup();
   expect(await listed(h, 'gen')).toEqual(['cap']);
-  const all = ['cap', 'fm', 'gen', 'kid', 'mgr', 'old', 'orph', 'other', 'own'];
+  // `all: true` lifts the list's default scope, never the reach (ADR 0046 § 4).
+  const widened = (await h.handle({ type: 'sessions.list', session: 'gen', all: true })) as {
+    sessions: { session: string }[];
+    hidden: number;
+  };
+  expect(widened).toMatchObject({ sessions: [{ session: 'cap' }], hidden: 0 });
+  // Archived sessions stay out of every list (ADR 0046 § 4), so `old` is not among them.
+  const all = ['cap', 'fm', 'gen', 'kid', 'mgr', 'orph', 'other', 'own'];
   expect(await listed(h, 'fm')).toEqual(all);
   expect(await listed(h, 'mgr')).toEqual(all);
 });

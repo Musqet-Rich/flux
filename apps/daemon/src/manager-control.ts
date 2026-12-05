@@ -41,7 +41,7 @@ const handleManagerRequest = async (
     throw new DaemonError('bad_params', `session ${request.session} is not a manager`);
   }
   const audit = makeAudit(options, request.session);
-  if (request.type === 'sessions.list') return managerVerbs.list(options, caller);
+  if (request.type === 'sessions.list') return managerVerbs.list(options, caller, request);
   if (request.type === 'events.read') return chainEvents(options, caller, request);
   // Each target is a whole `session.send` back through this handler (manager-broadcast.ts).
   if (request.type === 'session.broadcast') {

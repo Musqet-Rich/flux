@@ -8,6 +8,8 @@ import type { AttentionFrames } from './attention-frames.ts';
 import { attentionFrames } from './attention-frames.ts';
 import type { Run } from './attention-row.ts';
 import { attentionRow } from './attention-row.ts';
+import type { LastReports } from './last-report.ts';
+import { lastReport } from './last-report.ts';
 import type { RoutingCounts } from './routing-counts.ts';
 import { routingCounts } from './routing-counts.ts';
 
@@ -17,7 +19,8 @@ import { routingCounts } from './routing-counts.ts';
 // row is written, so a turn's own events send none: attention-row.ts), and
 // `session.parent` when an operator tree call moved it (attention-frames.ts). Also keeps the § 6
 // counters (routing-counts.ts). With the chain gate closed it reads and writes nothing, so no
-// summary changes. Later slices call `treeChanged` when they set `down` (§ 10), and feed the
+// summary changes, except each session's last report (ADR 0046 § 2, last-report.ts), which is on
+// no summary and is kept whatever the gate, for the manager tools. Later slices call `treeChanged` when they set `down` (§ 10), and feed the
 // chip's `paused` and `held` (attention-chip.ts).
 
 export interface Attention {
@@ -32,6 +35,8 @@ export interface Attention {
   // Writes the unread seqs a turn's events kept in memory, before a session list is sent.
   flush: () => void;
   counts: RoutingCounts;
+  // Each session's last report (ADR 0046 § 2), kept whether the gate is open or not.
+  lastReports: LastReports;
 }
 
 interface Parts {
@@ -98,6 +103,7 @@ export const createAttention = (options: {
   const { db, sessions } = options;
   const counts = routingCounts(db, () => new Date());
   const parts: Parts = { db, sessions, row: attentionRow(db), counts, runs: new Map() };
+  const lastReports = lastReport.store(db);
   let sinks: Parameters<Attention['connect']>[0] | null = null;
   let frames = attentionFrames(() => {});
   const open = (): boolean => sinks !== null && chainGate.open(sinks);
@@ -110,10 +116,12 @@ export const createAttention = (options: {
       for (const s of sessions.list()) frames.seen(s);
     },
     observe: (event) => {
-      if (!open() || !fluxEvent.isKnown(event)) return;
+      if (!fluxEvent.isKnown(event)) return;
       // Never thrown into the event path: a fault loses one chip update, not the session.
       try {
-        observeOne(parts, frames, event);
+        // Before the gate: every session's last report is kept, chain or not (ADR 0046 § 2).
+        lastReports.fold(event);
+        if (open()) observeOne(parts, frames, event);
       } catch (error) {
         console.error(`flux daemon: session ${event.session}: attention failed: ${String(error)}`);
       }
@@ -131,5 +139,6 @@ export const createAttention = (options: {
       if (open()) parts.row.flush();
     },
     counts,
+    lastReports,
   };
 };

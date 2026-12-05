@@ -144,11 +144,11 @@ test('a caller the store does not know is rejected, not treated as a manager', a
   await expect(handle({ type: 'sessions.list', session: 'ghost' })).rejects.toThrow(/no session/u);
 });
 
-test('a manager lists the fleet without auditing anything', async () => {
+test('a manager lists the fleet without auditing anything, archived sessions left out', async () => {
   const { handle, emitted } = setup();
   const result = await handle({ type: 'sessions.list', session: 'mgr' });
   const sessions = (result as { sessions: { session: string; title: string }[] }).sessions;
-  expect(sessions.map((s) => s.session).toSorted()).toEqual(['arch', 'mgr', 'plain', 's2']);
+  expect(sessions.map((s) => s.session).toSorted()).toEqual(['mgr', 'plain', 's2']);
   expect(sessions.find((s) => s.session === 's2')).toMatchObject({
     title: 'Worker',
     harness: 'claude',
