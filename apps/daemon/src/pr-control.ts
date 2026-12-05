@@ -25,6 +25,9 @@ export interface PrControlOptions {
   prPoller: Pick<PrPoller, 'watch' | 'known' | 'polled' | 'cache'>;
   log: Pick<EventLog, 'prHistory'>;
   now?: () => number;
+  // When this daemon started (epoch ms): a re-issued wait counts only what it logged
+  // (pr-wait-since.ts). None counts every event.
+  booted?: number;
 }
 
 export type { PrUntil } from './pr-wait-since.ts';
@@ -245,7 +248,8 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
       ...prior,
       ...(sha === undefined ? {} : { sha }),
     };
-    const outcome = prWaitSince.met(measure, w.since, history, ref);
+    const since = w.since === undefined ? undefined : { at: w.since, booted: options.booted ?? 0 };
+    const outcome = prWaitSince.met(measure, since, history, ref);
     if (outcome !== null) return answer(ref, outcome, seen);
   }
   const last = seen ?? options.prPoller.known(ref);

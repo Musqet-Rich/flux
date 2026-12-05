@@ -4,7 +4,8 @@ import { prControlRig } from '../test/pr-control-rig.ts';
 import { prControl } from './pr-control.ts';
 
 // A flux_pr_wait the tool re-issued after a daemon restart (wait-again.ts) says when the first
-// began (`since`), so what happened while the daemon was down still answers it (ADR 0045, Follow-up: a wait across a daemon restart).
+// began (`since`), so what happened while the daemon was down still answers it (ADR 0045,
+// Follow-up: a wait across a daemon restart).
 
 const { setup, wait, pending } = prControlRig;
 
@@ -97,4 +98,25 @@ test('a re-issued review wait is met by a review from before its start first rea
   expect(await prControl.wait(options, wait('review', { since }))).toMatchObject({
     outcome: 'met',
   });
+});
+
+test('a re-issued change wait is not met by what the last daemon first told an asking session', async () => {
+  const { h, options, clock } = setup();
+  // s2 published the PR and its checks passed; s1 asks with a change wait at 20:00, measuring from
+  // a read that already shows them, and the next poll first tells s1 the verdict.
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s2', 'o/r', 7);
+  await h.poller.tick();
+  const first = clock.ms;
+  void prControl.wait({ ...options, now: () => first }, wait('change', { timeoutMs: 60_000 }));
+  await pending(Promise.resolve());
+  h.clock.ms += 30_000;
+  vi.setSystemTime(h.clock.ms);
+  await h.poller.tick();
+  expect(h.changes('s1')).toMatchObject([{ change: 'checks_passed' }]);
+  // The daemon restarts at 20:01; the wait is re-issued from 20:00.
+  clock.ms += 60_000;
+  vi.setSystemTime(clock.ms);
+  const again = { ...options, booted: clock.ms };
+  expect(await pending(prControl.wait(again, wait('change', { since: first })))).toBe(true);
 });

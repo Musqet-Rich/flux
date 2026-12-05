@@ -147,8 +147,8 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
 };
 
 // A re-issued wait's first done or blocked report logged since `since`, read from the target's log
-// (its newest `sinceLimit` reports, far more than an hour holds),
-// so one followed by other reports during the gap still counts.
+// (its newest `sinceLimit` reports, far more than an hour holds), so one followed by other reports
+// during the gap still counts.
 const reportedSince = (
   options: ManagerControlOptions,
   session: string,

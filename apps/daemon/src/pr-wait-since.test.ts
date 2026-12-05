@@ -9,6 +9,7 @@ import { prWaitSince } from './pr-wait-since.ts';
 
 const since = Date.parse('2026-12-04T19:59:00Z');
 const ref = { owner: 'o', name: 'r', number: 7 };
+const at = { at: since, booted: 0 };
 
 const review = (submittedAt: string) => ({ state: 'APPROVED', author: 'rev', submittedAt });
 
@@ -56,17 +57,17 @@ test('a review or change wait drops reviews submitted since; one with no time st
   const undated = review('');
   const from = pr([old, undated, review('2026-12-04T19:59:00Z')]);
   for (const until of ['review', 'change'] as const) {
-    expect(prWaitSince.baseline(until, from, since, () => [], ref).from.reviews).toEqual([
+    expect(prWaitSince.baseline(until, from, at, () => [], ref).from.reviews).toEqual([
       old,
       undated,
     ]);
   }
   // GitHub's time is to the second: a review in the first call's second counts as since.
-  expect(prWaitSince.baseline('review', from, since + 500, () => [], ref).from.reviews).toEqual([
-    old,
-    undated,
-  ]);
-  expect(prWaitSince.baseline('checks', from, since, () => [], ref)).toEqual({
+  expect(
+    prWaitSince.baseline('review', from, { at: since + 500, booted: 0 }, () => [], ref).from
+      .reviews,
+  ).toEqual([old, undated]);
+  expect(prWaitSince.baseline('checks', from, at, () => [], ref)).toEqual({
     from,
     changed: false,
   });
@@ -74,14 +75,14 @@ test('a review or change wait drops reviews submitted since; one with no time st
 
 test('only a pr.changed about this PR logged since counts, and only for a change wait', () => {
   const from = pr([]);
-  const at = (history: FluxEvent[], until: 'change' | 'merged' = 'change') =>
-    prWaitSince.baseline(until, from, since, () => history, ref).changed;
-  expect(at([changed('2026-12-04T19:59:00Z')])).toBe(true);
-  expect(at([changed('2026-12-04T19:59:00Z')], 'merged')).toBe(false);
-  expect(at([changed('2026-12-04T19:58:59Z')])).toBe(false);
-  expect(at([changed('2026-12-04T19:59:30Z', 'o/r', 8)])).toBe(false);
-  expect(at([changed('2026-12-04T19:59:30Z', 'not a repo')])).toBe(false);
-  expect(at([event('pr.published', '2026-12-04T19:59:30Z', { repo: 'o/r' })])).toBe(false);
+  const met = (history: FluxEvent[], until: 'change' | 'merged' = 'change') =>
+    prWaitSince.baseline(until, from, at, () => history, ref).changed;
+  expect(met([changed('2026-12-04T19:59:00Z')])).toBe(true);
+  expect(met([changed('2026-12-04T19:59:00Z')], 'merged')).toBe(false);
+  expect(met([changed('2026-12-04T19:58:59Z')])).toBe(false);
+  expect(met([changed('2026-12-04T19:59:30Z', 'o/r', 8)])).toBe(false);
+  expect(met([changed('2026-12-04T19:59:30Z', 'not a repo')])).toBe(false);
+  expect(met([event('pr.published', '2026-12-04T19:59:30Z', { repo: 'o/r' })])).toBe(false);
 });
 
 test('a review wait is met only by a logged review, a change wait by any change', () => {
@@ -93,9 +94,17 @@ test('a review wait is met only by a logged review, a change wait by any change'
     change: 'review',
     headSha: 'abc123',
   });
-  const at = (history: FluxEvent[], until: 'review' | 'change') =>
-    prWaitSince.baseline(until, from, since, () => history, ref).changed;
-  expect(at([reviewed], 'review')).toBe(true);
-  expect(at([changed('2026-12-04T19:59:30Z')], 'review')).toBe(false);
-  expect(at([reviewed], 'change')).toBe(true);
+  const met = (history: FluxEvent[], until: 'review' | 'change') =>
+    prWaitSince.baseline(until, from, at, () => history, ref).changed;
+  expect(met([reviewed], 'review')).toBe(true);
+  expect(met([changed('2026-12-04T19:59:30Z')], 'review')).toBe(false);
+  expect(met([reviewed], 'change')).toBe(true);
+});
+
+test('only what this daemon logged counts: the last one logged it while the first call waited', () => {
+  const booted = Date.parse('2026-12-04T19:59:40Z');
+  const met = (ts: string) =>
+    prWaitSince.baseline('change', pr([]), { at: since, booted }, () => [changed(ts)], ref).changed;
+  expect(met('2026-12-04T19:59:30Z')).toBe(false);
+  expect(met('2026-12-04T19:59:40Z')).toBe(true);
 });
