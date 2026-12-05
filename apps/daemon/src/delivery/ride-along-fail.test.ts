@@ -36,7 +36,27 @@ const unspawnable = (h: SessionHarness) =>
     emitEphemeral: () => {},
   });
 
-const setup = async (emitThrows: boolean) => {
+// Where a wake throws once as it is made: its `wake` row's emit, or its text (the manager's
+// context size, read inside the inbox move).
+type Fault = 'emit' | 'text' | null;
+
+const faulty = (h: SessionHarness, fault: Fault) => {
+  const left = { emit: fault === 'emit' ? 1 : 0, text: fault === 'text' ? 1 : 0 };
+  const once = (which: 'emit' | 'text'): void => {
+    left[which] -= 1;
+    if (left[which] === 0) throw new DaemonError('internal', `${which} failed`);
+  };
+  const emit = (): void => {
+    once('emit');
+  };
+  const context = (session: string) => {
+    once('text');
+    return h.sessions.context(session);
+  };
+  return { emit, sessions: { ...h.sessions, context } };
+};
+
+const setup = async (fault: Fault) => {
   const h = await sessionHarness();
   h.db.prepare('UPDATE sessions SET manager = 1, chain = 1').run();
   h.sessions.create({ ...h.sessions.get('s1'), session: 'c', parent: 's1', manager: false });
@@ -49,12 +69,15 @@ const setup = async (emitThrows: boolean) => {
     return { cancel: () => {} };
   };
   const settings = { getRouting: () => true };
-  const delivery = createDelivery({ ...h, inbox, settings, now: () => clock.t, schedule });
-  const throws = { left: emitThrows ? 1 : 0 };
-  const emit = (): void => {
-    throws.left -= 1;
-    if (throws.left === 0) throw new DaemonError('internal', 'emit failed');
-  };
+  const { emit, sessions } = faulty(h, fault);
+  const delivery = createDelivery({
+    ...h,
+    sessions,
+    inbox,
+    settings,
+    now: () => clock.t,
+    schedule,
+  });
   delivery.connect({ emit, supervisor: () => supervisor, chainGate: true });
   const entry = { id: 'e1', manager: 's1', child: 'c', kind: 'done', waking: true, text: 'ok' };
   inbox.add(entry, () => {});
@@ -80,7 +103,7 @@ const setup = async (emitThrows: boolean) => {
 };
 
 test('a ride whose spawn throws settles as failed, and the next wake still goes', async () => {
-  const t = await setup(false);
+  const t = await setup(null);
   await expect(t.send()).rejects.toMatchObject({ code: 'agent_unavailable' });
   expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
   expect(t.supervisor.unconsumed()).toBe(false);
@@ -91,7 +114,7 @@ test('a ride whose spawn throws settles as failed, and the next wake still goes'
 });
 
 test('a ride that throws as it is made sends its entries back and the write goes alone', async () => {
-  const t = await setup(true);
+  const t = await setup('emit');
   await expect(t.send()).rejects.toMatchObject({ code: 'agent_unavailable' });
   expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
   t.fire();
@@ -100,15 +123,21 @@ test('a ride that throws as it is made sends its entries back and the write goes
   await t.close();
 });
 
-test('a paced wake that throws as it is made is retried only after the spacing', async () => {
-  const t = await setup(true);
-  t.routed();
-  t.fire();
-  expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
-  t.fire(23);
-  expect(t.wakes()).toBe(1);
-  t.fire();
-  await flush();
-  expect(t.wakes()).toBe(2);
-  await t.close();
-});
+// A fault in the text rolls the `wake` row back; either way a failure is counted, and the next
+// wake is armed for after the spacing.
+test.each<Fault>(['emit', 'text'])(
+  'a paced wake whose %s throws is retried after it',
+  async (f) => {
+    const t = await setup(f);
+    t.routed();
+    t.fire();
+    expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
+    const made = t.wakes();
+    t.fire(23);
+    expect(t.wakes()).toBe(made);
+    t.fire();
+    await flush();
+    expect(t.wakes()).toBe(made + 1);
+    await t.close();
+  },
+);
