@@ -12,6 +12,7 @@ import { unrouteContext } from './unroute-context.ts';
 
 // What the operator's override (ADR 0042 § 15, override.ts) and `routing: off` (routing-off.ts)
 // share: which sessions are routed, dropping the entries about one, and sending one to the phone.
+// The notes the override leaves are in override-notes.ts.
 
 export interface OverrideOptions {
   sessions: SessionStore;
@@ -44,21 +45,6 @@ const dropAbout = (o: OverrideOptions, session: string, kind?: string): InboxEnt
   return open;
 };
 
-// § 15's "drops entries about it, and leaves a note": the note goes, digest, to the nearest live
-// ancestor it had, and the session stops being routed (§ 20's drop rule). With no live ancestor
-// (a `down` manager's captain) the entries still go, with no note. Returns the entries dropped.
-const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: string) => {
-  const dropped = dropAbout(o, session);
-  const manager = routePlan.nearestLive(tree, session);
-  if (manager === null || tree.get(session)?.chain === true) return dropped;
-  const what =
-    dropped.length === 0 ? '' : `; ${String(dropped.length)} undelivered entries about it dropped`;
-  const note = { manager, kind: 'note', waking: false, text: `${words}${what}` };
-  o.write(session, { copies: [], notes: [note] });
-  unrouted(o, session);
-  return dropped;
-};
-
 // § 10's escalation of one open entry: `escalated` on the child's log, and a push unless the phone
 // already has it (`operatorPushed`) or a nudge sequence's idle push will carry it (`stuckExempt`).
 // True when a push was sent.
@@ -83,6 +69,5 @@ export const overrideParts: {
   routed: typeof routed;
   unrouted: typeof unrouted;
   dropAbout: typeof dropAbout;
-  leaving: typeof leaving;
   escalate: typeof escalate;
-} = { routed, unrouted, dropAbout, leaving, escalate };
+} = { routed, unrouted, dropAbout, escalate };

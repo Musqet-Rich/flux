@@ -56,7 +56,7 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
     ['c', 'note', 'queued'],
   ]);
   expect(t.entries('g')[1]?.text).toBe(
-    'archived by the operator; 1 undelivered entries about it dropped',
+    'archived by the operator; 1 undelivered entry about it dropped | blocked: status: s / needs: a key / next: n',
   );
   expect(notified(t, 'c')).toBe('high');
 });

@@ -69,10 +69,11 @@ const prefixed = (prefix: string, line: string): string =>
 
 export const entryText: {
   cap: number;
+  cut: typeof cut;
   clip: typeof clip;
   short: typeof short;
   plain: typeof plain;
   prefixed: typeof prefixed;
   stopped: typeof stopped;
   report: typeof report;
-} = { cap, clip, short, plain, prefixed, stopped, report };
+} = { cap, cut, clip, short, plain, prefixed, stopped, report };

@@ -4,6 +4,7 @@ import { childCap } from '../tree/child-cap.ts';
 import type { TreeIndex } from '../tree/tree-index.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import type { UnchainPlan } from '../tree/unchain.ts';
+import { overrideNotes } from './override-notes.ts';
 import type { OverrideOptions } from './override-parts.ts';
 import { overrideParts } from './override-parts.ts';
 import { relayMarks } from './relay-marks.ts';
@@ -15,7 +16,8 @@ import { unrouteContext } from './unroute-context.ts';
 // a detach or re-parent. Only with the chain gate open (the router's check): with it closed no
 // session is in a tree and nothing here runs.
 
-const { routed, unrouted, dropAbout, leaving, escalate } = overrideParts;
+const { routed, unrouted, dropAbout, escalate } = overrideParts;
+const { leaving } = overrideNotes;
 
 const open = ['queued', 'in_flight'] as const;
 
@@ -92,9 +94,10 @@ const archived = (o: OverrideOptions, session: string): void => {
   const told = new Set<string>();
   const rearmed = heir === null ? parentDown(o, session, told) : new Set<string>();
   if (heir !== null) {
-    const dropped = dropAbout(o, session).length;
-    const what = dropped === 0 ? '' : `; ${String(dropped)} undelivered entries about it dropped`;
-    const text = `archived by the operator; its inbox and sessions move to you${what}`;
+    const text = overrideNotes.dropped(
+      'archived by the operator; its inbox and sessions move to you',
+      dropAbout(o, session),
+    );
     o.write(session, { copies: [], notes: [{ manager: heir, kind: 'note', waking: false, text }] });
     o.inbox.move(session, heir);
   }
@@ -127,11 +130,9 @@ const detaching = (o: OverrideOptions, session: string, parent: string | null): 
 
 // `sessions.setChain` off took a manager from its live parent: that parent is told, as `leaving`
 // tells a manager of a detach.
-const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, dropped: number) => {
+const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, text: string) => {
   const parent = tree.get(manager)?.parent;
   if (parent === undefined || routePlan.nearestLive(tree, manager) !== parent) return;
-  const what = dropped === 0 ? '' : `; ${String(dropped)} undelivered entries about it dropped`;
-  const text = `chain turned off by the operator${what}`;
   o.write(manager, { copies: [], notes: [{ manager: parent, kind: 'note', waking: false, text }] });
 };
 
@@ -168,8 +169,8 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): voi
     if (was) unrouted(o, session);
   }
   for (const manager of change.unchained) {
-    const dropped = dropAbout(o, manager).length;
-    if (note && manager === change.unchained[0]) noteParent(o, tree, manager, dropped);
+    const text = overrideNotes.dropped('chain turned off by the operator', dropAbout(o, manager));
+    if (note && manager === change.unchained[0]) noteParent(o, tree, manager, text);
   }
 };
 
