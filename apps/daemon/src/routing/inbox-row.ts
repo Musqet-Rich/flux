@@ -36,6 +36,7 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   askId: text(row['ask_id']),
   operator: text(row['operator']),
   also: ids(row['also']),
+  idle: row['idle'] === 1,
   operatorPushed: row['operator_pushed'] === 1,
   stuckExempt: row['stuck_exempt'] === 1,
   state: stateOf(row['state']),

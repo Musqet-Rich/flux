@@ -16,6 +16,7 @@ const entry = (over: Partial<InboxEntry>): InboxEntry => ({
   askId: null,
   operator: null,
   also: [],
+  idle: false,
   operatorPushed: false,
   stuckExempt: false,
   state: 'in_flight',
@@ -43,6 +44,12 @@ test('the line adds the history, the other recipients and the operator', () => {
   const line = one({ history: 'crashed 10:02', also: ['g2'], operator: 'ship it' });
   expect(line).toContain(
     'next: wait (was: crashed 10:02) (also sent to g2) (operator involved: "ship it")',
+  );
+});
+
+test("an entry from a turn that left its child quiet says so after the report (§ 22's idle lane)", () => {
+  expect(one({ idle: true, history: 'done 10:02' })).toContain(
+    'next: wait (was: done 10:02) (idle, nothing queued)',
   );
 });
 

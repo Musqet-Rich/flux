@@ -11,9 +11,13 @@ const notes = new Set(['context-high', 'write.dropped', 'note']);
 
 const isState = (kind: string): boolean => kind !== 'ask' && !notes.has(kind);
 
-// Whether entries of these two kinds, for one child, coalesce.
-const replaces = (a: string, b: string): boolean =>
-  isState(a) ? isState(b) : a === 'context-high' && b === 'context-high';
+// Whether entries of these two kinds, for one child, coalesce. A late `idle` (§ 22) replaces only
+// an older `idle`, so it never hides the report of the turn it follows; any newer state entry
+// replaces it.
+const replaces = (a: string, b: string): boolean => {
+  if (a === 'idle') return b === 'idle';
+  return isState(a) ? isState(b) : a === 'context-high' && b === 'context-high';
+};
 
 // "done 10:20", on the box's UTC clock.
 const label = (e: Merging): string =>

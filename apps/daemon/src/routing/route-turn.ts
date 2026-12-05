@@ -3,6 +3,7 @@ import type { EventPayloads, FluxEvent } from '@flux/protocol';
 import type { TreeIndex } from '../tree/tree-index.ts';
 import type { Draft, Drafts, TurnFacts } from './route-drafts.ts';
 import { routeDrafts } from './route-drafts.ts';
+import { idleLane } from './idle-lane.ts';
 import { routeMarks } from './route-marks.ts';
 import { routePlan } from './route-plan.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
@@ -16,9 +17,11 @@ import type { TurnEnd, TurnTally } from './turn-tally.ts';
 
 const { writesOf, operatorMessage, modeOf, sourcesOf } = turnSources;
 
+type Writing = Pick<PartsOptions, 'inbox' | 'log' | 'emit' | 'newId'>;
+
 // Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
 // nothing committed unbroadcast.
-const write = (o: PartsOptions, child: string, drafts: Drafts): void => {
+const write = (o: Writing, child: string, drafts: Drafts): void => {
   const add = (draft: Draft, id: string): void => {
     let routed: FluxEvent | null = null;
     o.inbox.add({ ...draft, id, child }, (s) => {
@@ -49,19 +52,43 @@ const reachedBy = (o: PartsOptions, session: string, t: TurnTally): void => {
 const managerFacts = (o: PartsOptions, tree: TreeIndex, session: string, sources: string[]) =>
   tree.get(session)?.chain === true
     ? {
-        subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session),
+        subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session, o.quiet),
         nothingDue: subtreeQuiet.nothingDue(o.inbox, session),
         gated: !sources.includes('operator'),
       }
     : null;
 
-const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): TurnFacts => {
+// § 22's idle lane for the turn (idle-lane.ts): whether it left a routed captain quiet.
+const idleOf = (
+  o: PartsOptions,
+  session: string,
+  t: TurnTally,
+  f: Pick<TurnFacts, 'plan' | 'crash'>,
+) =>
+  idleLane.check({
+    ...f,
+    chain: o.tree().get(session)?.chain === true,
+    interrupted: t.interrupted,
+    unconsumed: writesOf(o, session, t).length < t.writes.length,
+    held: o.quiet.held(session),
+    tasks: o.quiet.tasks(session),
+    batch:
+      f.plan.kind === 'senders' &&
+      f.plan.targets.every((m) => modeOf(o, session, t, m) === 'batch'),
+  });
+
+type Facts = TurnFacts & { check: ReturnType<typeof idleLane.check> };
+
+const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): Facts => {
   const provenance = sourcesOf(o, session, t);
   const tree = o.tree();
   const plan = routePlan.plan(tree, session, provenance, o.covers);
   const manager = managerFacts(o, tree, session, provenance);
   const completion = manager?.subtreeQuiet === true;
+  const check = idleOf(o, session, t, { plan, crash: end === 'crashed' });
   return {
+    check,
+    idle: check?.quiet === true,
     plan,
     tally: t,
     provenance,
@@ -83,6 +110,7 @@ const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): 
   const facts = turnFacts(o, session, t, end);
   const drafts = routeDrafts.turn(facts);
   write(o, session, drafts);
+  o.idle.ended(session, facts.check);
   routeMarks.kept(o.marks, o.tree(), session, { ...facts, drafts });
 };
 

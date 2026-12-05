@@ -65,9 +65,9 @@ const statements = (db: DatabaseSync) => ({
   ),
   insert: db.prepare(
     `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes,
-      reply_seq, ask_id, operator, also, operator_pushed, stuck_exempt, wake_seq, failures,
+      reply_seq, ask_id, operator, also, idle, operator_pushed, stuck_exempt, wake_seq, failures,
       arrived_at, created_at, updated_at) VALUES ($manager, $id, $child, $kind, $state, $waking,
-      $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $operator_pushed,
+      $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $idle, $operator_pushed,
       $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at)`,
   ),
   supersede: db.prepare(
@@ -162,6 +162,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     ask_id: entry.askId ?? null,
     operator: entry.operator ?? null,
     also: entry.also === undefined || entry.also.length === 0 ? null : JSON.stringify(entry.also),
+    idle: flag(entry.idle === true),
     wake_seq: null,
     created_at: at,
     updated_at: at,

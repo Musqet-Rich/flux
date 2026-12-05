@@ -37,6 +37,8 @@ export interface TurnFacts {
   manager: ManagerFacts | null;
   // The `operator` plan's ancestor is armed: its next `done` note wakes it, once (§ 5).
   armed: boolean;
+  // § 22's idle lane (idle-lane.ts): a routed captain's turn that left it quiet.
+  idle: boolean;
 }
 
 type Extra = Pick<Draft, 'replySeq' | 'operator' | 'askId'>;
@@ -121,7 +123,13 @@ const turn = (f: TurnFacts): Drafts => {
     const found = outcomeOf(f, plan.kind === 'senders' ? [f.modeOf(manager)] : []);
     if (found === null) return [];
     const { kind, waking, text } = tally.limited ? limitedOf(found) : found;
-    return [{ manager, kind, waking, text, ...extra, ...others(plan.targets, manager) }];
+    const draft = { manager, kind, waking, text, ...extra, ...others(plan.targets, manager) };
+    if (!f.idle) return [draft];
+    // Waking from an `each` send, as is an ancestor's outcome unless a `wake` turn's (§ 6's digest
+    // progress); never for a § 19 repeat.
+    const each =
+      plan.kind === 'senders' ? f.modeOf(manager) === 'each' : !f.provenance.includes('wake');
+    return [{ ...draft, idle: true, waking: waking || (each && found.asked !== 'repeat') }];
   });
   if (base === null) return { copies, notes: [], outcome: raw };
   const words = tally.limited ? `${limitedOf(base).kind}, ${limitWords}` : base.kind;

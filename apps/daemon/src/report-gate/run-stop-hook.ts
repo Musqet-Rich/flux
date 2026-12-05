@@ -39,7 +39,8 @@ const decide = async (args: readonly string[], text: string): Promise<string> =>
     return '';
   }
   const last = input['last_assistant_message'];
-  // The entries' shape is uncaptured (the fixture's list is empty), so only the count is read.
+  // It lists only tasks still running; one that ended is gone from it
+  // (fixtures/claude/stop-hook-tasks.hook-input.jsonl), so only the count is read.
   const tasks = input['background_tasks'];
   const reply = await mcpControl(socket)({
     type: 'stop.check',

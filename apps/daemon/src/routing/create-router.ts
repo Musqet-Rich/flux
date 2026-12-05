@@ -7,6 +7,7 @@ import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import { contextHigh } from './context-high.ts';
+import type { PartsInput } from './route-parts.ts';
 import { routeParts } from './route-parts.ts';
 import type { RouterOverride, RouterSinks } from './router-override.ts';
 import { routerOverride } from './router-override.ts';
@@ -39,13 +40,44 @@ export interface Router extends RouterOverride {
   closed: (session: string) => void;
   // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
   forget: (session: string) => void;
+  // What kept the session active under § 4's quiet test has ended (a hold, S2-14's): a routed
+  // captain now quiet raises its `idle` (§ 22).
+  quietChanged: (session: string) => void;
 }
 
 export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
+  // § 4's send hold (S2-14); none until then. The clock and timers § 22's late `idle` uses.
+  held?: PartsInput['held'];
+  now?: () => number;
+  schedule?: PartsInput['schedule'];
 }
+
+const realSchedule: PartsInput['schedule'] = (run, ms) => {
+  const handle = setTimeout(run, Math.max(0, ms));
+  handle.unref();
+  return {
+    cancel: () => {
+      clearTimeout(handle);
+    },
+  };
+};
+
+// § 4's hold and § 22's clock and timers; a timer that fires once the gate has closed, or
+// routing is off, does nothing.
+const quietOptions = (options: RouterOptions, open: () => boolean) => {
+  const schedule = options.schedule ?? realSchedule;
+  return {
+    held: options.held ?? ((): boolean => false),
+    now: options.now ?? Date.now,
+    schedule: (run: () => void, ms: number) =>
+      schedule(() => {
+        if (open()) run();
+      }, ms),
+  };
+};
 
 const audit = new Set(['routed', 'wake', 'escalated']);
 
@@ -54,6 +86,7 @@ export const createRouter = (options: RouterOptions): Router => {
   const open = (): boolean => sinks !== null && routingGate.on(sinks, options.settings);
   const parts = routeParts({
     ...options,
+    ...quietOptions(options, open),
     newId: options.newId ?? ((): string => randomBytes(4).toString('hex')),
     emit: (event) => sinks?.emit(event),
     tree: () => treeIndex(options.sessions),
@@ -88,6 +121,9 @@ export const createRouter = (options: RouterOptions): Router => {
       if (open()) parts.limited(session, since);
     },
     contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
+    quietChanged: (session) => {
+      if (open()) parts.quietChanged(session);
+    },
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);
     },

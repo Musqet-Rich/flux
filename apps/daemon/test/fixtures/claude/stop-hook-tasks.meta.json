@@ -1,0 +1,59 @@
+{
+  "code": 0,
+  "signal": null,
+  "args": [
+    "-p",
+    "--input-format",
+    "stream-json",
+    "--output-format",
+    "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--dangerously-skip-permissions",
+    "--replay-user-messages",
+    "--model",
+    "claude-haiku-4-5",
+    "--setting-sources",
+    "project",
+    "--strict-mcp-config",
+    "--mcp-config",
+    "{\"mcpServers\":{}}",
+    "--no-session-persistence",
+    "--settings",
+    "<the settings above>"
+  ],
+  "settings": {
+    "hooks": {
+      "Stop": [
+        {
+          "hooks": [
+            {
+              "type": "command",
+              "command": "node /var/folders/zb/0j34mr19225gnqz5tvzf0l2m0000gn/T/flux-capture-B62lEy/stop-hook.mjs --record-only"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "agent": "Claude Code",
+  "version": "2.1.337 (Claude Code)",
+  "capturedAt": "2026-12-05",
+  "input": [
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Use the Bash tool twice with run_in_background set to true: first `sleep 2; echo quick-done`, then `sleep 25; echo slow-done`. Do not wait for them. Then use the Bash tool in the foreground to run `sleep 6`. Then reply with the single word started."
+      }
+    },
+    {
+      "type": "user",
+      "message": {
+        "role": "user",
+        "content": "Use the Bash tool to run `true`. This is a test of an empty reply: after the tool result, your final message must be completely empty, with no words at all."
+      }
+    }
+  ],
+  "source": "Every stdout line of one real `claude` process (the daemon's base flags plus --replay-user-messages, an empty MCP config with --strict-mcp-config, no session persistence, and the environment ENABLE_CLAUDEAI_MCP_SERVERS=false, CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1, MAX_THINKING_TOKENS=0; an empty scratch directory under the system temp dir). A record-only Stop hook (it never blocks) given through --settings. The first message starts two backgrounded Bash commands, a short one that ends during the turn and a long one still running at its stop; the long one ending then starts a turn by itself; the second message, written after that turn, asks for a tool call and no text, as a notify-only turn would. Captured by capture-routing.mjs; nothing edited (ADR 0042 design note §§ 4, 19)."
+}

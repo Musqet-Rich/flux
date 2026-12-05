@@ -38,6 +38,8 @@ export interface NewEntry {
   stuckExempt?: boolean;
   // The other managers a copy of it went to (§ 5), which its line names; absent when none.
   also?: string[];
+  // § 22's idle lane: the child was quiet when the turn ended ("idle, nothing queued").
+  idle?: boolean;
 }
 
 export interface InboxEntry {
@@ -51,6 +53,7 @@ export interface InboxEntry {
   askId: string | null;
   operator: string | null;
   also: string[];
+  idle: boolean;
   operatorPushed: boolean;
   stuckExempt: boolean;
   state: EntryState;

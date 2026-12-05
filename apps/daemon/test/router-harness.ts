@@ -8,7 +8,7 @@ import type { SettingsStore } from '../src/create-settings-store.ts';
 import { createSettingsStore } from '../src/create-settings-store.ts';
 import { openManagerStores } from '../src/open-manager-stores.ts';
 import { openDatabase } from '../src/open-database.ts';
-import type { Router } from '../src/routing/create-router.ts';
+import type { Router, RouterOptions } from '../src/routing/create-router.ts';
 import { createRouter } from '../src/routing/create-router.ts';
 import { createRoutingMarks } from '../src/routing/create-routing-marks.ts';
 import type { InboxEntry } from '../src/routing/inbox-entry.ts';
@@ -192,7 +192,10 @@ const inboxMoves = (
   },
 });
 
-export const routerHarness = (chainGate = true): RouterHarness => {
+// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them.
+type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule'>;
+
+export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): RouterHarness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   // A second per row written, so sessions are created in seed order (§ 15 moves them by it).
@@ -207,7 +210,7 @@ export const routerHarness = (chainGate = true): RouterHarness => {
   const newId = (): string => `e${String((id += 1))}`;
   const { inbox, reports } = stores;
   const marks = createRoutingMarks(db);
-  const router = createRouter({ log, sessions, settings, inbox, reports, marks, newId });
+  const router = createRouter({ log, sessions, settings, inbox, reports, marks, newId, ...quiet });
   const pushes: Pushed[] = [];
   const emit = (event: FluxEvent): void => {
     emitted.push(event);
