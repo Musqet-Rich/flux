@@ -278,3 +278,16 @@ test("an operator's answer on the manager counts for pacing", () => {
   h.advance(minute);
   expect(h.sent).toHaveLength(1);
 });
+
+test('a wake turn in flight when routing goes off still settles, and wakes resume after', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.routing.on = false;
+  h.turn();
+  expect(h.states()).toEqual({ e1: 'delivered' });
+  h.routing.on = true;
+  h.add({ id: 'e2', kind: 'blocked' });
+  h.advance(2 * minute);
+  expect(h.sent).toHaveLength(2);
+});

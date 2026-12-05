@@ -100,8 +100,12 @@ interface Core {
 
 type Live = Core & { sinks: DeliverySinks };
 
-const isOpen = (c: Core): c is Live =>
-  !c.stopped && c.sinks !== null && routingGate.on(c.sinks, c.settings);
+// Delivery watches (binds and settles wakes, tracks rate limits and pacing) whenever the chain gate
+// is open; it starts a wake only while routing is on too (§ 15), so a wake turn in flight when
+// routing goes off still settles, and wakes resume when it comes back on.
+const isOpen = (c: Core): c is Live => !c.stopped && c.sinks !== null && routingGate.open(c.sinks);
+
+const routingOn = (c: Live): boolean => routingGate.on(c.sinks, c.settings);
 
 const paceOf = (c: Core, manager: string): Pace => {
   const found = c.paces.get(manager) ?? {
@@ -191,7 +195,7 @@ const gate = (c: Live, manager: string, at: number) => {
 // timer delivers, so a wake is never sent from inside another event's emit.
 const poke = (c: Core, manager: string, fromTimer: boolean): void => {
   const p = paceOf(c, manager);
-  if (!isOpen(c) || p.binding !== null) return;
+  if (!isOpen(c) || !routingOn(c) || p.binding !== null) return;
   const queued = c.inbox.entries(manager, ['queued']);
   if (!queued.some((e) => e.waking)) {
     p.firstAt = null;
