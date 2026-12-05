@@ -87,6 +87,7 @@ test('after any other start, entries wait under the pause and one push says why'
   ]);
   h.advance(30 * minute);
   expect(h.sent).toEqual([]);
+  expect(h.states()['r1']).toBe('queued');
 });
 
 test('the operator’s first send to a chain manager lifts the pause and moves the chips', () => {
@@ -110,6 +111,18 @@ test('resume all lifts the pause, and every burst wait starts again from then', 
   expect(h.sent).toEqual([]);
   h.advance(1000);
   expect(h.sent).toHaveLength(1);
+});
+
+test('no stuck clock runs under the pause, and each starts again when it lifts', () => {
+  const h = midWake();
+  settle(h, {});
+  h.manager.state = 'running';
+  h.advance(30 * minute);
+  h.delivery.resumeAll();
+  h.advance(9 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(2 * minute);
+  expect(h.states()['e1']).toBe('escalated');
 });
 
 test('a box with nothing in flight restarts silently', () => {

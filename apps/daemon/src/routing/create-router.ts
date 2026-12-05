@@ -9,7 +9,7 @@ import { treeIndex } from '../tree/tree-index.ts';
 import { contextHigh } from './context-high.ts';
 import type { Parts, PartsInput } from './route-parts.ts';
 import { routeParts } from './route-parts.ts';
-import type { RouterOverride, RouterSinks } from './router-override.ts';
+import type { RouterOverride, RouterOverrideOptions, RouterSinks } from './router-override.ts';
 import { routerOverride } from './router-override.ts';
 import { routingGate } from './routing-gate.ts';
 import type { PartsOptions } from './turn-sources.ts';
@@ -62,6 +62,8 @@ export interface RouterOptions extends Pick<
   held?: PartsInput['held'];
   now?: () => number;
   schedule?: PartsInput['schedule'];
+  // § 10's push folding, shared with delivery (open-routing.ts).
+  fold?: NonNullable<RouterOverrideOptions['fold']>;
 }
 
 const realSchedule: PartsInput['schedule'] = (run, ms) => {

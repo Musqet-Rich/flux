@@ -4,8 +4,8 @@ import type { DatabaseSync } from 'node:sqlite';
 // it survives another restart. Set at a start that was not a self-update, when a `chain` manager
 // exists (delivery/settle-restart.ts); lifted by the operator's first send to any `chain`
 // manager, or "resume all" (create-delivery.ts `resumeAll`). While it is set no wake is sent, no
-// breaker batch goes (storm-breaker.ts) and the daemon sends no compaction; § 10's stuck clocks
-// read `paused` to wait too. Entries are still produced and queued as usual.
+// stuck clock runs (create-storms.ts) and the daemon sends no compaction. Entries are still
+// produced and queued as usual.
 
 export interface RestartPause {
   paused: () => boolean;

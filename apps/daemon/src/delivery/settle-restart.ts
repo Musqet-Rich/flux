@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import type { FluxSettings } from '@flux/protocol';
 
 import type { EventLog } from '../create-event-log.ts';
@@ -29,7 +31,8 @@ export interface RestartOptions {
   settings: { get: () => FluxSettings };
   pause: RestartPause;
   delivery: { live: () => boolean; resumeAll: () => void };
-  newId: () => string;
+  // The entries' ids; random unless a test gives them.
+  newId?: () => string;
 }
 
 export interface RestartFacts {
@@ -75,7 +78,8 @@ const tell = (o: RestartOptions, f: RestartFacts): string[] => {
     const draft = own
       ? { kind: 'note', waking: false, text: noteText }
       : { kind: 'restarted', waking: f.selfUpdate, text: '' };
-    add(o, { ...draft, id: o.newId(), manager, child });
+    const id = o.newId?.() ?? randomBytes(4).toString('hex');
+    add(o, { ...draft, id, manager, child });
   }
   return [...named];
 };
