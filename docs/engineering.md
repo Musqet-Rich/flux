@@ -56,7 +56,7 @@ Root `tsconfig.base.json`, extended by each package. Non-negotiable options:
 }
 ```
 
-`packages/protocol` additionally sets `isolatedDeclarations: true` and `declaration: true`.
+`packages/protocol` additionally sets `isolatedDeclarations: true`, `declaration: true` and `rootDir: "src"` (the declaration check sets `outDir`, and TypeScript 6 defaults `rootDir` to the tsconfig directory).
 
 Rules:
 
