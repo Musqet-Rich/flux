@@ -15,7 +15,8 @@ import { waitAgain } from './wait-again.ts';
 // (`pr.status`, `pr.wait`; pr-control.ts), so an agent never polls GitHub itself. Asking about a
 // PR also adds it to the watch list, so its checks, reviews and merge reach the session's log.
 // Both change nothing, so a daemon restart under one is carried across (wait-again.ts): the call
-// is made again, the wait with the same arguments and what is left of its timeout.
+// is made again, the wait with the same arguments, what is left of its timeout and its first start
+// (`since`, pr-wait-since.ts).
 
 const { isString, isRecord, isInteger, isOneOf } = guards;
 

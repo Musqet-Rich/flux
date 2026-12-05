@@ -257,6 +257,15 @@ test('a re-issued wait counts a done report since its first start though progres
   expect(outcome).toBe('met');
 });
 
+test('a re-issued wait takes the first of a blocked and a done report since its start', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(start);
+  const rig = setup();
+  await notify(rig, 'blocked', 'status: stuck');
+  await notify(rig, 'done', 'status: shipped');
+  expect((await wait(rig, 'done', { since: start }).answer).outcome).toBe('blocked');
+});
+
 test('a done report from before the first start, or a fresh wait, does not count', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(start);

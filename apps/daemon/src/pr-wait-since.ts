@@ -17,11 +17,15 @@ export type { PrUntil } from './pr-wait-met.ts';
 // tells of the outage against the baseline it kept (ADR 0045 § 5).
 
 // The state the wait is measured against, as it was when the first call began: without the
-// reviews submitted since.
-const before = (from: PrState, since: number): PrState => ({
-  ...from,
-  reviews: from.reviews.filter((r) => r.submittedAt === '' || Date.parse(r.submittedAt) < since),
-});
+// reviews submitted since. GitHub gives a review's time to the second, so one in the same second
+// as the first call counts as since.
+const before = (from: PrState, since: number): PrState => {
+  const second = Math.floor(since / 1000) * 1000;
+  return {
+    ...from,
+    reviews: from.reviews.filter((r) => r.submittedAt === '' || Date.parse(r.submittedAt) < second),
+  };
+};
 
 // A `pr.changed` for this PR logged since `since`, in the caller's own PR history.
 const logged = (history: FluxEvent[], ref: PrRef, since: number): boolean =>

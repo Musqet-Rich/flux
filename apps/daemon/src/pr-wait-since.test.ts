@@ -61,6 +61,11 @@ test('a review or change wait drops reviews submitted since; one with no time st
       undated,
     ]);
   }
+  // GitHub's time is to the second: a review in the first call's second counts as since.
+  expect(prWaitSince.baseline('review', from, since + 500, () => [], ref).from.reviews).toEqual([
+    old,
+    undated,
+  ]);
   expect(prWaitSince.baseline('checks', from, since, () => [], ref)).toEqual({
     from,
     changed: false,

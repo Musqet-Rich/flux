@@ -32,7 +32,7 @@ test('a re-issued review wait counts a review submitted since the first call beg
   });
   // A fresh wait, or one first made after the review, measures from the review it already sees.
   expect(await pending(prControl.wait(options, wait('review')))).toBe(true);
-  const later = Date.parse(review.submittedAt) + 1;
+  const later = Date.parse(review.submittedAt) + 1000;
   expect(await pending(prControl.wait(options, wait('review', { since: later })))).toBe(true);
 });
 
@@ -68,4 +68,19 @@ test('a change logged before the first call began, or about another PR, does not
   h.clock.ms += 60_000;
   await h.poller.tick();
   expect(await pending(prControl.wait(options, wait('change', { since: after })))).toBe(true);
+});
+
+test('a since from over an hour back is held to the hour; one ahead is held to now', async () => {
+  const { h, options } = setup();
+  // A review from 18:30: counted from 18:00, but not from 19:00, an hour before the wait.
+  const old = { ...review, submittedAt: '2026-12-04T18:30:00Z' };
+  h.github.set('o/r#7', { reviews: [old] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  const hourBack = since - 2 * 60 * 60_000 + 60_000;
+  expect(await pending(prControl.wait(options, wait('review', { since: hourBack })))).toBe(true);
+  h.github.set('o/r#7', { reviews: [old, review] });
+  await h.poller.tick();
+  const ahead = since + 2 * 60 * 60_000;
+  expect(await pending(prControl.wait(options, wait('review', { since: ahead })))).toBe(true);
 });
