@@ -38,7 +38,8 @@ export interface PickTimes {
 }
 
 // The entries a wake carries now (`ids`), or null with `at` when to look again; `held` when a
-// hold lets nothing wake the manager, so its gather starts again when the hold ends.
+// hold lets nothing wake the manager, so its gather starts again when the hold ends. Relays go at
+// the gather: under a send's hold alone, with no hold together with every queued entry.
 export interface Pick {
   ids: string[] | null;
   at: number;
@@ -53,7 +54,9 @@ const pick = (pass: HoldPass, k: PickTimes): Pick => {
   const relaying = waking(pass.relays);
   if (!paced) return { ids: null, at: k.due, held: pass.held };
   if (k.t >= k.due) return { ids: idsOf(pass.all), at: k.due, held: false };
-  if (relaying && k.t >= k.gather) return { ids: idsOf(pass.relays), at: k.gather, held: false };
+  // With no hold, relays at the gather take every queued entry with them: one wake, not two.
+  const going = pass.held ? pass.relays : pass.all;
+  if (relaying && k.t >= k.gather) return { ids: idsOf(going), at: k.gather, held: false };
   return { ids: null, at: relaying ? k.gather : k.due, held: false };
 };
 
@@ -95,8 +98,8 @@ const realSchedule = (run: () => void, ms: number): Timer => {
 };
 
 // The `chain` managers above the session, nearest first: a batch it was in, or a progress flush
-// the router marked due at its turn's end, may now be due in any of them (§ 6). A cycle in the
-// stored tree ends the walk.
+// the router marked due as the session came to rest, may now be due in any of them (§ 6). A cycle
+// in the stored tree ends the walk.
 const chainAbove = (sessions: SessionStore, record: SessionRecord | null): string[] => {
   const found: string[] = [];
   let parent = record?.parent;

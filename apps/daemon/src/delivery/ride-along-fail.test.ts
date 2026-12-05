@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { SessionHarness } from '../../test/session-harness.ts';
 import { nudgeSettings } from '../../test/nudge-harness.ts';
@@ -57,12 +57,22 @@ const faulty = (h: SessionHarness, fault: Fault) => {
   return { emit, sessions: { ...h.sessions, context } };
 };
 
-const setup = async (fault: Fault) => {
+const failQueued = (): void => {
+  throw new DaemonError('internal', 'count failed');
+};
+
+// An inbox whose `failQueued` throws too, when `uncounted`.
+const inboxOf = (h: SessionHarness, uncounted: boolean) => {
+  const inbox = createInboxStore(h.db, () => new Date());
+  return uncounted ? { ...inbox, failQueued } : inbox;
+};
+
+const setup = async (fault: Fault, uncounted = false) => {
   const h = await sessionHarness();
   h.db.prepare('UPDATE sessions SET manager = 1, chain = 1').run();
   h.sessions.create({ ...h.sessions.get('s1'), session: 'c', parent: 's1', manager: false });
   const supervisor = unspawnable(h);
-  const inbox = createInboxStore(h.db, () => new Date());
+  const inbox = inboxOf(h, uncounted);
   const clock = { t: 0 };
   const timers: (() => void)[] = [];
   const schedule = (run: () => void) => {
@@ -142,3 +152,19 @@ test.each<Fault>(['emit', 'text'])(
     await t.close();
   },
 );
+
+// G34: a failure count that throws is logged on its own, and the claim's error is the one logged.
+test('a paced wake whose failure count throws too logs the claim error, not that one', async () => {
+  const t = await setup('text', true);
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  t.routed();
+  t.fire();
+  const lines = logged.mock.calls.map((c) => String(c[0]));
+  logged.mockRestore();
+  expect(lines).toEqual([
+    expect.stringContaining('failure not counted: DaemonError: count failed'),
+    expect.stringContaining('no wake made: DaemonError: text failed'),
+  ]);
+  expect(t.wakes()).toBe(0);
+  await t.close();
+});

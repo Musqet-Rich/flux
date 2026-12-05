@@ -9,13 +9,14 @@ import type { KnownEvent } from '@flux/protocol';
 // write sent while any turn runs rides on that turn: Claude may fold it in or run it as its own
 // turn next (opencode always does), and the turn binder's settle window only starts at that
 // turn's end. A later write sent into the same turn rides on it too, so a turn the operator
-// started stays theirs. A process that exits before taking the write starts the window too: the
-// next process may run it, as after an interrupt the operator then writes past.
+// started stays theirs. A process that exits before taking the write starts the window too,
+// unless one runs already: the next process may run it, as after an interrupt the operator then
+// writes past.
 
 export interface HoldTurns {
   // `ended`: the turn that took the awaited write ended; `settle`: the turn it rode on ended, or
-  // the process exited before taking it, so the settle window starts now; `exited`: the process
-  // is gone after taking it, or with no write awaited.
+  // the process exited before taking it, so the settle window starts now (not again when one
+  // runs); `exited`: the process is gone after taking it, or with no write awaited.
   observe: (event: KnownEvent) => 'ended' | 'settle' | 'exited' | null;
   // The operator's write at `seq` is awaited; true when the turn running now rides it or took it
   // already, false when the settle window starts at once.
@@ -79,8 +80,7 @@ export const holdTurns = (): HoldTurns => {
         turns.delete(session);
         const w = writes.get(session);
         if (w === undefined || w.taken) return 'exited';
-        w.riding = false;
-        return 'settle';
+        return ended(w);
       }
       const t = turns.get(session);
       if (event.type !== 'turn.ended' || t?.open !== true) return null;

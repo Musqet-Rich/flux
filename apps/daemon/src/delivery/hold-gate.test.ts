@@ -4,7 +4,8 @@ import { deliveryHarness } from '../../test/delivery-harness.ts';
 
 // Delivery under the operator hold (ADR 0042 § 5, delivery-pace.ts `pick`): a hold on the manager
 // pauses its wakes, and their 5-second gather starts again when it ends; under a send's hold only
-// § 13 relays go (G28), and relays skip the 2-minute spacing; "release" resets a tripped breaker.
+// § 13 relays go (G28), and relays skip the 2-minute spacing, taking every queued entry with them
+// when there is no hold (G43); "release" resets a tripped breaker.
 
 const minute = 60_000;
 
@@ -33,7 +34,7 @@ test("under a send's hold only the relayed entries go; the rest stay queued", ()
   expect(h.states()).toEqual({ e1: 'queued', e2: 'in_flight' });
 });
 
-test('relayed entries skip the 2-minute spacing, not the 5-second gather; others wait', () => {
+test('with no hold, relays skip the 2-minute spacing, not the 5-second gather, and take the rest', () => {
   const h = deliveryHarness();
   h.add({ id: 'e1' });
   h.advance(5000);
@@ -44,6 +45,22 @@ test('relayed entries skip the 2-minute spacing, not the 5-second gather; others
   h.advance(4999);
   expect(h.sent).toHaveLength(1);
   h.advance(1);
+  expect([h.sent.length, h.states()]).toEqual([
+    2,
+    { e1: 'delivered', e2: 'in_flight', e3: 'in_flight' },
+  ]);
+});
+
+test("under a send's hold, relays skip the spacing alone; the rest wait for the hold", () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.turn();
+  h.hold.kind = 'send';
+  h.hold.relays = ['e3'];
+  h.add({ id: 'e2', kind: 'ask', askId: 'a1' });
+  h.add({ id: 'e3' });
+  h.advance(5000);
   expect([h.sent.length, h.states()]).toEqual([
     2,
     { e1: 'delivered', e2: 'queued', e3: 'in_flight' },

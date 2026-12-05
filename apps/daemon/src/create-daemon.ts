@@ -222,9 +222,10 @@ const env = (config: DaemonConfig) => ({
 // The operator holds (§ 5) read them next, for the turns that end a hold; then the router
 // (ADR 0042 § 5), which emits its own `routed` events back through here;
 // then the attention tracker (§ 17), so it reads an inbox the router has already written; then
-// delivery (§ 7), which wakes managers from that inbox. The account usage files a `rate_limit`
-// reading first, so a `session.account` frame for a `/login` it finds reaches the devices before
-// the event they fold under that account. Transport exists by the time anything emits.
+// delivery (§ 7), which wakes managers from that inbox. Keep the router before delivery: a child's
+// idle marks § 6's progress flush in the router, and delivery reads it on that same idle. The
+// account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
+// finds reaches the devices before the event they fold under that account. Transport exists by the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
