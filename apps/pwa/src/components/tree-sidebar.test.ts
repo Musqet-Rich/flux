@@ -217,3 +217,17 @@ test('a fold the button did not make (a pane squeezing it) moves no focus', asyn
   elsewhere.remove();
   done();
 });
+
+test('a fold the button did not make (Back closing a pane) keeps the focus on the button', async () => {
+  const { wrapper, done } = await mountSidebar(900, true);
+  (button(wrapper).element as HTMLElement).focus();
+  expect(wrapper.find('.rail #sidebar-tree-button').exists()).toBe(true);
+  await wrapper.setProps({ paned: false });
+  await flushPromises();
+  expect(wrapper.get('header.top').element.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement?.id).toBe('sidebar-tree-button');
+  await wrapper.setProps({ paned: true });
+  await flushPromises();
+  expect(wrapper.get('.rail').element.contains(document.activeElement)).toBe(true);
+  done();
+});

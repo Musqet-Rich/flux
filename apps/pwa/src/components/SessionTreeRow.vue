@@ -135,14 +135,17 @@ const foldLabel = computed(() => {
 .head {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.4rem;
   min-width: 0;
 }
 
-/* The title comes first: it keeps room for a few words, and past that the chip gives way. */
+/* The title takes the room the marks leave (basis 0, so they keep their width first); once it
+   is down to a few words the marks wrap under it, the chip at the right, never clipped or
+   spilled over the row's menu. */
 .title {
-  flex: 1 1 auto;
-  min-width: min(5rem, 100%);
+  flex: 1 1 0;
+  min-width: min(4rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -182,10 +185,8 @@ const foldLabel = computed(() => {
 }
 
 .chip {
-  flex: 0 1 auto;
-  min-width: 1.5rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
+  margin-left: auto;
   white-space: nowrap;
   font-size: 0.7rem;
   line-height: 1.1rem;

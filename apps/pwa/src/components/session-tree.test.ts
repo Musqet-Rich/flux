@@ -173,6 +173,10 @@ test("the header leads with the host's slot, and New session is a named + button
   expect(add.attributes('title')).toBe('New session');
   expect(add.classes()).toContain('icon-only');
   wrapper.unmount();
+  // Without a lead (the phone's drawer) the header starts with the picker's place.
+  const bare = mount(SessionTree, { props: { store: box.store, active: null } });
+  expect(bare.get('header.top').element.firstElementChild?.classList.contains('new')).toBe(true);
+  bare.unmount();
   box.store.stop();
 });
 

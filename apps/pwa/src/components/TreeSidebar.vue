@@ -40,17 +40,19 @@ watch(squeezed, () => {
   peek.value = false;
 });
 const folded = computed(() => (squeezed.value ? !peek.value : saved.value));
-// The button moves between the rail and the tree's header as it folds and unfolds, so the
-// focus it had follows it there.
 const toggle = (): void => {
-  const focused = document.activeElement?.id === 'sidebar-tree-button';
   if (squeezed.value) peek.value = !peek.value;
   else saved.value = !saved.value;
-  if (!focused) return;
+};
+// The button moves between the rail and the tree's header as the sidebar folds and unfolds,
+// whatever folded it (the button, a pane, Back, a resize), so the focus it had follows it there:
+// looked at before the render takes the old one away, given after it draws the new one.
+watch(folded, () => {
+  if (document.activeElement?.id !== 'sidebar-tree-button') return;
   void nextTick(() => {
     document.querySelector<HTMLElement>('#sidebar-tree-button')?.focus();
   });
-};
+});
 
 const daemon = computed(() => {
   const { activeDaemon, daemons } = props.store.state;

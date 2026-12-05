@@ -156,11 +156,14 @@ useSwitchChord(
   padding: 0.4rem 0.6rem;
 }
 
+/* Sized like the tree button beside it. */
 .new {
   flex: none;
   margin-left: auto;
   background: transparent;
   color: var(--fg);
+  font-size: 1.2rem;
+  padding: 0.4rem 0.5rem;
 }
 
 .rows {
