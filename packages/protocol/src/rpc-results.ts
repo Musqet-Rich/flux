@@ -14,6 +14,7 @@ import type {
   Skill,
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
+import { summaryExtras } from './summary-extras.ts';
 import type { TreeChange } from './tree-methods.ts';
 
 // Result guards for every RPC method (protocol.md § 7): the device validates what the box sends
@@ -58,7 +59,8 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['previewUrl'], isString) &&
   isOptional(v['attention'], isString) &&
   isOptional(v['lastStatus'], isString) &&
-  isOptional(v['unreadSeq'], isInteger);
+  isOptional(v['unreadSeq'], isInteger) &&
+  summaryExtras.isExtras(v);
 
 const isTreeChange = (v: unknown): v is TreeChange =>
   isRecord(v) && isArrayOf(v['adopted'], isString) && isArrayOf(v['unassigned'], isString);

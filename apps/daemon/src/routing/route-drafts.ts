@@ -99,8 +99,12 @@ const turn = (f: TurnFacts): Drafts => {
   const raw = turnOutcome.of(tally, [], f.provenance.includes('wake'), f.crash, f.judge);
   // Nothing routed, but the field marshal's own question still goes pending (§ 19).
   if (plan.kind === 'flat') return { ...none, outcome: raw };
+  // § 22 R2: the reply goes back to the manager that sent the turn (or woke it), never a child's
+  // reply to the operator.
+  const reply =
+    raw.replySeq === undefined || plan.kind === 'operator' ? {} : { replySeq: raw.replySeq };
   const extra = {
-    ...(raw.replySeq === undefined ? {} : { replySeq: raw.replySeq }),
+    ...reply,
     ...(plan.operator ? { operator: f.message } : {}),
   };
   // An interrupted turn's `stopped` is only a digest note, so no manager restarts what the

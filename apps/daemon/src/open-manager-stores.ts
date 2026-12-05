@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
+import type { AccountUsage } from './account/create-account-usage.ts';
+import { createAccountUsage } from './account/create-account-usage.ts';
 import type { Attention } from './attention/create-attention.ts';
 import { createAttention } from './attention/create-attention.ts';
 import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
@@ -17,8 +19,9 @@ import { openRouting } from './routing/open-routing.ts';
 // The stores ADR 0042's manager work keeps in the one SQLite file, opened beside the others
 // (open-stores.ts): the nudge sequences' held writes (§ 20), how chain managers want their
 // children reported (§ 6), and the chain managers' inboxes (§ 7) with the router that fills them
-// (§ 5), and the tree rows' attention data with the § 6 counters (§ 17), each connected to the
-// daemon's sinks once they exist (create-daemon.ts).
+// (§ 5) and the delivery that empties them into wakes (§§ 7–8, routing/open-routing.ts), and the tree
+// rows' attention data with the § 6 counters (§ 17), each connected to the daemon's sinks once
+// they exist (create-daemon.ts).
 
 export interface ManagerStores extends Routing {
   held: HeldStore;
@@ -26,6 +29,8 @@ export interface ManagerStores extends Routing {
   attention: Attention;
   // The chain managers' auto-compact (§ 12), opened with the settings it reads the red line from.
   openAuto: (settings: Parameters<typeof createAutoCompact>[0]['settings']) => AutoCompact;
+  // Each session's Claude account and its usage windows, shown with every summary.
+  accountUsage: AccountUsage;
 }
 
 export const openManagerStores = (
@@ -39,5 +44,6 @@ export const openManagerStores = (
     ...openRouting(db, { ...base, reports }),
     attention: createAttention({ db, sessions: base.sessions }),
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
+    accountUsage: createAccountUsage(db),
   };
 };

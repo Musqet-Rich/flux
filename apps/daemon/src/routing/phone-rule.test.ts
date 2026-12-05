@@ -42,8 +42,7 @@ const ask = (t: RouterHarness, session: string): void => {
 // verdicts start.
 const woken = (t: RouterHarness, turn: Turn): number => {
   const ids = t.inbox.entries('fm', ['queued']).map((e) => e.id);
-  const payload = { entries: ids, superseded: [] };
-  t.inbox.start('fm', ids, () => t.log.append('fm', { type: 'wake', payload }).seq);
+  t.wake('fm', ids);
   const from = t.verdicts.length;
   t.turn('fm', { ...turn, provenance: ['wake'] });
   return from;

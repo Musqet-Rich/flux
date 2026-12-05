@@ -82,9 +82,9 @@ test("the agent's own /compact adds nothing to the turn it is sent in, and its o
 test('an operator interrupt makes the turn theirs and discards what was sent', async () => {
   const h = await sessionHarness({ FLUX_FAKE_HANG_PREFIX: 'go' });
   await h.supervisor.send('go', [], [], null, [], { manager: 'm1' });
-  await h.supervisor.send('go on', [], [], null, [], 'wake');
+  await h.supervisor.send('go on', [], [], null, [], { manager: 'm2' });
   h.supervisor.interrupt();
-  expect(h.supervisor.provenance()).toEqual(['manager:m1', 'operator', 'wake']);
+  expect(h.supervisor.provenance()).toEqual(['manager:m1', 'manager:m2', 'operator']);
   expect(h.supervisor.unconsumed()).toBe(false);
   await until(() => h.supervisor.state() === 'ended');
   expect(h.supervisor.provenance()).toEqual([]);

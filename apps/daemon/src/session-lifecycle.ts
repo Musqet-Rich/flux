@@ -187,8 +187,13 @@ const clear = async (ctx: Ctx, session: string): Promise<{ seq: number }> => {
   ctx.sessions.get(session);
   dropHeld(ctx, session, 'clear');
   ctx.sessions.setAgentSessionId(session, null);
+  // The meter's span starts again (supervisor-meter.ts) before the close, so a send racing it
+  // reads near enough the fresh context's, and again after, dropping most of the closing agent's
+  // last calls (and any the racing send's turn made meanwhile).
+  ctx.sessions.startMeterSpan(session, 'clear');
   await closeAgent(ctx, session);
   ctx.sessions.setAgentSessionId(session, null);
+  ctx.sessions.startMeterSpan(session, 'clear');
   ctx.forgetAgentSession(session);
   // A fresh context has no size until its first model call, and both levels are armed again.
   ctx.context.cleared(session);

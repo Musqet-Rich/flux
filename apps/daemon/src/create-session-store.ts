@@ -9,9 +9,12 @@ import { previewUrl, settings } from '@flux/protocol';
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { accountColumns } from './account/account-columns.ts';
 import { attentionColumns } from './attention/attention-columns.ts';
 import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
+import type { MeterColumns } from './session-meter-columns.ts';
+import { sessionMeterColumns } from './session-meter-columns.ts';
 
 // Session rows (architecture.md § Daemon, Sessions). Small and boring on purpose: the event log
 // is the history, this is only what the daemon needs to reattach and what the list screen shows.
@@ -91,7 +94,8 @@ export interface NewSession {
   chain?: boolean;
 }
 
-export interface SessionStore {
+// The meter's columns (session-meter-columns.ts) are the store's too.
+export interface SessionStore extends MeterColumns {
   create: (input: NewSession) => SessionRecord;
   get: (session: string) => SessionRecord;
   // Every session, archived ones included, each saying whether its worktree is still there.
@@ -189,7 +193,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, meter, preview_url, ${contextColumns}, ${attentionColumns.read}`;
+const readColumns = `${columns}, head, down, meter, preview_url, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -289,6 +293,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number, live: boolean):
   ...contextFields(row),
   ...treeFields(row),
   ...(live ? attentionColumns.fields(row, stateOf(row['state'])) : {}),
+  ...accountColumns.fields(row),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -315,6 +320,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.meter === true ? { meter: true } : {}),
   ...(record.previewUrl === undefined ? {} : { previewUrl: record.previewUrl }),
   ...attentionColumns.copy(record),
+  ...accountColumns.copy(record),
 });
 
 const prepareStatements = (db: DatabaseSync) => {
@@ -363,11 +369,21 @@ const checkedPreview = (url: string | null): string | null => {
   throw new DaemonError('bad_params', `not an http or https URL of at most ${limit} characters`);
 };
 
+// What `setters` makes: every setter but the meter's and the context's, written on their own.
+type ColumnSetters = Omit<
+  SessionStore,
+  | 'create'
+  | 'get'
+  | 'list'
+  | 'context'
+  | 'setContext'
+  | 'meterSpan'
+  | 'addMeterTokens'
+  | 'startMeterSpan'
+>;
+
 // One column each, in the row of the session named.
-const setters = (
-  st: Statements,
-  set: ReturnType<typeof setter>,
-): Omit<SessionStore, 'create' | 'get' | 'list' | 'context' | 'setContext'> => ({
+const setters = (st: Statements, set: ReturnType<typeof setter>): ColumnSetters => ({
   setState: (session, state) => {
     set(st.state, session, state);
   },
@@ -465,5 +481,6 @@ export const createSessionStore = (options: SessionStoreOptions): SessionStore =
       const changed = st.context.run(...contextValues(c), session).changes;
       if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
     },
+    ...sessionMeterColumns(db, now),
   };
 };

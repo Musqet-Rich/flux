@@ -71,6 +71,8 @@ export interface RouterHarness {
   routed: (child: string) => unknown[];
   // Takes an entry out of `queued` (as an escalation does), so a later one cannot absorb it.
   escalate: (manager: string, id: string) => void;
+  // Starts a wake on `manager` carrying these entries, as delivery does (logs its `wake` row).
+  wake: (manager: string, ids: string[]) => void;
 }
 
 const tree: [string, string | undefined, boolean][] = [
@@ -192,6 +194,20 @@ const observer =
     router.observe(event);
   };
 
+// The inbox moves a test makes by hand: an escalation, and a wake as delivery starts one.
+const inboxMoves = (
+  inbox: RouterHarness['inbox'],
+  log: EventLog,
+): Pick<RouterHarness, 'escalate' | 'wake'> => ({
+  escalate: (manager, entry) => {
+    inbox.escalate(manager, entry);
+  },
+  wake: (manager, ids) => {
+    const payload = { entries: ids, superseded: [] };
+    inbox.start(manager, ids, () => log.append(manager, { type: 'wake', payload }).seq);
+  },
+});
+
 export const routerHarness = (chainGate = true): RouterHarness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
@@ -224,9 +240,7 @@ export const routerHarness = (chainGate = true): RouterHarness => {
     inbox,
     settings,
     pushes,
-    escalate: (manager, entry) => {
-      inbox.escalate(manager, entry);
-    },
+    ...inboxMoves(inbox, log),
     emitted,
     ...driver({ log, sessions, stores, router, emit }),
     setDown: (session) => {

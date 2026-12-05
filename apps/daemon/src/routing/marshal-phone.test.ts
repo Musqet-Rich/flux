@@ -33,8 +33,7 @@ const notifies = (t: RouterHarness, session: string) =>
 // Delivers `fm`'s queued entries as a wake (§ 7), then runs its wake turn.
 const woken = (t: RouterHarness, turn: Turn): void => {
   const ids = t.inbox.entries('fm', ['queued']).map((e) => e.id);
-  const payload = { entries: ids, superseded: [] };
-  t.inbox.start('fm', ids, () => t.log.append('fm', { type: 'wake', payload }).seq);
+  t.wake('fm', ids);
   t.turn('fm', { ...turn, provenance: ['wake'] });
 };
 

@@ -185,6 +185,15 @@ const schema = `
     due INTEGER NOT NULL DEFAULT 0,
     errors INTEGER NOT NULL DEFAULT 0
   );
+  -- Each Claude account's latest usage windows (account/create-account-usage.ts), keyed by the
+  -- account a session runs on, or by the session while it has none.
+  CREATE TABLE IF NOT EXISTS account_usage (
+    key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    utilisation REAL NOT NULL,
+    resets_at TEXT NOT NULL,
+    PRIMARY KEY (key, name)
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
@@ -221,6 +230,11 @@ const addedColumns = [
   { table: 'sessions', column: 'meter', type: 'INTEGER' },
   // The URL the session's Preview tab frames (ADR 0044, `sessions.setPreview`); NULL when unset.
   { table: 'sessions', column: 'preview_url', type: 'TEXT' },
+  // Its span: the token count since it started (NULL reads as 0), and when and why it started
+  // (`compaction` or `clear`), NULL until the first after these columns came.
+  { table: 'sessions', column: 'meter_tokens', type: 'INTEGER' },
+  { table: 'sessions', column: 'meter_since', type: 'TEXT' },
+  { table: 'sessions', column: 'meter_from', type: 'TEXT' },
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
@@ -231,6 +245,8 @@ const addedColumns = [
   { table: 'sessions', column: 'unread_seq', type: 'INTEGER' },
   // A field marshal's relay not yet carried (ADR 0042 § 13, routing/create-routing-marks.ts).
   { table: 'routing_marks', column: 'relayed_by', type: 'TEXT' },
+  // The Claude account the session last spawned on, as JSON (account/account-columns.ts).
+  { table: 'sessions', column: 'account', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

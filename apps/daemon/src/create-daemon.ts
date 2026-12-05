@@ -1,4 +1,4 @@
-import type { Ephemeral, FluxEvent, HarnessKind } from '@flux/protocol';
+import type { Ephemeral, FluxEvent, HarnessKind, SessionAccount } from '@flux/protocol';
 
 import { createAgentCommands } from './create-agent-commands.ts';
 import type { AttachedControl } from './attach-control.ts';
@@ -25,6 +25,9 @@ export { runHelp } from './help/run-help.ts';
 // The default relay rides the same channel: index.ts falls back to it when FLUX_RELAY_URL is unset,
 // routed here so index.ts stays within its dependency budget.
 export { defaultRelayUrl } from './default-relay-url.ts';
+// The account reader (account/create-account-usage.ts) rides the same channel: index.ts hands it
+// the environment the agent inherits, so a test daemon never reads the real home.
+export { claudeAccountReader } from './claude/claude-account-reader.ts';
 
 // Composition root: wires the stores, the git service, the session supervisors, the device
 // channels and the relay transport together (architecture.md § Daemon).
@@ -58,6 +61,9 @@ export interface DaemonConfig {
   // Whether `chain` managers may be set (ADR 0042 § 1, chain-gate.ts); tests only, the default is
   // the gate constant.
   chainGate?: boolean;
+  // The account Claude Code is logged in as now (claude-account-reader.ts), read at each Claude
+  // spawn and `rate_limit` reading; absent, no account is recorded.
+  claudeAccount?: () => SessionAccount | null;
 }
 
 export interface Daemon {
@@ -139,6 +145,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  parts.services.delivery.stop();
   parts.shell.stopAll();
   parts.transport.stop();
   parts.services.asks.close();
@@ -210,22 +217,25 @@ const env = (config: DaemonConfig) => ({
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
 // The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
-// then the attention tracker (§ 17), so it reads an inbox the router has already written. Transport exists by the
-// time anything emits.
+// then the attention tracker (§ 17), so it reads an inbox the router has already written; then
+// delivery (§ 7), which wakes managers from that inbox. The account usage files a `rate_limit`
+// reading first, so a `session.account` frame for a `/login` it finds reaches the devices before
+// the event they fold under that account. Transport exists by the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
-    router: Services['router'],
-    attention: Services['attention'],
+    sinks: Pick<Services, 'router' | 'attention' | 'accountUsage' | 'delivery'>,
   ) =>
   (event: FluxEvent): void => {
+    sinks.accountUsage.observe(event);
     // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
-    router.observe(event);
-    attention.observe(event);
+    sinks.router.observe(event);
+    sinks.attention.observe(event);
+    sinks.delivery.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -235,24 +245,27 @@ const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   config: DaemonConfig,
-  services: Pick<Services, 'context' | 'router' | 'attention'>,
+  services: Pick<Services, 'context' | 'router' | 'attention' | 'accountUsage' | 'delivery'>,
 ) => {
   const { context, router, attention } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
   const emitEphemeral = (data: Ephemeral): void =>
     void transport().broadcast(notifier.ephemeralFrame(data));
   const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
-  const emit = emitter(notifier, transport, router, attention);
+  const emit = emitter(notifier, transport, services);
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
   router.connect({ emit, push: notifier.push, ...gate });
   attention.connect({ emitEphemeral, ...gate });
   context.auto?.connect(gate);
   context.connect({ emitEphemeral, push: notifier.push, routeHigh: router.contextHigh });
+  const read = config.claudeAccount;
+  if (read !== undefined) services.accountUsage.connect({ read, emitEphemeral });
   return { emit, emitEphemeral, shell };
 };
 
 // The session supervisor pool, with an optional close-grace override folded in (the object spread
-// keeps `exactOptionalPropertyTypes` happy when the config leaves it unset).
+// keeps `exactOptionalPropertyTypes` happy when the config leaves it unset). Each Claude spawn
+// records its account (a no-op until `signals` connects the reader).
 const buildSupervisors = (
   services: Services,
   pool: ReturnType<typeof createAgentCommands>['pool'],
@@ -265,6 +278,7 @@ const buildSupervisors = (
     ...pool,
     emit,
     emitEphemeral,
+    claudeAccount: services.accountUsage.spawned,
     ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
   });
 
@@ -315,6 +329,9 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
   const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config.closeGraceMs);
+  // Delivery (ADR 0042 § 7) sends its wakes through the supervisors, which exist only now.
+  const gated = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
+  services.delivery.connect({ emit, supervisor: supervisors.get, ...gated });
   const update = createUpdateService(
     config,
     () => transport,

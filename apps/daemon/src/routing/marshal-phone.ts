@@ -3,11 +3,11 @@ import type { EventPayloads } from '@flux/protocol';
 import type { TreeIndex } from '../tree/tree-index.ts';
 import type { InboxStore } from './create-inbox-store.ts';
 import type { RoutingMarks } from './create-routing-marks.ts';
-import type { InboxEntry } from './inbox-entry.ts';
 import { parseReport } from './parse-report.ts';
 import type { OpenTurn, PhoneVerdict } from './phone-verdict.ts';
 import { relayMarks } from './relay-marks.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
+import { wakeQuestion } from './wake-question.ts';
 
 // The field marshal's own phone rules (ADR 0042 §§ 13, 19), an orphan's too: it has no ancestor
 // to route to, so it reports to the phone. A notify's question (a `blocked`, or a `needs:` other
@@ -64,13 +64,6 @@ const idle = (sources: readonly string[]): PhoneVerdict => {
   return selfOnly(sources) || sources.includes('wake') ? mute : flat;
 };
 
-// The entries of the manager's latest delivery: those sharing the highest `wakeSeq`.
-const lastWake = (inbox: InboxStore, manager: string): InboxEntry[] => {
-  const bound = inbox.entries(manager, ['in_flight', 'delivered']);
-  const last = Math.max(-1, ...bound.map((e) => e.wakeSeq ?? -1));
-  return bound.filter((e) => e.wakeSeq === last);
-};
-
 // Today's rule over these notifies, with § 19's question rule, as one push: the last question,
 // else the last `done` or `blocked`; null for none.
 const today = (notifies: readonly Notify[]) => {
@@ -87,7 +80,7 @@ const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>) => {
 };
 
 const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
-  const carried = lastWake(o.inbox, session);
+  const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
   const relay = relayMarks.carried(o.marks, tree, session, carried);
   const outcome = turn.outcome();
@@ -117,7 +110,7 @@ const ended = (
   const { sources } = turn;
   if (!sources.includes('wake')) return flat;
   if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn);
-  relayMarks.carried(o.marks, tree, session, lastWake(o.inbox, session));
+  relayMarks.carried(o.marks, tree, session, wakeQuestion.latest(o.inbox, session));
   return today(held) ?? flat;
 };
 

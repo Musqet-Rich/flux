@@ -139,6 +139,7 @@ const turnEnded = (
         ...(line.durationMs === undefined ? {} : { durationMs: line.durationMs }),
         ...(line.numTurns === undefined ? {} : { numTurns: line.numTurns }),
         ...(line.stopReason === undefined ? {} : { stopReason: line.stopReason }),
+        ...(line.isError ? { error: true } : {}),
         ...(line.usage === undefined
           ? {}
           : {

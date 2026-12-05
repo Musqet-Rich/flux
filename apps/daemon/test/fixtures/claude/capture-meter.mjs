@@ -18,9 +18,9 @@ const cwd = mkdtempSync(join(tmpdir(), 'flux-capture-'));
 
 const line = sessionMeter.line({
   context: { tokens: 142_400, high: 150_000 },
-  run: { ms: 47 * 60_000, tokens: 3_140_000 },
+  span: { ms: 47 * 60_000, tokens: 3_140_000, from: 'compaction' },
 });
-const write = `How many minutes have you spent on the task so far, by the meter? Reply with the number only.\n\n${line}`;
+const write = `How many minutes have passed since your last compaction, by the meter? Reply with the number only.\n\n${line}`;
 const input = [{ type: 'user', message: { role: 'user', content: write } }];
 
 const args = [

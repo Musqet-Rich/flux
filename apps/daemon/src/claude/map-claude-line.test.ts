@@ -245,7 +245,7 @@ test('object tool output is kept as is when small, empty text is not a message',
   const status = mapClaudeLine({ kind: 'status', status: 'idle' }, pending, cwd);
   expect(status.running).toBe(false);
   const bare = mapClaudeLine({ kind: 'result', isError: true }, pending, cwd);
-  expect(bare.events[0]?.payload).toEqual({});
+  expect(bare.events[0]?.payload).toEqual({ error: true });
   const clamped = mapClaudeLine(
     { kind: 'rate_limit', windows: { w: { utilization: 1.5, resetsAt: 0 } } },
     pending,

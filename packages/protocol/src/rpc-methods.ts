@@ -1,4 +1,4 @@
-import type { AttentionSummary } from './attention-summary.ts';
+import type { SummaryExtras } from './summary-extras.ts';
 import { attachment } from './attachment.ts';
 import type { CodeRef, HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import type { FluxEvent } from './flux-event.ts';
@@ -13,8 +13,8 @@ import type { TreeMethods } from './tree-methods.ts';
 // RPC methods (protocol.md § 7): params are validated on the box with the guards below; results
 // are validated on the device with `rpc-results.ts`.
 
-// The tree rows' `attention`, `lastStatus` and `unreadSeq` (ADR 0042 § 17): attention-summary.ts.
-export interface SessionSummary extends AttentionSummary {
+// The tree rows' data (ADR 0042 § 17) and the Claude `account` and `usage`: summary-extras.ts.
+export interface SessionSummary extends SummaryExtras {
   session: string;
   title: string;
   repo: string;
@@ -57,8 +57,9 @@ export interface SessionSummary extends AttentionSummary {
   chain?: boolean;
   down?: boolean;
   // The session meter is on: each write the agent is sent ends with a one-line reading of its
-  // context size, time on task and tokens (agent-bound only, never in the log). Absent (never
-  // false) when off, which is the default and every session on a daemon before it shipped.
+  // context size, and the time and tokens since its last compaction or `/clear` (agent-bound
+  // only, never in the log). Absent (never false) when off, which is the default and every
+  // session on a daemon before it shipped.
   meter?: boolean;
   // The address the session's Preview tab frames (`sessions.setPreview`, ADR 0044), the
   // operator's own tunnel; absent when unset, and from daemons before it shipped.
