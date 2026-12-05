@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
 import type { AgentProcess } from '../claude/spawn-claude.ts';
+import { exitGrace } from '../../test/exit-grace.ts';
 import { piFixture } from '../../test/pi-harness.ts';
 import { spawnPi } from './spawn-pi.ts';
 
@@ -197,7 +198,7 @@ test('images go on the prompt as pi expects them', async () => {
     session: 's',
     sessionDir: process.cwd(),
     command: echo,
-    close: { graceMs: 100 },
+    close: exitGrace,
   });
   const line = new Promise<string>((resolve) => {
     agent.onLine(resolve);
