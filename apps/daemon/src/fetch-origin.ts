@@ -28,14 +28,17 @@ export const fetchOrigin = async (
 ): Promise<string | null> => {
   // `--prune`: a branch origin deleted (a merged PR's) must not be found below and reused. The
   // explicit refspec keeps the prune to remote-tracking refs: a `--mirror` clone's own refspec
-  // (`+refs/*:refs/*`) would prune its local branches, unpushed work among them. A failed fetch
-  // prunes nothing, so a stale `origin/<branch>` may still serve: better than losing its commits.
+  // (`+refs/*:refs/*`) would prune its local branches, unpushed work among them. `--refmap=` stops
+  // that refspec being applied too (git's opportunistic update), which in a mirror force-resets a
+  // local branch origin also has. A failed fetch prunes nothing, so a stale `origin/<branch>` may
+  // still serve: better than losing its commits.
   let fetched = true;
   try {
     await git(repo, [
       'fetch',
       '--quiet',
       '--prune',
+      '--refmap=',
       'origin',
       '+refs/heads/*:refs/remotes/origin/*',
     ]);

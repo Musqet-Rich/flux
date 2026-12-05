@@ -75,6 +75,18 @@ test("a mirror clone's own branches are not pruned", async () => {
   expect(gitIn(mirror, ['branch', '--list', 'work']).trim()).toBe('work');
 });
 
+// A mirror's configured refspec (`+refs/*:refs/*`) would force its `main` back to origin's.
+test("a mirror clone's unpushed commit on a branch origin also has is kept", async () => {
+  const { root, repo: origin } = await tempRepo();
+  const mirror = join(root, 'mirror.git');
+  gitIn(root, ['clone', '-q', '--mirror', origin, mirror]);
+  const tree = gitIn(mirror, ['rev-parse', 'main^{tree}']).trim();
+  const ahead = gitIn(mirror, ['commit-tree', tree, '-p', 'main', '-m', 'unpushed']).trim();
+  gitIn(mirror, ['update-ref', 'refs/heads/main', ahead]);
+  await createGitService().fetchOrigin(mirror, 'main');
+  expect(gitIn(mirror, ['rev-parse', 'refs/heads/main']).trim()).toBe(ahead);
+});
+
 test('a failed fetch asks origin nothing more', async () => {
   const calls: string[] = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
