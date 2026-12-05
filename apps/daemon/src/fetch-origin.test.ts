@@ -8,7 +8,7 @@ import { fetchOrigin } from './fetch-origin.ts';
 
 // A manager's new session starts from origin, fetched first (friction F13): against a real clone
 // whose origin moved on, a repository with no origin at all, a branch only origin has, one origin
-// has since deleted, and a clone with no `origin/HEAD`.
+// has since deleted or merged, a mirror, an offline fetch, and a clone with no `origin/HEAD`.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -66,13 +66,18 @@ test('a branch origin has since deleted is pruned, so it starts from the default
   expect(await createGitService().fetchOrigin(clone, 'pr')).toBe('origin/main');
 });
 
-test("a mirror clone's own branches are not pruned", async () => {
+// A mirror is not fetched: its branches are its own, and remote-tracking refs written into it would
+// be copied to origin by a `push --mirror`.
+test('a mirror clone is not fetched: its own branches stay and it gains no origin/* refs', async () => {
   const { root, repo: origin } = await tempRepo();
   const mirror = join(root, 'mirror.git');
   gitIn(root, ['clone', '-q', '--mirror', origin, mirror]);
   gitIn(mirror, ['branch', 'work', 'main']);
-  await createGitService().fetchOrigin(mirror, 'work');
+  gitIn(origin, ['branch', 'pr']);
+  expect(await createGitService().fetchOrigin(mirror, 'work')).toBeNull();
   expect(gitIn(mirror, ['branch', '--list', 'work']).trim()).toBe('work');
+  expect(gitIn(mirror, ['for-each-ref', 'refs/remotes']).trim()).toBe('');
+  expect(gitIn(mirror, ['branch', '--list', 'pr']).trim()).toBe('');
 });
 
 // A mirror's configured refspec (`+refs/*:refs/*`) would force its `main` back to origin's.
@@ -88,6 +93,34 @@ test("a mirror clone's unpushed commit on a branch origin also has is kept", asy
   expect(gitIn(mirror, ['rev-parse', 'refs/heads/main']).trim()).toBe(ahead);
 });
 
+// Friction #261 C: a merged PR branch origin never deleted holds nothing main lacks.
+test('a branch origin has merged into its default branch starts from the default branch', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const clone = join(root, 'clone');
+  gitIn(origin, ['branch', 'old']);
+  commit(origin, 'after the merge');
+  gitIn(root, ['clone', '-q', origin, clone]);
+  const git = createGitService();
+  expect(await git.fetchOrigin(clone, 'old')).toBe('origin/main');
+});
+
+// Friction #261 D: offline, the last fetched `origin/<branch>` still serves, its commits kept.
+test('a failed fetch still starts a branch from the origin/<branch> fetched before', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const clone = join(root, 'clone');
+  gitIn(origin, ['switch', '-q', '-c', 'pr']);
+  commit(origin, 'pr work');
+  gitIn(origin, ['switch', '-q', 'main']);
+  gitIn(root, ['clone', '-q', origin, clone]);
+  const pr = gitIn(clone, ['rev-parse', 'origin/pr']).trim();
+  gitIn(clone, ['remote', 'set-url', 'origin', join(root, 'gone')]);
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const git = createGitService();
+  expect(await git.fetchOrigin(clone, 'pr')).toBe('origin/pr');
+  expect(await git.revParse(clone, 'origin/pr')).toBe(pr);
+  expect(logged).toHaveBeenCalledWith(expect.stringMatching(/fetching origin in .* failed/u));
+});
+
 test('a failed fetch asks origin nothing more', async () => {
   const calls: string[] = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -97,7 +130,7 @@ test('a failed fetch asks origin nothing more', async () => {
     return Promise.reject(new Error('offline'));
   };
   expect(await fetchOrigin(git, '/r', 'feat')).toBeNull();
-  expect(calls).toEqual(['fetch', 'rev-parse', 'rev-parse']);
+  expect(calls).toEqual(['config', 'fetch', 'rev-parse', 'rev-parse']);
 });
 
 // Friction S1: a repository given its origin by `remote add` has no `origin/HEAD` before git 2.48.
