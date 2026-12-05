@@ -56,12 +56,19 @@ export const openRouting = (
   const router = createRouter({ ...base, inbox, marks, stormDue, fold, held: holds.held });
   const tree = () => treeIndex(base.sessions);
   const flush = digestFlush({ ...base, inbox, tree, now: Date.now });
-  const opened = openDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass });
+  const recheck = router.started;
+  const opened = openDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass, recheck });
   const { delivery, pause, restart } = opened;
   after.ended = (session, notes) => {
     router.note(session, notes);
     router.quietChanged(session);
     delivery.holdEnded(session);
   };
-  return { inbox, router, delivery, holds, pause, restart };
+  // Every agent exit the supervisor reports reaches delivery too: a crash a nudge sequence carries
+  // on past still fails the wake turn in flight (§ 7, slice gap G32).
+  const exited: Router['exited'] = (session, caused) => {
+    router.exited(session, caused);
+    delivery.exited(session, caused);
+  };
+  return { inbox, router: { ...router, exited }, delivery, holds, pause, restart };
 };

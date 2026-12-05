@@ -115,3 +115,12 @@ test('a self-update with no chain manager left clears a pause left behind', () =
   settle(h, { selfUpdate: true });
   expect(paused(h)).toBe(false);
 });
+
+test('with the chain gate closed a start prunes nothing and an exit touches no wake', () => {
+  const h = deliveryHarness(false);
+  h.add({ id: 'e1' });
+  h.db.exec("UPDATE inbox SET state = 'delivered', updated_at = '2020-01-01T00:00:00.000Z'");
+  settle(h, { interrupted: ['c'] });
+  h.delivery.exited('m', false);
+  expect(kinds(h)).toEqual([['e1', 'done', true, 'delivered']]);
+});

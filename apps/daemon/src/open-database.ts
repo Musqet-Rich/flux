@@ -284,6 +284,13 @@ const addedColumns = [
   // The archived manager that had no room for a session it sent to Unassigned (ADR 0042 § 15's
   // "was under X"); NULL otherwise, and once the session has a parent again.
   { table: 'sessions', column: 'was_under', type: 'TEXT' },
+  // The breaker's last batch, and when its rolling count last started over (a trip or a reset),
+  // so a restart rebuilds the count and misses no slot (§ 12); NULL for neither.
+  { table: 'sessions', column: 'breaker_batch', type: 'TEXT' },
+  { table: 'sessions', column: 'breaker_since', type: 'TEXT' },
+  // A chain manager's last judged turn for § 6's late completion, as JSON
+  // (routing/late-record.ts), so a turn from before a restart is judged after it; NULL for none.
+  { table: 'routing_marks', column: 'late_turn', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

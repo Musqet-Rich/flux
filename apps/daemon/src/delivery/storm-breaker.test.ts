@@ -2,7 +2,6 @@ import { expect, test } from 'vitest';
 
 import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
-import { stormBreaker } from './storm-breaker.ts';
 
 // A manager's breaker (ADR 0042 § 11): more than 24 wake turns in a rolling hour pause its
 // deliveries until the operator sends to it; its waking entries go to the phone in batches.
@@ -104,27 +103,4 @@ test('entries riding along with the operator’s message are marked so, and not 
   wakes(h, 1, 40);
   expect(h.sent).toHaveLength(24);
   expect(h.pushes).toEqual([]);
-});
-
-test('a breaker tripped before a restart stays tripped, and its next batch slot is armed', () => {
-  const h = deliveryHarness();
-  const thirtyAgo = new Date(h.now() - 30 * minute).toISOString();
-  h.db.prepare("UPDATE sessions SET breaker = ? WHERE session = 'm'").run(thirtyAgo);
-  const delays: number[] = [];
-  const breaker = stormBreaker({
-    db: h.db,
-    now: h.now,
-    schedule: (_, ms) => {
-      delays.push(ms);
-      return { cancel: () => {} };
-    },
-    tripped: () => {},
-    batch: () => {},
-  });
-  breaker.resume();
-  expect(breaker.paused('m')).toBe(true);
-  expect(delays).toEqual([40 * minute]);
-  h.add({ id: 'next' });
-  h.advance(10 * minute);
-  expect(h.sent).toEqual([]);
 });

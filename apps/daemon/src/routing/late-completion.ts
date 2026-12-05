@@ -4,12 +4,12 @@ import type { OpenTasks } from './open-tasks.ts';
 import type { ProgressFlush } from './progress-flush.ts';
 import { progressFlush } from './progress-flush.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
-import { entryText } from './entry-text.ts';
+import type { TurnRecord } from './late-record.ts';
+import { lateRecord } from './late-record.ts';
 import type { Draft, Drafts } from './route-drafts.ts';
 import { routePlan } from './route-plan.ts';
 import type { QuietProbe } from './subtree-quiet.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
-import type { TurnTally } from './turn-tally.ts';
 
 // § 6's late completion (ADR 0042): a `chain` manager whose campaign finishes after its last turn
 // was judged still reports to its parent. The router records, per manager, its last turn that was
@@ -22,25 +22,22 @@ import type { TurnTally } from './turn-tally.ts';
 // once per turn: a `done` that went only as a digest becomes a fresh waking `done`, which
 // supersedes a queued digest copy; a turn with no `done` becomes a waking `stopped` with its reply
 // tail and reports, digest when its question is a § 19 repeat or already waking in the parent's
-// inbox. Never for the field marshal or an orphan, which have no live parent. The records live in
-// memory: after a daemon restart a turn from before it is not re-judged (S2-17's restarts).
-
-export interface TurnRecord {
-  // A waking entry, or a `stopped`, already went for the turn (or late completion fired).
-  woke: boolean;
-  // It ended with a `done`: `text` is that report; otherwise § 19's `stopped` text.
-  done: boolean;
-  text: string;
-  replySeq?: number;
-  // Its question is a § 19 repeat.
-  repeat: boolean;
-}
+// inbox. Never for the field marshal or an orphan, which have no live parent. The records are the
+// routing marks' `late_turn` (late-record.ts), so they survive a closed agent and a daemon
+// restart, after which each is judged again (`resume`, § 12), but for a manager with a session
+// the restart caught mid-turn in its subtree, since settling's own idles produce nothing; only an
+// archive or an unchain
+// forgets one.
 
 export interface LateCompletion {
   // The manager's turn that was not `operator`-only or `self` ended with these drafts.
-  ended: (manager: string, drafts: Drafts, tally: TurnTally) => void;
+  ended: (manager: string, drafts: Drafts, tally: Parameters<typeof lateRecord.of>[1]) => void;
   // Re-runs the test on the session and each of its ancestors.
   recheck: (session: string) => void;
+  // After a start: re-runs the test on every manager with a record.
+  resume: (interrupted: readonly string[]) => void;
+  // The session's agent was closed: its timer and progress flush go, its record stays.
+  closed: (session: string) => void;
   forget: (session: string) => void;
   // § 6's progress flush, which rests on the same turn ends (progress-flush.ts).
   progress: ProgressFlush;
@@ -55,22 +52,20 @@ export interface LateOptions extends DigestFlushOptions {
   // run only while the gate is open and routing on, and `forget` cancels one.
   tasks: Pick<OpenTasks, 'lapsesAt'>;
   schedule: (run: () => void, ms: number) => Timer;
+  marks: {
+    late: (session: string) => string | null;
+    setLate: (session: string, json: string | null) => void;
+    lateSessions: () => string[];
+  };
 }
 
 interface State {
-  records: Map<string, TurnRecord>;
   // Each armed timer with the lapse it was armed for.
   timers: Map<string, { at: number; timer: Timer }>;
 }
 
-const recordOf = (drafts: Drafts, t: TurnTally): TurnRecord => {
-  const o = drafts.outcome;
-  const woke = o === undefined || drafts.copies.some((c) => c.waking || c.kind === 'stopped');
-  const done = o?.kind === 'done';
-  const summaries = t.notifies.map((n) => n.summary);
-  const text = done ? (o?.text ?? '') : entryText.stopped(t.reply?.text ?? '', summaries);
-  const reply = o?.replySeq === undefined ? {} : { replySeq: o.replySeq };
-  return { woke, done, text, repeat: o?.asked === 'repeat', ...reply };
+const save = (o: LateOptions, manager: string, r: TurnRecord): void => {
+  o.marks.setLate(manager, lateRecord.write(r));
 };
 
 // `lapsed`: the manager's own open tasks no longer count, whatever the clock reads.
@@ -115,32 +110,41 @@ const arm = (o: LateOptions, st: State, manager: string): void => {
 };
 
 const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void => {
-  const r = st.records.get(manager);
+  const r = lateRecord.read(o.marks.late(manager));
   const parent = routePlan.nearestLive(o.tree(), manager);
-  if (r === undefined || r.woke || parent === null) return;
+  if (r === null || r.woke || parent === null) return;
   if (!qualifies(o, manager, lapsed)) {
     if (!lapsed) arm(o, st, manager);
     return;
   }
   cancel(st, manager);
-  r.woke = true;
+  save(o, manager, { ...r, woke: true });
   o.write(manager, { copies: [draftOf(o, r, parent, manager)], notes: [] });
 };
 
 export const lateCompletion = (o: LateOptions): LateCompletion => {
-  const st: State = { records: new Map(), timers: new Map() };
+  const st: State = { timers: new Map() };
   const progress = progressFlush(o);
   return {
     progress,
     ended: (manager, drafts, tally) => {
-      st.records.set(manager, recordOf(drafts, tally));
+      save(o, manager, lateRecord.of(drafts, tally));
       cancel(st, manager);
     },
     recheck: (session) => {
       for (const m of [session, ...o.tree().ancestors(session)]) fire(o, st, m);
     },
+    resume: (interrupted) => {
+      const tree = o.tree();
+      const cut = new Set(interrupted.flatMap((s) => [s, ...tree.ancestors(s)]));
+      for (const m of o.marks.lateSessions()) if (!cut.has(m)) fire(o, st, m);
+    },
+    closed: (session) => {
+      cancel(st, session);
+      progress.forget(session);
+    },
     forget: (session) => {
-      st.records.delete(session);
+      o.marks.setLate(session, null);
       cancel(st, session);
       progress.forget(session);
     },

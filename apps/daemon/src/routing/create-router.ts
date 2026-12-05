@@ -51,6 +51,9 @@ export interface Router extends RouterOverride {
   // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts),
   // and what the router held of it in memory, as on a close.
   forget: (session: string) => void;
+  // The daemon started (§ 12): § 6's late completion judges the turns recorded before it, but
+  // for managers above a session it caught mid-turn (`interrupted`).
+  started: (interrupted: readonly string[]) => void;
   // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
   note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
   // What kept the session active under § 4's quiet test has ended (an operator hold, § 5): a
@@ -112,11 +115,17 @@ const quietOptions = (options: RouterOptions, open: () => boolean) => {
   };
 };
 
-// § 4's and § 22's calls from outside the event path, each only with the gate open.
+// § 4's, § 22's and a start's calls from outside the event path, each only with the gate open.
 const quietCalls = (
   parts: Parts,
   open: () => boolean,
-): Pick<Router, 'quietChanged' | 'exited'> => ({
+): Pick<Router, 'quietChanged' | 'exited' | 'started'> => ({
+  started: (interrupted) => {
+    if (open())
+      safely('a start', () => {
+        parts.started(interrupted);
+      });
+  },
   quietChanged: (session) => {
     if (open())
       safely(`session ${session}`, () => {

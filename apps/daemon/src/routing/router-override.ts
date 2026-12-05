@@ -52,6 +52,14 @@ const guarded = (what: string, run: () => void): void => {
   }
 };
 
+// A routing switch: a turn half-seen is never routed, and none judged before it is judged after.
+const forgetAll = (o: RouterOverrideOptions): void => {
+  for (const s of o.sessions.list()) {
+    o.parts.closed(s.session);
+    o.parts.unrecord(s.session);
+  }
+};
+
 export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
   const gated = (): boolean => {
     const sinks = o.sinks();
@@ -96,7 +104,7 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
       run('routing switch', () => {
         if (!on) routingOff(sides);
       });
-      if (gated()) for (const s of o.sessions.list()) o.parts.closed(s.session);
+      if (gated()) forgetAll(o);
     },
   };
 };

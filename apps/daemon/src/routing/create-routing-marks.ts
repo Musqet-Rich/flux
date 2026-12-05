@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 // new question, so the next `done` note from an `operator`-only turn below it wakes it, once (§ 5).
 // `relayed_by`: a field marshal's (or an orphan's) turn with `operator` provenance sent to the
 // session, so that manager's next wake turn carrying an entry from its subtree is a relay (§ 13).
+// `late_turn`: a `chain` manager's last judged turn for § 6's late completion (late-record.ts).
 
 export type Mark = 'pending' | 'armed';
 
@@ -16,6 +17,11 @@ export interface RoutingMarks {
   // The manager whose operator turn sent to the session, its relay not yet carried; null for none.
   relayOf: (session: string) => string | null;
   setRelay: (session: string, manager: string | null) => void;
+  // The manager's late-completion record, as JSON; null for none. `lateSessions` lists those with
+  // one.
+  late: (session: string) => string | null;
+  setLate: (session: string, json: string | null) => void;
+  lateSessions: () => string[];
   // Both flags go: the session was archived or unarchived, so nothing it asked is pending.
   forget: (session: string) => void;
 }
@@ -35,6 +41,13 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
   const relayOf = db.prepare('SELECT relayed_by FROM routing_marks WHERE session = ?');
   const relay = write('relayed_by');
   const writes = { pending: write(columns.pending), armed: write(columns.armed) };
+  const late = db.prepare('SELECT late_turn FROM routing_marks WHERE session = ?');
+  const setLate = write('late_turn');
+  // Clearing never makes a row for a session that has none.
+  const clearLate = db.prepare('UPDATE routing_marks SET late_turn = NULL WHERE session = ?');
+  const lateSessions = db.prepare(
+    'SELECT session FROM routing_marks WHERE late_turn IS NOT NULL ORDER BY session',
+  );
   return {
     has: (session, mark) => read.get(session)?.[columns[mark]] === 1,
     set: (session, mark, on) => {
@@ -47,6 +60,15 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
     setRelay: (session, manager) => {
       relay.run(session, manager);
     },
+    late: (session) => {
+      const json = late.get(session)?.['late_turn'];
+      return typeof json === 'string' ? json : null;
+    },
+    setLate: (session, json) => {
+      if (json === null) clearLate.run(session);
+      else setLate.run(session, json);
+    },
+    lateSessions: () => lateSessions.all().map((row) => String(row['session'])),
     forget: (session) => {
       forget.run(session);
     },

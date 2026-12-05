@@ -1,13 +1,13 @@
-import type { FluxEvent, FluxSettings, HarnessKind, KnownEvent, RateWindow } from '@flux/protocol';
+import type { FluxEvent, HarnessKind, KnownEvent, RateWindow } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { routingGate } from '../routing/routing-gate.ts';
-import type { SessionRecord, SessionStore } from '../create-session-store.ts';
+import type { SessionStore } from '../create-session-store.ts';
 import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
-import type { RideAlong, SessionSupervisor } from '../supervisor-types.ts';
-import type { Storms, StormsOptions } from './create-storms.ts';
+import type { Storms } from './create-storms.ts';
 import { createStorms } from './create-storms.ts';
 import type { Flush, HoldGate, Pace, Timer } from './delivery-pace.ts';
+import type { Delivery, DeliveryOptions, DeliverySinks, WakeTarget } from './delivery-types.ts';
 import { deliveryPace } from './delivery-pace.ts';
 import { sendGate } from './send-gate.ts';
 import type { Binding } from './wake-binding.ts';
@@ -48,68 +48,10 @@ import { wakeRows } from './wake-rows.ts';
 //
 // Restarts (§ 12, settle-restart.ts): the deliveries pause set at a start shuts the send gate for
 // every manager until the operator's first send to a `chain` manager, or "resume all".
+//
+// Its interfaces are in delivery-types.ts.
 
-// What a wake needs of the manager's supervisor.
-export type WakeTarget = Pick<SessionSupervisor, 'send' | 'state' | 'unconsumed'>;
-
-export interface DeliverySinks {
-  emit: (event: FluxEvent) => void;
-  supervisor: (record: SessionRecord) => WakeTarget;
-  // The phone, for § 11's storm pushes and escalations.
-  push?: (message: { session: string; type: string; summary: string }) => Promise<void>;
-  // A breaker tripped or reset, so the tree rows' chips may have moved (§ 17).
-  treeChanged?: () => void;
-  chainGate?: boolean;
-}
-
-export interface Delivery {
-  connect: (sinks: DeliverySinks) => void;
-  observe: (event: FluxEvent) => void;
-  // The operator interrupted the session's running turn (§ 7): a wake turn under way settles as
-  // `interrupted`, and the interrupt counts as an operator turn for pacing.
-  interrupted: (session: string) => void;
-  // The operator wrote to the session: a turn it joins counts as theirs for pacing.
-  operatorWrote: (session: string) => void;
-  // The operator's write is about to start a turn on the session (§ 7, Riding along): its queued
-  // entries go with it, moved to `in_flight` under a `wake` row logged now. Their wake text and
-  // what settles them as failed should the write not reach the agent; null when nothing rides.
-  rideAlong: (session: string) => RideAlong | null;
-  // The session was archived or detached: a storm of its (§ 11) goes.
-  forget: (session: string) => void;
-  // A storm-demoted flush is due in the manager's inbox (§ 11), for § 6's "nothing due".
-  stormDue: (manager: string) => boolean;
-  // The operator switched routing (§ 15): no burst wait carries across the switch.
-  switched: () => void;
-  // An operator hold on the manager ended (§ 5): what it held back may go.
-  holdEnded: (session: string) => void;
-  // The operator tapped "release" on its row (`sessions.release`): a tripped breaker resets too.
-  release: (session: string) => void;
-  // Connected with the chain gate open.
-  live: () => boolean;
-  // § 12: lifts the deliveries pause, if set, and looks at every `chain` manager's inbox again.
-  resumeAll: () => void;
-  // Looks at every `chain` manager's inbox again, lifting nothing (a self-update's start).
-  look: () => void;
-  // The daemon is stopping: no timer fires and nothing more is sent.
-  stop: () => void;
-}
-
-// The log, sessions and inbox come with the storms' options (create-storms.ts).
-export interface DeliveryOptions extends StormsOptions {
-  sessions: SessionStore;
-  inbox: InboxStore;
-  // Whether the operator has routing on (§ 15): off, nothing queued is delivered. The notify
-  // toggles, for § 11's pushes.
-  settings: { get: () => FluxSettings; getRouting: () => boolean };
-  // § 6's digest flush (routing/digest-flush.ts `DigestFlush`); none never flushes.
-  flush?: Flush;
-  // The operator holds (§ 5, hold/hold-gate.ts); none holds nothing.
-  hold?: HoldGate;
-  // § 12's deliveries pause (restart-pause.ts); none never pauses.
-  pause?: { paused: () => boolean; lift: () => boolean };
-  now?: () => number;
-  schedule?: (run: () => void, ms: number) => Timer;
-}
+export type { Delivery, DeliveryOptions, DeliverySinks, WakeTarget } from './delivery-types.ts';
 
 const { firstWaitMs, maxDelayMs, spacingMs, realSchedule, forget, isConflict } = deliveryPace;
 
@@ -252,7 +194,7 @@ const deliverable = (c: Core, manager: string) =>
 // the operator is sending anyway. Not while a wake is in flight, nor to an archived or `down`
 // manager. A ride that cannot be made is logged, and the operator's write goes alone. `failed`
 // does nothing once the turn has started: the turn's own end settles the entries then.
-const rideAlong = (c: Core, manager: string): RideAlong | null => {
+const rideAlong = (c: Core, manager: string): ReturnType<Delivery['rideAlong']> => {
   if (!isOpen(c) || !routingOn(c) || paceOf(c, manager).binding !== null) return null;
   const r = recordOf(c.sessions, manager);
   if (r?.chain !== true || r.archived || r.down === true) return null;
@@ -420,8 +362,10 @@ const holdCalls = (c: Core): Pick<Delivery, 'holdEnded' | 'release'> => {
   };
 };
 
-// Every burst wait starts again from now and each `chain` manager is looked at.
+// Each tripped breaker's batch slot is armed (a start's settling has run), every burst wait
+// starts again from now and each `chain` manager is looked at.
 const look = (c: Core): void => {
+  c.storms.armed();
   for (const p of c.paces.values()) forget(p);
   for (const s of c.sessions.list()) if (s.chain === true) poke(c, s.session, false);
 };
@@ -482,6 +426,11 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     },
     ...holdCalls(c),
     live: () => isOpen(c),
+    // A crash nobody caused during a started wake turn fails it, even if the turn carries on.
+    exited: (session, caused) => {
+      const b = c.paces.get(session)?.binding;
+      if (!caused && b?.started === true) b.crashed = true;
+    },
     resumeAll: () => {
       resumeAll(c);
     },
