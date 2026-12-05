@@ -10,9 +10,11 @@ import { routerHarness } from '../../test/router-harness.ts';
 
 const blocked = { level: 'blocked' as const, summary: 'status: s / needs: a key / next: n' };
 
-// The session's own pushes: judged events the rule let qualify.
+// The session's own asks and notifies the rule did not mute: a flat one would push as today.
 const ownPushes = (t: RouterHarness, session: string) =>
-  t.verdicts.filter((v) => v.session === session && v.verdict.kind === 'push');
+  t.verdicts.filter(
+    (v) => v.session === session && ['ask', 'notify'].includes(v.type) && v.verdict.kind !== 'mute',
+  );
 
 const ask = (t: RouterHarness, session: string, provenance: string[], send = t.op('go')) => {
   t.turn(session, { provenance, writes: [send], end: 'open' });
@@ -43,7 +45,8 @@ test("a detached captain's open ask goes to the phone, unless the phone already 
   const t = routerHarness();
   ask(t, 'c', ['operator']);
   t.router.detaching('c', null);
-  const entry = { id: 'p', manager: 'g', child: 'c2', kind: 'ask', waking: true, text: 'held?' };
+  ask(t, 'c2', ['operator']);
+  const entry = { id: 'p', manager: 'g2', child: 'c2', kind: 'ask', waking: true, text: 'held?' };
   t.inbox.add({ ...entry, askId: 'k-c2', operatorPushed: true }, () => {});
   t.router.detaching('c2', null);
   expect(t.pushes).toEqual(shipped('c'));
@@ -55,5 +58,33 @@ test("a captain sent to Unassigned has its ask pushed once, from another manager
   t.router.unchaining({ unchained: ['g'], unassigned: ['c', 'c2', 'o'] }, true);
   const asks = t.entries('fm').filter((e) => e.kind === 'ask');
   expect(asks.map((e) => [e.child, e.state])).toEqual([['c', 'dropped']]);
+  expect(t.pushes).toEqual(shipped('c'));
+});
+
+// Delivers `manager`'s queued entries as a wake whose turn ended (§ 7).
+const delivered = (t: RouterHarness, manager: string): void => {
+  const ids = t.inbox.entries(manager, ['queued']).map((e) => e.id);
+  const wake = { type: 'wake' as const, payload: { entries: ids, superseded: [] } };
+  const seq = t.inbox.start(manager, ids, () => t.log.append(manager, wake).seq)[0]?.wakeSeq;
+  t.inbox.settle(manager, seq ?? 0, 'delivered');
+};
+
+test('a delivered ask still unanswered goes to the phone on a detach; an answered one does not', () => {
+  const t = routerHarness();
+  ask(t, 'c', ['operator']);
+  ask(t, 'c2', ['operator']);
+  delivered(t, 'g');
+  t.append('c2', 'ask.answered', { askId: 'k-c2', answer: 'yes', by: 'device' });
+  t.router.detaching('c', null);
+  t.router.detaching('c2', null);
+  expect(t.pushes).toEqual(shipped('c'));
+});
+
+test('an ask escalated by an unchaining is not pushed again from a copy elsewhere', () => {
+  const t = routerHarness();
+  const sends = [t.from('fm', 'a'), t.from('g', 'b')];
+  t.turn('c', { provenance: ['manager:fm', 'manager:g'], writes: sends, end: 'open' });
+  t.append('c', 'ask', { askId: 'k-c', question: 'ship?', timeoutAt: 'x' });
+  t.router.unchaining({ unchained: ['g'], unassigned: ['c', 'c2', 'o'] }, true);
   expect(t.pushes).toEqual(shipped('c'));
 });

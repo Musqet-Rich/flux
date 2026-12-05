@@ -6,6 +6,7 @@ import { treeIndex } from '../tree/tree-index.ts';
 import type { UnchainPlan } from '../tree/unchain.ts';
 import type { OverrideOptions } from './override-parts.ts';
 import { overrideParts } from './override-parts.ts';
+import { releasedAsks } from './released-asks.ts';
 import { routePlan } from './route-plan.ts';
 import { unrouteContext } from './unroute-context.ts';
 
@@ -13,19 +14,21 @@ import { unrouteContext } from './unroute-context.ts';
 // a detach or re-parent. Only with the chain gate open (the router's check): with it closed no
 // session is in a tree and nothing here runs.
 
-const { routed, unrouted, dropAbout, leaving, released, escalate } = overrideParts;
+const { routed, unrouted, dropAbout, leaving, escalate } = overrideParts;
 
 const open = ['queued', 'in_flight'] as const;
 
 // A `chain` manager with no live ancestor to take its inbox (the field marshal, or an orphaned
 // general): its entries go to the phone as `parent_down`, except a `context-high` entry, which is
 // dropped and its session re-armed instead (§ 20). Returns the sessions re-armed, so a captain
-// then sent to Unassigned is not lowered twice.
-const parentDown = (o: OverrideOptions, manager: string): Set<string> => {
+// then sent to Unassigned is not lowered twice; the asks escalated go into `told`, so it is not
+// pushed their asks again.
+const parentDown = (o: OverrideOptions, manager: string, told: Set<string>): Set<string> => {
   const rearmed = new Set<string>();
   for (const entry of o.inbox.entries(manager, open)) {
     if (entry.kind !== 'context-high') {
       escalate(o, entry, 'parent_down');
+      if (entry.askId !== null) told.add(entry.askId);
       continue;
     }
     o.inbox.drop(manager, entry.id);
@@ -47,13 +50,14 @@ const fits = (tree: TreeIndex, heir: string, child: string): boolean => {
 
 // A captain of an archived manager goes to the heir while it has room, with a note that logs the
 // move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone) and it
-// unrouted from then (§ 20), unless `rearmed` says that was done already.
+// unrouted from then (§ 20), unless `done.rearmed` says that was done already; its relay mark
+// goes.
 const placeChild = (
   o: OverrideOptions,
   child: SessionSummary,
   heir: string | null,
   was: string,
-  rearmed: ReadonlySet<string>,
+  done: { rearmed: ReadonlySet<string>; told: Set<string> },
 ): void => {
   if (heir !== null && fits(treeIndex(o.sessions), heir, child.session)) {
     o.sessions.setParent(child.session, heir);
@@ -66,9 +70,10 @@ const placeChild = (
     o.write(child.session, { copies: [], notes: [note] });
     return;
   }
-  released(o, dropAbout(o, child.session));
+  releasedAsks(o, child.session, dropAbout(o, child.session), done.told);
+  o.marks.setRelay(child.session, null);
   o.sessions.clearParent(child.session);
-  if (!rearmed.has(child.session)) unrouted(o, child.session);
+  if (!done.rearmed.has(child.session)) unrouted(o, child.session);
 };
 
 // The session was just archived (still in the tree, its `archived` set). A captain leaves with a
@@ -83,7 +88,8 @@ const archived = (o: OverrideOptions, session: string): void => {
     return;
   }
   const heir = routePlan.nearestLive(tree, session);
-  const rearmed = heir === null ? parentDown(o, session) : new Set<string>();
+  const told = new Set<string>();
+  const rearmed = heir === null ? parentDown(o, session, told) : new Set<string>();
   if (heir !== null) {
     const dropped = dropAbout(o, session).length;
     const what = dropped === 0 ? '' : `; ${String(dropped)} undelivered entries about it dropped`;
@@ -96,18 +102,20 @@ const archived = (o: OverrideOptions, session: string): void => {
     .liveChildren(session)
     .toSorted((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
   for (const child of children) {
-    if (!(marshal && child.chain === true)) placeChild(o, child, heir, record.title, rearmed);
+    if (!(marshal && child.chain === true))
+      placeChild(o, child, heir, record.title, { rearmed, told });
   }
 };
 
-// Before the operator detaches `session` (`parent` null) or re-parents it: a detach drops the
-// entries about it with a note, its open asks to the phone (§ 15); a re-parent to another manager drops only its undelivered
-// `context-high` entry, re-armed (§ 20), since it stays routed and its next crossing makes an
-// entry for the new manager.
+// Before the operator detaches `session` (`parent` null) or re-parents it: either way its relay
+// mark goes (§ 13). A detach drops the entries about it with a note, its open asks to the phone
+// (§ 15); a re-parent to another manager drops only its undelivered `context-high` entry,
+// re-armed (§ 20), since it stays routed and its next crossing makes an entry for the new manager.
 const detaching = (o: OverrideOptions, session: string, parent: string | null): void => {
   const tree = treeIndex(o.sessions);
+  o.marks.setRelay(session, null);
   if (parent === null) {
-    released(o, leaving(o, tree, session, 'detached by the operator'));
+    releasedAsks(o, session, leaving(o, tree, session, 'detached by the operator'), new Set());
     return;
   }
   if (!routed(tree, session) || tree.get(session)?.parent === parent) return;
@@ -127,18 +135,20 @@ const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, droppe
 };
 
 // Before a tree call or an unarchive unchains (tree/unchain.ts): each session it sends to
-// Unassigned is detached, its entries dropped (its open asks to the phone) and, if it was routed,
-// re-armed; each manager losing
-// `chain` leaves its parent, so the entries about it go, and its own open inbox, which no `chain`
+// Unassigned is detached, its entries dropped (its open asks to the phone, unless escalated just
+// before) and, if it was routed, re-armed; every session it touches loses its relay mark; each
+// manager losing `chain` leaves its parent, so the entries about it go, and its own open inbox, which no `chain`
 // session would own, empties: asks and waking entries to the phone (`unchained`), digest dropped.
 // With `note` (`sessions.setChain` off, not an unarchive, whose tree still shows the parent it is
 // about to leave) the one the call turned off leaves its live parent a note; the rest get none,
 // since the managers that would read them are the ones changing.
 const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): void => {
   const tree = treeIndex(o.sessions);
+  const told = new Set<string>();
   // First, before the entries about its children are dropped below.
   for (const manager of change.unchained) {
     for (const entry of o.inbox.entries(manager, open)) {
+      if (entry.askId !== null) told.add(entry.askId);
       if (!(entry.kind === 'ask' || entry.waking)) o.inbox.drop(manager, entry.id);
       else if (escalate(o, entry, 'unchained') && entry.kind === 'context-high') {
         // Counted as told, as `routing: off` counts it (routing-off.ts).
@@ -146,9 +156,12 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): voi
       }
     }
   }
+  for (const session of [...change.unchained, ...change.unassigned]) {
+    o.marks.setRelay(session, null);
+  }
   for (const session of change.unassigned) {
     const was = routed(tree, session);
-    released(o, dropAbout(o, session));
+    releasedAsks(o, session, dropAbout(o, session), told);
     if (was) unrouted(o, session);
   }
   for (const manager of change.unchained) {

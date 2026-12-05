@@ -52,6 +52,19 @@ export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'rep
 
 const audit = new Set(['routed', 'wake', 'escalated']);
 
+// The phone rule while routing is on, else flat. A fault in it leaves the event to today's rule,
+// never thrown into the event path.
+const phone =
+  (judge: Parts['judge'], open: () => boolean): Parts['judge'] =>
+  (event) => {
+    try {
+      return open() ? judge(event) : { kind: 'flat' };
+    } catch (error) {
+      console.error(`flux daemon: session ${event.session}: phone rule failed: ${String(error)}`);
+      return { kind: 'flat' };
+    }
+  };
+
 export const createRouter = (options: RouterOptions): Router => {
   let sinks: RouterSinks | null = null;
   const open = (): boolean => sinks !== null && routingGate.on(sinks, options.settings);
@@ -91,7 +104,7 @@ export const createRouter = (options: RouterOptions): Router => {
       if (open()) parts.limited(session, since);
     },
     contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
-    judge: (event) => (open() ? parts.judge(event) : { kind: 'flat' }),
+    judge: phone(parts.judge, open),
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);
     },

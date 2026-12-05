@@ -4,6 +4,7 @@ import type { EventLog } from '../create-event-log.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import type { TreeIndex } from '../tree/tree-index.ts';
 import type { InboxStore } from './create-inbox-store.ts';
+import type { RoutingMarks } from './create-routing-marks.ts';
 import type { InboxEntry } from './inbox-entry.ts';
 import type { Drafts } from './route-drafts.ts';
 import { routePlan } from './route-plan.ts';
@@ -16,6 +17,8 @@ export interface OverrideOptions {
   sessions: SessionStore;
   inbox: InboxStore;
   log: EventLog;
+  // The router's marks: a session leaving the tree loses its relay mark (relay-marks.ts).
+  marks: RoutingMarks;
   emit: (event: FluxEvent) => void;
   // Writes notes with their `routed` events (route-turn.ts); nothing while routing is off.
   write: (child: string, drafts: Drafts) => void;
@@ -56,16 +59,6 @@ const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: st
   return dropped;
 };
 
-// A session leaving the tree alive (a detach, a move to Unassigned): its own open asks then behave
-// flat (§ 15), so each ask among the entries dropped goes to the phone, once (copies share an id),
-// unless the phone already has it (`operatorPushed`).
-const released = (o: OverrideOptions, dropped: readonly InboxEntry[]): void => {
-  const asks = dropped.filter((e) => e.kind === 'ask' && !e.operatorPushed);
-  for (const [i, e] of asks.entries()) {
-    if (asks.findIndex((a) => a.id === e.id) === i) o.phone(e);
-  }
-};
-
 // § 10's escalation of one open entry: `escalated` on the child's log, and a push unless the phone
 // already has it (`operatorPushed`) or a nudge sequence's idle push will carry it (`stuckExempt`).
 // True when a push was sent.
@@ -81,6 +74,5 @@ export const overrideParts: {
   unrouted: typeof unrouted;
   dropAbout: typeof dropAbout;
   leaving: typeof leaving;
-  released: typeof released;
   escalate: typeof escalate;
-} = { routed, unrouted, dropAbout, leaving, released, escalate };
+} = { routed, unrouted, dropAbout, leaving, escalate };

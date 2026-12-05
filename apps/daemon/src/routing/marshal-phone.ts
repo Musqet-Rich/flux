@@ -10,17 +10,17 @@ import { relayMarks } from './relay-marks.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
 
 // The field marshal's own phone rules (ADR 0042 §§ 13, 19), an orphan's too: it has no ancestor
-// to route to, so it reports to the phone. A turn with `operator` provenance qualifies as today.
-// Otherwise:
-// - a notify qualifies under `notifyOnAsk` or `notifyOnDone` only when it asks something (a
-//   `blocked`, or a `needs:` other than `none`) that is not a § 19 repeat; a `done` with
-//   `needs: none` or an `info` does not;
-// - a `self` turn pushes nothing;
+// to route to, so it reports to the phone. A notify's question (a `blocked`, or a `needs:` other
+// than `none`) that is not a § 19 repeat qualifies under `notifyOnAsk` or `notifyOnDone`, on any
+// turn. Otherwise:
+// - a turn with `operator` provenance qualifies as today;
+// - a `self` turn pushes nothing, nor does a quiet `done` or an `info` on any other turn;
 // - a wake turn's stamp waits for its end, carried on the frame that ends it (§ 19's Phone
-//   setting), and its idle pushes nothing. A relay (relay-marks.ts) qualifies as today. One that
-//   carried a waking entry and leaves the whole tree quiet always qualifies: "everything has
-//   stopped". Else its new question qualifies as a notify's would, and a turn with no passing
-//   report and no question qualifies under `notifyOnAsk`, carrying the reply tail.
+//   setting), and its idle pushes nothing. One that carried a waking entry and leaves the whole
+//   tree quiet always qualifies: "everything has stopped". A relay (relay-marks.ts) pushes its new
+//   question, else qualifies as today. Else its new question qualifies as a notify's would, and a
+//   turn with no passing report and no question qualifies under `notifyOnAsk`, carrying the reply
+//   tail. A wake turn the operator joined is judged as today, over the notifies it held back.
 
 export interface MarshalOptions {
   inbox: InboxStore;
@@ -34,7 +34,9 @@ const asking = ['ask', 'done'] as const;
 const push = (on: readonly ('ask' | 'idle' | 'done')[] | 'always', type: string, summary: string) =>
   ({ kind: 'push', on, message: { type, summary } }) as const;
 
-const question = (n: EventPayloads['notify']): boolean => {
+type Notify = EventPayloads['notify'];
+
+const question = (n: Notify): boolean => {
   if (n.level === 'blocked') return true;
   const report = parseReport(n.summary);
   return report !== null && !report.needsNone;
@@ -44,18 +46,16 @@ const selfOnly = (sources: readonly string[]): boolean =>
   sources.length === 1 && sources[0] === 'self';
 
 // A repeat: the session's question is still pending from an earlier turn, or this turn already
-// asked one (§ 19).
-const notify = (
-  o: MarshalOptions,
-  session: string,
-  n: EventPayloads['notify'],
-  turn: OpenTurn | null,
-) => {
+// asked one (§ 19). A wake turn's notify waits for the turn's end.
+const notify = (o: MarshalOptions, session: string, n: Notify, turn: OpenTurn | null) => {
   const sources = turn?.sources ?? [];
-  if (sources.includes('operator')) return flat;
-  if (selfOnly(sources) || sources.includes('wake') || !question(n)) return mute;
+  const operator = sources.includes('operator');
+  if (!operator && (selfOnly(sources) || sources.includes('wake'))) return mute;
   const asked = turn?.notifies.some((m) => question(m)) === true;
-  return o.marks.has(session, 'pending') || asked ? mute : push(asking, 'notify', n.summary);
+  if (question(n) && !o.marks.has(session, 'pending') && !asked) {
+    return push(asking, 'notify', n.summary);
+  }
+  return operator ? flat : mute;
 };
 
 // What the idle after a turn with these sources gets.
@@ -71,26 +71,32 @@ const lastWake = (inbox: InboxStore, manager: string): InboxEntry[] => {
   return bound.filter((e) => e.wakeSeq === last);
 };
 
-// A relay qualifies as today, once: its last `done` or `blocked`, else as an idle.
-const asToday = (turn: OpenTurn): PhoneVerdict => {
-  const told = turn.notifies.findLast((n) => n.level !== 'info');
-  return told === undefined
-    ? push(['idle'], 'session.state', 'Agent finished')
-    : push(['done'], 'notify', told.summary);
+// Today's rule over these notifies, with § 19's question rule, as one push: the last question,
+// else the last `done` or `blocked`; null for none.
+const today = (notifies: readonly Notify[]) => {
+  const asked = notifies.findLast((n) => question(n));
+  if (asked !== undefined) return push(asking, 'notify', asked.summary);
+  const told = notifies.findLast((n) => n.level !== 'info');
+  return told === undefined ? null : push(['done'], 'notify', told.summary);
+};
+
+// A relay: its new question (a `needs:`, a trailing one), else as today, else as an idle.
+const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>) => {
+  if (outcome?.asked === 'new') return push(asking, 'notify', outcome.text);
+  return today(turn.notifies) ?? push(['idle'], 'session.state', 'Agent finished');
 };
 
 const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
   const carried = lastWake(o.inbox, session);
-  if (relayMarks.carried(o.marks, tree, session, carried)) return asToday(turn);
+  // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
+  const relay = relayMarks.carried(o.marks, tree, session, carried);
   const outcome = turn.outcome();
   const text = outcome?.text ?? '';
   if (carried.some((e) => e.waking) && subtreeQuiet.quiet(tree, o.inbox, session)) {
-    return push(
-      'always',
-      'notify',
-      text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`,
-    );
+    const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
+    return push('always', 'notify', stopped);
   }
+  if (relay) return relayed(turn, outcome);
   if (outcome?.asked === 'new') return push(asking, 'notify', text);
   if (outcome !== undefined && !outcome.reported && outcome.asked === null) {
     return push(['ask'], 'notify', text);
@@ -98,11 +104,21 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
   return mute;
 };
 
-// The frame that ends the turn: a wake turn's stamp; any other turn's end is judged as today.
-const ended = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
+// The frame that ends the turn: a wake turn's stamp; any other turn's end is judged as today. A
+// wake turn the operator joined has the operator's answer already: its relay is spent, and the
+// notifies held back (`held`) are judged as today.
+const ended = (
+  o: MarshalOptions,
+  tree: TreeIndex,
+  session: string,
+  turn: OpenTurn,
+  held: readonly Notify[],
+) => {
   const { sources } = turn;
-  if (sources.includes('operator') || !sources.includes('wake')) return flat;
-  return wakeEnd(o, tree, session, turn);
+  if (!sources.includes('wake')) return flat;
+  if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn);
+  relayMarks.carried(o.marks, tree, session, lastWake(o.inbox, session));
+  return today(held) ?? flat;
 };
 
 export const marshalPhone: { notify: typeof notify; idle: typeof idle; ended: typeof ended } = {

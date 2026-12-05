@@ -1,0 +1,129 @@
+import { expect, test } from 'vitest';
+
+import type { RouterHarness, Turn } from '../../test/router-harness.ts';
+import { routerHarness } from '../../test/router-harness.ts';
+
+// The field marshal's phone rules at a turn's end (ADR 0042 §§ 13, 19), and § 5's sender rule for
+// a session outside the tree, judged as the notifier judges, over the real stores. Tree: fm > g,
+// g2; g > c, c2, o; f flat.
+
+const report = (needs: string) => `status: s / needs: ${needs} / next: n`;
+const note = (level: 'info' | 'done' | 'blocked', needs = 'none') => ({
+  level,
+  summary: report(needs),
+});
+
+const push = (on: readonly string[] | 'always', type: string, summary: string) => ({
+  kind: 'push',
+  on,
+  message: { type, summary },
+});
+
+const mute = { kind: 'mute' };
+const asking = ['ask', 'done'];
+
+// The verdict on the `type` event of `session` judged last.
+const last = (t: RouterHarness, session: string, type: string) =>
+  t.verdicts.findLast((v) => v.session === session && v.type === type)?.verdict;
+
+// The verdicts on every notify of `session`.
+const notifies = (t: RouterHarness, session: string) =>
+  t.verdicts.filter((v) => v.session === session && v.type === 'notify').map((v) => v.verdict);
+
+// Delivers `fm`'s queued entries as a wake (§ 7), then runs its wake turn.
+const woken = (t: RouterHarness, turn: Turn): void => {
+  const ids = t.inbox.entries('fm', ['queued']).map((e) => e.id);
+  const payload = { entries: ids, superseded: [] };
+  t.inbox.start('fm', ids, () => t.log.append('fm', { type: 'wake', payload }).seq);
+  t.turn('fm', { ...turn, provenance: ['wake'] });
+};
+
+// The field marshal's operator turn sends to `g`, marking it for a relay; then `g` reports back.
+const relayed = (t: RouterHarness): void => {
+  t.turn('fm', { provenance: ['operator'], writes: [t.op('ask g')], end: 'open' });
+  t.append('g', 'manager.acted', { actor: 'fm', action: 'send', target: 'g', detail: 'x' });
+  t.finish('fm');
+  t.turn('g', { provenance: ['manager:fm'], notifies: [note('done')] });
+};
+
+test('a relay that leaves the whole tree quiet is "everything has stopped", and spends its mark', () => {
+  const t = routerHarness();
+  relayed(t);
+  woken(t, { notifies: [note('done')] });
+  const stopped = last(t, 'fm', 'turn.ended');
+  t.setState('c2', 'running');
+  t.turn('g', { provenance: ['wake'], notifies: [note('done')] });
+  woken(t, { notifies: [note('done')] });
+  expect(stopped).toEqual(push('always', 'notify', `Everything has stopped. ${report('none')}`));
+  expect(last(t, 'fm', 'turn.ended')).toEqual(mute);
+});
+
+test("a relay pushes the field marshal's new question", () => {
+  const t = routerHarness();
+  t.setState('c2', 'running');
+  relayed(t);
+  woken(t, { notifies: [note('info', 'merge?')] });
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', report('merge?')));
+});
+
+test('a wake turn the operator joined is judged as today over the notifies it held back', () => {
+  const t = routerHarness();
+  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.op('fine')('fm');
+  t.finish('fm');
+  expect(last(t, 'fm', 'notify')).toEqual(mute);
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', report('which?')));
+  expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
+});
+
+test("a crashed wake turn's stamp rides its ended frame", () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which key?')] });
+  woken(t, { notifies: [note('blocked', 'which key?')], end: 'crash' });
+  expect(last(t, 'fm', 'session.state')).toEqual(push(asking, 'notify', report('which key?')));
+});
+
+test("a question restated beside a child's new one, carried by the wake, is not a repeat", () => {
+  const t = routerHarness();
+  t.turn('fm', { notifies: [note('blocked', 'pick A?')] });
+  t.setState('c', 'running');
+  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which key?')] });
+  woken(t, { notifies: [note('blocked', 'pick A, and which key?')] });
+  const summary = report('pick A, and which key?');
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', summary));
+});
+
+test("on the operator's turn a question qualifies under either trigger, once", () => {
+  const t = routerHarness();
+  const told = [note('info', 'pick?'), note('blocked', 'still?'), note('done')];
+  t.turn('fm', { provenance: ['operator'], writes: [t.op('go')], notifies: told });
+  expect(notifies(t, 'fm')).toEqual([
+    push(asking, 'notify', report('pick?')),
+    { kind: 'flat' },
+    { kind: 'flat' },
+  ]);
+});
+
+test('a session outside the tree sent work by the field marshal is routed, not pushed', () => {
+  const t = routerHarness();
+  t.turn('f', {
+    provenance: ['manager:fm'],
+    writes: [t.from('fm', 'x')],
+    notifies: [note('done')],
+  });
+  const sent = [last(t, 'f', 'notify'), last(t, 'f', 'session.state')];
+  t.turn('f', { provenance: ['operator'], writes: [t.op('x')], notifies: [note('done')] });
+  expect(sent).toEqual([mute, mute]);
+  expect(last(t, 'f', 'notify')).toEqual({ kind: 'flat' });
+});
+
+test("a turn's idle verdict does not outlive a crash", () => {
+  const t = routerHarness();
+  t.turn('fm', { provenance: ['wake'], end: 'open' });
+  t.append('fm', 'turn.ended', {});
+  t.setState('fm', 'ended', 'agent exited with 1');
+  t.setState('fm', 'running');
+  t.setState('fm', 'idle', 'agent closed');
+  expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
+});
