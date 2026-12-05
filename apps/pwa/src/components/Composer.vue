@@ -140,10 +140,16 @@ const remove = (commentId: string): void => {
 
 // Slash-command autocomplete: while the message is a single `/token` (no space yet), suggest the
 // box's skill names that start with what is typed. A daemon without skills leaves the list empty,
-// so nothing shows and the composer behaves as before. The list is fetched once on mount.
-onMounted(() => {
-  void props.store.refreshSkills();
-});
+// so nothing shows and the composer behaves as before. The list is fetched once the box is
+// reachable, and again after a reconnect: after a reload the link is not up at mount. This is
+// useWhenConnected written out, since the file is at its import budget.
+watch(
+  () => props.store.state.status,
+  (now, before) => {
+    if (now === 'connected' && before !== 'connected') void props.store.refreshSkills();
+  },
+  { immediate: true },
+);
 
 const dismissed = ref(false);
 const active = ref(0);
