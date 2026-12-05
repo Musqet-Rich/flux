@@ -199,6 +199,10 @@ export interface SupervisorOptions {
     limited: (session: string, since: number) => void;
     exited: (session: string, caused: boolean) => void;
   };
+  // The managers' session waits (ADR 0046 § 1), told when the binder (supervisor-turns.ts) or a
+  // close of an idle session lets go of writes still waiting for a turn, which logs nothing, so a
+  // wait for the session's idle looks again; absent in tests that skip them.
+  waits?: { settled: (session: string) => void };
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule

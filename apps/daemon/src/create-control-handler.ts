@@ -141,7 +141,7 @@ export const createControlHandler = (
       return {};
     }
     // The manager verbs authorise the caller themselves (ADR 0025 §5) before touching any session.
-    if (managerControl.is(request)) return managerControl.handle(options, request);
+    if (managerControl.is(request)) return managerControl.handle(options, request, signal);
     // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
     if (request.type === 'stop.check') return stopCheck(options, request);
     // attach-control.ts sends the PR tools' verbs to pr-control.ts instead.

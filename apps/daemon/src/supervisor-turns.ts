@@ -31,6 +31,8 @@ export type TurnState = Pick<
   | 'settleMs'
   | 'queue'
   | 'provenance'
+  | 'session'
+  | 'waits'
 >;
 
 const clearSettle = (ctx: TurnState): void => {
@@ -38,11 +40,19 @@ const clearSettle = (ctx: TurnState): void => {
   ctx.settle = null;
 };
 
+// The writes were folded into the turn that just ended: Claude reads a write sent mid-turn into
+// that turn, and no turn of their own came. Nothing is logged for it, so it is said here, and the
+// session's waits (ADR 0046 § 1) are told, as the session is now idle with nothing pending.
 const forget = (ctx: TurnState, timer: ReturnType<typeof setTimeout>): Promise<void> => {
   if (ctx.settle === timer && !ctx.started) {
+    const writes = turnProvenance.inFlight(ctx).queued.map((w) => w.seq);
     ctx.settle = null;
     ctx.queued = [];
     turnProvenance.settled(ctx);
+    console.error(
+      `flux daemon: session ${ctx.session}: no turn took message(s) ${writes.join(', ') || '(none logged)'} within the settle window; taken as folded into the last turn`,
+    );
+    ctx.waits?.settled(ctx.session);
   }
   return Promise.resolve();
 };
@@ -110,10 +120,13 @@ const reset = (ctx: TurnState): void => {
   ctx.started = false;
 };
 
-// The operator interrupted: whatever was pending will not be run (ADR 0042 § 4).
+// The operator interrupted: whatever was pending will not be run (ADR 0042 § 4). A session already
+// idle logs nothing for it, so its waits are told (ADR 0046 § 1); they look once the provenance
+// has forgotten its writes too, as the supervisor does that next, in the same tick.
 const interrupted = (ctx: TurnState): void => {
   clearSettle(ctx);
   ctx.queued = [];
+  ctx.waits?.settled(ctx.session);
 };
 
 // A wake is a daemon-originated send (ADR 0042 § 4): it must start a turn of its own, so it is

@@ -222,14 +222,15 @@ const env = (config: DaemonConfig) => ({
 // idle marks § 6's progress flush in the router, and delivery reads it on that same idle. The
 // account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
 // finds reaches the devices before the event they fold under that account. The PR poller (ADR 0045)
-// learns of each published PR from them. Transport exists by the time anything emits.
+// learns of each published PR from them, and the managers' session waits (ADR 0046 § 1) last,
+// once every other sink has read the event. Transport exists by the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
     sinks: Pick<
       Services,
-      'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller'
+      'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller' | 'waits'
     > & { update: Pick<DaemonUpdate, 'observe'> },
   ) =>
   (event: FluxEvent): void => {
@@ -244,6 +245,7 @@ const emitter =
     sinks.delivery.observe(event);
     sinks.prPoller.observe(event);
     sinks.update.observe(event);
+    sinks.waits.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -256,7 +258,14 @@ const signals = (
   config: DaemonConfig,
   services: Pick<
     Services,
-    'context' | 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller'
+    | 'context'
+    | 'router'
+    | 'attention'
+    | 'accountUsage'
+    | 'delivery'
+    | 'holds'
+    | 'prPoller'
+    | 'waits'
   > & { update: Pick<DaemonUpdate, 'observe'> },
 ) => {
   const { context, router, attention } = services;

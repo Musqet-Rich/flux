@@ -75,6 +75,18 @@ test("archiving keeps the session's attachments; deleting it takes the directory
   expect(() => ctx.attachments.get('s1', [id])).toThrow(/no attachment/u);
 });
 
+test("an archive wakes a manager's wait on the session, since it logs no event (ADR 0046 § 1)", async () => {
+  const { ctx, create, root, stores } = await setup();
+  await create('s1', join(root, 'data', 'worktrees', 's1'));
+  const heard: unknown[] = [];
+  // What the wait hears, and whether the row was archived by then.
+  stores.waits.watch('s1', (event) => {
+    heard.push([event, ctx.sessions.get('s1').archived]);
+  });
+  await sessionLifecycle.archive({ ...ctx, waits: stores.waits }, { session: 's1' });
+  expect(heard).toEqual([['archived', true]]);
+});
+
 test('only a worktree under the data directory is ever removed', async () => {
   const { repo, ctx, sessions, git, closed } = await setup();
   const base = await git.revParse(repo, 'main');
@@ -162,6 +174,46 @@ test('removing a worktree with work only on this machine is refused, naming it',
       'HEAD is detached.',
     ].join('\n'),
   });
+  expect(sessions.get('s2').archived).toBe(false);
+});
+
+// #222: the refusal comes before anything is touched, so the operator's refused delete leaves the
+// agent running, its held writes held and its question open.
+test('a delete refused for uncommitted work closes no agent, drops no held write, aborts no ask', async () => {
+  const { worktreesDir, ctx, create, closed, log } = await setup();
+  const worktree = join(worktreesDir, 's2');
+  await create('s2', worktree);
+  await writeFile(join(worktree, 'c.txt'), 'c\n');
+  const sender = { kind: 'operator' } as const;
+  ctx.held.hold('s2', { seq: 3, sender, kind: 'write', prompt: 'go', files: [] });
+  void ctx.asks.ask({ askId: 'a1', session: 's2', question: 'Ship it?' }, 60_000);
+  await expect(
+    sessionLifecycle.archive(ctx, { session: 's2', removeWorktree: true }),
+  ).rejects.toMatchObject({ code: 'dirty' });
+  expect(closed).toEqual([]);
+  expect(ctx.held.held('s2').map((w) => w.seq)).toEqual([3]);
+  expect(ctx.asks.pending()).toEqual(['a1']);
+  expect(log.read('s2', 0).events.map((e) => e.type)).toEqual([]);
+  ctx.asks.close();
+});
+
+// The agent may write files while it closes, so a worktree clean at the first check is checked
+// again after the close, and the delete is still refused.
+test('a delete is refused for files the agent wrote while it closed', async () => {
+  const { worktreesDir, ctx, sessions, create, closed } = await setup();
+  const worktree = join(worktreesDir, 's2');
+  await create('s2', worktree);
+  const writing = {
+    ...ctx,
+    closeSupervisor: async (session: string) => {
+      closed.push(session);
+      await writeFile(join(worktree, 'late.txt'), 'late\n');
+    },
+  };
+  await expect(
+    sessionLifecycle.archive(writing, { session: 's2', removeWorktree: true }),
+  ).rejects.toMatchObject({ code: 'dirty', message: 'The worktree has 1 uncommitted file.' });
+  expect(closed).toEqual(['s2']);
   expect(sessions.get('s2').archived).toBe(false);
 });
 

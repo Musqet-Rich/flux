@@ -66,7 +66,7 @@ export type NudgeParts = (
   db: ReturnType<typeof openDatabase>,
 ) => Pick<
   SupervisorOptions,
-  'held' | 'comments' | 'sequenceLimits' | 'settleMs' | 'settings' | 'now'
+  'held' | 'comments' | 'sequenceLimits' | 'settleMs' | 'settings' | 'now' | 'waits'
 >;
 
 // On the worktree's own branch, as a created session is, so the supervisor's check of HEAD
@@ -82,16 +82,26 @@ const createRecord = async (sessions: SessionStore, worktree: string): Promise<S
     harness: 'claude',
   });
 
+// Each event the supervisor emits is kept, and handed to `observe` when a test gives one.
+const fanOut =
+  (emitted: FluxEvent[], observe?: (event: FluxEvent) => void) =>
+  (event: FluxEvent): void => {
+    emitted.push(event);
+    observe?.(event);
+  };
+
 // `adapter` replaces the real Claude read side, for tests of what the supervisor does with a
 // mapping the fixtures cannot produce; `command` replaces the fixture-replaying fake; `context`
 // is built over the harness's own session store, for the context tests (ADR 0042 § 20); `nudge`
-// hands the supervisor the held-write store too, so a session over a threshold is nudged.
+// hands the supervisor the held-write store too, so a session over a threshold is nudged;
+// `observe` is handed each event the supervisor emits, as the daemon's fan-out would be.
 export const sessionHarness = async (
   extraEnv: NodeJS.ProcessEnv = {},
   adapter?: AgentAdapter,
   command = fake,
   context?: (sessions: SessionStore) => NonNullable<SupervisorOptions['context']>,
   nudge?: NudgeParts,
+  observe?: (event: FluxEvent) => void,
 ): Promise<SessionHarness> => {
   const worktree = await tempWorktree();
   // A sibling of the worktree, never made: the transcript read finds nothing there unless a
@@ -115,15 +125,14 @@ export const sessionHarness = async (
       git: createGitService(),
       adapter: adapter ?? claudeAdapter(worktree, { configDir }),
       spawn: spawner({ spawns, agents }, command, extraEnv),
-      emit: (event) => void emitted.push(event),
+      emit: fanOut(emitted, observe),
       emitEphemeral: (message) => void ephemeral.push(message),
       ...(tracker === undefined ? {} : { context: tracker }),
       ...parts,
     });
-  const supervisor = build(record);
   const reopen = (): SessionSupervisor => build(sessions.get(record.session));
   return {
-    supervisor,
+    supervisor: build(record),
     log,
     sessions,
     emitted,

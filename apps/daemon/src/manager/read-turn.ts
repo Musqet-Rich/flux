@@ -199,7 +199,8 @@ const lastReply = (
 
 export const readTurn: {
   of: typeof of;
+  waitingLine: typeof waitingLine;
   lines: typeof lines;
   empty: typeof empty;
   lastReply: typeof lastReply;
-} = { of, lines, empty, lastReply };
+} = { of, waitingLine, lines, empty, lastReply };

@@ -5,6 +5,7 @@ import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
 import { managerEventsTool } from './manager-events-tool.ts';
 import { managerListTool } from './manager-list-tool.ts';
+import { managerWaitTool } from './manager-wait-tool.ts';
 import type { Control } from './mcp-control.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
@@ -78,6 +79,7 @@ const tools = [
       required: ['target'],
     },
   },
+  managerWaitTool.tool,
   {
     name: 'flux_session_answer',
     description:
@@ -184,10 +186,13 @@ const sentText = (target: string, result: unknown): string => {
   return `Held for ${target} (seq ${seq}): the session is saving its notes and compacting first${tokens}. Your message is delivered when that is done; you need not resend it.`;
 };
 
+// `signal` aborts when the client cancels the call; only flux_session_wait passes it on, so its
+// daemon-side wait ends with the call.
 const callTool =
   (control: Control, session: string) =>
-  async (name: unknown, args: unknown): Promise<string> => {
+  async (name: unknown, args: unknown, signal?: AbortSignal): Promise<string> => {
     const input = isRecord(args) ? args : {};
+    if (name === 'flux_session_wait') return managerWaitTool.call(control, session, input, signal);
     if (name === 'flux_sessions_list') return managerListTool.call(control, session, input);
     if (name === 'flux_session_open') return openSession(control, session, input);
     if (name === 'flux_session_send' && isString(input['target']) && isString(input['text'])) {

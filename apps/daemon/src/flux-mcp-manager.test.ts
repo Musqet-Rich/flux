@@ -80,6 +80,9 @@ beforeEach(async () => {
       }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
       if (request.type === 'session.read') return Promise.resolve({ digest: 'user: hi', count: 1 });
+      if (request.type === 'session.wait') {
+        return Promise.resolve({ outcome: 'met', text: 'met: s2 is idle with nothing pending' });
+      }
       return Promise.resolve(request.type === 'session.broadcast' ? broadcastReply : eventsReply);
     },
   });
@@ -124,7 +127,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the eight manager tools and forwards list and open', async () => {
+test('advertises the nine manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -136,6 +139,7 @@ test('advertises the eight manager tools and forwards list and open', async () =
     'flux_session_send',
     'flux_session_close',
     'flux_session_read',
+    'flux_session_wait',
     'flux_session_answer',
     'flux_events_read',
     'flux_session_broadcast',
@@ -388,5 +392,23 @@ test('flux_session_broadcast refuses a malformed call before any request', async
     cases.map(([, message]) => ({ content: [{ type: 'text', text: message }], isError: true })),
   );
   expect(requests).toEqual([]);
+  server.close();
+});
+
+test('forwards a wait in milliseconds and refuses bad arguments before asking the daemon', async () => {
+  const server = start();
+  const wait = async (args: Record<string, unknown>): Promise<string> =>
+    text(await server.call('tools/call', { name: 'flux_session_wait', arguments: args }));
+  expect(await wait({ target: 's2', until: 'idle' })).toBe('met: s2 is idle with nothing pending');
+  await wait({ target: 's2', until: 'done', timeoutMinutes: 2.5 });
+  const bad =
+    'flux_session_wait wants: target a session id; until idle, question, done or blocked; timeoutMinutes a number from 1 to 60';
+  expect(await wait({ target: 's2', until: 'later' })).toBe(bad);
+  expect(await wait({ target: 's2', until: 'idle', timeoutMinutes: 61 })).toBe(bad);
+  expect(await wait({ until: 'idle' })).toBe(bad);
+  expect(requests).toEqual([
+    { type: 'session.wait', session: 'm1', target: 's2', until: 'idle' },
+    { type: 'session.wait', session: 'm1', target: 's2', until: 'done', timeoutMs: 150_000 },
+  ]);
   server.close();
 });

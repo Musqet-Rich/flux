@@ -2,6 +2,8 @@ import { guards } from '@flux/protocol';
 
 import { clipLine } from '../clip-line.ts';
 import { renderAccountUsage } from './render-account-usage.ts';
+import type { ShownReport } from './report-line.ts';
+import { reportLine } from './report-line.ts';
 
 // What `flux_sessions_list` prints (ADR 0025, 0046): one line per session (an archived one marked
 // so), then an indented line for its last report and one per question it is waiting on, and a
@@ -31,12 +33,6 @@ interface ListedSession {
   usage?: unknown;
 }
 
-interface Report {
-  kind: string;
-  summary: string;
-  at: string;
-}
-
 const isAsk = (v: unknown): v is ListedAsk =>
   isRecord(v) &&
   isString(v['askId']) &&
@@ -53,7 +49,7 @@ const isListed = (v: unknown): v is ListedSession =>
   isString(v['branch']) &&
   isOptional(v['asks'], (a): a is ListedAsk[] => isArrayOf(a, isAsk));
 
-const isReport = (v: unknown): v is Report =>
+const isReport = (v: unknown): v is ShownReport =>
   isRecord(v) && isString(v['kind']) && isString(v['summary']) && isString(v['at']);
 
 // One line per ask: its id, the question and any options, each part clipped.
@@ -62,24 +58,12 @@ const renderAsk = (a: ListedAsk): string => {
   return `    waiting on ask ${a.askId}: ${clipLine(a.question)}${options}`;
 };
 
-// How long ago, as format-renewal.ts says how long until: `12m`, `2h10m` (`3h` on the hour), `2d`.
-const ago = (at: string, now: number): string => {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(at)) / 60_000));
-  if (minutes < 60) return `${String(minutes)}m`;
-  if (minutes >= 24 * 60) return `${String(Math.floor(minutes / (24 * 60)))}d`;
-  const rest = minutes % 60;
-  return `${String(Math.floor(minutes / 60))}h${rest === 0 ? '' : `${String(rest)}m`}`;
-};
-
-// `    last: done 12m ago: PR #210 merged`; nothing for a session that has never reported, or a
-// report whose time does not parse. A question with no ask still open is settled (answered,
-// timed out or ended), so it says so rather than reading as a session still waiting.
+// `    last: done 12m ago: PR #210 merged` (report-line.ts); nothing for a session that has never
+// reported, or a report whose time does not parse.
 const renderReport = (s: ListedSession, now: number): string[] => {
   const report = s.lastReport;
-  if (!isReport(report) || Number.isNaN(Date.parse(report.at))) return [];
-  const settled = report.kind === 'question' && (s.asks ?? []).length === 0;
-  const kind = settled ? 'question (settled)' : report.kind;
-  return [`    last: ${kind} ${ago(report.at, now)} ago: ${clipLine(report.summary)}`];
+  const line = isReport(report) ? reportLine(report, (s.asks ?? []).length > 0, now) : null;
+  return line === null ? [] : [`    ${line}`];
 };
 
 // `ctx 160k high` when the box has a size (ADR 0042 § 20); nothing for a session without one.

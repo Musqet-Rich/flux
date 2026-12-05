@@ -74,12 +74,19 @@ test("a general's reach bounds every scope and filter, not only all: true", asyn
   expect(await listed(h, 'gen', { state: ['idle'] })).toEqual(['cap']);
 });
 
-test('a general may not read, send to, close or answer outside its subtree', async () => {
+test('a general may not read, wait on, send to, close or answer outside its subtree', async () => {
   const h = setup();
   const outside = /outside your reach: you may \w+ only your subtree$/u;
   await expect(h.handle({ type: 'session.read', session: 'gen', target: 'own' })).rejects.toThrow(
     outside,
   );
+  // A wait (ADR 0046 § 1) reaches exactly as far as a read.
+  await expect(
+    h.handle({ type: 'session.wait', session: 'gen', target: 'own', until: 'idle' }),
+  ).rejects.toThrow('you may read only your subtree');
+  await expect(
+    h.handle({ type: 'session.wait', session: 'gen', target: 'cap', until: 'idle' }),
+  ).resolves.toMatchObject({ outcome: 'met' });
   await expect(
     h.handle({ type: 'session.send', session: 'gen', target: 'kid', text: 'hi' }),
   ).rejects.toThrow(outside);
@@ -98,6 +105,9 @@ test('the field marshal reads anything, but sends only in its subtree and to par
   await expect(
     h.handle({ type: 'session.read', session: 'fm', target: 'orph' }),
   ).resolves.toMatchObject({ count: 0 });
+  await expect(
+    h.handle({ type: 'session.wait', session: 'fm', target: 'orph', until: 'idle' }),
+  ).resolves.toMatchObject({ outcome: 'met' });
   await h.handle({ type: 'session.send', session: 'fm', target: 'cap', text: 'go' });
   await h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'go' });
   expect(h.sends).toEqual(['cap: go', 'own: go']);

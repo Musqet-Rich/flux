@@ -8,6 +8,7 @@ import type { EventLog } from '../create-event-log.ts';
 import type { HeldStore } from '../create-held-store.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { SessionSupervisor } from '../create-session-supervisor.ts';
+import type { SessionWaits } from './create-session-waits.ts';
 
 // The types every manager verb shares (ADR 0025; manager-control.ts dispatches).
 
@@ -37,7 +38,7 @@ export interface ManagerControlOptions {
   chainOpen?: () => boolean;
   // The seq ranges of each session's nudge and compact turns (ADR 0042 § 20), skipped by a read
   // so it still shows the last real reply, and the writes held while it compacts, which a read
-  // names (ADR 0046); absent in tests that do not exercise them.
+  // names and a wait counts as pending (ADR 0046); absent in tests that do not exercise them.
   held?: Pick<HeldStore, 'skips' | 'held'>;
   // How a `chain` manager wants each child reported (ADR 0042 § 6), recorded at open and send;
   // absent in tests that do not exercise it.
@@ -54,6 +55,9 @@ export interface ManagerControlOptions {
   resolveRepo?: (repo: string) => Promise<string>;
   // Each session's last report (ADR 0046 § 2), shown by the list; absent in tests that skip it.
   lastReports?: Pick<LastReports, 'get'>;
+  // The event fan-out's waits (ADR 0046 § 1), which `flux_session_wait` listens on; absent in
+  // tests that do not wait.
+  waits?: Pick<SessionWaits, 'watch'>;
 }
 
 export type ManagerRequest = Extract<
@@ -65,6 +69,7 @@ export type ManagerRequest = Extract<
       | 'session.send'
       | 'session.close'
       | 'session.read'
+      | 'session.wait'
       | 'session.answer'
       | 'events.read'
       | 'session.broadcast';

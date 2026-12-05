@@ -12,11 +12,13 @@ import { treeIndex } from '../tree/tree-index.ts';
 
 type ScopedVerb = 'read' | 'send' | 'close' | 'answer';
 
-// The targeted requests and the verb each is; `events.read` with a target is a read.
+// The targeted requests and the verb each is; `events.read` with a target and `session.wait`
+// (ADR 0046 § 1) are reads.
 const verbOf = {
   'session.send': 'send',
   'session.close': 'close',
   'session.read': 'read',
+  'session.wait': 'read',
   'session.answer': 'answer',
   'events.read': 'read',
 } as const satisfies Record<string, ScopedVerb>;
