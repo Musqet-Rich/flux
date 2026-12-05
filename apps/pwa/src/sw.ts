@@ -54,7 +54,7 @@ const isWorkerScope = (v: unknown): v is WorkerScope =>
 
 // The daemon's own push types sit beside the event types (ADR 0042 § 20): `context-red` when a
 // session's context crosses into red or its compaction fails, `restarted` when a daemon start
-// dropped held messages, `storm` when a manager's breaker trips (§ 11). A type
+// dropped held messages, `storm` when a manager's breaker trips or a child loops (§ 11). A type
 // this build does not know shows under the default title.
 const titles: Record<string, string> = {
   ask: 'Agent needs you',
