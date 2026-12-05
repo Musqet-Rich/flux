@@ -7,6 +7,7 @@ import { nudgeTexts } from './nudge-texts.ts';
 import { renderPrompt } from './render-prompt.ts';
 import type { Context } from './supervisor-context.ts';
 import { supervisorContext } from './supervisor-context.ts';
+import { supervisorProvenance } from './supervisor-provenance.ts';
 import { supervisorTurns } from './supervisor-turns.ts';
 import type { Outgoing } from './supervisor-write.ts';
 import { supervisorWrite } from './supervisor-write.ts';
@@ -440,25 +441,10 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       ctx.agent?.kill();
     },
     state: () => ctx.state,
-    ...provenanceMethods(ctx),
+    ...supervisorProvenance.methods(ctx),
     ...sequenceMethods(ctx),
   };
 };
-
-// Turn provenance (ADR 0042 § 4) as the supervisor's callers read it: the running turn's sources,
-// whether a write is still waiting for a turn, whether the operator interrupted it (ADR 0049), and
-// the writes in flight for a manager's read (ADR 0046).
-const provenanceMethods = (
-  ctx: Context,
-): Pick<SessionSupervisor, 'provenance' | 'unconsumed' | 'interrupted' | 'inFlight'> => ({
-  provenance: () => turnProvenance.current(ctx),
-  unconsumed: () => turnProvenance.hasUnconsumed(ctx),
-  interrupted: () => turnProvenance.stopped(ctx),
-  inFlight: () => {
-    const step = ctx.sequence?.step() ?? null;
-    return { ...turnProvenance.inFlight(ctx), ...(step === null ? {} : { step }) };
-  },
-});
 
 // The nudge sequence's side of the supervisor (ADR 0042 § 20); with no sequence, nothing is held
 // or refused and a `flux_compact` is sent as it always was.

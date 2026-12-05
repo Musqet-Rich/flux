@@ -48,6 +48,7 @@ const fakeSupervisor =
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => queued.has(record.session),
+    compacting: () => false,
     inFlight: () => ({ turn: [], queued: queued.get(record.session) ?? [] }),
     managerCompact: () => Promise.resolve(0),
   });

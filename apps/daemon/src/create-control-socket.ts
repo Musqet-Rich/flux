@@ -90,8 +90,8 @@ export type ControlRequest =
       report?: ReportMode;
     }
   // The report gate's Stop hook (ADR 0042 § 19): may the running turn end? `tail` is the hook's
-  // last assistant message, `background` whether the agent has a background task open.
-  | { type: 'stop.check'; session: string; tail?: string; background?: boolean }
+  // last assistant message.
+  | { type: 'stop.check'; session: string; tail?: string }
   // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
   // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
   // A status's `timeoutMs` (held to its 90 seconds) bounds one re-issued after a restart.
@@ -215,11 +215,7 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'session.broadcast':
       return isBroadcast(v);
     case 'stop.check':
-      return (
-        filled(v['session']) &&
-        isOptional(v['tail'], isString) &&
-        isOptional(v['background'], (b): b is boolean => typeof b === 'boolean')
-      );
+      return filled(v['session']) && isOptional(v['tail'], isString);
     case 'pair':
       return true;
     case 'devices.rm':

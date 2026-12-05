@@ -100,7 +100,7 @@ test("a block from the daemon is Claude's block decision, and the hook asked abo
   const result = await run(hookInput({ background_tasks: [{ id: 't1' }] }));
   expect(result.code).toBe(0);
   expect(JSON.parse(result.out)).toEqual({ decision: 'block', reason: 'Report first.' });
-  expect(requests).toEqual([{ type: 'stop.check', session: 'cap', tail: 'ok', background: true }]);
+  expect(requests).toEqual([{ type: 'stop.check', session: 'cap', tail: 'ok' }]);
 });
 
 test('a pass prints nothing', async () => {

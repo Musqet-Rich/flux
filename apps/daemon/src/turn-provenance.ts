@@ -252,6 +252,9 @@ const discard = (ctx: ProvenanceState): void => {
 
 const hasUnconsumed = (ctx: ProvenanceState): boolean => ctx.provenance.unconsumed.length > 0;
 
+// Whether the agent's own `flux_compact` waits for its turn.
+const compactWaits = (ctx: ProvenanceState): boolean => ctx.provenance.unconsumed.some(isCompact);
+
 const current = (ctx: ProvenanceState): string[] => listed(ctx.provenance.turn);
 
 // The turn is the daemon's own alone (`{self}`), as a compaction's turn is.
@@ -292,6 +295,7 @@ export const turnProvenance: {
   interrupted: typeof interrupted;
   discard: typeof discard;
   hasUnconsumed: typeof hasUnconsumed;
+  compactWaits: typeof compactWaits;
   current: typeof current;
   selfOnly: typeof selfOnly;
   own: typeof own;
@@ -310,6 +314,7 @@ export const turnProvenance: {
   interrupted,
   discard,
   hasUnconsumed,
+  compactWaits,
   current,
   selfOnly,
   own,

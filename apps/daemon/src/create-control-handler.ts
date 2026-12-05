@@ -127,9 +127,11 @@ const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
   const record = options.sessions.get(request.session);
   if (record.archived || record.state === 'ended') return {};
   const gate = options.chainOpen?.();
-  const provenance = (session: string): string[] =>
-    options.supervisor(options.sessions.get(session)).provenance();
-  return checkStop({ ...options, provenance, ...(gate === undefined ? {} : { gate }) }, request);
+  const supervisor = (session: string) => options.supervisor(options.sessions.get(session));
+  const provenance = (session: string): string[] => supervisor(session).provenance();
+  const compacting = (session: string): boolean => supervisor(session).compacting();
+  const live = { provenance, compacting };
+  return checkStop({ ...options, ...live, ...(gate === undefined ? {} : { gate }) }, request);
 };
 
 // Throws when the session's agent has no flux_ask, so a call that reaches the box anyway is
