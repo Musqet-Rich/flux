@@ -54,7 +54,7 @@ test('a reply streams, a tool call is rendered, the turn ends with cost and the 
     'session.state',
   ]);
   expect(events[2]?.payload).toEqual({ provenance: ['self'], writes: [1] });
-  expect(events[3]?.payload).toEqual({ model: 'claude-haiku-4-5-20251001' });
+  expect(events[3]?.payload).toEqual({ model: 'gemma4:latest' });
   expect(events[4]?.payload).toMatchObject({ name: 'read', summary: 'read notes.txt' });
   expect(events[10]?.payload).toMatchObject({
     costUsd: expect.any(Number),

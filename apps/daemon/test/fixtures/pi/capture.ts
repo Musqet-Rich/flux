@@ -13,6 +13,8 @@ import { join } from 'node:path';
 import { finished } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
+import { fluxPrompt } from '../../../src/flux-prompt.ts';
+
 const [scenario = '', outDir = ''] = process.argv.slice(2);
 const pi = process.env['FLUX_PI'] ?? 'pi';
 const extension = fileURLToPath(new URL('../../../src/pi/flux-pi-extension.ts', import.meta.url));
@@ -55,7 +57,7 @@ const scenarios: Record<string, Scenario> = {
   tools: {
     args: [],
     prompt:
-      'Read notes.txt in the current directory, then run `ls` with bash. Then reply in one short sentence with what you found.',
+      'In one step, call two tools at once: read notes.txt in the current directory, and run `ls` with bash. Then reply in one short sentence with what you found.',
     sessionId: '22222222-2222-4222-8222-222222222222',
   },
   'flux-tools': {
@@ -89,11 +91,6 @@ if (chosen === undefined) {
   process.exit(2);
 }
 
-const fluxPrompt =
-  'You are running unattended under Flux. The operator is on a phone. For any material decision ' +
-  '(design choices, destructive actions, ambiguous requirements) call flux_ask instead of guessing; ' +
-  'call flux_notify with level "done" when the task is complete and "blocked" when you cannot proceed.';
-
 const args = [
   '--mode',
   'rpc',
@@ -113,7 +110,9 @@ const args = [
   '--extension',
   extension,
   '--append-system-prompt',
-  fluxPrompt,
+  // The daemon's own prompt (src/flux-prompt.ts, as spawn-pi.ts passes it), imported rather than
+  // copied, so a capture never records a prompt the daemon no longer sends (#227).
+  fluxPrompt.system(),
   ...chosen.args,
 ];
 console.error('pi', args.join(' '));
