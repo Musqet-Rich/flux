@@ -122,10 +122,12 @@ const askers = (entries: Map<string, Entry>, store: Store, release: Release) => 
     const kept = prPollerRef.key(keep);
     const others = [...entries].flatMap(([key, entry]) => {
       const at = entry.asked.get(session);
-      const held = key === kept || pinned(session, entry.ref);
-      return at === undefined || held ? [] : [{ key, at }];
+      if (at === undefined || key === kept || pinned(session, entry.ref)) return [];
+      return [{ key, at }];
     });
-    const room = entries.get(kept)?.asked.has(session) === true ? max - 1 : max;
+    const now = entries.get(kept);
+    const counted = now?.asked.has(session) === true && !pinned(session, now.ref);
+    const room = counted ? max - 1 : max;
     const oldest = others.toSorted((a, b) => a.at.localeCompare(b.at));
     for (const { key } of oldest.slice(0, Math.max(0, others.length - room))) {
       letGo(release, key, session);

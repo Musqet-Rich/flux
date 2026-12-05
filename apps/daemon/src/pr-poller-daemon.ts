@@ -10,6 +10,7 @@ import type { SessionStore } from './create-session-store.ts';
 import { emittingLog } from './emitting-log.ts';
 import type { PrPoller } from './pr-poller.ts';
 import { prPoller } from './pr-poller.ts';
+import { prWakePin } from './pr-wake-pin.ts';
 import { prWatchStore } from './pr-watch-store.ts';
 
 // The daemon's GitHub-facing pair: the git service every git action uses, and the PR poller
@@ -54,13 +55,7 @@ export const prPollerDaemon = (
     sessions: stores.sessions,
     store: prWatchStore(stores.db),
     graphql: (query) => git.graphql(query),
-    pinned: (session, ref) =>
-      stores.prWakeStore
-        .of(session)
-        .some(
-          (w) =>
-            w.ref.owner === ref.owner && w.ref.name === ref.name && w.ref.number === ref.number,
-        ),
+    pinned: prWakePin(stores.prWakeStore),
     schedule: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();
