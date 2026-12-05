@@ -19,11 +19,15 @@ import type { RestartPause } from './restart-pause.ts';
 //    `restarted` push names the interrupted managers, the held writes dropped (§ 20) and the
 //    waking entries now held back, if one of those exists and a notify toggle is on. A start that
 //    finds the pause already set (a crash loop) pushes only for held writes or interrupted turns.
+// 4. Settled inbox entries older than a day are pruned (slice gap G3).
+// 5. § 6's late completion judges each manager's last turn from before the stop (`recheck`).
 
 export interface RestartOptions extends EntriesOptions {
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   pause: RestartPause;
   delivery: { live: () => boolean; look: () => void };
+  // § 6's late completion judges the turns recorded before the stop (the router's `started`).
+  recheck?: () => void;
 }
 
 export interface RestartFacts {
@@ -35,6 +39,9 @@ export interface RestartFacts {
 }
 
 type Push = (message: PushMessage) => Promise<void>;
+
+// Settled inbox entries are kept a day, past any window a start rebuilds from (§ 11's hour).
+const keepMs = 24 * 60 * 60_000;
 
 // Requeues what was in flight and drops asks' entries; returns the managers that had entries in
 // flight.
@@ -87,6 +94,7 @@ export const settleRestart =
       for (const message of f.held) void push(message);
       return;
     }
+    o.inbox.prune(new Date(f.now.getTime() - keepMs));
     const chain = o.sessions.list().filter((s) => s.chain === true);
     const inFlight = settleEntries(
       o,
@@ -97,4 +105,5 @@ export const settleRestart =
     if (!f.selfUpdate) notice(o, f, named, push);
     else if (chain.some((s) => s.archived !== true)) o.delivery.look();
     else o.pause.lift();
+    o.recheck?.();
   };

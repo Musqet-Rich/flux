@@ -9,6 +9,8 @@ import type { WakeOutcome } from '../routing/create-inbox-store.ts';
 //   `error`), which sends them back to `queued` with a failure;
 // - the process ending (a crash, or before the turn started), or an idle with no `turn.ended`
 //   (a close mid-turn): back to `queued` with a failure;
+// - a crash nobody caused once the wake turn started, which a nudge sequence carries on past
+//   (`crashed`, slice gap G32): that turn's later `turn.ended` is a failure too;
 // - the wake write dropped by a nudge sequence (§ 20): the same;
 // - after an operator interrupt of the wake turn, either end is `interrupted`: digest counts as
 //   delivered, asks and waking entries go back to ride along with the operator's next message;
@@ -27,6 +29,8 @@ export interface Binding {
   // It rides along with the operator's write (§ 7): a crash in it never marks the manager `down`,
   // since § 10 names a wake turn.
   ride: boolean;
+  // Its process crashed after the wake turn started, and a nudge sequence carried on.
+  crashed: boolean;
 }
 
 const bind = (wakeSeq: number, ride = false): Binding => ({
@@ -36,6 +40,7 @@ const bind = (wakeSeq: number, ride = false): Binding => ({
   started: false,
   interrupted: false,
   cutShort: false,
+  crashed: false,
 });
 
 const ended = (b: Binding, failed: boolean): WakeOutcome => {
@@ -55,7 +60,7 @@ const observe = (b: Binding, event: KnownEvent): WakeOutcome | null => {
   if (event.type === 'turn.ended') {
     if (!b.started) return null;
     const { error, stopReason } = event.payload;
-    return ended(b, error === true || stopReason === 'error');
+    return ended(b, error === true || stopReason === 'error' || b.crashed);
   }
   // An idle with no `turn.ended` before it (a close mid-turn) is a turn that never finished.
   if (event.type === 'session.state') {

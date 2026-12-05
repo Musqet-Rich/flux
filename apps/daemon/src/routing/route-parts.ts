@@ -39,6 +39,8 @@ export interface Parts {
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
   exited: (session: string, caused: boolean) => void;
+  // The daemon started: § 6's late completion judges the turns recorded before it (§ 12).
+  started: () => void;
   judge: PhoneParts['judge'];
 }
 
@@ -136,7 +138,10 @@ const quietCalls = ({
   tasks,
   watch,
   late,
-}: ReturnType<typeof quietParts>): Pick<Parts, 'quietChanged' | 'exited' | 'unrecord'> => ({
+}: ReturnType<typeof quietParts>): Pick<
+  Parts,
+  'quietChanged' | 'exited' | 'unrecord' | 'started'
+> => ({
   unrecord: (session) => {
     late.forget(session);
   },
@@ -148,6 +153,9 @@ const quietCalls = ({
     tasks.forget(session);
     watch.exited(session, caused);
     late.recheck(session);
+  },
+  started: () => {
+    late.resume();
   },
 });
 
@@ -213,7 +221,7 @@ export const routeParts = (input: PartsInput): Parts => {
       ended.delete(session);
       tasks.forget(session);
       watch.forget(session);
-      late.forget(session);
+      late.closed(session);
       // Also on a routing switch (router-override.ts), so the phone rule keeps nothing it half saw.
       phone.forget(session);
     },

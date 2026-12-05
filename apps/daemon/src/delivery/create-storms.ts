@@ -60,7 +60,8 @@ export interface Storms {
   forget: (child: string) => void;
   // A logged event: an `ask` arms its last call (§ 10).
   observe: (event: FluxEvent) => void;
-  // § 12's deliveries pause lifted: every `chain` manager's stuck clocks start again now.
+  // § 12's deliveries pause lifted: every `chain` manager's stuck clocks start again now, and a
+  // breaker batch slot the pause held goes.
   resumed: () => void;
   // The manager's wake turn crashed, nobody causing it: it is `down` (§ 10).
   down: (manager: string) => void;
@@ -131,6 +132,13 @@ const partsOf = (options: Options, held: Held) => {
   return { breaker, child, escalation };
 };
 
+// The live `chain` managers, whose inboxes a start rebuilds the child storms from.
+const chainManagers = (sessions: Options['sessions']): string[] =>
+  sessions
+    .list()
+    .filter((s) => s.chain === true && s.archived !== true)
+    .map((s) => s.session);
+
 export const createStorms = (options: Options): Storms => {
   const held: Held = { edges: nothing };
   const { breaker, child, escalation } = partsOf(options, held);
@@ -139,6 +147,7 @@ export const createStorms = (options: Options): Storms => {
     connect: (given) => {
       held.edges = given;
       breaker.resume();
+      child.resume(chainManagers(options.sessions));
       const paused = (manager: string): boolean => breaker.paused(manager) || given.restartPaused();
       escalation.connect({ ...given, push: given.phone, paused });
     },
@@ -168,6 +177,7 @@ export const createStorms = (options: Options): Storms => {
     observe: escalation.observe,
     resumed: () => {
       for (const s of options.sessions.list()) if (s.chain === true) escalation.reset(s.session);
+      breaker.resume();
     },
     down: escalation.down,
     stop: () => {

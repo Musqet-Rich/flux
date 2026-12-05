@@ -66,6 +66,11 @@ export interface InboxStore {
   // § 6: the manager's whole subtree went quiet through a turn that wasn't `operator`-only, so its
   // queued progress entries' flush is due (digest-flush.ts).
   progressDue: (manager: string) => void;
+  // Settled entries (delivered, escalated, superseded, dropped) last moved before `before` go;
+  // returns how many (slice gap G3).
+  prune: (before: Date) => number;
+  // The session was deleted: its settled entries go, in its own inbox and every other.
+  purge: (session: string) => void;
 }
 
 const open = `state IN ('queued', 'in_flight')`;
@@ -137,6 +142,8 @@ const statements = (db: DatabaseSync) => ({
 // The operator's override (§ 15): dropping and moving open entries; § 11's storms; and § 6's
 // progress flush.
 const overrideStatements = (db: DatabaseSync) => ({
+  prune: db.prepare(`DELETE FROM inbox WHERE NOT (${open}) AND updated_at < ?`),
+  purge: db.prepare(`DELETE FROM inbox WHERE NOT (${open}) AND (manager = ? OR child = ?)`),
   progressDue: db.prepare(
     `UPDATE inbox SET progress = 2, updated_at = ?
       WHERE manager = ? AND state = 'queued' AND progress = 1`,
@@ -350,6 +357,20 @@ const release = (st: Statements, at: string, child: string | null, pushed: boole
   st.release.run(pushed ? 1 : 0, at, at, child, child);
 };
 
+// § 6's progress flush, and G3's pruning at a start and when a session is deleted.
+const flushAndCleanup = (
+  st: Statements,
+  stamp: () => string,
+): Pick<InboxStore, 'progressDue' | 'prune' | 'purge'> => ({
+  progressDue: (manager) => {
+    st.progressDue.run(stamp(), manager);
+  },
+  prune: (before) => Number(st.prune.run(before.toISOString()).changes),
+  purge: (session) => {
+    st.purge.run(session, session);
+  },
+});
+
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
   const st = { ...statements(db), ...overrideStatements(db) };
   const stamp = (): string => now().toISOString();
@@ -395,8 +416,6 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     unidle: (child) => {
       unidle(db, st, stamp(), child);
     },
-    progressDue: (manager) => {
-      st.progressDue.run(stamp(), manager);
-    },
+    ...flushAndCleanup(st, stamp),
   };
 };

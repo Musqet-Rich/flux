@@ -50,6 +50,8 @@ export interface Delivery {
   resumeAll: () => void;
   // Looks at every `chain` manager's inbox again, lifting nothing (a self-update's start).
   look: () => void;
+  // The session's agent process exited, `caused` by an interrupt or a close or not.
+  exited: (session: string, caused: boolean) => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }

@@ -424,6 +424,11 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     },
     ...holdCalls(c),
     live: () => isOpen(c),
+    // A crash nobody caused during a started wake turn fails it, even if the turn carries on.
+    exited: (session, caused) => {
+      const b = paceOf(c, session).binding;
+      if (!caused && b?.started === true) b.crashed = true;
+    },
     resumeAll: () => {
       resumeAll(c);
     },

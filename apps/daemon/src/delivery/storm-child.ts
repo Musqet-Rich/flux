@@ -1,6 +1,8 @@
 import type { InboxStore } from '../routing/create-inbox-store.ts';
 import type { InboxEntry } from '../routing/inbox-entry.ts';
 import type { StormTimer } from './storm-breaker.ts';
+import type { Seen } from './storm-rebuild.ts';
+import { stormRebuild } from './storm-rebuild.ts';
 
 // A child looping or flailing (ADR 0042 § 11): within a rolling 60 minutes, more than 20 waking
 // entries from it delivered (asks included), or 3 consecutive entries from it identical (same
@@ -10,8 +12,8 @@ import type { StormTimer } from './storm-breaker.ts';
 // phone one `storm` push (create-storms.ts). When the window ends, the entries it demoted flush:
 // a manager is due while one of them is still queued in its inbox, wherever it has moved, and
 // stops being due once each has been delivered, dropped or superseded. Copies to several managers
-// share an entry id, so each id counts once. Memory only: rebuilding all this after a restart is
-// S2-17's.
+// share an entry id, so each id counts once. Kept in memory, and rebuilt from the inbox at a start
+// (`resume`, storm-rebuild.ts), a storm still on included, though without its flush.
 
 export interface ChildDeps {
   inbox: InboxStore;
@@ -36,13 +38,9 @@ export interface StormChild {
   flushDue: (manager: string) => boolean;
   // The child was archived or detached: its storm and its flush go.
   forget: (child: string) => void;
+  // After a start: each child's counts and storm, rebuilt from these managers' inboxes.
+  resume: (managers: readonly string[]) => void;
   stop: () => void;
-}
-
-interface Seen {
-  id: string;
-  key: string;
-  at: number;
 }
 
 interface Child {
@@ -158,6 +156,26 @@ const forget = (s: State, child: string): void => {
   for (const [id, of] of s.flush) if (of === child) s.flush.delete(id);
 };
 
+const all = ['queued', 'in_flight', 'delivered', 'escalated', 'superseded', 'dropped'] as const;
+
+// A storm still on goes on for the rest of its hour, without a second note or push.
+const resume = (s: State, managers: readonly string[]): void => {
+  const t = s.d.now();
+  const entries = managers.flatMap((m) => s.d.inbox.entries(m, all));
+  for (const r of stormRebuild.rebuild(entries, t)) {
+    const c = childOf(s, r.child);
+    c.delivered = r.delivered;
+    c.recent = r.recent;
+    if (r.stormAt === null || c.timer !== null) continue;
+    c.timer = s.d.schedule(
+      () => {
+        end(s, r.child, c);
+      },
+      r.stormAt + windowMs - t,
+    );
+  }
+};
+
 export const stormChild = (d: ChildDeps): StormChild => {
   const s: State = { d, children: new Map(), flush: new Map() };
   return {
@@ -174,6 +192,9 @@ export const stormChild = (d: ChildDeps): StormChild => {
       d.inbox.entries(manager, ['queued']).some((e) => s.flush.get(e.id) === e.child),
     forget: (child) => {
       forget(s, child);
+    },
+    resume: (managers) => {
+      resume(s, managers);
     },
     stop: () => {
       for (const c of s.children.values()) c.timer?.cancel();

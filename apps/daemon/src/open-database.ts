@@ -281,6 +281,13 @@ const addedColumns = [
   // When a `chain` manager's breaker tripped (ADR 0042 § 11, delivery/storm-breaker.ts); NULL
   // while it is not tripped.
   { table: 'sessions', column: 'breaker', type: 'TEXT' },
+  // The breaker's last batch, and when its rolling count last started over (a trip or a reset),
+  // so a restart rebuilds the count and misses no slot (§ 12); NULL for neither.
+  { table: 'sessions', column: 'breaker_batch', type: 'TEXT' },
+  { table: 'sessions', column: 'breaker_since', type: 'TEXT' },
+  // A chain manager's last judged turn for § 6's late completion, as JSON
+  // (routing/late-record.ts), so a turn from before a restart is judged after it; NULL for none.
+  { table: 'routing_marks', column: 'late_turn', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

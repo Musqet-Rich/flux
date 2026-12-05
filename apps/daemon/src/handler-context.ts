@@ -51,6 +51,8 @@ export interface HandlerContext {
   router?: Services['router'];
   // Delivery (ADR 0042 § 7), told of an operator interrupt; absent in tests that skip routing.
   delivery?: Services['delivery'];
+  // The chain managers' inboxes (ADR 0042 § 7): a deleted session's settled entries go.
+  inbox?: Services['inbox'];
   // The tree rows' data (ADR 0042 § 17): told of interrupts and tree calls; absent in tests that
   // skip it.
   attention?: Services['attention'];

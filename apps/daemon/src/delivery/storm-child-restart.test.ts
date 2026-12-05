@@ -1,0 +1,42 @@
+import { expect, test } from 'vitest';
+
+import type { DeliveryHarness } from '../../test/delivery-harness.ts';
+import { deliveryHarness } from '../../test/delivery-harness.ts';
+
+// A child's storm across a daemon restart (ADR 0042 §§ 11–12), through a fresh delivery over the
+// same database: its counts are rebuilt from the inbox, and a storm still on stays on for the
+// rest of its hour without a second note or push.
+
+const minute = 60_000;
+
+const same = (h: DeliveryHarness, ids: string[]): void => {
+  for (const id of ids) h.add({ id, kind: 'blocked', text: 'same thing' });
+};
+
+const notes = (h: DeliveryHarness) => h.entries().filter((e) => e.kind === 'note');
+
+test('two identical entries before a restart and one after trip the storm', () => {
+  const h = deliveryHarness();
+  same(h, ['e1', 'e2']);
+  const r = h.restart();
+  same(r, ['e3']);
+  expect(r.pushes).toMatchObject([{ session: 'c', type: 'storm' }]);
+  expect(notes(r)).toHaveLength(1);
+});
+
+test('a storm on before a restart keeps demoting until its hour ends, with no second push', () => {
+  const h = deliveryHarness();
+  same(h, ['e1', 'e2', 'e3']);
+  h.advance(20 * minute);
+  const r = h.restart();
+  r.add({ id: 'e4', kind: 'done', text: 'finished' });
+  expect(r.entries().find((e) => e.id === 'e4')?.waking).toBe(false);
+  r.advance(39 * minute);
+  r.add({ id: 'e6', kind: 'done', text: 'finished again' });
+  expect(r.entries().find((e) => e.id === 'e6')?.waking).toBe(false);
+  r.advance(2 * minute);
+  r.add({ id: 'e7', kind: 'done', text: 'after the hour' });
+  expect(r.entries().find((e) => e.id === 'e7')?.waking).toBe(true);
+  expect(r.pushes).toEqual([]);
+  expect(notes(r)).toHaveLength(1);
+});

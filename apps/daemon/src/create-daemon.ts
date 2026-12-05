@@ -290,6 +290,15 @@ const buildSupervisors = (
     emitEphemeral,
     claudeAccount: services.accountUsage.spawned,
     ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
+    // Every exit reaches delivery too: a crash a nudge sequence carries on past still fails the
+    // wake turn in flight (ADR 0042 § 7, slice gap G32).
+    router: {
+      ...services.router,
+      exited: (session, caused) => {
+        services.router.exited(session, caused);
+        services.delivery.exited(session, caused);
+      },
+    },
   });
 
 interface ContextExtra {

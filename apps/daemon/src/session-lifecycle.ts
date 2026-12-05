@@ -45,6 +45,7 @@ type Ctx = Pick<
   | 'router'
   | 'delivery'
   | 'holds'
+  | 'inbox'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -152,6 +153,8 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
     // Deleting the session (its worktree gone) takes the files the operator sent it (ADR 0020);
     // a plain archive keeps them, so a reopened session still shows its images.
     await ctx.attachments.removeSession(record.session);
+    // And its settled inbox rows (ADR 0042 § 7, slice gap G3); the archive below moves open ones.
+    ctx.inbox?.purge(record.session);
   }
   // Read again after the awaits, so of two archives that overlap only the first moves anything.
   const already = ctx.sessions.get(record.session).archived;
