@@ -13,7 +13,9 @@ const openEvents = (): DatabaseSync => {
   db.exec(
     'CREATE TABLE events (session TEXT NOT NULL, seq INTEGER NOT NULL, ts TEXT NOT NULL, type TEXT NOT NULL, payload TEXT NOT NULL, parent TEXT, PRIMARY KEY (session, seq)) WITHOUT ROWID',
   );
-  db.exec('CREATE TABLE sessions (session TEXT PRIMARY KEY, opener TEXT)');
+  db.exec(
+    'CREATE TABLE sessions (session TEXT PRIMARY KEY, opener TEXT, report_kind TEXT, report_summary TEXT, report_seq INTEGER, report_at TEXT)',
+  );
   return db;
 };
 
@@ -38,7 +40,7 @@ test('migration 001 rescues a pre-harness row the event log would otherwise reje
   runMigrations(db);
   // Now it reads as a valid `session.created` with `harness` and no `agent`.
   expect(log.read('s', 0).events[0]?.payload).toEqual(newRow);
-  expect(userVersion(db)).toBe(2);
+  expect(userVersion(db)).toBe(3);
 });
 
 test('running migrations twice is a no-op and leaves the version at the latest', () => {
@@ -50,7 +52,7 @@ test('running migrations twice is a no-op and leaves the version at the latest',
   const afterSecond = db.prepare('SELECT payload FROM events WHERE seq = 1').get()?.['payload'];
   expect(afterSecond).toBe(afterFirst);
   expect(JSON.parse(String(afterSecond))).toEqual(newRow);
-  expect(userVersion(db)).toBe(2);
+  expect(userVersion(db)).toBe(3);
 });
 
 test('a row already at the new shape is left untouched', () => {
@@ -58,13 +60,13 @@ test('a row already at the new shape is left untouched', () => {
   insert(db, 1, newRow);
   runMigrations(db);
   expect(createEventLog({ db }).read('s', 0).events[0]?.payload).toEqual(newRow);
-  expect(userVersion(db)).toBe(2);
+  expect(userVersion(db)).toBe(3);
 });
 
 test('a fresh db migrates to the latest and round-trips a new session.created event', () => {
   const db = openDatabase(':memory:');
   // openDatabase already ran the migrations on this handle.
-  expect(userVersion(db)).toBe(2);
+  expect(userVersion(db)).toBe(3);
   const log = createEventLog({ db });
   log.append('s', {
     type: 'session.created',
@@ -109,4 +111,90 @@ test('migration 002 finds the opener of an older session from its manager.acted 
   db.exec('PRAGMA user_version = 1');
   runMigrations(db);
   expect(openerOf(db, 'child')).toBe('mgr');
+});
+
+const logged = (
+  db: DatabaseSync,
+  row: { session: string; seq: number; type: string; payload: unknown; parent?: string },
+): void => {
+  db.prepare(
+    'INSERT INTO events (session, seq, ts, type, payload, parent) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(
+    row.session,
+    row.seq,
+    `2026-11-0${row.seq}T10:00:00.000Z`,
+    row.type,
+    JSON.stringify(row.payload),
+    row.parent ?? null,
+  );
+};
+
+const reportOf = (db: DatabaseSync, session: string): unknown =>
+  db
+    .prepare(
+      'SELECT report_kind, report_summary, report_seq, report_at FROM sessions WHERE session = ?',
+    )
+    .get(session);
+
+const notify = (level: string, summary: string) => ({ level, summary });
+
+// #232: a session that last reported before the report columns existed lists its last report.
+test('migration 003 folds the newest top-level notify or ask into the last report', () => {
+  const db = openEvents();
+  for (const session of ['done', 'asked', 'quiet', 'kept']) {
+    db.prepare('INSERT INTO sessions (session) VALUES (?)').run(session);
+  }
+  logged(db, { session: 'done', seq: 1, type: 'notify', payload: notify('info', 'started') });
+  logged(db, {
+    session: 'done',
+    seq: 2,
+    type: 'notify',
+    payload: notify('done', 'status: PR merged / needs: none / next: nothing'),
+  });
+  // A subagent's notify is its work, not the session's outcome.
+  logged(db, {
+    session: 'done',
+    seq: 3,
+    type: 'notify',
+    payload: notify('blocked', 'sub'),
+    parent: 'tool-1',
+  });
+  logged(db, { session: 'done', seq: 4, type: 'msg.assistant', payload: { text: 'bye' } });
+  logged(db, { session: 'asked', seq: 1, type: 'notify', payload: notify('info', 'working') });
+  const ask = { askId: 'a1', question: 'Ship it?\nor not', timeoutAt: '2026-11-02T10:00:00.000Z' };
+  logged(db, { session: 'asked', seq: 2, type: 'ask', payload: ask });
+  logged(db, { session: 'quiet', seq: 1, type: 'msg.assistant', payload: { text: 'hi' } });
+  logged(db, { session: 'kept', seq: 1, type: 'notify', payload: notify('done', 'old') });
+  db.prepare(
+    "UPDATE sessions SET report_kind = 'progress', report_summary = 'live', report_seq = 9, report_at = 'x' WHERE session = 'kept'",
+  ).run();
+  runMigrations(db);
+  expect(reportOf(db, 'done')).toEqual({
+    report_kind: 'done',
+    report_summary: 'PR merged',
+    report_seq: 2,
+    report_at: '2026-11-02T10:00:00.000Z',
+  });
+  expect(reportOf(db, 'asked')).toMatchObject({
+    report_kind: 'question',
+    report_summary: 'Ship it?',
+  });
+  expect(reportOf(db, 'quiet')).toMatchObject({ report_kind: null });
+  // A report folded live is never overwritten.
+  expect(reportOf(db, 'kept')).toMatchObject({ report_kind: 'progress', report_summary: 'live' });
+});
+
+// A payload that does not parse, or fails its guard, is skipped; it never stops the daemon booting.
+test('migration 003 leaves a session with a malformed newest report unfolded', () => {
+  const db = openEvents();
+  for (const session of ['broken', 'odd']) {
+    db.prepare('INSERT INTO sessions (session) VALUES (?)').run(session);
+  }
+  db.prepare(
+    "INSERT INTO events (session, seq, ts, type, payload) VALUES ('broken', 1, 'x', 'notify', '{not json')",
+  ).run();
+  logged(db, { session: 'odd', seq: 1, type: 'notify', payload: { level: 7 } });
+  runMigrations(db);
+  expect(reportOf(db, 'broken')).toMatchObject({ report_kind: null });
+  expect(reportOf(db, 'odd')).toMatchObject({ report_kind: null });
 });

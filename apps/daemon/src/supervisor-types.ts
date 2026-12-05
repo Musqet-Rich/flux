@@ -114,6 +114,8 @@ export interface StepRef {
   seq: number;
   // A manager's `/compact` (ADR 0042 § 20): the manager that sent it, its row the step's own.
   manager?: string;
+  // Not yet running: it waits behind a turn the harness started (create-context-sequence.ts).
+  queued?: true;
 }
 
 // The writes the running turn is on (its own and those folded into it) and those waiting for a

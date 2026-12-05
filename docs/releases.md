@@ -21,7 +21,7 @@ single byte** (the same check the daemon's self-update makes; the trusted keys a
 from `apps/daemon/src/update/trusted-keys.ts`). Only on success does it place the three `.mjs` into
 `~/.flux/bin` (override with `FLUX_INSTALL_DIR`), write a `flux` launcher and link it onto `PATH`
 (a dir already on `PATH` and writable, else `~/.local/bin`), and run `flux service install` to set
-up the supervisor. Prerequisites are Node 24+ and `curl`. Override the target with `FLUX_VERSION`,
+up the supervisor. Prerequisites are Node 24.11+ and `curl`. Override the target with `FLUX_VERSION`,
 or the source repo with `FLUX_RELEASE_REPO`. The daemon connects to the public relay by default
 (`defaultRelayUrl` in the daemon), so there is nothing to configure: start the service and pair a
 device (`flux pair`). To self-host, set `FLUX_RELAY_URL` before installing so `service install`
@@ -182,14 +182,18 @@ The release notes template is that section, then GitHub's generated list:
 <GitHub's generated "What's Changed" list>
 ```
 
-A prerelease tag (`vX.Y.Z-rc.1`) needs a section of its own under that exact version, or the
-release workflow fails it: prereleases are otherwise not supported.
+A prerelease tag (`vX.Y.Z-rc.N`) needs no section of its own: it reads the `X.Y.Z` section if
+one exists, else `Unreleased`, so an rc is cut from main as it stands and the rename still happens
+once, for the release proper. Its draft is marked a prerelease, so self-update and `flux update
+--check` (which read `releases/latest`) never offer it, and the relay image is pushed under its
+version tag only, leaving `latest` alone.
 
-`node scripts/whats-new.mjs X.Y.Z` prints the section; the release workflow runs it before it builds
-anything and **fails** when the version has no section, so a release cannot go out without one.
-If that happens, rename the section, commit, move the tag (`git tag -f vX.Y.Z` and
-`git push -f origin vX.Y.Z`) and the workflow runs again. `whats-new.test.ts` keeps the file in
-shape in the gate: `Unreleased` first, versions newest first, no empty section, no em-dash.
+`node scripts/whats-new.mjs X.Y.Z` prints the section (`X.Y.Z-rc.N` the one it falls back to);
+the release workflow runs it before it builds anything and **fails** when the version has no
+section, so a release cannot go out without one. If that happens, rename the section, commit,
+move the tag (`git tag -f vX.Y.Z` and `git push -f origin vX.Y.Z`) and the workflow runs again.
+`whats-new.test.ts` keeps the file in shape in the gate: `Unreleased` first, versions newest
+first, no empty section, no em-dash.
 
 ## Supervision
 
