@@ -102,6 +102,16 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
 });
 
+test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
+  process.env['FLUX_ASK_TOOL'] = 'off';
+  expect(Object.keys(tools())).toEqual([
+    'flux_notify',
+    'flux_file_send',
+    'flux_pr_status',
+    'flux_pr_wait',
+  ]);
+});
+
 test('flux_ask blocks on the daemon and returns the answer; flux_notify returns at once', async () => {
   // The daemon answers a notify with `{}`; the extension ignores the result either way.
   process.env['FLUX_CONTROL_SOCKET'] = await listen(

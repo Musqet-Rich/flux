@@ -11,7 +11,8 @@ import SettingsView from './SettingsView.vue';
 
 const open = async (): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
   const box = await pairedStore([], {
-    // A box that takes the context thresholds and the tree calls, so their fields are on screen.
+    // A box that takes the context thresholds, the tree calls and the ask-tool switch, so their
+    // fields are on screen.
     hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true, hierarchy: true }),
     'devices.list': () => [
       { deviceId: 'dev-1', name: 'phone', pairedAt: '2026-01-01T00:00:00Z', current: true },
@@ -19,7 +20,12 @@ const open = async (): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
     // One agent with a tool list, so every label the editor can show is on screen.
     'settings.get': () =>
       settingsFixture({
-        flux: { ...settingsFixture().flux, contextHighTokens: 150_000, contextRedTokens: 300_000 },
+        flux: {
+          ...settingsFixture().flux,
+          contextHighTokens: 150_000,
+          contextRedTokens: 300_000,
+          askTool: true,
+        },
         agents: [{ name: 'Help', tools: { mode: 'allow', list: ['Read'] } }],
       }),
   });

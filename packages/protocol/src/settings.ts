@@ -22,6 +22,11 @@ export interface FluxSettings {
   // The routing kill switch (ADR 0042 § 15), on by default: off returns the box to flat
   // notifications. Sent, and accepted in a patch, only once `chain` can be set.
   routing?: boolean;
+  // Whether new sessions get the `flux_ask` tool, on by default. Off: sessions spawned after the
+  // change raise decisions in their reply and mark the turn blocked instead. Optional so a new
+  // device's guard passes against a daemon from before it shipped; the daemon that has it always
+  // sends it, chain gate or not.
+  askTool?: boolean;
 }
 
 export interface EnvSettings {
@@ -113,6 +118,7 @@ const fluxKeys = [
   'contextHighTokens',
   'contextRedTokens',
   'routing',
+  'askTool',
 ];
 const harnessConfigKeys = ['claudeMd', 'settingsJson'];
 const agentKeys = ['name', 'harness', 'model', 'effort', 'role', 'tools', 'manager'];
@@ -160,7 +166,8 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isBoolean(v['notifyOnDone']) &&
   isOptional(v['contextHighTokens'], isTokenCount) &&
   isOptional(v['contextRedTokens'], isTokenCount) &&
-  isOptional(v['routing'], isBoolean);
+  isOptional(v['routing'], isBoolean) &&
+  isOptional(v['askTool'], isBoolean);
 
 const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isRecord(v) &&
@@ -172,7 +179,8 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['notifyOnDone'], isBoolean) &&
   isOptional(v['contextHighTokens'], isTokenCount) &&
   isOptional(v['contextRedTokens'], isTokenCount) &&
-  isOptional(v['routing'], isBoolean);
+  isOptional(v['routing'], isBoolean) &&
+  isOptional(v['askTool'], isBoolean);
 
 const isEnv = (v: unknown): v is EnvSettings =>
   isRecord(v) &&

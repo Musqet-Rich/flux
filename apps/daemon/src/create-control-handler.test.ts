@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 
 import { createAskRegistry } from './create-ask-registry.ts';
+import type { AskToolSpawns } from './create-ask-tool-spawns.ts';
+import { createAskToolSpawns } from './create-ask-tool-spawns.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
@@ -46,7 +48,7 @@ const recording = () => {
 };
 
 // `gate` is the chain gate the handler's `chainOpen` reports (ADR 0042 § 1).
-const setup = (gate = false) => {
+const setup = (gate = false, askTool?: AskToolSpawns) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -81,6 +83,7 @@ const setup = (gate = false) => {
     clearSession: () => Promise.reject(new Error('unused')),
     getAgents: () => [],
     chainOpen: () => gate,
+    ...(askTool === undefined ? {} : { askWithheld: askTool.withheld }),
   });
   return { handle, log, sessions, waiting, answeredBy, asks, sends };
 };
@@ -107,6 +110,29 @@ test('compact sends /compact as a queued turn without touching the ask registry 
   expect(sends).toEqual(['/compact', '/compact keep the API shape']);
   expect(waiting).toEqual([]);
   expect(log.read('s1', 0).events).toEqual([]);
+});
+
+// The ask-tool switch: an agent spawned without flux_ask is refused, one spawned with it keeps it
+// after the switch goes off, and a respawn decides afresh.
+test('flux_ask is refused for an agent spawned without it, judged by its spawn', async () => {
+  let on = false;
+  const spawns = createAskToolSpawns({ getAskTool: () => on });
+  const { handle, asks, waiting } = setup(false, spawns);
+  expect(spawns.spawned('s1', false)).toBe(false);
+  await expect(handle({ type: 'ask', session: 's1', question: 'go on?' })).rejects.toMatchObject({
+    code: 'bad_params',
+    message: expect.stringMatching(/switched off[^]*blocked[^]*needs:/u),
+  });
+  expect(waiting).toEqual([]);
+  on = true;
+  expect(spawns.spawned('s1', false)).toBe(true);
+  on = false;
+  const asked = handle({ type: 'ask', session: 's1', question: 'go on?' });
+  asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes');
+  expect(await asked).toMatchObject({ answer: 'yes' });
+  // A chain manager never gets it, whatever the switch.
+  on = true;
+  expect(spawns.spawned('s1', true)).toBe(false);
 });
 
 // ADR 0042 § 20: the operator's own answer puts them at the session; a manager's does not.

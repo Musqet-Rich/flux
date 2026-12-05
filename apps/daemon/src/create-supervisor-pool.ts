@@ -1,5 +1,7 @@
 import type { Ephemeral, FluxEvent } from '@flux/protocol';
 
+import type { AskToolSpawns } from './create-ask-tool-spawns.ts';
+import { createAskToolSpawns } from './create-ask-tool-spawns.ts';
 import type { CommentStore } from './create-comment-store.ts';
 import type { ContextTracker } from './create-context-tracker.ts';
 import type { EventLog } from './create-event-log.ts';
@@ -21,6 +23,9 @@ export interface SupervisorPool {
   closeAll: () => Promise<void>;
   // Every agent's group SIGKILLed now, for a shutdown that cannot wait for closeAll.
   killAll: () => void;
+  // Whether the session's agent was last spawned without flux_ask (create-ask-tool-spawns.ts),
+  // for the control handler's refusal.
+  askWithheld: (session: string) => boolean;
 }
 
 export interface PiOptions {
@@ -36,7 +41,8 @@ export interface OpencodeOptions {
   command?: string;
   // Writes the per-session opencode config (tools floor + role, ADR 0027 § 4/§ 5) under the flux
   // data dir and returns its path for `OPENCODE_CONFIG`; nothing is written into the worktree.
-  config: (session: string, role?: string) => string;
+  // `ask` false starts its Flux server without flux_ask (the ask-tool switch).
+  config: (session: string, role?: string, ask?: boolean) => string;
 }
 
 export interface SupervisorPoolOptions {
@@ -52,8 +58,9 @@ export interface SupervisorPoolOptions {
   // Path of the per-session MCP config injecting the Flux tools (ADR 0008); a manager session
   // (ADR 0025) also gets the `flux-manager` server, so the second argument carries that flag; the
   // third says it is a `chain` manager (ADR 0042 § 3), whose servers drop flux_ask and add its
-  // manager tools' chain parameters.
-  mcpConfig?: (session: string, manager: boolean, chain?: boolean) => string;
+  // manager tools' chain parameters; the fourth, false, starts the floor without flux_ask (the
+  // ask-tool switch).
+  mcpConfig?: (session: string, manager: boolean, chain?: boolean, ask?: boolean) => string;
   // The `--settings` that installs the report gate's Stop hook (ADR 0042 § 19), decided from the
   // store at each Claude spawn and resume; undefined leaves the spawn as it always was.
   stopHook?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;
@@ -75,10 +82,20 @@ export interface SupervisorPoolOptions {
   closeGraceMs?: number;
   router?: NonNullable<SupervisorOptions['router']>;
   waits?: NonNullable<SupervisorOptions['waits']>;
+  // The operator's ask-tool switch, read at each spawn; absent, it is on, as before the switch.
+  askToolOn?: () => boolean;
+}
+
+// What each spawn reads (for-agent.ts): the pool's options plus its record of which agents got
+// flux_ask.
+export interface SpawnOptions extends SupervisorPoolOptions {
+  askTool: Pick<AskToolSpawns, 'spawned'>;
 }
 
 export const createSupervisorPool = (options: SupervisorPoolOptions): SupervisorPool => {
   const pool = new Map<string, SessionSupervisor>();
+  const askTool = createAskToolSpawns({ getAskTool: options.askToolOn ?? (() => true) });
+  const spawnOptions: SpawnOptions = { ...options, askTool };
   // Leaves the pool at once (a restart makes a fresh one meanwhile) but stays reachable by
   // killAll until its agent is gone: a shutdown cut short mid-close must still find it.
   const leaving = new Set<SessionSupervisor>();
@@ -94,7 +111,11 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
     get: (record) => {
       const existing = pool.get(record.session);
       if (existing) return existing;
-      const created = createSessionSupervisor({ ...options, record, ...forAgent(options, record) });
+      const created = createSessionSupervisor({
+        ...options,
+        record,
+        ...forAgent(spawnOptions, record),
+      });
       pool.set(record.session, created);
       return created;
     },
@@ -106,5 +127,6 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
     killAll: () => {
       for (const supervisor of [...pool.values(), ...leaving]) supervisor.kill();
     },
+    askWithheld: askTool.withheld,
   };
 };

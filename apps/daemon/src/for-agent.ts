@@ -7,6 +7,7 @@ import type { AgentAdapter, SpawnRequest } from './create-session-supervisor.ts'
 import type {
   OpencodeOptions,
   PiOptions,
+  SpawnOptions,
   SupervisorPoolOptions,
 } from './create-supervisor-pool.ts';
 import { opencodeAdapter } from './opencode/opencode-adapter.ts';
@@ -29,6 +30,12 @@ const appended = (options: SupervisorPoolOptions, record: SessionRecord): string
 const isChain = (options: SupervisorPoolOptions, session: string): boolean =>
   options.sessions.get(session).chain === true;
 
+// Whether this spawn gets flux_ask: the operator's ask-tool switch on and not a `chain` manager,
+// decided afresh at each spawn, respawn and resume (create-ask-tool-spawns.ts). Not yet passed to
+// the prompt; the wording that goes with it lands with the shared prompt builder.
+const hasAsk = (options: SpawnOptions, session: string): boolean =>
+  options.askTool.spawned(session, isChain(options, session));
+
 const closing = (options: SupervisorPoolOptions, session: string) => ({
   ...(options.closeGraceMs === undefined ? {} : { graceMs: options.closeGraceMs }),
   log: (stage: string): void => {
@@ -37,11 +44,12 @@ const closing = (options: SupervisorPoolOptions, session: string) => ({
 });
 
 const claudeSpawn =
-  (options: SupervisorPoolOptions, record: SessionRecord) =>
+  (options: SpawnOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const role = appended(options, record);
     const settings = options.stopHook?.(options.sessions, request.session);
     options.claudeAccount?.(request.session);
+    const ask = hasAsk(options, request.session);
     return spawnClaude({
       cwd: request.cwd,
       ...(request.resume === undefined ? {} : { resume: request.resume }),
@@ -53,6 +61,7 @@ const claudeSpawn =
               request.session,
               record.manager === true,
               isChain(options, request.session),
+              ask,
             ),
           }),
       ...(record.model === undefined ? {} : { model: record.model }),
@@ -64,13 +73,26 @@ const claudeSpawn =
     });
   };
 
+// The pi extension registers flux_ask unless `FLUX_ASK_TOOL` is `off`; with the tool on the
+// environment is exactly what it was before the switch.
+const piEnv = (
+  options: SupervisorPoolOptions,
+  session: string,
+  ask: boolean,
+): NodeJS.ProcessEnv | undefined => {
+  const base = options.env?.(session);
+  if (ask) return base;
+  return { ...(base ?? process.env), FLUX_ASK_TOOL: 'off' };
+};
+
 // The per-session model overrides pi's env default (`pi.model`); effort maps to `--thinking`.
 // With neither set, pi keeps today's behaviour (its `FLUX_PI_MODEL` default and own settings).
 const piSpawn =
-  (options: SupervisorPoolOptions, pi: PiOptions, record: SessionRecord) =>
+  (options: SpawnOptions, pi: PiOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const model = record.model ?? pi.model;
     const role = appended(options, record);
+    const env = piEnv(options, request.session, hasAsk(options, request.session));
     return spawnPi({
       cwd: request.cwd,
       session: request.session,
@@ -81,7 +103,7 @@ const piSpawn =
       ...(model === undefined ? {} : { model }),
       ...(request.effort === undefined ? {} : { thinking: request.effort }),
       ...(role === undefined ? {} : { role }),
-      ...(options.env === undefined ? {} : { env: options.env(request.session) }),
+      ...(env === undefined ? {} : { env }),
       close: closing(options, request.session),
     });
   };
@@ -91,10 +113,11 @@ const piSpawn =
 // run, written under the data dir so the worktree's git state stays clean. `resume` is the stored
 // opencode session id (`ses_…`); the model/effort map to `--model`/`--variant`.
 const opencodeSpawn =
-  (options: SupervisorPoolOptions, opencode: OpencodeOptions, record: SessionRecord) =>
+  (options: SpawnOptions, opencode: OpencodeOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const base = options.env === undefined ? process.env : options.env(request.session);
-    const config = opencode.config(request.session, appended(options, record));
+    const ask = hasAsk(options, request.session);
+    const config = opencode.config(request.session, appended(options, record), ask);
     return spawnOpencode({
       cwd: request.cwd,
       env: { ...base, OPENCODE_CONFIG: config },
@@ -107,7 +130,7 @@ const opencodeSpawn =
   };
 
 export const forAgent = (
-  options: SupervisorPoolOptions,
+  options: SpawnOptions,
   record: SessionRecord,
 ): { spawn: (request: SpawnRequest) => AgentProcess; adapter: AgentAdapter } => {
   if (record.harness === 'pi' && options.pi !== undefined) {

@@ -120,3 +120,16 @@ test('with the gate on routing is on by default, and a change is saved and switc
   const on = await handlers['settings.set']({ flux: { routing: true } }, peer);
   expect([on.flux, switched]).toMatchObject([{ routing: true, notifyOnAsk: false }, [false, true]]);
 });
+
+// The ask-tool switch is sent and accepted whatever the chain gate, on until set off.
+
+test('askTool is sent with the gate off, on by default, and a change is saved', async () => {
+  const { handlers, switched } = setup();
+  expect((await handlers['settings.get']({}, peer)).flux.askTool).toBe(true);
+  const off = await handlers['settings.set']({ flux: { askTool: false } }, peer);
+  expect(off.flux).toMatchObject({ askTool: false, notifyOnAsk: true });
+  await handlers['settings.set']({ flux: { notifyOnIdle: false } }, peer);
+  expect((await handlers['settings.get']({}, peer)).flux.askTool).toBe(false);
+  const on = await handlers['settings.set']({ flux: { askTool: true } }, peer);
+  expect([on.flux.askTool, switched]).toEqual([true, []]);
+});

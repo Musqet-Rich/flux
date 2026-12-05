@@ -21,10 +21,13 @@ const show = (id: string): boolean => settingsIndex.isShown(props.visible, id);
 // The routing kill switch (ADR 0042 § 15) only from a box that takes the tree calls
 // (`hello.hierarchy`): an older one, or one with its chain gate closed, refuses the key.
 const routing = computed(() => props.store.state.hierarchy);
+// The ask-tool switch only from a box that sends it: an older one's patch guard refuses the key.
+const askTool = computed(() => props.store.state.settings?.flux.askTool !== undefined);
 const formShown = computed(
   () =>
     ['flux-repos', 'flux-harness', 'flux-notify', 'flux-context'].some((id) => show(id)) ||
-    (show('flux-routing') && routing.value),
+    (show('flux-routing') && routing.value) ||
+    (show('flux-ask-tool') && askTool.value),
 );
 // The context thresholds (ADR 0042 § 20) only from a box that takes them (`hello.context`): an
 // older one's patch guard refuses the keys.
@@ -143,6 +146,7 @@ const fields = [
   'contextHighTokens',
   'contextRedTokens',
   'routing',
+  'askTool',
 ] as const;
 
 // A field follows the box only while it has no unsaved edit (see HarnessConfigEditor).
@@ -246,6 +250,22 @@ const save = async (): Promise<void> => {
         <input v-model="form.routing" type="checkbox" class="routing" :disabled="busy" />
         <span>Route chain sessions to their managers instead of telling you</span>
       </label>
+      <div v-if="askTool" v-show="show('flux-ask-tool')" data-setting="flux-ask-tool" class="field">
+        <label class="trigger">
+          <input
+            v-model="form.askTool"
+            type="checkbox"
+            class="ask-tool"
+            aria-describedby="flux-ask-tool-hint"
+            :disabled="busy"
+          />
+          <span>Ask tool (flux_ask)</span>
+        </label>
+        <p id="flux-ask-tool-hint" class="hint ask-tool-hint">
+          On: agents ask material questions with flux_ask. Off: they raise decisions in their reply
+          and mark the turn blocked. Applies to sessions started or restarted after the change.
+        </p>
+      </div>
       <button v-show="formShown" type="submit" :disabled="!dirty || busy || blocked">
         <Icon name="save" /> {{ dirty ? 'Save changes' : 'Saved' }}
       </button>
@@ -338,6 +358,11 @@ h2 {
   display: flex;
   gap: 0.4rem;
   align-items: center;
+}
+
+.ask-tool-hint {
+  margin: 0;
+  font-size: 0.85rem;
 }
 
 .env,

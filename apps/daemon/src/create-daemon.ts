@@ -311,6 +311,7 @@ const buildSupervisors = (
     emit,
     emitEphemeral,
     claudeAccount: services.accountUsage.spawned,
+    askToolOn: services.settings.getAskTool,
     ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
   });
 
@@ -380,6 +381,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     ...services,
     dataDir,
     supervisor: (record) => supervisors.get(record),
+    askWithheld: (session) => supervisors.askWithheld(session),
     emit,
     pairingUrl: gate.url,
     revokeDevice: revoker(services, () => transport, shell),

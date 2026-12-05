@@ -236,33 +236,39 @@ const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinitio
     ),
 });
 
-const fluxPiExtension = (pi: PiExtensionApi): void => {
-  pi.registerTool({
-    name: 'flux_ask',
-    label: 'Ask the operator',
-    description:
-      'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. A managing session that opened yours may answer instead of the operator; the result then starts by saying so. Returns the answer text, or an empty string if nobody answered in time.',
-    promptSnippet: 'Ask the operator a question and wait for the answer',
-    promptGuidelines: [
-      'Use flux_ask for any material decision (design choices, destructive actions, ambiguous requirements) instead of guessing.',
-    ],
-    parameters: {
-      type: 'object',
-      properties: {
-        question: {
-          type: 'string',
-          description: 'The question, with enough context to answer from a phone.',
-        },
-        options: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Optional short answers to offer.',
-        },
+// The operator's ask-tool switch (protocol.md § 7): the daemon sets `FLUX_ASK_TOOL=off` on a spawn
+// that gets no flux_ask (for-agent.ts), read when pi loads the extension.
+const askOn = (): boolean => process.env['FLUX_ASK_TOOL'] !== 'off';
+
+const askTool: ToolDefinition = {
+  name: 'flux_ask',
+  label: 'Ask the operator',
+  description:
+    'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. A managing session that opened yours may answer instead of the operator; the result then starts by saying so. Returns the answer text, or an empty string if nobody answered in time.',
+  promptSnippet: 'Ask the operator a question and wait for the answer',
+  promptGuidelines: [
+    'Use flux_ask for any material decision (design choices, destructive actions, ambiguous requirements) instead of guessing.',
+  ],
+  parameters: {
+    type: 'object',
+    properties: {
+      question: {
+        type: 'string',
+        description: 'The question, with enough context to answer from a phone.',
       },
-      required: ['question'],
+      options: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Optional short answers to offer.',
+      },
     },
-    execute: (_id, params, signal) => ask(params, signal),
-  });
+    required: ['question'],
+  },
+  execute: (_id, params, signal) => ask(params, signal),
+};
+
+const fluxPiExtension = (pi: PiExtensionApi): void => {
+  if (askOn()) pi.registerTool(askTool);
   pi.registerTool({
     name: 'flux_notify',
     label: 'Notify the operator',

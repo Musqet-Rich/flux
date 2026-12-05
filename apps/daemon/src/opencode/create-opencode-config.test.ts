@@ -42,6 +42,14 @@ test('the config declares the flux MCP server with the socket and session in its
   expect(dirname(path)).toBe(join(dataDir, 'opencode'));
 });
 
+test('the ask-tool switch off starts the flux server with --no-ask', () => {
+  const { write } = setup();
+  const on = JSON.parse(readFileSync(write('s1', undefined, true), 'utf8')) as Config;
+  expect(on.mcp.flux.command).toHaveLength(2);
+  const off = JSON.parse(readFileSync(write('s2', 'ROLE', false), 'utf8')) as Config;
+  expect(off.mcp.flux.command.slice(2)).toEqual(['--no-ask']);
+});
+
 test('the instructions file carries the flux prompt, then the role appended after it', () => {
   const { dataDir, write } = setup();
   write('s2', 'You write terse TypeScript.');

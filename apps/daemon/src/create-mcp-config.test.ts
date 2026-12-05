@@ -55,3 +55,18 @@ test('a chain manager starts both servers with --chain (ADR 0042 § 3)', async (
     },
   });
 });
+
+test('the ask-tool switch off starts the flux server with --no-ask, once', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'flux-mcp-cfg-'));
+  const configFor = createMcpConfig({ dataDir, controlSocket: '/tmp/x.sock' });
+  const plain: unknown = JSON.parse(await readFile(configFor('s1', true, false, false), 'utf8'));
+  expect(plain).toMatchObject({
+    mcpServers: {
+      flux: { args: [fluxEntry, '--no-ask'] },
+      'flux-manager': { args: [fluxEntry, '--manager'] },
+    },
+  });
+  // A chain manager's --chain already drops it.
+  const chain: unknown = JSON.parse(await readFile(configFor('s1', false, true, false), 'utf8'));
+  expect(chain).toEqual({ mcpServers: { flux: { ...fluxServer, args: [fluxEntry, '--chain'] } } });
+});

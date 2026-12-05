@@ -104,6 +104,11 @@ const entries: readonly SettingsEntry[] = [
     'flux-routing',
     'route routing chain sessions to their managers instead of telling you inbox wake kill switch flat off',
   ),
+  field(
+    'flux',
+    'flux-ask-tool',
+    'ask tool (flux_ask) flux_ask questions decisions blocked needs operator answer',
+  ),
   field('flux', 'flux-versions', 'daemon version app version build release'),
   field(
     'flux',
