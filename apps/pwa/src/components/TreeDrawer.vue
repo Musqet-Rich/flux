@@ -53,8 +53,8 @@ useModalFocus(
   () => opener,
   () => document.querySelector<HTMLElement>('#sidebar-tree-button'),
 );
-// A wide screen hides this, and a move the drawer did not make (Back, a notification's session)
-// leaves it behind: either way it shuts.
+// A wide screen hides this, and a move the drawer did not make (a notification's session) leaves
+// it behind: either way it shuts, its history entry left where it is (useBackCloses).
 watch(() => [props.phone, props.active, props.screen] as const, back.drop);
 
 const choose = (session: string): void => {
