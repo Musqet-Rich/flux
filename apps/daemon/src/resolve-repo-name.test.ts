@@ -138,3 +138,29 @@ test('a scan reaching outside reposDir lists nothing from there', async () => {
     'is a directory under /home/u/code with no git repository in it',
   );
 });
+
+// #232: a general's refusal names only the repositories within its reach; resolving is unchanged.
+test('with a reach, a refusal lists only what is within it', async () => {
+  const reach = [`${root}/flux`, `${root}/musqet/muster`];
+  const dirs = { [`${root}/musqet`]: [`${root}/musqet/muster`, `${root}/musqet/mob/musqet-build`] };
+  const { sources: s } = sources(repos, repos, dirs);
+  const within = { ...s, reach };
+  await expect(resolveRepoName('nope', within)).rejects.toThrow(
+    'matches none; repositories in your reach: flux, musqet/muster',
+  );
+  await expect(resolveRepoName('musqet', within)).rejects.toThrow(
+    'not a git repository; pass one of these paths instead: musqet/muster',
+  );
+  // Several matches, none within reach: refused as matching none, naming only the reach.
+  await expect(resolveRepoName('musqet-', within)).rejects.toThrow(
+    'matches none; repositories in your reach: flux, musqet/muster',
+  );
+  await expect(resolveRepoName('muster', within)).resolves.toBe(`${root}/musqet/muster`);
+  // Past the reach a name still resolves, as the open resolves it.
+  await expect(resolveRepoName('voice-scribe', within)).resolves.toBe(`${root}/voice-scribe`);
+  // A plain directory with repositories only past the reach lists none of them.
+  const mob = { ...within, reach: [`${root}/flux`] };
+  await expect(resolveRepoName('musqet', mob)).rejects.toThrow(
+    `is a directory under ${root}, not a git repository; repositories in your reach: flux`,
+  );
+});
