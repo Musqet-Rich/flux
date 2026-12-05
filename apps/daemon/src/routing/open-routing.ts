@@ -7,10 +7,12 @@ import { createInboxStore } from './create-inbox-store.ts';
 import type { Router, RouterOptions } from './create-router.ts';
 import { createRouter } from './create-router.ts';
 import { createRoutingMarks } from './create-routing-marks.ts';
+import { createPushFold } from './create-push-fold.ts';
 
 // The routing core's stores (ADR 0042 §§ 5, 7, 19), opened together for open-manager-stores.ts:
 // the chain managers' inboxes, the router's marks, the router that fills the inboxes, and the
-// delivery that empties them into wakes (§§ 7–8).
+// delivery that empties them into wakes (§§ 7–8). Both send entries to the phone (§§ 10, 15)
+// through one fold, so escalations from either within a minute go as one follow-up.
 
 export interface Routing {
   inbox: InboxStore;
@@ -20,10 +22,11 @@ export interface Routing {
 
 export const openRouting = (
   db: DatabaseSync,
-  base: Omit<RouterOptions, 'inbox' | 'marks' | 'newId'>,
+  base: Omit<RouterOptions, 'inbox' | 'marks' | 'newId' | 'fold'>,
 ): Routing => {
   const inbox = createInboxStore(db, () => new Date());
-  const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db) });
-  const delivery = createDelivery({ ...base, inbox, db });
+  const fold = createPushFold();
+  const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db), fold });
+  const delivery = createDelivery({ ...base, inbox, db, fold });
   return { inbox, router, delivery };
 };

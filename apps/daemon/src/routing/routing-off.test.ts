@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { RouterHarness } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
+import { createPushFold } from './create-push-fold.ts';
 
 // ADR 0042 § 15's `routing: off`, over the real stores. Tree: fm > g, g2; g > c, c2, o; f flat.
 
@@ -45,6 +46,16 @@ test('off pushes waking entries now, drops queued digest, and re-arms routed ses
   expect(t.log.read('c', 0).events.at(-1)?.payload).toMatchObject({ reason: 'routing_off' });
   const levels = ['c', 'c2', 'g', 'f'].map((s) => t.sessions.context(s).notified);
   expect(levels).toEqual(['high', 'high', 'red', 'red']);
+});
+
+test('its pushes fold with § 10’s: the first goes now, the rest a minute later as one', () => {
+  const fold = createPushFold();
+  const t = routerHarness(true, { fold });
+  put(t, 'w1', 'blocked');
+  put(t, 'a1', 'ask', { askId: 'a1' });
+  switchTo(t, false);
+  fold.stop();
+  expect(t.pushes).toEqual([{ session: 'c', type: 'notify', summary: 'w1' }]);
 });
 
 test('while off nothing is routed; back on, only new events are', () => {

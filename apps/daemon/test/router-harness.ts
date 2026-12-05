@@ -208,8 +208,8 @@ const inboxMoves = (
   },
 });
 
-// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them.
-type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule'>;
+// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them; § 10's push fold.
+type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold'>;
 
 export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): RouterHarness => {
   const db = openDatabase(':memory:');

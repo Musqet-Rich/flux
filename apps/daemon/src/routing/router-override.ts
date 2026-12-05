@@ -6,6 +6,7 @@ import { override } from './override.ts';
 import type { OverrideOptions } from './override-parts.ts';
 import type { Parts } from './route-parts.ts';
 import { phoneEntry } from './phone-entry.ts';
+import type { PushFold } from './create-push-fold.ts';
 import { routingGate } from './routing-gate.ts';
 import { routingOff } from './routing-off.ts';
 
@@ -39,6 +40,8 @@ export interface RouterOverrideOptions extends Pick<
   parts: Pick<Parts, 'write' | 'closed'>;
   live: () => boolean;
   sinks: () => RouterSinks | null;
+  // § 10's folding of the pushes it sends (create-push-fold.ts); each goes at once without one.
+  fold?: PushFold;
 }
 
 const guarded = (what: string, run: () => void): void => {
@@ -63,7 +66,8 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
     phone: phoneEntry(o.settings, (message) => {
       const push = o.sinks()?.push;
       if (push === undefined) return false;
-      void push(message);
+      if (o.fold === undefined) void push(message);
+      else o.fold.send(push, message);
       return true;
     }),
   };

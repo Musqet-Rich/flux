@@ -6,6 +6,8 @@ import type { FluxEvent } from '@flux/protocol';
 import type { PushMessage } from '../create-notifier.ts';
 import type { InboxEntry } from '../routing/inbox-entry.ts';
 import { treeIndex } from '../tree/tree-index.ts';
+import type { EscalationEdges, EscalationOptions } from './create-escalation.ts';
+import { createEscalation } from './create-escalation.ts';
 import { stormBreaker } from './storm-breaker.ts';
 import { stormChild } from './storm-child.ts';
 import type { SidesOptions } from './storm-sides.ts';
@@ -14,12 +16,14 @@ import { stormSides } from './storm-sides.ts';
 // Storms and runaway cost (ADR 0042 § 11), for delivery (create-delivery.ts), which calls it only
 // with the chain gate open: a child's storm (storm-child.ts) and a manager's breaker
 // (storm-breaker.ts), with what they do outside (storm-sides.ts). A storm's timers act only while
-// `live` (the gate open and routing on); a batch slot passed while not live is skipped.
+// `live` (the gate open and routing on); a batch slot passed while not live is skipped. Beside
+// them, § 10's escalation (create-escalation.ts), which reads the breaker: a paused manager's
+// entries escalate only through its batches, never also as stuck.
 
-export interface StormsOptions extends Pick<
-  SidesOptions,
-  'log' | 'sessions' | 'inbox' | 'settings'
-> {
+export interface StormsOptions
+  extends
+    Pick<SidesOptions, 'log' | 'sessions' | 'inbox' | 'settings'>,
+    Partial<Pick<EscalationOptions, 'fold'>> {
   db: DatabaseSync;
 }
 
@@ -32,6 +36,8 @@ export interface StormEdges {
   live: () => boolean;
   // A breaker tripped or reset: the tree rows' chips may have moved.
   changed: () => void;
+  // The phone, for § 10's escalations, which fold their pushes; null with nowhere to send.
+  phone: EscalationEdges['push'];
 }
 
 export interface Storms {
@@ -51,6 +57,8 @@ export interface Storms {
   flushDue: (manager: string) => boolean;
   // The child was archived or detached: its storm goes.
   forget: (child: string) => void;
+  // A logged event: an `ask` arms its last call (§ 10).
+  observe: (event: FluxEvent) => void;
   stop: () => void;
 }
 
@@ -69,6 +77,7 @@ const nothing: StormEdges = {
   poke: () => {},
   live: () => false,
   changed: () => {},
+  phone: null,
 };
 
 // A timer's or an event's work, only while live.
@@ -113,17 +122,19 @@ const partsOf = (options: Options, held: Held) => {
       for (const m of managers) held.edges.poke(m);
     },
   });
-  return { breaker, child };
+  const escalation = createEscalation(options);
+  return { breaker, child, escalation };
 };
 
 export const createStorms = (options: Options): Storms => {
   const held: Held = { edges: nothing };
-  const { breaker, child } = partsOf(options, held);
+  const { breaker, child, escalation } = partsOf(options, held);
   const live = whenLive(held);
   return {
     connect: (given) => {
       held.edges = given;
       breaker.resume();
+      escalation.connect({ ...given, push: given.phone, paused: breaker.paused });
     },
     // A fault in the breaker is logged, never thrown into delivery's timer; the wake goes unless
     // the breaker got as far as tripping.
@@ -146,9 +157,11 @@ export const createStorms = (options: Options): Storms => {
     },
     flushDue: child.flushDue,
     forget: child.forget,
+    observe: escalation.observe,
     stop: () => {
       breaker.stop();
       child.stop();
+      escalation.stop();
     },
   };
 };

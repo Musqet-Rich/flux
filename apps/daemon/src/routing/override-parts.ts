@@ -62,7 +62,11 @@ const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: st
 // § 10's escalation of one open entry: `escalated` on the child's log, and a push unless the phone
 // already has it (`operatorPushed`) or a nudge sequence's idle push will carry it (`stuckExempt`).
 // True when a push was sent.
-const escalate = (o: OverrideOptions, entry: InboxEntry, reason: string): boolean => {
+const escalate = (
+  o: Pick<OverrideOptions, 'inbox' | 'log' | 'emit' | 'phone'>,
+  entry: InboxEntry,
+  reason: string,
+): boolean => {
   // Gone stale in flight (§ 22: the child has new work), a late `idle`, or an entry only the idle
   // flag made waking, is digest now: dropped, never pushed.
   if (entry.stale && (entry.kind === 'idle' || entry.idleWoke)) {
