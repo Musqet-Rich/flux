@@ -125,8 +125,10 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
     held.cancel = () => {
       end(() => 'cancelled');
     };
-    held.stop = watch(w.session, (event) => {
+    // A quiet wake (an archive under way) is noted and looked at only once the archive ends.
+    held.stop = watch(w.session, (event, quiet) => {
       noteReport(w, event);
+      if (quiet) return;
       queueMicrotask(() => {
         end(() => null);
       });

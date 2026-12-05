@@ -120,10 +120,13 @@ const reset = (ctx: TurnState): void => {
   ctx.started = false;
 };
 
-// The operator interrupted: whatever was pending will not be run (ADR 0042 § 4).
+// The operator interrupted: whatever was pending will not be run (ADR 0042 § 4). A session already
+// idle logs nothing for it, so its waits are told (ADR 0046 § 1); they look once the provenance
+// has forgotten its writes too, as the supervisor does that next, in the same tick.
 const interrupted = (ctx: TurnState): void => {
   clearSettle(ctx);
   ctx.queued = [];
+  ctx.waits?.settled(ctx.session);
 };
 
 // A wake is a daemon-originated send (ADR 0042 § 4): it must start a turn of its own, so it is

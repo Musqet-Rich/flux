@@ -25,21 +25,43 @@ test('events reach the waits on their session only, until each stops', () => {
   waits.archived('s2');
   stop1();
   waits.observe(event('s1', 2));
-  expect(s1.mock.calls).toEqual([[event('s1', 1)]]);
-  expect(s2.mock.calls).toEqual([['archived']]);
+  expect(s1.mock.calls).toEqual([[event('s1', 1), false]]);
+  expect(s2.mock.calls).toEqual([['archived', false]]);
 });
 
-test("while an archive runs the session's events wake nothing; its end wakes once", () => {
+test("while an archive runs the session's events arrive quiet; its end wakes in full", () => {
   const waits = createSessionWaits();
   const wake = vi.fn<Wake>();
   waits.watch('s1', wake);
   waits.archiving('s1');
   waits.observe(event('s1', 1));
-  expect(wake).not.toHaveBeenCalled();
+  waits.settled('s1');
   waits.archiveFailed('s1');
   waits.observe(event('s1', 2));
-  waits.settled('s1');
-  expect(wake.mock.calls).toEqual([['settled'], [event('s1', 2)], ['settled']]);
+  expect(wake.mock.calls).toEqual([
+    [event('s1', 1), true],
+    ['settled', true],
+    ['settled', false],
+    [event('s1', 2), false],
+  ]);
+});
+
+test('overlapping archives keep the session quiet until the last has ended', () => {
+  const waits = createSessionWaits();
+  const wake = vi.fn<Wake>();
+  waits.watch('s1', wake);
+  waits.archiving('s1');
+  waits.archiving('s1');
+  waits.archiveFailed('s1');
+  waits.observe(event('s1', 1));
+  waits.archived('s1');
+  waits.observe(event('s1', 2));
+  expect(wake.mock.calls).toEqual([
+    ['settled', true],
+    [event('s1', 1), true],
+    ['archived', false],
+    [event('s1', 2), false],
+  ]);
 });
 
 test('a wake that throws is logged and the next one still hears the event', () => {

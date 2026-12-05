@@ -114,3 +114,17 @@ test('a write folded into the running turn keeps the wait going past that turn, 
   error.mockRestore();
   await h.supervisor.close();
 });
+
+test('an operator interrupt while a folded write is still pending on an idle session ends the wait', async () => {
+  const { h, send, wait } = await setup({ FLUX_FAKE_HANG_PREFIX: 'also:' });
+  await send('go');
+  await send('also: and this');
+  const answer = wait();
+  await until(() => idles(h.emitted).length === 1);
+  // Idle with the folded write pending, the binder's settle window (500ms here) not yet run out.
+  expect(h.supervisor.inFlight().queued).toHaveLength(1);
+  h.supervisor.interrupt();
+  expect(h.supervisor.inFlight().queued).toEqual([]);
+  expect((await answer).outcome).toBe('met');
+  await h.supervisor.close();
+});

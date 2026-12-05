@@ -220,6 +220,18 @@ test('a write the supervisor lets go of without a logged event wakes the wait as
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test('a done report logged while an archive runs meets the wait once a refused archive ends', async () => {
+  const rig = setup();
+  const waiting = wait(rig, 'done');
+  rig.waits.archiving('kid');
+  await notify(rig, 'done', 'shipped');
+  rig.state('kid', 'idle');
+  await settle();
+  expect(waiting.settled()).toBe(false);
+  rig.waits.archiveFailed('kid');
+  expect((await waiting.answer).outcome).toBe('met');
+});
+
 test('a wait met by the time its deadline comes says met, not timed out', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   const rig = setup();
