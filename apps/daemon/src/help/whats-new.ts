@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       "flux_session_wait waits at most 25 minutes, so the agent's MCP client does not cut it off.",
+      "flux send <session> <text> lets a script on the box message a session. The agent sees it labelled as data from a local script, with no authority, not as the operator's or a manager's word.",
       "A captain's appended lines tell it to wait on a PR with flux_pr_wait background: true and end its turn, rather than block in it.",
       'flux_session_rename renames a session you opened or that sits directly under you. Its timeline shows who renamed it.',
       'flux_pr_wait takes background: true: it returns at once, waits up to a day and messages the session when it ends. Its quiet turns meanwhile wake no manager, and the tree shows "waiting on PR #<n>".',

@@ -1,6 +1,6 @@
 import type { HarnessKind } from '@flux/protocol';
 import { guards } from '@flux/protocol';
-import { unlink } from 'node:fs/promises';
+import { chmod, unlink } from 'node:fs/promises';
 import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
@@ -16,8 +16,9 @@ import { prControl } from './pr-control.ts';
 // The Flux MCP server calls `ask`, `notify`, `compact`, `offer` (flux_file_send, ADR 0036) and
 // `pr.status`/`pr.wait` (the PR tools, ADR 0045)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
-// `devices.rm`, so a revocation reaches the live channels. Nothing here is reachable from
-// outside the box.
+// `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
+// (ADR 0059). Nothing here is reachable from outside the box, and the socket is 0600, so only the
+// daemon's own user can reach it.
 
 // The manager verbs (ADR 0025) all carry `session`, the CALLER: the daemon authorises them
 // against that session's persisted `manager` flag. The mutating verbs also carry `target`, the
@@ -113,7 +114,10 @@ export type ControlRequest =
       background?: true;
     }
   | { type: 'pair' }
-  | { type: 'devices.rm'; deviceId: string };
+  | { type: 'devices.rm'; deviceId: string }
+  // `flux send` (ADR 0059): a local script's message to `target`, written as the `script` source.
+  // It carries no caller: the socket's 0600 mode is the check (script-send.ts).
+  | { type: 'script.send'; target: string; text: string };
 
 export type ControlReply = { ok: true; result: unknown } | { ok: false; error: string };
 
@@ -229,6 +233,8 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return true;
     case 'devices.rm':
       return isString(v['deviceId']);
+    case 'script.send':
+      return filled(v['target']) && filled(v['text']);
     default:
       return (v['type'] === 'events.read' && managerEvents.is(v)) || prControl.is(v);
   }
@@ -287,11 +293,29 @@ export const createControlSocket = (options: ControlSocketOptions): ControlSocke
     listen: async () => {
       // A stale socket file from a previous run would refuse the bind.
       await unlink(options.path).catch(() => null);
+      // Only the daemon's user may connect (ADR 0059): a script's `flux send` has no other check,
+      // and the manager verbs trust the caller's session id. The umask makes the socket 0600 as
+      // it is bound, so no other user can connect between the bind and the chmod. Node binds a
+      // socket path inside `listen` itself, so the umask is put back as soon as that returns: it
+      // is the whole process's, and agents spawned meanwhile would inherit it.
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);
-        server.listen(options.path, () => {
-          resolve();
+        const umask = process.umask(0o077);
+        try {
+          server.listen(options.path, () => {
+            resolve();
+          });
+        } finally {
+          process.umask(umask);
+        }
+      });
+      await chmod(options.path, 0o600).catch(async (error: unknown) => {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
         });
+        throw error;
       });
     },
     close: () =>

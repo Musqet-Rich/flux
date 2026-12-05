@@ -93,17 +93,21 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test("a background PR wait's held news is dropped and logged, never pushed to send again", () => {
+test("a PR wait's news and a script's message held are dropped and logged, never pushed", () => {
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   const h = setup();
   h.held.hold('s3', { seq: 1, sender: { kind: 'pr' }, kind: 'write', prompt: 'd', files: [] });
+  h.held.hold('s3', { seq: 2, sender: { kind: 'script' }, kind: 'write', prompt: 'e', files: [] });
   h.settle();
   expect(h.held.sessions()).toEqual([]);
   expect(h.pushes.map((p) => p.summary)).toEqual([
     expect.stringContaining('a message from s2 to s1; a message to s2. Send again'),
   ]);
   expect(logged.mock.calls).toEqual([
-    ["flux daemon: session s3: background PR wait's news dropped by the restart"],
+    [
+      "flux daemon: session s3: a background PR wait's news or a local script's message " +
+        'dropped by the restart',
+    ],
   ]);
 });
 

@@ -1,9 +1,9 @@
 import type { InFlight, SendFrom, WriteRef } from './supervisor-types.ts';
 
 // Turn provenance (ADR 0042 § 4): who each turn is for. Every write is tagged with its sources,
-// `operator`, `manager:<session>`, `wake`, `pr` (a background PR wait's end, ADR 0058) or `self`
-// (the daemon's own sends), and a turn's provenance is the set of sources of the writes it takes,
-// logged on its `turn.started`.
+// `operator`, `manager:<session>`, `wake`, `pr` (a background PR wait's end, ADR 0058), `script` (a
+// local script's `flux send`, ADR 0059) or `self` (the daemon's own sends), and a turn's provenance
+// is the set of sources of the writes it takes, logged on its `turn.started`.
 //
 // A write that starts a turn gives it its sources. On a harness that folds a write sent while a
 // turn runs into that turn (Claude, fixtures/claude/README-routing.md; pi, whose `followUp` run
