@@ -11,7 +11,7 @@
 # This mirrors the daemon's own self-update path (apps/daemon/src/update/*).
 #
 # What it does, in order:
-#   1. Check prerequisites: node (>= 24) and curl.
+#   1. Check prerequisites: node (>= 24.11) and curl.
 #   2. Resolve the target version (releases/latest, or $FLUX_VERSION).
 #   3. Download the five release assets to a private temp dir.
 #   4. Verify the signature and every hash against the vendored trusted keys.
@@ -41,10 +41,10 @@ shq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 # --- 1. Prerequisites ------------------------------------------------------
 command -v curl >/dev/null 2>&1 || die 'curl is required but was not found on PATH'
-command -v node >/dev/null 2>&1 || die 'node (v24+) is required but was not found on PATH'
+command -v node >/dev/null 2>&1 || die 'node (v24.11+) is required but was not found on PATH'
 
-node_major=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
-[ "$node_major" -ge 24 ] 2>/dev/null || die "Node 24+ is required, found $(node --version 2>/dev/null || echo none)"
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 24 || (a === 24 && b >= 11) ? 0 : 1)' 2>/dev/null ||
+  die "Node 24.11+ is required, found $(node --version 2>/dev/null || echo none)"
 
 # --- 2. Resolve repo, version and install dir ------------------------------
 repo=${FLUX_RELEASE_REPO:-$DEFAULT_REPO}

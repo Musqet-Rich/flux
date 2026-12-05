@@ -4,7 +4,7 @@ Flux is two deployments you run yourself: the **relay** on a VPS (forwards encry
 
 ## Prerequisites
 
-Both machines need Node 24 and git, and a DNS name (say `flux.example.com`) must point at the VPS. On Ubuntu 24.04, install Node from NodeSource so it lands at `/usr/bin/node`, which is what the systemd units run:
+Both machines need Node 24.11 or later (not 25, which the build does not support) and git, and a DNS name (say `flux.example.com`) must point at the VPS. On Ubuntu 24.04, install Node from NodeSource so it lands at `/usr/bin/node`, which is what the systemd units run:
 
 ```sh
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
