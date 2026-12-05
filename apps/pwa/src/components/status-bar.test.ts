@@ -6,8 +6,8 @@ import StatusBar from './StatusBar.vue';
 
 test('names the connection state, the daemon, rate windows and the last error', () => {
   const windows = [
-    { name: 'five_hour', utilisation: 0.42, resetsAt: '2026-01-01T05:00:00Z' },
-    { name: 'seven_day', utilisation: 0.9, resetsAt: '2026-01-07T00:00:00Z' },
+    { name: 'five_hour', utilisation: 0.42, resetsAt: '2999-01-01T05:00:00Z' },
+    { name: 'seven_day', utilisation: 0.9, resetsAt: '2999-01-07T00:00:00Z' },
   ];
   const wrapper = mount(StatusBar, {
     props: { status: 'connected', daemon: 'box', error: 'oops', push: 'on', rateWindows: windows },
@@ -203,6 +203,27 @@ test('a window whose reset time is unparseable shows no renewal', () => {
   expect(wrapper.find('.renew').exists()).toBe(false);
 });
 
+// A reading past its reset belongs to the window before, so it leaves the bar when its time comes.
+test('a window drops out once its reset time has passed', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-08-29T12:00:00.000Z'));
+  const wrapper = mount(StatusBar, {
+    props: {
+      ...base,
+      rateWindows: [
+        { name: 'five_hour', utilisation: 0.9, resetsAt: '2026-08-29T12:30:00.000Z' },
+        { name: 'seven_day', utilisation: 0.4, resetsAt: '2026-09-01T00:00:00.000Z' },
+        { name: 'seven_day_opus', utilisation: 0.95, resetsAt: '2026-08-29T11:00:00.000Z' },
+      ],
+    },
+  });
+  expect(wrapper.findAll('.window').map((w) => w.text())).toEqual(['5h 90%', '7d 40%']);
+  await vi.advanceTimersByTimeAsync(31 * 60_000);
+  expect(wrapper.findAll('.window').map((w) => w.text())).toEqual(['7d 40%']);
+  wrapper.unmount();
+  vi.useRealTimers();
+});
+
 test('offers to enable notifications only while push is off', async () => {
   const wrapper = mount(StatusBar, {
     props: { status: 'connected', daemon: null, error: null, push: 'off', rateWindows: [] },
@@ -211,4 +232,31 @@ test('offers to enable notifications only while push is off', async () => {
   expect(wrapper.emitted('enablePush')).toEqual([[]]);
   await wrapper.setProps({ push: 'on' });
   expect(wrapper.find('.push').exists()).toBe(false);
+});
+
+// The open session's Claude account: its email, the organisation beside it, both on the title; an
+// API key says so; none, or an account the device cannot name, shows nothing.
+test.each([
+  [
+    { kind: 'oauth', email: 'someone@example.com', org: 'Example Org' },
+    ['someone@example.com', ['Example Org'], 'Claude account someone@example.com (Example Org)'],
+  ],
+  [
+    { kind: 'oauth', email: 'someone@example.com' },
+    ['someone@example.com', [], 'Claude account someone@example.com'],
+  ],
+  [{ kind: 'api_key' }, ['API key', [], 'Claude: an API key']],
+])('the account %j reads %j', (account, [email, org, title]) => {
+  const wrapper = mount(StatusBar, { props: { ...base, account } });
+  const shown = wrapper.get('.account');
+  expect([
+    shown.get('.email').text(),
+    wrapper.findAll('.org').map((o) => o.text()),
+    shown.attributes('title'),
+  ]).toEqual([email, org, title]);
+});
+
+test.each([[null], [{ kind: 'later_kind' }]])('the account %j shows nothing', (account) => {
+  const wrapper = mount(StatusBar, { props: { ...base, account } });
+  expect(wrapper.find('.account').exists()).toBe(false);
 });

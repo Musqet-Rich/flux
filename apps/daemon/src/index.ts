@@ -7,7 +7,13 @@ import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 
 import type { Daemon } from './create-daemon.ts';
-import { createDaemon, defaultRelayUrl, detectDistDir, runHelp } from './create-daemon.ts';
+import {
+  createDaemon,
+  defaultRelayUrl,
+  detectDistDir,
+  claudeAccountReader,
+  runHelp,
+} from './create-daemon.ts';
 import { DaemonError } from './daemon-error.ts';
 import { pairingQr } from './qr/pairing-qr.ts';
 import { runServiceCli } from './service/run-service-cli.ts';
@@ -201,6 +207,9 @@ const daemon = await createDaemon({
   pushSubject: env['FLUX_PUSH_SUBJECT'] ?? `https://${hostname()}`,
   ...(env['FLUX_CLAUDE'] === undefined ? {} : { claudeCommand: env['FLUX_CLAUDE'] }),
   claudeDir: env['FLUX_CLAUDE_DIR'] ?? env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude'),
+  // Claude inherits this environment, so its login is read from where Claude itself reads it
+  // (claude-account-reader.ts), not from FLUX_CLAUDE_DIR.
+  claudeAccount: claudeAccountReader(env, home),
   home,
   ...(env['FLUX_PI'] === undefined ? {} : { piCommand: env['FLUX_PI'] }),
   ...(env['FLUX_PI_PROVIDER'] === undefined ? {} : { piProvider: env['FLUX_PI_PROVIDER'] }),

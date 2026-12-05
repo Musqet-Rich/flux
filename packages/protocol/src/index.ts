@@ -63,6 +63,7 @@ export type {
   SessionSummary,
   Skill,
 } from './rpc-methods.ts';
+export type { SessionAccount, SummaryExtras } from './summary-extras.ts';
 export { rpcMethods } from './rpc-methods.ts';
 export { rpcResults } from './rpc-results.ts';
 export { skillName } from './skill-name.ts';

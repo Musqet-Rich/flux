@@ -109,6 +109,7 @@ const openFromTree = async (page: Page, title: RegExp): Promise<void> => {
 };
 
 const pair = async (page: Page, stack: Stack): Promise<void> => {
+  await page.context().clock.setSystemTime(new Date('2026-08-29T12:00:00.000Z'));
   await page.goto(stack.pwaUrl);
   await page.getByLabel('Or paste the link').fill(stack.pairingUrl);
   await page.getByRole('button', { name: 'Pair', exact: true }).click();
@@ -180,7 +181,7 @@ const firstTurn = async (page: Page): Promise<void> => {
   await tools.first().click();
   await expect(timeline.locator('.item.tool .detail')).toContainText('"command": "cat notes.txt"');
   await expect(timeline.getByText('Agent idle')).toBeVisible();
-  // The bar now carries the fixture's rate windows beside the connection and context readings.
+  // The bar now carries the fixture's rate windows, unreset by `pair`'s clock (2026-08-29 13:50).
   await expect(page.locator('.windows')).toBeVisible();
   await noSidewaysOverflow(page);
 };

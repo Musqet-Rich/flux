@@ -21,6 +21,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     .all()
     .map((row) => row['name']);
   expect(tables).toEqual([
+    'account_usage',
     'attachments',
     'auto_compact',
     'box_keys',
