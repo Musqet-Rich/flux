@@ -56,6 +56,10 @@ export interface InboxStore {
   // `from`'s open entries move to `to`'s inbox, `queued` again and coalesced there; one `to`
   // already holds a copy of is dropped. Returns those moved.
   move: (from: string, to: string) => InboxEntry[];
+  // § 20: `child`'s entries held not deliverable (`stuckExempt`, a folded failure push) are
+  // released, both stuck clocks starting now, marked `operatorPushed` when the push carrying them
+  // was sent; every held entry with `child` null (a daemon start drops what held them).
+  release: (child: string | null, pushed: boolean) => void;
   // The child has new work (§ 22): its queued late `idle` entries are dropped, and no queued
   // entry about it says `idle` any more; one in flight does the same if it comes back (`settle`).
   unidle: (child: string) => void;
@@ -149,6 +153,11 @@ const overrideStatements = (db: DatabaseSync) => ({
   move: db.prepare(
     `UPDATE OR IGNORE inbox SET manager = ?, state = 'queued', wake_seq = NULL, updated_at = ?
       WHERE manager = ? AND ${open} RETURNING *`,
+  ),
+  release: db.prepare(
+    `UPDATE inbox SET stuck_exempt = NULL, operator_pushed = CASE WHEN ? THEN 1 ELSE operator_pushed
+      END, arrived_at = ?, updated_at = ? WHERE (? IS NULL OR child = ?) AND stuck_exempt = 1
+      AND ${open}`,
   ),
   dropAll: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND ${open}`,
@@ -337,6 +346,10 @@ const settle = (
   return settled.filter((e) => e.state === 'delivered');
 };
 
+const release = (st: Statements, at: string, child: string | null, pushed: boolean): void => {
+  st.release.run(pushed ? 1 : 0, at, at, child, child);
+};
+
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
   const st = { ...statements(db), ...overrideStatements(db) };
   const stamp = (): string => now().toISOString();
@@ -376,6 +389,9 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     drop: (manager, id) => Number(st.drop.run(stamp(), manager, id).changes) > 0,
     about: (child) => listed(st.about.all(child)),
     move: (from, to) => atomically(db, () => moveAll(st, stamp(), from, to)),
+    release: (child, pushed) => {
+      release(st, stamp(), child, pushed);
+    },
     unidle: (child) => {
       unidle(db, st, stamp(), child);
     },

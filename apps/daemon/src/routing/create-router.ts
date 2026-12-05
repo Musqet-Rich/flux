@@ -6,6 +6,7 @@ import { fluxEvent } from '@flux/protocol';
 import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
+import type { FailedPush } from './context-high.ts';
 import { contextHigh } from './context-high.ts';
 import type { Parts, PartsInput } from './route-parts.ts';
 import { routeParts } from './route-parts.ts';
@@ -34,7 +35,16 @@ export interface Router extends RouterOverride {
   limited: (session: string, since: number) => void;
   // The session's context rose to `level` from a reading (§ 20): a routed session's nearest live
   // ancestor gets a digest `context-high` entry, and true says so, so the tracker pushes nothing.
-  contextHigh: (session: string, level: 'high' | 'red', tokens: number) => boolean;
+  // With `failed`, a nudge sequence's failure or still-red push: the entry is waking.
+  contextHigh: (
+    session: string,
+    level: 'high' | 'red',
+    tokens: number,
+    failed?: FailedPush,
+  ) => boolean;
+  // The idle push a failure push was folded into went (`pushed`) or was dropped: the session's
+  // held `context-high` entries are released (§ 20).
+  contextReleased: (session: string, pushed: boolean) => void;
   // The session's agent was closed (any close, an idle one's included): nothing it was sent will
   // be taken now, so its tally goes.
   closed: (session: string) => void;
@@ -170,7 +180,13 @@ export const createRouter = (options: RouterOptions): Router => {
     limited: (session, since) => {
       if (open()) parts.limited(session, since);
     },
-    contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
+    contextHigh: (session, level, tokens, failed) => open() && high(session, level, tokens, failed),
+    contextReleased: (session, pushed) => {
+      if (open())
+        safely(`session ${session}`, () => {
+          options.inbox.release(session, pushed);
+        });
+    },
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);
     },

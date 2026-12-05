@@ -257,7 +257,8 @@ const signals = (
   router.connect({ emit, push: notifier.push, ...gate });
   attention.connect({ emitEphemeral, ...gate });
   context.auto?.connect(gate);
-  context.connect({ emitEphemeral, push: notifier.push, routeHigh: router.contextHigh });
+  const { contextHigh: routeHigh, contextReleased: released } = router;
+  context.connect({ emitEphemeral, push: notifier.push, routeHigh, released });
   const read = config.claudeAccount;
   if (read !== undefined) services.accountUsage.connect({ read, emitEphemeral });
   return { emit, emitEphemeral, shell };

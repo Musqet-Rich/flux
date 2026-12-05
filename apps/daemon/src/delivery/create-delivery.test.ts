@@ -84,7 +84,9 @@ test('a crash before or during the wake turn sends the entries back', () => {
   h.add({ id: 'e1' });
   h.advance(5000);
   h.append('m', 'session.state', { state: 'ended', reason: 'agent exited with 1' });
-  expect(h.entries()).toMatchObject([{ state: 'queued', failures: 1 }]);
+  // Back with a failure; the root manager, now `down` with nobody above, then sends it on to the
+  // phone (manager-down.test.ts).
+  expect(h.entries()[0]).toMatchObject({ id: 'e1', state: 'escalated', failures: 1 });
 });
 
 test('an operator interrupt counts digest as delivered and sends waking entries back', () => {
