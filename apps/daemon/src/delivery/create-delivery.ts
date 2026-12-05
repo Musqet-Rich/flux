@@ -31,7 +31,8 @@ import { wakeRows } from './wake-rows.ts';
 // Storms and the breaker (§ 11, create-storms.ts): a child in a storm has its waking entries
 // demoted, flushed when its window ends; a paced wake that would be a manager's 25th in an hour
 // trips its breaker instead, which shuts the send gate until the operator sends to it. A ride's
-// `wake` row says `operator`, and no breaker count includes it.
+// `wake` row says `operator`, and no breaker count includes it. § 10's escalation runs beside them
+// (create-escalation.ts), reading the `ask` and `rate_limit` events delivery sees.
 //
 // A digest flush that has become due (§ 6, routing/digest-flush.ts) starts a wake as a waking
 // entry does, with the same pacing; a timer waits for the oldest `batch` digest to age out, and a
@@ -152,7 +153,8 @@ const isConflict = (error: unknown): boolean =>
 // Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
 // order. Null when none was still queued. The text is made inside the move, so a throw there
-// rolls the row back, counting a failure against the entries still queued; an emit that throws
+// rolls the row back, counting a failure against the entries still queued (§ 10's third failure
+// escalates them, so a fault that blocks every wake still reaches the phone); an emit that throws
 // once bound sends them back as failed, so no binding is left with nothing to settle it. `ride`:
 // the entries go with the operator's write, which the `wake` row says.
 const claim = (c: Live, manager: string, ids: string[], ride: boolean) => {
@@ -340,6 +342,7 @@ const observe = (c: Core, event: FluxEvent): void => {
     c.limits.set(record.harness, event.payload.windows);
   }
   if (record?.chain === true) onManager(c, event.session, event);
+  c.storms.observe(event);
   // A child gone idle may have finished a batch, or made a progress flush due, in any `chain`
   // manager above it (§ 6): the router marks progress at the turn's end, before this idle.
   const state = event.type === 'session.state' ? event.payload.state : null;
@@ -350,17 +353,12 @@ const observe = (c: Core, event: FluxEvent): void => {
 // What the storms (create-storms.ts) reach of the delivery once it has its sinks.
 const stormEdges = (c: Core) => ({
   emit: (event: FluxEvent): void => c.sinks?.emit(event),
-  push: (message: { session: string; type: string; summary: string }): boolean => {
-    const push = c.sinks?.push;
-    if (push === undefined) return false;
-    void push(message);
-    return true;
-  },
   poke: (manager: string): void => {
     poke(c, manager, false);
   },
   live: (): boolean => isOpen(c) && routingOn(c),
   changed: (): void => c.sinks?.treeChanged?.(),
+  phone: c.sinks?.push ?? null,
 });
 
 const interrupted = (c: Core, session: string): void => {

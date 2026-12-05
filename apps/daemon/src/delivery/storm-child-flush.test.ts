@@ -78,6 +78,7 @@ test('an ask copied to two managers leaves both inboxes and is pushed once', () 
   h.add({ id: 'a1', kind: 'ask', askId: 'ask1', text: 'which way?' });
   expect(h.inbox.entries('h2', ['escalated']).map((e) => e.id)).toEqual(['a1']);
   expect(entry(h, 'a1')?.state).toBe('escalated');
+  h.advance(60_000);
   expect(h.pushes.filter((p) => p.type === 'ask')).toHaveLength(1);
 });
 
@@ -88,6 +89,7 @@ test('an ask raised mid-storm is pushed once, though its copies arrive one at a 
   h.add({ id: 'a2', kind: 'ask', askId: 'ask2', text: 'left or right?' });
   h.add({ id: 'a2', manager: 'h2', kind: 'ask', askId: 'ask2', text: 'left or right?' });
   expect(h.inbox.entries('h2', ['escalated']).map((e) => e.id)).toEqual(['a2']);
+  h.advance(60_000);
   expect(h.pushes.filter((p) => p.type === 'ask')).toHaveLength(1);
 });
 

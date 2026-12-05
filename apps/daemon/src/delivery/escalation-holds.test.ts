@@ -1,0 +1,71 @@
+import { expect, test } from 'vitest';
+
+import type { DeliveryHarness } from '../../test/delivery-harness.ts';
+import { deliveryHarness } from '../../test/delivery-harness.ts';
+
+// § 10's escalation (ADR 0042), create-escalation.ts: time held by a rate limit, the one
+// `rate_limited` push per hold, and the fold that keeps escalations to one push a minute.
+
+const minute = 60_000;
+
+const escalations = (h: DeliveryHarness, session: string): unknown[] =>
+  h.log
+    .read(session, 0)
+    .events.filter((e) => e.type === 'escalated')
+    .map((e) => e.payload);
+
+const limited = (h: DeliveryHarness, utilisation: number, resetsInMinutes: number): void => {
+  const resetsAt = new Date(h.now() + resetsInMinutes * minute).toISOString();
+  h.append('c', 'rate_limit', { windows: [{ name: '5h', utilisation, resetsAt }] });
+};
+
+const sweeps = (h: DeliveryHarness, n: number): void => {
+  for (let i = 0; i < n; i += 1) h.advance(30_000);
+};
+
+test('time held by a rate limit does not count, and a long hold pushes once', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  limited(h, 1, 70);
+  h.advance(11 * minute);
+  expect(escalations(h, 'm')).toEqual([{ reason: 'rate_limited', target: 'm' }]);
+  sweeps(h, 100);
+  expect(h.pushes).toEqual([
+    { session: 'm', type: 'notify', summary: '"m" held by a usage limit; 1 waiting' },
+  ]);
+  limited(h, 0.5, 70);
+  h.manager.state = 'running';
+  h.advance(9 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
+test('one hold on a harness pushes once, naming every manager it holds', () => {
+  const h = deliveryHarness();
+  h.sessions.create({ ...h.sessions.get('m'), session: 'm2', title: 'm2' });
+  h.add({ id: 'e1' });
+  h.add({ id: 'e2', manager: 'm2' });
+  limited(h, 1, 30);
+  h.advance(10 * minute);
+  expect([escalations(h, 'm').length, escalations(h, 'm2').length]).toEqual([1, 1]);
+  expect(h.pushes).toEqual([
+    { session: 'm', type: 'notify', summary: '"m", "m2" held by a usage limit; 2 waiting' },
+  ]);
+});
+
+test('escalations within a minute of a push fold into one follow-up, asks first', () => {
+  const h = deliveryHarness();
+  h.manager.state = 'running';
+  h.add({ id: 'e1', text: 'one' });
+  h.add({ id: 'e2', kind: 'write.dropped', text: 'two' });
+  h.add({ id: 'e3', kind: 'ask', askId: 'a1', text: 'three?' });
+  h.advance(10 * minute);
+  expect(h.pushes.map((p) => p.summary)).toEqual(['one']);
+  h.advance(minute);
+  expect(h.pushes.at(-1)).toEqual({
+    session: 'c',
+    type: 'ask',
+    summary: '2 more for you: three?; two',
+  });
+});
