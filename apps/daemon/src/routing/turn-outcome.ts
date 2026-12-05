@@ -8,7 +8,8 @@ import type { TurnTally } from './turn-tally.ts';
 
 // A finished turn as an entry's content (ADR 0042 §§ 5, 6, 19), pure. A crash is `crashed`,
 // waking. Otherwise the turn is classified (classify-turn.ts) with its sender's `report` mode:
-// `stopped` with no `done` or `blocked`, except a `wake` turn's passing `info` (digest progress).
+// `stopped` with no `done` or `blocked`, except a parseable `info` with exactly `needs: none`,
+// which is digest progress (ADR 0047).
 // Each question is judged by § 19's repeat rule (`Judge`, from the router's marks).
 
 export type Question = RepeatInput['question'];

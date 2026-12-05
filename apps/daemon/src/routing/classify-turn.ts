@@ -8,8 +8,9 @@ import { parseReport } from './parse-report.ts';
 // never downgraded by a quieter report after it, and a restated one never re-wakes the chain.
 // Within a rank the latest notify decides. The entry carries every notify summary either way.
 //
-// `waking` is § 6's verdict on the report itself; whether a turn produces an entry at all (a
-// manager's `stopped` needs a quiet subtree, § 5) is the router's call. When unsure, wake.
+// `waking` is § 6's verdict on the report itself, as amended by ADR 0047; whether a turn produces
+// an entry at all (a manager's `stopped` needs a quiet subtree, § 5) is the router's call. When
+// unsure, wake.
 
 export type ReportMode = 'each' | 'batch';
 
@@ -100,7 +101,11 @@ const quietDone = (f: TurnFacts, report: Report | null): boolean =>
 
 const isWaking = (f: TurnFacts, c: Candidate): boolean => {
   if (c.kind === 'done') return !quietDone(f, c.report);
-  if (c.kind === 'info') return !(f.wake && c.report !== null && c.report.needsNone);
+  // Pure progress (a parseable `info` with exactly `needs: none`) is digest from any turn (ADR
+  // 0047): a captain still waiting on CI or a review keeps its parent asleep. An unparseable one
+  // still wakes, and the idle lane (idle-lane.ts) and late completion still catch a session that
+  // stops for good.
+  if (c.kind === 'info') return !(c.report !== null && c.report.needsNone);
   return c.kind !== 'repeat';
 };
 

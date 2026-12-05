@@ -74,7 +74,7 @@ const sideNote = (plan: RoutePlan, words: string, line: string, extra: Extra): D
 const outcomeOf = (f: TurnFacts, sends: readonly ReportMode[]): TurnOutcome | null => {
   const wake = f.provenance.includes('wake');
   const o = turnOutcome.of(f.tally, sends, wake, f.crash, f.judge);
-  return f.manager === null ? o : managerOutcome.of(o, f.tally, f.manager);
+  return f.manager === null ? o : managerOutcome.of(o, f.tally, f.manager, wake);
 };
 
 // A turn a nudge sequence's step limit killed (§ 20): the daemon cut the work short, so a turn

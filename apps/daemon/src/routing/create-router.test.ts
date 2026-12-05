@@ -207,3 +207,16 @@ test('in a nudge sequence each turn routes at its own end, with only its own wri
     { kind: 'note', waking: false, operator: 'fix the typo' },
   ]);
 });
+
+// Both end quiet, so § 22's idle flag decides: waking from `each`, digest from `batch`.
+test('progress with needs: none is not a stopped; a batch send tags it (ADR 0047)', () => {
+  const t = routerHarness();
+  const progress = [{ level: 'info' as const, summary: report('none') }];
+  t.turn('c', { ...fromG(t, 'batch'), notifies: progress });
+  t.turn('c2', { ...fromG(t), notifies: progress });
+  const rows = t.entries('g').map((e) => [e.child, e.kind, e.waking, e.idle, e.batch !== null]);
+  expect(rows).toEqual([
+    ['c', 'info', false, true, true],
+    ['c2', 'info', true, true, false],
+  ]);
+});

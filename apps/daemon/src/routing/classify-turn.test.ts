@@ -42,7 +42,7 @@ test.each<[string, Partial<TurnFacts>, TurnKind, boolean, boolean]>([
   ['a new needs: beats a done', { notifies: [done, infoAsking] }, 'needs', true, false],
   ['done beats info', { notifies: [info, done, info] }, 'done', true, false],
   ['a repeat leaves the ranking', { notifies: [blockedRepeat, done] }, 'done', true, false],
-  ['info beats a repeat', { notifies: [infoRepeat, info] }, 'info', true, false],
+  ['info beats a repeat', { notifies: [infoRepeat, info] }, 'info', false, false],
   // A repeat is a report, not a missing one: still a blocked, so never `stopped`.
   ['a lone repeat is digest', { notifies: [blockedRepeat] }, 'repeat', false, false],
   ['a repeated needs: is digest', { notifies: [infoRepeat], wake: true }, 'repeat', false, false],
@@ -75,7 +75,10 @@ test.each<[string, Partial<TurnFacts>, TurnKind, boolean, boolean]>([
     true,
     false,
   ],
-  ['an info off a wake turn', { notifies: [info] }, 'info', true, true],
+  // Pure progress is digest from any turn, under an `each` send too (ADR 0047).
+  ['an info off a wake turn', { notifies: [info] }, 'info', false, true],
+  ['an info from a batch send', { notifies: [info], sends: ['batch'] }, 'info', false, true],
+  ['an info from no send', { notifies: [info], sends: [] }, 'info', false, true],
   // Trailing questions count as a needs:, and their repeats as repeats.
   ['a trailing question', { trailing: { text: 'Merge?', repeat: false } }, 'needs', true, false],
   [
