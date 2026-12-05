@@ -341,6 +341,8 @@ const prepareStatements = (db: DatabaseSync) => {
     archived: update('archived'),
     parent: update('parent'),
     chain: update('chain'),
+    // § 11: a breaker goes with the `chain` it was tripped under, and with an archive.
+    breakerOff: db.prepare('UPDATE sessions SET breaker = NULL WHERE session = ?'),
     previewUrl: update('preview_url'),
     meter: db.prepare('UPDATE sessions SET meter = ? WHERE session = ?'),
     context: db.prepare(
@@ -404,12 +406,14 @@ const setters = (st: Statements, set: ReturnType<typeof setter>): ColumnSetters 
   },
   setArchived: (session, archived) => {
     set(st.archived, session, archived ? 1 : 0);
+    st.breakerOff.run(session);
   },
   clearParent: (session) => {
     set(st.parent, session, null);
   },
   clearChain: (session) => {
     set(st.chain, session, null);
+    st.breakerOff.run(session);
   },
   setParent: (session, parent) => {
     set(st.parent, session, parent);

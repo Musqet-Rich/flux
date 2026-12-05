@@ -17,10 +17,18 @@ const recordOf = (sessions: SessionStore, session: string): SessionRecord | null
   }
 };
 
-const wakeEvent = (log: EventLog, manager: string, moved: readonly InboxEntry[]): FluxEvent => {
+// `ride`: the entries ride along with the operator's message (§ 7), which the row says, so no
+// paced-wake count (§§ 6, 10, 11) takes it.
+const wakeEvent = (
+  log: EventLog,
+  manager: string,
+  moved: readonly InboxEntry[],
+  ride: boolean,
+): FluxEvent => {
   const entries = moved.map((e) => e.id);
   const superseded = moved.flatMap((e) => e.supersedes);
-  return log.append(manager, { type: 'wake', payload: { entries, superseded } });
+  const payload = { entries, superseded, ...(ride ? { operator: true } : {}) };
+  return log.append(manager, { type: 'wake', payload });
 };
 
 // The reply an entry carries (§ 22 R2): the `msg.assistant` at its `replySeq` on the child's log.

@@ -2,7 +2,7 @@ import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import type { NudgeHarness } from '../../test/nudge-harness.ts';
-import { nudgeHarness } from '../../test/nudge-harness.ts';
+import { nudgeHarness, nudgeSettings } from '../../test/nudge-harness.ts';
 import { createInboxStore } from '../routing/create-inbox-store.ts';
 import type { Delivery } from './create-delivery.ts';
 import { createDelivery } from './create-delivery.ts';
@@ -54,7 +54,7 @@ const wired = async (chainGate: boolean): Promise<Wired> => {
       timers.push(run);
       return { cancel: () => {} };
     },
-    settings: { getRouting: () => true },
+    settings: { get: () => nudgeSettings, getRouting: () => true },
   });
   const emit = (event: FluxEvent): void => {
     delivery.observe(event);
@@ -92,7 +92,7 @@ test("queued entries ride along with the operator's write, in the operator's tur
   await until(() => settled(w.h, 1));
   const [wake] = w.h.log.read('s1', 0).events;
   expect(rows(w)).toEqual([
-    ['wake', { entries: ['e1'], superseded: [] }],
+    ['wake', { entries: ['e1'], superseded: [], operator: true }],
     ['msg.user', { text: 'Reply with the single word ok.' }],
     ['session.state', { state: 'running' }],
     ['turn.started', { provenance: ['operator', 'wake'], writes: [seq] }],

@@ -28,6 +28,6 @@ export const openRouting = (
   const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db) });
   const tree = () => treeIndex(base.sessions);
   const flush = digestFlush({ ...base, inbox, tree, now: Date.now });
-  const delivery = createDelivery({ ...base, inbox, flush });
+  const delivery = createDelivery({ ...base, inbox, db, flush });
   return { inbox, router, delivery };
 };

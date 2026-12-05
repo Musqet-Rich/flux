@@ -11,7 +11,9 @@ import { reportKey } from '../routing/report-key.ts';
 //   progress note, not a report;
 // - `digest_acted`: a delivery carrying digest entries after which the manager, in the turn that
 //   delivery started, acted on (sent to, read, closed, answered) a child one of them was about. A
-//   delivery that rides along with a turn already running belongs to that turn.
+//   delivery that rides along with a turn already running belongs to that turn. Entries riding
+//   along with the operator's message (a `wake` marked `operator`) are not counted: the operator
+//   was there, so what the manager did next is not evidence about the digest.
 // Read off the logged events alone: `wake` names the entries a delivery carried (S2-12 logs it).
 
 export interface RoutingCounts {
@@ -67,8 +69,9 @@ export const routingCounts = (db: DatabaseSync, now: () => Date): RoutingCounts 
       const { session } = event;
       if (event.type === 'notify' && parent !== undefined && event.parent === undefined) {
         if (unparseable(event.payload)) count('unparseable', parent, session);
-      } else if (event.type === 'wake') delivered(session, event.payload.entries);
-      else if (event.type === 'session.state') stateOf(session, event.payload.state);
+      } else if (event.type === 'wake') {
+        if (event.payload.operator !== true) delivered(session, event.payload.entries);
+      } else if (event.type === 'session.state') stateOf(session, event.payload.state);
       else if (event.type === 'manager.acted' || event.type === 'manager.answered') {
         acted(event.payload.actor, event.payload.target);
       }

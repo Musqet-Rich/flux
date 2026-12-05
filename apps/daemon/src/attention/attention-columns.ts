@@ -7,7 +7,7 @@ import { attentionChip } from './attention-chip.ts';
 // does only behind the chain gate, so with the gate closed every summary reads as it did before.
 // `with_manager` is read from the inbox in the same query, so it is never stale.
 
-const read = `needs_you, crashed, last_status, unread_seq, EXISTS (SELECT 1 FROM inbox
+const read = `needs_you, crashed, last_status, unread_seq, breaker, EXISTS (SELECT 1 FROM inbox
   WHERE inbox.child = sessions.session AND inbox.manager = sessions.parent
   AND inbox.state IN ('queued', 'in_flight')) AS with_manager`;
 
@@ -22,6 +22,7 @@ const fields = (row: Record<string, unknown>, state: SessionState): AttentionSum
     crashed: typeof row['crashed'] === 'number',
     down: row['down'] === 1,
     withManager: row['with_manager'] === 1,
+    paused: typeof row['breaker'] === 'string',
   });
   return {
     attention,
