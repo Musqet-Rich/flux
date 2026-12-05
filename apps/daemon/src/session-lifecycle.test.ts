@@ -197,6 +197,26 @@ test('a delete refused for uncommitted work closes no agent, drops no held write
   ctx.asks.close();
 });
 
+// The agent may write files while it closes, so a worktree clean at the first check is checked
+// again after the close, and the delete is still refused.
+test('a delete is refused for files the agent wrote while it closed', async () => {
+  const { worktreesDir, ctx, sessions, create, closed } = await setup();
+  const worktree = join(worktreesDir, 's2');
+  await create('s2', worktree);
+  const writing = {
+    ...ctx,
+    closeSupervisor: async (session: string) => {
+      closed.push(session);
+      await writeFile(join(worktree, 'late.txt'), 'late\n');
+    },
+  };
+  await expect(
+    sessionLifecycle.archive(writing, { session: 's2', removeWorktree: true }),
+  ).rejects.toMatchObject({ code: 'dirty', message: 'The worktree has 1 uncommitted file.' });
+  expect(closed).toEqual(['s2']);
+  expect(sessions.get('s2').archived).toBe(false);
+});
+
 test('the refusal names ten commits, counts the rest, and says which are possibly merged', async () => {
   const { root, repo, worktreesDir, ctx, create } = await setup();
   const origin = join(root, 'origin.git');
