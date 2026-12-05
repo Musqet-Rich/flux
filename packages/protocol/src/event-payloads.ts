@@ -108,7 +108,11 @@ export interface EventPayloads extends RoutingPayloads {
   // `writes` are the seqs of the `msg.user` rows the turn took as its own, when the box knows them.
   'turn.started': { provenance?: string[]; writes?: number[] };
   'turn.ended': {
+    // What this turn cost, never a running total; absent when the box cannot tell. `totalCostUsd`
+    // is the agent's own running total where it reports one (Claude Code's `total_cost_usd`); a
+    // Claude `turn.ended` logged before that field existed holds the running total in `costUsd`.
     costUsd?: number;
+    totalCostUsd?: number;
     durationMs?: number;
     numTurns?: number;
     stopReason?: string;
@@ -272,6 +276,7 @@ export const eventPayloads: PayloadGuards = {
   'turn.ended': (v): v is EventPayloads['turn.ended'] =>
     isRecord(v) &&
     isOptional(v['costUsd'], isNumber) &&
+    isOptional(v['totalCostUsd'], isNumber) &&
     isOptional(v['durationMs'], isInteger) &&
     isOptional(v['numTurns'], isInteger) &&
     isOptional(v['stopReason'], isString) &&
