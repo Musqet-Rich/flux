@@ -113,15 +113,23 @@ test('a null GitHub says nothing of is left out; an unreadable reset time is no 
   expect(rateLimit).toBeNull();
 });
 
-test('a null whose error names no type is refused as ERROR; one with no error at all is not', () => {
+test('only an access refusal is kept as refused; another error at a PR is just unread', () => {
   const slots = prPollerQuery([
     { owner: 'o', name: 'r', number: 1 },
     { owner: 'o', name: 'r', number: 2 },
+    { owner: 'o', name: 'r', number: 3 },
   ]).flatMap((q) => q.slots);
-  const body = { data: { r0: { p0: null, p1: null } }, errors: [{ path: ['r0', 'p0'] }] };
+  const body = {
+    data: { r0: { p0: null, p1: null, p2: null } },
+    errors: [
+      { path: ['r0', 'p0'] },
+      { type: 'SERVICE_UNAVAILABLE', path: ['r0', 'p1'] },
+      { type: 'INSUFFICIENT_SCOPES', path: ['r0', 'p2'] },
+    ],
+  };
   const { prs, refused } = prPollerParse(JSON.stringify(body), slots);
   expect(prs.size).toBe(0);
-  expect([...refused]).toEqual([['o/r#1', 'ERROR']]);
+  expect([...refused]).toEqual([['o/r#3', 'INSUFFICIENT_SCOPES']]);
 });
 
 test('a repository GitHub cannot find takes every PR asked of it', () => {

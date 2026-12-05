@@ -108,10 +108,10 @@ const asAnswer = (result: unknown): PrAnswer => {
 const shaOf = (value: unknown): { sha?: string } => {
   const sha = isString(value) ? value.trim() : value;
   if (sha === undefined || sha === '') return {};
-  if (isString(sha) && /^[0-9a-f]{4,40}$/iu.test(sha)) return { sha };
+  if (isString(sha) && /^[0-9a-f]{7,40}$/iu.test(sha)) return { sha };
   throw new DaemonError(
     'bad_params',
-    'sha must be a commit hash (git rev-parse HEAD), 4 to 40 hex digits',
+    'sha must be a commit hash (git rev-parse HEAD), 7 to 40 hex digits',
   );
 };
 

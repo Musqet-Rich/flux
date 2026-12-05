@@ -52,11 +52,14 @@ const shape = (s: PrState): string =>
 // Waiting on a named head, the head became another commit, neither that one nor the one the wait
 // began at: someone else pushed (a bot's fix-up, an update from the base), so the commit named
 // will never be the head the checks run on.
-const moved = (until: PrUntil, from: PrState, now: PrState, sha?: string): boolean =>
-  (until === 'checks' || until === 'clean') &&
-  sha !== undefined &&
-  !onHead(now, sha) &&
-  now.headSha !== from.headSha;
+// It must hold for two reads in a row: one read between two quick pushes, or from a replica
+// behind, shows a head that is about to change.
+const moved = (w: Look): boolean =>
+  (w.until === 'checks' || w.until === 'clean') &&
+  w.sha !== undefined &&
+  !onHead(w.now, w.sha) &&
+  w.now.headSha !== w.from.headSha &&
+  w.prior?.headSha === w.now.headSha;
 
 const open = (until: PrUntil, from: PrState, now: PrState, sha?: string): boolean | 'stuck' => {
   if (until === 'checks') return onHead(now, sha) && finished(now.checks);
@@ -68,16 +71,24 @@ const open = (until: PrUntil, from: PrState, now: PrState, sha?: string): boolea
   return needsAgent.has(now.mergeStateStatus) || failed(now.checks) ? 'stuck' : false;
 };
 
-export const prWaitMet = (
-  until: PrUntil,
-  from: PrState,
-  now: PrState,
-  sha?: string,
-): 'met' | 'ended' | 'stuck' | 'moved' | null => {
+// One look at a waited-on PR: what it waits for, the state it began at, the read before this one
+// (if any), the read now, and the commit it named.
+export interface Look {
+  until: PrUntil;
+  from: PrState;
+  prior?: PrState;
+  now: PrState;
+  sha?: string;
+}
+
+export const prWaitMet = (w: Look): 'met' | 'ended' | 'stuck' | 'moved' | null => {
+  const { until, from, now, sha } = w;
   if (now.state !== 'OPEN') {
-    return until === 'change' || (until === 'merged' && now.state === 'MERGED') ? 'met' : 'ended';
+    // A change from an end already there when the wait began is no change.
+    const changed = until === 'change' && from.state === 'OPEN';
+    return changed || (until === 'merged' && now.state === 'MERGED') ? 'met' : 'ended';
   }
-  if (moved(until, from, now, sha)) return 'moved';
+  if (moved(w)) return 'moved';
   const met = open(until, from, now, sha);
   if (met === 'stuck') return met;
   return met ? 'met' : null;

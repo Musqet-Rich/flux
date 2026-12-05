@@ -28,7 +28,7 @@ const checksLine = (checks: PrState['checks']): string => {
   const listed = runs.length >= 50 ? 'of the first 50 listed' : `of ${String(runs.length)}`;
   const detail =
     parts.length === 0 ? `none failed or running ${listed}` : `${parts.join('; ')} (${listed})`;
-  return `${state ?? 'none'}: ${detail}`;
+  return `${state === null || state === '' ? 'none' : state}: ${detail}`;
 };
 
 const reviewsLine = (state: PrState): string => {
@@ -52,7 +52,7 @@ const stateBlock = (state: PrState, at: string): string[] => [
 const waited: Record<PrUntil, string> = {
   checks: 'every check on the head has finished',
   review: 'a new review came in',
-  clean: 'GitHub would merge it now (merge state CLEAN)',
+  clean: 'GitHub would merge it now (merge state CLEAN or HAS_HOOKS)',
   merged: 'it merged',
   change: 'something changed',
 };
@@ -86,7 +86,7 @@ const headlines: Record<PrOutcome, Headline> = {
   timeout: (_pr, _state, until) =>
     `Stopped waiting: the time ran out before ${until === undefined ? 'an answer' : waited[until]}.`,
   pending: (pr) =>
-    `${pr} is watched now, but the daemon's poller has not read it from GitHub yet (it polls about once a minute, less often while GitHub is failing). Ask again in a minute or wait on it with flux_pr_wait.`,
+    `The daemon's poller has not read ${pr} from GitHub yet (it polls about once a minute, less often while GitHub is failing). Ask again in a minute or wait on it with flux_pr_wait.`,
   moved: (_pr, state) =>
     `Stopped waiting: the head moved to ${state?.headSha.slice(0, 12) ?? 'another commit'}, not the commit you named, so its checks will never run on yours. Wait again on the new head if it is yours to wait on.`,
   unwatched: (pr) =>

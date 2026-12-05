@@ -132,10 +132,13 @@ const dataOf = (root: unknown): Record<string, unknown> => {
   throw new DaemonError('gh_error', messages.join('; ') || 'GitHub answered without data');
 };
 
+// GitHub refusing this login the PR, as opposed to failing to answer this once.
+const accessErrors = new Set(['FORBIDDEN', 'INSUFFICIENT_SCOPES']);
+
 // The type of each error GitHub put at an alias (`r0` or `r0.p1`). Only `NOT_FOUND` makes a PR
 // gone; a null for any other reason (no access through SSO, a scope, an error deeper in the PR)
-// says nothing about the PR, so it is left out of `prs` and polled again, its error type kept in
-// `refused` for the PR tools to report.
+// says nothing about the PR, so it is left out of `prs` and polled again; an access refusal's type
+// is kept in `refused` for the PR tools to report.
 const errorTypes = (root: Record<string, unknown>): Map<string, string> =>
   new Map(
     errorsOf(root).flatMap((e) =>
@@ -156,7 +159,7 @@ export const prPollerParse = (text: string, slots: QuerySlot[]): PollResult => {
     const error = errors.get(`${slot.repo}.${slot.pr}`) ?? errors.get(slot.repo);
     if (isRecord(pr)) prs.set(key, prState(slot, pr));
     else if (error === 'NOT_FOUND') prs.set(key, null);
-    else if (error !== undefined) refused.set(key, error);
+    else if (error !== undefined && accessErrors.has(error)) refused.set(key, error);
   }
   return { prs, refused, rateLimit: rateLimitOf(data) };
 };

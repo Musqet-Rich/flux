@@ -283,6 +283,9 @@ test('a wait on a named commit stops when someone else pushes over it', async ()
   expect(await pending(waiting)).toBe(true);
   h.github.set('o/r#7', { head: 'cccc3', checks: 'SUCCESS', passed: ['test'] });
   await h.poller.tick();
+  // One read of a third head may be a push in between: it must hold for a second.
+  expect(await pending(waiting)).toBe(true);
+  await h.poller.tick();
   expect(await waiting).toMatchObject({
     outcome: 'moved',
     sighting: { state: { headSha: 'cccc3' } },

@@ -231,10 +231,17 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
   const text = async (name: string, args: unknown): Promise<unknown> =>
     (await server.call('tools/call', { name, arguments: args }))['result'];
   expect(await text('flux_pr_status', { pr: 'https://github.com/o/r/pull/7' })).toEqual({
-    content: [{ type: 'text', text: expect.stringContaining('o/r#7 is watched now') }],
+    content: [
+      { type: 'text', text: expect.stringContaining('has not read o/r#7 from GitHub yet') },
+    ],
   });
   expect(
-    await text('flux_pr_wait', { pr: 'o/r#7', until: 'checks', sha: 'abc1', timeoutMinutes: 90 }),
+    await text('flux_pr_wait', {
+      pr: 'o/r#7',
+      until: 'checks',
+      sha: 'abc1234',
+      timeoutMinutes: 90,
+    }),
   ).toEqual({
     content: [
       { type: 'text', text: expect.stringContaining('the time ran out before every check') },
@@ -252,7 +259,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
       repo: 'o/r',
       number: 7,
       until: 'checks',
-      sha: 'abc1',
+      sha: 'abc1234',
       timeoutMs: 3_600_000,
     },
   ]);

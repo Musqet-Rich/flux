@@ -123,7 +123,7 @@ test('a wait says first how it ended', () => {
 
 test('with no state, the line alone', () => {
   expect(prToolsText({ ...answer('pending'), sighting: null })).toMatch(
-    /^o\/r#7 is watched now, but .* flux_pr_wait\.$/u,
+    /^The daemon's poller has not read o\/r#7 from GitHub yet .* flux_pr_wait\.$/u,
   );
   expect(prToolsText(answer('gone', null))).toBe(
     'GitHub says o/r#7 does not exist, or this login cannot see it. It is not watched.',
@@ -157,5 +157,12 @@ test('a head moved past the named commit, and a PR no longer watched, say so', (
   expect(first({ ...answer('moved'), sighting: null }, 'checks')).toContain('another commit');
   expect(first(answer('unwatched'), 'review')).toBe(
     'Stopped waiting: o/r#7 is no longer watched (the sessions that owned it were archived), so it will not be read again. This is the last state read.',
+  );
+});
+
+test('a rollup with no state reads as none', () => {
+  const odd = { state: '', runs: [{ name: 'test', conclusion: null }] };
+  expect(prToolsText(answer('known', state({ checks: odd })))).toContain(
+    'checks: none: still running: test (of 1)',
   );
 });

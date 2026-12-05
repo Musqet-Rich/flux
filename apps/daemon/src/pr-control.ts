@@ -77,7 +77,7 @@ const isPrRequest = (v: Record<string, unknown>): boolean => {
     v['type'] === 'pr.wait' &&
     isRef(v) &&
     isOneOf(v['until'], untils) &&
-    isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{4,40}$/iu.test(s)) &&
+    isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{7,40}$/iu.test(s)) &&
     isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1))
   );
 };
@@ -204,6 +204,8 @@ interface Waiting {
   deadline: number;
   // What the wait is measured against: the state when it began, or the first one read.
   from: PrState | null;
+  // The read the last look saw, if any.
+  prior?: PrState;
   signal: AbortSignal | undefined;
 }
 
@@ -214,7 +216,16 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
   if (seen?.state === null) return unread(ref, seen);
   const from = w.from ?? seen?.state ?? null;
   if (seen !== undefined && from !== null) {
-    const outcome = prWaitMet(request.until, from, seen.state, request.sha);
+    const now = seen.state;
+    const { until, sha } = request;
+    const prior = w.prior === undefined ? {} : { prior: w.prior };
+    const outcome = prWaitMet({
+      until,
+      from,
+      now,
+      ...prior,
+      ...(sha === undefined ? {} : { sha }),
+    });
     if (outcome !== null) return answer(ref, outcome, seen);
   }
   const last = seen ?? options.prPoller.known(ref);
@@ -227,7 +238,8 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
   if (woken === 'halted') {
     throw new DaemonError('internal', 'the daemon is stopping; ask again once it is back');
   }
-  return woken === 'polled' ? look(options, { ...w, from }) : out();
+  const next = seen === undefined ? w : { ...w, prior: seen.state };
+  return woken === 'polled' ? look(options, { ...next, from }) : out();
 };
 
 const wait = async (

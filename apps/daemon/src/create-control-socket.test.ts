@@ -260,7 +260,7 @@ test("accepts the PR tools' verbs in their shapes and refuses the rest (ADR 0045
       repo: 'o/r',
       number: 7,
       until: 'clean',
-      sha: 'abc1',
+      sha: 'abc1234',
       timeoutMs: 9,
     },
   ];

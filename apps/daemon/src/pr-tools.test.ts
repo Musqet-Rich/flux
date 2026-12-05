@@ -36,7 +36,7 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
   calls.length = 0;
   const call = prTools.call(control({ ...pending, outcome: 'timeout' }), 's1');
   await call('flux_pr_wait', { pr: 'o/r#7', until: 'review', sha: ' ' });
-  await call('flux_pr_wait', { pr: 'o/r#7', until: 'clean', sha: ' abcd ', timeoutMinutes: 5 });
+  await call('flux_pr_wait', { pr: 'o/r#7', until: 'clean', sha: ' abcd123 ', timeoutMinutes: 5 });
   expect(calls).toEqual([
     { type: 'pr.wait', session: 's1', repo: 'o/r', number: 7, until: 'review' },
     {
@@ -45,14 +45,14 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
       repo: 'o/r',
       number: 7,
       until: 'clean',
-      sha: 'abcd',
+      sha: 'abcd123',
       timeoutMs: 300_000,
     },
   ]);
   await expect(call('flux_pr_wait', { pr: 'o/r#7' })).rejects.toThrow('until must be one of');
   const base = { pr: 'o/r#7', until: 'checks' };
   await Promise.all(
-    ['HEAD', 'main', 'abc', 12, 'g123456'].map((sha) =>
+    ['HEAD', 'main', 'abcdef', 12, 'g123456'].map((sha) =>
       expect(call('flux_pr_wait', { ...base, sha })).rejects.toThrow('sha must be a commit hash'),
     ),
   );

@@ -41,7 +41,7 @@ On 2026-12-04 eight sessions on one box each polled GitHub through `gh` (`gh pr 
 - **Stale reads.** A sighting older than 3 minutes does not answer a call. Its PR may not have been watched since, or GitHub may have been failing on it. The tools wait for a newer poll instead.
 - **Status.** A status of a PR not read lately waits, poll by poll, at most 90 seconds. It then answers with whatever was last read, marked stale.
 - **Wait.** A wait reads the PR again after every poll. It ends when its condition holds, when the PR merges or closes, when the head moves past the commit it named, when the PR leaves the list, or when its timeout runs out (30 minutes by default, 60 at most).
-- **GitHub refuses.** When GitHub answers null for another reason than `NOT_FOUND`, such as `FORBIDDEN` behind SSO, its error type is kept. The tools say GitHub refused, and the PR stays watched (§ 7), the asker included.
+- **GitHub refuses.** When GitHub refuses this login a PR (`FORBIDDEN` behind SSO, `INSUFFICIENT_SCOPES`), the error type is kept. The tools say GitHub refused, and the PR stays watched (§ 7), the asker included.
 - **Merged, per the log.** If the session's log says a PR merged, the tools answer from the log, since a merged PR is never watched again.
 
 A PR asked about stays watched like a published one, until it merges or closes or its session is archived. Nothing caps how many one session asks about, and there is no unwatch. The cost is one GraphQL point a minute per 25 PRs, from a budget separate from REST's. A cap or an expiry for PRs that were only asked about is left for when it matters.
