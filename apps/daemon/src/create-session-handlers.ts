@@ -95,7 +95,18 @@ const sendMessage = async (
   const files = attached(ctx, params.session, ids);
   const supervisor = ctx.supervisor(record);
   const { text, draftOf } = params;
-  const seq = await supervisor.send(text, refs, commentIds, reply, files, 'operator', draftOf);
+  // Queued inbox entries ride along with it to a `chain` manager (ADR 0042 § 7).
+  const ride = () => ctx.delivery?.rideAlong(params.session) ?? null;
+  const seq = await supervisor.send(
+    text,
+    refs,
+    commentIds,
+    reply,
+    files,
+    'operator',
+    draftOf,
+    ride,
+  );
   ctx.router?.operatorWrote(params.session, seq);
   ctx.delivery?.operatorWrote(params.session);
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);

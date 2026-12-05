@@ -50,6 +50,7 @@ const setRouting = (ctx: HandlerContext, on: boolean | undefined): void => {
   if (on === undefined || on === ctx.settings.getRouting()) return;
   ctx.settings.setRouting(on);
   ctx.router?.switched(on);
+  ctx.delivery?.switched();
 };
 
 // A threshold that moved re-levels every session at once (ADR 0042 § 20), silently: the
