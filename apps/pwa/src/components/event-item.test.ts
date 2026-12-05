@@ -2,6 +2,7 @@ import type { FluxEvent } from '@flux/protocol';
 import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
+import { rowText } from '../../test/row-text.ts';
 import EventItem from './EventItem.vue';
 import FileOffer from './FileOffer.vue';
 import MessageMenu from './MessageMenu.vue';
@@ -17,7 +18,7 @@ const ev = (type: string, payload: unknown): FluxEvent => ({
 test('renders messages as bubbles on the right side', () => {
   const user = mount(EventItem, { props: { event: ev('msg.user', { text: 'hello' }) } });
   expect(user.find('.item').classes()).toContain('user');
-  expect(user.text()).toBe('hello');
+  expect(rowText(user.find('.item'))).toBe('hello');
   const bot = mount(EventItem, { props: { event: ev('msg.assistant', { text: 'hi' }) } });
   expect(bot.find('.item').classes()).toContain('assistant');
 });
@@ -349,7 +350,7 @@ test('a held message is marked held, then dropped, then not at all once delivere
   expect(held.find('.held-line').text()).toBe('Not delivered');
   await held.setProps({ held: null });
   expect(held.find('.held-line').exists()).toBe(false);
-  expect(held.text()).toBe('wait');
+  expect(rowText(held.find('.item'))).toBe('wait');
 });
 
 // The box's own message to the agent (ADR 0042 § 4) is a note with its text behind a tap, never

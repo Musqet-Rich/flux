@@ -156,11 +156,11 @@ const createSession = async (page: Page): Promise<void> => {
 
 const firstTurn = async (page: Page): Promise<void> => {
   const timeline = page.locator('.timeline');
-  await expect(timeline.locator('.item.user')).toHaveText(firstPrompt);
-  await expect(timeline.locator('.item.assistant').first()).toHaveText(
+  await expect(timeline.locator('.item.user .markdown')).toHaveText(firstPrompt);
+  await expect(timeline.locator('.item.assistant .markdown').first()).toHaveText(
     'Reading notes.txt, then writing greeting.txt.',
   );
-  await expect(timeline.locator('.item.assistant').last()).toHaveText(
+  await expect(timeline.locator('.item.assistant .markdown').last()).toHaveText(
     'notes.txt contains "hello", and greeting.txt has been created with "hi there".',
   );
   // The reply landed after the tool calls, so they are history, folded behind one line; opened,
@@ -191,7 +191,7 @@ const firstTurn = async (page: Page): Promise<void> => {
 const secondTabSawTurn = async (other: Page): Promise<void> => {
   await openFromTree(other, /e2e\/greeting/u);
   await expect(other.locator('.here .title')).toHaveText('e2e/greeting');
-  await expect(other.locator('.timeline .item.assistant').last()).toHaveText(
+  await expect(other.locator('.timeline .item.assistant .markdown').last()).toHaveText(
     'notes.txt contains "hello", and greeting.txt has been created with "hi there".',
   );
   await expect(other.getByText(connected)).toBeVisible();
@@ -331,7 +331,7 @@ const sendWithComment = async (page: Page, stack: Stack): Promise<void> => {
   await box.press('Enter');
   await expect(page.locator('.comment')).toHaveCount(0);
   await expect(timeline.getByText('1 comment(s) sent')).toBeVisible();
-  await expect(timeline.locator('.item.assistant').last()).toHaveText(
+  await expect(timeline.locator('.item.assistant .markdown').last()).toHaveText(
     'greeting.txt now says "hi again".',
   );
   await expect(timeline.locator('.item.user').last().locator('code')).toHaveText(longName);
@@ -364,7 +364,7 @@ const attachImage = async (page: Page, stack: Stack): Promise<void> => {
   await overlay.getByRole('button', { name: 'Close' }).click();
   await expect(overlay).toHaveCount(0);
   // The fake cycles through the fixture's two turns, so the third message gets the first reply.
-  await expect(timeline.locator('.item.assistant').last()).toHaveText(
+  await expect(timeline.locator('.item.assistant .markdown').last()).toHaveText(
     'notes.txt contains "hello", and greeting.txt has been created with "hi there".',
   );
   const data = (await readFile(png)).toString('base64');

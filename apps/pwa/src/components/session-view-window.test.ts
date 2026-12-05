@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest';
 import { fakeResizeObserver } from '../../test/fake-resize-observer.ts';
 import { fakeScroller } from '../../test/fake-scroller.ts';
 import { pairedStore } from '../../test/paired-store.ts';
+import { rowText } from '../../test/row-text.ts';
 import { until } from '../../test/until.ts';
 import SessionView from './SessionView.vue';
 
@@ -27,7 +28,7 @@ const rows = (from: number, to: number, parent?: string): FluxEvent[] =>
 
 const shown = (wrapper: ReturnType<typeof mount>): [number, string] => [
   wrapper.findAll('.item').length,
-  wrapper.find('.item').text(),
+  rowText(wrapper.find('.item')),
 ];
 
 test('main keeps its last 300 rows: sliding at the tail, held while scrolled up', async () => {
@@ -88,7 +89,7 @@ test('a reply chip widens the window to the message it quotes before scrolling t
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
   await wrapper.find('.user .quote').trigger('click');
   await flushPromises();
-  expect(wrapper.find('[data-seq="1"]').text()).toBe('row 1');
+  expect(rowText(wrapper.find('[data-seq="1"]'))).toBe('row 1');
   expect(shown(wrapper)).toEqual([310, 'row 1']);
   const targets: unknown[] = scroll.mock.contexts;
   expect(targets).toEqual([wrapper.find('[data-seq="1"]').element]);
