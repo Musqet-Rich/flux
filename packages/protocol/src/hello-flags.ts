@@ -25,6 +25,11 @@ export interface HelloFlags {
   // the device must not fall back to reading `waiting_user` as "needs you". Set while the chain
   // gate is open.
   attention?: boolean;
+  // The box takes the operator's tree calls (`sessions.setParent`, `sessions.setChain`,
+  // `sessions.create`'s `parent`) and `Settings.chainAgents` (ADR 0042 § 17): the device offers
+  // the tree's menus, the parent picker and the chain settings only when this is true. Set while
+  // the chain gate is open, which is never before the flip.
+  hierarchy?: boolean;
   // The box takes `sessions.setPreview` and sends `SessionSummary.previewUrl` (ADR 0044); the
   // device shows the session panel's Preview tab only when this is true.
   preview?: boolean;

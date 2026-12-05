@@ -166,8 +166,10 @@ test('persists the manager flag and re-reads it across a restart, absent when of
   store.create({ ...input, session: 'worker' });
   expect(store.get('boss').manager).toBe(true);
   expect('manager' in store.get('worker')).toBe(false);
-  // Daemon-internal (ADR 0025): never on the wire summary.
-  expect(store.list().some((s) => 'manager' in s)).toBe(false);
+  // On the wire summary for the tree's "Make a general under…" (ADR 0042 § 17), absent when off.
+  expect(store.list().filter((s) => 'manager' in s)).toMatchObject([
+    { session: 'boss', manager: true },
+  ]);
   // The authorisation check rests on this surviving a restart.
   const reopened = createSessionStore({ db, lastSeq: () => 0 });
   expect(reopened.get('boss').manager).toBe(true);

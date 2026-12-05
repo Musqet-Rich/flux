@@ -27,9 +27,17 @@ export interface SummaryExtras extends AttentionSummary {
   // limits are the account's), or from this session alone while it has no named account. Sent as
   // last read: a window past its `resetsAt` is stale. Absent until a reading.
   usage?: RateWindow[];
+  // The session's Agent is a manager (ADR 0025), resolved at create; with no `chain` it is a
+  // plain 0025 manager, whose tree row offers "Make a general under…" (ADR 0042 § 17). Absent
+  // (never false) otherwise, and from older daemons.
+  manager?: boolean;
+  // The manager this session was under when that manager's archive left it no room and sent it
+  // to Unassigned (ADR 0042 § 15), for the row's "was under X" hint; cleared once it has a parent
+  // again. Absent otherwise, and from older daemons.
+  wasUnder?: string;
 }
 
-const { isRecord, isString, isOptional } = guards;
+const { isRecord, isString, isBoolean, isOptional } = guards;
 
 const isAccount = (v: unknown): v is SessionAccount =>
   isRecord(v) &&
@@ -40,9 +48,12 @@ const isAccount = (v: unknown): v is SessionAccount =>
 // Checked as a `rate_limit` event's windows are, so the two never drift.
 const isUsage = (v: unknown): v is RateWindow[] => eventPayloads.rate_limit({ windows: v });
 
-// Both fields optional, each of its type when present.
+// Every field optional, each of its type when present.
 const isExtras = (v: Record<string, unknown>): boolean =>
-  isOptional(v['account'], isAccount) && isOptional(v['usage'], isUsage);
+  isOptional(v['account'], isAccount) &&
+  isOptional(v['usage'], isUsage) &&
+  isOptional(v['manager'], isBoolean) &&
+  isOptional(v['wasUnder'], isString);
 
 export const summaryExtras: {
   isAccount: typeof isAccount;

@@ -31,10 +31,8 @@ export interface SessionRecord extends SessionSummary {
   // to Claude flags on spawn, so a restart re-spawns identically. Daemon-internal, not on the
   // wire summary; absent when the Agent set none (mode `all`).
   tools?: AgentTools;
-  // The resolved Agent `manager` flag (ADR 0025), persisted at create so the authorisation check
+  // `manager` (on the summary) is persisted at create, so the authorisation check
   // (create-control-handler.ts) is stable across a restart even if the Agent is later edited.
-  // Daemon-internal, not on the wire summary; absent (never false) when the Agent is not a manager.
-  manager?: boolean;
   // The manager session that opened this one with `flux_session_open` (ADR 0042 § 9), so a plain
   // manager may answer only the asks of sessions it opened. Daemon-internal, not on the wire
   // summary; absent when the operator opened it.
@@ -113,8 +111,9 @@ export interface SessionStore extends MeterColumns {
   setArchived: (session: string, archived: boolean) => void;
   // A session's place in the manager tree (ADR 0042 §§ 1, 15): its parent cleared (Unassigned) and
   // its `chain` flag dropped, as an unarchive that would break the tree rules needs, or both set by
-  // the operator's tree calls (tree/set-parent.ts, tree/set-chain.ts) once the rules pass.
-  clearParent: (session: string) => void;
+  // the operator's tree calls (tree/set-parent.ts, tree/set-chain.ts) once the rules pass. `was`
+  // is the archived manager that had no room for it (§ 15's "was under X"), cleared by a parent.
+  clearParent: (session: string, was?: string) => void;
   clearChain: (session: string) => void;
   setParent: (session: string, parent: string) => void;
   setChain: (session: string) => void;
@@ -193,7 +192,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, meter, preview_url, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
+const readColumns = `${columns}, head, down, meter, preview_url, was_under, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -258,11 +257,13 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
 // set, so a session outside the tree with neither reads and lists exactly as it did before them.
 const treeFields = (
   row: Record<string, unknown>,
-): Pick<SessionSummary, 'parent' | 'chain' | 'down' | 'meter' | 'previewUrl'> => {
+): Pick<SessionSummary, 'parent' | 'chain' | 'down' | 'meter' | 'previewUrl' | 'wasUnder'> => {
   const parent = stringOrUndefined(row['parent']);
   const preview = stringOrUndefined(row['preview_url']);
+  const was = stringOrUndefined(row['was_under']);
   return {
     ...(parent === undefined ? {} : { parent }),
+    ...(was === undefined ? {} : { wasUnder: was }),
     ...(row['chain'] === 1 ? { chain: true } : {}),
     ...(row['down'] === 1 ? { down: true } : {}),
     ...(row['meter'] === 1 ? { meter: true } : {}),
@@ -314,7 +315,9 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.contextTokens === undefined ? {} : { contextTokens: record.contextTokens }),
   ...(record.contextLevel === undefined ? {} : { contextLevel: record.contextLevel }),
   ...(record.compactedAt === undefined ? {} : { compactedAt: record.compactedAt }),
+  ...(record.manager === true ? { manager: true } : {}),
   ...(record.parent === undefined ? {} : { parent: record.parent }),
+  ...(record.wasUnder === undefined ? {} : { wasUnder: record.wasUnder }),
   ...(record.chain === true ? { chain: true } : {}),
   ...(record.down === true ? { down: true } : {}),
   ...(record.meter === true ? { meter: true } : {}),
@@ -339,7 +342,12 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
-    parent: update('parent'),
+    parent: db.prepare(
+      'UPDATE sessions SET parent = ?, was_under = NULL, updated_at = ? WHERE session = ?',
+    ),
+    unassigned: db.prepare(
+      'UPDATE sessions SET parent = NULL, was_under = ?, updated_at = ? WHERE session = ?',
+    ),
     chain: update('chain'),
     // § 11: a breaker goes with the `chain` it was tripped under, and with an archive.
     breakerOff: db.prepare('UPDATE sessions SET breaker = NULL WHERE session = ?'),
@@ -408,8 +416,8 @@ const setters = (st: Statements, set: ReturnType<typeof setter>): ColumnSetters 
     set(st.archived, session, archived ? 1 : 0);
     st.breakerOff.run(session);
   },
-  clearParent: (session) => {
-    set(st.parent, session, null);
+  clearParent: (session, was) => {
+    set(st.unassigned, session, was ?? null);
   },
   clearChain: (session) => {
     set(st.chain, session, null);

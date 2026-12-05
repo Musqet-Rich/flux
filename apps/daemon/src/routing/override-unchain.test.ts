@@ -83,7 +83,8 @@ test('with the chain gate closed unchaining does nothing', () => {
   expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'ask', 'queued']], []]);
 });
 
-test("an unarchive's unchain leaves the parent it is leaving no note", () => {
+// The flag alone: a real unarchive's unchained session has no parent left by then (rejoin-tree.ts).
+test('unchaining with no note leaves the live parent nothing', () => {
   const t = routerHarness();
   unchainOf(t, 'g', false);
   expect(rows(t, 'fm')).toEqual([]);

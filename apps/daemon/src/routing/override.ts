@@ -51,13 +51,13 @@ const fits = (tree: TreeIndex, heir: string, child: string): boolean => {
 
 // A captain of an archived manager goes to the heir while it has room, with a note that logs the
 // move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone) and it
-// unrouted from then (§ 20), unless `done.rearmed` says that was done already; its relay mark
-// goes.
+// unrouted from then (§ 20), unless `done.rearmed` says that was done already, and it keeps the
+// archived manager for its "was under X" hint; its relay mark goes.
 const placeChild = (
   o: OverrideOptions,
   child: SessionSummary,
   heir: string | null,
-  was: string,
+  was: SessionSummary,
   done: { rearmed: ReadonlySet<string>; told: Set<string> },
 ): void => {
   if (heir !== null && fits(treeIndex(o.sessions), heir, child.session)) {
@@ -66,14 +66,14 @@ const placeChild = (
       manager: heir,
       kind: 'note',
       waking: false,
-      text: `now reports to you (was under ${was})`,
+      text: `now reports to you (was under ${was.title})`,
     };
     o.write(child.session, { copies: [], notes: [note] });
     return;
   }
   releasedAsks(o, child.session, dropAbout(o, child.session), done.told);
   o.marks.setRelay(child.session, null);
-  o.sessions.clearParent(child.session);
+  o.sessions.clearParent(child.session, was.session);
   if (!done.rearmed.has(child.session)) unrouted(o, child.session);
 };
 
@@ -103,15 +103,15 @@ const archived = (o: OverrideOptions, session: string): void => {
     .liveChildren(session)
     .toSorted((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
   for (const child of children) {
-    if (!(marshal && child.chain === true))
-      placeChild(o, child, heir, record.title, { rearmed, told });
+    if (!(marshal && child.chain === true)) placeChild(o, child, heir, record, { rearmed, told });
   }
 };
 
 // Before the operator detaches `session` (`parent` null) or re-parents it: a relay mark on it or
-// below it goes unless the new parent is still in the relaying manager's subtree (§ 13). A detach drops the entries about it with a note, its open asks to the phone
-// (§ 15); a re-parent to another manager drops only its undelivered `context-high` entry,
-// re-armed (§ 20), since it stays routed and its next crossing makes an entry for the new manager.
+// below it goes unless the new parent is still in the relaying manager's subtree (§ 13). A detach
+// drops the entries about it with a note, its open asks to the phone (§ 15); a re-parent to
+// another manager drops only its undelivered `context-high` entry, re-armed (§ 20), since it
+// stays routed and its next crossing makes an entry for the new manager.
 const detaching = (o: OverrideOptions, session: string, parent: string | null): void => {
   const tree = treeIndex(o.sessions);
   relayMarks.moved(o.marks, tree, session, parent);
@@ -138,10 +138,12 @@ const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, droppe
 // Before a tree call or an unarchive unchains (tree/unchain.ts): each session it sends to
 // Unassigned is detached, its entries dropped (its open asks to the phone, unless escalated just
 // before) and, if it was routed, re-armed; every session it touches loses its relay mark; each
-// manager losing `chain` leaves its parent, so the entries about it go, and its own open inbox, which no `chain`
-// session would own, empties: asks and waking entries to the phone (`unchained`), digest dropped.
-// With `note` (`sessions.setChain` off, not an unarchive, whose tree still shows the parent it is
-// about to leave) the one the call turned off leaves its live parent a note; the rest get none,
+// manager losing `chain` leaves its parent, so the entries about it go, and its own open inbox,
+// which no `chain` session would own, empties: asks and waking entries to the phone
+// (`unchained`), digest dropped.
+// With `note` (`sessions.setChain` off) the one the call turned off leaves its live parent a
+// note. An unarchive passes none: tree/rejoin-tree.ts has already cleared the parent of a session
+// it unchains, or it was a root, so there is no parent left to tell. The rest get none either,
 // since the managers that would read them are the ones changing.
 const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): void => {
   const tree = treeIndex(o.sessions);

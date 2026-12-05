@@ -16,6 +16,7 @@ const every: HelloFlags = {
   context: true,
   alerts: true,
   attention: true,
+  hierarchy: true,
   preview: true,
 };
 
@@ -27,6 +28,8 @@ test.each([
   [{ alerts: 1 }, false],
   [{ attention: false }, true],
   [{ attention: 'yes' }, false],
+  [{ hierarchy: false }, true],
+  [{ hierarchy: 1 }, false],
   [{ preview: false }, true],
   [{ preview: 'yes' }, false],
 ])('hello with flags %j accepted=%s', (flags, expected) => {

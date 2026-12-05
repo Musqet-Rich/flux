@@ -27,7 +27,7 @@ export type Ephemeral =
   // The manager tree's row data changed (ADR 0042 § 17). Live only: a device that missed one reads
   // the same fields from its next `SessionSummary` (attention-summary.ts), where each absent field
   // means the same as here. `session.parent` restates the whole tree position, so an absent
-  // `parent` is Unassigned and an absent `chain` or `down` is false.
+  // `parent` is Unassigned, an absent `chain` or `down` false and an absent `wasUnder` no hint.
   | {
       type: 'session.attention';
       session: string;
@@ -35,7 +35,14 @@ export type Ephemeral =
       lastStatus?: string;
       unreadSeq?: number;
     }
-  | { type: 'session.parent'; session: string; parent?: string; chain?: boolean; down?: boolean }
+  | {
+      type: 'session.parent';
+      session: string;
+      parent?: string;
+      chain?: boolean;
+      down?: boolean;
+      wasUnder?: string;
+    }
   // The session's Claude account changed: read at a spawn, or with a `rate_limit` reading after a
   // `/login` (summary-extras.ts). Restates the account and its usage whole, an absent field meaning
   // none. Live only: a device that missed one reads both from its next `SessionSummary`.
@@ -89,7 +96,8 @@ const isTreeFrame = (v: Record<string, unknown>): boolean =>
       isOptional(v['unreadSeq'], isInteger)
     : isOptional(v['parent'], isString) &&
       isOptional(v['chain'], isBoolean) &&
-      isOptional(v['down'], isBoolean);
+      isOptional(v['down'], isBoolean) &&
+      isOptional(v['wasUnder'], isString);
 
 const is = (v: unknown): v is Ephemeral => {
   if (!isRecord(v)) return false;

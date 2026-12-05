@@ -8,9 +8,11 @@ import type { TreeSession } from '../tree/tree-types.ts';
 import Icon from './Icon.vue';
 import { menuKeys } from './menu-keys.ts';
 
-// A tree row's menu (ADR 0042 § 17): "Report to…", which lists the managers the session may be
-// put under (parent-choices.ts) and re-parents it there with `sessions.setParent`; a refusal is
-// the store's error, as for every call. Drawn only while the box takes the tree calls
+// A tree row's menu (ADR 0042 §§ 15, 17): "Report to…", which lists the managers the session may
+// be put under (parent-choices.ts) and re-parents it there with `sessions.setParent`, offered to a
+// plain 0025 manager as "Make a general under…", listing only the field marshal; and, for a
+// captain, "Unassign", which detaches it to Unassigned (a general cannot be detached). A refusal
+// is the store's error, as for every call. Drawn only while the box takes the tree calls
 // (`state.hierarchy`) and the session has somewhere to go. The same pattern as SessionMenu: a
 // button with `aria-haspopup="menu"` and a `role="menu"` list, closed by Escape (the focus back
 // on the button) or a tap elsewhere (useDismiss). Opening, and choosing Report to…, put the
@@ -22,16 +24,28 @@ import { menuKeys } from './menu-keys.ts';
 
 const props = defineProps<{ store: Store; session: TreeSession }>();
 
+const plain = computed(() => props.session.manager === true && props.session.chain !== true);
 const choices = computed(() => {
   const { session, parent, chain } = props.session;
   if (!props.store.state.hierarchy) return [];
   return parentChoices(props.store.state.sessions, {
     session,
     ...(parent === undefined ? {} : { parent }),
-    chain: chain === true,
+    chain: chain === true || plain.value,
   });
 });
+const detachable = computed(
+  () =>
+    props.store.state.hierarchy &&
+    props.session.parent !== undefined &&
+    props.session.chain !== true,
+);
+const items = computed(() => choices.value.length + (detachable.value ? 1 : 0));
 const title = computed(() => props.session.title);
+const verb = computed(() => (plain.value ? 'Make a general under…' : 'Report to…'));
+const picker = computed(() =>
+  plain.value ? `Make ${title.value} a general under` : `Report ${title.value} to`,
+);
 
 const root = ref<HTMLElement | null>(null);
 const trigger = ref<HTMLElement | null>(null);
@@ -40,9 +54,16 @@ const open = ref(false);
 const picking = ref(false);
 useDismiss(open, root, trigger);
 watch(
-  () => choices.value.length,
+  () => items.value,
   (count) => {
     if (count === 0) open.value = false;
+  },
+);
+// Picking with nothing left to pick goes back to the menu's own items.
+watch(
+  () => choices.value.length,
+  (count) => {
+    if (count === 0) picking.value = false;
   },
 );
 
@@ -68,7 +89,7 @@ const rowIn = (tree: Element | null, session: string): HTMLElement | undefined =
   [...(tree?.querySelectorAll<HTMLElement>('button.open') ?? [])].find(
     (b) => b.dataset['session'] === session,
   );
-const pick = async (parent: string): Promise<void> => {
+const pick = async (parent: string | null): Promise<void> => {
   const { session } = props.session;
   const tree = root.value?.closest('nav') ?? null;
   open.value = false;
@@ -80,12 +101,12 @@ const pick = async (parent: string): Promise<void> => {
   const at = document.activeElement;
   if (at !== null && at !== document.body) return;
   // Folded under its new parent, the row is not drawn: the parent's is.
-  (rowIn(tree, session) ?? rowIn(tree, parent))?.focus();
+  (rowIn(tree, session) ?? rowIn(tree, parent ?? ''))?.focus();
 };
 </script>
 
 <template>
-  <div v-if="choices.length > 0" ref="root" class="menu-root" @focusout="leave">
+  <div v-if="items > 0" ref="root" class="menu-root" @focusout="leave">
     <button
       ref="trigger"
       type="button"
@@ -103,10 +124,17 @@ const pick = async (parent: string): Promise<void> => {
       ref="menu"
       class="menu"
       role="menu"
-      :aria-label="picking ? `Report ${title} to` : title"
+      :aria-label="picking ? picker : title"
       @keydown="menuKeys.onKey"
     >
-      <button v-if="!picking" type="button" role="menuitem" @click="reportTo">Report to…</button>
+      <template v-if="!picking">
+        <button v-if="choices.length > 0" type="button" role="menuitem" @click="reportTo">
+          {{ verb }}
+        </button>
+        <button v-if="detachable" type="button" role="menuitem" @click="void pick(null)">
+          Unassign
+        </button>
+      </template>
       <template v-else>
         <button
           v-for="c in choices"
