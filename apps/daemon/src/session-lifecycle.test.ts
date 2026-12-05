@@ -177,6 +177,26 @@ test('removing a worktree with work only on this machine is refused, naming it',
   expect(sessions.get('s2').archived).toBe(false);
 });
 
+// #222: the refusal comes before anything is touched, so the operator's refused delete leaves the
+// agent running, its held writes held and its question open.
+test('a delete refused for uncommitted work closes no agent, drops no held write, aborts no ask', async () => {
+  const { worktreesDir, ctx, create, closed, log } = await setup();
+  const worktree = join(worktreesDir, 's2');
+  await create('s2', worktree);
+  await writeFile(join(worktree, 'c.txt'), 'c\n');
+  const sender = { kind: 'operator' } as const;
+  ctx.held.hold('s2', { seq: 3, sender, kind: 'write', prompt: 'go', files: [] });
+  void ctx.asks.ask({ askId: 'a1', session: 's2', question: 'Ship it?' }, 60_000);
+  await expect(
+    sessionLifecycle.archive(ctx, { session: 's2', removeWorktree: true }),
+  ).rejects.toMatchObject({ code: 'dirty' });
+  expect(closed).toEqual([]);
+  expect(ctx.held.held('s2').map((w) => w.seq)).toEqual([3]);
+  expect(ctx.asks.pending()).toEqual(['a1']);
+  expect(log.read('s2', 0).events.map((e) => e.type)).toEqual([]);
+  ctx.asks.close();
+});
+
 test('the refusal names ten commits, counts the rest, and says which are possibly merged', async () => {
   const { root, repo, worktreesDir, ctx, create } = await setup();
   const origin = join(root, 'origin.git');

@@ -10,9 +10,9 @@ import { sessionLifecycle } from './session-lifecycle.ts';
 import { waitTarget } from './manager/wait-target.ts';
 
 // A manager's `flux_session_wait` (ADR 0046 § 1) and the archive op, against a real repository
-// and the real waits registry: the wait is told only once an archive has succeeded, so one refused
-// for uncommitted work leaves it running. The supervisor pool is a stand-in whose close changes
-// nothing, so only the archive itself can end the wait.
+// and the real waits registry: the wait is told only once an archive has succeeded. One refused
+// for uncommitted work touches nothing first (#222), so the running session stays running, its
+// agent unclosed, and the wait goes on. The supervisor pool is a stand-in that counts closes.
 
 type WaitOptions = Parameters<typeof waitTarget>[0];
 
@@ -30,12 +30,16 @@ const setup = async () => {
   const row = { session: 's1', title: 's1', repo, worktree, branch: 'flux/s1', base };
   stores.sessions.create({ ...row, harness: 'claude' });
   stores.sessions.setState('s1', 'running');
+  const closes = { count: 0 };
   const ctx = {
     ...stores,
     git,
     asks,
     worktreesDir,
-    closeSupervisor: () => Promise.resolve(),
+    closeSupervisor: () => {
+      closes.count += 1;
+      return Promise.resolve();
+    },
     forgetAgentSession: () => {},
   };
   const options = {
@@ -50,16 +54,18 @@ const setup = async () => {
     settled = true;
     return settled;
   });
-  return { ctx, worktree, waiting, settled: () => settled };
+  return { ctx, worktree, waiting, closes, settled: () => settled };
 };
 
 test('a refused archive leaves the wait running; a successful one ends it as archived', async () => {
-  const { ctx, worktree, waiting, settled } = await setup();
+  const { ctx, worktree, waiting, closes, settled } = await setup();
   await writeFile(`${worktree}/dirty.txt`, 'not committed\n');
   await expect(
     sessionLifecycle.archive(ctx, { session: 's1', removeWorktree: true }),
   ).rejects.toMatchObject({ code: 'dirty' });
   expect(ctx.sessions.get('s1').archived).toBe(false);
+  expect(ctx.sessions.get('s1').state).toBe('running');
+  expect(closes.count).toBe(0);
   expect(settled()).toBe(false);
   await sessionLifecycle.archive(ctx, { session: 's1' });
   const { outcome, text } = await waiting;
