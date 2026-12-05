@@ -41,9 +41,13 @@ const stripListsTasks = async (page: Page): Promise<void> => {
     /^Explore\s*Read a.txt contents/u,
   ]);
   const timeline = page.locator('.timeline');
-  await expect(timeline.locator('.item.assistant').last()).toHaveText('done');
+  await expect(timeline.locator('.item.assistant .markdown').last()).toHaveText('done');
   // Main keeps the task notes and the reports; nothing of the subagents' own rows.
-  await expect(timeline.locator('.item.user')).toHaveText([prompt]);
+  await expect(timeline.locator('.item.user .markdown')).toHaveText([prompt]);
+  // Each bubble carries the time the box logged it, outside the text, the full time on hover.
+  const stamp = timeline.locator('.item.user .stamp');
+  await expect(stamp).toHaveText(/\d{2}:\d{2}$/u);
+  await expect(stamp).toHaveAttribute('title', /\d{2}:\d{2}:\d{2}/u);
   await expect(timeline.locator('.item.tool .summary')).toHaveText([
     'Agent: List directory files',
     'Agent: Read a.txt contents',
@@ -61,13 +65,13 @@ const openSubagentChat = async (page: Page): Promise<void> => {
     .and(page.locator('[aria-pressed]'));
   await rows.nth(1).click();
   const timeline = page.locator('.timeline');
-  await expect(timeline.locator('.item.user')).toHaveText([/^List the files/u]);
+  await expect(timeline.locator('.item.user .markdown')).toHaveText([/^List the files/u]);
   await expect(timeline.locator('.item.tool .summary')).toHaveText([/^Bash: ls/u, /^Bash ok/u]);
   await expect(page.locator('.aside .hint')).toHaveText('Task completed. Messages go to main');
   await expect(page.getByPlaceholder('Message the agent')).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to main', exact: true }).click();
   await expect(page.getByPlaceholder('Message the agent')).toBeVisible();
-  await expect(timeline.locator('.item.assistant').last()).toHaveText('done');
+  await expect(timeline.locator('.item.assistant .markdown').last()).toHaveText('done');
   await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
 };
 
