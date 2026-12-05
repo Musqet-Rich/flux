@@ -3,13 +3,11 @@ import type { QuietProbe } from './subtree-quiet.ts';
 
 // § 22's idle lane (ADR 0042, R4), pure. A routed captain (not a `chain` manager, whose quiet is
 // § 6's subtree completion) that ends a turn quiet under § 4's test, with no unconsumed write,
-// raises `idle` ("idle, nothing queued"): a flag on that turn's entries (route-drafts.ts), waking
-// from an `each` send and digest from a `batch` one. A captain left active only by a hold or an
-// open task raises it later, as an entry of its own (idle-watch.ts); one with a write waiting
+// raises `idle` ("idle, nothing queued"): a flag on that turn's entries (route-drafts.ts), which
+// keep their own waking (an `each` send's outcome wakes, a `batch` one's quiet done is digest). A
+// captain left active only by a hold or an open task raises it later, as an entry of its own
+// (idle-watch.ts), digest when every send of that turn was `batch`; one with a write waiting
 // will run again.
-//
-// A § 19 repeat is the exception: its entry stays digest, since the parent already holds the
-// question the captain waits on.
 
 export interface IdleInput {
   chain: boolean;
@@ -36,6 +34,8 @@ export interface IdleCheck {
 // Told each routed turn's check as the turn ends (idle-watch.ts).
 export interface IdleSink {
   ended: (session: string, check: IdleCheck | null) => void;
+  // An `idle` waits for the session, from a turn whose sends were all `batch`.
+  pendingBatch: (session: string) => boolean;
 }
 
 // What the router's parts read for § 4's quiet test beyond a session's state (its hold and its

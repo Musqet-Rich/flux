@@ -31,6 +31,8 @@ export interface IdleWatchOptions {
   tree: () => TreeIndex;
   inbox: Pick<InboxStore, 'unidle'>;
   probe: QuietProbe;
+  // A write is waiting that no turn has taken yet: it will run again.
+  unconsumed: (session: string) => boolean;
   tasks: OpenTasks;
   write: (child: string, drafts: Drafts) => void;
   now: () => number;
@@ -60,7 +62,7 @@ const isSelf = (event: KnownEvent): boolean =>
 const quietNow = (o: IdleWatchOptions, session: string, lapsed: boolean): boolean => {
   const s = o.tree().get(session);
   const probe = lapsed ? { ...o.probe, tasks: (): boolean => false } : o.probe;
-  return s !== undefined && !subtreeQuiet.active(s, probe);
+  return s !== undefined && !subtreeQuiet.active(s, probe) && !o.unconsumed(session);
 };
 
 const writeIdle = (o: IdleWatchOptions, session: string, batch: boolean): void => {
@@ -70,8 +72,31 @@ const writeIdle = (o: IdleWatchOptions, session: string, batch: boolean): void =
   o.write(session, { copies: [draft], notes: [] });
 };
 
-export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
-  const pending = new Map<string, Pending>();
+interface Moves {
+  // A turn that is not `{self}` starts: what waits goes, its `batch` carried to that turn's end.
+  start: (session: string) => void;
+  drop: (session: string) => void;
+  arm: (session: string) => void;
+  raise: (session: string, lapsed: boolean) => void;
+}
+
+// New work (a turn that is not `{self}`) takes back what waits; idle arms; an ask drops it; a
+// process gone (an exit `exited` didn't already settle, e.g. a crash in a `{self}` turn) raises it.
+const onEvent = (o: IdleWatchOptions, m: Moves, event: KnownEvent): void => {
+  if (event.parent !== undefined) return;
+  if (event.type === 'turn.started' && !isSelf(event)) {
+    m.start(event.session);
+    o.inbox.unidle(event.session);
+  }
+  if (event.type !== 'session.state') return;
+  const { state } = event.payload;
+  if (state === 'idle') m.arm(event.session);
+  if (state === 'ended') m.raise(event.session, true);
+  if (state === 'waiting_user') m.drop(event.session);
+};
+
+// What waits per session, and the moves on it.
+const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>): Moves => {
   const drop = (session: string): void => {
     pending.get(session)?.timer?.cancel();
     pending.delete(session);
@@ -82,39 +107,55 @@ export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
     drop(session);
     writeIdle(o, session, p.batch);
   };
-  // Idle now: raise when its open tasks stop counting.
+  // Idle now: raise when its open tasks stop counting, or now if none is open any more (one ended
+  // inside a `{self}` turn, or with a process a nudge sequence carried on past).
   const arm = (session: string): void => {
     const p = pending.get(session);
     const at = o.tasks.lapsesAt(session);
-    if (p === undefined || at === null) return;
+    if (p === undefined || at === null) {
+      raise(session, false);
+      return;
+    }
     p.timer?.cancel();
     p.timer = o.schedule(() => {
       p.timer = null;
       raise(session, true);
     }, at - o.now());
   };
+  return { start: drop, drop, arm, raise };
+};
+
+export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
+  const pending = new Map<string, Pending>();
+  const m = movesOf(o, pending);
+  // The `batch` of an idle a turn's start dropped, for that turn's end (the turn a task's end
+  // starts reports as its batch, R4).
+  const carried = new Map<string, boolean>();
+  const start = (session: string): void => {
+    carried.set(session, pending.get(session)?.batch === true);
+    m.drop(session);
+  };
+  const forget = (session: string): void => {
+    m.drop(session);
+    carried.delete(session);
+  };
   return {
     ended: (session: string, check: IdleCheck | null) => {
-      drop(session);
+      forget(session);
       if (check?.later === true) pending.set(session, { batch: check.batch, timer: null });
     },
+    pendingBatch: (session) =>
+      pending.get(session)?.batch === true || carried.get(session) === true,
     observe: (event) => {
-      if (event.parent !== undefined) return;
-      if (event.type === 'turn.started' && !isSelf(event)) {
-        drop(event.session);
-        o.inbox.unidle(event.session);
-      }
-      if (event.type !== 'session.state') return;
-      if (event.payload.state === 'idle') arm(event.session);
-      if (event.payload.state === 'waiting_user') drop(event.session);
+      onEvent(o, { ...m, start }, event);
     },
     recheck: (session) => {
-      raise(session, false);
+      m.raise(session, false);
     },
     exited: (session, caused) => {
-      if (caused) drop(session);
-      else raise(session, true);
+      if (caused) m.drop(session);
+      else m.raise(session, true);
     },
-    forget: drop,
+    forget,
   };
 };

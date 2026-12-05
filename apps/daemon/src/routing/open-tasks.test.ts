@@ -25,6 +25,13 @@ test('a task counts from its start to its end', () => {
   expect(feed([state('running'), started('t1')]).counts('c', 0)).toBe(true);
   expect(feed([state('running'), started('t1'), ended('t1')]).counts('c', 0)).toBe(false);
   expect(feed([state('running'), started('t1')]).counts('other', 0)).toBe(false);
+  const foreground = event('task.started', {
+    taskId: 't2',
+    toolUseId: 'u',
+    description: 'd',
+    background: false,
+  });
+  expect(feed([state('running'), foreground]).counts('c', 0)).toBe(false);
 });
 
 test('a task the process left open stops counting when the process ends', () => {

@@ -68,6 +68,16 @@ const realSchedule: PartsInput['schedule'] = (run, ms) => {
   };
 };
 
+// Never thrown into the event path, a timer or the supervisor's exit: a routing fault loses one
+// outcome, not the session or the daemon. `what` names it in the log.
+const safely = (what: string, run: () => void): void => {
+  try {
+    run();
+  } catch (error) {
+    console.error(`flux daemon: ${what}: routing failed: ${String(error)}`);
+  }
+};
+
 // § 4's hold and § 22's clock and timers; a timer that fires once the gate has closed, or
 // routing is off, does nothing.
 const quietOptions = (options: RouterOptions, open: () => boolean) => {
@@ -77,7 +87,7 @@ const quietOptions = (options: RouterOptions, open: () => boolean) => {
     now: options.now ?? Date.now,
     schedule: (run: () => void, ms: number) =>
       schedule(() => {
-        if (open()) run();
+        if (open()) safely('an idle timer', run);
       }, ms),
   };
 };
@@ -88,10 +98,16 @@ const quietCalls = (
   open: () => boolean,
 ): Pick<Router, 'quietChanged' | 'exited'> => ({
   quietChanged: (session) => {
-    if (open()) parts.quietChanged(session);
+    if (open())
+      safely(`session ${session}`, () => {
+        parts.quietChanged(session);
+      });
   },
   exited: (session, caused) => {
-    if (open()) parts.exited(session, caused);
+    if (open())
+      safely(`session ${session}`, () => {
+        parts.exited(session, caused);
+      });
   },
 });
 
@@ -118,12 +134,9 @@ export const createRouter = (options: RouterOptions): Router => {
     },
     observe: (event) => {
       if (!open() || audit.has(event.type) || !fluxEvent.isKnown(event)) return;
-      // Never thrown into the event path: a routing fault loses one outcome, not the session.
-      try {
+      safely(`session ${event.session}`, () => {
         parts.observe(event);
-      } catch (error) {
-        console.error(`flux daemon: session ${event.session}: routing failed: ${String(error)}`);
-      }
+      });
     },
     interrupted: (session) => {
       if (open()) parts.interrupted(session);

@@ -36,7 +36,8 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   askId: text(row['ask_id']),
   operator: text(row['operator']),
   also: ids(row['also']),
-  idle: row['idle'] === 1,
+  // Bit 1 is the flag; bit 2 marks it stale while in flight (create-inbox-store.ts `unidle`).
+  idle: (Number(row['idle'] ?? 0) & 1) === 1,
   operatorPushed: row['operator_pushed'] === 1,
   stuckExempt: row['stuck_exempt'] === 1,
   state: stateOf(row['state']),

@@ -37,8 +37,13 @@ export interface TurnFacts {
   manager: ManagerFacts | null;
   // The `operator` plan's ancestor is armed: its next `done` note wakes it, once (§ 5).
   armed: boolean;
-  // § 22's idle lane (idle-lane.ts): a routed captain's turn that left it quiet.
+  // § 22's idle lane (idle-lane.ts): a routed captain's turn that left it quiet. The flag never
+  // changes an entry's waking: an `each` send's outcome wakes already, but for a § 19 repeat or a
+  // `wake` turn's progress, which stay digest.
   idle: boolean;
+  // A turn with no sender that follows one whose `idle` waits, from `batch` sends only (the turn a
+  // task's end starts): judged as from a `batch` send (R4: a batch child's idle is digest).
+  batchIdle: boolean;
 }
 
 type Extra = Pick<Draft, 'replySeq' | 'operator' | 'askId'>;
@@ -95,6 +100,12 @@ const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => 
   return { copies: [], notes, outcome: base, spent };
 };
 
+// The `report` modes a target's outcome is judged by (`batchIdle`, above).
+const sendsOf = (f: TurnFacts, manager: string): ReportMode[] => {
+  if (f.plan.kind === 'senders') return [f.modeOf(manager)];
+  return f.batchIdle ? ['batch'] : [];
+};
+
 const turn = (f: TurnFacts): Drafts => {
   const { plan, tally } = f;
   if (plan.kind === 'self') return none;
@@ -120,16 +131,11 @@ const turn = (f: TurnFacts): Drafts => {
   if (plan.kind === 'operator') return operatorNote(f, raw, extra);
   const base = outcomeOf(f, []);
   const copies = plan.targets.flatMap((manager): Draft[] => {
-    const found = outcomeOf(f, plan.kind === 'senders' ? [f.modeOf(manager)] : []);
+    const found = outcomeOf(f, sendsOf(f, manager));
     if (found === null) return [];
     const { kind, waking, text } = tally.limited ? limitedOf(found) : found;
     const draft = { manager, kind, waking, text, ...extra, ...others(plan.targets, manager) };
-    if (!f.idle) return [draft];
-    // Waking from an `each` send, as is an ancestor's outcome unless a `wake` turn's (§ 6's digest
-    // progress); never for a § 19 repeat.
-    const each =
-      plan.kind === 'senders' ? f.modeOf(manager) === 'each' : !f.provenance.includes('wake');
-    return [{ ...draft, idle: true, waking: waking || (each && found.asked !== 'repeat') }];
+    return [f.idle ? { ...draft, idle: true } : draft];
   });
   if (base === null) return { copies, notes: [], outcome: raw };
   const words = tally.limited ? `${limitedOf(base).kind}, ${limitWords}` : base.kind;

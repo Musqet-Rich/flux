@@ -96,6 +96,8 @@ test('with the chain gate closed nothing is tracked, raised or timed', () => {
   const rig = quietRig.create();
   const t = routerHarness(false, rig.options);
   withTask(t, 'c');
+  t.router.quietChanged('c');
+  t.router.exited('c', false);
   rig.advance(60 * minute);
   expect(t.entries('g')).toEqual([]);
   expect(rig.pending()).toBe(0);

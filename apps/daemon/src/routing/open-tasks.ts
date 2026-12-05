@@ -1,7 +1,8 @@
 import type { KnownEvent } from '@flux/protocol';
 
 // The open background tasks § 4's quiet test counts (ADR 0042 §§ 4, 19), per session: a
-// `task.started` without its `task.ended`. Only the current process's count, so the set goes when
+// backgrounded `task.started` without its `task.ended` (a foreground Bash call or subagent is a
+// task too, ended within its turn). Only the current process's count, so the set goes when
 // the process does (`ended`): protocol § 6 never synthesises a task's end, and a killed process
 // leaves its tasks open in the log for ever. Held in memory and fed only live events, so after a
 // daemon restart only tasks the new process starts count. A task stops counting once the session
@@ -47,7 +48,9 @@ export const openTasks = (): OpenTasks => {
   };
   return {
     observe: (event, now) => {
-      if (event.type === 'task.started') of(event.session).ids.add(event.payload.taskId);
+      if (event.type === 'task.started' && event.payload.background) {
+        of(event.session).ids.add(event.payload.taskId);
+      }
       if (event.type === 'task.ended') of(event.session).ids.delete(event.payload.taskId);
       if (event.type === 'session.state' && event.parent === undefined) {
         onState(of(event.session), event.payload.state, now);

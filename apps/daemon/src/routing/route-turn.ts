@@ -63,7 +63,7 @@ const idleOf = (
   o: PartsOptions,
   session: string,
   t: TurnTally,
-  f: Pick<TurnFacts, 'plan' | 'crash'>,
+  f: Pick<TurnFacts, 'plan' | 'crash' | 'batchIdle'>,
 ) =>
   idleLane.check({
     ...f,
@@ -73,8 +73,9 @@ const idleOf = (
     held: o.quiet.held(session),
     tasks: o.quiet.tasks(session),
     batch:
-      f.plan.kind === 'senders' &&
-      f.plan.targets.every((m) => modeOf(o, session, t, m) === 'batch'),
+      f.batchIdle ||
+      (f.plan.kind === 'senders' &&
+        f.plan.targets.every((m) => modeOf(o, session, t, m) === 'batch')),
   });
 
 type Facts = TurnFacts & { check: ReturnType<typeof idleLane.check> };
@@ -85,9 +86,12 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
   const plan = routePlan.plan(tree, session, provenance, o.covers);
   const manager = managerFacts(o, tree, session, provenance);
   const completion = manager?.subtreeQuiet === true;
-  const check = idleOf(o, session, t, { plan, crash: end === 'crashed' });
+  // Asked before the turn's end settles what waits (`o.idle.ended`).
+  const batchIdle = plan.kind === 'ancestor' && o.idle.pendingBatch(session);
+  const check = idleOf(o, session, t, { plan, crash: end === 'crashed', batchIdle });
   return {
     check,
+    batchIdle,
     idle: check?.quiet === true,
     plan,
     tally: t,

@@ -10,7 +10,7 @@ import { routeMarks } from './route-marks.ts';
 import { routeTurn } from './route-turn.ts';
 import type { PartsOptions } from './turn-sources.ts';
 import { turnSources } from './turn-sources.ts';
-import type { RowOf, TurnEnd, TurnTally } from './turn-tally.ts';
+import type { RowOf, TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
@@ -95,15 +95,27 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   if (turnTally.empty(t)) st.tallies.delete(session);
 };
 
-export const routeParts = (input: PartsInput): Parts => {
-  const st: State = { tallies: new Map(), ended: new Map() };
-  const { tallies, ended } = st;
+// § 4's quiet test and § 22's idle lane over the tallies.
+const quietParts = (input: PartsInput, tallies: State['tallies']) => {
   const tasks = openTasks();
   const quiet = { held: input.held, tasks: (s: string) => tasks.counts(s, input.now()) };
   const write = (child: string, drafts: Drafts): void => {
     routeTurn.write(input, child, drafts);
   };
-  const watch = idleWatch({ ...input, probe: quiet, tasks, write });
+  // A write the operator or a manager sent that no turn has taken (a nudge sequence's own rows,
+  // which a `{self}` turn leaves in the tally, are not new work).
+  const sent = (s: string, w: TallyWrite): boolean =>
+    w.operator || input.reports.sendOf(s, w.seq) !== undefined;
+  const unconsumed = (s: string): boolean =>
+    tallies.get(s)?.writes.some((w) => sent(s, w)) === true;
+  const watch = idleWatch({ ...input, probe: quiet, unconsumed, tasks, write });
+  return { tasks, quiet, write, watch };
+};
+
+export const routeParts = (input: PartsInput): Parts => {
+  const st: State = { tallies: new Map(), ended: new Map() };
+  const { tallies, ended } = st;
+  const { tasks, quiet, write, watch } = quietParts(input, tallies);
   const o: PartsOptions = { ...input, quiet, idle: watch };
   return {
     write,

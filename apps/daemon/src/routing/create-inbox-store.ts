@@ -48,7 +48,7 @@ export interface InboxStore {
   // already holds a copy of is dropped. Returns those moved.
   move: (from: string, to: string) => InboxEntry[];
   // The child has new work (§ 22): its queued late `idle` entries are dropped, and no queued
-  // entry about it says `idle` any more.
+  // entry about it says `idle` any more; one in flight does the same if it comes back (`settle`).
   unidle: (child: string) => void;
 }
 
@@ -125,7 +125,16 @@ const overrideStatements = (db: DatabaseSync) => ({
       WHERE child = ? AND kind = 'idle' AND state = 'queued'`,
   ),
   clearIdle: db.prepare(
-    `UPDATE inbox SET idle = NULL, updated_at = ? WHERE child = ? AND state = 'queued' AND idle = 1`,
+    `UPDATE inbox SET idle = NULL, updated_at = ? WHERE child = ? AND state = 'queued' AND idle & 1`,
+  ),
+  // In flight, it can't be taken back yet: marked stale (`idle` bit 2) for `settle` to.
+  markStale: db.prepare(
+    `UPDATE inbox SET idle = COALESCE(idle, 0) | 2, updated_at = ?
+      WHERE child = ? AND state = 'in_flight' AND (kind = 'idle' OR idle & 1)`,
+  ),
+  unstale: db.prepare(
+    `UPDATE inbox SET state = CASE WHEN kind = 'idle' THEN 'dropped' ELSE state END, idle = NULL,
+      updated_at = ? WHERE manager = ? AND id = ? AND state = 'queued' AND idle & 2 RETURNING *`,
   ),
 });
 
@@ -241,7 +250,19 @@ const unidle = (
   atomically(db, () => {
     st.dropIdle.run(at, child);
     st.clearIdle.run(at, child);
+    st.markStale.run(at, child);
   });
+};
+
+// An entry back in `queued` that went stale in flight (`unidle`): a late `idle` is dropped, any
+// other loses the flag; then it coalesces (`requeue`).
+const back = (
+  st: Statements & ReturnType<typeof overrideStatements>,
+  e: InboxEntry,
+  at: string,
+) => {
+  const [fresh = e] = listed(st.unstale.all(at, e.manager, e.id));
+  if (fresh.state === 'queued') requeue(st, fresh, at);
 };
 
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
@@ -272,7 +293,7 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
       atomically(db, () => {
         const at = stamp();
         const settled = listed(st[outcome].all(at, manager, wakeSeq));
-        for (const e of settled) if (e.state === 'queued') requeue(st, e, at);
+        for (const e of settled) if (e.state === 'queued') back(st, e, at);
       });
     },
     escalate: (manager, id) => Number(st.escalate.run(stamp(), manager, id).changes) > 0,

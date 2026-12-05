@@ -89,3 +89,53 @@ test("an archive's move keeps a done and the later idle beside it", () => {
   // Beside them, the archive's own note about the move.
   expect(queuedAbout(t, 'fm', 'c')).toEqual(['done', 'idle', 'note']);
 });
+
+test('new work clears the flag on a queued entry, and on one in flight if its wake fails', () => {
+  const t = routerHarness(true, quietRig.create().options);
+  t.turn('c', { ...fromG(t), notifies: done });
+  t.turn('c2', { ...fromG(t), notifies: done });
+  t.wake('g', ['e2']);
+  t.turn('c', { ...fromG(t), end: 'open' });
+  t.turn('c2', { ...fromG(t), end: 'open' });
+  failWake(t);
+  expect(kinds(t, 'g')).toEqual([doneQueued, ['c2', 'done', 'queued', true, false]]);
+});
+
+test('a late idle in flight when the child gets new work is dropped if its wake fails', () => {
+  const { rig, t } = pendingIdle();
+  rig.advance(30 * minute);
+  t.wake('g', ['e2']);
+  t.turn('c', { ...fromG(t), end: 'open' });
+  failWake(t);
+  expect(kinds(t, 'g').map((e) => e.slice(1, 3))).toEqual([
+    ['done', 'queued'],
+    ['idle', 'dropped'],
+  ]);
+});
+
+test('tasks that go inside a {self} turn, or with a crash in one, still raise the idle', () => {
+  const ended = pendingIdle();
+  ended.t.turn('c', { provenance: ['self'], writes: [ended.t.self('/compact')], end: 'open' });
+  ended.t.append('c', 'task.ended', { taskId: 'bg', status: 'completed', summary: '' });
+  ended.t.finish('c');
+  expect(kinds(ended.t, 'g').slice(1)).toEqual(idleOnly);
+  const crashed = pendingIdle();
+  crashed.t.turn('c', { provenance: ['self'], writes: [crashed.t.self('/compact')], end: 'crash' });
+  expect(kinds(crashed.t, 'g').slice(1)).toEqual(idleOnly);
+});
+
+test("the turn a batch child's task end starts stays digest, flagged idle", () => {
+  const rig = quietRig.create();
+  const t = routerHarness(true, rig.options);
+  withTask(t, 'c', 'batch');
+  t.append('c', 'task.ended', { taskId: 'bg', status: 'completed', summary: 'CI green' });
+  t.turn('c', { notifies: done });
+  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'done', 'queued', false, true]);
+});
+
+test('a write still waiting keeps the late idle back', () => {
+  const { t } = pendingIdle();
+  t.held.op('later')('c');
+  t.router.exited('c', false);
+  expect(kinds(t, 'g')).toEqual([doneQueued]);
+});

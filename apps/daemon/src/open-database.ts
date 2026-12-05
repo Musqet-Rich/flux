@@ -237,7 +237,8 @@ const addedColumns = [
   { table: 'sessions', column: 'meter_from', type: 'TEXT' },
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
-  // § 22's idle lane: 1 when the child was quiet as its turn ended; NULL otherwise.
+  // § 22's idle lane, bits: 1 when the child was quiet as its turn ended, 2 when it got new work
+  // while the entry was in flight (create-inbox-store.ts `unidle`); NULL for neither.
   { table: 'inbox', column: 'idle', type: 'INTEGER' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
   // chain gate, first sees the session.
