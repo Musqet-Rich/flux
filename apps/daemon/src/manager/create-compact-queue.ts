@@ -16,6 +16,8 @@ export interface CompactQueue {
   // A `/compact` that ran at once makes the kept one moot.
   drop: (session: string) => void;
   pending: (session: string) => boolean;
+  // The daemon's stop: every kept one is dropped and a later one is not kept.
+  stop: () => void;
 }
 
 export interface Timer {
@@ -54,14 +56,18 @@ const drop = (kept: Held, session: string, k: Kept): void => {
   if (kept.get(session) === k) kept.delete(session);
 };
 
-// One try; true when a wake came while it ran and it ended still busy, so it goes again.
+// One try; true when a wake came while it ran and it ended still busy, or was replaced while it
+// ran, so it goes again.
 const once = async (kept: Held, session: string, k: Kept): Promise<boolean> => {
   k.trying = true;
   k.again = false;
+  const { run } = k;
   try {
-    const sent = await k.run();
-    if (sent) drop(kept, session, k);
-    return !sent && k.again;
+    const sent = await run();
+    // A later `/compact` that replaced this one while it ran is still to be sent.
+    const replaced = k.run !== run;
+    if (sent && !replaced) drop(kept, session, k);
+    return (!sent || replaced) && k.again;
   } catch (error) {
     drop(kept, session, k);
     console.error(`flux daemon: a queued /compact for ${session} was dropped: ${String(error)}`);
@@ -92,8 +98,10 @@ const wake =
 export const createCompactQueue = (options: CompactQueueOptions): CompactQueue => {
   const kept: Held = new Map();
   const schedule = options.schedule ?? interval;
+  let stopped = false;
   return {
     queue: (session, run) => {
+      if (stopped) return;
       const held = kept.get(session);
       if (held !== undefined) {
         held.run = run;
@@ -115,5 +123,9 @@ export const createCompactQueue = (options: CompactQueueOptions): CompactQueue =
       if (k !== undefined) drop(kept, session, k);
     },
     pending: (session) => kept.has(session),
+    stop: () => {
+      stopped = true;
+      for (const [session, k] of kept) drop(kept, session, k);
+    },
   };
 };

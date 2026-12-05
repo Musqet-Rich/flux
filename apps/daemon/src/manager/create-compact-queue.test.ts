@@ -163,3 +163,35 @@ test('by default it is tried on a real timer', async () => {
     vi.useRealTimers();
   }
 });
+
+test("the daemon's stop drops every kept one, cancels its timers and keeps no later one", async () => {
+  const t = setup();
+  const calls: string[] = [];
+  t.queue.queue('s1', scripted([false], calls, 'a'));
+  t.queue.queue('s2', scripted([false], calls, 'b'));
+  t.queue.stop();
+  t.queue.queue('s3', scripted([false], calls, 'c'));
+  t.waits.observe(state('s1', 'idle'));
+  t.waits.observe(state('s3', 'idle'));
+  await t.settle();
+  const pending = ['s1', 's2', 's3'].map((s) => t.queue.pending(s));
+  expect([calls, pending, t.cancelled]).toEqual([[], [false, false, false], [0, 1]]);
+});
+
+test('a /compact that replaced one still running is kept when the older one is sent', async () => {
+  const t = setup();
+  const calls: string[] = [];
+  let answer: (sent: boolean) => void = noop;
+  t.queue.queue('s1', () => {
+    calls.push('a');
+    return new Promise<boolean>((resolve) => {
+      answer = resolve;
+    });
+  });
+  t.waits.observe(state('s1', 'idle'));
+  t.queue.queue('s1', scripted([true], calls, 'b'));
+  t.waits.observe(state('s1', 'idle'));
+  answer(true);
+  await t.settle();
+  expect([calls, t.queue.pending('s1')]).toEqual([['a', 'b'], false]);
+});

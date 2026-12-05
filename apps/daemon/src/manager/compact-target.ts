@@ -2,6 +2,7 @@ import { clipLine } from '../clip-line.ts';
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
 import { supervisorManagerStep } from '../supervisor-manager-step.ts';
+import { chainScope } from './chain-scope.ts';
 import type { CompactRun } from './create-compact-queue.ts';
 import type { Audit, ManagerControlOptions } from './manager-types.ts';
 
@@ -46,7 +47,9 @@ const compactTo = async (
   }
 };
 
-// The kept `/compact` tried again (create-compact-queue.ts): read afresh, as the row may have changed.
+// The kept `/compact` tried again (create-compact-queue.ts): read afresh, as the rows may have
+// changed. It waits while the operator holds the session (ADR 0042 § 5), and is dropped once the
+// manager could no longer send it: archived, no longer a manager, or the session out of its reach.
 const retry =
   (
     options: ManagerControlOptions,
@@ -56,6 +59,12 @@ const retry =
   async () => {
     const target = options.sessions.get(session);
     if (target.archived) throw new DaemonError('conflict', `session ${session} is archived`);
+    const caller = options.sessions.get(sent.manager);
+    if (caller.archived || caller.manager !== true) {
+      throw new DaemonError('conflict', `session ${sent.manager} can no longer manage ${session}`);
+    }
+    chainScope.refuse(options.sessions, caller, target, 'session.send');
+    if ((options.holds?.kind(session) ?? null) !== null) return false;
     try {
       await options.supervisor(target).managerCompact(sent.compact, sent.manager);
       return true;

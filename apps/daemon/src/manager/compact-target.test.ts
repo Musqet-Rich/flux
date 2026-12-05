@@ -62,6 +62,8 @@ const fakeSupervisor = (
 });
 
 const setup = (answers: (number | Error)[], queued = true) => {
+  // Whether the operator holds s2 (ADR 0042 § 5), as the test sets it.
+  const hold = { on: false };
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -90,11 +92,15 @@ const setup = (answers: (number | Error)[], queued = true) => {
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 1 }),
     getAgents: () => [],
+    holds: {
+      refuse: () => {},
+      kind: () => (hold.on ? 'send' : null),
+    },
     ...(queued ? { compacts } : {}),
   });
   const send = (text: string) =>
     handle({ type: 'session.send', session: 'mgr', target: 's2', text });
-  return { sessions, waits, compacts, calls, acted, send, settle };
+  return { sessions, waits, compacts, calls, acted, send, settle, hold };
 };
 
 test('a /compact to a busy session is queued, audited, and runs at its next idle', async () => {
@@ -146,4 +152,28 @@ test('with no queue, and for any refusal but busy, the send still fails', async 
   const other = setup([new DaemonError('conflict', "session s2 can't compact now")]);
   await expect(other.send('/compact')).rejects.toThrow("can't compact now");
   expect([none.acted, other.acted, other.compacts.pending('s2')]).toEqual([[], [], false]);
+});
+
+test('a kept /compact waits out an operator hold on the session, then runs', async () => {
+  const t = setup([busy('s2'), 7]);
+  await t.send('/compact');
+  t.hold.on = true;
+  t.waits.observe(idle('s2'));
+  await t.settle();
+  expect([t.calls.length, t.compacts.pending('s2')]).toEqual([1, true]);
+  t.hold.on = false;
+  t.waits.observe(idle('s2'));
+  await t.settle();
+  expect([t.calls.length, t.compacts.pending('s2')]).toEqual([2, false]);
+});
+
+test('a kept /compact is dropped once its manager is archived', async () => {
+  const t = setup([busy('s2')]);
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  await t.send('/compact');
+  t.sessions.setArchived('mgr', true);
+  t.waits.observe(idle('s2'));
+  await t.settle();
+  expect([t.calls.length, t.compacts.pending('s2')]).toEqual([1, false]);
+  expect(logged).toHaveBeenCalledWith(expect.stringMatching(/mgr can no longer manage s2/u));
 });

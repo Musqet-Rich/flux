@@ -48,6 +48,7 @@ type Ctx = Pick<
   | 'holds'
   | 'inbox'
   | 'waits'
+  | 'compacts'
   | 'replyLapsed'
 > &
   Partial<Pick<HandlerContext, 'supervisor'>>;
@@ -66,7 +67,9 @@ const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' 
 // Writes held by a nudge sequence (ADR 0042 § 20) are dropped first, never delivered: a restart
 // or clear waits for the next send, and an archive ends the session. After a restart or clear the
 // operator's next send skips the nudge once, so stopping is the way to say "send it now".
+// A manager's kept `/compact` (ADR 0056) goes too, before the close can wake it.
 const dropHeld = (ctx: Ctx, session: string, reason: 'archive' | 'restart' | 'clear'): void => {
+  ctx.compacts?.drop(session);
   const active = ctx.held.sequence(session) !== null || ctx.held.held(session).length > 0;
   if (!active) return;
   dropHeldWrites(ctx, session, reason);
