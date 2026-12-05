@@ -67,11 +67,12 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
     const inSequence = ctx.sequence?.inSequence() ?? false;
     const { tokens } = mapped.context;
     const level = ctx.context?.reading(ctx.session, tokens, window, operatorAt(ctx), inSequence);
-    meter.reading(ctx, tokens, inSequence);
+    meter.reading(ctx, tokens);
     if (level !== undefined) ctx.sequence?.seen(level);
   }
   if (mapped.compacted !== undefined) {
     ctx.context?.compacted(ctx.session, mapped.compacted.postTokens);
+    meter.compacted(ctx);
   }
 };
 
@@ -289,7 +290,6 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const step = out.step === undefined ? null : stepper(ctx);
   const starts = startsTurn(ctx);
   const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';
-  meter.wrote(ctx, text, starts, admission !== 'pass');
   const payload = {
     text,
     ...(refs.length === 0 ? {} : { refs }),
@@ -306,7 +306,7 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   }
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
-    const agentPrompt = meter.appended(ctx, text, prompt, starts);
+    const agentPrompt = meter.appended(ctx, text, prompt);
     deliver(ctx, agentPrompt, images, attachments, out.from, starts, {
       ...compact,
       seqs: [event.seq],
@@ -388,7 +388,6 @@ const initial = (options: SupervisorOptions): Context => {
     // queues it as a run, and so a turn, of its own.
     provenance: turnProvenance.fresh(options.record.harness !== 'opencode'),
     sequence: null,
-    run: null,
   };
   ctx.sequence = sequenceOf(ctx);
   return ctx;

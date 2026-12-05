@@ -221,6 +221,11 @@ const addedColumns = [
   { table: 'sessions', column: 'meter', type: 'INTEGER' },
   // The URL the session's Preview tab frames (ADR 0044, `sessions.setPreview`); NULL when unset.
   { table: 'sessions', column: 'preview_url', type: 'TEXT' },
+  // Its span: the token count since it started (NULL reads as 0), and when and why it started
+  // (`compaction` or `clear`), NULL until the first after these columns came.
+  { table: 'sessions', column: 'meter_tokens', type: 'INTEGER' },
+  { table: 'sessions', column: 'meter_since', type: 'TEXT' },
+  { table: 'sessions', column: 'meter_from', type: 'TEXT' },
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
