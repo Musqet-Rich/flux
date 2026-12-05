@@ -66,9 +66,9 @@ test('a text reply becomes one msg.assistant and one turn.ended with usage and c
   expect(deltas.join('')).toBe('pong');
   expect(turnsEnded).toBe(1);
   // The message's input side is that call's prompt: the context in use, keyed by the model
-  // pi resolved the alias to, which is also the running spec (pi names no thinking level).
-  expect(contexts).toEqual([{ tokens: 3415, model: 'claude-haiku-4-5-20251001' }]);
-  expect(specs).toEqual([{ model: 'claude-haiku-4-5-20251001' }]);
+  // pi reports on the message, which is also the running spec (pi names no thinking level).
+  expect(contexts).toEqual([{ tokens: 2800, model: 'gemma4:latest' }]);
+  expect(specs).toEqual([{ model: 'gemma4:latest' }]);
   expect(events).toEqual([
     { type: 'msg.assistant', payload: { text: 'pong' } },
     {
@@ -77,7 +77,7 @@ test('a text reply becomes one msg.assistant and one turn.ended with usage and c
         costUsd: expect.any(Number),
         numTurns: 1,
         stopReason: 'stop',
-        usage: { input: 3415, output: 5, cacheRead: 0, cacheWrite: 0 },
+        usage: { input: 2800, output: 32, cacheRead: 0, cacheWrite: 0 },
       },
     },
   ]);
@@ -96,14 +96,14 @@ test('tools become tool.start / tool.end pairs with summaries, and bash flags a 
     'turn.ended',
   ]);
   expect(events[0]?.payload).toEqual({
-    toolId: 'toolu_01P59yKEokMC1Y7n92tpf8JE',
+    toolId: 'call_v8zyjdpp',
     name: 'read',
     input: { path: 'notes.txt' },
     summary: 'read notes.txt',
   });
   expect(events[1]?.payload).toMatchObject({ name: 'bash', summary: 'bash: ls' });
   expect(events[2]?.payload).toEqual({
-    toolId: 'toolu_01P59yKEokMC1Y7n92tpf8JE',
+    toolId: 'call_v8zyjdpp',
     ok: true,
     summary: 'read ok, 1 line',
     output: 'The secret word is marmalade.\n',
@@ -121,8 +121,8 @@ test('tools become tool.start / tool.end pairs with summaries, and bash flags a 
 test('every model call in a run reports its own context, the later one larger', () => {
   const { contexts } = run('tools');
   expect(contexts).toEqual([
-    { tokens: 3435, model: 'claude-haiku-4-5-20251001' },
-    { tokens: 3595, model: 'claude-haiku-4-5-20251001' },
+    { tokens: 2831, model: 'gemma4:latest' },
+    { tokens: 2985, model: 'gemma4:latest' },
   ]);
 });
 
@@ -142,7 +142,7 @@ test('an interrupted run still ends the turn, with stopReason aborted, and write
   expect(filesChanged).toBe(1);
   expect(events.at(-1)).toMatchObject({
     type: 'turn.ended',
-    payload: { stopReason: 'aborted', numTurns: 2 },
+    payload: { stopReason: 'aborted', numTurns: 3 },
   });
 });
 
@@ -157,7 +157,7 @@ test('a failed call is logged raw with the error and ends the turn with stopReas
         agent: 'pi',
         data: {
           error:
-            '404 {"type":"error","error":{"type":"not_found_error","message":"model: no-such-model"},"request_id":"req_011CeX78mrAj15GPMpDyywUw"}',
+            '404: {"message":"model \'no-such-model\' not found","type":"not_found_error","param":null,"code":null}',
         },
       },
     },
