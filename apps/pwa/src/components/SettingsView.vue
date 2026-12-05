@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import type { Store } from '../store/create-store.ts';
+import { useWhenConnected } from '../composables/useWhenConnected.ts';
 import Icon from './Icon.vue';
 import { settingsIndex } from './settings-index.ts';
 import SettingsSections from './SettingsSections.vue';
 
 // The settings screen (prd.md P2): the toolbar with its search box, and the sections
-// (SettingsSections). Each section talks to the store on its own; this only fetches on open.
+// (SettingsSections). Each section talks to the store on its own; this only fetches on open, once
+// the box is reachable (useWhenConnected).
 //
 // The search filters the screen through `settings-index.ts`: a field or section is shown while
 // its id is in `visible`, everything while the box is blank. The query is this screen's alone,
@@ -26,10 +28,13 @@ const clear = (): void => {
   query.value = '';
 };
 
-onMounted(() => {
-  void props.store.refreshDevices();
-  void props.store.refreshSettings();
-});
+useWhenConnected(
+  () => props.store.state.status,
+  () => {
+    void props.store.refreshDevices();
+    void props.store.refreshSettings();
+  },
+);
 </script>
 
 <template>
