@@ -44,8 +44,9 @@ export interface GitService extends GitActions {
   // not the session's work, and it is what the PR title and the "last commit" line are about.
   log: (worktree: string, base: string, limit: number) => Promise<Commit[]>;
   branches: (repo: string) => Promise<string[]>;
-  // Fetches `origin` and names its default branch (`origin/main`), or null (fetch-origin.ts).
-  fetchOrigin: (repo: string) => Promise<string | null>;
+  // Fetches `origin` and names what a new `branch` starts from: `origin/<branch>` when origin has
+  // it, else origin's default branch (`origin/main`), or null (fetch-origin.ts).
+  fetchOrigin: (repo: string, branch: string) => Promise<string | null>;
   revParse: (repo: string, rev: string) => Promise<string>;
   // `base` null checks out an existing branch instead of creating one.
   addWorktree: (repo: string, path: string, branch: string, base: string | null) => Promise<void>;
@@ -315,10 +316,11 @@ export const createGitService = (options: GitServiceOptions = {}): GitService =>
         ]),
       ),
     branches: (repo) => localBranches(git, repo),
-    fetchOrigin: (repo) =>
+    fetchOrigin: (repo, branch) =>
       fetchOrigin(
         (cwd, args) => runCommand('git', args, { cwd, env, code: 'git_error', timeoutMs: 60_000 }),
         repo,
+        branch,
       ),
     revParse: async (repo, rev) => (await git(repo, ['rev-parse', '--verify', rev])).trim(),
     addWorktree: async (repo, path, branch, base) => {

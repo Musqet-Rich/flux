@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       "flux_session_open fetches origin first, and a new branch with no base starts from the remote's default branch (origin/main) rather than the repository's local HEAD.",
+      "flux_session_open on a branch only origin has (an open PR's) starts it from origin/<branch>, so its commits are kept.",
       '"Needs you" clears when the operator writes to a running session, and when the field marshal sends an info with needs: none.',
       'Sessions in a manager tree are told that a flux_notify never replaces their reply: the reply itself still carries the same status.',
       "flux_sessions_list shows a last report for sessions that last reported before 1.6.0, read once from their logs. A general's unknown-repo refusal names only repositories within its reach.",

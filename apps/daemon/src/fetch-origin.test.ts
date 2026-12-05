@@ -1,12 +1,18 @@
 import { join } from 'node:path';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { gitIn } from '../test/git-in.ts';
 import { tempRepo } from '../test/temp-repo.ts';
 import { createGitService } from './create-git-service.ts';
+import { fetchOrigin } from './fetch-origin.ts';
 
-// A manager's new session starts from the remote's default branch, fetched first (friction F13):
-// against a real clone whose origin moved on, and a repository with no origin at all.
+// A manager's new session starts from origin, fetched first (friction F13): against a real clone
+// whose origin moved on, a repository with no origin at all, a branch only origin has, one origin
+// has since deleted, and a clone with no `origin/HEAD`.
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const commit = (repo: string, message: string): void => {
   gitIn(repo, [
@@ -28,14 +34,66 @@ test("it fetches origin and names its default branch, at the origin's newest com
   gitIn(root, ['clone', '-q', origin, clone]);
   commit(origin, 'later');
   const git = createGitService();
-  expect(await git.fetchOrigin(clone)).toBe('origin/main');
+  expect(await git.fetchOrigin(clone, 'feat')).toBe('origin/main');
   expect(await git.revParse(clone, 'origin/main')).toBe(await git.revParse(origin, 'main'));
 });
 
 test('with no origin it answers null and logs the failed fetch', async () => {
   const { repo } = await tempRepo();
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-  expect(await createGitService().fetchOrigin(repo)).toBeNull();
+  expect(await createGitService().fetchOrigin(repo, 'feat')).toBeNull();
   expect(logged).toHaveBeenCalledWith(expect.stringMatching(/fetching origin in .* failed/u));
-  logged.mockRestore();
+});
+
+// Friction S2: a branch only on origin (an open PR's) would lose its commits if begun afresh.
+test('a branch origin already has starts from it, at its newest commit', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const clone = join(root, 'clone');
+  gitIn(root, ['clone', '-q', origin, clone]);
+  gitIn(origin, ['switch', '-q', '-c', 'pr']);
+  commit(origin, 'pr work');
+  const git = createGitService();
+  expect(await git.fetchOrigin(clone, 'pr')).toBe('origin/pr');
+  expect(await git.revParse(clone, 'origin/pr')).toBe(await git.revParse(origin, 'pr'));
+});
+
+test('a branch origin has since deleted is pruned, so it starts from the default branch', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const clone = join(root, 'clone');
+  gitIn(origin, ['branch', 'pr']);
+  gitIn(root, ['clone', '-q', origin, clone]);
+  gitIn(origin, ['branch', '-D', 'pr']);
+  expect(await createGitService().fetchOrigin(clone, 'pr')).toBe('origin/main');
+});
+
+test("a mirror clone's own branches are not pruned", async () => {
+  const { root, repo: origin } = await tempRepo();
+  const mirror = join(root, 'mirror.git');
+  gitIn(root, ['clone', '-q', '--mirror', origin, mirror]);
+  gitIn(mirror, ['branch', 'work', 'main']);
+  await createGitService().fetchOrigin(mirror, 'work');
+  expect(gitIn(mirror, ['branch', '--list', 'work']).trim()).toBe('work');
+});
+
+test('a failed fetch asks origin nothing more', async () => {
+  const calls: string[] = [];
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  // Offline: every git call fails, the fetch and the two lookups after it.
+  const git = (_repo: string, args: string[]): Promise<string> => {
+    calls.push(args.slice(0, 1).join(''));
+    return Promise.reject(new Error('offline'));
+  };
+  expect(await fetchOrigin(git, '/r', 'feat')).toBeNull();
+  expect(calls).toEqual(['fetch', 'rev-parse', 'rev-parse']);
+});
+
+// Friction S1: a repository given its origin by `remote add` has no `origin/HEAD` before git 2.48.
+test('with no origin/HEAD it asks origin for its default branch', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const repo = join(root, 'added');
+  gitIn(root, ['init', '-q', repo]);
+  gitIn(repo, ['remote', 'add', 'origin', origin]);
+  // Git 2.48 on makes `origin/HEAD` at the fetch; this keeps the older behaviour.
+  gitIn(repo, ['config', 'remote.origin.followRemoteHEAD', 'never']);
+  expect(await createGitService().fetchOrigin(repo, 'feat')).toBe('origin/main');
 });
