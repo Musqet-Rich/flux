@@ -53,16 +53,17 @@ useModalFocus(
   () => opener,
   () => document.querySelector<HTMLElement>('#sidebar-tree-button'),
 );
-// A wide screen hides this: it shuts, popping its history entry, so the next Back is not spent
-// on it. A move the drawer did not make (a notification's session) leaves it behind: it shuts,
-// its entry left under the move's own (useBackCloses).
+// A move the drawer did not make (a notification's session) leaves it behind: it shuts, its
+// entry left under the move's own (useBackCloses). A wide screen hides this: it shuts, popping
+// its history entry, so the next Back is not spent on it; when both land in one flush the move's
+// entry is on top, so the flip pops nothing, never the move (useBackCloses checks).
+watch(() => [props.active, props.screen] as const, back.drop);
 watch(
   () => props.phone,
   () => {
     back.close();
   },
 );
-watch(() => [props.active, props.screen] as const, back.drop);
 
 const choose = (session: string): void => {
   back.close(() => {

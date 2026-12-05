@@ -61,16 +61,17 @@ test('a second close before the pop lands pops nothing more, and its choice wins
   scope.stop();
 });
 
-test('a drop while the pop is on its way runs the choice at once, and the late pop is ignored', async () => {
+test('a drop while the pop is on its way keeps the choice for the pop, never before it', async () => {
+  const before: unknown = history.state;
   const { scope, open, back } = await opened();
   const told: string[] = [];
   const asked = lateBack();
   const pop = popped();
   back.close(tell(told, 'select'));
   back.drop();
-  expect([open.value, told]).toEqual([false, ['select']]);
+  expect([open.value, told]).toEqual([false, []]);
   await pop;
-  expect(told).toEqual(['select']);
+  expect([told, history.state]).toEqual([['select'], before]);
   asked.mockRestore();
   scope.stop();
 });
@@ -79,5 +80,21 @@ test('a drop with nothing on its way leaves the entry where it is', async () => 
   const { scope, open, back } = await opened();
   back.drop();
   expect([open.value, history.state]).toEqual([false, { drawer: true }]);
+  scope.stop();
+});
+
+test('a close that finds a move pushed over its entry pops nothing, and still tells the choice', async () => {
+  const { scope, open, back } = await opened();
+  const told: string[] = [];
+  const asked = vi.spyOn(history, 'back');
+  history.pushState(null, '');
+  back.close(tell(told, 'select'));
+  expect([open.value, told, asked.mock.calls.length, history.state]).toEqual([
+    false,
+    ['select'],
+    0,
+    null,
+  ]);
+  asked.mockRestore();
   scope.stop();
 });

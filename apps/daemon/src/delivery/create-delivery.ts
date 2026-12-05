@@ -110,6 +110,16 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   poke(c, manager, false);
 };
 
+// A claim that threw counts a failure against the entries still queued; a throw here is logged,
+// so the claim's own error is the one that surfaces.
+const countFailure = (c: Live, manager: string, ids: string[]): void => {
+  try {
+    c.inbox.failQueued(manager, ids);
+  } catch (error) {
+    console.error(`flux daemon: session ${manager}: failure not counted: ${String(error)}`);
+  }
+};
+
 // Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
 // order. Null when none was still queued. The text is made inside the move, so a throw there
@@ -126,7 +136,7 @@ const claim = (c: Live, manager: string, ids: string[], ride: boolean) => {
       return made.wake.seq;
     });
   } catch (error) {
-    c.inbox.failQueued(manager, ids);
+    countFailure(c, manager, ids);
     throw error;
   }
   const { wake, text } = made;
@@ -157,7 +167,7 @@ const tryClaim = (c: Live, manager: string, ids: string[], ride: boolean) => {
 // A send refused with `conflict` puts its entries back without a failure, and gives back the
 // pacing slot it took unless something has taken it since: nothing was sent. Any other rejection
 // (a spawn that throws) is a failure. The slot is taken before the claim, so a claim that fails
-// is retried only after the spacing, armed now since its timer has fired.
+// is retried only after the spacing, its timer armed when the send gate allows.
 const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
   const p = paceOf(c, manager);
   const before = p.lastAt;
@@ -313,7 +323,8 @@ const observe = (c: Core, event: FluxEvent): void => {
   if (record?.chain === true) onManager(c, event.session, event);
   c.storms.observe(event);
   // A child gone idle may have finished a batch, or made a progress flush due, in any `chain`
-  // manager above it (§ 6): the router marks progress at the turn's end, before this idle.
+  // manager above it (§ 6): the router marks progress as the session comes to rest, on this same
+  // idle, which it observes first (create-daemon.ts `emitter`).
   const state = event.type === 'session.state' ? event.payload.state : null;
   if (state === 'idle' || state === 'ended')
     for (const m of deliveryPace.chainAbove(c.sessions, record)) poke(c, m, false);
@@ -338,11 +349,17 @@ const interrupted = (c: Core, session: string): void => {
   else b.cutShort = true;
 };
 
-// A storm's flush that came due while routing was off (§ 11) is looked at again, so it does not
-// wait for the manager's next event; no other burst wait starts at the switch.
+// Every burst wait is forgotten at the switch. With routing on, each `chain` manager with waking
+// entries queued (a hold that routing off dropped may have blocked them, leaving no timer), or a
+// storm's flush that came due while routing was off (§ 11), is looked at again, so it does not
+// wait for the manager's next event.
 const switched = (c: Core): void => {
   for (const p of c.paces.values()) forget(p);
-  for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
+  if (!isOpen(c) || !routingOn(c)) return;
+  const managers = c.sessions.list().filter((s) => s.chain === true);
+  for (const { session: m } of managers) {
+    if (c.storms.flushDue(m) || deliverable(c, m).some((e) => e.waking)) poke(c, m, false);
+  }
 };
 
 // An operator hold on a `chain` manager ended, or the operator released its row, which resets a
