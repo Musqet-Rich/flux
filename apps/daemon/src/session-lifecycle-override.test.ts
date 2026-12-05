@@ -40,3 +40,12 @@ test('an archive runs the cascade and tells the tree; archiving it again does ne
   await sessionLifecycle.archive(ctx, { session: 's1' });
   expect(calls).toEqual(['archived s1', 'treeChanged', 'forget s1', 'forget s1']);
 });
+
+test('of two overlapping archives only the first runs the cascade', async () => {
+  const { ctx, calls } = setup();
+  await Promise.all([
+    sessionLifecycle.archive(ctx, { session: 's1' }),
+    sessionLifecycle.archive(ctx, { session: 's1' }),
+  ]);
+  expect(calls.filter((c) => c === 'archived s1')).toEqual(['archived s1']);
+});

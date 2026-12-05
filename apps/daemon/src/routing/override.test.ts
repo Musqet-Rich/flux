@@ -201,8 +201,11 @@ test('unchaining drops the entries about the sessions it unassigns, and its own 
   red(t, 'c');
   unchainOf(t, 'g');
   expect([rows(t, 'g'), rows(t, 'fm'), notified(t, 'c')]).toEqual([
-    [['c', 'blocked', 'dropped']],
-    [['g', 'done', 'dropped']],
+    [['c', 'blocked', 'escalated']],
+    [
+      ['g', 'done', 'dropped'],
+      ['g', 'note', 'queued'],
+    ],
     'high',
   ]);
 });
@@ -217,4 +220,47 @@ test('a fault in the override is logged, not thrown', () => {
     t.router.archived('c');
   }).not.toThrow();
   expect(logged).toHaveBeenCalledWith(expect.stringMatching(/archive c.*store gone/u));
+});
+
+test("the field marshal's own captain holding a context-high is re-armed once, not twice", () => {
+  const t = routerHarness();
+  captain(t, 'k');
+  t.router.contextHigh('k', 'red', 310_000);
+  red(t, 'k');
+  archive(t, 'fm');
+  expect([notified(t, 'k'), parentOf(t, 'k')]).toEqual(['high', null]);
+});
+
+test('unchaining a general sends its asks and waking entries to the phone and tells its parent', () => {
+  const t = routerHarness();
+  t.turn('c', { notifies: [blocked] });
+  t.router.contextHigh('c2', 'high', 160_000);
+  t.turn('g', { provenance: ['wake'], notifies: [done] });
+  t.inbox.add(
+    { id: 'a1', manager: 'g', child: 'c2', kind: 'ask', waking: true, text: 'q?' },
+    () => {},
+  );
+  unchainOf(t, 'g');
+  expect(rows(t, 'g')).toEqual([
+    ['c', 'blocked', 'escalated'],
+    ['c2', 'context-high', 'dropped'],
+    ['c2', 'ask', 'escalated'],
+  ]);
+  expect(t.pushes.map((p) => [p.session, p.type])).toEqual([
+    ['c', 'notify'],
+    ['c2', 'ask'],
+  ]);
+  expect(t.entries('fm').at(-1)?.text).toBe(
+    'chain turned off by the operator; 1 undelivered entries about it dropped',
+  );
+});
+
+test('with the chain gate closed unchaining does nothing', () => {
+  const t = routerHarness(false);
+  t.inbox.add(
+    { id: 'a1', manager: 'g', child: 'c', kind: 'ask', waking: true, text: 'q?' },
+    () => {},
+  );
+  unchainOf(t, 'g');
+  expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'ask', 'queued']], []]);
 });

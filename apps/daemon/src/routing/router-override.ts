@@ -56,7 +56,12 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
     write: (child, drafts) => {
       if (o.live()) o.parts.write(child, drafts);
     },
-    phone: phoneEntry(o.settings, (message) => void o.sinks()?.push?.(message)),
+    phone: phoneEntry(o.settings, (message) => {
+      const push = o.sinks()?.push;
+      if (push === undefined) return false;
+      void push(message);
+      return true;
+    }),
   };
   const run = (what: string, step: () => void): void => {
     if (gated()) guarded(what, step);

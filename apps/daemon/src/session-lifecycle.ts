@@ -151,10 +151,12 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
     // a plain archive keeps them, so a reopened session still shows its images.
     await ctx.attachments.removeSession(record.session);
   }
+  // Read again after the awaits, so of two archives that overlap only the first moves anything.
+  const already = ctx.sessions.get(record.session).archived;
   ctx.sessions.setArchived(record.session, true);
   // Its inbox, its children and the entries about it (ADR 0042 § 15), once: archiving an archived
   // session (to remove its worktree) moves nothing. The router logs its own faults.
-  if (!record.archived) {
+  if (!already) {
     ctx.router?.archived(record.session);
     ctx.attention?.treeChanged();
   }

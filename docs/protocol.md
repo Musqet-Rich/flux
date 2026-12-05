@@ -308,7 +308,7 @@ type FluxEvent =
   | Envelope<
       'escalated',
       {
-        reason: string; // `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm`, `routing_off` (an open set)
+        reason: string; // `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm`, `routing_off`, `unchained` (an open set)
         entryId?: string; // the entry that left the inbox, when there was one
         target?: string; // the manager whose inbox it left
       }

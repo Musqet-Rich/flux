@@ -115,20 +115,39 @@ const detaching = (o: OverrideOptions, session: string, parent: string | null): 
   }
 };
 
+// `sessions.setChain` off took a manager from its live parent: that parent is told, as `leaving`
+// tells a manager of a detach.
+const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, dropped: number) => {
+  const parent = tree.get(manager)?.parent;
+  if (parent === undefined || routePlan.nearestLive(tree, manager) !== parent) return;
+  const what = dropped === 0 ? '' : `; ${String(dropped)} undelivered entries about it dropped`;
+  const text = `chain turned off by the operator${what}`;
+  o.write(manager, { copies: [], notes: [{ manager: parent, kind: 'note', waking: false, text }] });
+};
+
 // Before a tree call or an unarchive unchains (tree/unchain.ts): each session it sends to
 // Unassigned is detached, its entries dropped and, if it was routed, re-armed; each manager losing
 // `chain` leaves its parent, so the entries about it go, and its own open inbox, which no `chain`
-// session would own, is dropped. No notes: the managers that would read them are the ones changing.
+// session would own, empties: asks and waking entries to the phone (`unchained`), digest dropped.
+// The one the call turned off leaves its live parent a note; the rest get none, since the
+// managers that would read them are the ones changing.
 const unchaining = (o: OverrideOptions, change: UnchainPlan): void => {
   const tree = treeIndex(o.sessions);
+  // First, before the entries about its children are dropped below.
+  for (const manager of change.unchained) {
+    for (const entry of o.inbox.entries(manager, open)) {
+      if (entry.kind === 'ask' || entry.waking) escalate(o, entry, 'unchained');
+      else o.inbox.drop(manager, entry.id);
+    }
+  }
   for (const session of change.unassigned) {
     const was = routed(tree, session);
     dropAbout(o, session);
     if (was) unrouted(o, session);
   }
   for (const manager of change.unchained) {
-    dropAbout(o, manager);
-    for (const entry of o.inbox.entries(manager, open)) o.inbox.drop(manager, entry.id);
+    const dropped = dropAbout(o, manager).length;
+    if (manager === change.unchained[0]) noteParent(o, tree, manager, dropped);
   }
 };
 
