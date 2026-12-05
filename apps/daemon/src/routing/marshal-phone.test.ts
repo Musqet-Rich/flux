@@ -59,6 +59,19 @@ test('a relay that leaves the whole tree quiet is "everything has stopped", and 
   expect(last(t, 'fm', 'turn.ended')).toEqual(mute);
 });
 
+test('a digest flush due below keeps "everything has stopped" back (§ 6)', () => {
+  const t = routerHarness();
+  relayed(t);
+  t.turn('c', {
+    provenance: ['manager:g'],
+    writes: [t.from('g', 'x', 'batch')],
+    notifies: [note('done')],
+  });
+  woken(t, { notifies: [note('done')] });
+  const stopped = push('always', 'notify', `Everything has stopped. ${report('none')}`);
+  expect(last(t, 'fm', 'turn.ended')).not.toEqual(stopped);
+});
+
 test("a relay pushes the field marshal's new question", () => {
   const t = routerHarness();
   t.setState('c2', 'running');

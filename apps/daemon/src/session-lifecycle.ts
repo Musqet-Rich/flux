@@ -44,6 +44,7 @@ type Ctx = Pick<
   | 'attention'
   | 'router'
   | 'delivery'
+  | 'holds'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -159,6 +160,7 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
   // session (to remove its worktree) moves nothing. The router logs its own faults.
   if (!already) {
     ctx.router?.archived(record.session);
+    ctx.holds?.sweep();
     ctx.attention?.treeChanged();
   }
   ctx.router?.forget(record.session);
@@ -177,6 +179,7 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   ctx.sessions.setArchived(session, false);
   // A question pending from before the archive is no repeat of anything now (ADR 0042 § 19).
   ctx.router?.forget(session);
+  ctx.holds?.sweep();
   ctx.attention?.treeChanged();
   return {};
 };

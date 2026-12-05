@@ -65,10 +65,13 @@ const quietNow = (o: IdleWatchOptions, session: string, lapsed: boolean): boolea
   return s !== undefined && !subtreeQuiet.active(s, probe) && !o.unconsumed(session);
 };
 
+const flushOf = (batch: boolean): { digest?: 'batch' } => (batch ? { digest: 'batch' } : {});
+
 const writeIdle = (o: IdleWatchOptions, session: string, batch: boolean): void => {
   const manager = routePlan.nearestLive(o.tree(), session);
   if (manager === null) return;
-  const draft = { manager, kind: 'idle', waking: !batch, text: '' };
+  // A batch child's digest `idle` flushes with its batch (§ 6, digest-flush.ts).
+  const draft = { manager, kind: 'idle', waking: !batch, text: '', ...flushOf(batch) };
   o.write(session, { copies: [draft], notes: [] });
 };
 

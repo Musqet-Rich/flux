@@ -45,7 +45,8 @@ const setup = () => {
 
 test('while the operator holds a captain, every manager is refused but may still read', async () => {
   const { h, holds, ended } = setup();
-  holds.sent('cap', 'I will take it from here');
+  const { seq } = h.log.append('cap', { type: 'msg.user', payload: { text: 'mine now' } });
+  holds.sent('cap', 'mine now', seq, false);
   const active = /^operator_active: the operator is working with session cap/u;
   await expect(
     h.handle({ type: 'session.send', session: 'gen', target: 'cap', text: 'go' }),
@@ -59,8 +60,16 @@ test('while the operator holds a captain, every manager is refused but may still
   await expect(
     h.handle({ type: 'session.send', session: 'mgr', target: 'cap', text: 'go' }),
   ).rejects.toThrow(active);
+  // Broadcast sends each copy through the single send, so its copy to `cap` is refused too.
+  const cast = await h.handle({
+    type: 'session.broadcast',
+    session: 'gen',
+    targets: ['cap'],
+    text: 'go',
+  });
+  expect(JSON.stringify(cast)).toContain('operator_active');
   await expect(h.handle({ type: 'session.read', session: 'gen', target: 'cap' })).resolves.toEqual(
-    expect.objectContaining({ count: 0 }),
+    expect.objectContaining({ count: 1 }),
   );
   const list = (await h.handle({ type: 'sessions.list', session: 'gen' })) as {
     sessions: object[];

@@ -9,6 +9,7 @@ import type { Settings, SettingsPatch } from './settings.ts';
 import { settings } from './settings.ts';
 import { skillName } from './skill-name.ts';
 import type { TreeMethods } from './tree-methods.ts';
+import { treeMethods } from './tree-methods.ts';
 
 // RPC methods (protocol.md § 7): params are validated on the box with the guards below; results
 // are validated on the device with `rpc-results.ts`.
@@ -407,12 +408,7 @@ export const rpcMethods: ParamGuards = {
     withSession(v) && isOptional(v['model'], isSetting) && isOptional(v['effort'], isSetting),
   'sessions.rename': (v): v is RpcMethods['sessions.rename']['params'] =>
     withSession(v) && isString(v['title']),
-  'sessions.setChain': (v): v is RpcMethods['sessions.setChain']['params'] =>
-    withSession(v) && isBoolean(v['chain']),
-  'sessions.setParent': (v): v is RpcMethods['sessions.setParent']['params'] =>
-    withSession(v) && (v['parent'] === null || isFilledString(v['parent'])),
-  'sessions.release': (v): v is RpcMethods['sessions.release']['params'] =>
-    isRecord(v) && isOptional(v['session'], isFilledString),
+  ...treeMethods.params,
   'sessions.setMeter': (v): v is RpcMethods['sessions.setMeter']['params'] =>
     withSession(v) && isBoolean(v['on']),
   'sessions.setPreview': (v): v is RpcMethods['sessions.setPreview']['params'] =>

@@ -36,7 +36,7 @@ export interface RouterOverrideOptions extends Pick<
   'sessions' | 'inbox' | 'log' | 'marks'
 > {
   settings: { get: () => FluxSettings };
-  parts: Pick<Parts, 'write' | 'closed'>;
+  parts: Pick<Parts, 'write' | 'closed' | 'unrecord'>;
   live: () => boolean;
   sinks: () => RouterSinks | null;
 }
@@ -73,6 +73,7 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
   return {
     archived: (session) => {
       run(`archive ${session}`, () => {
+        o.parts.unrecord(session);
         override.archived(sides, session);
       });
     },
@@ -83,6 +84,7 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
     },
     unchaining: (change, note) => {
       run('unchain', () => {
+        for (const s of change.unchained) o.parts.unrecord(s);
         override.unchaining(sides, change, note);
       });
     },

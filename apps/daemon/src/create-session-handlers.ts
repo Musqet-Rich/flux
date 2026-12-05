@@ -66,12 +66,18 @@ const attached = (ctx: HandlerContext, session: string, ids: string[]) => {
   return files;
 };
 
+interface Sent {
+  seq: number;
+  deferred: boolean;
+}
+
 // The routing core hears of the operator's write (ADR 0042): the router and delivery mark it as
 // theirs, and the session's managers are held off while the operator is there (§ 5).
-const operatorSent = (ctx: HandlerContext, session: string, text: string, seq: number): void => {
-  ctx.router?.operatorWrote(session, seq);
+// A write a nudge sequence holds (`deferred`) waits for its batch, however long that takes.
+const operatorSent = (ctx: HandlerContext, session: string, text: string, sent: Sent): void => {
+  ctx.router?.operatorWrote(session, sent.seq);
   ctx.delivery?.operatorWrote(session);
-  ctx.holds?.sent(session, text);
+  ctx.holds?.sent(session, text, sent.seq, sent.deferred);
 };
 
 const sendMessage = async (
@@ -115,7 +121,7 @@ const sendMessage = async (
     draftOf,
     ride,
   );
-  operatorSent(ctx, params.session, text, seq);
+  operatorSent(ctx, params.session, text, { seq, deferred: supervisor.holds(seq) });
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);

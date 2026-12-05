@@ -31,14 +31,22 @@ const release = (
   requireTree(ctx);
   if (session !== undefined) {
     ctx.sessions.get(session);
-    ctx.holds?.release(session);
-    ctx.delivery?.release(session);
+    // The breaker resets even if ending the hold throws.
+    try {
+      ctx.holds?.release(session);
+    } finally {
+      ctx.delivery?.release(session);
+    }
   }
   return Promise.resolve({});
 };
 
 const told = (ctx: HandlerContext, change: Promise<TreeChange>): Promise<TreeChange> =>
-  change.finally(() => ctx.attention?.treeChanged());
+  change.finally(() => {
+    // An operator hold on a session the call detached or unchained goes (ADR 0042 § 5).
+    ctx.holds?.sweep();
+    ctx.attention?.treeChanged();
+  });
 
 export const createTreeHandlers = (ctx: HandlerContext): TreeHandlers => ({
   'sessions.setChain': (p) => told(ctx, setChain(ctx, p)),

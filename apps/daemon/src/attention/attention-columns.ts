@@ -6,12 +6,14 @@ import { attentionChip } from './attention-chip.ts';
 // session store. `needs_you` is NULL until the attention tracker has seen the session, which it
 // does only behind the chain gate, so with the gate closed every summary reads as it did before.
 // `with_manager` is read from the inbox in the same query, so it is never stale, and `held` from
-// the operator holds (§ 5): only an interrupt's hold shows, since a send's lapses by itself.
+// the operator holds (§ 5): only an interrupt's hold shows, since a send's lapses by itself, and
+// only on a session still in the tree, so a hold not yet swept never shows on a flat one.
 
 const read = `needs_you, crashed, last_status, unread_seq, breaker, EXISTS (SELECT 1 FROM inbox
   WHERE inbox.child = sessions.session AND inbox.manager = sessions.parent
   AND inbox.state IN ('queued', 'in_flight')) AS with_manager, EXISTS (SELECT 1 FROM operator_holds
-  WHERE operator_holds.session = sessions.session AND operator_holds.kind = 'interrupt') AS held`;
+  WHERE operator_holds.session = sessions.session AND operator_holds.kind = 'interrupt'
+  AND sessions.archived = 0 AND (sessions.chain = 1 OR sessions.parent IS NOT NULL)) AS held`;
 
 const fields = (row: Record<string, unknown>, state: SessionState): AttentionSummary => {
   if (typeof row['needs_you'] !== 'number') return {};

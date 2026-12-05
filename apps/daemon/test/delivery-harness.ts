@@ -8,6 +8,7 @@ import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
 import { createDelivery } from '../src/delivery/create-delivery.ts';
 import { openDatabase } from '../src/open-database.ts';
 import { nudgeSettings } from './nudge-harness.ts';
+import { flushRig } from './flush-rig.ts';
 import { createInboxStore } from '../src/routing/create-inbox-store.ts';
 import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 
@@ -21,6 +22,8 @@ export interface DeliveryHarness {
   sessions: ReturnType<typeof createSessionStore>;
   inbox: ReturnType<typeof createInboxStore>;
   now: () => number;
+  // The `report` modes § 6's digest flush reads (routing/digest-flush.ts).
+  reports: ReturnType<typeof flushRig>['reports'];
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
   // `conflict`, or a failure of its own (a spawn that throws); null to take it.
@@ -28,8 +31,9 @@ export interface DeliveryHarness {
   sent: string[];
   // Every timer delay asked for.
   delays: number[];
-  // The operator hold's answers to delivery's gate (§ 5): it shuts wakes, or they relay.
-  hold: { shut: boolean; relays: boolean };
+  // The operator hold on `m` as delivery's gate sees it (§ 5): none, a send's (only the relay
+  // entries, named by id, go) or an interrupt's (nothing goes); relays skip the spacing.
+  hold: { kind: 'none' | 'send' | 'interrupt'; relays: string[] };
   // The operator's `routing` setting (§ 15), which a test may switch off.
   routing: { on: boolean };
   // The operator's notify toggles, which a test may change, and what went to the phone.
@@ -97,7 +101,9 @@ const stores = (clock: { t: number }) => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now: date });
   sessions.create(record('m'));
   sessions.create(record('c', 'm'));
-  return { db, log, sessions, inbox: createInboxStore(db, date) };
+  const inbox = createInboxStore(db, date);
+  const now = (): number => clock.t;
+  return { db, log, sessions, inbox, now, ...flushRig(db, sessions, inbox, now) };
 };
 
 // Adds an entry to its manager's inbox (`m` unless given) and emits its `routed` event on its
@@ -167,23 +173,29 @@ const wakeTurn =
     append('m', 'session.state', { state: 'idle' });
   };
 
-// The operator hold's answers (§ 5), which a test sets.
+// The operator hold's pass (§ 5, hold/hold-gate.ts), as the test sets it.
 const holdGate = () => {
-  const held = { shut: false, relays: false };
-  return { held, hold: { shut: () => held.shut, relays: () => held.relays } };
+  const held: DeliveryHarness['hold'] = { kind: 'none', relays: [] };
+  const pass = (_manager: string, queued: readonly InboxEntry[]) => {
+    const relays =
+      held.kind === 'interrupt' ? [] : queued.filter((e) => held.relays.includes(e.id));
+    const none = held.kind === 'none';
+    return { held: !none, all: none ? queued : relays, relays };
+  };
+  return { held, hold: pass };
 };
 
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
   const stored = stores(clock);
-  const { db, log, sessions, inbox } = stored;
+  const { db, log, sessions, inbox, now, flush } = stored;
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
   const flux = { ...nudgeSettings };
   const settings = { get: () => flux, getRouting: () => routing.on };
-  const now = (): number => clock.t;
   const { held, hold } = holdGate();
-  const delivery = createDelivery({ db, log, sessions, inbox, settings, now, schedule, hold });
+  const options = { db, log, sessions, inbox, settings, flush, now, schedule, hold };
+  const delivery = createDelivery(options);
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
@@ -202,7 +214,6 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const { entries, states } = listing(inbox);
   return {
     ...stored,
-    now,
     delivery,
     manager,
     sent,

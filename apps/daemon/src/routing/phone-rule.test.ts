@@ -191,6 +191,8 @@ const brittle = (t: RouterHarness) => {
   const quiet = { held: () => false, tasks: () => false };
   const rule = phoneRule({
     inbox: t.inbox,
+    reports: t.reports,
+    now: () => 0,
     marks,
     quiet,
     tree,

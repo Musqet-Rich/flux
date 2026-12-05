@@ -1,3 +1,5 @@
+import { guards } from './guards.ts';
+
 // The operator's manager-tree calls (ADR 0042 § 1, protocol.md § 7), merged into `RpcMethods`.
 // Both answer with the sessions the call moved besides the one named: `adopted` now report to it
 // (a plain manager made `chain` takes the parentless sessions it opened, as the tree rules allow),
@@ -23,3 +25,24 @@ export interface TreeMethods {
   // two above while the chain gate is closed.
   'sessions.release': { params: { session?: string }; result: Record<string, never> };
 }
+
+const { isString, isBoolean, isRecord, isOptional } = guards;
+
+const isFilled = (v: unknown): v is string => isString(v) && v.length > 0;
+
+const withSession = (v: unknown): v is Record<string, unknown> & { session: string } =>
+  isRecord(v) && isString(v['session']);
+
+type Params = { [M in keyof TreeMethods]: (v: unknown) => v is TreeMethods[M]['params'] };
+
+// Their params' guards, spread into rpc-methods.ts's `rpcMethods`.
+const params: Params = {
+  'sessions.setChain': (v): v is TreeMethods['sessions.setChain']['params'] =>
+    withSession(v) && isBoolean(v['chain']),
+  'sessions.setParent': (v): v is TreeMethods['sessions.setParent']['params'] =>
+    withSession(v) && (v['parent'] === null || isFilled(v['parent'])),
+  'sessions.release': (v): v is TreeMethods['sessions.release']['params'] =>
+    isRecord(v) && isOptional(v['session'], isFilled),
+};
+
+export const treeMethods: { params: Params } = { params };

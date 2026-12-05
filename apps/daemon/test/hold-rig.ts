@@ -1,5 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 
+import type { EventLog } from '../src/create-event-log.ts';
 import { createEventLog } from '../src/create-event-log.ts';
 import { createSessionStore } from '../src/create-session-store.ts';
 import { createHoldStore } from '../src/hold/create-hold-store.ts';
@@ -69,11 +70,34 @@ const stores = () => {
   return { db, log, sessions };
 };
 
-// `t0`: where the clock starts, so a second rig over the same stores is a restart.
-const create = (chainGate = true, base = stores(), t0 = 0) => {
+// The operator's write, logged as `agent.send` logs it (`deferred` while a nudge sequence holds
+// it); routing switched, as `settings.set` does; a manager's refusal, as its message, or null when
+// it went through.
+const calls = (holds: Holds, log: EventLog, routing: { on: boolean }) => ({
+  send: (session: string, text: string, deferred = false): void => {
+    const { seq } = log.append(session, { type: 'msg.user', payload: { text } });
+    holds.sent(session, text, seq, deferred);
+  },
+  switched: (value: boolean): void => {
+    routing.on = value;
+    holds.switched(value);
+  },
+  refused: (manager: string, target: string): string | null => {
+    try {
+      holds.refuse(manager, target);
+      return null;
+    } catch (error) {
+      return String(error);
+    }
+  },
+});
+
+// `t0`: where the clock starts, so a second rig over the same stores is a restart, `routing`
+// whether the operator has routing on when it starts.
+const create = (chainGate = true, base = stores(), t0 = 0, on = true) => {
   const { db, log, sessions } = base;
   const time = clock(t0);
-  const routing = { on: true };
+  const routing = { on };
   const ended: { session: string; notes: Draft[] }[] = [];
   const pushes: { session: string; type: string; summary: string }[] = [];
   const open = (): Holds => {
@@ -106,16 +130,17 @@ const create = (chainGate = true, base = stores(), t0 = 0) => {
     emit(session, 'turn.started', { provenance });
     emit(session, 'turn.ended', {});
   };
-  // The manager's refusal, as its message, or null when it went through.
-  const refused = (manager: string, target: string): string | null => {
-    try {
-      holds.refuse(manager, target);
-      return null;
-    } catch (error) {
-      return String(error);
-    }
+  return {
+    ...base,
+    ...time,
+    holds,
+    routing,
+    ended,
+    pushes,
+    emit,
+    turn,
+    ...calls(holds, log, routing),
   };
-  return { ...base, ...time, holds, routing, ended, pushes, emit, turn, refused };
 };
 
 export const holdRig: { create: typeof create; stores: typeof stores; minute: number } = {
