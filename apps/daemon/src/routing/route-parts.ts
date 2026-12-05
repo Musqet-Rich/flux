@@ -1,9 +1,9 @@
 import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-import type { QuietParts } from './idle-lane.ts';
 import type { IdleWatch, Timer } from './idle-watch.ts';
 import { idleWatch } from './idle-watch.ts';
+import { lateCompletion } from './late-completion.ts';
 import { openTasks } from './open-tasks.ts';
 import type { PhoneParts } from './phone-parts.ts';
 import { phoneParts } from './phone-parts.ts';
@@ -21,9 +21,8 @@ import { turnTally } from './turn-tally.ts';
 // lane raises a late `idle` (idle-watch.ts). The phone rule (phone-parts.ts) reads the open turns,
 // and `judge` is that rule.
 
-export interface PartsInput extends Omit<PartsOptions, keyof QuietParts> {
+export interface PartsInput extends Omit<PartsOptions, 'quiet' | 'idle' | 'late'> {
   held: (session: string) => boolean;
-  now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
 }
 
@@ -34,6 +33,8 @@ export interface Parts {
   limited: (session: string, since: number) => void;
   operatorWrote: (session: string, seq: number) => void;
   closed: (session: string) => void;
+  // The session was archived or lost `chain` (§ 15): its late-completion record goes (§ 6).
+  unrecord: (session: string) => void;
   // Something that kept the session active (a hold) has ended (idle-watch.ts `recheck`).
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
@@ -106,6 +107,12 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
     t.writes = t.writes.filter((w) => w.deferred);
   }
   if (turnTally.empty(t)) st.tallies.delete(session);
+  // A session at rest may have finished a campaign above it, or its own (§ 6's late completion).
+  const state = event.type === 'session.state' ? event.payload.state : null;
+  if (event.parent === undefined && (state === 'idle' || state === 'ended')) {
+    o.late.progress.atRest(session);
+    o.late.recheck(session);
+  }
 };
 
 // § 4's quiet test and § 22's idle lane over the tallies.
@@ -120,16 +127,42 @@ const quietParts = (input: PartsInput, tallies: State['tallies']) => {
   const unconsumed = (s: string): boolean =>
     turnSources.anySent(input, s, tallies.get(s)?.writes ?? []);
   const watch = idleWatch({ ...input, probe: quiet, unconsumed, tasks, write });
-  return { tasks, quiet, write, watch };
+  const late = lateCompletion({ ...input, probe: quiet, write, tasks });
+  return { tasks, quiet, write, watch, late };
 };
 
+// What ended outside the event path: § 22's idle lane and § 6's late completion look again.
+const quietCalls = ({
+  tasks,
+  watch,
+  late,
+}: ReturnType<typeof quietParts>): Pick<Parts, 'quietChanged' | 'exited' | 'unrecord'> => ({
+  unrecord: (session) => {
+    late.forget(session);
+  },
+  quietChanged: (session) => {
+    watch.recheck(session);
+    late.recheck(session);
+  },
+  exited: (session, caused) => {
+    tasks.forget(session);
+    watch.exited(session, caused);
+    late.recheck(session);
+  },
+});
+
 // The idle lane sees every event even when routing one throws: it runs, then the original error
-// goes on to be logged (create-router.ts).
+// goes on to be logged (create-router.ts). Should the lane throw too, its error is logged here,
+// so the routing error is the one that goes on (slice gap G36).
 const seen = (event: KnownEvent, routing: () => void, watch: Pick<IdleWatch, 'observe'>): void => {
   try {
     routing();
   } catch (error) {
-    watch.observe(event);
+    try {
+      watch.observe(event);
+    } catch (lane) {
+      console.error(`flux daemon: session ${event.session}: idle lane failed: ${String(lane)}`);
+    }
     throw error;
   }
   watch.observe(event);
@@ -155,8 +188,9 @@ const tallyCalls = ({ tallies, ended }: State): Pick<Parts, 'interrupted' | 'lim
 export const routeParts = (input: PartsInput): Parts => {
   const tallies: State['tallies'] = new Map();
   const ended: State['ended'] = new Map();
-  const { tasks, quiet, write, watch } = quietParts(input, tallies);
-  const o: PartsOptions = { ...input, quiet, idle: watch };
+  const lanes = quietParts(input, tallies);
+  const { tasks, quiet, write, watch, late } = lanes;
+  const o: PartsOptions = { ...input, quiet, idle: watch, late };
   const st: State = { tallies, ended, phone: phoneParts(o, tallies) };
   const { phone } = st;
   return {
@@ -172,19 +206,14 @@ export const routeParts = (input: PartsInput): Parts => {
         watch,
       );
     },
-    quietChanged: (session) => {
-      watch.recheck(session);
-    },
-    exited: (session, caused) => {
-      tasks.forget(session);
-      watch.exited(session, caused);
-    },
+    ...quietCalls(lanes),
     ...tallyCalls(st),
     closed: (session) => {
       tallies.delete(session);
       ended.delete(session);
       tasks.forget(session);
       watch.forget(session);
+      late.forget(session);
       // Also on a routing switch (router-override.ts), so the phone rule keeps nothing it half saw.
       phone.forget(session);
     },

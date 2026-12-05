@@ -1,6 +1,7 @@
 import type { EventPayloads } from '@flux/protocol';
 
 import type { TreeIndex } from '../tree/tree-index.ts';
+import type { DigestFlushOptions } from './digest-flush.ts';
 import type { InboxStore } from './create-inbox-store.ts';
 import type { RoutingMarks } from './create-routing-marks.ts';
 import { parseReport } from './parse-report.ts';
@@ -23,7 +24,8 @@ import { wakeQuestion } from './wake-question.ts';
 //   turn with no passing report and no question qualifies under `notifyOnAsk`, carrying the reply
 //   tail. A wake turn the operator joined is judged as today, over the notifies it held back.
 
-export interface MarshalOptions {
+// What § 6's digest flush reads too: a flush due below keeps the tree from being quiet.
+export interface MarshalOptions extends DigestFlushOptions {
   inbox: InboxStore;
   marks: RoutingMarks;
   // § 4's quiet test beyond running and asking: holds and open tasks (subtree-quiet.ts).
@@ -160,7 +162,10 @@ const wakeEnd = (
   const relay = relayMarks.carried(o.marks, tree, session, carried);
   const outcome = turn.outcome();
   const text = outcome?.text ?? '';
-  if (carried.some((e) => e.waking) && subtreeQuiet.quiet(tree, o.inbox, session, o.quiet)) {
+  if (
+    carried.some((e) => e.waking) &&
+    subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o })
+  ) {
     const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
     return push('always', 'notify', stopped);
   }

@@ -42,6 +42,10 @@ export interface NewEntry {
   idle?: boolean;
   // The flag alone made it waking: a § 19 repeat's entry (route-drafts.ts).
   idleWoke?: boolean;
+  // § 6's digest flush for a digest entry (digest-flush.ts): a `batch` send's, flushing with its
+  // batch (`batch`, the child's tag), or a general's progress, flushing with a quiet subtree.
+  digest?: 'batch' | 'progress';
+  batch?: number;
 }
 
 export interface InboxEntry {
@@ -60,6 +64,10 @@ export interface InboxEntry {
   stale: boolean;
   // Waking only by the idle flag (`inbox.idle` bit 4), so digest once the flag goes.
   idleWoke: boolean;
+  // § 6: the batch a `batch` digest entry flushes with; null for any other entry.
+  batch: number | null;
+  // § 6: a general's progress entry, `due` once its flush has become due; null for any other.
+  progress: 'waiting' | 'due' | null;
   operatorPushed: boolean;
   stuckExempt: boolean;
   state: EntryState;

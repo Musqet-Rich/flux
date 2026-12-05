@@ -82,3 +82,41 @@ test('context-high supersedes only its older note, keeping its flags; in_flight 
   });
   expect(t.states()).toEqual({ h1: 'superseded', d1: 'in_flight', d2: 'queued', h2: 'queued' });
 });
+
+test('an unflagged entry that absorbed a flag-woken one loses that waking with the flag (G36)', () => {
+  const t = inboxHarness();
+  t.add({ id: 'e1', kind: 'needs', waking: true, idle: true, idleWoke: true });
+  const absorbed = t.add({ id: 'e2', kind: 'info' });
+  expect(absorbed).toMatchObject({ waking: true, idle: false, idleWoke: true });
+  t.inbox.unidle('c');
+  expect(t.entry('e2')).toMatchObject({ waking: false, idleWoke: false, state: 'queued' });
+});
+
+test('a digest entry keeps its § 6 flush; progress turns due only while queued', () => {
+  const t = inboxHarness();
+  t.add({ id: 'b1', kind: 'done', digest: 'batch', batch: 7 });
+  t.add({ id: 'p1', kind: 'done', child: 'p', digest: 'progress' });
+  t.add({ id: 'p2', kind: 'info', child: 'other', digest: 'progress' });
+  t.start(['p2']);
+  t.inbox.progressDue('m');
+  const flush = ['b1', 'p1', 'p2'].map((id) => [t.entry(id)?.batch, t.entry(id)?.progress]);
+  expect(flush).toEqual([
+    [7, null],
+    [null, 'due'],
+    [null, 'waiting'],
+  ]);
+});
+
+const wakeOf = (t: ReturnType<typeof inboxHarness>, id: string): number =>
+  t.entry(id)?.wakeSeq ?? 0;
+
+test('a due progress flush survives the entry that supersedes it, and a requeue', () => {
+  const t = inboxHarness();
+  t.add({ id: 'p1', kind: 'done', digest: 'progress' });
+  t.inbox.progressDue('m');
+  expect(t.add({ id: 'p2', kind: 'info', digest: 'progress' })?.progress).toBe('due');
+  t.start(['p2']);
+  t.add({ id: 'p3', kind: 'stopped', waking: true });
+  t.inbox.settle('m', wakeOf(t, 'p2'), 'failed');
+  expect([t.entry('p2')?.state, t.entry('p3')?.progress]).toEqual(['superseded', 'due']);
+});

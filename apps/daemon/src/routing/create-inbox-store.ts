@@ -59,12 +59,17 @@ export interface InboxStore {
   // The child has new work (§ 22): its queued late `idle` entries are dropped, and no queued
   // entry about it says `idle` any more; one in flight does the same if it comes back (`settle`).
   unidle: (child: string) => void;
+  // § 6: the manager's whole subtree went quiet through a turn that wasn't `operator`-only, so its
+  // queued progress entries' flush is due (digest-flush.ts).
+  progressDue: (manager: string) => void;
 }
 
 const open = `state IN ('queued', 'in_flight')`;
 
 // The idle flag goes (`inbox.idle` bits: 1 the flag, 2 stale in flight, 4 waking only by the
 // flag, decided as entries coalesce, coalesce-entry.ts), and with it a waking the flag alone gave.
+// Matched by bit 1 or 4 (`idle & 5`): an unflagged entry that absorbed a flag-woken one carries 4
+// alone, and its waking still goes with the flag.
 const unflag = `waking = CASE WHEN idle & 4 THEN 0 ELSE waking END, idle = NULL`;
 
 // Back to `queued`, unbound, counting a failure or not.
@@ -80,11 +85,11 @@ const statements = (db: DatabaseSync) => ({
     'SELECT * FROM inbox WHERE manager = ? AND state IN (SELECT value FROM json_each(?)) ORDER BY rowid',
   ),
   insert: db.prepare(
-    `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes,
-      reply_seq, ask_id, operator, also, idle, operator_pushed, stuck_exempt, wake_seq, failures,
-      arrived_at, created_at, updated_at) VALUES ($manager, $id, $child, $kind, $state, $waking,
+    `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes, reply_seq,
+      ask_id, operator, also, idle, operator_pushed, stuck_exempt, wake_seq, failures, arrived_at,
+      created_at, updated_at, batch, progress) VALUES ($manager, $id, $child, $kind, $state, $waking,
       $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $idle, $operator_pushed,
-      $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at)`,
+      $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at, $batch, $progress)`,
   ),
   supersede: db.prepare(
     `UPDATE inbox SET state = 'superseded', updated_at = ? WHERE manager = ? AND id = ?`,
@@ -93,7 +98,7 @@ const statements = (db: DatabaseSync) => ({
     `UPDATE inbox SET waking = $waking, operator_pushed = $operator_pushed,
       stuck_exempt = $stuck_exempt, history = $history, supersedes = $supersedes,
       failures = $failures, arrived_at = $arrived_at, updated_at = $updated_at,
-      idle = NULLIF((COALESCE(idle, 0) & ~4) | $woke, 0)
+      progress = $progress, idle = NULLIF((COALESCE(idle, 0) & ~4) | $woke, 0)
       WHERE manager = $manager AND id = $id`,
   ),
   start: db.prepare(
@@ -125,8 +130,13 @@ const statements = (db: DatabaseSync) => ({
   ),
 });
 
-// The operator's override (§ 15): dropping and moving open entries; and § 11's storms.
+// The operator's override (§ 15): dropping and moving open entries; § 11's storms; and § 6's
+// progress flush.
 const overrideStatements = (db: DatabaseSync) => ({
+  progressDue: db.prepare(
+    `UPDATE inbox SET progress = 2, updated_at = ?
+      WHERE manager = ? AND state = 'queued' AND progress = 1`,
+  ),
   find: db.prepare('SELECT * FROM inbox WHERE manager = ? AND id = ?'),
   demote: db.prepare(
     `UPDATE inbox SET waking = 0, updated_at = ?
@@ -148,12 +158,12 @@ const overrideStatements = (db: DatabaseSync) => ({
       WHERE child = ? AND kind = 'idle' AND state = 'queued'`,
   ),
   clearIdle: db.prepare(
-    `UPDATE inbox SET ${unflag}, updated_at = ? WHERE child = ? AND state = 'queued' AND idle & 1`,
+    `UPDATE inbox SET ${unflag}, updated_at = ? WHERE child = ? AND state = 'queued' AND idle & 5`,
   ),
   // In flight, it can't be taken back yet: marked stale (`idle` bit 2) for `settle` to.
   markStale: db.prepare(
     `UPDATE inbox SET idle = COALESCE(idle, 0) | 2, updated_at = ?
-      WHERE child = ? AND state = 'in_flight' AND (kind = 'idle' OR idle & 1)`,
+      WHERE child = ? AND state = 'in_flight' AND (kind = 'idle' OR idle & 5)`,
   ),
   unstale: db.prepare(
     `UPDATE inbox SET state = CASE WHEN kind = 'idle' THEN 'dropped' ELSE state END, ${unflag},
@@ -162,6 +172,12 @@ const overrideStatements = (db: DatabaseSync) => ({
 });
 
 const flag = (on: boolean): number | null => (on ? 1 : null);
+
+// `inbox.progress` (§ 6): 1 waiting, 2 due, NULL for none.
+const progressColumn = (p: InboxEntry['progress']): number | null => {
+  if (p === null) return null;
+  return p === 'due' ? 2 : 1;
+};
 
 const listed = (rows: Record<string, unknown>[]): InboxEntry[] => rows.map((row) => inboxRow(row));
 
@@ -177,6 +193,7 @@ const mergedRow = (m: Merged) => ({
   supersedes: JSON.stringify(m.supersedes),
   failures: m.failures,
   arrived_at: m.arrivedAt,
+  progress: progressColumn(m.progress),
 });
 
 const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry => {
@@ -194,6 +211,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     failures: 0,
     arrivedAt: at,
     createdAt: at,
+    progress: entry.digest === 'progress' ? ('waiting' as const) : null,
   };
   const { woke, ...merged } = mergedRow(coalesceEntry.merge(incoming, older));
   const row = {
@@ -210,6 +228,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     wake_seq: null,
     created_at: at,
     updated_at: at,
+    batch: entry.digest === 'batch' ? (entry.batch ?? 0) : null,
     ...merged,
     idle: (entry.idle === true ? 1 : 0) | woke || null,
   };
@@ -359,6 +378,9 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     move: (from, to) => atomically(db, () => moveAll(st, stamp(), from, to)),
     unidle: (child) => {
       unidle(db, st, stamp(), child);
+    },
+    progressDue: (manager) => {
+      st.progressDue.run(stamp(), manager);
     },
   };
 };

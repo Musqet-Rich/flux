@@ -15,7 +15,7 @@ export interface ManagerFacts {
   // No descendant running or asking, and no descendant manager with a waking entry queued (§ 4).
   subtreeQuiet: boolean;
   // Nothing due in the manager's own inbox: no waking entry queued or in flight, no digest in
-  // flight (§ 6).
+  // flight, no digest flush due (§ 6).
   nothingDue: boolean;
   // The turn has no `operator` provenance, so § 19's report gate applied to it.
   gated: boolean;
