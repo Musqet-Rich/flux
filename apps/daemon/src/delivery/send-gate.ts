@@ -8,7 +8,7 @@ import type { SessionRecord } from '../create-session-store.ts';
 // it. And not while its harness's last `rate_limit` shows a window at utilisation 1 before that
 // window's `resetsAt`: then `until` is when the last such window resets. Shut only by an
 // unconsumed write, `until` is a recheck after the turn binder's settle window (30 seconds),
-// which may forget a folded write without logging anything.
+// which forgets a folded write no echo settled (supervisor-turns.ts), with no event logged.
 //
 // Shut too while the manager's breaker is tripped (`paused`, § 11), until the operator resets it,
 // and while § 12's deliveries pause is set (delivery passes both as `paused`). The operator hold
