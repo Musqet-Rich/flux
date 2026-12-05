@@ -85,6 +85,19 @@ test('a PR with a pending background wait is neither let go of for age nor trimm
   expect(h.poller.cache.refs()).toEqual([ref(1)]);
 });
 
+test('a pinned PR asked about now takes no slot of the 20', () => {
+  const waits = new Set(['s1 21']);
+  const h = prPollerHarness(undefined, (session, pr) =>
+    waits.has(`${session} ${String(pr.number)}`),
+  );
+  for (let n = 1; n <= 21; n += 1) {
+    h.poller.watch('s1', ref(n));
+    h.clock.ms += 1000;
+  }
+  h.poller.watch('s1', ref(21));
+  expect(h.poller.cache.refs()).toHaveLength(21);
+});
+
 test('asked in the same instant as others, the PR asked about now is the one kept', () => {
   const h = prPollerHarness();
   for (let n = 1; n <= 21; n += 1) h.poller.watch('s1', ref(n));
