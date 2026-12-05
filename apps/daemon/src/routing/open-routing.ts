@@ -25,7 +25,9 @@ export const openRouting = (
   base: Omit<RouterOptions, 'inbox' | 'marks' | 'newId'>,
 ): Routing => {
   const inbox = createInboxStore(db, () => new Date());
-  const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db) });
+  // The router reads delivery's storm flush (§ 11) for § 6's "nothing due"; called only later.
+  const stormDue = (manager: string): boolean => delivery.stormDue(manager);
+  const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db), stormDue });
   const tree = () => treeIndex(base.sessions);
   const flush = digestFlush({ ...base, inbox, tree, now: Date.now });
   const delivery = createDelivery({ ...base, inbox, db, flush });

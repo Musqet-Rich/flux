@@ -98,7 +98,7 @@ const statements = (db: DatabaseSync) => ({
     `UPDATE inbox SET waking = $waking, operator_pushed = $operator_pushed,
       stuck_exempt = $stuck_exempt, history = $history, supersedes = $supersedes,
       failures = $failures, arrived_at = $arrived_at, updated_at = $updated_at,
-      idle = NULLIF((COALESCE(idle, 0) & ~4) | $woke, 0)
+      progress = $progress, idle = NULLIF((COALESCE(idle, 0) & ~4) | $woke, 0)
       WHERE manager = $manager AND id = $id`,
   ),
   start: db.prepare(
@@ -173,6 +173,12 @@ const overrideStatements = (db: DatabaseSync) => ({
 
 const flag = (on: boolean): number | null => (on ? 1 : null);
 
+// `inbox.progress` (§ 6): 1 waiting, 2 due, NULL for none.
+const progressColumn = (p: InboxEntry['progress']): number | null => {
+  if (p === null) return null;
+  return p === 'due' ? 2 : 1;
+};
+
 const listed = (rows: Record<string, unknown>[]): InboxEntry[] => rows.map((row) => inboxRow(row));
 
 type Statements = ReturnType<typeof statements> & ReturnType<typeof overrideStatements>;
@@ -187,6 +193,7 @@ const mergedRow = (m: Merged) => ({
   supersedes: JSON.stringify(m.supersedes),
   failures: m.failures,
   arrived_at: m.arrivedAt,
+  progress: progressColumn(m.progress),
 });
 
 const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry => {
@@ -204,6 +211,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     failures: 0,
     arrivedAt: at,
     createdAt: at,
+    progress: entry.digest === 'progress' ? ('waiting' as const) : null,
   };
   const { woke, ...merged } = mergedRow(coalesceEntry.merge(incoming, older));
   const row = {
@@ -221,7 +229,6 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     created_at: at,
     updated_at: at,
     batch: entry.digest === 'batch' ? (entry.batch ?? 0) : null,
-    progress: entry.digest === 'progress' ? 1 : null,
     ...merged,
     idle: (entry.idle === true ? 1 : 0) | woke || null,
   };

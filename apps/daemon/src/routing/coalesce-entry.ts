@@ -37,6 +37,7 @@ export type Merging = Pick<
   | 'failures'
   | 'arrivedAt'
   | 'createdAt'
+  | 'progress'
 >;
 
 export interface Merged {
@@ -49,7 +50,17 @@ export interface Merged {
   supersedes: string[];
   failures: number;
   arrivedAt: string;
+  // § 6's progress flush: the furthest along of all merged, so a due flush is never lost.
+  progress: InboxEntry['progress'];
 }
+
+const progressRank = { waiting: 1, due: 2 } as const;
+
+const furthest = (all: readonly Merging[]): InboxEntry['progress'] =>
+  all.reduce<InboxEntry['progress']>((best, e) => {
+    if (e.progress === null) return best;
+    return best === null || progressRank[e.progress] > progressRank[best] ? e.progress : best;
+  }, null);
 
 // `survivor` absorbing `older` (oldest first, all of them replaced).
 const ownWaking = (e: Merging): boolean => e.waking && !e.idleWoke;
@@ -66,6 +77,7 @@ const merge = (survivor: Merging, older: readonly InboxEntry[]): Merged => ({
     older.length === 0 ? survivor.history : [...older, survivor].map((e) => label(e)).join(' → '),
   supersedes: [...older.flatMap((e) => [...e.supersedes, e.id]), ...survivor.supersedes],
   failures: Math.max(survivor.failures, ...older.map((e) => e.failures)),
+  progress: furthest([survivor, ...older]),
   arrivedAt: new Date(
     Math.min(Date.parse(survivor.arrivedAt), ...older.map((e) => Date.parse(e.arrivedAt))),
   ).toISOString(),

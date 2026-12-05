@@ -68,6 +68,8 @@ export interface Delivery {
   rideAlong: (session: string) => RideAlong | null;
   // The session was archived or detached: a storm of its (§ 11) goes.
   forget: (session: string) => void;
+  // A storm-demoted flush is due in the manager's inbox (§ 11), for § 6's "nothing due".
+  stormDue: (manager: string) => boolean;
   // The operator switched routing (§ 15): no burst wait carries across the switch.
   switched: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
@@ -380,13 +382,22 @@ const observe = (c: Core, event: FluxEvent): void => {
     c.limits.set(record.harness, event.payload.windows);
   }
   if (record?.chain === true) onManager(c, event.session, event);
-  // A child gone idle may have finished its manager's batch (§ 6).
-  const parent = record?.parent;
+  // A child gone idle may have finished a batch, or made a progress flush due, in any `chain`
+  // manager above it (§ 6): the router marks progress at the turn's end, before this idle.
   const state = event.type === 'session.state' ? event.payload.state : null;
-  const idle = state === 'idle' || state === 'ended';
-  if (idle && parent !== undefined && recordOf(c.sessions, parent)?.chain === true) {
-    poke(c, parent, false);
+  if (state === 'idle' || state === 'ended')
+    for (const m of chainAbove(c, record)) poke(c, m, false);
+};
+
+// The `chain` managers above the session, nearest first; a cycle in the stored tree ends the walk.
+const chainAbove = (c: Core, record: SessionRecord | null): string[] => {
+  const found: string[] = [];
+  let parent = record?.parent;
+  while (parent !== undefined && !found.includes(parent)) {
+    found.push(parent);
+    parent = recordOf(c.sessions, parent)?.parent;
   }
+  return found.filter((m) => recordOf(c.sessions, m)?.chain === true);
 };
 
 // What the storms (create-storms.ts) reach of the delivery once it has its sinks.
@@ -453,6 +464,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       operatorTurn(c, session);
     },
     rideAlong: (session) => rideAlong(c, session),
+    stormDue: (manager) => c.storms.flushDue(manager),
     forget: (session) => {
       c.storms.forget(session);
     },

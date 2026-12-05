@@ -106,3 +106,17 @@ test('a digest entry keeps its § 6 flush; progress turns due only while queued'
     [null, 'waiting'],
   ]);
 });
+
+const wakeOf = (t: ReturnType<typeof inboxHarness>, id: string): number =>
+  t.entry(id)?.wakeSeq ?? 0;
+
+test('a due progress flush survives the entry that supersedes it, and a requeue', () => {
+  const t = inboxHarness();
+  t.add({ id: 'p1', kind: 'done', digest: 'progress' });
+  t.inbox.progressDue('m');
+  expect(t.add({ id: 'p2', kind: 'info', digest: 'progress' })?.progress).toBe('due');
+  t.start(['p2']);
+  t.add({ id: 'p3', kind: 'stopped', waking: true });
+  t.inbox.settle('m', wakeOf(t, 'p2'), 'failed');
+  expect([t.entry('p2')?.state, t.entry('p3')?.progress]).toEqual(['superseded', 'due']);
+});

@@ -8,6 +8,7 @@ import type { InboxEntry } from './inbox-entry.ts';
 // - a batch finishes: a `batch` digest entry's batch (the tag its child's `batch` send carried,
 //   chain-floor/create-report-store.ts) has no child `running` or holding an open ask;
 // - a `batch` digest entry ages out: the oldest queued one arrived 60 minutes ago;
+// - storm-demoted entries wait after their window ended (§ 11, delivery's storms, `stormDue`);
 // - a general's progress entry was marked due, its holder's whole subtree having gone quiet
 //   through a turn that wasn't `operator`-only (route-turn.ts). Progress never flushes by age.
 // Notes, and entries raised by an operator action, are neither: they only ride along. Delivery
@@ -27,6 +28,8 @@ export interface DigestFlushOptions {
   inbox: Pick<InboxStore, 'entries'>;
   reports: Pick<ReportStore, 'batchChildren'>;
   now: () => number;
+  // § 11's storm-demoted entries whose window has ended (delivery's storms): due too.
+  stormDue?: (manager: string) => boolean;
 }
 
 const ageMs = 60 * 60_000;
@@ -49,6 +52,7 @@ const agesAt = (o: DigestFlushOptions, manager: string): number | null => {
 };
 
 const due = (o: DigestFlushOptions, manager: string): boolean => {
+  if (o.stormDue?.(manager) === true) return true;
   const queued = o.inbox.entries(manager, ['queued']);
   if (queued.some((e) => e.progress === 'due')) return true;
   const aged = agesAt(o, manager);

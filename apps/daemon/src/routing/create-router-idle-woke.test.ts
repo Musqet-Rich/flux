@@ -9,7 +9,7 @@ import type { UnchainPlan } from '../tree/unchain.ts';
 // is a § 19 repeat wakes for the idle news, and new work takes that waking back, unless something
 // it absorbed woke on its own merits, through coalescing, requeue and § 15's moves.
 
-const { fromG, settleWake } = quietRig;
+const { fromG, settleWake, queuedAbout } = quietRig;
 const needs = [{ level: 'info' as const, summary: 'status: stuck / needs: a key / next: wait' }];
 
 // `g`'s turn on `c`: its write reached `c`, so the question is new (waking on its own).
@@ -57,6 +57,10 @@ test('a chain of repeats stays waking only by the flag; one over a real question
   delivered(chain, 'e1');
   restated(chain);
   restated(chain);
+  // The second repeat absorbed the first, flag-woken as both were (G36 c).
+  expect(queuedAbout(chain, 'g', 'c')).toEqual(['needs']);
+  expect(last(chain)).toEqual(['needs', true, true]);
+  expect(chain.inbox.entries('g', ['queued'])[0]?.history).toMatch(/^needs \S+ → needs/u);
   newWork(chain);
   expect(last(chain)).toEqual(['needs', false, false]);
   const over = fresh();

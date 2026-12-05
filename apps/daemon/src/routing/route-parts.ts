@@ -33,6 +33,8 @@ export interface Parts {
   limited: (session: string, since: number) => void;
   operatorWrote: (session: string, seq: number) => void;
   closed: (session: string) => void;
+  // The session was archived or lost `chain` (§ 15): its late-completion record goes (§ 6).
+  unrecord: (session: string) => void;
   // Something that kept the session active (a hold) has ended (idle-watch.ts `recheck`).
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
@@ -123,7 +125,7 @@ const quietParts = (input: PartsInput, tallies: State['tallies']) => {
   const unconsumed = (s: string): boolean =>
     turnSources.anySent(input, s, tallies.get(s)?.writes ?? []);
   const watch = idleWatch({ ...input, probe: quiet, unconsumed, tasks, write });
-  const late = lateCompletion({ ...input, probe: quiet, write });
+  const late = lateCompletion({ ...input, probe: quiet, write, tasks });
   return { tasks, quiet, write, watch, late };
 };
 
@@ -132,7 +134,10 @@ const quietCalls = ({
   tasks,
   watch,
   late,
-}: ReturnType<typeof quietParts>): Pick<Parts, 'quietChanged' | 'exited'> => ({
+}: ReturnType<typeof quietParts>): Pick<Parts, 'quietChanged' | 'exited' | 'unrecord'> => ({
+  unrecord: (session) => {
+    late.forget(session);
+  },
   quietChanged: (session) => {
     watch.recheck(session);
     late.recheck(session);

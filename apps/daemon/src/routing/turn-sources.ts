@@ -19,6 +19,8 @@ export interface PartsOptions extends QuietParts {
   inbox: InboxStore;
   // § 6's late completion (late-completion.ts).
   late: LateCompletion;
+  // § 11's due storm flush, from delivery (open-routing.ts); none in a router on its own.
+  stormDue?: (manager: string) => boolean;
   // The clock § 6's digest flush ages `batch` entries by (digest-flush.ts).
   now: () => number;
   reports: ReportStore;

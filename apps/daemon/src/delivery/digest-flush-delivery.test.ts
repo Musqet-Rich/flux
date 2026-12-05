@@ -59,3 +59,22 @@ test('a note never flushes by itself, and with the gate closed nothing does', ()
   closed.advance(2 * 60 * minute);
   expect([h.sent, closed.sent]).toEqual([[], []]);
 });
+
+// `gc`, a captain under `c`: the batch's manager `m` is not its parent.
+const grandchild = (h: DeliveryHarness): void => {
+  const base = { title: 'gc', repo: '/r', worktree: '/w/gc', branch: 'b', base: 'HEAD' };
+  h.sessions.create({ session: 'gc', ...base, harness: 'claude', parent: 'c' });
+  h.sessions.setState('gc', 'running');
+};
+
+test("a batch child further down than the manager's own children pokes it as it goes idle", () => {
+  const h = deliveryHarness();
+  grandchild(h);
+  h.add({ id: 'e1', child: 'gc', ...batchDone });
+  h.advance(10 * minute);
+  expect(h.sent).toEqual([]);
+  h.sessions.setState('gc', 'idle');
+  h.append('gc', 'session.state', { state: 'idle' });
+  h.advance(5000);
+  expect(h.states()).toEqual({ e1: 'in_flight' });
+});

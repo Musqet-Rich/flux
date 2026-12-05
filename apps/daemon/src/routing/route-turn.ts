@@ -54,7 +54,7 @@ const reachedBy = (o: PartsOptions, session: string, t: TurnTally): void => {
 const managerFacts = (o: PartsOptions, tree: TreeIndex, session: string, sources: string[]) =>
   tree.get(session)?.chain === true
     ? {
-        subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session, o.quiet),
+        subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o }),
         nothingDue: subtreeQuiet.nothingDue(o, session),
         gated: !sources.includes('operator'),
       }
@@ -128,7 +128,8 @@ const progressDue = (o: PartsOptions, session: string, provenance: readonly stri
   const tree = o.tree();
   for (const a of tree.ancestors(session)) {
     const chain = tree.get(a)?.chain === true;
-    if (chain && subtreeQuiet.quiet(tree, o.inbox, a, o.quiet, session)) o.inbox.progressDue(a);
+    const extra = { ending: session, flush: o };
+    if (chain && subtreeQuiet.quiet(tree, o.inbox, a, o.quiet, extra)) o.inbox.progressDue(a);
   }
 };
 

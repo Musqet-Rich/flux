@@ -28,6 +28,15 @@ const arrived = (t: RouterHarness, manager: string): number =>
 
 const wakeOf = (t: RouterHarness, manager: string): number => t.entries(manager)[0]?.wakeSeq ?? -1;
 
+// A wake takes the manager's queued entries and its turn delivers them.
+const deliver = (t: RouterHarness, manager: string): void => {
+  t.wake(
+    manager,
+    t.inbox.entries(manager, ['queued']).map((e) => e.id),
+  );
+  t.inbox.settle(manager, wakeOf(t, manager), 'delivered');
+};
+
 const finishDone = (t: RouterHarness, session: string): void => {
   t.append(session, 'notify', done[0]);
   t.finish(session);
@@ -79,15 +88,40 @@ test("a general's progress flushes when its holder's subtree goes quiet, not by 
   t.turn('c2', { ...fromG(t, 'batch'), notifies: done });
   t.finish('c');
   expect(flushOf(t, arrived(t, 'fm') + 2 * hour).due('fm')).toBe(false);
+  // g's due flush keeps fm's subtree busy until a wake takes it.
+  expect(t.entries('fm')[0]?.progress).toBe('waiting');
+  deliver(t, 'g');
   t.turn('g2', { provenance: ['manager:fm'], writes: [t.from('fm', 'check')], notifies: done });
   expect(t.entries('fm')[0]?.progress).toBe('due');
   expect(flushOf(t).due('fm')).toBe(true);
 });
 
-test('G13: a due flush in its inbox keeps a manager turn with no done from being a stopped', () => {
+test('G13: a due flush keeps a manager turn with no done from a stopped, and its parent waiting', () => {
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c', { ...fromG(t, 'batch'), notifies: done });
   const info = [{ level: 'info' as const, summary: report }];
   t.turn('g', { provenance: ['wake'], notifies: info });
-  expect(shape(t, 'fm')).toEqual([['g', 'info', false, null, 'due']]);
+  expect(shape(t, 'fm')).toEqual([['g', 'info', false, null, 'waiting']]);
+});
+
+test("a later each send takes a child out of its batch, so it no longer holds the batch's flush", () => {
+  const t = routerHarness(true, quietRig.create().options);
+  t.turn('c2', { ...fromG(t, 'batch'), end: 'open' });
+  t.turn('c', { ...fromG(t, 'batch'), notifies: done });
+  expect(flushOf(t).due('g')).toBe(false);
+  t.from('g', 'something else')('c2');
+  expect(t.reports.batchChildren('g', 0)).toEqual(['c']);
+  expect(flushOf(t).due('g')).toBe(true);
+});
+
+test("a storm flush delivery reports due counts as due, for § 6's nothing due", () => {
+  const t = routerHarness(true, quietRig.create().options);
+  const storms = digestFlush({
+    tree: () => treeIndex(t.sessions),
+    inbox: t.inbox,
+    reports: t.reports,
+    now: () => 0,
+    stormDue: (manager) => manager === 'g',
+  });
+  expect([storms.due('g'), storms.due('g2')]).toEqual([true, false]);
 });

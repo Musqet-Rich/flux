@@ -1,4 +1,6 @@
 import type { InboxStore } from './create-inbox-store.ts';
+import type { Timer } from './idle-watch.ts';
+import type { OpenTasks } from './open-tasks.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
 import { entryText } from './entry-text.ts';
 import type { Draft, Drafts } from './route-drafts.ts';
@@ -44,6 +46,16 @@ export interface LateOptions extends DigestFlushOptions {
   inbox: InboxStore;
   probe: QuietProbe;
   write: (child: string, drafts: Drafts) => void;
+  // A manager kept active only by its own open task: a timer looks again once the task stops
+  // counting (§ 4's 30 minutes), as § 22's idle lane does for a captain. The router's timers
+  // run only while the gate is open and routing on, and `forget` cancels one.
+  tasks: Pick<OpenTasks, 'lapsesAt'>;
+  schedule: (run: () => void, ms: number) => Timer;
+}
+
+interface State {
+  records: Map<string, TurnRecord>;
+  timers: Map<string, Timer>;
 }
 
 const recordOf = (drafts: Drafts, t: TurnTally): TurnRecord => {
@@ -56,11 +68,15 @@ const recordOf = (drafts: Drafts, t: TurnTally): TurnRecord => {
   return { woke, done, text, repeat: o?.asked === 'repeat', ...reply };
 };
 
-const qualifies = (o: LateOptions, manager: string): boolean => {
+// `lapsed`: the manager's own open tasks no longer count, whatever the clock reads.
+const qualifies = (o: LateOptions, manager: string, lapsed: boolean): boolean => {
   const tree = o.tree();
   const s = tree.get(manager);
-  if (s?.chain !== true || s.archived === true || subtreeQuiet.active(s, o.probe)) return false;
-  return subtreeQuiet.quiet(tree, o.inbox, manager, o.probe) && subtreeQuiet.nothingDue(o, manager);
+  const own = (x: string): boolean => !(lapsed && x === manager) && o.probe.tasks(x);
+  const probe = { ...o.probe, tasks: own };
+  if (s?.chain !== true || s.archived === true || subtreeQuiet.active(s, probe)) return false;
+  const quiet = subtreeQuiet.quiet(tree, o.inbox, manager, probe, { flush: o });
+  return quiet && subtreeQuiet.nothingDue(o, manager);
 };
 
 const draftOf = (o: LateOptions, r: TurnRecord, parent: string, manager: string): Draft => {
@@ -73,26 +89,48 @@ const draftOf = (o: LateOptions, r: TurnRecord, parent: string, manager: string)
   return { ...base, kind: 'stopped', waking: !r.repeat && !held };
 };
 
-const fire = (o: LateOptions, records: Map<string, TurnRecord>, manager: string): void => {
-  const r = records.get(manager);
-  if (r === undefined || r.woke || !qualifies(o, manager)) return;
+const cancel = (st: State, manager: string): void => {
+  st.timers.get(manager)?.cancel();
+  st.timers.delete(manager);
+};
+
+// Not yet: if the manager's own task still counts, look again when it lapses.
+const arm = (o: LateOptions, st: State, manager: string): void => {
+  const at = o.tasks.lapsesAt(manager);
+  if (at === null || st.timers.has(manager)) return;
+  const timer = o.schedule(() => {
+    st.timers.delete(manager);
+    fire(o, st, manager, true);
+  }, at - o.now());
+  st.timers.set(manager, timer);
+};
+
+const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void => {
+  const r = st.records.get(manager);
   const parent = routePlan.nearestLive(o.tree(), manager);
-  if (parent === null) return;
+  if (r === undefined || r.woke || parent === null) return;
+  if (!qualifies(o, manager, lapsed)) {
+    if (!lapsed) arm(o, st, manager);
+    return;
+  }
+  cancel(st, manager);
   r.woke = true;
   o.write(manager, { copies: [draftOf(o, r, parent, manager)], notes: [] });
 };
 
 export const lateCompletion = (o: LateOptions): LateCompletion => {
-  const records = new Map<string, TurnRecord>();
+  const st: State = { records: new Map(), timers: new Map() };
   return {
     ended: (manager, drafts, tally) => {
-      records.set(manager, recordOf(drafts, tally));
+      st.records.set(manager, recordOf(drafts, tally));
+      cancel(st, manager);
     },
     recheck: (session) => {
-      for (const m of [session, ...o.tree().ancestors(session)]) fire(o, records, m);
+      for (const m of [session, ...o.tree().ancestors(session)]) fire(o, st, m);
     },
     forget: (session) => {
-      records.delete(session);
+      st.records.delete(session);
+      cancel(st, session);
     },
   };
 };

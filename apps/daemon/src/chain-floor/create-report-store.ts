@@ -24,7 +24,8 @@ export interface ReportStore {
   sendOf: (session: string, seq: number) => ReportSend | undefined;
   // The batch `manager`'s latest `batch` send to `session` tagged it with; undefined for none.
   batchOf: (manager: string, session: string) => number | undefined;
-  // The sessions whose latest `batch` send from `manager` tagged them with `batch`.
+  // The sessions whose latest send from `manager`, in any mode, was a `batch` one tagging them
+  // with `batch`: a later `each` send takes a child out of its batch.
   batchChildren: (manager: string, batch: number) => string[];
 }
 
@@ -50,7 +51,7 @@ export const createReportStore = (db: DatabaseSync): ReportStore => {
     batchChildren: db.prepare(
       `SELECT session FROM report_sends r WHERE manager = $manager AND report = 'batch'
         AND COALESCE(batch, 0) = $batch AND seq = (SELECT MAX(seq) FROM report_sends
-        WHERE session = r.session AND manager = r.manager AND report = 'batch')`,
+        WHERE session = r.session AND manager = r.manager)`,
     ),
     sendOf: db.prepare('SELECT manager, report FROM report_sends WHERE session = ? AND seq = ?'),
   };

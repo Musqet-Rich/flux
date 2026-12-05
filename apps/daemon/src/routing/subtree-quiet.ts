@@ -9,8 +9,9 @@ import { digestFlush } from './digest-flush.ts';
 // "nothing due" for a manager's own inbox. A session is quiet when it is neither running nor
 // waiting on an ask, is under no send hold, and has no open background task that still counts
 // (open-tasks.ts). A manager's subtree is quiet when every descendant is, and no descendant
-// manager has a waking entry queued. The hold is S2-14's: until then `held` answers false. A
-// digest flush that has become due (digest-flush.ts) counts as due (slice gap G13).
+// manager has a waking entry queued, or (given `flush`) a digest flush due, which wakes it as
+// surely. The hold is S2-14's: until then `held` answers false. A digest flush that has become
+// due (digest-flush.ts) counts as due (slice gap G13).
 
 // What the quiet test reads beyond a session's state.
 export interface QuietProbe {
@@ -41,18 +42,28 @@ const descendants = (tree: TreeIndex, session: string): SessionSummary[] => {
 const wakingQueued = (inbox: InboxStore, manager: string): boolean =>
   inbox.entries(manager, ['queued']).some((e) => e.waking);
 
-// `ending`: a descendant whose turn is ending now, still `running` in the store; not busy.
+export interface QuietExtra {
+  // A descendant whose turn is ending now, still `running` in the store: not busy.
+  ending?: string;
+  // What § 6's digest flush reads: a descendant manager with a flush due is not quiet.
+  flush?: DigestFlushOptions;
+}
+
+const due = (inbox: InboxStore, d: SessionSummary, flush: DigestFlushOptions | undefined) =>
+  d.chain === true &&
+  (wakingQueued(inbox, d.session) || (flush !== undefined && digestFlush(flush).due(d.session)));
+
 const quiet = (
   tree: TreeIndex,
   inbox: InboxStore,
   session: string,
   probe: QuietProbe,
-  ending?: string,
+  extra: QuietExtra = {},
 ): boolean =>
   descendants(tree, session).every(
     (d) =>
-      !active(d.session === ending ? { ...d, state: 'idle' } : d, probe) &&
-      !(d.chain === true && wakingQueued(inbox, d.session)),
+      !active(d.session === extra.ending ? { ...d, state: 'idle' } : d, probe) &&
+      !due(inbox, d, extra.flush),
   );
 
 // No waking entry queued or in flight, no digest in flight, and no digest flush due.
