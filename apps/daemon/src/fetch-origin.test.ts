@@ -5,8 +5,9 @@ import { gitIn } from '../test/git-in.ts';
 import { tempRepo } from '../test/temp-repo.ts';
 import { createGitService } from './create-git-service.ts';
 
-// A manager's new session starts from the remote's default branch, fetched first (friction F13):
-// against a real clone whose origin moved on, and a repository with no origin at all.
+// A manager's new session starts from origin, fetched first (friction F13): against a real clone
+// whose origin moved on, a repository with no origin at all, a branch only origin has, one origin
+// has since deleted, and a clone with no `origin/HEAD`.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -53,6 +54,15 @@ test('a branch origin already has starts from it, at its newest commit', async (
   const git = createGitService();
   expect(await git.fetchOrigin(clone, 'pr')).toBe('origin/pr');
   expect(await git.revParse(clone, 'origin/pr')).toBe(await git.revParse(origin, 'pr'));
+});
+
+test('a branch origin has since deleted is pruned, so it starts from the default branch', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const clone = join(root, 'clone');
+  gitIn(origin, ['branch', 'pr']);
+  gitIn(root, ['clone', '-q', origin, clone]);
+  gitIn(origin, ['branch', '-D', 'pr']);
+  expect(await createGitService().fetchOrigin(clone, 'pr')).toBe('origin/main');
 });
 
 // Friction S1: a repository given its origin by `remote add` has no `origin/HEAD` before git 2.48.

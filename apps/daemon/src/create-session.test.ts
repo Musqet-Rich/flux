@@ -48,7 +48,8 @@ test('a session the operator opens has no opener', async () => {
 });
 
 // Friction F13: a manager's new branch fetches origin first and, with no base given, starts from
-// the remote's default branch; an explicit base is still fetched for; the operator's keeps HEAD.
+// what fetchOrigin names for it (origin/<branch>, else the default branch); an explicit base is
+// still fetched for; the operator's keeps HEAD.
 test.each([
   [{ opener: 'mgr' }, ['fetch feat'], 'origin/main'],
   [{ opener: 'mgr', base: 'origin/dev' }, ['fetch feat'], 'origin/dev'],

@@ -26,16 +26,21 @@ export const fetchOrigin = async (
   repo: string,
   branch: string,
 ): Promise<string | null> => {
+  // `--prune`: a branch origin deleted (a merged PR's) must not be found below and reused.
+  let fetched = true;
   try {
-    await git(repo, ['fetch', '--quiet', 'origin']);
+    await git(repo, ['fetch', '--quiet', '--prune', 'origin']);
   } catch (error) {
+    fetched = false;
     console.error(`flux daemon: fetching origin in ${repo} failed: ${String(error)}`);
   }
   const remote = await short(git, repo, `refs/remotes/origin/${branch}`);
   if (remote !== null) return remote;
   const found = await defaultBranch(git, repo);
   if (found !== null) return found;
-  // A clone made by `git init` and `remote add` has no `origin/HEAD` before git 2.48; ask it.
+  // A clone made by `git init` and `remote add` has no `origin/HEAD` before git 2.48; ask it,
+  // unless the fetch just failed, so an unreachable origin is not waited on twice.
+  if (!fetched) return null;
   try {
     await git(repo, ['remote', 'set-head', 'origin', '--auto']);
   } catch {
