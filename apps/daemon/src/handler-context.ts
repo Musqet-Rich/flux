@@ -17,7 +17,8 @@ export type { RpcHandlers } from './create-rpc-router.ts';
 export interface UpdateService {
   currentVersion: string;
   distDir: string | null;
-  apply: (target: string) => void;
+  // `now`: a second call while the update waits for busy sessions ends the wait (ADR 0048).
+  apply: (target: string, now?: boolean) => void;
   check: () => Promise<RpcMethods['daemon.checkUpdate']['result']>;
 }
 

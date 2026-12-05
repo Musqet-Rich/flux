@@ -53,7 +53,7 @@ const check = (update: UpdateService, target: string): void => {
 export const createUpdateHandlers = (ctx: HandlerContext): UpdateHandlers => ({
   'daemon.update': (params) => {
     check(ctx.update, params.version);
-    ctx.update.apply(params.version);
+    ctx.update.apply(params.version, params.now === true);
     return Promise.resolve({});
   },
   'daemon.checkUpdate': () => ctx.update.check(),

@@ -87,6 +87,35 @@ test('offers a verified update from the box check, then shows progress and a fai
   box.store.stop();
 });
 
+// ADR 0048: while the box waits for busy sessions it says so, even to a device that connected
+// meanwhile, and "Update now" asks it to go ahead.
+test('shows the wait for busy sessions and offers to update now', async () => {
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 2, daemon: 'box', sessions: [], version: '1.0.0' }),
+    'settings.get': () => settingsFixture(),
+    'daemon.checkUpdate': () => checked,
+    'daemon.update': () => ({}),
+  });
+  await box.store.refreshSettings();
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  const until10 = new Date(2026, 11, 5, 10, 10).toISOString();
+  const drain = { type: 'update.progress', phase: 'draining', target: '1.2.0', busy: 2 } as const;
+  await box.relay.ephemeral({ ...drain, until: until10 });
+  await until(() => box.store.state.update.drain !== null);
+  await flushPromises();
+  expect(box.store.state.update.target).toBe('1.2.0');
+  expect(wrapper.find('.update .hint').text()).toContain('waiting for 2 busy sessions to finish');
+  await wrapper.find('.update-now').trigger('click');
+  await until(() => box.calls('daemon.update').length === 1);
+  expect(box.calls('daemon.update')).toEqual([{ version: '1.2.0', now: true }]);
+  await box.relay.ephemeral({ type: 'update.progress', phase: 'installing' });
+  await until(() => box.store.state.update.phase === 'installing');
+  await flushPromises();
+  expect(box.store.state.update.drain).toBeNull();
+  expect(wrapper.find('.update-now').exists()).toBe(false);
+  box.store.stop();
+});
+
 test('shows up to date when the box has nothing newer', async () => {
   const box = await pairedStore([], {
     'settings.get': () => settingsFixture(),

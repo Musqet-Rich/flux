@@ -53,3 +53,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0045 | One PR poller in the daemon: a watch list, one GraphQL query a minute, `pr.changed` events         | accepted         |
 | 0046 | Fleet triage: a session wait, each session's last report, the turn in flight, list filters         | accepted         |
 | 0047 | Pure progress is digest from any turn                                                              | accepted         |
+| 0048 | A self-update waits for busy sessions, warns them first, and tells them after                      | accepted         |

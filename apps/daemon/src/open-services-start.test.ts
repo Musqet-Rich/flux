@@ -97,12 +97,27 @@ test('after any other start the held-write push is kept back and sent once, with
   const { s } = await stopped();
   const { settled, pushes } = settle(s);
   expect(settled.selfUpdate).toBe(false);
+  expect(settled.updated).toBeUndefined();
   expect(settled.resume).toEqual([]);
   expect(pushes).toHaveLength(1);
   expect(pushes[0]?.summary).toMatch(
     /^Flux restarted; these held messages were not delivered: .* 1 waking entry waits until you send to a manager\.$/u,
   );
   expect(s.pause.paused()).toBe(true);
+  s.close();
+});
+
+// ADR 0048: the sessions the update stopped come out of settling for the start to tell, alongside
+// ADR 0042's held writes, which are still delivered.
+test('after a graceful self-update settling hands on the sessions it stopped', async () => {
+  const { s, dataDir } = await stopped();
+  const stoppedSessions = [{ session: 'c', tasks: [{ description: 'dev server' }], asking: false }];
+  const record = { from: '1.5.0', to: '1.6.0', sessions: stoppedSessions };
+  selfUpdateMarker.write(dataDir, new Date(), record);
+  const { settled } = settle(s);
+  expect(settled.selfUpdate).toBe(true);
+  expect(settled.updated).toEqual(record);
+  expect(settled.resume?.toSorted()).toEqual(['c', 'm']);
   s.close();
 });
 

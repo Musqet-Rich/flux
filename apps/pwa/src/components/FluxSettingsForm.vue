@@ -63,7 +63,21 @@ const versions = computed(() => [
 // While installing, `update` follows the progress ephemerals; on success the reconnect clears it.
 const update = computed(() => props.store.state.update);
 const inProgress = computed(() => update.value.target !== null);
-const phaseLabel = computed(() => update.value.phase ?? 'starting');
+// While the box waits for busy sessions (ADR 0048): how many, and the time it goes ahead anyway.
+const drainLabel = (drain: { busy: number; until: string }): string => {
+  const at = new Date(drain.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const sessions = drain.busy === 1 ? '1 busy session' : `${drain.busy} busy sessions`;
+  return `waiting for ${sessions} to finish, at the latest until ${at}`;
+};
+const phaseLabel = computed(() => {
+  const { phase, drain } = update.value;
+  if (phase === 'draining' && drain !== null) return drainLabel(drain);
+  return phase ?? 'starting';
+});
+const draining = computed(() => update.value.phase === 'draining' && update.value.failed === null);
+const updateNow = async (): Promise<void> => {
+  await props.store.updateNow();
+};
 
 // A flat view so the template narrows on `kind` alone and never reaches into a union member.
 interface CheckView {
@@ -246,6 +260,9 @@ const save = async (): Promise<void> => {
       <template v-if="inProgress">
         <p v-if="update.failed !== null" class="update-error">Update failed: {{ update.failed }}</p>
         <p v-else class="hint">Updating to {{ update.target }}… {{ phaseLabel }}</p>
+        <button v-if="draining" type="button" class="secondary update-now" @click="updateNow">
+          Update now
+        </button>
         <button v-if="update.failed !== null" type="button" class="secondary" @click="retryUpdate">
           <Icon name="retry" /> Retry
         </button>

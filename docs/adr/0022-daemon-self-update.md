@@ -1,6 +1,6 @@
 # 0022: Daemon self-update: a signed bundle, verified with node:crypto, installed then exited for the supervisor to restart; supervised by systemd or launchd
 
-Status: accepted, 2026-08-30.
+Status: accepted, 2026-08-30. §§ 3 and 5 are amended by 0048: between the verify and the swap the daemon waits, up to 10 minutes, for busy sessions, warning each first and telling each after the restart what was stopped, and reports the wait as a `draining` phase.
 
 ## Context
 

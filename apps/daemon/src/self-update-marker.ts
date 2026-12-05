@@ -1,30 +1,92 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// The record a self-update leaves for the daemon it restarts into (ADR 0042 §§ 12, 20): written
-// as the old daemon stops to swap itself, read and removed by the first start after it. Only a
-// marker written in the 5 minutes before that start counts, so a crash-looping release followed
-// by a manual start is not taken for a self-update. After a self-update, held writes are
-// delivered; after any other start they are dropped.
+// The record a self-update leaves for the daemon it restarts into (ADR 0042 §§ 12, 20; ADR
+// 0048): written as the old daemon stops to swap itself, read and removed by the first start
+// after it. Only a marker written in the 5 minutes before that start counts, so a crash-looping
+// release followed by a manual start is not taken for a self-update. After a self-update, held
+// writes are delivered; after any other start they are dropped. Since ADR 0048 the marker also
+// carries the versions and each session the restart stopped, with the tasks it had open, for the
+// message each is sent after the start. A marker written by a daemon before that is a bare ISO
+// time: still a self-update, with nobody to tell.
+
+export interface StoppedTask {
+  description: string;
+  agentType?: string;
+}
+
+export interface StoppedSession {
+  session: string;
+  tasks: StoppedTask[];
+  // It was waiting on a `flux_ask`, which the restart answered `aborted` (ADR 0017).
+  asking: boolean;
+}
+
+export interface SelfUpdate {
+  from: string | null;
+  to: string | null;
+  sessions: StoppedSession[];
+}
 
 const file = 'self-update';
 const freshMs = 5 * 60_000;
 
-const write = (dataDir: string, now: Date): void => {
-  writeFileSync(join(dataDir, file), now.toISOString());
+// Written beside the marker and renamed over it, so a start never reads half a record.
+const write = (dataDir: string, now: Date, record?: SelfUpdate): void => {
+  const path = join(dataDir, file);
+  const body = record === undefined ? now.toISOString() : JSON.stringify({ at: now, ...record });
+  writeFileSync(`${path}.tmp`, body);
+  renameSync(`${path}.tmp`, path);
 };
 
-const consume = (dataDir: string, now: Date): boolean => {
-  const path = join(dataDir, file);
-  let written: number;
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+const taskOf = (v: unknown): StoppedTask[] => {
+  if (!isRecord(v) || typeof v['description'] !== 'string') return [];
+  const type = text(v['agentType']);
+  return [{ description: v['description'], ...(type === null ? {} : { agentType: type }) }];
+};
+
+const sessionOf = (v: unknown): StoppedSession[] => {
+  if (!isRecord(v) || typeof v['session'] !== 'string') return [];
+  const tasks = Array.isArray(v['tasks']) ? v['tasks'].flatMap(taskOf) : [];
+  return [{ session: v['session'], tasks, asking: v['asking'] === true }];
+};
+
+// The time it was written and what it says; a bare time (a marker from before ADR 0048), or a
+// record that is not one, says nothing beyond the time.
+const parse = (body: string): { written: number; record: SelfUpdate } => {
+  const bare = { from: null, to: null, sessions: [] };
+  if (!body.startsWith('{')) return { written: Date.parse(body), record: bare };
+  let v: unknown;
   try {
-    written = Date.parse(readFileSync(path, 'utf8').trim());
+    v = JSON.parse(body);
   } catch {
-    return false;
+    return { written: Number.NaN, record: bare };
+  }
+  if (!isRecord(v)) return { written: Number.NaN, record: bare };
+  const sessions = Array.isArray(v['sessions']) ? v['sessions'].flatMap(sessionOf) : [];
+  const record = { from: text(v['from']), to: text(v['to']), sessions };
+  return { written: Date.parse(text(v['at']) ?? ''), record };
+};
+
+// The record when a fresh marker was there; null when none was, or it was stale or unreadable.
+// Removed either way.
+const consume = (dataDir: string, now: Date): SelfUpdate | null => {
+  const path = join(dataDir, file);
+  let body: string;
+  try {
+    body = readFileSync(path, 'utf8').trim();
+  } catch {
+    return null;
   }
   rmSync(path, { force: true });
+  const { written, record } = parse(body);
   const age = now.getTime() - written;
-  return Number.isFinite(age) && age >= 0 && age <= freshMs;
+  return Number.isFinite(age) && age >= 0 && age <= freshMs ? record : null;
 };
 
 export const selfUpdateMarker: { write: typeof write; consume: typeof consume } = {

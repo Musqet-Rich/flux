@@ -102,6 +102,42 @@ test('the happy path fetches, verifies, installs, swaps the files, then stops an
   expect(installed).toEqual(bundle.map((name) => `new ${name}`));
 });
 
+test('the wait for busy sessions runs after the verify and before the swap (ADR 0048)', async () => {
+  const { deps, events, distDir } = await harness(
+    '1.2.3',
+    releaseAssets('1.2.3', () => {}),
+  );
+  let during = '';
+  deps.drain = async () => {
+    events.push('drain');
+    during = await readFile(join(distDir, 'index.mjs'), 'utf8');
+  };
+  await applyUpdate(deps);
+  expect(events).toEqual([
+    'fetching',
+    'verifying',
+    'drain',
+    'installing',
+    'restarting',
+    'stop',
+    'exit',
+  ]);
+  expect(during).toBe('old index.mjs');
+});
+
+test('a release that fails its verify never starts the wait', async () => {
+  const assets = releaseAssets('1.2.3', (files) => {
+    files.set('index.mjs', enc('tampered'));
+  });
+  const { deps, events } = await harness('1.2.3', assets);
+  deps.drain = () => {
+    events.push('drain');
+    return Promise.resolve();
+  };
+  await applyUpdate(deps);
+  expect(events).not.toContain('drain');
+});
+
 test('stages inside distDir and renames within it, leaving no staging behind', async () => {
   // Regression for the cross-filesystem swap: staging must sit beside the installed files so every
   // rename stays on one mount (fs.rename throws EXDEV across mounts). The only directory apply-update

@@ -181,7 +181,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   // A self-update succeeded when the box comes back on the version we asked it to install: the
   // channel dropped on its exit, reconnect brought the new `hello.version`, so clear the banner.
   if (i.state.update.target !== null && hello.version === i.state.update.target) {
-    i.state.update = { target: null, phase: null, failed: null };
+    i.state.update = { target: null, phase: null, failed: null, drain: null };
   }
   i.state.sessions = hello.sessions;
   i.state.agents = hello.agents ?? ['claude'];
@@ -342,6 +342,21 @@ const onTree = (
   }
 };
 
+// A progress notice advances the phase. While the box waits for busy sessions (ADR 0048) it also
+// names the target, so a device that connected meanwhile shows the update as under way.
+const onUpdateProgress = (
+  i: StoreInternals,
+  data: Extract<Ephemeral, { type: 'update.progress' }>,
+): void => {
+  const u = i.state.update;
+  u.phase = data.phase;
+  u.failed = null;
+  if (data.target !== undefined) u.target = data.target;
+  const { busy, until } = data;
+  u.drain =
+    data.phase === 'draining' && busy !== undefined && until !== undefined ? { busy, until } : null;
+};
+
 const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void => {
   if (data.type === 'device.revoked') {
     if (data.deviceId === i.deviceId) void unpair(i, revokedReason(i));
@@ -360,8 +375,7 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void =
   // The two self-update notices are session-less (protocol.md § 6): progress advances the phase,
   // a failure records its reason for Settings to show; either may be dropped, which is fine.
   if (data.type === 'update.progress') {
-    i.state.update.phase = data.phase;
-    i.state.update.failed = null;
+    onUpdateProgress(i, data);
     return;
   }
   if (data.type === 'update.failed') {
