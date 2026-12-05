@@ -199,22 +199,30 @@ const simple: Record<string, () => unknown> = {
 };
 
 // Calls in flight by request id, so the client's `notifications/cancelled` (MCP) can abort one.
-// A cancelled call gets no response, as the MCP spec asks.
-const inflight = new Map<unknown, AbortController>();
+// A cancelled call gets no response, as the MCP spec asks. Stdin closing aborts every call too
+// (serve), but that is not a cancel: a call that still completes, such as a flux_notify that takes
+// no signal, is answered, and only one the abort cut off (it failed after the abort) is not.
+interface Inflight {
+  readonly abort: AbortController;
+  cancelled: boolean;
+}
+const inflight = new Map<unknown, Inflight>();
 
 const callAndRespond = async (id: unknown, params: Record<string, unknown>): Promise<void> => {
-  const cancel = new AbortController();
-  inflight.set(id, cancel);
+  const call: Inflight = { abort: new AbortController(), cancelled: false };
+  inflight.set(id, call);
   let body: Record<string, unknown>;
+  let cutOff = false;
   try {
-    const text = await callTool(params['name'], params['arguments'], cancel.signal);
+    const text = await callTool(params['name'], params['arguments'], call.abort.signal);
     body = { result: { content: [{ type: 'text', text }] } };
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     body = { result: { content: [{ type: 'text', text }], isError: true } };
+    cutOff = call.abort.signal.aborted;
   }
-  if (inflight.get(id) === cancel) inflight.delete(id);
-  if (!cancel.signal.aborted) respond(id, body);
+  if (inflight.get(id) === call) inflight.delete(id);
+  if (!call.cancelled && !cutOff) respond(id, body);
 };
 
 const handle = async (message: Record<string, unknown>): Promise<void> => {
@@ -226,7 +234,11 @@ const handle = async (message: Record<string, unknown>): Promise<void> => {
     return;
   }
   if (method === 'notifications/cancelled') {
-    inflight.get(params['requestId'])?.abort();
+    const call = inflight.get(params['requestId']);
+    if (call !== undefined) {
+      call.cancelled = true;
+      call.abort.abort();
+    }
     return;
   }
   const answer = isString(method) ? simple[method] : undefined;
@@ -236,11 +248,12 @@ const handle = async (message: Record<string, unknown>): Promise<void> => {
 };
 
 // The agent gone (stdin closed) ends every call in flight, so a wait carried across a restart does
-// not keep this process alive, retrying for a client that is no longer there.
+// not keep this process alive, retrying for a client that is no longer there. A call that completes
+// regardless is still answered on stdout, for a client that closed stdin but reads on.
 const serve = (): void => {
   const lines = createInterface({ input: process.stdin });
   lines.on('close', () => {
-    for (const call of inflight.values()) call.abort();
+    for (const call of inflight.values()) call.abort.abort();
   });
   lines.on('line', (line) => {
     if (line.trim() === '') return;
