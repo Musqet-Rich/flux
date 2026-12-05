@@ -9,12 +9,21 @@ import { onScopeDispose, watch } from 'vue';
 // close while that pop is on its way pops nothing more: it only replaces `after`, if it has one.
 // A shut the drawer did not make (`drop`: a move elsewhere, which pushed its own entry on top)
 // leaves the entry where it is, a repeat of the address under the move, rather than popping the
-// move away; an `after` still waiting on a pop runs at once, so a choice is never lost.
+// move away; with a pop already on its way, the `after` waiting on it still runs when it lands,
+// never before, so a choice is never lost and its navigation is never the entry popped. A close
+// that finds its entry no longer on top (a move pushed over it in the same flush) pops nothing
+// and lets go of it, as a drop does.
 
 export interface BackCloses {
   close: (after?: () => void) => void;
   drop: () => void;
 }
+
+// The drawer's own entry is the one shown: nothing was pushed over it since.
+const onTop = (): boolean => {
+  const state: unknown = history.state;
+  return typeof state === 'object' && state !== null && Reflect.get(state, 'drawer') === true;
+};
 
 export const useBackCloses = (open: Ref<boolean>): BackCloses => {
   let owned = false;
@@ -49,9 +58,18 @@ export const useBackCloses = (open: Ref<boolean>): BackCloses => {
       }
       pending = after ?? pending;
       if (closing) return;
+      if (!onTop()) {
+        settle();
+        return;
+      }
       closing = true;
       history.back();
     },
-    drop: settle,
+    drop: () => {
+      open.value = false;
+      if (closing) return;
+      owned = false;
+      pending = null;
+    },
   };
 };

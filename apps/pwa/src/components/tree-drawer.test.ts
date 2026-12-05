@@ -185,6 +185,18 @@ test('a move the drawer did not make leaves its entry under the move', async () 
   done();
 });
 
+// The move's own entry sits on top (the router pushed it), so the flip pops nothing.
+test('a move and a wide screen in one flush pop nothing', async () => {
+  const { wrapper, done } = await mountDrawer([s('a', 1), s('b', 2)], 'a');
+  await trigger(wrapper).trigger('click');
+  const back = vi.spyOn(history, 'back');
+  history.pushState(null, '');
+  await wrapper.setProps({ phone: false, active: 'b' });
+  expect([shown(wrapper), back.mock.calls.length]).toEqual([false, 0]);
+  back.mockRestore();
+  done();
+});
+
 const tab = 'Tab';
 const tabKey = (): boolean =>
   document.dispatchEvent(new KeyboardEvent('keydown', { key: tab, cancelable: true }));
