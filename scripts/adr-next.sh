@@ -1,0 +1,24 @@
+#!/bin/sh
+# Prints the next free ADR number (docs/adr/README.md § Numbers, friction Mac 1): one past the
+# highest taken on origin/main or by an ADR file in any open pull request, so two lanes writing
+# ADRs at once do not take the same one. It lists the open PRs' claims first. A number is
+# claimed by pushing its file (a stub with the title is enough) and opening the PR, draft or not,
+# before the ADR is written. Needs git and an authenticated gh.
+#
+#   sh scripts/adr-next.sh
+set -eu
+cd "$(dirname "$0")/.."
+git fetch --quiet origin
+main=$(git ls-tree --name-only origin/main docs/adr/ | sed -n 's|^docs/adr/\([0-9]\{4\}\)-.*\.md$|\1|p')
+claims=$(gh pr list --state open --limit 200 --json number,files \
+  --jq '.[] | .number as $n | .files[].path
+    | select(test("^docs/adr/[0-9]{4}-.*\\.md$")) | "\(.[9:13]) #\($n) \(.)"')
+if [ -n "$claims" ]; then
+  echo 'Claimed by open PRs:' >&2
+  printf '%s\n' "$claims" | sed 's/^/  /' >&2
+fi
+top=$(printf '%s\n%s\n' "$main" "$(printf '%s\n' "$claims" | cut -d' ' -f1)" | grep -E '^[0-9]{4}$' |
+  sort -n | tail -1)
+# Without leading zeros, which sh arithmetic would read as octal.
+n=$(printf '%s\n' "$top" | sed 's/^0*//')
+printf '%04d\n' $((${n:-0} + 1))

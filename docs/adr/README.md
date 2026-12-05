@@ -4,6 +4,16 @@ One file per decision. Numbered, never deleted. To change a decision, write a ne
 
 Format: Context, Decision, Consequences. Keep each under a page.
 
+## Numbers
+
+Several lanes write ADRs at once, so take a number before writing one, not when it merges:
+
+1. Run `sh scripts/adr-next.sh`. It prints the next free number: one past the highest on `origin/main` or claimed by an ADR file in any open PR, which it lists.
+2. Claim it at once: push `NNNN-title.md` (a stub with the title is enough) with its row below, and open the PR, as a draft if the work is not ready.
+3. If a merge still finds the number taken, renumber yours, its row and every reference to it.
+
+`pnpm run check` fails when two files share a number, the table lists one twice, or a file has no row (`.github/scripts/check-adr-numbers.sh`). A gap is fine: a number given up is not reused.
+
 | #    | title                                                                                              | status           |
 | ---- | -------------------------------------------------------------------------------------------------- | ---------------- |
 | 0001 | Monorepo with pnpm workspaces and Vite+                                                            | accepted         |
