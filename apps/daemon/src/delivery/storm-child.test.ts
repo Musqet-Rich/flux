@@ -48,6 +48,7 @@ test('in a storm the child’s asks go straight to the phone and its reports sta
   h.add({ id: 'a1', kind: 'ask', askId: 'ask1', text: 'which way?' });
   h.add({ id: 'e4', kind: 'done', text: 'finished' });
   expect(h.states()).toMatchObject({ a1: 'escalated', e4: 'queued' });
+  h.advance(60_000);
   expect(h.pushes.at(-1)).toEqual({ session: 'c', type: 'ask', summary: 'which way?' });
   expect(routed(h, 'c')).toContainEqual([
     'escalated',

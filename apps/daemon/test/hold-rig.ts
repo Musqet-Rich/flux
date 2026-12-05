@@ -41,11 +41,20 @@ const clock = (t0: number) => {
       },
     };
   };
+  // Runs every timer due by the jump's end in due order, the clock at each one's due time, those
+  // a timer schedules on the way included.
+  const next = (end: number): Timer | null => {
+    const due = c.timers.filter((x) => x.live && x.at <= end).toSorted((a, b) => a.at - b.at);
+    return due[0] ?? null;
+  };
   const advance = (ms: number): void => {
-    c.t += ms;
-    const due = c.timers.filter((x) => x.live && x.at <= c.t);
-    for (const x of due) x.live = false;
-    for (const x of due) x.run();
+    const end = c.t + ms;
+    for (let x = next(end); x !== null; x = next(end)) {
+      c.t = Math.max(c.t, x.at);
+      x.live = false;
+      x.run();
+    }
+    c.t = end;
   };
   return { c, schedule, advance };
 };
@@ -71,12 +80,12 @@ const stores = () => {
 };
 
 // The operator's write, logged as `agent.send` logs it (`deferred` while a nudge sequence holds
-// it); routing switched, as `settings.set` does; a manager's refusal, as its message, or null when
+// it, as `supervisor.holds` would answer); routing switched, as `settings.set` does; a manager's refusal, as its message, or null when
 // it went through.
 const calls = (holds: Holds, log: EventLog, routing: { on: boolean }) => ({
-  send: (session: string, text: string, deferred = false): void => {
+  send: (session: string, text: string, deferred?: { on: boolean }): void => {
     const { seq } = log.append(session, { type: 'msg.user', payload: { text } });
-    holds.sent(session, text, seq, deferred);
+    holds.sent(session, text, seq, () => deferred?.on === true);
   },
   switched: (value: boolean): void => {
     routing.on = value;

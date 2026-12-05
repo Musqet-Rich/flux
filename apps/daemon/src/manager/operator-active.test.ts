@@ -46,7 +46,7 @@ const setup = () => {
 test('while the operator holds a captain, every manager is refused but may still read', async () => {
   const { h, holds, ended } = setup();
   const { seq } = h.log.append('cap', { type: 'msg.user', payload: { text: 'mine now' } });
-  holds.sent('cap', 'mine now', seq, false);
+  holds.sent('cap', 'mine now', seq, () => false);
   const active = /^operator_active: the operator is working with session cap/u;
   await expect(
     h.handle({ type: 'session.send', session: 'gen', target: 'cap', text: 'go' }),

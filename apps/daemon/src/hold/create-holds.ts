@@ -30,8 +30,8 @@ export interface Holds {
   observe: (event: FluxEvent) => void;
   held: (session: string) => boolean;
   kind: (session: string) => HoldKind | null;
-  // The operator's write at `seq`; `deferred` while a nudge sequence holds it.
-  sent: (session: string, text: string, seq: number, deferred: boolean) => void;
+  // The operator's write at `seq`; `deferred` says whether a nudge sequence holds it now.
+  sent: (session: string, text: string, seq: number, deferred: () => boolean) => void;
   // The operator interrupted the session's running turn.
   interrupted: (session: string) => void;
   release: (session: string) => void;
@@ -61,11 +61,22 @@ const realSchedule = (run: () => void, ms: number): Timer => {
   };
 };
 
-const observe = (c: Core, event: KnownEvent): void => {
-  if (c.turns.observe(event) !== null && live(c)) lapse(c, event.session);
+// The settle window: a write no turn has taken by its end (folded into the turn it rode on, or a
+// slash command that starts none) lapses from then, unless a nudge sequence holds it.
+const settle = (c: Core, session: string): void => {
+  later(c, session, c.now() + settleMs, () => {
+    if (!c.turns.taken(session) && !c.turns.deferred(session)) lapse(c, session);
+  });
 };
 
-const sent = (c: Core, session: string, text: string, seq: number, deferred: boolean): void => {
+const observe = (c: Core, event: KnownEvent): void => {
+  const what = c.turns.observe(event);
+  if (what === null || !live(c)) return;
+  if (what === 'settle') settle(c, event.session);
+  else lapse(c, event.session);
+};
+
+const sent = (c: Core, session: string, text: string, seq: number, deferred: () => boolean) => {
   if (!live(c)) return;
   // The operator's message to a manager ends its children's interrupt holds.
   for (const h of c.store.all()) {
@@ -75,13 +86,8 @@ const sent = (c: Core, session: string, text: string, seq: number, deferred: boo
   if (!holdScope.starts(c.sessions, session)) return;
   const startedAt = c.store.get(session)?.startedAt ?? c.now();
   c.store.put({ session, kind: 'send', startedAt, endsAt: null, message: text, reminded: false });
-  c.turns.await(session, seq);
   cancel(c, session);
-  if (!deferred) {
-    later(c, session, c.now() + settleMs, () => {
-      if (!c.turns.taken(session)) lapse(c, session);
-    });
-  }
+  if (!c.turns.await(session, seq, deferred)) settle(c, session);
   changed(c);
 };
 

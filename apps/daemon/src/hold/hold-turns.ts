@@ -1,18 +1,26 @@
 import type { KnownEvent } from '@flux/protocol';
 
 // What the log says of each session's turns, for the operator hold (ADR 0042 § 5, create-holds.ts):
-// the open turn's provenance (the managers an interrupt stops), and whether the operator's write a
-// send's hold waits on has been taken. A turn takes it when it starts after the write and is not
-// exactly `{self}`: the turn whose `turn.started.writes` lists it, or the batch a nudge sequence
-// held it for (whose `writes` don't list held writes), never a turn already running when it was
-// sent nor the sequence's own notes and compact turns.
+// the open turn's provenance (the managers an interrupt stops), and where the operator's write a
+// send's hold waits on stands. A turn takes it when it starts after the write and is not exactly
+// `{self}`: the turn whose `turn.started.writes` lists it, or the batch a nudge sequence held it
+// for, whose `writes` don't list held writes; never the sequence's own notes and compact turns.
+// A write sent while a turn that is not `{self}` runs rides on that turn: Claude may fold it in
+// or run it as its own turn next (opencode always does), and the turn binder's settle window only
+// starts at that turn's end. A later write sent into the same turn rides on it too, so a turn the
+// operator started stays theirs.
 
 export interface HoldTurns {
-  // `ended`: the turn that took the awaited write ended; `exited`: the process is gone.
-  observe: (event: KnownEvent) => 'ended' | 'exited' | null;
-  // The operator's write at `seq` is awaited; taken already by an open turn started after it.
-  await: (session: string, seq: number) => void;
+  // `ended`: the turn that took the awaited write ended; `settle`: the turn it rode on ended, so
+  // the settle window starts now; `exited`: the process is gone.
+  observe: (event: KnownEvent) => 'ended' | 'settle' | 'exited' | null;
+  // The operator's write at `seq` is awaited; true when the turn running now rides it or took it
+  // already, false when the settle window starts at once.
+  await: (session: string, seq: number, deferred: () => boolean) => boolean;
   taken: (session: string) => boolean;
+  // Whether a nudge sequence holds the awaited write now (`supervisor.holds`), asked when the
+  // settle window ends, since a sequence may catch a write only at the end of the turn it rode on.
+  deferred: (session: string) => boolean;
   settled: (session: string) => void;
   // The managers the open turn's provenance names.
   managers: (session: string) => string[];
@@ -24,12 +32,29 @@ interface Turn {
   seq: number;
 }
 
-const takes = (t: Turn, seq: number): boolean =>
-  t.seq > seq && !(t.provenance.length === 1 && t.provenance[0] === 'self');
+interface Write {
+  seq: number;
+  taken: boolean;
+  riding: boolean;
+  deferred: () => boolean;
+}
+
+const self = (t: Turn): boolean => t.provenance.length === 1 && t.provenance[0] === 'self';
+
+const takes = (t: Turn, seq: number): boolean => t.seq > seq && !self(t);
+
+// The end of the open turn: what it means for the awaited write.
+const ended = (w: Write | undefined): 'ended' | 'settle' | null => {
+  if (w === undefined) return null;
+  if (w.taken) return 'ended';
+  if (!w.riding) return null;
+  w.riding = false;
+  return 'settle';
+};
 
 export const holdTurns = (): HoldTurns => {
   const turns = new Map<string, Turn>();
-  const writes = new Map<string, { seq: number; taken: boolean }>();
+  const writes = new Map<string, Write>();
   const started = (session: string, turn: Turn): void => {
     turns.set(session, turn);
     const w = writes.get(session);
@@ -53,13 +78,17 @@ export const holdTurns = (): HoldTurns => {
       const t = turns.get(session);
       if (event.type !== 'turn.ended' || t?.open !== true) return null;
       turns.set(session, { ...t, open: false });
-      return writes.get(session)?.taken === true ? 'ended' : null;
+      return ended(writes.get(session));
     },
-    await: (session, seq) => {
+    await: (session, seq, deferred) => {
       const t = turns.get(session);
-      writes.set(session, { seq, taken: t?.open === true && takes(t, seq) });
+      const taken = t?.open === true && takes(t, seq);
+      const riding = t?.open === true && !self(t) && !taken;
+      writes.set(session, { seq, taken, riding, deferred });
+      return riding || taken;
     },
     taken: (session) => writes.get(session)?.taken === true,
+    deferred: (session) => writes.get(session)?.deferred() === true,
     settled: (session) => {
       writes.delete(session);
     },

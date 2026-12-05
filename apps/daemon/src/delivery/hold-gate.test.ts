@@ -12,7 +12,8 @@ test("a hold pauses the manager's wakes; their gather starts again when it ends"
   const h = deliveryHarness();
   h.hold.kind = 'interrupt';
   h.add({ id: 'e1' });
-  h.advance(10 * minute);
+  // Within § 10's 10-minute stuck clock, which would take the entry to the phone.
+  h.advance(5 * minute);
   expect(h.sent).toEqual([]);
   h.hold.kind = 'none';
   h.delivery.holdEnded('m');

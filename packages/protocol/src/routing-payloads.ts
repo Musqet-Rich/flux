@@ -20,7 +20,8 @@ export interface RoutingPayloads {
   // On a child's log: an entry or outcome went to the phone instead of the manager (§ 10).
   // `reason` is `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm`, `routing_off` or
   // `unchained` (an open set); `entryId` and
-  // `target` (the manager whose inbox it left) are absent when no entry was made.
+  // `target` (the manager whose inbox it left) are absent when no entry was made. A
+  // `rate_limited` row goes on the held manager's own log, naming it as `target`.
   escalated: { reason: string; entryId?: string; target?: string };
 }
 

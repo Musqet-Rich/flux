@@ -47,4 +47,7 @@ const judge = (g: GateInput): GateVerdict => {
   return until === null ? { open: true } : { open: false, until };
 };
 
-export const sendGate: { judge: typeof judge } = { judge };
+export const sendGate: { judge: typeof judge; limitedUntil: typeof limitedUntil } = {
+  judge,
+  limitedUntil,
+};
