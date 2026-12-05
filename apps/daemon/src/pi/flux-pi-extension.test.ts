@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import type { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { prTools } from '../pr-tools.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
@@ -19,6 +19,11 @@ type Tool = Parameters<PiExtensionApi['registerTool']>[0];
 const seen: unknown[] = [];
 let server: Server | null = null;
 const savedEnv = { ...process.env };
+
+// An ask-tool switch inherited from the shell running the tests must not hide flux_ask.
+beforeEach(() => {
+  delete process.env['FLUX_ASK_TOOL'];
+});
 
 afterEach(() => {
   server?.close();

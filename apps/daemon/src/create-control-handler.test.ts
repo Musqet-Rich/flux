@@ -130,9 +130,16 @@ test('flux_ask is refused for an agent spawned without it, judged by its spawn',
   const asked = handle({ type: 'ask', session: 's1', question: 'go on?' });
   asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes');
   expect(await asked).toMatchObject({ answer: 'yes' });
-  // A chain manager never gets it, whatever the switch.
+  // A chain manager never gets it, whatever the switch, but the switch did not take it away: once
+  // its chain is dropped its asks are not refused as switched off.
   on = true;
   expect(spawns.spawned('s1', true)).toBe(false);
+  expect(spawns.withheld('s1')).toBe(false);
+  // A forgotten session (its agent closed) is withheld no longer.
+  on = false;
+  spawns.spawned('s1', false);
+  spawns.forget('s1');
+  expect(spawns.withheld('s1')).toBe(false);
 });
 
 // ADR 0042 § 20: the operator's own answer puts them at the session; a manager's does not.

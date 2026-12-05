@@ -23,8 +23,8 @@ export interface SupervisorPool {
   closeAll: () => Promise<void>;
   // Every agent's group SIGKILLed now, for a shutdown that cannot wait for closeAll.
   killAll: () => void;
-  // Whether the session's agent was last spawned without flux_ask (create-ask-tool-spawns.ts),
-  // for the control handler's refusal.
+  // Whether the session's latest agent was spawned with the ask-tool switch off
+  // (create-ask-tool-spawns.ts), for the control handler's refusal.
   askWithheld: (session: string) => boolean;
 }
 
@@ -102,6 +102,8 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
   const close = async (session: string): Promise<void> => {
     const existing = pool.get(session);
     pool.delete(session);
+    // Before any await, so a fresh spawn made meanwhile is never forgotten.
+    askTool.forget(session);
     if (!existing) return;
     leaving.add(existing);
     await existing.close();

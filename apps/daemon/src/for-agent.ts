@@ -73,16 +73,17 @@ const claudeSpawn =
     });
   };
 
-// The pi extension registers flux_ask unless `FLUX_ASK_TOOL` is `off`; with the tool on the
-// environment is exactly what it was before the switch.
+// The pi extension registers flux_ask unless `FLUX_ASK_TOOL` is `off`. The daemon's own
+// environment never decides it: an inherited value is dropped, and set only when this spawn has
+// no flux_ask.
 const piEnv = (
   options: SupervisorPoolOptions,
   session: string,
   ask: boolean,
-): NodeJS.ProcessEnv | undefined => {
-  const base = options.env?.(session);
-  if (ask) return base;
-  return { ...(base ?? process.env), FLUX_ASK_TOOL: 'off' };
+): NodeJS.ProcessEnv => {
+  const { FLUX_ASK_TOOL: inherited, ...base } = options.env?.(session) ?? process.env;
+  void inherited;
+  return ask ? base : { ...base, FLUX_ASK_TOOL: 'off' };
 };
 
 // The per-session model overrides pi's env default (`pi.model`); effort maps to `--thinking`.
@@ -103,7 +104,7 @@ const piSpawn =
       ...(model === undefined ? {} : { model }),
       ...(request.effort === undefined ? {} : { thinking: request.effort }),
       ...(role === undefined ? {} : { role }),
-      ...(env === undefined ? {} : { env }),
+      env,
       close: closing(options, request.session),
     });
   };

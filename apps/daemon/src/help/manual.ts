@@ -116,9 +116,10 @@ export const manual: ManualSection[] = [
       'vocabulary). Role is extra system-prompt text appended after Flux’s own prompt, so it can',
       'steer the agent but can never sever your operator channel. Tools has four modes: `all` (the full',
       'toolset), `allow` (only the listed tools), `deny` (everything except the listed tools) and',
-      '`none` (no built-in tools). Whatever the mode, the Flux tools floor (flux_ask, flux_notify,',
-      'flux_compact, flux_file_send and flux_help) is always available, so even a locked-down Agent can',
-      'still reach you and look things up. Fields you leave unset fall back to the box default.',
+      '`none` (no built-in tools). Whatever the mode, the Flux tools floor (flux_notify, flux_compact,',
+      'flux_file_send, flux_help and, unless the Ask tool setting is off, flux_ask) stays available,',
+      'so even a locked-down Agent can still reach you and look things up. Fields you leave unset fall',
+      'back to the box default.',
     ].join(' '),
   },
   {
@@ -202,6 +203,18 @@ export const manual: ManualSection[] = [
       'Agents and Skills; and the agent’s own global config (CLAUDE.md and settings.json) as two',
       'editors. Runtime settings you change here override the box’s startup environment and take',
       'effect immediately.',
+    ].join(' '),
+  },
+  {
+    title: 'Ask tool setting',
+    keywords: ['ask', 'flux_ask', 'question', 'questions', 'blocked', 'needs', 'decision'],
+    body: [
+      'Settings › Flux has an "Ask tool (flux_ask)" switch, on by default. On, agents ask material',
+      'questions with flux_ask and wait for your answer. Off, sessions get no flux_ask: an agent puts',
+      'the question in its reply, ends the turn with flux_notify level blocked and lists the question',
+      'under needs:, and you answer by sending a message. The switch applies to sessions started or',
+      'restarted after you change it; a session already running keeps the tools it started with. A',
+      'chain manager never has flux_ask, whatever the switch.',
     ].join(' '),
   },
   {

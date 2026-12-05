@@ -18,9 +18,11 @@ const claudeFixture = join(import.meta.dirname, '../test/fixtures/claude/session
 
 afterEach(() => {
   delete process.env['FLUX_FAKE_FIXTURE'];
+  delete process.env['FLUX_ASK_TOOL'];
 });
 
 const setup = async (on: boolean) => {
+  const state = { on };
   const worktree = await tempWorktree();
   process.env['FLUX_FAKE_FIXTURE'] = claudeFixture;
   const envFile = `${worktree}-pi-env`;
@@ -35,7 +37,6 @@ const setup = async (on: boolean) => {
   sessions.create({ ...row, session: 'p', harness: 'pi' });
   sessions.create({ ...row, session: 'o', harness: 'opencode' });
   const configs: string[] = [];
-
   const pool = createSupervisorPool({
     log,
     sessions,
@@ -54,7 +55,7 @@ const setup = async (on: boolean) => {
       configs.push(`${id} ask=${String(ask)}`);
       return `${worktree}-mcp.json`;
     },
-    askToolOn: () => on,
+    askToolOn: () => state.on,
     emit: () => {},
     emitEphemeral: () => {},
     closeGraceMs: 200,
@@ -68,7 +69,7 @@ const setup = async (on: boolean) => {
   // The script starts behind the claude and opencode spawns, so it gets longer than the default.
   const piEnv = (): Promise<string> =>
     vi.waitFor(async () => readFile(envFile, 'utf8'), { timeout: 10_000 });
-  return { pool, configs, send, piEnv };
+  return { pool, configs, send, piEnv, state };
 };
 
 test('with the switch off every harness spawns without flux_ask, and the handler is told', async () => {
@@ -89,6 +90,28 @@ test('with the switch on every harness spawns as before', async () => {
   await send('p');
   expect(configs).toEqual(['c ask=true', 'o ask=true']);
   expect(await piEnv()).toBe('');
+  expect(pool.askWithheld('c')).toBe(false);
+  await pool.closeAll();
+});
+
+test('an off inherited from the daemon environment never reaches pi while the switch is on', async () => {
+  process.env['FLUX_ASK_TOOL'] = 'off';
+  const { pool, send, piEnv } = await setup(true);
+  await send('p');
+  expect(await piEnv()).toBe('');
+  await pool.closeAll();
+});
+
+test('a respawn after the switch goes off is withheld; closing the session forgets it', async () => {
+  const { pool, configs, send, state } = await setup(true);
+  await send('c');
+  expect(pool.askWithheld('c')).toBe(false);
+  await pool.close('c');
+  state.on = false;
+  await send('c');
+  expect(configs).toEqual(['c ask=true', 'c ask=false']);
+  expect(pool.askWithheld('c')).toBe(true);
+  await pool.close('c');
   expect(pool.askWithheld('c')).toBe(false);
   await pool.closeAll();
 });

@@ -9,7 +9,7 @@ import type { SettingsEntry } from './settings-index.ts';
 import { settingsIndex } from './settings-index.ts';
 import SettingsView from './SettingsView.vue';
 
-const open = async (): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
+const open = async (askTool = true): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
   const box = await pairedStore([], {
     // A box that takes the context thresholds, the tree calls and the ask-tool switch, so their
     // fields are on screen.
@@ -24,7 +24,7 @@ const open = async (): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
           ...settingsFixture().flux,
           contextHighTokens: 150_000,
           contextRedTokens: 300_000,
-          askTool: true,
+          ...(askTool ? { askTool: true } : {}),
         },
         agents: [{ name: 'Help', tools: { mode: 'allow', list: ['Read'] } }],
       }),
@@ -205,4 +205,17 @@ test('opened while the box is away, fetches its settings once it is back', async
   await until(() => box.calls('daemon.checkUpdate').length === 1);
   wrapper.unmount();
   box.store.stop();
+});
+
+// The ask-tool switch is on screen only from a box that sends `askTool`, so a search for it finds
+// nothing from an older one.
+test('a search for the ask tool finds it only from a box that sends askTool', async () => {
+  const older = await open(false);
+  await older.wrapper.find('input[type="search"]').setValue('flux_ask');
+  expect(shown(older.wrapper).settings).toEqual([]);
+  older.stop();
+  const current = await open();
+  await current.wrapper.find('input[type="search"]').setValue('flux_ask');
+  expect(shown(current.wrapper).settings).toEqual(['flux', 'flux-ask-tool']);
+  current.stop();
 });
