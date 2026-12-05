@@ -51,9 +51,9 @@ export type { RelayControl, RelayJoin, RelayJoinError, RelayJoinReply } from './
 export { relayMessage } from './relay-message.ts';
 export { room } from './room.ts';
 export { semver } from './semver.ts';
+export type { BoxMethods, Device, Skill } from './box-methods.ts';
 export type {
   Commit,
-  Device,
   DirEntry,
   FileContent,
   FileStatus,
@@ -62,7 +62,6 @@ export type {
   RpcMethod,
   RpcMethods,
   SessionSummary,
-  Skill,
 } from './rpc-methods.ts';
 export type { SessionAccount, SummaryExtras } from './summary-extras.ts';
 export { rpcMethods } from './rpc-methods.ts';

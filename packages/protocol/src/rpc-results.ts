@@ -1,9 +1,9 @@
+import type { Device, Skill } from './box-methods.ts';
 import type { HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import { fluxEvent } from './flux-event.ts';
 import { guards } from './guards.ts';
 import type {
   Commit,
-  Device,
   DirEntry,
   FileContent,
   FileStatus,
@@ -11,7 +11,6 @@ import type {
   RpcMethod,
   RpcMethods,
   SessionSummary,
-  Skill,
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
 import { summaryExtras } from './summary-extras.ts';
