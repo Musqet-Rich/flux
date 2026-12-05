@@ -43,6 +43,7 @@ type Ctx = Pick<
   | 'chainGate'
   | 'attention'
   | 'router'
+  | 'delivery'
 >;
 
 const exists = (path: string): Promise<boolean> =>
@@ -161,6 +162,7 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
     ctx.attention?.treeChanged();
   }
   ctx.router?.forget(record.session);
+  ctx.delivery?.forget(record.session);
   ctx.forgetAgentSession(record.session);
   return {};
 };

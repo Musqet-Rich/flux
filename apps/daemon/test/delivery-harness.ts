@@ -19,6 +19,7 @@ export interface DeliveryHarness {
   db: ReturnType<typeof openDatabase>;
   log: EventLog;
   sessions: ReturnType<typeof createSessionStore>;
+  inbox: ReturnType<typeof createInboxStore>;
   now: () => number;
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
@@ -97,7 +98,8 @@ const stores = (clock: { t: number }) => {
   return { db, log, sessions, inbox: createInboxStore(db, date) };
 };
 
-// Adds an entry to `m`'s inbox and emits its `routed` event, as the router does.
+// Adds an entry to its manager's inbox (`m` unless given) and emits its `routed` event on its
+// child's log, as the router does: one copy at a time.
 const adder =
   (log: EventLog, inbox: ReturnType<typeof stores>['inbox'], delivery: Delivery) =>
   (entry: Partial<NewEntry> & { id: string }): void => {
@@ -105,9 +107,9 @@ const adder =
     inbox.add(
       { manager: 'm', child: 'c', kind: 'done', waking: true, text: 'x', ...entry },
       (s) => {
-        routed = log.append('c', {
+        routed = log.append(s.child, {
           type: 'routed',
-          payload: { target: 'm', entryId: s.id, kind: s.kind, waking: s.waking },
+          payload: { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking },
         });
       },
     );
@@ -156,7 +158,8 @@ const phone = () => {
 
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const { db, log, sessions, inbox } = stores(clock);
+  const stored = stores(clock);
+  const { db, log, sessions, inbox } = stored;
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
   const flux = { ...nudgeSettings };
@@ -184,9 +187,7 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   };
   const { entries, states } = listing(inbox);
   return {
-    db,
-    log,
-    sessions,
+    ...stored,
     now,
     delivery,
     manager,

@@ -1,16 +1,20 @@
+import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { FluxEvent } from '@flux/protocol';
 
 import type { PushMessage } from '../create-notifier.ts';
+import type { InboxEntry } from '../routing/inbox-entry.ts';
+import { treeIndex } from '../tree/tree-index.ts';
 import { stormBreaker } from './storm-breaker.ts';
+import { stormChild } from './storm-child.ts';
 import type { SidesOptions } from './storm-sides.ts';
 import { stormSides } from './storm-sides.ts';
 
 // Storms and runaway cost (ADR 0042 § 11), for delivery (create-delivery.ts), which calls it only
-// with the chain gate open: a manager's breaker (storm-breaker.ts), with what it does outside
-// (storm-sides.ts). A batch slot passed while not `live` (the gate open and routing on) is skipped.
-// A child's own storm limit is the next slice's.
+// with the chain gate open: a child's storm (storm-child.ts) and a manager's breaker
+// (storm-breaker.ts), with what they do outside (storm-sides.ts). A storm's timers act only while
+// `live` (the gate open and routing on); a batch slot passed while not live is skipped.
 
 export interface StormsOptions extends Pick<
   SidesOptions,
@@ -23,6 +27,8 @@ export interface StormsOptions extends Pick<
 export interface StormEdges {
   emit: (event: FluxEvent) => void;
   push: (message: PushMessage) => boolean;
+  // Delivery looks at the manager's inbox again.
+  poke: (manager: string) => void;
   live: () => boolean;
   // A breaker tripped or reset: the tree rows' chips may have moved.
   changed: () => void;
@@ -37,39 +43,83 @@ export interface Storms {
   paused: (manager: string) => boolean;
   // The operator sent to the manager: a tripped breaker resets.
   reset: (manager: string) => void;
+  // An entry about `child` went to `manager`'s inbox.
+  routed: (child: string, manager: string, entryId: string) => void;
+  // A wake turn settled, delivering these entries (storm-child.ts).
+  settled: (delivered: readonly InboxEntry[]) => void;
+  // Entries a storm demoted wait queued in the manager's inbox, their window ended: they flush.
+  flushDue: (manager: string) => boolean;
+  // The child was archived or detached: its storm goes.
+  forget: (child: string) => void;
   stop: () => void;
 }
 
 type Clock = Pick<Parameters<typeof stormBreaker>[0], 'now' | 'schedule'>;
 
+type Options = StormsOptions & Clock;
+
+// The edges in force: none until delivery connects.
+interface Held {
+  edges: StormEdges;
+}
+
 const nothing: StormEdges = {
   emit: () => {},
   push: () => false,
+  poke: () => {},
   live: () => false,
   changed: () => {},
 };
 
-export const createStorms = (options: StormsOptions & Clock): Storms => {
-  const held = { edges: nothing };
-  const sides = stormSides({
+// A timer's or an event's work, only while live.
+const whenLive =
+  (held: Held) =>
+  <A extends unknown[]>(run: (...args: A) => void) =>
+  (...args: A): void => {
+    if (held.edges.live()) run(...args);
+  };
+
+const sidesOf = (options: Options, held: Held) =>
+  stormSides({
     ...options,
+    tree: () => treeIndex(options.sessions),
     emit: (event) => {
       held.edges.emit(event);
     },
     push: (message) => held.edges.push(message),
+    newId: () => randomBytes(4).toString('hex'),
   });
+
+const partsOf = (options: Options, held: Held) => {
+  const sides = sidesOf(options, held);
+  const { now, schedule } = options;
   const breaker = stormBreaker({
     db: options.db,
-    now: options.now,
-    schedule: options.schedule,
+    now,
+    schedule,
     tripped: (manager) => {
       sides.managerTripped(manager);
       held.edges.changed();
     },
-    batch: (manager) => {
-      if (held.edges.live()) sides.batch(manager);
+    batch: whenLive(held)(sides.batch),
+  });
+  const child = stormChild({
+    inbox: options.inbox,
+    now,
+    schedule,
+    tripped: sides.childTripped,
+    asks: sides.asks,
+    ended: (managers) => {
+      for (const m of managers) held.edges.poke(m);
     },
   });
+  return { breaker, child };
+};
+
+export const createStorms = (options: Options): Storms => {
+  const held: Held = { edges: nothing };
+  const { breaker, child } = partsOf(options, held);
+  const live = whenLive(held);
   return {
     connect: (given) => {
       held.edges = given;
@@ -90,6 +140,15 @@ export const createStorms = (options: StormsOptions & Clock): Storms => {
     reset: (manager) => {
       if (breaker.reset(manager)) held.edges.changed();
     },
-    stop: breaker.stop,
+    routed: live(child.routed),
+    settled: (delivered) => {
+      child.settled(delivered, held.edges.live());
+    },
+    flushDue: child.flushDue,
+    forget: child.forget,
+    stop: () => {
+      breaker.stop();
+      child.stop();
+    },
   };
 };
