@@ -5,6 +5,7 @@ import type { HandlerContext } from './handler-context.ts';
 import { requireTree } from './tree/require-tree.ts';
 import { setChain } from './tree/set-chain.ts';
 import { setParent } from './tree/set-parent.ts';
+import { tellAdopted } from './tree/tell-adopted.ts';
 
 // The operator's manager-tree methods (ADR 0042 § 1, protocol.md § 7), both refused while the
 // chain gate is off. `sessions.create`'s `parent` is the create path's (tree/place-session.ts).
@@ -46,6 +47,8 @@ const told = (ctx: HandlerContext, change: Promise<TreeChange>): Promise<TreeCha
     // An operator hold on a session the call detached or unchained goes (ADR 0042 § 5).
     ctx.holds?.sweep();
     ctx.attention?.treeChanged();
+    // A running session the call placed under a live manager drops the reply-is-status line.
+    tellAdopted(ctx);
   });
 
 export const createTreeHandlers = (ctx: HandlerContext): TreeHandlers => ({

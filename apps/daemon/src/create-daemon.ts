@@ -338,6 +338,7 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
   agents: extra.agents,
   supervisor: extra.supervisors.get,
   closeSupervisor: extra.supervisors.close,
+  replyLapsed: extra.supervisors.replyLapsed,
   forgetAgentSession: extra.forget,
   revokeDevice: extra.revokeDevice,
   update: extra.update,

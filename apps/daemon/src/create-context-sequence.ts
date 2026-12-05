@@ -203,17 +203,30 @@ const resume = async (s: Seq): Promise<void> => {
   await begin(s);
 };
 
-// The step's turn runs once its row is sent and no harness turn is ahead of it: one the harness
-// started first moves the step's range past its rows (`waitOn`), so `from` leaves the step's row.
+// The step's turn runs once its row is sent and no harness turn is ahead of it. While one is (a
+// manager's `/compact` waiting to go, or a compaction step sent behind a turn the harness started,
+// before the compaction's own lines show), the step is named as queued behind that turn: one the
+// harness started first moves the step's range past its rows (`waitOn`), so `from` leaves the
+// step's row.
 const onStep = (run: Run | null): StepRef | null => {
-  if (run === null || run.step === 0 || run.waitTurn || run.from !== run.step) return null;
-  if (run.phase === 'nudge') return { kind: 'notes', seq: run.step };
-  if (run.phase !== 'compact') return null;
+  if (run === null) return null;
+  const sent = run.managerSent;
+  if (run.waitTurn) {
+    return sent === null
+      ? null
+      : { kind: 'compaction', seq: sent.seq, manager: sent.manager, queued: true };
+  }
+  if (run.step === 0) return null;
+  if (run.phase === 'nudge') return run.from === run.step ? { kind: 'notes', seq: run.step } : null;
+  if (run.phase !== 'compact' || run.from === 0) return null;
   // A manager's `/compact` after rows logged since it starts its range past them, so its own row
   // is the one the manager's send logged.
-  const sent = run.managerSent;
-  if (sent === null) return { kind: 'compaction', seq: run.step };
-  return { kind: 'compaction', seq: sent.seq, manager: sent.manager };
+  const ref: StepRef =
+    sent === null
+      ? { kind: 'compaction', seq: run.step }
+      : { kind: 'compaction', seq: sent.seq, manager: sent.manager };
+  const behind = !run.compacting && (run.reading || run.from !== run.step);
+  return behind ? { ...ref, queued: true } : ref;
 };
 
 const line = (run: Run | null, mapped: Mapped, landed: () => void): void => {

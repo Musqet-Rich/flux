@@ -51,8 +51,9 @@ export interface ManagerControlOptions {
   };
   // A repository name or path resolved as the open resolves it (resolve-repo-name.ts), refusing an
   // unknown or ambiguous name with the candidates; the list's `repo` filter (ADR 0046 § 4). Absent
-  // in tests that do not exercise it, where the path is taken as given.
-  resolveRepo?: (repo: string) => Promise<string>;
+  // in tests that do not exercise it, where the path is taken as given. With `reach`, a refusal
+  // names only those repositories (resolve-repo-name.ts `reach`).
+  resolveRepo?: (repo: string, reach?: readonly string[]) => Promise<string>;
   // Each session's last report (ADR 0046 § 2), shown by the list; absent in tests that skip it.
   lastReports?: Pick<LastReports, 'get'>;
   // The event fan-out's waits (ADR 0046 § 1), which `flux_session_wait` listens on; absent in
