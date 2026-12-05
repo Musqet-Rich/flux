@@ -10,14 +10,16 @@ import type { SessionRecord } from '../create-session-store.ts';
 // unconsumed write, `until` is a recheck after the turn binder's settle window (30 seconds),
 // which may forget a folded write without logging anything.
 //
-// Still to come, each with its slice: the operator hold (S2-14), the breaker (S2-16), the
-// deliveries-paused flag after a restart (S2-17) and a due compaction going first (S2-18).
+// Shut too while the manager's breaker is tripped (`paused`, § 11), until the operator resets it.
+// Still to come, each with its slice: the operator hold (S2-14), the deliveries-paused flag after
+// a restart (S2-17) and a due compaction going first (S2-18).
 
 export interface GateInput {
   record: SessionRecord | null;
   state: SessionState;
   unconsumed: boolean;
   windows: readonly RateWindow[];
+  paused?: boolean;
   now: number;
 }
 
@@ -37,7 +39,7 @@ const limitedUntil = (windows: readonly RateWindow[], now: number): number | nul
 
 const judge = (g: GateInput): GateVerdict => {
   const r = g.record;
-  if (r?.chain !== true || r.archived || r.down === true) return shut;
+  if (r?.chain !== true || r.archived || r.down === true || g.paused === true) return shut;
   if (g.state !== 'idle' && g.state !== 'ended') return shut;
   if (g.unconsumed) return { open: false, until: g.now + recheckMs };
   const until = limitedUntil(g.windows, g.now);

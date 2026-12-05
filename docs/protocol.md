@@ -306,6 +306,7 @@ type FluxEvent =
       {
         entries: string[]; // the entry ids the delivery carried
         superseded: string[]; // the entry ids they had replaced (coalescing)
+        operator?: boolean; // true when they rode along with the operator's message (no paced-wake count includes it: § 6's counters, § 10's in-flight clock, § 11's breaker); absent for a paced wake
       }
     > // a delivery to this manager, or entries riding along with the operator's message; on the manager's log
   | Envelope<
@@ -695,7 +696,7 @@ The manager tree's state (ADR 0042 § 1, build step 2) is additive in the same w
 
 The operator's tree calls (ADR 0042 § 1) are additive too: `sessions.setChain` and `sessions.setParent` are new methods, and `sessions.create`'s `parent` a new optional param, so `protocol` stays 2. Both methods answer `TreeChange`: the sessions the call put under the named one, and those it left Unassigned (children of a session losing `chain`, or sessions it opened that could not be placed: past the child cap, or a manager that must be placed by hand), the named session never among them. A daemon that predates them answers `not_found` for the methods and ignores `parent`, so a device offers them only behind `hello.hierarchy`. Until the chain gate flips, a daemon that has them refuses all three as `bad_params`.
 
-The routing audit events (ADR 0042 § 16, build step 2) are additive in the same way: `routed`, `wake` and `escalated` are three new event types whose entry kinds and reasons are loose strings, so a later value never fails a guard, and `protocol` stays 2. A cached device renders them as opaque rows until it reloads.
+The routing audit events (ADR 0042 § 16, build step 2) are additive in the same way: `routed`, `wake` and `escalated` are three new event types whose entry kinds and reasons are loose strings, so a later value never fails a guard, and `protocol` stays 2. A cached device renders them as opaque rows until it reloads. `wake.operator` (entries riding along with the operator's message, ADR 0042 § 7) is a new optional field its guard accepts when absent. The `storm` push (a manager's breaker tripping, ADR 0042 § 11) has a type an older service worker does not know, so it shows under its default title.
 
 The app version (semver) is a separate thing, exchanged in the `hello` RPC result as `version` (§ 7, ADR 0021), never in the handshake hellos (those bytes are bound into key derivation, § 3). It is distinct from `protocol`: it moves every release, while `protocol` only changes on a breaking wire change. Being optional, adding it is additive and does not bump `protocol` — a daemon built before it shipped simply omits it, and the device feature-detects rather than assuming it is present. Version 2 (2026-08-29) changed key derivation to bind the handshake transcript (§ 3, `adr/0019`), so version 1 and 2 peers derive different keys: the relay refuses a version 1 join with `bad_version`, a box answers a version 1 device hello with its own version and no channel, and a device shown a box hello with another version reports `bad_version` rather than waiting on a channel that cannot decrypt.
 

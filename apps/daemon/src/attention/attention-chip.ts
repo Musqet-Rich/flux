@@ -4,8 +4,8 @@ import type { SessionState } from '@flux/protocol';
 // crashed, paused, held, with manager, running, idle. "Needs you" is what reached the operator: the
 // latched facts (attention-fold.ts) or an open ask of a session that is not routed, whose ask comes
 // to the operator directly; a routed child's ask goes to its manager (§ 22 R1), so it shows as
-// `with_manager` once the router has queued it. `paused` (the breaker, § 11) and `held` (the
-// operator hold, § 5) are their slices' inputs (S2-16, S2-14); until then they are never set.
+// `with_manager` once the router has queued it. `paused`: its breaker is tripped (§ 11). `held` (the
+// operator hold, § 5) is S2-14's input; until then it is never set.
 
 export interface ChipInputs {
   state: SessionState;

@@ -116,3 +116,12 @@ test('a manager on a harness with no /compact is pushed at red as any session', 
   expect(await h.sequence.turnEnded(ended)).toBe(false);
   expect(h.tracker.pushes).toHaveLength(1);
 });
+
+test('a manager whose breaker is tripped is not sent its compaction; it waits for the next write', async () => {
+  const h = manager();
+  h.tracker.db.prepare("UPDATE sessions SET breaker = '2026-12-05T10:00:00.000Z'").run();
+  h.read(120_000);
+  expect(await h.sequence.turnEnded(ended)).toBe(false);
+  expect(prompts(h)).toEqual([]);
+  expect(auto(h)).toMatchObject({ due: 1 });
+});

@@ -7,6 +7,7 @@ import { DaemonError } from '../src/daemon-error.ts';
 import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
 import { createDelivery } from '../src/delivery/create-delivery.ts';
 import { openDatabase } from '../src/open-database.ts';
+import { nudgeSettings } from './nudge-harness.ts';
 import { createInboxStore } from '../src/routing/create-inbox-store.ts';
 import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 
@@ -15,7 +16,9 @@ import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 // the wake's `msg.user` as the supervisor does and keeps the texts it was sent.
 
 export interface DeliveryHarness {
+  db: ReturnType<typeof openDatabase>;
   log: EventLog;
+  now: () => number;
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
   // `conflict`, or a failure of its own (a spawn that throws); null to take it.
@@ -25,6 +28,11 @@ export interface DeliveryHarness {
   delays: number[];
   // The operator's `routing` setting (§ 15), which a test may switch off.
   routing: { on: boolean };
+  // The operator's notify toggles, which a test may change, and what went to the phone.
+  flux: typeof nudgeSettings;
+  pushes: { session: string; type: string; summary: string }[];
+  // Times the tree rows were told their chips may have moved.
+  treeChanges: { count: number };
   // Adds an entry to `m`'s inbox and emits its `routed` event.
   add: (entry: Partial<NewEntry> & { id: string }) => void;
   // Appends to a session's log and emits it.
@@ -85,7 +93,7 @@ const stores = (clock: { t: number }) => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now: date });
   sessions.create(record('m'));
   sessions.create(record('c', 'm'));
-  return { log, sessions, inbox: createInboxStore(db, date) };
+  return { db, log, sessions, inbox: createInboxStore(db, date) };
 };
 
 // Adds an entry to `m`'s inbox and emits its `routed` event, as the router does.
@@ -123,13 +131,37 @@ const fakeTarget = (
   unconsumed: () => manager.unconsumed,
 });
 
+// `m`'s entries in every state, and each one's state by id.
+const listing = (inbox: ReturnType<typeof stores>['inbox']) => {
+  const entries = (): InboxEntry[] => inbox.entries('m', all);
+  const states = (): Record<string, string> =>
+    Object.fromEntries(entries().map((e) => [e.id, e.state]));
+  return { entries, states };
+};
+
+// The phone and the tree rows, as delivery's sinks reach them.
+const phone = () => {
+  const pushes: DeliveryHarness['pushes'] = [];
+  const treeChanges = { count: 0 };
+  const push = (message: DeliveryHarness['pushes'][number]): Promise<void> => {
+    pushes.push(message);
+    return Promise.resolve();
+  };
+  const treeChanged = (): void => {
+    treeChanges.count += 1;
+  };
+  return { pushes, treeChanges, push, treeChanged };
+};
+
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const { log, sessions, inbox } = stores(clock);
+  const { db, log, sessions, inbox } = stores(clock);
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
-  const settings = { getRouting: () => routing.on };
-  const delivery = createDelivery({ log, sessions, inbox, settings, now: () => clock.t, schedule });
+  const flux = { ...nudgeSettings };
+  const settings = { get: () => flux, getRouting: () => routing.on };
+  const now = (): number => clock.t;
+  const delivery = createDelivery({ db, log, sessions, inbox, settings, now, schedule });
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
@@ -141,23 +173,27 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const emit = (e: FluxEvent): void => {
     delivery.observe(e);
   };
-  delivery.connect({ emit, supervisor: () => target, chainGate });
+  const { pushes, treeChanges, push, treeChanged } = phone();
+  delivery.connect({ emit, supervisor: () => target, push, treeChanged, chainGate });
   const add = adder(log, inbox, delivery);
   const turn = (ended: object = {}): void => {
     append('m', 'turn.started', { provenance: ['wake'] });
     append('m', 'turn.ended', ended);
     append('m', 'session.state', { state: 'idle' });
   };
-  const entries = (): InboxEntry[] => inbox.entries('m', all);
-  const states = (): Record<string, string> =>
-    Object.fromEntries(entries().map((e) => [e.id, e.state]));
+  const { entries, states } = listing(inbox);
   return {
+    db,
     log,
+    now,
     delivery,
     manager,
     sent,
     delays,
     routing,
+    flux,
+    pushes,
+    treeChanges,
     add,
     append,
     turn,

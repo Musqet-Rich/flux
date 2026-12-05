@@ -245,6 +245,9 @@ const addedColumns = [
   { table: 'sessions', column: 'unread_seq', type: 'INTEGER' },
   // The Claude account the session last spawned on, as JSON (account/account-columns.ts).
   { table: 'sessions', column: 'account', type: 'TEXT' },
+  // When a `chain` manager's breaker tripped (ADR 0042 § 11, delivery/storm-breaker.ts); NULL
+  // while it is not tripped.
+  { table: 'sessions', column: 'breaker', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

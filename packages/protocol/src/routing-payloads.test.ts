@@ -12,6 +12,8 @@ const cases: [keyof RoutingPayloads, unknown, boolean][] = [
   ['routed', { target: 'm1', entryId: 1, kind: 'done', waking: true }, false],
   ['routed', { entryId: 'e1', kind: 'done', waking: true }, false],
   ['wake', { entries: ['e1', 'e2'], superseded: [] }, true],
+  ['wake', { entries: ['e1'], superseded: [], operator: true }, true],
+  ['wake', { entries: ['e1'], superseded: [], operator: 'yes' }, false],
   ['wake', { entries: ['e1'] }, false],
   ['wake', { entries: [1], superseded: [] }, false],
   ['escalated', { reason: 'stuck', entryId: 'e1', target: 'm1' }, true],

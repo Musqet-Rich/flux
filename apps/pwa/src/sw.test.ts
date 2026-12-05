@@ -85,6 +85,7 @@ test('a tap with the app open tells its window to open the daemon and the sessio
 test.each([
   ['context-red', 'Context needs attention'],
   ['restarted', 'Messages not delivered'],
+  ['storm', 'Agent looping or paused'],
   ['something-new', 'Flux'],
 ])('a %s push shows under %s', async (type, title) => {
   showNotification.mockClear();
