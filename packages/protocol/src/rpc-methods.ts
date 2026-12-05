@@ -374,7 +374,6 @@ const withSession = (v: unknown): v is Record<string, unknown> & { session: stri
 // `model`/`effort` are loose free-text (ADR 0023 § 3): the guard checks non-empty, not membership
 // of an enum, since the two harnesses' vocabularies differ and both move every release.
 const isFilledString = (v: unknown): v is string => isString(v) && v.length > 0;
-
 // A restart's model/effort: a value to set, or `null` to clear.
 const isSetting = (v: unknown): v is string | null => v === null || isFilledString(v);
 
@@ -412,6 +411,8 @@ export const rpcMethods: ParamGuards = {
     withSession(v) && isBoolean(v['chain']),
   'sessions.setParent': (v): v is RpcMethods['sessions.setParent']['params'] =>
     withSession(v) && (v['parent'] === null || isFilledString(v['parent'])),
+  'sessions.release': (v): v is RpcMethods['sessions.release']['params'] =>
+    isRecord(v) && isOptional(v['session'], isFilledString),
   'sessions.setMeter': (v): v is RpcMethods['sessions.setMeter']['params'] =>
     withSession(v) && isBoolean(v['on']),
   'sessions.setPreview': (v): v is RpcMethods['sessions.setPreview']['params'] =>

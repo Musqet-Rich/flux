@@ -14,8 +14,8 @@ import { createRoutingMarks } from './create-routing-marks.ts';
 // The routing core's stores (ADR 0042 §§ 5, 7, 19), opened together for open-manager-stores.ts:
 // the chain managers' inboxes, the router's marks, the router that fills the inboxes, the
 // delivery that empties them into wakes (§§ 7–8), and the operator holds (§ 5), which the
-// router's quiet test reads. A hold's end writes its notes through the router and tells the idle
-// lane.
+// router's quiet test and delivery's gate read. A hold's end writes its notes through the router,
+// tells the idle lane, and lets delivery try again.
 
 export interface Routing {
   inbox: InboxStore;
@@ -34,15 +34,17 @@ export const openRouting = (
   const holds = createHolds({
     ...base,
     store: createHoldStore(db),
+    marks,
     ended: (session, notes) => {
       after.ended(session, notes);
     },
   });
   const router = createRouter({ ...base, inbox, marks, held: holds.held });
-  const delivery = createDelivery({ ...base, inbox, db });
+  const delivery = createDelivery({ ...base, inbox, db, hold: holds.gate });
   after.ended = (session, notes) => {
     router.note(session, notes);
     router.quietChanged(session);
+    delivery.holdEnded(session);
   };
   return { inbox, router, delivery, holds };
 };

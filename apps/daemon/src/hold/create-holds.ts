@@ -4,6 +4,8 @@ import { fluxEvent } from '@flux/protocol';
 import type { PushMessage } from '../create-notifier.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
+import type { RoutingMarks } from '../routing/create-routing-marks.ts';
+import type { InboxEntry } from '../routing/inbox-entry.ts';
 import type { Draft } from '../routing/route-drafts.ts';
 import { routingGate } from '../routing/routing-gate.ts';
 import type { Hold, HoldKind, HoldStore } from './create-hold-store.ts';
@@ -16,7 +18,8 @@ import { holdScope } from './hold-scope.ts';
 // session (it becomes a send's hold, keeping who it owes) or to its parent, or releases it, with
 // one reminder push after 2 hours. While it lasts, any manager's send, close or answer is refused
 // with `operator_active`, and the manager is owed a waking note at its end, as is the manager whose
-// turn the interrupt stopped. A hold is dropped, owing nothing, when the session no longer
+// turn the interrupt stopped. On a manager it pauses deliveries, except § 13 relays past a send's
+// hold, which also skip pacing (G28). A hold is dropped, owing nothing, when the session no longer
 // qualifies or routing is off; with the chain gate closed none starts and every check is false.
 
 export interface Timer {
@@ -33,6 +36,7 @@ export interface HoldSinks {
 export interface HoldsOptions {
   store: HoldStore;
   sessions: SessionStore;
+  marks: Pick<RoutingMarks, 'relayOf'>;
   settings: { getRouting: () => boolean };
   // A hold ended (not dropped), with the notes it owes.
   ended: (session: string, notes: Draft[]) => void;
@@ -51,6 +55,11 @@ export interface Holds {
   release: (session: string) => void;
   // Throws `operator_active` while the target is held, owing the manager a note.
   refuse: (manager: string, target: string) => void;
+  // For delivery: whether the hold shuts a wake carrying `queued`, and whether those relay.
+  gate: {
+    shut: (manager: string, queued: readonly InboxEntry[]) => boolean;
+    relays: (manager: string, queued: readonly InboxEntry[]) => boolean;
+  };
 }
 
 const lapseMs = 120_000;
@@ -202,6 +211,18 @@ const resume = (c: Core): void => {
   }
 };
 
+const gate = (c: Core): Holds['gate'] => {
+  const relays = (manager: string, queued: readonly InboxEntry[]): boolean =>
+    live(c) && holdScope.relays(c.sessions, c.marks, manager, queued);
+  return {
+    shut: (manager, queued) => {
+      const h = current(c, manager);
+      return h !== null && (h.kind === 'interrupt' || !relays(manager, queued));
+    },
+    relays,
+  };
+};
+
 export const createHolds = (options: HoldsOptions): Holds => {
   const c: Core = {
     ...options,
@@ -238,5 +259,6 @@ export const createHolds = (options: HoldsOptions): Holds => {
         `operator_active: the operator is working with session ${target}; you will get a note when they are done`,
       );
     },
+    gate: gate(c),
   };
 };

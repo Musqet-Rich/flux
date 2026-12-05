@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
 import { holdRig } from '../../test/hold-rig.ts';
+import { createRoutingMarks } from '../routing/create-routing-marks.ts';
 import { createHoldStore } from './create-hold-store.ts';
 import { createHolds } from './create-holds.ts';
 
@@ -128,7 +129,7 @@ test('no hold on a flat session, with the gate closed, or with routing off', () 
     false,
     false,
   ]);
-  expect(closed.refused('g', 'c')).toBeNull();
+  expect([closed.refused('g', 'c'), closed.holds.gate.relays('g', [])]).toEqual([null, false]);
 });
 
 test('a hold is dropped, owing nothing, once the session leaves the tree or routing goes off', () => {
@@ -165,6 +166,23 @@ test('only managers that still have an inbox get a note', () => {
   expect(r.ended.map((e) => e.notes.map((n) => n.manager))).toEqual([['fm']]);
 });
 
+test("delivery's gate: an interrupt's hold shuts; a send's lets § 13 relays through", () => {
+  const r = holdRig.create();
+  const entry = { child: 'c' } as never;
+  r.holds.sent('fm', 'ask g how it is going');
+  expect(r.holds.gate.shut('fm', [entry])).toBe(true);
+  r.db.prepare('INSERT INTO routing_marks (session, relayed_by) VALUES (?, ?)').run('g', 'fm');
+  expect([r.holds.gate.shut('fm', [entry]), r.holds.gate.relays('fm', [entry])]).toEqual([
+    false,
+    true,
+  ]);
+  r.holds.interrupted('fm');
+  expect([r.holds.gate.shut('fm', [entry]), r.holds.gate.shut('g', [entry])]).toEqual([
+    true,
+    false,
+  ]);
+});
+
 test('holds survive a restart: their clocks are armed again', () => {
   const base = holdRig.stores();
   const before = holdRig.create(true, base);
@@ -199,6 +217,7 @@ test("by default a hold keeps the daemon's own clock and timers", () => {
   const holds = createHolds({
     store: createHoldStore(db),
     sessions,
+    marks: createRoutingMarks(db),
     settings: { getRouting: () => true },
     ended: (session) => {
       ended.push(session);

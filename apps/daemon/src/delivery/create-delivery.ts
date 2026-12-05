@@ -32,6 +32,9 @@ import { wakeRows } from './wake-rows.ts';
 // trips its breaker instead, which shuts the send gate until the operator sends to it. A ride's
 // `wake` row says `operator`, and no breaker count includes it.
 //
+// An operator hold on the manager (§ 5) pauses its wakes, except § 13 relays past a hold its
+// send started, which also skip the 2-minute spacing (G28); riding along is unaffected.
+//
 // With the chain gate closed it reads nothing and sends nothing. With `routing: off`
 // (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
 // in flight and tracks pacing and rate limits. Settling an in-flight wake across a restart is
@@ -66,6 +69,10 @@ export interface Delivery {
   forget: (session: string) => void;
   // The operator switched routing (§ 15): no burst wait carries across the switch.
   switched: () => void;
+  // An operator hold on the session ended (§ 5): its queued entries may go now.
+  holdEnded: (session: string) => void;
+  // The operator tapped "release" on its row (`sessions.release`): a tripped breaker resets too.
+  release: (session: string) => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -83,7 +90,15 @@ export interface DeliveryOptions extends StormsOptions {
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   now?: () => number;
   schedule?: (run: () => void, ms: number) => Timer;
+  // The operator holds (§ 5, hold/create-holds.ts): `shut` while one pauses deliveries to the
+  // manager, `relays` when the queued entries are § 13 relays, which skip the 2-minute spacing.
+  hold?: {
+    shut: (manager: string, queued: readonly Queued[]) => boolean;
+    relays: (manager: string, queued: readonly Queued[]) => boolean;
+  };
 }
+
+type Queued = ReturnType<InboxStore['entries']>[number];
 
 const firstWaitMs = 5000;
 // The longest delay a timer takes; a longer one fires at once. A hold past it rechecks then.
@@ -123,6 +138,7 @@ interface Core {
   paces: Map<string, Pace>;
   limits: Map<HarnessKind, readonly RateWindow[]>;
   storms: Storms;
+  hold: DeliveryOptions['hold'];
   sinks: DeliverySinks | null;
   stopped: boolean;
 }
@@ -307,11 +323,12 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
   const t = c.now();
   p.firstAt ??= t;
   const { verdict, supervisor } = gate(c, manager, t);
-  if (!verdict.open) {
-    if (verdict.until !== null) later(c, manager, verdict.until);
+  if (!verdict.open || c.hold?.shut(manager, queued) === true) {
+    if (!verdict.open && verdict.until !== null) later(c, manager, verdict.until);
     return;
   }
-  const due = Math.max(p.firstAt + firstWaitMs, (p.lastAt ?? -Infinity) + spacingMs);
+  const spaced = c.hold?.relays(manager, queued) === true ? -Infinity : p.lastAt;
+  const due = Math.max(p.firstAt + firstWaitMs, (spaced ?? -Infinity) + spacingMs);
   if (t < due || !fromTimer || supervisor === null) {
     later(c, manager, due);
     return;
@@ -395,6 +412,18 @@ const switched = (c: Core): void => {
   for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
 };
 
+// An operator hold ended (§ 5), or the operator released the row, which resets a tripped breaker
+// too (§ 11): what was held back may go.
+const holdCalls = (c: Core): Pick<Delivery, 'holdEnded' | 'release'> => ({
+  holdEnded: (session) => {
+    poke(c, session, false);
+  },
+  release: (session) => {
+    if (isOpen(c)) c.storms.reset(session);
+    poke(c, session, false);
+  },
+});
+
 export const createDelivery = (options: DeliveryOptions): Delivery => {
   const now = options.now ?? Date.now;
   const schedule = options.schedule ?? realSchedule;
@@ -408,6 +437,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     paces: new Map(),
     limits: new Map(),
     storms: createStorms({ ...options, now, schedule }),
+    hold: options.hold,
     sinks: null,
     stopped: false,
   };
@@ -434,6 +464,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     switched: () => {
       switched(c);
     },
+    ...holdCalls(c),
     stop: () => {
       c.stopped = true;
       c.storms.stop();

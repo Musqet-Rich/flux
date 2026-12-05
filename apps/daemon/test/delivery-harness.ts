@@ -28,6 +28,8 @@ export interface DeliveryHarness {
   sent: string[];
   // Every timer delay asked for.
   delays: number[];
+  // The operator hold's answers to delivery's gate (§ 5): it shuts wakes, or they relay.
+  hold: { shut: boolean; relays: boolean };
   // The operator's `routing` setting (§ 15), which a test may switch off.
   routing: { on: boolean };
   // The operator's notify toggles, which a test may change, and what went to the phone.
@@ -156,6 +158,21 @@ const phone = () => {
   return { pushes, treeChanges, push, treeChanged };
 };
 
+// The wake's turn on `m`: started, then `turn.ended` with `ended`, then idle.
+const wakeTurn =
+  (append: DeliveryHarness['append']) =>
+  (ended: object = {}): void => {
+    append('m', 'turn.started', { provenance: ['wake'] });
+    append('m', 'turn.ended', ended);
+    append('m', 'session.state', { state: 'idle' });
+  };
+
+// The operator hold's answers (§ 5), which a test sets.
+const holdGate = () => {
+  const held = { shut: false, relays: false };
+  return { held, hold: { shut: () => held.shut, relays: () => held.relays } };
+};
+
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
   const stored = stores(clock);
@@ -165,7 +182,8 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const flux = { ...nudgeSettings };
   const settings = { get: () => flux, getRouting: () => routing.on };
   const now = (): number => clock.t;
-  const delivery = createDelivery({ db, log, sessions, inbox, settings, now, schedule });
+  const { held, hold } = holdGate();
+  const delivery = createDelivery({ db, log, sessions, inbox, settings, now, schedule, hold });
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
@@ -180,11 +198,7 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const { pushes, treeChanges, push, treeChanged } = phone();
   delivery.connect({ emit, supervisor: () => target, push, treeChanged, chainGate });
   const add = adder(log, inbox, delivery);
-  const turn = (ended: object = {}): void => {
-    append('m', 'turn.started', { provenance: ['wake'] });
-    append('m', 'turn.ended', ended);
-    append('m', 'session.state', { state: 'idle' });
-  };
+  const turn = wakeTurn(append);
   const { entries, states } = listing(inbox);
   return {
     ...stored,
@@ -193,6 +207,7 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
     manager,
     sent,
     delays,
+    hold: held,
     routing,
     flux,
     pushes,

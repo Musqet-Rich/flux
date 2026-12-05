@@ -147,6 +147,7 @@ export const rpcResults: ResultGuards = {
   'sessions.rename': isEmpty,
   'sessions.setChain': isTreeChange,
   'sessions.setParent': isTreeChange,
+  'sessions.release': isEmpty,
   'sessions.setMeter': isEmpty,
   'sessions.setPreview': isEmpty,
   'agent.send': (v): v is { seq: number } => isRecord(v) && isInteger(v['seq'], 1),

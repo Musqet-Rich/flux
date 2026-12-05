@@ -55,6 +55,7 @@ const handleManagerRequest = async (
   const target = options.sessions.get(request.target);
   // A `chain` manager reaches only its subtree (ADR 0042 § 2); a plain one is not narrowed.
   chainScope.refuse(options.sessions, caller, target, request.type);
+  managerRefusals.operatorActive(options, request.session, target, request.type);
   if (request.type === 'session.send') return managerVerbs.send(options, request, target, audit);
   if (request.type === 'session.close') return managerVerbs.close(options, target, audit);
   if (request.type === 'session.answer') {

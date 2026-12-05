@@ -6,6 +6,7 @@ import { createHoldStore } from '../src/hold/create-hold-store.ts';
 import type { Holds } from '../src/hold/create-holds.ts';
 import { createHolds } from '../src/hold/create-holds.ts';
 import { openDatabase } from '../src/open-database.ts';
+import { createRoutingMarks } from '../src/routing/create-routing-marks.ts';
 import type { Draft } from '../src/routing/route-drafts.ts';
 
 // The operator holds (ADR 0042 § 5) over a real database, with a clock and timers the test moves.
@@ -79,6 +80,7 @@ const create = (chainGate = true, base = stores(), t0 = 0) => {
     const holds = createHolds({
       store: createHoldStore(db),
       sessions,
+      marks: createRoutingMarks(db),
       settings: { getRouting: () => routing.on },
       ended: (session, notes) => {
         ended.push({ session, notes });

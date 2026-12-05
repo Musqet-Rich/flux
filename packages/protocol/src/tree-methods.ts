@@ -3,7 +3,7 @@
 // (a plain manager made `chain` takes the parentless sessions it opened, as the tree rules allow),
 // and `unassigned` are left in Unassigned: children of a manager that lost `chain`, and opened
 // sessions that could not be placed (past the child cap, or a manager that must be placed by hand).
-// Until the chain gate flips, a daemon refuses both as `bad_params`.
+// Until the chain gate flips, a daemon refuses them as `bad_params`.
 
 export interface TreeChange {
   adopted: string[];
@@ -18,4 +18,8 @@ export interface TreeMethods {
     params: { session: string; parent: string | null };
     result: TreeChange;
   };
+  // Ends the session's operator hold (§ 5), its managers told "released by operator". With no
+  // session it is "resume all" (§ 12's deliveries-paused flag, a later slice). Refused like the
+  // two above while the chain gate is closed.
+  'sessions.release': { params: { session?: string }; result: Record<string, never> };
 }

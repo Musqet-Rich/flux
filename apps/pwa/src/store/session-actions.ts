@@ -58,6 +58,9 @@ export interface SessionActions extends AttachmentActions {
   // parent becomes a general. The box sends `session.parent` for what moved; the list is read
   // again all the same, as for the meter.
   setParent: (session: string, parent: string | null) => Promise<boolean>;
+  // A tree row's "release" (ADR 0042 § 17): ends the session's operator hold and resets a tripped
+  // breaker; with null, "resume all".
+  release: (session: string | null) => Promise<boolean>;
   archiveSession: (session: string) => Promise<boolean>;
   unarchiveSession: (session: string) => Promise<boolean>;
   deleteSession: (session: string, options: DeleteOptions) => Promise<DeleteOutcome>;
@@ -111,6 +114,11 @@ const setParent = async (
   await boxLink.refreshSessions(i);
 };
 
+const release = async (i: StoreInternals, session: string | null): Promise<void> => {
+  await boxLink.call(i, 'sessions.release', session === null ? {} : { session });
+  await boxLink.refreshSessions(i);
+};
+
 const unarchive = async (i: StoreInternals, session: string): Promise<void> => {
   await boxLink.call(i, 'sessions.unarchive', { session });
   await boxLink.refreshSessions(i);
@@ -154,6 +162,7 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
     setPreview: (session, url) =>
       boxLink.attempt(i, () => boxLink.call(i, 'sessions.setPreview', { session, url })),
     setParent: (session, parent) => boxLink.attempt(i, () => setParent(i, session, parent)),
+    release: (session) => boxLink.attempt(i, () => release(i, session)),
     archiveSession: (session) => boxLink.attempt(i, () => archive(i, session)),
     unarchiveSession: (session) => boxLink.attempt(i, () => unarchive(i, session)),
     deleteSession: (session, options) => remove(i, session, options),
