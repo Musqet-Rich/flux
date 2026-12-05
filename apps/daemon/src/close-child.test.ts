@@ -50,7 +50,8 @@ const gone = (pid: number | undefined): boolean => {
 
 test('an agent that leaves on stdin EOF is closed at the first stage', async () => {
   const { child, exited, stages, log } = start(fake);
-  expect(await closeChild(child, exited, { graceMs: 5000, log })).toBe(0);
+  // No clock to outrun: the largest bound a timer takes, cleared when the fake leaves (#223).
+  expect(await closeChild(child, exited, { graceMs: 2 ** 31 - 1, log })).toBe(0);
   expect(stages).toEqual(['stdin closed']);
   expect(gone(child.pid)).toBe(true);
 });

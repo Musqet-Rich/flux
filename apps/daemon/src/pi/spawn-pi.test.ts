@@ -197,7 +197,8 @@ test('images go on the prompt as pi expects them', async () => {
     session: 's',
     sessionDir: process.cwd(),
     command: echo,
-    close: { graceMs: 100 },
+    // The echo agent leaves on stdin EOF; close waits for it rather than racing a clock (#223).
+    close: { graceMs: 2 ** 31 - 1 },
   });
   const line = new Promise<string>((resolve) => {
     agent.onLine(resolve);
