@@ -46,7 +46,8 @@ jobs:
 
       # The notes open with a short human summary taken from the what's-new source (ADR 0051).
       # A version with no section FAILS here, before anything is built or drafted: rename the
-      # source's Unreleased section to the version in the bump commit, then move the tag.
+      # source's Unreleased section to the version in the bump commit, then move the tag. A
+      # prerelease reads its base version's section, else Unreleased (ADR 0051 § 5).
       - name: What's new for this version
         run: |
           notes="$RUNNER_TEMP/whats-new.md"
@@ -68,10 +69,14 @@ jobs:
           echo "stage=$stage" >> "$GITHUB_ENV"
 
       # A DRAFT release: it has no signature yet, so it must not be public until the operator signs.
+      # A prerelease tag (vX.Y.Z-rc.N) is marked one, so `releases/latest`, which self-update and
+      # `flux update --check` read, never offers it (ADR 0051 § 5).
       - name: Draft the GitHub Release
         run: |
+          prerelease=""
+          case "$version" in *-*) prerelease="yes" ;; esac
           gh release create "$GITHUB_REF_NAME" \
-            --draft \
+            --draft ${prerelease:+--prerelease} \
             --title "$GITHUB_REF_NAME" \
             --notes-file "$notes" \
             --generate-notes \
@@ -80,9 +85,10 @@ jobs:
             "$stage/flux-pi-extension.mjs" \
             "$stage/manifest.json"
 
+      # A prerelease pushes its version tag only: `latest` stays on the last release proper.
       - name: Build and push the relay image to GHCR
         run: |
           docker build -f Dockerfile.relay -t "$IMAGE:$version" -t "$IMAGE:latest" .
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$version"
-          docker push "$IMAGE:latest"
+          case "$version" in *-*) ;; *) docker push "$IMAGE:latest" ;; esac
