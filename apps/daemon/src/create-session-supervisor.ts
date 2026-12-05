@@ -1,17 +1,16 @@
-import type { Attachment, CodeRef } from '@flux/protocol';
-import { attachment } from '@flux/protocol';
+import type { CodeRef } from '@flux/protocol';
 
 import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
 import type { ContextSequence } from './create-context-sequence.ts';
 import { createContextSequence } from './create-context-sequence.ts';
-import { DaemonError } from './daemon-error.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 import { renderPrompt } from './render-prompt.ts';
 import type { Context } from './supervisor-context.ts';
 import { supervisorContext } from './supervisor-context.ts';
 import { supervisorTurns } from './supervisor-turns.ts';
+import { supervisorWrite } from './supervisor-write.ts';
 import type {
   AttachedRecord,
   Mapped,
@@ -51,6 +50,7 @@ const {
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
+const { closedMeanwhile, fileContent, logged, senderOf } = supervisorWrite;
 const { stepper, stepped } = supervisorContext.managerStep;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
@@ -222,21 +222,6 @@ const deliver = (
   setState(ctx, 'running');
 };
 
-const fileContent = (ctx: Context, ref: CodeRef): Promise<string | null> =>
-  ctx.git.show(ctx.worktree, ref.path, ref.rev).then(
-    (file) => (file.binary ? null : file.content),
-    () => null,
-  );
-
-const logged = (files: AttachedRecord[]): Attachment[] =>
-  files.map(({ id, name, mime, size }) => ({
-    id,
-    name,
-    mime,
-    size,
-    image: attachment.isImage(mime, size),
-  }));
-
 // HEAD may have moved while no agent ran (the operator, on the box): a move logged before the
 // message it precedes, and after the last agent's lines. A line that failed (git in a worktree
 // gone from under it) has rejected the queue; that is not this message's error to raise.
@@ -250,9 +235,6 @@ const headBeforeSpawn = (ctx: Context): Promise<void> => {
   return ctx.spawnCheck;
 };
 
-const closedMeanwhile = (): DaemonError =>
-  new DaemonError('conflict', 'the session closed while the message was being prepared');
-
 interface Outgoing {
   text: string;
   refs: CodeRef[];
@@ -265,11 +247,6 @@ interface Outgoing {
   // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
   step?: { manager: string };
 }
-
-const senderOf = (from: SendFrom) => {
-  if (typeof from === 'object') return { kind: 'manager' as const, manager: from.manager };
-  return { kind: from };
-};
 
 // A write is delivered as it arrives, or held while a nudge sequence runs first: logged at once
 // with `deferred`, so its seq is the caller's as usual, and delivered later without a new row.
