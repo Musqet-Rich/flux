@@ -1,13 +1,15 @@
 import { getEventListeners } from 'node:events';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { askCancelRig } from '../../test/ask-cancel-rig.ts';
 import { prCancelRig } from '../../test/pr-cancel-rig.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
 import fluxPiExtension from './flux-pi-extension.ts';
 
 // pi aborting its turn during a PR tool call reaches the daemon-side wait: the real pi extension
 // hangs up its control connection, the real control socket aborts the handler's signal, and the
-// real pr-control wait over the real poller ends at once, leaving no timer and no listener.
+// real pr-control wait over the real poller ends at once, leaving no timer and no listener. During
+// flux_ask it reaches the real control handler the same way and settles the ask as aborted.
 
 type Tool = Parameters<PiExtensionApi['registerTool']>[0];
 const savedEnv = { ...process.env };
@@ -59,3 +61,25 @@ test.each([
     await socket.close();
   },
 );
+
+test("aborting pi's turn during flux_ask settles the ask as aborted; a late answer is refused", async () => {
+  const { path, socket, harness, started } = await askCancelRig.daemon();
+  process.env['FLUX_CONTROL_SOCKET'] = path;
+  process.env['FLUX_SESSION'] = 'kid';
+  const turn = new AbortController();
+  const call = tool('flux_ask').execute('t', { question: 'Deploy now?' }, turn.signal);
+  const { answer, signal, askId } = await started;
+  turn.abort();
+  await expect(call).rejects.toThrow('aborted by the operator');
+  expect(await answer).toEqual({ answer: '', by: 'aborted' });
+  expect(signal.aborted).toBe(true);
+  expect(harness.asks.pending()).toEqual([]);
+  expect(harness.emitted.at(-1)?.payload).toEqual({ askId, answer: '', by: 'aborted' });
+  // A late answer finds nothing pending: the operator's is refused, a manager's already_answered.
+  expect(harness.asks.answer(askId, 'yes')).toBe(false);
+  await expect(
+    harness.handle({ type: 'session.answer', session: 'mgr', target: 'kid', askId, answer: 'yes' }),
+  ).rejects.toThrow(/^already_answered: .* aborted$/u);
+  expect(harness.emitted.map((e) => e.type)).toEqual(['ask', 'ask.answered']);
+  await socket.close();
+});
