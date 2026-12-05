@@ -41,10 +41,27 @@ test('a pre-release sorts below the same core release', () => {
   expect(semver.isNewer('0.0.0', '0.0.0-dev')).toBe(true);
 });
 
-test('two pre-releases order by ASCII, equal ones are not newer', () => {
+test('two pre-releases order identifier by identifier, equal ones are not newer', () => {
   expect(semver.isNewer('1.0.0-rc.2', '1.0.0-rc.1')).toBe(true);
   expect(semver.isNewer('1.0.0-rc.1', '1.0.0-rc.2')).toBe(false);
   expect(semver.isNewer('1.0.0-dev', '1.0.0-dev')).toBe(false);
+});
+
+// SemVer 2.0.0 § 11 (#249): all-digit identifiers compare as numbers and rank below the rest; with
+// all shared ones equal, the shorter list is lower.
+test.each([
+  ['1.7.0-rc.10', '1.7.0-rc.9', true],
+  ['1.7.0-rc.2', '1.7.0-rc.10', false],
+  ['1.0.0-alpha.1', '1.0.0-alpha', true],
+  ['1.0.0-alpha', '1.0.0-alpha.1', false],
+  ['1.0.0-beta', '1.0.0-alpha.1', true],
+  ['1.0.0-alpha.1', '1.0.0-beta', false],
+  ['1.0.0-alpha.beta', '1.0.0-alpha.1', true],
+  ['1.0.0-alpha.1', '1.0.0-alpha.beta', false],
+  ['1.0.0-rc.01', '1.0.0-rc.1', false],
+  ['1.0.0-rc.1', '1.0.0-rc.01', false],
+])('isNewer(%s, %s) is %s', (a, b, newer) => {
+  expect(semver.isNewer(a, b)).toBe(newer);
 });
 
 test('isNewer is false when either version is invalid', () => {
