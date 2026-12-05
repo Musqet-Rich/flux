@@ -445,9 +445,9 @@ test('forwards a wait in milliseconds and refuses bad arguments before asking th
   expect(await wait({ target: 's2', until: 'idle' })).toBe('met: s2 is idle with nothing pending');
   await wait({ target: 's2', until: 'done', timeoutMinutes: 2.5 });
   const bad =
-    'flux_session_wait wants: target a session id; until idle, question, done or blocked; timeoutMinutes a number from 1 to 60';
+    'flux_session_wait wants: target a session id; until idle, question, done or blocked; timeoutMinutes a number from 1 to 25';
   expect(await wait({ target: 's2', until: 'later' })).toBe(bad);
-  expect(await wait({ target: 's2', until: 'idle', timeoutMinutes: 61 })).toBe(bad);
+  expect(await wait({ target: 's2', until: 'idle', timeoutMinutes: 26 })).toBe(bad);
   expect(await wait({ until: 'idle' })).toBe(bad);
   expect(requests).toEqual([
     { type: 'session.wait', session: 'm1', target: 's2', until: 'idle' },
