@@ -19,8 +19,9 @@ import { openRouting } from './routing/open-routing.ts';
 // The stores ADR 0042's manager work keeps in the one SQLite file, opened beside the others
 // (open-stores.ts): the nudge sequences' held writes (§ 20), how chain managers want their
 // children reported (§ 6), and the chain managers' inboxes (§ 7) with the router that fills them
-// (§ 5), and the tree rows' attention data with the § 6 counters (§ 17), each connected to the
-// daemon's sinks once they exist (create-daemon.ts).
+// (§ 5) and the delivery that empties them into wakes (§§ 7–8, routing/open-routing.ts), and the tree
+// rows' attention data with the § 6 counters (§ 17), each connected to the daemon's sinks once
+// they exist (create-daemon.ts).
 
 export interface ManagerStores extends Routing {
   held: HeldStore;

@@ -29,8 +29,11 @@ export interface AutoCompact {
   // Due, and no compaction's first reading is still pending.
   due: (session: string) => boolean;
   // Whether the daemon may send the due compaction now, rather than before the manager's next
-  // turn-starting write. The check S2-12's pacing and in-flight wakes, S2-14's operator holds,
-  // S2-16's breaker and S2-17's deliveries pause plug into; none exists yet, so always true.
+  // turn-starting write. The check S2-14's operator holds, S2-16's breaker and S2-17's deliveries
+  // pause plug into; none exists yet, so always true. Delivery (S2-12) deliberately stays out of
+  // it: a wake is sent only to an idle manager with nothing unconsumed, and a wake that finds the
+  // compaction due is held while it runs first (§ 20's hold-and-compact), so the compaction always
+  // goes first (§ 7).
   sendable: (session: string) => boolean;
   // A compaction step the daemon ran ended: its own (`auto`) or a manager's `/compact`. Returns
   // what it counts as: a third errored auto-compaction in a row is failed; a manager's errored

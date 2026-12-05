@@ -145,6 +145,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  parts.services.delivery.stop();
   parts.shell.stopAll();
   parts.transport.stop();
   parts.services.asks.close();
@@ -215,15 +216,15 @@ const env = (config: DaemonConfig) => ({
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
 // The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
-// then the attention tracker (§ 17), so it reads an inbox the router has already written. The
-// account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
-// finds reaches the devices before the event they fold under that account. Transport exists by
-// the time anything emits.
+// then the attention tracker (§ 17), so it reads an inbox the router has already written; then
+// delivery (§ 7), which wakes managers from that inbox. The account usage files a `rate_limit`
+// reading first, so a `session.account` frame for a `/login` it finds reaches the devices before
+// the event they fold under that account. Transport exists by the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
-    sinks: Pick<Services, 'router' | 'attention' | 'accountUsage'>,
+    sinks: Pick<Services, 'router' | 'attention' | 'accountUsage' | 'delivery'>,
   ) =>
   (event: FluxEvent): void => {
     sinks.accountUsage.observe(event);
@@ -233,6 +234,7 @@ const emitter =
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
     sinks.router.observe(event);
     sinks.attention.observe(event);
+    sinks.delivery.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -242,7 +244,7 @@ const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   config: DaemonConfig,
-  services: Pick<Services, 'context' | 'router' | 'attention' | 'accountUsage'>,
+  services: Pick<Services, 'context' | 'router' | 'attention' | 'accountUsage' | 'delivery'>,
 ) => {
   const { context, router, attention } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
@@ -326,6 +328,9 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
   const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config.closeGraceMs);
+  // Delivery (ADR 0042 § 7) sends its wakes through the supervisors, which exist only now.
+  const gated = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
+  services.delivery.connect({ emit, supervisor: supervisors.get, ...gated });
   const update = createUpdateService(
     config,
     () => transport,

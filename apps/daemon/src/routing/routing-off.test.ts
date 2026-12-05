@@ -103,3 +103,25 @@ test('switching forgets a turn seen in part', () => {
   t.finish('c');
   expect(rows(t, 'g')).toEqual([]);
 });
+
+// A digest carried by a wake in flight when routing goes off.
+const inFlight = (t: RouterHarness): number => {
+  put(t, 'd1', 'note', { waking: false });
+  t.wake('g', ['d1']);
+  switchTo(t, false);
+  return t.inbox.entries('g', ['dropped'])[0]?.wakeSeq ?? 0;
+};
+
+test('off drops an in-flight digest, so a failed wake turn cannot bring it back', () => {
+  const t = routerHarness();
+  t.inbox.settle('g', inFlight(t), 'failed');
+  expect(rows(t, 'g')).toEqual([['c', 'note', false, 'dropped']]);
+});
+
+test('archiving a manager while off moves none of its in-flight digests to its heir', () => {
+  const t = routerHarness();
+  inFlight(t);
+  t.sessions.setArchived('g', true);
+  t.router.archived('g');
+  expect(t.inbox.entries('fm', ['queued']).filter((e) => e.child === 'c')).toEqual([]);
+});

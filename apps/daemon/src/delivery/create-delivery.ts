@@ -1,0 +1,293 @@
+import type { FluxEvent, HarnessKind, KnownEvent, RateWindow } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
+
+import { routingGate } from '../routing/routing-gate.ts';
+import type { EventLog } from '../create-event-log.ts';
+import type { SessionRecord, SessionStore } from '../create-session-store.ts';
+import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
+import type { SessionSupervisor } from '../supervisor-types.ts';
+import { sendGate } from './send-gate.ts';
+import type { Binding } from './wake-binding.ts';
+import { wakeBinding } from './wake-binding.ts';
+import { wakeRows } from './wake-rows.ts';
+
+// Delivery (ADR 0042 §§ 7–8): moves a `chain` manager's queued entries into a wake. A queued
+// waking entry starts it; digest entries ride along. The wake goes through the send gate
+// (send-gate.ts) and § 7's pacing: the first waking entry waits 5 seconds so a burst lands
+// together, and deliveries are at least 2 minutes apart, an operator turn on the manager counting
+// as one (from its end, so no wake follows hard on a live conversation). One wake is in flight
+// per manager, bound to the turn it starts (wake-binding.ts). The log reads, in order: the
+// `wake` row, the wake text's `msg.user`, `running`, and that turn's `turn.started`, which lists
+// the `msg.user` in `writes` like any write delivered as it arrives.
+//
+// With the chain gate closed or `routing: off` (routing-gate.ts) it reads nothing and sends
+// nothing, so nothing queued before the switch is delivered after it. Riding along
+// with the operator's message is S2-12b's; settling an in-flight wake across a restart, S2-17's.
+
+// What a wake needs of the manager's supervisor.
+export type WakeTarget = Pick<SessionSupervisor, 'send' | 'state' | 'unconsumed'>;
+
+export interface DeliverySinks {
+  emit: (event: FluxEvent) => void;
+  supervisor: (record: SessionRecord) => WakeTarget;
+  chainGate?: boolean;
+}
+
+export interface Delivery {
+  connect: (sinks: DeliverySinks) => void;
+  observe: (event: FluxEvent) => void;
+  // The operator interrupted the session's running turn (§ 7): a wake turn under way settles as
+  // `interrupted`, and the interrupt counts as an operator turn for pacing.
+  interrupted: (session: string) => void;
+  // The operator wrote to the session: a turn it joins counts as theirs for pacing.
+  operatorWrote: (session: string) => void;
+  // The daemon is stopping: no timer fires and nothing more is sent.
+  stop: () => void;
+}
+
+export interface Timer {
+  cancel: () => void;
+}
+
+export interface DeliveryOptions {
+  log: EventLog;
+  sessions: SessionStore;
+  inbox: InboxStore;
+  // Whether the operator has routing on (§ 15): off, nothing queued is delivered.
+  settings: { getRouting: () => boolean };
+  now?: () => number;
+  schedule?: (run: () => void, ms: number) => Timer;
+}
+
+const firstWaitMs = 5000;
+// The longest delay a timer takes; a longer one fires at once. A hold past it rechecks then.
+const maxDelayMs = 2 ** 31 - 1;
+const spacingMs = 120_000;
+
+interface Pace {
+  // When a waking entry was first seen queued, since the last delivery.
+  firstAt: number | null;
+  // The last delivery's start, or the end of the last operator turn.
+  lastAt: number | null;
+  operatorTurn: boolean;
+  binding: Binding | null;
+  timer: Timer | null;
+}
+
+const realSchedule = (run: () => void, ms: number): Timer => {
+  const handle = setTimeout(run, Math.max(0, ms));
+  handle.unref();
+  return {
+    cancel: () => {
+      clearTimeout(handle);
+    },
+  };
+};
+
+// The delivery's state: one `Pace` per manager, each harness's last `rate_limit` windows.
+interface Core {
+  log: EventLog;
+  sessions: SessionStore;
+  inbox: InboxStore;
+  settings: DeliveryOptions['settings'];
+  now: () => number;
+  schedule: (run: () => void, ms: number) => Timer;
+  paces: Map<string, Pace>;
+  limits: Map<HarnessKind, readonly RateWindow[]>;
+  sinks: DeliverySinks | null;
+  stopped: boolean;
+}
+
+type Live = Core & { sinks: DeliverySinks };
+
+// Delivery watches (binds and settles wakes, tracks rate limits and pacing) whenever the chain gate
+// is open; it starts a wake only while routing is on too (§ 15), so a wake turn in flight when
+// routing goes off still settles, and wakes resume when it comes back on.
+const isOpen = (c: Core): c is Live => !c.stopped && c.sinks !== null && routingGate.open(c.sinks);
+
+const routingOn = (c: Live): boolean => routingGate.on(c.sinks, c.settings);
+
+const paceOf = (c: Core, manager: string): Pace => {
+  const found = c.paces.get(manager) ?? {
+    firstAt: null,
+    lastAt: null,
+    operatorTurn: false,
+    binding: null,
+    timer: null,
+  };
+  c.paces.set(manager, found);
+  return found;
+};
+
+const { recordOf, wakeEvent, textOf } = wakeRows;
+
+const later = (c: Core, manager: string, at: number): void => {
+  const p = paceOf(c, manager);
+  p.timer?.cancel();
+  p.timer = c.schedule(
+    () => {
+      p.timer = null;
+      poke(c, manager, true);
+    },
+    Math.min(at - c.now(), maxDelayMs),
+  );
+};
+
+const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): void => {
+  const p = paceOf(c, manager);
+  if (p.binding !== b) return;
+  p.binding = null;
+  c.inbox.settle(manager, b.wakeSeq, outcome);
+  poke(c, manager, false);
+};
+
+// The supervisor's `conflict`: another write got in first, or the session closed meanwhile.
+const isConflict = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'conflict';
+
+// A send refused with `conflict` puts its entries back without a failure, and gives back the
+// pacing slot it took: nothing was sent. Any other rejection (a spawn that throws) is a failure.
+// The `wake` row commits with the entries' move to `in_flight` and is emitted before the
+// supervisor logs the wake text, so the rows land in § 7's order.
+const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
+  const made: { wake: FluxEvent | null } = { wake: null };
+  const moved = c.inbox.start(manager, ids, (entries) => {
+    made.wake = wakeEvent(c.log, manager, entries);
+    return made.wake.seq;
+  });
+  const { wake } = made;
+  if (wake === null) return;
+  const binding = wakeBinding.bind(wake.seq);
+  const p = paceOf(c, manager);
+  const before = p.lastAt;
+  p.binding = binding;
+  p.lastAt = c.now();
+  p.firstAt = null;
+  c.sinks.emit(wake);
+  s.send(textOf(c, manager, moved), [], [], null, [], 'wake')
+    .then((seq) => {
+      binding.msgSeq = seq;
+      return seq;
+    })
+    .catch((error: unknown) => {
+      if (c.stopped) return;
+      console.error(`flux daemon: session ${manager}: wake not sent: ${String(error)}`);
+      const refused = isConflict(error);
+      if (refused && p.binding === binding) p.lastAt = before;
+      settle(c, manager, binding, refused ? 'refused' : 'failed');
+    });
+};
+
+const gate = (c: Live, manager: string, at: number) => {
+  const record = recordOf(c.sessions, manager);
+  const supervisor = record === null ? null : c.sinks.supervisor(record);
+  const verdict = sendGate.judge({
+    record,
+    state: supervisor?.state() ?? 'ended',
+    unconsumed: supervisor?.unconsumed() ?? false,
+    windows: (record === null ? undefined : c.limits.get(record.harness)) ?? [],
+    now: at,
+  });
+  return { verdict, supervisor };
+};
+
+// Delivers when everything allows it, else waits for a timer or the manager's next event. Only a
+// timer delivers, so a wake is never sent from inside another event's emit.
+const poke = (c: Core, manager: string, fromTimer: boolean): void => {
+  const p = paceOf(c, manager);
+  if (!isOpen(c) || !routingOn(c) || p.binding !== null) return;
+  const queued = c.inbox.entries(manager, ['queued']);
+  if (!queued.some((e) => e.waking)) {
+    p.firstAt = null;
+    return;
+  }
+  const t = c.now();
+  p.firstAt ??= t;
+  const { verdict, supervisor } = gate(c, manager, t);
+  if (!verdict.open) {
+    if (verdict.until !== null) later(c, manager, verdict.until);
+    return;
+  }
+  const due = Math.max(p.firstAt + firstWaitMs, (p.lastAt ?? -Infinity) + spacingMs);
+  if (t < due || !fromTimer || supervisor === null) {
+    later(c, manager, due);
+    return;
+  }
+  const ids = queued.map((e) => e.id);
+  deliver(c, manager, ids, supervisor);
+};
+
+// The operator is at the session: no wake until 2 minutes after this turn of theirs ends.
+// Only for a live `chain` manager, so no other session gets a pace.
+const operatorTurn = (c: Core, session: string): Pace | null => {
+  if (!isOpen(c) || recordOf(c.sessions, session)?.chain !== true) return null;
+  const p = paceOf(c, session);
+  p.operatorTurn = true;
+  p.lastAt = c.now();
+  return p;
+};
+
+const onManager = (c: Core, manager: string, event: KnownEvent): void => {
+  const p = paceOf(c, manager);
+  const outcome = p.binding === null ? null : wakeBinding.observe(p.binding, event);
+  if (outcome !== null && p.binding !== null) settle(c, manager, p.binding, outcome);
+  const answered = event.type === 'ask.answered' && event.payload.by === 'device';
+  const operatorStart =
+    event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true;
+  // An operator's answer carries the turn on as theirs (a manager's answer names `manager`).
+  if (operatorStart || (answered && event.payload.manager === undefined)) operatorTurn(c, manager);
+  const state = event.type === 'session.state' ? event.payload.state : null;
+  const quiet = state === 'idle' || state === 'ended';
+  if (p.operatorTurn && (event.type === 'turn.ended' || quiet)) {
+    p.operatorTurn = false;
+    p.lastAt = c.now();
+  }
+  if (quiet) poke(c, manager, false);
+};
+
+const observe = (c: Core, event: FluxEvent): void => {
+  if (!isOpen(c) || !fluxEvent.isKnown(event)) return;
+  if (event.type === 'routed') poke(c, event.payload.target, false);
+  const record = recordOf(c.sessions, event.session);
+  if (event.type === 'rate_limit' && record !== null) {
+    c.limits.set(record.harness, event.payload.windows);
+  }
+  if (record?.chain === true) onManager(c, event.session, event);
+};
+
+export const createDelivery = (options: DeliveryOptions): Delivery => {
+  const c: Core = {
+    log: options.log,
+    sessions: options.sessions,
+    inbox: options.inbox,
+    settings: options.settings,
+    now: options.now ?? Date.now,
+    schedule: options.schedule ?? realSchedule,
+    paces: new Map(),
+    limits: new Map(),
+    sinks: null,
+    stopped: false,
+  };
+  return {
+    connect: (given) => {
+      c.sinks = given;
+    },
+    observe: (event) => {
+      observe(c, event);
+    },
+    interrupted: (session) => {
+      const b = operatorTurn(c, session)?.binding;
+      if (b !== null && b !== undefined) {
+        if (b.started) b.interrupted = true;
+        else b.cutShort = true;
+      }
+    },
+    operatorWrote: (session) => {
+      operatorTurn(c, session);
+    },
+    stop: () => {
+      c.stopped = true;
+      for (const p of c.paces.values()) p.timer?.cancel();
+    },
+  };
+};
