@@ -64,6 +64,9 @@ export interface Router extends RouterOverride {
   // The session's process exited, `caused` by an interrupt or a close, or not: only the current
   // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
   exited: (session: string, caused: boolean) => void;
+  // A manager is about to close or `/clear` the session: that close makes no entry for it (§ 19).
+  // Null when the close has finished.
+  closing: (session: string, manager: string | null) => void;
   // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
   judge: Parts['judge'];
 }
@@ -121,7 +124,7 @@ const quietOptions = (options: RouterOptions, open: () => boolean) => {
 const quietCalls = (
   parts: Parts,
   open: () => boolean,
-): Pick<Router, 'quietChanged' | 'exited' | 'started' | 'stopping'> => ({
+): Pick<Router, 'quietChanged' | 'exited' | 'closing' | 'started' | 'stopping'> => ({
   stopping: parts.stopping,
   started: (interrupted) => {
     if (open())
@@ -139,6 +142,12 @@ const quietCalls = (
     if (open())
       safely(`session ${session}`, () => {
         parts.exited(session, caused);
+      });
+  },
+  closing: (session, manager) => {
+    if (open())
+      safely(`session ${session}`, () => {
+        parts.closing(session, manager);
       });
   },
 });

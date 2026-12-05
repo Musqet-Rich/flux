@@ -10,6 +10,13 @@ import { attentionFold } from './attention-fold.ts';
 // (attention-fold.ts), the last report's `status:` line, and the unread seq. `Run` is what the
 // event stream says about the session's current turn, kept in memory: after a restart every
 // session is idle (settle-orphans.ts), so nothing of it needs to survive one.
+//
+// Cheap for every session, chain or not: an event that moves only the unread seq writes nothing.
+// That seq is kept in memory and written with the next change the chip shows (a latch, the
+// `status:` line) or the next `session.state` (a turn's start and end), so a turn of any length
+// costs a handful of writes and frames, and the unread count moves at the turn's end. `fold`
+// returns whether the row was written; `flush` writes every unread seq still in memory, before a
+// session list goes to a device (hello, `sessions.list`), so a reconnect counts what it missed.
 
 export interface Run {
   inTurn: boolean;
@@ -57,7 +64,48 @@ const needsValue = (l: Latches): number => {
   return l.askNeeds ? 2 : 1;
 };
 
-export const attentionRow = (db: DatabaseSync) => {
+// The chip's own columns as they stand: nothing to write but the unread seq.
+const unchanged = (
+  row: Record<string, unknown>,
+  next: readonly [number, number | null, unknown],
+): boolean =>
+  next[0] === row['needs_you'] &&
+  next[1] === (row['crashed'] ?? null) &&
+  next[2] === (row['last_status'] ?? null);
+
+// The latches after the event. `crashed` is 1, or 2 when the crash is what set `needs_you`;
+// `needs_you` is 0, 1, or 2 when an escalation while asking is what set it.
+const latchesAfter = (
+  row: Record<string, unknown>,
+  event: KnownEvent,
+  record: SessionSummary,
+  run: Run,
+): Latches => {
+  const crashed = row['crashed'];
+  const was = {
+    needsYou: row['needs_you'] === 1 || row['needs_you'] === 2,
+    crashed: crashed !== null,
+    crashNeeds: crashed === 2,
+    askNeeds: row['needs_you'] === 2,
+  };
+  const context = {
+    routed: record.parent !== undefined,
+    marshal: record.chain === true && record.parent === undefined,
+    parent: record.parent,
+    inTurn: run.inTurn,
+    interrupted: run.interrupted,
+    asking: run.asking,
+  };
+  // A subagent's events are the agent's work, not its outcomes: they move no latch.
+  return event.parent === undefined ? attentionFold(was, event, context) : was;
+};
+
+export interface AttentionRow {
+  fold: (event: KnownEvent, record: SessionSummary, run: Run) => boolean;
+  flush: () => void;
+}
+
+export const attentionRow = (db: DatabaseSync): AttentionRow => {
   const select = db.prepare(
     'SELECT needs_you, crashed, last_status, unread_seq FROM sessions WHERE session = ?',
   );
@@ -65,36 +113,32 @@ export const attentionRow = (db: DatabaseSync) => {
     `UPDATE sessions SET needs_you = ?, crashed = ?, last_status = ?, unread_seq = ?
       WHERE session = ?`,
   );
-  return (event: KnownEvent, record: SessionSummary, run: Run): void => {
+  const unreadOnly = db.prepare('UPDATE sessions SET unread_seq = ? WHERE session = ?');
+  const pending = new Map<string, number>();
+  const flush = (): void => {
+    for (const [session, seq] of pending) unreadOnly.run(seq, session);
+    pending.clear();
+  };
+  const fold = (event: KnownEvent, record: SessionSummary, run: Run): boolean => {
     const row = select.get(event.session);
-    if (row === undefined) return;
-    // `crashed` is 1, or 2 when the crash is what set `needs_you`; `needs_you` is 0, 1, or 2 when
-    // an escalation while asking is what set it.
-    const crashed = row['crashed'];
-    const was = {
-      needsYou: row['needs_you'] === 1 || row['needs_you'] === 2,
-      crashed: crashed !== null,
-      crashNeeds: crashed === 2,
-      askNeeds: row['needs_you'] === 2,
-    };
-    const context = {
-      routed: record.parent !== undefined,
-      marshal: record.chain === true && record.parent === undefined,
-      parent: record.parent,
-      inTurn: run.inTurn,
-      interrupted: run.interrupted,
-      asking: run.asking,
-    };
-    // A subagent's events are the agent's work, not its outcomes: they move no latch.
-    const latches = event.parent === undefined ? attentionFold(was, event, context) : was;
+    if (row === undefined) return false;
+    const latches = latchesAfter(row, event, record, run);
     advance(run, event);
     const eligible = !audit.has(event.type) && !run.wakeOnly;
-    write.run(
+    const before = pending.get(event.session) ?? row['unread_seq'] ?? null;
+    const unread = eligible ? event.seq : before;
+    const next = [
       needsValue(latches),
       latches.crashed ? (latches.crashNeeds ? 2 : 1) : null,
       statusOf(event) ?? row['last_status'] ?? null,
-      eligible ? event.seq : (row['unread_seq'] ?? null),
-      event.session,
-    );
+    ] as const;
+    if (unchanged(row, next) && event.type !== 'session.state') {
+      if (typeof unread === 'number') pending.set(event.session, unread);
+      return false;
+    }
+    pending.delete(event.session);
+    write.run(...next, unread, event.session);
+    return true;
   };
+  return { fold, flush };
 };

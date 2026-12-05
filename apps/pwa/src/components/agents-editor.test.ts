@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { pairedStore } from '../../test/paired-store.ts';
 import { settingsFixture } from '../../test/settings-fixture.ts';
 import { until } from '../../test/until.ts';
+import type { Store } from '../store/create-store.ts';
 import AgentsEditor from './AgentsEditor.vue';
 
 test('lists saved agents, adds one, and sends the whole list on save', async () => {
@@ -144,5 +145,62 @@ test('deletes an agent and sends the shortened list', async () => {
   await until(() => box.calls('settings.set').length === 1);
   await flushPromises();
   expect(box.calls('settings.set')).toEqual([{ agents: [{ name: 'b' }] }]);
+  box.store.stop();
+});
+
+// The chain checkbox (ADR 0042 § 1): only while the box takes the tree calls, only on a manager,
+// saved as `chainAgents` beside the list.
+test('a manager can be made a chain manager behind hello.hierarchy, saved as chainAgents', async () => {
+  const agents = [{ name: 'boss', manager: true }, { name: 'worker' }];
+  const box = await pairedStore([], {
+    'settings.get': () => settingsFixture({ agents, chainAgents: [] }),
+    'settings.set': () => settingsFixture({ agents, chainAgents: ['boss'] }),
+  });
+  await box.store.refreshSettings();
+  const wrapper = mount(AgentsEditor, { props: { store: box.store } });
+  expect(wrapper.find('.agent-chain').exists()).toBe(false);
+  box.store.state.hierarchy = true;
+  await flushPromises();
+  const chain = wrapper.findAll<HTMLInputElement>('.agent-chain');
+  expect(chain.map((c) => c.element.disabled)).toEqual([false, true]);
+  await chain[0]?.setValue(true);
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ agents, chainAgents: ['boss'] }]);
+  await flushPromises();
+  expect(wrapper.find<HTMLInputElement>('.agent-chain').element.checked).toBe(true);
+  box.store.stop();
+});
+
+// The Flux section saved: the box answers with new settings, the agents and chain list as were.
+const otherSectionSaved = (store: Store): void => {
+  const current = store.state.settings;
+  if (current !== null) store.state.settings = { ...current, flux: { ...current.flux } };
+};
+
+// An unsaved Chain tick is an edit: another section's save does not reseed it away, and the
+// box's list in another order is not a change.
+test('an unsaved chain tick survives another section saving; order alone is not a change', async () => {
+  const agents = [
+    { name: 'a', manager: true },
+    { name: 'b', manager: true },
+  ];
+  const box = await pairedStore([], {
+    'settings.get': () => settingsFixture({ agents, chainAgents: ['b', 'a'] }),
+  });
+  await box.store.refreshSettings();
+  box.store.state.hierarchy = true;
+  const wrapper = mount(AgentsEditor, { props: { store: box.store } });
+  await flushPromises();
+  const submit = () => wrapper.find('button[type=submit]');
+  expect(submit().attributes('disabled')).toBeDefined();
+  await wrapper.findAll<HTMLInputElement>('.agent-chain')[0]?.setValue(false);
+  otherSectionSaved(box.store);
+  await flushPromises();
+  expect(wrapper.findAll<HTMLInputElement>('.agent-chain').map((c) => c.element.checked)).toEqual([
+    false,
+    true,
+  ]);
+  expect(submit().attributes('disabled')).toBeUndefined();
   box.store.stop();
 });

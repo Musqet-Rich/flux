@@ -25,7 +25,7 @@ export const sendToTarget = async (
   // would run the harness's own, leaving the box resuming the old context at the next spawn.
   if (sessionLifecycle.isClearCommand(text)) {
     managerRefusals.operatorHeld(options, target);
-    const { seq } = await options.clearSession(target.session);
+    const { seq } = await options.clearSession(target.session, request.session);
     audit(target.session, 'send', clipLine(text));
     return { seq };
   }

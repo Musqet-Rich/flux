@@ -81,8 +81,11 @@ export const attentionHarness = (gate = true): AttentionHarness => {
     sessions.setState(session, next);
     append(session, 'session.state', { state: next });
   };
-  const summary = (session: string): SessionSummary =>
-    sessions.list().find((s) => s.session === session) ?? sessions.get(session);
+  // As a device lists it: what a turn kept in memory written first.
+  const summary = (session: string): SessionSummary => {
+    attention.flush();
+    return sessions.list().find((s) => s.session === session) ?? sessions.get(session);
+  };
   const chips = (): Record<string, string | undefined> =>
     Object.fromEntries(sessions.list().map((s) => [s.session, s.attention]));
   const counts = (): Record<string, { manager: string; child: string }[]> =>

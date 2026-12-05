@@ -7,12 +7,13 @@ export const closeTarget = async (
   options: ManagerControlOptions,
   target: SessionRecord,
   audit: Audit,
+  caller: string,
 ): Promise<unknown> => {
   if (target.archived) {
     throw new DaemonError('bad_params', `session ${target.session} is already archived`);
   }
   managerRefusals.operatorHeld(options, target);
-  await options.archiveSession(target.session);
+  await options.archiveSession(target.session, caller);
   audit(target.session, 'close', `archived ${target.title}`);
   return { archived: target.session };
 };

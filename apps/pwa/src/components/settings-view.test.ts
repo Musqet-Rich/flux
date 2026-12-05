@@ -11,8 +11,8 @@ import SettingsView from './SettingsView.vue';
 
 const open = async (): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
   const box = await pairedStore([], {
-    // A box that takes the context thresholds, so their fields are on screen too.
-    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    // A box that takes the context thresholds and the tree calls, so their fields are on screen.
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true, hierarchy: true }),
     'devices.list': () => [
       { deviceId: 'dev-1', name: 'phone', pairedAt: '2026-01-01T00:00:00Z', current: true },
     ],

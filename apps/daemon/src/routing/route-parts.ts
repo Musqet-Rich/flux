@@ -39,6 +39,8 @@ export interface Parts {
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
   exited: (session: string, caused: boolean) => void;
+  // A manager is about to close or `/clear` the session (idle-watch.ts `closing`).
+  closing: (session: string, manager: string | null) => void;
   // The daemon started: § 6's late completion judges the turns recorded before it (§ 12).
   // `interrupted`: the sessions the restart caught mid-turn.
   started: (interrupted: readonly string[]) => void;
@@ -146,7 +148,7 @@ const quietCalls = ({
   late,
 }: ReturnType<typeof quietParts>): Pick<
   Parts,
-  'quietChanged' | 'exited' | 'unrecord' | 'started' | 'stopping'
+  'quietChanged' | 'exited' | 'closing' | 'unrecord' | 'started' | 'stopping'
 > => ({
   unrecord: (session) => {
     late.forget(session);
@@ -159,6 +161,9 @@ const quietCalls = ({
     tasks.forget(session);
     watch.exited(session, caused);
     late.recheck(session);
+  },
+  closing: (session, manager) => {
+    watch.closing(session, manager);
   },
   started: (interrupted) => {
     watch.resume();

@@ -64,5 +64,9 @@ test('a flat session spawns without --settings', async () => {
 });
 
 test('with the chain gate off, even a chain manager spawns without --settings', async () => {
-  expect(await argv('fm')).not.toContain('--settings');
+  expect(await argv('fm', false)).not.toContain('--settings');
+});
+
+test('with the chain gate unset it is on: a chain manager spawns with --settings', async () => {
+  expect(await argv('fm')).toContain('--settings');
 });

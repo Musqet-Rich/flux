@@ -56,6 +56,11 @@ export interface IdleWatch extends IdleSink {
   recheck: (session: string) => void;
   // Its process exited (its tasks already forgotten); `caused` by an interrupt or a close.
   exited: (session: string, caused: boolean) => void;
+  // A manager is about to close or `/clear` the session (§ 19): if it is the session's nearest
+  // live manager, the close that follows writes no late `idle` into that manager's own inbox.
+  // Null once the close has finished, whether or not a process ended, so the mark never outlives
+  // the close: an interrupt by the operator after it still writes the late `idle`.
+  closing: (session: string, manager: string | null) => void;
   forget: (session: string) => void;
   // After a start: what waited before it is raised for each session now quiet.
   resume: () => void;
@@ -125,7 +130,29 @@ const onEvent = (o: IdleWatchOptions, m: Moves, event: KnownEvent): void => {
 
 interface Keep {
   on: boolean;
+  // The manager closing each session, until its close lands (`closing`).
+  closers: Map<string, string>;
 }
+
+// Every caused exit counts as the operator's own action (digest, § 19): the only daemon-wide
+// close is the daemon's stop, which `keep.on` covers. A manager's own close or `/clear` of the
+// session makes no entry for that manager (§ 19's `write.dropped` rule).
+const closeMove =
+  (
+    o: IdleWatchOptions,
+    pending: Map<string, Pending>,
+    keep: Keep,
+    drop: (session: string, kept?: boolean) => void,
+  ) =>
+  (session: string): void => {
+    const p = pending.get(session);
+    const by = keep.closers.get(session);
+    keep.closers.delete(session);
+    drop(session, keep.on);
+    if (p === undefined || keep.on) return;
+    if (by !== undefined && by === routePlan.nearestLive(o.tree(), session)) return;
+    writeIdle(o, session, { ...p, ended: true }, false);
+  };
 
 // What waits per session, and the moves on it.
 const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>, keep: Keep): Moves => {
@@ -140,11 +167,7 @@ const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>, keep: Keep)
     drop(session);
     writeIdle(o, session, p);
   };
-  const closed = (session: string): void => {
-    const p = pending.get(session);
-    drop(session, keep.on);
-    if (p !== undefined && !keep.on) writeIdle(o, session, { ...p, ended: true }, false);
-  };
+  const closed = closeMove(o, pending, keep, drop);
   // Idle now: raise when its open tasks stop counting, or now if none is open any more (one ended
   // inside a `{self}` turn, or with a process a nudge sequence carried on past).
   const arm = (session: string): void => {
@@ -180,6 +203,7 @@ const restarts = (
   w: { pending: Map<string, Pending>; carried: Map<string, boolean>; keep: Keep; m: Moves },
 ): Pick<IdleWatch, 'forget' | 'stopping' | 'resume'> => ({
   forget: (session) => {
+    w.keep.closers.delete(session);
     const p = w.pending.get(session);
     p?.timer?.cancel();
     w.pending.delete(session);
@@ -202,7 +226,7 @@ const restarts = (
 
 export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
   const pending = new Map<string, Pending>();
-  const keep: Keep = { on: false };
+  const keep: Keep = { on: false, closers: new Map() };
   const m = movesOf(o, pending, keep);
   // The `batch` of an idle a turn's start dropped, for that turn's end (the turn a task's end
   // starts reports as its batch, R4).
@@ -233,6 +257,10 @@ export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
     exited: (session, caused) => {
       if (caused) m.closed(session);
       else m.raise(session, true);
+    },
+    closing: (session, manager) => {
+      if (manager === null) keep.closers.delete(session);
+      else keep.closers.set(session, manager);
     },
     ...restarts(o, { pending, carried, keep, m }),
   };

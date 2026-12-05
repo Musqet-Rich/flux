@@ -262,6 +262,24 @@ test('send of a bare /clear clears the target through the shared op, audited as 
   });
 });
 
+// The flip (ADR 0042): with the chain gate on, as by default, a plain manager is not `chain`, so
+// its open sets no parent and its /clear and close are what they were.
+test('with the chain gate on, a plain manager opens, clears and closes as before', async () => {
+  const { handle, opened, cleared, archived, sessions } = setup([], true);
+  await handle({
+    type: 'session.open',
+    session: 'mgr',
+    repo: '/r',
+    branch: 'x',
+    harness: 'claude',
+  });
+  await handle({ type: 'session.send', session: 'mgr', target: 's2', text: '/clear' });
+  await handle({ type: 'session.close', session: 'mgr', target: 's2' });
+  expect(opened).toEqual([{ repo: '/r', branch: 'x', harness: 'claude' }]);
+  expect([cleared, archived]).toEqual([['s2'], ['s2']]);
+  expect(sessions.get('s2')).not.toHaveProperty('parent');
+});
+
 // A manager's `/compact` (ADR 0042 § 20) is the compaction step, tagged `self`, not a plain send;
 // a word that only starts with it is an ordinary message.
 test('send of /compact, with or without a focus, goes to the compaction step and is audited', async () => {

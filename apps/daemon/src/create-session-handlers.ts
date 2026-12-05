@@ -1,4 +1,4 @@
-import type { CodeRef, RpcMethods } from '@flux/protocol';
+import type { CodeRef, RpcMethods, SessionSummary } from '@flux/protocol';
 import { attachment, protocolVersion } from '@flux/protocol';
 
 import type { Peer } from './create-device-channels.ts';
@@ -147,6 +147,13 @@ const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string,
   return Promise.resolve({});
 };
 
+// The session list as a device gets it: the unread seqs a running turn kept in memory written
+// first (attention-row.ts), so a reconnect counts what it missed.
+const listed = (ctx: HandlerContext): SessionSummary[] => {
+  ctx.attention?.flush();
+  return ctx.sessions.list();
+};
+
 // The tree methods ride along here (create-tree-handlers.ts), keeping the root's imports in limit.
 // `alerts`: the notifier stamps live frames (ADR 0042 § 13, create-daemon.ts).
 const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['result']> => {
@@ -154,7 +161,7 @@ const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['re
   return Promise.resolve({
     protocol: protocolVersion,
     daemon: ctx.daemonName,
-    sessions: ctx.sessions.list(),
+    sessions: listed(ctx),
     vapidPublicKey: ctx.vapidPublicKey,
     agents: ctx.agents,
     version,
@@ -171,7 +178,7 @@ const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['re
 export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & TreeHandlers => ({
   hello: (_p, peer) => hello(ctx, peer),
   'events.sync': (p) => Promise.resolve(ctx.log.read(p.session, p.since)),
-  'sessions.list': () => Promise.resolve(ctx.sessions.list()),
+  'sessions.list': () => Promise.resolve(listed(ctx)),
   'sessions.cost': (p) => Promise.resolve(sessionCost(ctx.log, ctx.sessions.get(p.session))),
   'sessions.create': (p) => sessionCreateOps.fromParams(ctx, p),
   'sessions.createHelp': (p) => sessionCreateOps.help(ctx, p),

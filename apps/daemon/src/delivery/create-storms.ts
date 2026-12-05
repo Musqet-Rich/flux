@@ -107,6 +107,15 @@ const sidesOf = (options: Options, held: Held, escalation: Escalation) =>
     newId: () => randomBytes(4).toString('hex'),
   });
 
+// One step of a trip, a fault in it logged rather than thrown.
+const logged = (manager: string, what: string, run: () => void): void => {
+  try {
+    run();
+  } catch (error) {
+    console.error(`flux daemon: session ${manager}: ${what}: ${String(error)}`);
+  }
+};
+
 const partsOf = (options: Options, held: Held) => {
   const escalation = createEscalation(options);
   const sides = sidesOf(options, held, escalation);
@@ -115,10 +124,15 @@ const partsOf = (options: Options, held: Held) => {
     db: options.db,
     now,
     schedule,
-    // The paused chip moves first, so a throw in the trip's own push leaves no stale chip.
+    // The paused chip moves first, and each step is logged on its own, so a throw in either
+    // never skips the other: no stale chip, no lost trip push.
     tripped: (manager) => {
-      held.edges.changed();
-      sides.managerTripped(manager);
+      logged(manager, 'paused chip not moved', () => {
+        held.edges.changed();
+      });
+      logged(manager, 'trip not told', () => {
+        sides.managerTripped(manager);
+      });
     },
     batch: (manager) => {
       if (!held.edges.live()) return false;

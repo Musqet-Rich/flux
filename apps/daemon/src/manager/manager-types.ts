@@ -23,10 +23,12 @@ export interface ManagerControlOptions {
   // wire; returns the new session's summary. `opener` (the calling manager, ADR 0042 § 9) is written
   // with the row, so it is there even if the create fails after the insert.
   openSession: (params: OpenParams, opener: string) => Promise<SessionSummary>;
-  // The shared archive op (session-lifecycle.ts): closes the agent and hides the session.
-  archiveSession: (session: string) => Promise<void>;
-  // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034).
-  clearSession: (session: string) => Promise<{ seq: number }>;
+  // The shared archive op (session-lifecycle.ts): closes the agent and hides the session. `by`,
+  // the manager closing it, is told to the router first (ADR 0042 § 19: no entry for itself).
+  archiveSession: (session: string, by?: string) => Promise<void>;
+  // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034); `by` as
+  // for the archive.
+  clearSession: (session: string, by?: string) => Promise<{ seq: number }>;
   // The saved Agents, to refuse opening a manager (§6).
   getAgents: () => AgentSpec[];
   // Whether the chain gate is open (ADR 0042 § 1, chain-gate.ts); absent means the gate constant.
