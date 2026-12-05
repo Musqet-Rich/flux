@@ -5,7 +5,9 @@
 // locale's own order. `full` is the whole date and time for the hover title. Locale is the
 // device's unless a caller (a test) passes one; the clock is 24-hour whatever the locale, as
 // the stamp is a fixed HH:MM. Formatters are built once per locale and shape, since every
-// bubble recomputes together when the day turns.
+// bubble recomputes together when the day turns. A formatter keeps the time zone it was built
+// in, so the cache is dropped when the zone changes; that is checked only when `now` is a new
+// object (useToday moves it only on a new day or zone), not once per bubble.
 
 export interface MessageTime {
   short: string;
@@ -40,6 +42,19 @@ const format = (shape: Shape, at: Date, locale: string | undefined): string => {
   return formatter.format(at);
 };
 
+const zoneOf = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
+let cachedNow: Date | undefined;
+let cachedZone = zoneOf();
+
+const checkZone = (now: Date): void => {
+  if (now === cachedNow) return;
+  cachedNow = now;
+  const zone = zoneOf();
+  if (zone === cachedZone) return;
+  cachedZone = zone;
+  formatters.clear();
+};
+
 const sameDay = (a: Date, b: Date): boolean =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&
@@ -53,5 +68,6 @@ const shortShape = (at: Date, now: Date): Shape => {
 export const messageTime = (ts: string, now: Date, locale?: string): MessageTime | null => {
   const at = new Date(ts);
   if (Number.isNaN(at.getTime())) return null;
+  checkZone(now);
   return { short: format(shortShape(at, now), at, locale), full: format('full', at, locale) };
 };
