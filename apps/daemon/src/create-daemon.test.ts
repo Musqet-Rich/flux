@@ -135,7 +135,12 @@ test('pair, create a session, talk to the agent, sync the log', async () => {
     entries: [{ name: 'README.md', kind: 'file' }],
   });
   await expect(call(d, 'fs.read', { session, path: '../x' })).rejects.toThrow('bad_params');
-  expect(await call(d, 'sessions.cost', { session })).toMatchObject({ turns: 2 });
+  // The fixture's `result` lines report Claude's running total, 0.3327 then 0.3962: the second
+  // turn cost the difference, so the session cost the last total, not the two added.
+  expect(await call(d, 'sessions.cost', { session })).toMatchObject({
+    turns: 2,
+    costUsd: expect.closeTo(0.396245, 9),
+  });
   await call(d, 'sessions.archive', { session });
   expect(await call(d, 'sessions.list', {})).toContainEqual(
     expect.objectContaining({ session, archived: true, worktreeExists: true }),

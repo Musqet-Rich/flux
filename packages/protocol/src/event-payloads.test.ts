@@ -101,6 +101,8 @@ const cases: [EventType, unknown, boolean][] = [
   ['turn.ended', { usage: { ...usage, cacheWrite: -1 } }, false],
   ['turn.ended', { durationMs: 1.5 }, false],
   ['turn.ended', { costUsd: 'free' }, false],
+  ['turn.ended', { costUsd: 0.06, totalCostUsd: 0.4 }, true],
+  ['turn.ended', { totalCostUsd: 'free' }, false],
   ['turn.ended', { contextTokens: 120_000 }, true],
   ['turn.ended', { contextTokens: 1.5 }, false],
   ['rate_limit', { windows: [] }, true],
