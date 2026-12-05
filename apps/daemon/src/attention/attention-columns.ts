@@ -5,11 +5,13 @@ import { attentionChip } from './attention-chip.ts';
 // The session row's attention columns as the summary sends them (ADR 0042 § 17), read by the
 // session store. `needs_you` is NULL until the attention tracker has seen the session, which it
 // does only behind the chain gate, so with the gate closed every summary reads as it did before.
-// `with_manager` is read from the inbox in the same query, so it is never stale.
+// `with_manager` is read from the inbox in the same query, so it is never stale, and so is § 12's
+// deliveries pause (`deliveries_paused`).
 
 const read = `needs_you, crashed, last_status, unread_seq, breaker, EXISTS (SELECT 1 FROM inbox
   WHERE inbox.child = sessions.session AND inbox.manager = sessions.parent
-  AND inbox.state IN ('queued', 'in_flight')) AS with_manager`;
+  AND inbox.state IN ('queued', 'in_flight')) AS with_manager,
+  EXISTS (SELECT 1 FROM deliveries_paused) AS restart_paused`;
 
 const fields = (row: Record<string, unknown>, state: SessionState): AttentionSummary => {
   if (typeof row['needs_you'] !== 'number') return {};
@@ -23,6 +25,7 @@ const fields = (row: Record<string, unknown>, state: SessionState): AttentionSum
     down: row['down'] === 1,
     withManager: row['with_manager'] === 1,
     paused: typeof row['breaker'] === 'string',
+    pausedSinceRestart: row['restart_paused'] === 1 && row['chain'] === 1,
   });
   return {
     attention,

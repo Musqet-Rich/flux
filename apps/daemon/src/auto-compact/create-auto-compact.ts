@@ -29,8 +29,8 @@ export interface AutoCompact {
   // Due, and no compaction's first reading is still pending.
   due: (session: string) => boolean;
   // Whether the daemon may send the due compaction now, rather than before the manager's next
-  // turn-starting write. False while its breaker is tripped (§ 11); S2-14's operator holds and
-  // S2-17's deliveries pause plug in here too. Delivery (S2-12) deliberately stays out of
+  // turn-starting write. False while its breaker is tripped (§ 11) or § 12's deliveries pause is
+  // set; S2-14's operator holds plug in here too. Delivery (S2-12) deliberately stays out of
   // it: a wake is sent only to an idle manager with nothing unconsumed, and a wake that finds the
   // compaction due is held while it runs first (§ 20's hold-and-compact), so the compaction always
   // goes first (§ 7).
@@ -73,7 +73,10 @@ const parts = ({ db, sessions, settings }: Options) => {
       VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const forget = db.prepare('DELETE FROM auto_compact WHERE session = ?');
-  const paused = db.prepare('SELECT 1 FROM sessions WHERE session = ? AND breaker IS NOT NULL');
+  const paused = db.prepare(
+    `SELECT 1 FROM sessions WHERE session = ?
+      AND (breaker IS NOT NULL OR EXISTS (SELECT 1 FROM deliveries_paused))`,
+  );
   const gate: { chainGate?: boolean } = {};
   return {
     gate,

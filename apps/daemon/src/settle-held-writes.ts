@@ -6,7 +6,6 @@ import type { HeldStore, HeldWrite } from './create-held-store.ts';
 import type { PushMessage } from './create-notifier.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { dropHeldWrites } from './drop-held-writes.ts';
-import { selfUpdateMarker } from './self-update-marker.ts';
 
 // What a daemon start does with the writes a nudge sequence was holding when the last daemon
 // stopped (ADR 0042 § 20, amending ADR 0017's restart). After a self-update the held writes are
@@ -64,17 +63,11 @@ const settle = (options: SettleHeldOptions, selfUpdate: boolean): string[] => {
   return [];
 };
 
+// At start, alongside settling, the self-update marker (self-update-marker.ts) decides, read
+// once by settle-orphans.ts, which hands the same answer to ADR 0042 § 12's restart.
 export interface HeldAtStart extends SettleHeldOptions {
   dataDir: string;
   now: Date;
 }
 
-// At start, alongside settling: the marker decides. Returns the sessions a self-update left
-// holding writes, for their supervisors to resume.
-const atStart = (options: HeldAtStart): string[] =>
-  settle(options, selfUpdateMarker.consume(options.dataDir, options.now));
-
-export const settleHeldWrites: { settle: typeof settle; atStart: typeof atStart } = {
-  settle,
-  atStart,
-};
+export const settleHeldWrites: { settle: typeof settle } = { settle };

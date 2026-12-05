@@ -194,6 +194,12 @@ const schema = `
     resets_at TEXT NOT NULL,
     PRIMARY KEY (key, name)
   );
+  -- The box-wide deliveries pause after a restart (ADR 0042 § 12, delivery/restart-pause.ts): one
+  -- row while paused, saying since when.
+  CREATE TABLE IF NOT EXISTS deliveries_paused (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    since TEXT NOT NULL
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.

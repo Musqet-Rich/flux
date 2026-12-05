@@ -1,6 +1,7 @@
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { settleAsks } from './settle-asks.ts';
+import { selfUpdateMarker } from './self-update-marker.ts';
 import type { HeldAtStart } from './settle-held-writes.ts';
 import { settleHeldWrites } from './settle-held-writes.ts';
 
@@ -24,10 +25,15 @@ export interface Settled {
   sessions: number;
   // Sessions a self-update left holding writes, for their supervisors to resume.
   resume?: string[];
+  // The sessions caught mid-turn, and whether a self-update restarted the daemon (the marker,
+  // read only where held writes are settled), for ADR 0042 § 12's restart (settle-restart.ts).
+  interrupted?: string[];
+  selfUpdate?: boolean;
 }
 
 export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOptions): Settled => {
-  const settled: Settled = { asks: 0, sessions: 0 };
+  const interrupted: string[] = [];
+  const settled = { asks: 0, sessions: 0, interrupted };
   for (const summary of sessions.list()) {
     if (summary.state !== 'running' && summary.state !== 'waiting_user') continue;
     const { session } = summary;
@@ -38,7 +44,10 @@ export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOption
       payload: { state: 'idle', reason: 'daemon restarted' },
     });
     settled.sessions += 1;
+    settled.interrupted.push(session);
   }
   if (heldWrites === undefined) return settled;
-  return { ...settled, resume: settleHeldWrites.atStart({ ...heldWrites, log, sessions }) };
+  const selfUpdate = selfUpdateMarker.consume(heldWrites.dataDir, heldWrites.now);
+  const resume = settleHeldWrites.settle({ ...heldWrites, log, sessions }, selfUpdate);
+  return { ...settled, resume, selfUpdate };
 };
