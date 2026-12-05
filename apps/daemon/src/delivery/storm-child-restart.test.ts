@@ -40,3 +40,14 @@ test('a storm on before a restart keeps demoting until its hour ends, with no se
   expect(r.pushes).toEqual([]);
   expect(notes(r)).toHaveLength(1);
 });
+
+test('a storm on before a restart flushes what it demoted when its hour ends', () => {
+  const h = deliveryHarness();
+  same(h, ['e1', 'e2', 'e3']);
+  h.advance(20 * minute);
+  const r = h.restart();
+  r.advance(40 * minute);
+  r.advance(5000);
+  expect(r.sent).toHaveLength(1);
+  expect(r.sent[0]).toContain('e3');
+});

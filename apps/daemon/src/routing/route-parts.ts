@@ -40,7 +40,8 @@ export interface Parts {
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
   exited: (session: string, caused: boolean) => void;
   // The daemon started: § 6's late completion judges the turns recorded before it (§ 12).
-  started: () => void;
+  // `interrupted`: the sessions the restart caught mid-turn.
+  started: (interrupted: readonly string[]) => void;
   judge: PhoneParts['judge'];
 }
 
@@ -154,8 +155,8 @@ const quietCalls = ({
     watch.exited(session, caused);
     late.recheck(session);
   },
-  started: () => {
-    late.resume();
+  started: (interrupted) => {
+    late.resume(interrupted);
   },
 });
 

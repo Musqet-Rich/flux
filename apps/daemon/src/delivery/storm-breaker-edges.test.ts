@@ -83,6 +83,7 @@ test('a batch that throws is logged, and the next slot an hour on is still armed
       return { cancel: () => {} };
     },
     tripped: () => {},
+    restartPaused: () => false,
     batch: () => {
       throw new RangeError('database is locked');
     },

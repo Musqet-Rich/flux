@@ -362,8 +362,10 @@ const holdCalls = (c: Core): Pick<Delivery, 'holdEnded' | 'release'> => {
   };
 };
 
-// Every burst wait starts again from now and each `chain` manager is looked at.
+// Each tripped breaker's batch slot is armed (a start's settling has run), every burst wait
+// starts again from now and each `chain` manager is looked at.
 const look = (c: Core): void => {
+  c.storms.armed();
   for (const p of c.paces.values()) forget(p);
   for (const s of c.sessions.list()) if (s.chain === true) poke(c, s.session, false);
 };
@@ -426,7 +428,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     live: () => isOpen(c),
     // A crash nobody caused during a started wake turn fails it, even if the turn carries on.
     exited: (session, caused) => {
-      const b = paceOf(c, session).binding;
+      const b = c.paces.get(session)?.binding;
       if (!caused && b?.started === true) b.crashed = true;
     },
     resumeAll: () => {

@@ -24,7 +24,9 @@ import { subtreeQuiet } from './subtree-quiet.ts';
 // tail and reports, digest when its question is a § 19 repeat or already waking in the parent's
 // inbox. Never for the field marshal or an orphan, which have no live parent. The records are the
 // routing marks' `late_turn` (late-record.ts), so they survive a closed agent and a daemon
-// restart, after which every one is judged again (`resume`, § 12); only an archive or an unchain
+// restart, after which each is judged again (`resume`, § 12), but for a manager with a session
+// the restart caught mid-turn in its subtree, since settling's own idles produce nothing; only an
+// archive or an unchain
 // forgets one.
 
 export interface LateCompletion {
@@ -33,7 +35,7 @@ export interface LateCompletion {
   // Re-runs the test on the session and each of its ancestors.
   recheck: (session: string) => void;
   // After a start: re-runs the test on every manager with a record.
-  resume: () => void;
+  resume: (interrupted: readonly string[]) => void;
   // The session's agent was closed: its timer and progress flush go, its record stays.
   closed: (session: string) => void;
   forget: (session: string) => void;
@@ -132,8 +134,10 @@ export const lateCompletion = (o: LateOptions): LateCompletion => {
     recheck: (session) => {
       for (const m of [session, ...o.tree().ancestors(session)]) fire(o, st, m);
     },
-    resume: () => {
-      for (const m of o.marks.lateSessions()) fire(o, st, m);
+    resume: (interrupted) => {
+      const tree = o.tree();
+      const cut = new Set(interrupted.flatMap((s) => [s, ...tree.ancestors(s)]));
+      for (const m of o.marks.lateSessions()) if (!cut.has(m)) fire(o, st, m);
     },
     closed: (session) => {
       cancel(st, session);

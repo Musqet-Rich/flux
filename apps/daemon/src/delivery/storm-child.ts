@@ -13,7 +13,7 @@ import { stormRebuild } from './storm-rebuild.ts';
 // a manager is due while one of them is still queued in its inbox, wherever it has moved, and
 // stops being due once each has been delivered, dropped or superseded. Copies to several managers
 // share an entry id, so each id counts once. Kept in memory, and rebuilt from the inbox at a start
-// (`resume`, storm-rebuild.ts), a storm still on included, though without its flush.
+// (`resume`, storm-rebuild.ts), a storm still on included.
 
 export interface ChildDeps {
   inbox: InboxStore;
@@ -167,6 +167,7 @@ const resume = (s: State, managers: readonly string[]): void => {
     c.delivered = r.delivered;
     c.recent = r.recent;
     if (r.stormAt === null || c.timer !== null) continue;
+    for (const id of r.demoted) c.demoted.add(id);
     c.timer = s.d.schedule(
       () => {
         end(s, r.child, c);

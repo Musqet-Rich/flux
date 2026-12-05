@@ -43,6 +43,8 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
   const writes = { pending: write(columns.pending), armed: write(columns.armed) };
   const late = db.prepare('SELECT late_turn FROM routing_marks WHERE session = ?');
   const setLate = write('late_turn');
+  // Clearing never makes a row for a session that has none.
+  const clearLate = db.prepare('UPDATE routing_marks SET late_turn = NULL WHERE session = ?');
   const lateSessions = db.prepare(
     'SELECT session FROM routing_marks WHERE late_turn IS NOT NULL ORDER BY session',
   );
@@ -63,7 +65,8 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
       return typeof json === 'string' ? json : null;
     },
     setLate: (session, json) => {
-      setLate.run(session, json);
+      if (json === null) clearLate.run(session);
+      else setLate.run(session, json);
     },
     lateSessions: () => lateSessions.all().map((row) => String(row['session'])),
     forget: (session) => {

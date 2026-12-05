@@ -1,7 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import { restartPause } from './restart-pause.ts';
-
 // A `chain` manager's breaker (ADR 0042 § 11). More than 24 wake turns in a rolling 60 minutes
 // trips it: the 25th paced wake is not sent, deliveries to the manager pause, and one `storm`
 // push says so. Its waking entries then go to the phone in one batched push 10 minutes after the
@@ -13,7 +11,8 @@ import { restartPause } from './restart-pause.ts';
 // row's `paused` chip reads it. Across a restart (§ 12) the rolling count is rebuilt from the
 // logged `wake` rows without `operator` since it last started over (`breaker_since`, a trip or a
 // reset), and a batch slot that passed while the daemon was down, or while § 12's deliveries
-// pause held it (restart-pause.ts), goes at once (`breaker_batch`, the last batch).
+// pause held it (restart-pause.ts), goes at once (`breaker_batch`, the last batch that ran). No
+// slot is armed at a start until the restart's settling has run (`resume`, from delivery's look).
 
 export interface StormTimer {
   cancel: () => void;
@@ -25,8 +24,11 @@ export interface BreakerDeps {
   schedule: (run: () => void, ms: number) => StormTimer;
   // The episode's one `storm` push.
   tripped: (manager: string) => void;
-  // A batch slot: the manager's waking entries go to the phone in one push.
-  batch: (manager: string) => void;
+  // A batch slot: the manager's waking entries go to the phone in one push; false when it was
+  // skipped (routing off), which passes the slot unrecorded.
+  batch: (manager: string) => boolean;
+  // § 12's deliveries pause is set: a slot waits for it to lift.
+  restartPaused: () => boolean;
 }
 
 export interface StormBreaker {
@@ -38,8 +40,10 @@ export interface StormBreaker {
   paused: (manager: string) => boolean;
   // The operator sent to it: a tripped breaker resets, its count with it. True when it was tripped.
   reset: (manager: string) => boolean;
-  // Arms each tripped breaker's next batch slot, at once if one has passed unsent: after a start,
-  // where it first rebuilds the rolling counts, and when § 12's deliveries pause lifts.
+  // Rebuilds the rolling counts from the log (once, at a start).
+  rebuild: () => void;
+  // Arms each tripped breaker's next batch slot, at once if one has passed unsent: once a start's
+  // settling has run, and when § 12's deliveries pause lifts.
   resume: () => void;
   stop: () => void;
 }
@@ -80,7 +84,6 @@ const statements = (db: DatabaseSync) => ({
 interface Core {
   d: BreakerDeps;
   st: ReturnType<typeof statements>;
-  pause: ReturnType<typeof restartPause>;
   wakes: Map<string, number[]>;
   timers: Map<string, StormTimer>;
   rebuilt: boolean;
@@ -108,10 +111,10 @@ const arm = (c: Core, manager: string, at: number): void => {
     c.timers.delete(manager);
     try {
       const since = trippedAt(c, manager);
-      if (since === null || c.pause.paused()) return;
-      c.st.batched.run(iso(c.d.now()), manager);
-      arm(c, manager, nextSlot(since, c.d.now()));
-      c.d.batch(manager);
+      if (since === null || c.d.restartPaused()) return;
+      const t = c.d.now();
+      arm(c, manager, nextSlot(since, t));
+      if (c.d.batch(manager)) c.st.batched.run(iso(t), manager);
     } catch (error) {
       console.error(`flux daemon: session ${manager}: breaker batch failed: ${String(error)}`);
     }
@@ -164,11 +167,9 @@ const reset = (c: Core, manager: string): boolean => {
 };
 
 export const stormBreaker = (d: BreakerDeps): StormBreaker => {
-  const pause = restartPause(d.db);
   const c: Core = {
     d,
     st: statements(d.db),
-    pause,
     wakes: new Map(),
     timers: new Map(),
     rebuilt: false,
@@ -180,6 +181,9 @@ export const stormBreaker = (d: BreakerDeps): StormBreaker => {
     },
     paused: (manager) => trippedAt(c, manager) !== null,
     reset: (manager) => reset(c, manager),
+    rebuild: () => {
+      if (!c.rebuilt) rebuild(c);
+    },
     resume: () => {
       if (!c.rebuilt) rebuild(c);
       for (const row of c.st.tripped.all()) {

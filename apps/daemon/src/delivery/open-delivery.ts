@@ -15,7 +15,7 @@ export interface OpenedDelivery {
 }
 
 export const openDelivery = (
-  options: Omit<DeliveryOptions, 'pause'> & { recheck?: () => void },
+  options: Omit<DeliveryOptions, 'pause'> & { recheck?: (interrupted: readonly string[]) => void },
 ): OpenedDelivery => {
   const pause = restartPause(options.db);
   const delivery = createDelivery({ ...options, pause });

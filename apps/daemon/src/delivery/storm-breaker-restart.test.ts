@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
-import { restartPause } from './restart-pause.ts';
+import { restartRig } from '../../test/restart-rig.ts';
 
 // A manager's breaker across a daemon restart (ADR 0042 §§ 11–12), through a fresh delivery over
 // the same database: the rolling count is rebuilt from the paced `wake` rows since it last
@@ -27,10 +27,13 @@ const tripped = (): DeliveryHarness => {
   return h;
 };
 
-// The daemon was down for `ms`: the old delivery stops, a new one starts that much later.
+// The daemon was down for `ms`, then a self-update's start: the old delivery stops, a new one
+// starts that much later, and the start's settling runs, setting no pause.
 const downFor = (h: DeliveryHarness, ms: number): DeliveryHarness => {
   h.delivery.stop();
-  return deliveryHarness(true, { db: h.db, t: h.now() + ms });
+  const r = deliveryHarness(true, { db: h.db, t: h.now() + ms });
+  restartRig.settle(r, { selfUpdate: true });
+  return r;
 };
 
 const types = (h: DeliveryHarness): string[] => h.pushes.map((p) => p.type);
@@ -82,10 +85,14 @@ test('a slot not yet due after a restart keeps its time', () => {
   expect(types(r)).toEqual(['storm']);
 });
 
-test('a slot held by the deliveries pause goes once the pause lifts', () => {
+test('no slot fires before settling, and after a normal start one waits for the pause to lift', () => {
   const h = tripped();
-  restartPause(h.db).pause(new Date(h.now()));
-  const r = downFor(h, 30 * minute);
+  h.delivery.stop();
+  const r = deliveryHarness(true, { db: h.db, t: h.now() + 30 * minute });
+  r.advance(0);
+  expect(r.pushes).toEqual([]);
+  restartRig.settle(r, {});
+  expect(restartRig.paused(r)).toBe(true);
   r.advance(30 * minute);
   expect(r.pushes).toEqual([]);
   expect(r.states()['late']).toBe('queued');
