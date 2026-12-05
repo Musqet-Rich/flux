@@ -4,7 +4,7 @@
 // Spawns pi the way the daemon does, plays a fake control socket for the Flux tools, and writes
 // <scenario>.jsonl (stdout as emitted), <scenario>.stderr.txt and <scenario>.meta.json, then
 // runs the mechanical scrub (../../scrub-fixtures.ts) over them, as part of capturing.
-// Real pi, real provider, real money: keep the prompts small.
+// Real pi and a real model (a local Ollama one by default, README.md): keep the prompts small.
 import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -68,7 +68,8 @@ const scenarios: Record<string, Scenario> = {
   },
   interrupt: {
     args: [],
-    prompt: 'Write the numbers from 1 to 300, one per line, and nothing else.',
+    prompt:
+      'Use the write tool to write the numbers from 1 to 300, one per line, to numbers.txt. Then say done.',
     sessionId: '44444444-4444-4444-8444-444444444444',
     abortOnDelta: true,
   },
@@ -102,7 +103,11 @@ const args = [
   sessionDir,
   '--session-id',
   chosen.sessionId,
+  // As spawn-pi.ts passes them, so nothing in ~/.pi changes what a capture records.
   '--no-approve',
+  '--no-extensions',
+  '--no-skills',
+  '--no-prompt-templates',
   // Signed thinking blocks are opaque base64 the secret scanner refuses; the daemon itself
   // leaves thinking to pi's settings, and the parser skips thinking events either way.
   '--thinking',
@@ -110,9 +115,10 @@ const args = [
   '--extension',
   extension,
   '--append-system-prompt',
-  // The daemon's own prompt (src/flux-prompt.ts, as spawn-pi.ts passes it), imported rather than
-  // copied, so a capture never records a prompt the daemon no longer sends (#227).
-  fluxPrompt.system(),
+  // The prompt a flat session gets (src/flux-prompt.ts with operator-prompt.ts's line, as
+  // for-agent.ts passes it), imported rather than copied, so a capture never records a prompt
+  // the daemon no longer sends (#227).
+  fluxPrompt.system(fluxPrompt.operatorReply),
   ...chosen.args,
 ];
 console.error('pi', args.join(' '));

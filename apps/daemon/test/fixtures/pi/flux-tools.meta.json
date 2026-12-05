@@ -12,10 +12,13 @@
     "--session-id",
     "33333333-3333-4333-8333-333333333333",
     "--no-approve",
+    "--no-extensions",
+    "--no-skills",
+    "--no-prompt-templates",
     "--thinking",
     "off",
     "--extension",
     "--append-system-prompt",
-    "You are running unattended under Flux. The operator is on a phone. For any material decision (design choices, destructive actions, ambiguous requirements) call flux_ask instead of guessing. Call flux_notify with level \"done\" when the task is complete and \"blocked\" when you cannot proceed. When the operator asked for a deliverable they will want on their device, offer it with flux_file_send; do not offer every file you touch."
+    "You are running unattended under Flux. The operator is on a phone. For any material decision (design choices, destructive actions, ambiguous requirements) call flux_ask instead of guessing. Call flux_notify with level \"done\" when the task is complete and \"blocked\" when you cannot proceed. When the operator asked for a deliverable they will want on their device, offer it with flux_file_send; do not offer every file you touch.\n\nWhen you are answering the operator's own message, your reply is the status: you need no flux_notify, and a question in it reaches the operator. Use flux_notify on the turns nobody is watching."
   ]
 }
