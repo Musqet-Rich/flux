@@ -204,8 +204,9 @@ interface Waiting {
   deadline: number;
   // What the wait is measured against: the state when it began, or the first one read.
   from: PrState | null;
-  // The read the last look saw, if any.
-  prior?: PrState;
+  // The last read before the one now, if any: a sighting, so a poll that read nothing new (it
+  // failed, or skipped the PR) is not taken for a second read.
+  prior?: PrSighting;
   signal: AbortSignal | undefined;
 }
 
@@ -218,7 +219,7 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
   if (seen !== undefined && from !== null) {
     const now = seen.state;
     const { until, sha } = request;
-    const prior = w.prior === undefined ? {} : { prior: w.prior };
+    const prior = w.prior?.state && w.prior !== seen ? { prior: w.prior.state } : {};
     const outcome = prWaitMet({
       until,
       from,
@@ -238,7 +239,8 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
   if (woken === 'halted') {
     throw new DaemonError('internal', 'the daemon is stopping; ask again once it is back');
   }
-  const next = seen === undefined ? w : { ...w, prior: seen.state };
+  // Each read is a new sighting; the same one again is no read at all.
+  const next = seen === undefined || seen === w.prior ? w : { ...w, prior: seen };
   return woken === 'polled' ? look(options, { ...next, from }) : out();
 };
 

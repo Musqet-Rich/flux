@@ -285,6 +285,11 @@ test('a wait on a named commit stops when someone else pushes over it', async ()
   await h.poller.tick();
   // One read of a third head may be a push in between: it must hold for a second.
   expect(await pending(waiting)).toBe(true);
+  // A poll that fails reads nothing new: the same read is not a second one.
+  h.github.fail('boom');
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.fail(null);
   await h.poller.tick();
   expect(await waiting).toMatchObject({
     outcome: 'moved',
