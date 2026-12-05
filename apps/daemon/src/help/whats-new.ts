@@ -33,6 +33,7 @@ export const whatsNew: WhatsNewSection[] = [
       'Cancelling flux_ask now settles the question as aborted on the box too.',
       'The sidebar header is tidier and session titles keep their words before the state chip gives way.',
       'Managers have flux_session_wait: it waits until a session is idle, asks a question, or reports done or blocked (up to 60 minutes), instead of polling flux_session_read.',
+      "Deleting a session's worktree is now refused before the session is stopped when it holds uncommitted or unpushed work, so a refused delete leaves the agent running.",
     ],
   },
 ];
