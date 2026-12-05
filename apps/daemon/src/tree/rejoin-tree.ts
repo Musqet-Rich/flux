@@ -28,7 +28,7 @@ const fits = (tree: TreeIndex, parent: string, session: string): boolean => {
 };
 
 export const rejoinTree = (
-  ctx: Pick<HandlerContext, 'chainGate' | 'sessions'>,
+  ctx: Pick<HandlerContext, 'chainGate' | 'sessions' | 'router'>,
   record: SessionRecord,
 ): void => {
   if (!chainGate.open(ctx)) return;
@@ -38,5 +38,7 @@ export const rejoinTree = (
   if (unassigned) ctx.sessions.clearParent(session);
   const secondRoot = parent === undefined && tree.roots().some((s) => s.session !== session);
   if (record.chain !== true || !(unassigned || secondRoot)) return;
-  unchain.apply(ctx.sessions, unchain.plan(tree, session));
+  const plan = unchain.plan(tree, session);
+  ctx.router?.unchaining(plan);
+  unchain.apply(ctx.sessions, plan);
 };

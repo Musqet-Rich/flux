@@ -175,6 +175,22 @@ const requeue = (st: Statements, back: InboxEntry, at: string): void => {
   st.supersede.run(at, back.manager, back.id);
 };
 
+// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
+// the newest (creation, then row order) survives and absorbs the rest, whichever inbox each came
+// from, so an older `done` already there never hides a newer `blocked`.
+const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
+  const queued = listed(st.list.all(moved.manager, '["queued"]'));
+  const group = coalesceEntry
+    .replaced(moved.child, moved.kind, queued)
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const survivor = group.at(-1);
+  if (survivor === undefined || group.length < 2) return;
+  const older = group.slice(0, -1);
+  const merged = mergedRow(coalesceEntry.merge(survivor, older));
+  st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
+  for (const e of older) st.supersede.run(at, e.manager, e.id);
+};
+
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
   const st = { ...statements(db), ...overrideStatements(db) };
   const stamp = (): string => now().toISOString();
@@ -215,7 +231,7 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
         const at = stamp();
         const moved = listed(st.move.all(to, at, from));
         st.dropAll.run(at, from);
-        for (const e of moved) requeue(st, e, at);
+        for (const e of moved) coalesceMoved(st, e, at);
         return moved;
       }),
   };

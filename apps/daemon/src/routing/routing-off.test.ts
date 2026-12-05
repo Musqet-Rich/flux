@@ -14,6 +14,17 @@ const told = (t: RouterHarness, session: string, pushed: 'ok' | 'red' = 'ok'): v
   t.sessions.setContext(session, { ...t.sessions.context(session), notified: 'red', pushed });
 };
 
+const toldAll = (t: RouterHarness, sessions: string[]): void => {
+  for (const s of sessions) told(t, s);
+};
+
+// An entry put straight into `g`'s inbox, about `c` unless named: shapes the router doesn't make
+// yet (a waking `context-high`, § 20's flags).
+const put = (t: RouterHarness, id: string, kind: string, extra: object = {}): void => {
+  const entry = { id, manager: 'g', child: 'c', kind, waking: true, text: id, ...extra };
+  t.inbox.add(entry, () => {});
+};
+
 const switchTo = (t: RouterHarness, on: boolean): void => {
   t.settings.setRouting(on);
   t.router.switched(on);
@@ -23,7 +34,7 @@ test('off pushes waking entries now, drops queued digest, and re-arms routed ses
   const t = routerHarness();
   t.turn('c', { notifies: [blocked] });
   t.router.contextHigh('c2', 'red', 310_000);
-  for (const s of ['c', 'c2', 'g', 'f']) told(t, s);
+  toldAll(t, ['c', 'c2', 'g', 'f']);
   switchTo(t, false);
   expect(rows(t, 'g')).toEqual([
     ['c', 'blocked', true, 'escalated'],
@@ -52,4 +63,43 @@ test('a phone push honours the notify toggles', () => {
   t.turn('c', { notifies: [blocked] });
   switchTo(t, false);
   expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'blocked', true, 'escalated']], []]);
+});
+
+test('an ask goes as an ask under notifyOnAsk; pushed or held entries are not pushed again', () => {
+  const t = routerHarness();
+  put(t, 'a1', 'ask', { askId: 'k1' });
+  put(t, 'p1', 'note', { child: 'c2', operatorPushed: true });
+  put(t, 's1', 'note', { child: 'o', stuckExempt: true });
+  switchTo(t, false);
+  expect(t.entries('g').map((e) => e.state)).toEqual(['escalated', 'escalated', 'escalated']);
+  expect(t.pushes).toEqual([{ session: 'c', type: 'ask', summary: 'a1' }]);
+});
+
+test('a waking context-high goes as context-red, and counts as told only once pushed', () => {
+  const t = routerHarness();
+  put(t, 'h1', 'context-high');
+  told(t, 'c');
+  switchTo(t, false);
+  expect([t.pushes, t.sessions.context('c').notified]).toEqual([
+    [{ session: 'c', type: 'context-red', summary: 'h1' }],
+    'red',
+  ]);
+});
+
+test('with every toggle off a waking context-high is not pushed, and is re-armed', () => {
+  const t = routerHarness();
+  t.settings.set({ notifyOnAsk: false, notifyOnIdle: false, notifyOnDone: false });
+  put(t, 'h1', 'context-high');
+  told(t, 'c');
+  switchTo(t, false);
+  expect([t.pushes, t.sessions.context('c').notified]).toEqual([[], 'high']);
+});
+
+test('switching forgets a turn seen in part', () => {
+  const t = routerHarness();
+  t.turn('c', { notifies: [blocked], end: 'open' });
+  switchTo(t, false);
+  switchTo(t, true);
+  t.finish('c');
+  expect(rows(t, 'g')).toEqual([]);
 });

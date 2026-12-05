@@ -19,6 +19,7 @@ import { unchain } from './unchain.ts';
 const dropChain = (ctx: HandlerContext, record: SessionRecord): Promise<TreeChange> => {
   const plan = unchain.plan(treeIndex(ctx.sessions), record.session);
   for (const session of plan.unchained) treeTarget.idle(ctx.sessions.get(session));
+  ctx.router?.unchaining(plan);
   unchain.apply(ctx.sessions, plan);
   if (record.parent !== undefined) ctx.sessions.clearParent(record.session);
   return closeChanged(ctx, plan.unchained).then(() => ({

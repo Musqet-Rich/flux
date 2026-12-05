@@ -21,8 +21,8 @@ export interface OverrideOptions {
   write: (child: string, drafts: Drafts) => void;
   // Routing is on (routing-gate.ts): with it off nothing is routed, so nothing is unrouted either.
   live: () => boolean;
-  // Pushes an entry to the phone, under the operator's notify toggles.
-  phone: (entry: InboxEntry) => void;
+  // Pushes an entry to the phone, under the operator's notify toggles; true when it was sent.
+  phone: (entry: InboxEntry) => boolean;
 }
 
 // Routed: not a `chain` manager, and with a live `chain` ancestor (§ 22).
@@ -56,11 +56,12 @@ const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: st
 
 // § 10's escalation of one open entry: `escalated` on the child's log, and a push unless the phone
 // already has it (`operatorPushed`) or a nudge sequence's idle push will carry it (`stuckExempt`).
-const escalate = (o: OverrideOptions, entry: InboxEntry, reason: string): void => {
-  if (!o.inbox.escalate(entry.manager, entry.id)) return;
+// True when a push was sent.
+const escalate = (o: OverrideOptions, entry: InboxEntry, reason: string): boolean => {
+  if (!o.inbox.escalate(entry.manager, entry.id)) return false;
   const payload = { reason, entryId: entry.id, target: entry.manager };
   o.emit(o.log.append(entry.child, { type: 'escalated', payload }));
-  if (!entry.operatorPushed && !entry.stuckExempt) o.phone(entry);
+  return !entry.operatorPushed && !entry.stuckExempt && o.phone(entry);
 };
 
 export const overrideParts: {

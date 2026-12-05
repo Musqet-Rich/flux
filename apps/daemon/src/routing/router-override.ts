@@ -1,17 +1,20 @@
 import type { FluxEvent, FluxSettings } from '@flux/protocol';
 
 import type { PushMessage } from '../create-notifier.ts';
-import type { InboxEntry } from './inbox-entry.ts';
+import type { UnchainPlan } from '../tree/unchain.ts';
 import { override } from './override.ts';
 import type { OverrideOptions } from './override-parts.ts';
 import type { Parts } from './route-parts.ts';
+import { phoneEntry } from './phone-entry.ts';
 import { routingGate } from './routing-gate.ts';
 import { routingOff } from './routing-off.ts';
 
 // The router's § 15 calls (ADR 0042, create-router.ts), each only with the chain gate open
 // (`gated`): the session was just archived; the operator is about to detach it (`parent` null) or
 // re-parent it; `routing` was just switched (off escalates and drops; either way the tallies go,
-// so a turn half-seen is never routed). `live` is routing on (routing-gate.ts).
+// so a turn half-seen is never routed); a tree call or an unarchive is about to unchain. `live` is
+// routing on (routing-gate.ts). A fault is logged, never thrown: the archive or tree call it
+// rides on has already been saved, and its caller still has steps to run.
 
 export interface RouterSinks {
   emit: (event: FluxEvent) => void;
@@ -24,6 +27,7 @@ export interface RouterOverride {
   archived: (session: string) => void;
   detaching: (session: string, parent: string | null) => void;
   switched: (on: boolean) => void;
+  unchaining: (change: UnchainPlan) => void;
 }
 
 export interface RouterOverrideOptions extends Pick<OverrideOptions, 'sessions' | 'inbox' | 'log'> {
@@ -33,19 +37,18 @@ export interface RouterOverrideOptions extends Pick<OverrideOptions, 'sessions' 
   sinks: () => RouterSinks | null;
 }
 
+const guarded = (what: string, run: () => void): void => {
+  try {
+    run();
+  } catch (error) {
+    console.error(`flux daemon: routing override (${what}) failed: ${String(error)}`);
+  }
+};
+
 export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
   const gated = (): boolean => {
     const sinks = o.sinks();
     return sinks !== null && routingGate.open(sinks);
-  };
-  // An entry the phone gets instead of a manager: an ask under `notifyOnAsk`, else `notifyOnDone`.
-  const phone = (entry: InboxEntry): void => {
-    const ask = entry.kind === 'ask';
-    const flux = o.settings.get();
-    if (ask ? flux.notifyOnAsk : flux.notifyOnDone) {
-      const message = { session: entry.child, type: ask ? 'ask' : 'notify', summary: entry.text };
-      void o.sinks()?.push?.(message);
-    }
   };
   const sides: OverrideOptions = {
     ...o,
@@ -53,19 +56,32 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
     write: (child, drafts) => {
       if (o.live()) o.parts.write(child, drafts);
     },
-    phone,
+    phone: phoneEntry(o.settings, (message) => void o.sinks()?.push?.(message)),
+  };
+  const run = (what: string, step: () => void): void => {
+    if (gated()) guarded(what, step);
   };
   return {
     archived: (session) => {
-      if (gated()) override.archived(sides, session);
+      run(`archive ${session}`, () => {
+        override.archived(sides, session);
+      });
     },
     detaching: (session, parent) => {
-      if (gated()) override.detaching(sides, session, parent);
+      run(`detach ${session}`, () => {
+        override.detaching(sides, session, parent);
+      });
+    },
+    unchaining: (change) => {
+      run('unchain', () => {
+        override.unchaining(sides, change);
+      });
     },
     switched: (on) => {
-      if (!gated()) return;
-      if (!on) routingOff(sides);
-      for (const s of o.sessions.list()) o.parts.closed(s.session);
+      run('routing switch', () => {
+        if (!on) routingOff(sides);
+      });
+      if (gated()) for (const s of o.sessions.list()) o.parts.closed(s.session);
     },
   };
 };
