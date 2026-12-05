@@ -80,6 +80,8 @@ export interface Delivery {
   live: () => boolean;
   // § 12: lifts the deliveries pause, if set, and looks at every `chain` manager's inbox again.
   resumeAll: () => void;
+  // Looks at every `chain` manager's inbox again, lifting nothing (a self-update's start).
+  look: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -385,17 +387,21 @@ const switched = (c: Core): void => {
   for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
 };
 
+// Every burst wait starts again from now and each `chain` manager is looked at.
+const look = (c: Core): void => {
+  for (const p of c.paces.values()) forget(p);
+  for (const s of c.sessions.list()) if (s.chain === true) poke(c, s.session, false);
+};
+
 // § 12's deliveries pause lifts, if set: every stuck clock starts again from now, and the tree
-// rows' chips move. Every burst wait starts again from now and each `chain` manager is looked at,
-// which a self-update's start also needs, with nothing paused, for the entries it sent back.
+// rows' chips move. Only the operator lifts it: a send to a `chain` manager, or "resume all".
 const resumeAll = (c: Core): void => {
   if (!isOpen(c)) return;
   if (c.pause?.lift() === true) {
     c.storms.resumed();
     c.sinks.treeChanged?.();
   }
-  for (const p of c.paces.values()) forget(p);
-  for (const s of c.sessions.list()) if (s.chain === true) poke(c, s.session, false);
+  look(c);
 };
 
 // The delivery's state from its options: the real clock and timers unless given.
@@ -443,6 +449,9 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     live: () => isOpen(c),
     resumeAll: () => {
       resumeAll(c);
+    },
+    look: () => {
+      if (isOpen(c)) look(c);
     },
     stop: () => {
       c.stopped = true;

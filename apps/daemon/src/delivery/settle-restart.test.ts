@@ -1,60 +1,15 @@
 import { expect, test } from 'vitest';
 
-import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
-import type { PushMessage } from '../create-notifier.ts';
-import { restartPause } from './restart-pause.ts';
-import type { RestartFacts } from './settle-restart.ts';
-import { settleRestart } from './settle-restart.ts';
+import { restartRig } from '../../test/restart-rig.ts';
 
 // A start's routing work (ADR 0042 § 12) over delivery's real stores: a manager `m` with a
-// captain `c`, and a general `g` under `m` where a test adds one. The daemon restarts with
-// `h.restart()`, then this runs as create-daemon.ts runs it.
+// captain `c`. The daemon restarts with `h.restart()`, then this runs as a start runs it
+// (restart-rig.ts). Its edges are in settle-restart-edges.test.ts.
 
 const minute = 60_000;
 
-const heldPush: PushMessage = {
-  session: 'c',
-  type: 'restarted',
-  summary: 'Flux restarted; these held messages were not delivered: your message to Captain.',
-};
-
-interface Run {
-  pushes: PushMessage[];
-}
-
-const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
-  const run: Run = { pushes: [] };
-  let n = 0;
-  const restart = settleRestart({
-    ...h,
-    settings: { get: () => h.flux, getRouting: () => h.routing.on },
-    pause: restartPause(h.db),
-    newId: () => {
-      n += 1;
-      return `r${String(n)}`;
-    },
-  });
-  const all = { selfUpdate: false, interrupted: [], held: [], now: new Date(h.now()), ...facts };
-  restart(all, (message) => {
-    run.pushes.push(message);
-    return Promise.resolve();
-  });
-  return run;
-};
-
-const kinds = (h: DeliveryHarness) => h.entries().map((e) => [e.id, e.kind, e.waking, e.state]);
-
-// A wake carrying `e1` is in flight, and an ask waits queued, when the daemon stops.
-const midWake = (): DeliveryHarness => {
-  const h = deliveryHarness();
-  h.add({ id: 'e1' });
-  h.advance(5000);
-  h.add({ id: 'a1', kind: 'ask', askId: 'k1', waking: true });
-  return h.restart();
-};
-
-const paused = (h: DeliveryHarness): boolean => restartPause(h.db).paused();
+const { settle, midWake, heldPush, paused, kinds } = restartRig;
 
 test('after a self-update, the wake in flight goes again with the captain’s restarted entry', () => {
   const h = midWake();
@@ -130,48 +85,4 @@ test('a box with nothing in flight restarts silently', () => {
   const run = settle(h, {});
   expect(run.pushes).toEqual([]);
   expect(paused(h)).toBe(true);
-});
-
-test('with routing off, nobody is told of an interrupted turn', () => {
-  const h = midWake();
-  h.routing.on = false;
-  settle(h, { interrupted: ['c'] });
-  expect(h.entries().filter((e) => e.kind === 'restarted')).toEqual([]);
-});
-
-test('with every notify toggle off, nothing is pushed', () => {
-  const h = midWake();
-  h.flux.notifyOnAsk = false;
-  h.flux.notifyOnIdle = false;
-  h.flux.notifyOnDone = false;
-  expect(settle(h, { interrupted: ['c'] }).pushes).toEqual([]);
-});
-
-test('an interrupted general leaves its manager only a digest note', () => {
-  const h = deliveryHarness();
-  h.sessions.create({
-    session: 'g',
-    title: 'General',
-    repo: '/r',
-    worktree: '/w/g',
-    branch: 'b',
-    base: 'HEAD',
-    harness: 'claude',
-    parent: 'm',
-    manager: true,
-    chain: true,
-  });
-  settle(h, { selfUpdate: true, interrupted: ['g'] });
-  expect(h.entries().map((e) => [e.child, e.kind, e.waking, e.text])).toEqual([
-    ['g', 'note', false, 'restarted; resuming its own captains'],
-  ]);
-});
-
-test('with the chain gate closed, only the held-write push goes', () => {
-  const h = deliveryHarness(false);
-  h.add({ id: 'e1' });
-  const run = settle(h, { interrupted: ['c'], held: [heldPush] });
-  expect(run.pushes).toEqual([heldPush]);
-  expect(kinds(h)).toEqual([['e1', 'done', true, 'queued']]);
-  expect(paused(h)).toBe(false);
 });

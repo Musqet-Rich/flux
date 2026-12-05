@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
+import { restartPause } from './restart-pause.ts';
 
 // § 10's escalation (ADR 0042), create-escalation.ts: time held by a rate limit, the one
 // `rate_limited` push per hold, and the fold that keeps escalations to one push a minute.
@@ -68,4 +69,14 @@ test('escalations within a minute of a push fold into one follow-up, asks first'
     type: 'ask',
     summary: '2 more for you: three?; two',
   });
+});
+
+test('no rate_limited push while § 12’s deliveries pause is set', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  restartPause(h.db).pause(new Date(h.now()));
+  limited(h, 1, 70);
+  h.advance(11 * minute);
+  expect(escalations(h, 'm')).toEqual([]);
+  expect(h.pushes).toEqual([]);
 });

@@ -44,9 +44,21 @@ const summary = (lines: string[]): string =>
 const anyToggle = (flux: FluxSettings): boolean =>
   flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
 
+// After a self-update a held `wake` (ADR 0042 § 7) is dropped, not delivered: the start sends its
+// entries back to `queued` and wakes the manager afresh (delivery/settle-restart.ts), so its old
+// text would carry them twice. No wake exists with the chain gate closed.
+const dropWakes = (options: SettleHeldOptions, sessions: readonly string[]): string[] => {
+  for (const session of sessions) {
+    const wakes = options.held.held(session).filter((w) => w.sender.kind === 'wake');
+    const seqs = wakes.map((w) => w.seq);
+    if (seqs.length > 0) dropHeldWrites(options, session, 'daemon restarted', seqs);
+  }
+  return options.held.sessions();
+};
+
 const settle = (options: SettleHeldOptions, selfUpdate: boolean): string[] => {
   const sessions = options.held.sessions();
-  if (selfUpdate) return sessions;
+  if (selfUpdate) return dropWakes(options, sessions);
   const lines: string[] = [];
   let first: string | null = null;
   for (const session of sessions) {
