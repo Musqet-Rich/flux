@@ -23,6 +23,8 @@ export interface DeliveryHarness {
   sent: string[];
   // Every timer delay asked for.
   delays: number[];
+  // The operator's `routing` setting (§ 15), which a test may switch off.
+  routing: { on: boolean };
   // Adds an entry to `m`'s inbox and emits its `routed` event.
   add: (entry: Partial<NewEntry> & { id: string }) => void;
   // Appends to a session's log and emits it.
@@ -86,34 +88,10 @@ const stores = (clock: { t: number }) => {
   return { log, sessions, inbox: createInboxStore(db, date) };
 };
 
-export const deliveryHarness = (chainGate = true): DeliveryHarness => {
-  const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const { log, sessions, inbox } = stores(clock);
-  const { schedule, advance, delays } = timers(clock);
-  const delivery = createDelivery({ log, sessions, inbox, now: () => clock.t, schedule });
-  const append = (session: string, type: string, payload: unknown): FluxEvent => {
-    const event = log.append(session, { type, payload } as never);
-    delivery.observe(event);
-    return event;
-  };
-  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: null };
-  const sent: string[] = [];
-  const target: WakeTarget = {
-    send: (text) => {
-      if (manager.refuse === 'conflict') return Promise.reject(new DaemonError('conflict', 'no'));
-      if (manager.refuse === 'broken')
-        return Promise.reject(new DaemonError('agent_unavailable', 'spawn'));
-      sent.push(text);
-      return Promise.resolve(append('m', 'msg.user', { text }).seq);
-    },
-    state: () => manager.state,
-    unconsumed: () => manager.unconsumed,
-  };
-  const emit = (e: FluxEvent): void => {
-    delivery.observe(e);
-  };
-  delivery.connect({ emit, supervisor: () => target, chainGate });
-  const add = (entry: Partial<NewEntry> & { id: string }): void => {
+// Adds an entry to `m`'s inbox and emits its `routed` event, as the router does.
+const adder =
+  (log: EventLog, inbox: ReturnType<typeof stores>['inbox'], delivery: Delivery) =>
+  (entry: Partial<NewEntry> & { id: string }): void => {
     let routed: FluxEvent | null = null;
     inbox.add(
       { manager: 'm', child: 'c', kind: 'done', waking: true, text: 'x', ...entry },
@@ -126,6 +104,45 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
     );
     if (routed !== null) delivery.observe(routed);
   };
+
+// The manager's supervisor at its edge: it logs the wake's `msg.user`, or refuses as told.
+const fakeTarget = (
+  manager: DeliveryHarness['manager'],
+  sent: string[],
+  append: DeliveryHarness['append'],
+): WakeTarget => ({
+  send: (text) => {
+    if (manager.refuse === 'conflict') return Promise.reject(new DaemonError('conflict', 'no'));
+    if (manager.refuse === 'broken') {
+      return Promise.reject(new DaemonError('agent_unavailable', 'spawn'));
+    }
+    sent.push(text);
+    return Promise.resolve(append('m', 'msg.user', { text }).seq);
+  },
+  state: () => manager.state,
+  unconsumed: () => manager.unconsumed,
+});
+
+export const deliveryHarness = (chainGate = true): DeliveryHarness => {
+  const clock = { t: Date.UTC(2026, 11, 4, 10) };
+  const { log, sessions, inbox } = stores(clock);
+  const { schedule, advance, delays } = timers(clock);
+  const routing = { on: true };
+  const settings = { getRouting: () => routing.on };
+  const delivery = createDelivery({ log, sessions, inbox, settings, now: () => clock.t, schedule });
+  const append = (session: string, type: string, payload: unknown): FluxEvent => {
+    const event = log.append(session, { type, payload } as never);
+    delivery.observe(event);
+    return event;
+  };
+  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: null };
+  const sent: string[] = [];
+  const target = fakeTarget(manager, sent, append);
+  const emit = (e: FluxEvent): void => {
+    delivery.observe(e);
+  };
+  delivery.connect({ emit, supervisor: () => target, chainGate });
+  const add = adder(log, inbox, delivery);
   const turn = (ended: object = {}): void => {
     append('m', 'turn.started', { provenance: ['wake'] });
     append('m', 'turn.ended', ended);
@@ -134,5 +151,18 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const entries = (): InboxEntry[] => inbox.entries('m', all);
   const states = (): Record<string, string> =>
     Object.fromEntries(entries().map((e) => [e.id, e.state]));
-  return { log, delivery, manager, sent, delays, add, append, turn, advance, states, entries };
+  return {
+    log,
+    delivery,
+    manager,
+    sent,
+    delays,
+    routing,
+    add,
+    append,
+    turn,
+    advance,
+    states,
+    entries,
+  };
 };

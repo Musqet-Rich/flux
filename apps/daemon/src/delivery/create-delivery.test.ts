@@ -15,6 +15,14 @@ test('with the chain gate closed nothing is delivered', () => {
   expect(h.states()).toEqual({ e1: 'queued' });
 });
 
+test('with routing switched off nothing queued is delivered', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.routing.on = false;
+  h.advance(10 * minute);
+  expect(h.sent).toEqual([]);
+});
+
 test('the first waking entry waits 5 seconds, so a burst lands together', () => {
   const h = deliveryHarness();
   h.add({ id: 'e1' });

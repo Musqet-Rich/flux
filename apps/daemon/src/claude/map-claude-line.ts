@@ -3,6 +3,7 @@ import { guards } from '@flux/protocol';
 
 import type { EventInput } from '../create-event-log.ts';
 import type { Mapped } from '../create-session-supervisor.ts';
+import { claudeCost } from './claude-cost.ts';
 import type { ClaudeLine } from './parse-stream-line.ts';
 import { toolSummary } from './tool-summary.ts';
 
@@ -26,6 +27,10 @@ export interface Pending {
   // main agent's result; cleared at each main-agent `result`, so a boundary with no status in
   // its own turn counts as successful (ADR 0042 § 20).
   compactResults?: Map<string, string>;
+  // The running total the last `result` reported (claude-cost.ts), the base the next turn's cost
+  // is a step from when its `result` does not say what it cost alone. Kept across processes, as
+  // the total carries on across a `--resume`.
+  costTotal?: number;
 }
 
 // Hook stderr is for the timeline, not an archive (protocol.md § 5).
@@ -100,19 +105,37 @@ const toolResult = (line: ClaudeLine & { kind: 'tool_result' }, pending: Pending
   return { events, filesChanged };
 };
 
+// The main agent's running total and what the turn cost (protocol.md § 5 `turn.ended`): the
+// result's own figure where it gives one, else its step from the total the last result named.
+// With no last total in hand (the daemon restarted under a resumed agent) the step is unknown and
+// no cost is given; the session's cost is folded from the totals (session-cost.ts) either way. A
+// subagent's result, should one come, is inside the main agent's total and names none of it.
+const turnCost = (line: ClaudeLine & { kind: 'result' }, pending: Pending) => {
+  const { totalCostUsd, sinceLastUsd } = line;
+  if (totalCostUsd === undefined || line.parent !== undefined) return {};
+  const before = pending.costTotal;
+  pending.costTotal = totalCostUsd;
+  if (sinceLastUsd !== undefined) return { costUsd: sinceLastUsd, totalCostUsd };
+  if (before === undefined) return { totalCostUsd };
+  return { costUsd: claudeCost.step(before, totalCostUsd), totalCostUsd };
+};
+
 const result = (line: ClaudeLine & { kind: 'result' }, pending: Pending): Mapped => {
   if (line.parent === undefined) pending.compactResults?.clear();
-  const mapped = turnEnded(line);
+  const mapped = turnEnded(line, turnCost(line, pending));
   return line.isError ? { ...mapped, turnError: true } : mapped;
 };
 
-const turnEnded = (line: ClaudeLine & { kind: 'result' }): Mapped => ({
+const turnEnded = (
+  line: ClaudeLine & { kind: 'result' },
+  cost: { costUsd?: number; totalCostUsd?: number },
+): Mapped => ({
   turnEnded: true,
   events: [
     {
       type: 'turn.ended',
       payload: {
-        ...(line.costUsd === undefined ? {} : { costUsd: line.costUsd }),
+        ...cost,
         ...(line.durationMs === undefined ? {} : { durationMs: line.durationMs }),
         ...(line.numTurns === undefined ? {} : { numTurns: line.numTurns }),
         ...(line.stopReason === undefined ? {} : { stopReason: line.stopReason }),

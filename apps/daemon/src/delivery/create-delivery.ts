@@ -1,7 +1,7 @@
 import type { FluxEvent, HarnessKind, KnownEvent, RateWindow } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-import { chainGate } from '../chain-gate.ts';
+import { routingGate } from '../routing/routing-gate.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
@@ -20,7 +20,8 @@ import { wakeRows } from './wake-rows.ts';
 // `wake` row, the wake text's `msg.user`, `running`, and that turn's `turn.started`, which lists
 // the `msg.user` in `writes` like any write delivered as it arrives.
 //
-// With the chain gate closed (chain-gate.ts) it reads nothing and sends nothing. Riding along
+// With the chain gate closed or `routing: off` (routing-gate.ts) it reads nothing and sends
+// nothing, so nothing queued before the switch is delivered after it. Riding along
 // with the operator's message is S2-12b's; settling an in-flight wake across a restart, S2-17's.
 
 // What a wake needs of the manager's supervisor.
@@ -52,6 +53,8 @@ export interface DeliveryOptions {
   log: EventLog;
   sessions: SessionStore;
   inbox: InboxStore;
+  // Whether the operator has routing on (§ 15): off, nothing queued is delivered.
+  settings: { getRouting: () => boolean };
   now?: () => number;
   schedule?: (run: () => void, ms: number) => Timer;
 }
@@ -86,6 +89,7 @@ interface Core {
   log: EventLog;
   sessions: SessionStore;
   inbox: InboxStore;
+  settings: DeliveryOptions['settings'];
   now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
   paces: Map<string, Pace>;
@@ -96,7 +100,8 @@ interface Core {
 
 type Live = Core & { sinks: DeliverySinks };
 
-const isOpen = (c: Core): c is Live => !c.stopped && c.sinks !== null && chainGate.open(c.sinks);
+const isOpen = (c: Core): c is Live =>
+  !c.stopped && c.sinks !== null && routingGate.on(c.sinks, c.settings);
 
 const paceOf = (c: Core, manager: string): Pace => {
   const found = c.paces.get(manager) ?? {
@@ -251,6 +256,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     log: options.log,
     sessions: options.sessions,
     inbox: options.inbox,
+    settings: options.settings,
     now: options.now ?? Date.now,
     schedule: options.schedule ?? realSchedule,
     paces: new Map(),

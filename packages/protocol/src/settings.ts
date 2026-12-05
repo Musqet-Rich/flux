@@ -19,6 +19,9 @@ export interface FluxSettings {
   // whichever it leaves out (`bad_params` otherwise).
   contextHighTokens?: number;
   contextRedTokens?: number;
+  // The routing kill switch (ADR 0042 § 15), on by default: off returns the box to flat
+  // notifications. Sent, and accepted in a patch, only once `chain` can be set.
+  routing?: boolean;
 }
 
 export interface EnvSettings {
@@ -109,6 +112,7 @@ const fluxKeys = [
   'notifyOnDone',
   'contextHighTokens',
   'contextRedTokens',
+  'routing',
 ];
 const harnessConfigKeys = ['claudeMd', 'settingsJson'];
 const agentKeys = ['name', 'harness', 'model', 'effort', 'role', 'tools', 'manager'];
@@ -155,7 +159,8 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isBoolean(v['notifyOnIdle']) &&
   isBoolean(v['notifyOnDone']) &&
   isOptional(v['contextHighTokens'], isTokenCount) &&
-  isOptional(v['contextRedTokens'], isTokenCount);
+  isOptional(v['contextRedTokens'], isTokenCount) &&
+  isOptional(v['routing'], isBoolean);
 
 const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isRecord(v) &&
@@ -166,7 +171,8 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['notifyOnIdle'], isBoolean) &&
   isOptional(v['notifyOnDone'], isBoolean) &&
   isOptional(v['contextHighTokens'], isTokenCount) &&
-  isOptional(v['contextRedTokens'], isTokenCount);
+  isOptional(v['contextRedTokens'], isTokenCount) &&
+  isOptional(v['routing'], isBoolean);
 
 const isEnv = (v: unknown): v is EnvSettings =>
   isRecord(v) &&

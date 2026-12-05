@@ -163,6 +163,7 @@ export const claudeAdapter = (cwd: string, options: ClaudeAdapterOptions): Agent
       pending.agents.clear();
       pending.thinking = null;
       pending.compactResults?.clear();
+      // `pending.costTotal` stays: Claude's running total carries on across a `--resume`.
       forget(known);
     },
   };

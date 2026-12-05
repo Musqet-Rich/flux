@@ -13,8 +13,8 @@ import { treeTarget } from './tree-target.ts';
 // parent becomes a general in the same call (make-chain.ts); anything else moves under `parent`
 // once the tree rules pass, its subtree with it, and keeps running: only a `chain` change closes
 // an agent. `null` sends it to Unassigned, except a `chain` manager, which may be re-parented or
-// archived but not detached (§ 15): it would become a second root. What goes with a detach
-// (the entries about it, § 15) is the inbox's, not this call's.
+// archived but not detached (§ 15): it would become a second root. The router drops the entries
+// about a session detached or moved (§§ 15, 20) before the tree changes.
 
 const unassign = (ctx: HandlerContext, record: SessionRecord): TreeChange => {
   if (record.parent !== undefined && record.chain === true) {
@@ -23,7 +23,9 @@ const unassign = (ctx: HandlerContext, record: SessionRecord): TreeChange => {
       `session ${record.session} is a chain manager: re-parent or archive it, it cannot be detached`,
     );
   }
-  if (record.parent !== undefined) ctx.sessions.clearParent(record.session);
+  if (record.parent === undefined) return { adopted: [], unassigned: [] };
+  ctx.router?.detaching(record.session, null);
+  ctx.sessions.clearParent(record.session);
   return { adopted: [], unassigned: [] };
 };
 
@@ -43,6 +45,7 @@ export const setParent = (
     manager,
     chain: record.chain === true,
   });
+  ctx.router?.detaching(record.session, parent);
   ctx.sessions.setParent(record.session, parent);
   return Promise.resolve({ adopted: [], unassigned: [] });
 };

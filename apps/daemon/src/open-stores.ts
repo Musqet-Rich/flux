@@ -45,7 +45,7 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     attentionLive: () => live.attention(),
   });
   const settings = createSettingsStore({ db, reposDir });
-  const manager = openManagerStores(db, { log, sessions });
+  const manager = openManagerStores(db, { log, sessions, settings });
   live.attention = manager.attention.live;
   return {
     log,

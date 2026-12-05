@@ -174,7 +174,7 @@ test('turn.ended carries cost and usage in Flux shape', () => {
   const { events } = replay();
   const turn = events.find((e) => e.type === 'turn.ended');
   expect(turn?.payload).toEqual({
-    costUsd: 0.33272199999999996,
+    totalCostUsd: 0.33272199999999996,
     durationMs: expect.any(Number),
     numTurns: 3,
     stopReason: 'end_turn',

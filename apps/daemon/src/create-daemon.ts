@@ -246,7 +246,7 @@ const signals = (
   const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
   const emit = emitter(notifier, transport, router, attention, delivery);
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
-  router.connect({ emit, ...gate });
+  router.connect({ emit, push: notifier.push, ...gate });
   attention.connect({ emitEphemeral, ...gate });
   context.auto?.connect(gate);
   context.connect({ emitEphemeral, push: notifier.push, routeHigh: router.contextHigh });

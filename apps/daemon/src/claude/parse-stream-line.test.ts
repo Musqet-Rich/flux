@@ -178,11 +178,47 @@ test('result lines carry cost, duration, turns and usage', () => {
   expect(results[0]).toMatchObject({
     kind: 'result',
     isError: false,
-    costUsd: 0.33272199999999996,
+    totalCostUsd: 0.33272199999999996,
     numTurns: 3,
     stopReason: 'end_turn',
     usage: { input_tokens: 1576, output_tokens: 273, cache_read_input_tokens: 51612 },
   });
+});
+
+test('a result names what it cost alone when the version reports it', () => {
+  const compact = readFileSync(
+    new URL('../../test/fixtures/claude/compact-manual.jsonl', import.meta.url),
+    'utf8',
+  );
+  const results = compact
+    .split('\n')
+    .filter((l) => l.trim() !== '')
+    .map((l) => parseStreamLine(l))
+    .filter((l) => l?.kind === 'result');
+  expect(results).toMatchObject([
+    { sinceLastUsd: 0.0098346 },
+    { sinceLastUsd: 0.0056252, totalCostUsd: 0.015459800000000001 },
+    { sinceLastUsd: 0.0089763 },
+  ]);
+});
+
+test('a result from a version before the per-result figure names only the total', () => {
+  const results = lines.map((l) => parseStreamLine(l)).filter((l) => l?.kind === 'result');
+  expect(results[1]).toMatchObject({ totalCostUsd: 0.39624499999999996 });
+  expect(results[1]).not.toHaveProperty('sinceLastUsd');
+});
+
+test.each([
+  ['a list', []],
+  ['a model with no cost', { haiku: { inputTokens: 3 } }],
+  ['a model that is not a record', { haiku: 0.1 }],
+])('a per-result usage that is %s names no cost of its own', (_, models) => {
+  const line = JSON.stringify({
+    type: 'result',
+    total_cost_usd: 0.5,
+    model_usage_since_last_result: models,
+  });
+  expect(parseStreamLine(line)).not.toHaveProperty('sinceLastUsd');
 });
 
 test('rate limit lines expose the unified windows', () => {

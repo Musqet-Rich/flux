@@ -10,17 +10,18 @@ import type { EventLog } from './create-event-log.ts';
 import type { HeldStore } from './create-held-store.ts';
 import { createHeldStore } from './create-held-store.ts';
 import type { SessionStore } from './create-session-store.ts';
-import type { RoutingStores } from './open-routing.ts';
-import { openRouting } from './open-routing.ts';
+import type { SettingsStore } from './create-settings-store.ts';
+import type { Routing } from './routing/open-routing.ts';
+import { openRouting } from './routing/open-routing.ts';
 
 // The stores ADR 0042's manager work keeps in the one SQLite file, opened beside the others
 // (open-stores.ts): the nudge sequences' held writes (§ 20), how chain managers want their
 // children reported (§ 6), and the chain managers' inboxes (§ 7) with the router that fills them
-// (§ 5) and the delivery that empties them into wakes (§§ 7–8, open-routing.ts), and the tree
+// (§ 5) and the delivery that empties them into wakes (§§ 7–8, routing/open-routing.ts), and the tree
 // rows' attention data with the § 6 counters (§ 17), each connected to the daemon's sinks once
 // they exist (create-daemon.ts).
 
-export interface ManagerStores extends RoutingStores {
+export interface ManagerStores extends Routing {
   held: HeldStore;
   reports: ReportStore;
   attention: Attention;
@@ -30,7 +31,7 @@ export interface ManagerStores extends RoutingStores {
 
 export const openManagerStores = (
   db: DatabaseSync,
-  base: { log: EventLog; sessions: SessionStore },
+  base: { log: EventLog; sessions: SessionStore; settings: SettingsStore },
 ): ManagerStores => {
   const reports = createReportStore(db);
   return {

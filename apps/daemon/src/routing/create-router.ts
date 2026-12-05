@@ -1,14 +1,16 @@
 import { randomBytes } from 'node:crypto';
 
-import type { FluxEvent } from '@flux/protocol';
+import type { FluxEvent, FluxSettings } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-import { chainGate } from '../chain-gate.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import { contextHigh } from './context-high.ts';
 import { routeParts } from './route-parts.ts';
+import type { RouterOverride, RouterSinks } from './router-override.ts';
+import { routerOverride } from './router-override.ts';
+import { routingGate } from './routing-gate.ts';
 import type { PartsOptions } from './turn-sources.ts';
 
 // The router (ADR 0042 § 5): reads every logged event and, when a routed session raises an ask or
@@ -16,9 +18,10 @@ import type { PartsOptions } from './turn-sources.ts';
 // Delivery is S2-12's. With the chain gate closed it reads and writes nothing. The notifier is
 // untouched: a routed session's own pushes stop with § 13's notifier rules (S2-20).
 
-export interface Router {
+export interface Router extends RouterOverride {
   // The daemon's event sink and its chain-gate override; until then the router reads nothing.
-  connect: (sinks: { emit: (event: FluxEvent) => void; chainGate?: boolean }) => void;
+  // `push` sends an entry § 15 takes to the phone.
+  connect: (sinks: RouterSinks) => void;
   observe: (event: FluxEvent) => void;
   // The operator interrupted the session's turn (§ 4): its end is theirs, not a crash.
   interrupted: (session: string) => void;
@@ -40,14 +43,15 @@ export interface Router {
 
 export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
   sessions: SessionStore;
+  settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
 }
 
 const audit = new Set(['routed', 'wake', 'escalated']);
 
 export const createRouter = (options: RouterOptions): Router => {
-  let sinks: Parameters<Router['connect']>[0] | null = null;
-  const open = (): boolean => sinks !== null && chainGate.open(sinks);
+  let sinks: RouterSinks | null = null;
+  const open = (): boolean => sinks !== null && routingGate.on(sinks, options.settings);
   const parts = routeParts({
     ...options,
     newId: options.newId ?? ((): string => randomBytes(4).toString('hex')),
@@ -56,7 +60,9 @@ export const createRouter = (options: RouterOptions): Router => {
     covers: (manager, session) => chainScope.covers(options.sessions, manager, session),
   });
   const high = contextHigh(options, parts.write);
+  const overrides = routerOverride({ ...options, parts, live: open, sinks: () => sinks });
   return {
+    ...overrides,
     connect: (given) => {
       sinks = given;
     },

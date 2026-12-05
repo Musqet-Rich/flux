@@ -43,7 +43,13 @@ test('a wake is logged in order and bound to the turn it starts', async () => {
   };
   const clock = { t: 0 };
   const now = (): number => clock.t;
-  const delivery = createDelivery({ log: h.log, sessions: h.sessions, inbox, schedule, now });
+  const delivery = createDelivery({
+    ...h,
+    inbox,
+    schedule,
+    now,
+    settings: { getRouting: () => true },
+  });
   const emit = (event: FluxEvent): void => {
     delivery.observe(event);
   };

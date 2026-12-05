@@ -40,6 +40,13 @@ export interface InboxStore {
   escalate: (manager: string, id: string) => boolean;
   // An ask settled some other way (§ 9): its open entries, in every inbox, are dropped.
   dropAsk: (askId: string) => InboxEntry[];
+  // The operator's override (§ 15). One open entry dropped; false when it was not open.
+  drop: (manager: string, id: string) => boolean;
+  // The open entries about `child`, in every inbox, oldest first.
+  about: (child: string) => InboxEntry[];
+  // `from`'s open entries move to `to`'s inbox, `queued` again and coalesced there; one `to`
+  // already holds a copy of is dropped. Returns those moved.
+  move: (from: string, to: string) => InboxEntry[];
 }
 
 const open = `state IN ('queued', 'in_flight')`;
@@ -94,6 +101,21 @@ const statements = (db: DatabaseSync) => ({
   ),
   dropAsk: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE ask_id = ? AND ${open} RETURNING *`,
+  ),
+});
+
+// The operator's override (§ 15): dropping and moving open entries.
+const overrideStatements = (db: DatabaseSync) => ({
+  drop: db.prepare(
+    `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND id = ? AND ${open}`,
+  ),
+  about: db.prepare(`SELECT * FROM inbox WHERE child = ? AND ${open} ORDER BY rowid`),
+  move: db.prepare(
+    `UPDATE OR IGNORE inbox SET manager = ?, state = 'queued', wake_seq = NULL, updated_at = ?
+      WHERE manager = ? AND ${open} RETURNING *`,
+  ),
+  dropAll: db.prepare(
+    `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND ${open}`,
   ),
 });
 
@@ -160,8 +182,24 @@ const requeue = (st: Statements, back: InboxEntry, at: string): void => {
   st.supersede.run(at, back.manager, back.id);
 };
 
+// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
+// the newest (creation, then row order) survives and absorbs the rest, whichever inbox each came
+// from, so an older `done` already there never hides a newer `blocked`.
+const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
+  const queued = listed(st.list.all(moved.manager, '["queued"]'));
+  const group = coalesceEntry
+    .replaced(moved.child, moved.kind, queued)
+    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const survivor = group.at(-1);
+  if (survivor === undefined || group.length < 2) return;
+  const older = group.slice(0, -1);
+  const merged = mergedRow(coalesceEntry.merge(survivor, older));
+  st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
+  for (const e of older) st.supersede.run(at, e.manager, e.id);
+};
+
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
-  const st = statements(db);
+  const st = { ...statements(db), ...overrideStatements(db) };
   const stamp = (): string => now().toISOString();
   return {
     add: (entry, emit) =>
@@ -193,5 +231,15 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     },
     escalate: (manager, id) => Number(st.escalate.run(stamp(), manager, id).changes) > 0,
     dropAsk: (askId) => listed(st.dropAsk.all(stamp(), askId)),
+    drop: (manager, id) => Number(st.drop.run(stamp(), manager, id).changes) > 0,
+    about: (child) => listed(st.about.all(child)),
+    move: (from, to) =>
+      atomically(db, () => {
+        const at = stamp();
+        const moved = listed(st.move.all(to, at, from));
+        st.dropAll.run(at, from);
+        for (const e of moved) coalesceMoved(st, e, at);
+        return moved;
+      }),
   };
 };

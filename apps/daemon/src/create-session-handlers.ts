@@ -1,5 +1,5 @@
-import type { CodeRef, RpcMethods, TokenUsage } from '@flux/protocol';
-import { attachment, fluxEvent, protocolVersion } from '@flux/protocol';
+import type { CodeRef, RpcMethods } from '@flux/protocol';
+import { attachment, protocolVersion } from '@flux/protocol';
 
 import type { Peer } from './create-device-channels.ts';
 import type { TreeHandlers } from './create-tree-handlers.ts';
@@ -7,7 +7,7 @@ import { createTreeHandlers } from './create-tree-handlers.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { quotedMessage } from './quoted-message.ts';
-import type { Reply } from './render-reply.ts';
+import { sessionCost } from './session-cost.ts';
 import { sessionCreateOps } from './session-create-ops.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
 import { version } from './version.ts';
@@ -41,30 +41,9 @@ export type SessionHandlers = Pick<
   | 'comments.remove'
 >;
 
-const usageKeys = ['input', 'output', 'cacheRead', 'cacheWrite'] as const;
-
-const cost = (ctx: HandlerContext, session: string) => {
-  let costUsd = 0;
-  let turns = 0;
-  const usage: TokenUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  let since = 0;
-  for (;;) {
-    const page = ctx.log.read(session, since);
-    for (const event of page.events) {
-      if (!fluxEvent.isKnown(event) || event.type !== 'turn.ended') continue;
-      turns += 1;
-      costUsd += event.payload.costUsd ?? 0;
-      for (const key of usageKeys) usage[key] += event.payload.usage?.[key] ?? 0;
-    }
-    if (page.complete) break;
-    since = page.events.at(-1)?.seq ?? since;
-  }
-  return { costUsd, usage, turns };
-};
-
 // The message a reply answers, read from the log so the quote the agent sees is the log's text.
 // `log.read` is per session, so a seq from another session's log is not found here.
-const quoted = (ctx: HandlerContext, session: string, seq: number): Reply => {
+const quoted = (ctx: HandlerContext, session: string, seq: number) => {
   const event = ctx.log.read(session, seq - 1, 1).events.find((e) => e.seq === seq);
   const reply = quotedMessage(event);
   if (reply === null) {
@@ -166,7 +145,7 @@ export const createSessionHandlers = (ctx: HandlerContext): SessionHandlers & Tr
   hello: (_p, peer) => hello(ctx, peer),
   'events.sync': (p) => Promise.resolve(ctx.log.read(p.session, p.since)),
   'sessions.list': () => Promise.resolve(ctx.sessions.list()),
-  'sessions.cost': (p) => Promise.resolve(cost(ctx, ctx.sessions.get(p.session).session)),
+  'sessions.cost': (p) => Promise.resolve(sessionCost(ctx.log, ctx.sessions.get(p.session))),
   'sessions.create': (p) => sessionCreateOps.fromParams(ctx, p),
   'sessions.createHelp': (p) => sessionCreateOps.help(ctx, p),
   'sessions.archive': (p) => sessionLifecycle.archive(ctx, p),
