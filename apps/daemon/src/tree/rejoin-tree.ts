@@ -39,6 +39,6 @@ export const rejoinTree = (
   const secondRoot = parent === undefined && tree.roots().some((s) => s.session !== session);
   if (record.chain !== true || !(unassigned || secondRoot)) return;
   const plan = unchain.plan(tree, session);
-  ctx.router?.unchaining(plan);
+  ctx.router?.unchaining(plan, false);
   unchain.apply(ctx.sessions, plan);
 };

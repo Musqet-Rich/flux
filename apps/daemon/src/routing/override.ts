@@ -7,6 +7,7 @@ import type { UnchainPlan } from '../tree/unchain.ts';
 import type { OverrideOptions } from './override-parts.ts';
 import { overrideParts } from './override-parts.ts';
 import { routePlan } from './route-plan.ts';
+import { unrouteContext } from './unroute-context.ts';
 
 // The operator's override (ADR 0042 § 15) as it reaches the inboxes and the tree: an archive, and
 // a detach or re-parent. Only with the chain gate open (the router's check): with it closed no
@@ -129,15 +130,19 @@ const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, droppe
 // Unassigned is detached, its entries dropped and, if it was routed, re-armed; each manager losing
 // `chain` leaves its parent, so the entries about it go, and its own open inbox, which no `chain`
 // session would own, empties: asks and waking entries to the phone (`unchained`), digest dropped.
-// The one the call turned off leaves its live parent a note; the rest get none, since the
-// managers that would read them are the ones changing.
-const unchaining = (o: OverrideOptions, change: UnchainPlan): void => {
+// With `note` (`sessions.setChain` off, not an unarchive, whose tree still shows the parent it is
+// about to leave) the one the call turned off leaves its live parent a note; the rest get none,
+// since the managers that would read them are the ones changing.
+const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): void => {
   const tree = treeIndex(o.sessions);
   // First, before the entries about its children are dropped below.
   for (const manager of change.unchained) {
     for (const entry of o.inbox.entries(manager, open)) {
-      if (entry.kind === 'ask' || entry.waking) escalate(o, entry, 'unchained');
-      else o.inbox.drop(manager, entry.id);
+      if (!(entry.kind === 'ask' || entry.waking)) o.inbox.drop(manager, entry.id);
+      else if (escalate(o, entry, 'unchained') && entry.kind === 'context-high') {
+        // Counted as told, as `routing: off` counts it (routing-off.ts).
+        unrouteContext.pushed(o.sessions, entry.child);
+      }
     }
   }
   for (const session of change.unassigned) {
@@ -147,7 +152,7 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan): void => {
   }
   for (const manager of change.unchained) {
     const dropped = dropAbout(o, manager).length;
-    if (manager === change.unchained[0]) noteParent(o, tree, manager, dropped);
+    if (note && manager === change.unchained[0]) noteParent(o, tree, manager, dropped);
   }
 };
 

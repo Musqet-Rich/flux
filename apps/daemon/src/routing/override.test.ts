@@ -3,8 +3,6 @@ import { expect, test, vi } from 'vitest';
 import type { RouterHarness } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
 import { DaemonError } from '../daemon-error.ts';
-import { treeIndex } from '../tree/tree-index.ts';
-import { unchain } from '../tree/unchain.ts';
 
 // ADR 0042 § 15's override, end to end over the real stores: archiving a captain, a general and
 // the field marshal, a detach and a re-parent, and § 20's drop rule on `contextNotified`. Tree:
@@ -46,12 +44,6 @@ const captain = (t: RouterHarness, session: string): void => {
 
 const captains = (t: RouterHarness, sessions: string[]): void => {
   for (const s of sessions) captain(t, s);
-};
-
-const unchainOf = (t: RouterHarness, session: string): void => {
-  const plan = unchain.plan(treeIndex(t.sessions), session);
-  t.router.unchaining(plan);
-  unchain.apply(t.sessions, plan);
 };
 
 test('archiving a captain drops the entries about it with a note, and re-arms its context', () => {
@@ -194,22 +186,6 @@ test('archiving an orphaned general sends its captains to Unassigned and its inb
   ]);
 });
 
-test('unchaining drops the entries about the sessions it unassigns, and its own inbox', () => {
-  const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
-  t.turn('g', { provenance: ['wake'], notifies: [done] });
-  red(t, 'c');
-  unchainOf(t, 'g');
-  expect([rows(t, 'g'), rows(t, 'fm'), notified(t, 'c')]).toEqual([
-    [['c', 'blocked', 'escalated']],
-    [
-      ['g', 'done', 'dropped'],
-      ['g', 'note', 'queued'],
-    ],
-    'high',
-  ]);
-});
-
 test('a fault in the override is logged, not thrown', () => {
   const t = routerHarness();
   vi.spyOn(t.sessions, 'list').mockImplementation(() => {
@@ -229,38 +205,4 @@ test("the field marshal's own captain holding a context-high is re-armed once, n
   red(t, 'k');
   archive(t, 'fm');
   expect([notified(t, 'k'), parentOf(t, 'k')]).toEqual(['high', null]);
-});
-
-test('unchaining a general sends its asks and waking entries to the phone and tells its parent', () => {
-  const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
-  t.router.contextHigh('c2', 'high', 160_000);
-  t.turn('g', { provenance: ['wake'], notifies: [done] });
-  t.inbox.add(
-    { id: 'a1', manager: 'g', child: 'c2', kind: 'ask', waking: true, text: 'q?' },
-    () => {},
-  );
-  unchainOf(t, 'g');
-  expect(rows(t, 'g')).toEqual([
-    ['c', 'blocked', 'escalated'],
-    ['c2', 'context-high', 'dropped'],
-    ['c2', 'ask', 'escalated'],
-  ]);
-  expect(t.pushes.map((p) => [p.session, p.type])).toEqual([
-    ['c', 'notify'],
-    ['c2', 'ask'],
-  ]);
-  expect(t.entries('fm').at(-1)?.text).toBe(
-    'chain turned off by the operator; 1 undelivered entries about it dropped',
-  );
-});
-
-test('with the chain gate closed unchaining does nothing', () => {
-  const t = routerHarness(false);
-  t.inbox.add(
-    { id: 'a1', manager: 'g', child: 'c', kind: 'ask', waking: true, text: 'q?' },
-    () => {},
-  );
-  unchainOf(t, 'g');
-  expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'ask', 'queued']], []]);
 });

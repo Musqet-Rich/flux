@@ -27,7 +27,8 @@ export interface RouterOverride {
   archived: (session: string) => void;
   detaching: (session: string, parent: string | null) => void;
   switched: (on: boolean) => void;
-  unchaining: (change: UnchainPlan) => void;
+  // `note`: the operator turned `chain` off (`sessions.setChain`), so the manager's parent is told.
+  unchaining: (change: UnchainPlan, note: boolean) => void;
 }
 
 export interface RouterOverrideOptions extends Pick<OverrideOptions, 'sessions' | 'inbox' | 'log'> {
@@ -77,9 +78,9 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
         override.detaching(sides, session, parent);
       });
     },
-    unchaining: (change) => {
+    unchaining: (change, note) => {
       run('unchain', () => {
-        override.unchaining(sides, change);
+        override.unchaining(sides, change, note);
       });
     },
     switched: (on) => {
