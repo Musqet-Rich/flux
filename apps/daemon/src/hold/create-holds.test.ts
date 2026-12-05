@@ -206,13 +206,9 @@ test("by default a hold keeps the daemon's own clock and timers", () => {
     },
   });
   holds.connect({ push: () => Promise.resolve(), chainGate: true });
-  holds.sent(
-    'c',
-    'hi',
-    log.append('c', { type: 'msg.user', payload: { text: 'hi' } }).seq,
-    () => false,
-  );
-  holds.observe(log.append('c', { type: 'turn.started', payload: {} }));
+  const { seq } = log.append('c', { type: 'msg.user', payload: { text: 'hi' } });
+  holds.sent('c', 'hi', seq, () => false);
+  holds.observe(log.append('c', { type: 'turn.started', payload: { writes: [seq] } }));
   holds.observe(log.append('c', { type: 'turn.ended', payload: {} }));
   vi.advanceTimersByTime(2 * minute);
   vi.useRealTimers();

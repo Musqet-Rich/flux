@@ -108,3 +108,59 @@ test('a write the nudge sequence catches only at the end of the turn it rode on 
   r.advance(2 * minute);
   expect(r.holds.held('c')).toBe(false);
 });
+
+test('a write sent during a {self} compaction rides on it; the turn after takes it', () => {
+  const r = holdRig.create();
+  r.emit('c', 'turn.started', { provenance: ['self'] });
+  r.advance(5000);
+  r.send('c', 'when you are back');
+  r.advance(85_000);
+  r.emit('c', 'turn.ended', {});
+  r.emit('c', 'turn.started', { provenance: ['operator'] });
+  r.advance(5 * minute);
+  expect(r.holds.held('c')).toBe(true);
+  r.emit('c', 'turn.ended', {});
+  r.advance(2 * minute);
+  expect(r.holds.held('c')).toBe(false);
+});
+
+test('a turn takes the write it lists; a harness turn with no sender takes none', () => {
+  const r = holdRig.create();
+  r.send('c', 'one');
+  r.advance(10_000);
+  r.turn('c', []);
+  r.advance(25_000 + 2 * minute - 1);
+  expect(r.holds.held('c')).toBe(true);
+  r.advance(1);
+  const listed = holdRig.create();
+  const two = listed.send('c', 'two');
+  listed.emit('c', 'turn.started', { provenance: ['operator'], writes: [two] });
+  listed.advance(10 * minute);
+  expect([r.holds.held('c'), listed.holds.held('c')]).toEqual([false, true]);
+});
+
+test('a held write whose batch starts no turn is looked at again, and lapses once released', () => {
+  const r = holdRig.create();
+  const deferred = { on: true };
+  r.send('c', '/model', deferred);
+  r.advance(10 * minute);
+  expect(r.holds.held('c')).toBe(true);
+  deferred.on = false;
+  r.advance(35_000 + 2 * minute);
+  expect(r.holds.held('c')).toBe(false);
+});
+
+test("a send after an interrupt waits past the interrupted process's exit for its own turn", () => {
+  const r = holdRig.create();
+  r.emit('c', 'turn.started', { provenance: ['manager:g'] });
+  r.holds.interrupted('c');
+  r.send('c', 'do it my way');
+  r.emit('c', 'session.state', { state: 'ended' });
+  r.advance(10_000);
+  r.emit('c', 'turn.started', { provenance: ['operator'] });
+  r.advance(5 * minute);
+  expect(r.holds.kind('c')).toBe('send');
+  r.emit('c', 'turn.ended', {});
+  r.advance(2 * minute);
+  expect(r.holds.held('c')).toBe(false);
+});

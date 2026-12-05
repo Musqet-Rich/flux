@@ -83,9 +83,10 @@ const stores = () => {
 // it, as `supervisor.holds` would answer); routing switched, as `settings.set` does; a manager's refusal, as its message, or null when
 // it went through.
 const calls = (holds: Holds, log: EventLog, routing: { on: boolean }) => ({
-  send: (session: string, text: string, deferred?: { on: boolean }): void => {
+  send: (session: string, text: string, deferred?: { on: boolean }): number => {
     const { seq } = log.append(session, { type: 'msg.user', payload: { text } });
     holds.sent(session, text, seq, () => deferred?.on === true);
+    return seq;
   },
   switched: (value: boolean): void => {
     routing.on = value;
