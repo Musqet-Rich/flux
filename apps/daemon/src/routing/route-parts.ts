@@ -17,7 +17,7 @@ import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
 // (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts). § 4's quiet test
-// reads each session's open tasks (open-tasks.ts) and its hold (`held`, S2-14's), and § 22's idle
+// reads each session's open tasks (open-tasks.ts) and its operator hold (`held`, § 5), and § 22's idle
 // lane raises a late `idle` (idle-watch.ts). The phone rule (phone-parts.ts) reads the open turns,
 // and `judge` is that rule.
 

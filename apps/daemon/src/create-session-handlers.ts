@@ -66,6 +66,14 @@ const attached = (ctx: HandlerContext, session: string, ids: string[]) => {
   return files;
 };
 
+// The routing core hears of the operator's write (ADR 0042): the router and delivery mark it as
+// theirs, and the session's managers are held off while the operator is there (§ 5).
+const operatorSent = (ctx: HandlerContext, session: string, text: string, seq: number): void => {
+  ctx.router?.operatorWrote(session, seq);
+  ctx.delivery?.operatorWrote(session);
+  ctx.holds?.sent(session, text);
+};
+
 const sendMessage = async (
   ctx: HandlerContext,
   params: RpcMethods['agent.send']['params'],
@@ -107,8 +115,7 @@ const sendMessage = async (
     draftOf,
     ride,
   );
-  ctx.router?.operatorWrote(params.session, seq);
-  ctx.delivery?.operatorWrote(params.session);
+  operatorSent(ctx, params.session, text, seq);
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);
@@ -127,6 +134,7 @@ const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string,
   if (state === 'running' || state === 'waiting_user') {
     ctx.router?.interrupted(session);
     ctx.delivery?.interrupted(session);
+    ctx.holds?.interrupted(session);
   }
   supervisor.interrupt();
   return Promise.resolve({});

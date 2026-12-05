@@ -7,7 +7,7 @@ import type { InboxStore } from './create-inbox-store.ts';
 // "nothing due" for a manager's own inbox. A session is quiet when it is neither running nor
 // waiting on an ask, is under no send hold, and has no open background task that still counts
 // (open-tasks.ts). A manager's subtree is quiet when every descendant is, and no descendant
-// manager has a waking entry queued. The hold is S2-14's: until then `held` answers false. Due
+// manager has a waking entry queued. The hold is § 5's (hold/create-holds.ts). Due
 // digest flushes (G13) join "nothing due" with S2-13's second part.
 
 // What the quiet test reads beyond a session's state.
