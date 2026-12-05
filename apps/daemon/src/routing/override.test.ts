@@ -56,7 +56,7 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
     ['c', 'note', 'queued'],
   ]);
   expect(t.entries('g')[1]?.text).toBe(
-    'archived by the operator; 1 undelivered entries about it dropped',
+    'archived by the operator; 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
   );
   expect(notified(t, 'c')).toBe('high');
 });
@@ -76,6 +76,9 @@ test('archiving a general moves its inbox and its children to the next live ance
   ]);
   expect(rows(t, 'g')).toEqual([]);
   expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual(['fm', 'fm', 'fm']);
+  expect(t.entries('fm')[2]?.text).toBe(
+    'archived by the operator; its inbox and sessions move to you; 1 undelivered entry about it dropped | (1) done: status: s / needs: none / next: n',
+  );
   expect(t.entries('fm')[3]?.text).toBe('now reports to you (was under g)');
 });
 
@@ -136,6 +139,9 @@ test('a detach drops the entries about it; a re-parent drops only its context-hi
     ['c2', 'blocked', 'queued'],
     ['c', 'note', 'queued'],
   ]);
+  expect(t.entries('g')[3]?.text).toBe(
+    'detached by the operator; 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
+  );
   expect(notified(t, 'c2')).toBe('high');
 });
 
