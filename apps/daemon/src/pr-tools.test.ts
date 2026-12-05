@@ -73,4 +73,6 @@ test('an answer not in the daemon’s shape is an error, not a guess', async () 
   await expect(status({})).rejects.toThrow('unreadable PR answer');
   await expect(status({ ...pending, sighting: 'x' })).rejects.toThrow('unreadable PR answer');
   await expect(status(null)).rejects.toThrow('unreadable PR answer');
+  // An outcome a newer daemon added, which this build cannot word.
+  await expect(status({ ...pending, outcome: 'later' })).rejects.toThrow('unreadable PR answer');
 });

@@ -205,9 +205,12 @@ test('GitHub refusing to say ends a wait as refused, and the PR stays watched', 
   h.github.forbid('o/r#7');
   await h.poller.tick();
   expect(await waiting).toMatchObject({ outcome: 'refused', sighting: { refused: 'FORBIDDEN' } });
-  expect(await prControl.status(options, status)).toMatchObject({ outcome: 'refused' });
+  // Asked about while refused, s2 is watched too: it is asked about whatever s1 does.
+  const asked = prControl.status(options, { ...status, session: 's2' });
+  expect(await asked).toMatchObject({ outcome: 'refused' });
   // FORBIDDEN keeps it watched (ADR 0045 § 7); only NOT_FOUND makes it gone.
-  expect(h.poller.cache.refs()).toHaveLength(1);
+  const owners = h.poller.cache.owners({ owner: 'o', name: 'r', number: 7 });
+  expect(owners.map(([s]) => s)).toEqual(['s1', 's2']);
 });
 
 test('a PR that disappears ends a wait as gone; one no longer watched ends with what was read', async () => {
@@ -222,7 +225,7 @@ test('a PR that disappears ends a wait as gone; one no longer watched ends with 
   await h.poller.tick();
   // Its owner archived, nothing will read it again: the wait ends with the last state read.
   expect(await waiting).toMatchObject({
-    outcome: 'timeout',
+    outcome: 'unwatched',
     sighting: { state: { state: 'OPEN' } },
   });
 });
@@ -267,4 +270,38 @@ test('a daemon that stops under a wait refuses it rather than spinning', async (
   h.poller.halt();
   await expect(waiting).rejects.toThrow('the daemon is stopping');
   await expect(prControl.wait(options, wait('merged'))).rejects.toThrow('the daemon is stopping');
+});
+
+test('a wait on a named commit stops when someone else pushes over it', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', { head: 'aaaa1', checks: 'PENDING', running: ['test'] });
+  const waiting = prControl.wait(options, wait('checks', { sha: 'bbbb2' }));
+  await settle();
+  await h.poller.tick();
+  h.github.set('o/r#7', { head: 'bbbb2', checks: 'PENDING', running: ['test'] });
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.set('o/r#7', { head: 'cccc3', checks: 'SUCCESS', passed: ['test'] });
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'moved',
+    sighting: { state: { headSha: 'cccc3' } },
+  });
+});
+
+test('a wait that runs out on an old read says it is old, not that time ran out', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  clock.ms += 10 * 60_000;
+  const waiting = prControl.wait(options, wait('checks', { timeoutMs: 60_000 }));
+  await settle();
+  h.github.fail('rate limit');
+  clock.ms += 61_000;
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'stale',
+    sighting: { state: { checks: { state: 'SUCCESS' } } },
+  });
 });

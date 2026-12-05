@@ -29,20 +29,24 @@ export interface PrControlOptions {
 
 export type { PrUntil } from './pr-wait-met.ts';
 
-// `known` answers a status, `stale` one whose last read is old (GitHub failing, the poller
-// backing off); `refused` is GitHub refusing to say (`FORBIDDEN` behind SSO, say); `met`, `ended` and `stuck` answer a wait (pr-wait-met.ts); `timeout` ran out first; `pending` has no state read yet;
-// `gone` is GitHub saying no such PR (or none this login can see); `told` is a PR this session
-// was already told merged, which is never polled again (§ 1).
+// How a call ended. A status: `known`, or `stale` when the last read is old (GitHub failing, the
+// poller backing off). A wait (pr-wait-met.ts): `met`, `ended` (merged or closed first), `stuck`
+// (`clean` needs the agent), `moved` (the head moved past the commit it named), `timeout`, or
+// `unwatched` (the PR left the list, its owners archived). Either: `pending` (nothing read yet),
+// `gone` (GitHub says no such PR), `refused` (GitHub will not say, `FORBIDDEN` behind SSO, say),
+// or `told` (this session's log says it merged, and a merged PR is never polled again, § 1).
 export type PrOutcome =
   | 'known'
   | 'stale'
-  | 'refused'
   | 'met'
   | 'ended'
   | 'stuck'
+  | 'moved'
   | 'timeout'
+  | 'unwatched'
   | 'pending'
   | 'gone'
+  | 'refused'
   | 'told';
 
 export interface PrAnswer {
@@ -138,10 +142,12 @@ const fresh = (options: PrControlOptions, seen?: PrSighting): PrSighting | undef
     ? seen
     : undefined;
 
-// Settled: nothing more will happen to it, or GitHub will not say. Asking about such a PR does
+// Settled: nothing more will happen to it, or GitHub says it does not exist. Asking about such a PR does
 // not watch it, so it costs no query and logs no history into the asking session.
+// A refusal is not settled: the asker is watched, so it keeps being asked about whatever happens
+// to its other owners.
 const settledState = (seen: PrSighting): boolean =>
-  seen.state === null || seen.state.state !== 'OPEN';
+  seen.state === null ? seen.refused === undefined : seen.state.state !== 'OPEN';
 
 // Adds the caller as an owner, unless a fresh sighting already settles the PR. A PR its log says
 // merged is refused by the watch list (§ 1), and is answered from the log when nothing read says
@@ -212,15 +218,16 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
     if (outcome !== null) return answer(ref, outcome, seen);
   }
   const last = seen ?? options.prPoller.known(ref);
-  const left = w.deadline - clock(options)();
-  if (left <= 0 || aborted(w.signal)) return answer(ref, 'timeout', last);
+  // Out of time: an old last read says it is old, since it may already be the answer.
+  const out = (): PrAnswer => answer(ref, seen === last ? 'timeout' : 'stale', last);
+  if (w.deadline - clock(options)() <= 0 || aborted(w.signal)) return out();
   // A PR no longer watched (its owners archived, a row that failed) will not be read again.
-  if (!watched(options, ref)) return answer(ref, last === undefined ? 'pending' : 'timeout', last);
-  const woken = await nextPoll(options, left, w.signal);
+  if (!watched(options, ref)) return answer(ref, 'unwatched', last);
+  const woken = await nextPoll(options, w.deadline - clock(options)(), w.signal);
   if (woken === 'halted') {
     throw new DaemonError('internal', 'the daemon is stopping; ask again once it is back');
   }
-  return woken === 'polled' ? look(options, { ...w, from }) : answer(ref, 'timeout', last);
+  return woken === 'polled' ? look(options, { ...w, from }) : out();
 };
 
 const wait = async (

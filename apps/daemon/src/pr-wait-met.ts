@@ -3,7 +3,8 @@ import type { PrState } from './pr-poller-parse.ts';
 // Whether a flux_pr_wait is answered (pr-control.ts), from the state when the wait began (or the
 // first one read) and the state now. `ended` is a PR merged or closed while waiting on something
 // else; `stuck`, for `clean`, one that cannot become clean without the agent (a conflict, a draft,
-// a branch behind its base, or failed checks on the head it waits for); null is keep waiting.
+// a branch behind its base, or failed checks on the head it waits for); `moved`, for a `checks` or
+// `clean` wait on a named commit, a head that moved past it; null is keep waiting.
 
 export type PrUntil = 'checks' | 'review' | 'clean' | 'merged' | 'change';
 
@@ -48,6 +49,15 @@ const newReview = (from: PrState, now: PrState): boolean => {
 const shape = (s: PrState): string =>
   JSON.stringify([s.state, s.headSha, s.checks, [...reviewKeys(s)], s.reviewDecision, s.labels]);
 
+// Waiting on a named head, the head became another commit, neither that one nor the one the wait
+// began at: someone else pushed (a bot's fix-up, an update from the base), so the commit named
+// will never be the head the checks run on.
+const moved = (until: PrUntil, from: PrState, now: PrState, sha?: string): boolean =>
+  (until === 'checks' || until === 'clean') &&
+  sha !== undefined &&
+  !onHead(now, sha) &&
+  now.headSha !== from.headSha;
+
 const open = (until: PrUntil, from: PrState, now: PrState, sha?: string): boolean | 'stuck' => {
   if (until === 'checks') return onHead(now, sha) && finished(now.checks);
   if (until === 'review') return newReview(from, now);
@@ -63,10 +73,11 @@ export const prWaitMet = (
   from: PrState,
   now: PrState,
   sha?: string,
-): 'met' | 'ended' | 'stuck' | null => {
+): 'met' | 'ended' | 'stuck' | 'moved' | null => {
   if (now.state !== 'OPEN') {
     return until === 'change' || (until === 'merged' && now.state === 'MERGED') ? 'met' : 'ended';
   }
+  if (moved(until, from, now, sha)) return 'moved';
   const met = open(until, from, now, sha);
   if (met === 'stuck') return met;
   return met ? 'met' : null;

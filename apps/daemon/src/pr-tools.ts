@@ -2,7 +2,7 @@ import { guards } from '@flux/protocol';
 
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
-import type { PrAnswer, PrUntil } from './pr-control.ts';
+import type { PrAnswer, PrOutcome, PrUntil } from './pr-control.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 import { prToolsText } from './pr-tools-text.ts';
@@ -15,6 +15,21 @@ import { prToolsText } from './pr-tools-text.ts';
 const { isString, isRecord, isInteger, isOneOf } = guards;
 
 const untils: readonly PrUntil[] = ['checks', 'review', 'clean', 'merged', 'change'];
+// Every outcome the daemon may send; one this build does not know is an error, not a crash.
+const outcomes: readonly PrOutcome[] = [
+  'known',
+  'stale',
+  'met',
+  'ended',
+  'stuck',
+  'moved',
+  'timeout',
+  'unwatched',
+  'pending',
+  'gone',
+  'refused',
+  'told',
+];
 const maxMinutes = 60;
 
 const prParam = {
@@ -33,7 +48,7 @@ const definitions = [
   {
     name: 'flux_pr_wait',
     description:
-      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer. Blocks your turn until then or until `timeoutMinutes`.",
+      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; a head no check runs on never finishes, so give a short timeout where CI may not run), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes`.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -80,7 +95,7 @@ const isAnswer = (v: unknown): v is PrAnswer =>
   isRecord(v) &&
   isString(v['repo']) &&
   isInteger(v['number'], 1) &&
-  isString(v['outcome']) &&
+  isOneOf(v['outcome'], outcomes) &&
   (v['sighting'] === null || isRecord(v['sighting']));
 
 const asAnswer = (result: unknown): PrAnswer => {

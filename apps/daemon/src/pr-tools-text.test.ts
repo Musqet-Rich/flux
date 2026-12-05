@@ -68,14 +68,27 @@ test('checks name what failed and what still runs; reviews the last three; label
   );
   expect(text).toContain('author unknown,');
   expect(text).toContain(
-    'checks: failed: lint (failure); still running: t0, t1, t2, t3, t4, t5, t6, t7 and 2 more (of 12)',
+    'checks: FAILURE: failed: lint (failure); still running: t0, t1, t2, t3, t4, t5, t6, t7 and 2 more (of 12)',
   );
   expect(text).toContain(
     `review decision: REVIEW_REQUIRED; latest: b COMMENTED at ${at}, c COMMENTED at ${at}, unknown COMMENTED at ${at}`,
   );
   expect(text).toContain('labels: review-me');
   const passed = { state: 'SUCCESS', runs: [{ name: 'test', conclusion: 'SUCCESS' }] };
-  expect(prToolsText(answer('known', state({ checks: passed })))).toContain('checks: all 1 passed');
+  expect(prToolsText(answer('known', state({ checks: passed })))).toContain(
+    'checks: SUCCESS: none failed or running of 1',
+  );
+  // Past the first 50 the rollup still names the verdict the list cannot show.
+  const many = Array.from({ length: 50 }, (_, i) => ({
+    name: `c${String(i)}`,
+    conclusion: 'SUCCESS',
+  }));
+  expect(
+    prToolsText(answer('known', state({ checks: { state: 'FAILURE', runs: many } }))),
+  ).toContain('checks: FAILURE: none failed or running of the first 50 listed');
+  expect(prToolsText(answer('known', state({ checks: { state: 'PENDING', runs: [] } })))).toContain(
+    'checks: PENDING: none failed or running of 0',
+  );
 });
 
 const first = (a: PrAnswer, until?: Parameters<typeof prToolsText>[1]): string =>
@@ -135,4 +148,14 @@ test('a stale status says when it was read, before the state', () => {
   );
   expect(lines[1]).toBe('o/r#7 is OPEN: https://github.com/o/r/pull/7');
   expect(prToolsText({ ...answer('stale'), sighting: null })).toContain('an unknown time');
+});
+
+test('a head moved past the named commit, and a PR no longer watched, say so', () => {
+  expect(first(answer('moved', state({ headSha: 'cccc3333dddd4444' })), 'checks')).toBe(
+    'Stopped waiting: the head moved to cccc3333dddd, not the commit you named, so its checks will never run on yours. Wait again on the new head if it is yours to wait on.',
+  );
+  expect(first({ ...answer('moved'), sighting: null }, 'checks')).toContain('another commit');
+  expect(first(answer('unwatched'), 'review')).toBe(
+    'Stopped waiting: o/r#7 is no longer watched (the sessions that owned it were archived), so it will not be read again. This is the last state read.',
+  );
 });

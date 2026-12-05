@@ -107,3 +107,15 @@ test('merged: only the merge answers; a close ends the wait, as it ends every ot
   expect(prWaitMet('review', pr(), pr({ state: 'CLOSED' }))).toBe('ended');
   expect(prWaitMet('change', pr(), pr({ state: 'CLOSED' }))).toBe('met');
 });
+
+test('a checks or clean wait on a named commit ends when another commit becomes the head', () => {
+  const from = pr({ headSha: 'old999' });
+  expect(prWaitMet('checks', from, pr({ headSha: 'old999' }), 'abc1')).toBeNull();
+  expect(prWaitMet('checks', from, pr({ headSha: 'fff000', checks: passed }), 'abc1')).toBe(
+    'moved',
+  );
+  expect(prWaitMet('clean', from, pr({ headSha: 'fff000' }), 'abc1')).toBe('moved');
+  // No commit named, or a wait that is not about the head: nothing to move past.
+  expect(prWaitMet('checks', from, pr({ headSha: 'fff000' }))).toBeNull();
+  expect(prWaitMet('review', from, pr({ headSha: 'fff000' }), 'abc1')).toBeNull();
+});
