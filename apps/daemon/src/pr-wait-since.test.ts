@@ -83,3 +83,19 @@ test('only a pr.changed about this PR logged since counts, and only for a change
   expect(at([changed('2026-12-04T19:59:30Z', 'not a repo')])).toBe(false);
   expect(at([event('pr.published', '2026-12-04T19:59:30Z', { repo: 'o/r' })])).toBe(false);
 });
+
+test('a review wait is met only by a logged review, a change wait by any change', () => {
+  const from = pr([]);
+  const reviewed = event('pr.changed', '2026-12-04T19:59:30Z', {
+    repo: 'o/r',
+    number: 7,
+    url: 'u',
+    change: 'review',
+    headSha: 'abc123',
+  });
+  const at = (history: FluxEvent[], until: 'review' | 'change') =>
+    prWaitSince.baseline(until, from, since, () => history, ref).changed;
+  expect(at([reviewed], 'review')).toBe(true);
+  expect(at([changed('2026-12-04T19:59:30Z')], 'review')).toBe(false);
+  expect(at([reviewed], 'change')).toBe(true);
+});

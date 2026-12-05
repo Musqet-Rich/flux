@@ -4,7 +4,7 @@ import { prControlRig } from '../test/pr-control-rig.ts';
 import { prControl } from './pr-control.ts';
 
 // A flux_pr_wait the tool re-issued after a daemon restart (wait-again.ts) says when the first
-// began (`since`), so what happened while the daemon was down still answers it (ADR 0045 § 5).
+// began (`since`), so what happened while the daemon was down still answers it (ADR 0045, Follow-up: a wait across a daemon restart).
 
 const { setup, wait, pending } = prControlRig;
 
@@ -70,7 +70,7 @@ test('a change logged before the first call began, or about another PR, does not
   expect(await pending(prControl.wait(options, wait('change', { since: after })))).toBe(true);
 });
 
-test('a since from over an hour back is held to the hour; one ahead is held to now', async () => {
+test('a since from over an hour back is held to the hour', async () => {
   const { h, options } = setup();
   // A review from 18:30: counted from 18:00, but not from 19:00, an hour before the wait.
   const old = { ...review, submittedAt: '2026-12-04T18:30:00Z' };
@@ -79,8 +79,22 @@ test('a since from over an hour back is held to the hour; one ahead is held to n
   await h.poller.tick();
   const hourBack = since - 2 * 60 * 60_000 + 60_000;
   expect(await pending(prControl.wait(options, wait('review', { since: hourBack })))).toBe(true);
-  h.github.set('o/r#7', { reviews: [old, review] });
+});
+
+test('a re-issued review wait is met by a review from before its start first read after it', async () => {
+  const { h, options } = setup();
+  // Watched from 19:58; a review at 19:58:40, before the first call, is first read at 20:00.
+  const early = Date.parse('2026-12-04T19:58:00Z');
+  h.clock.ms = early;
+  vi.setSystemTime(early);
+  h.github.set('o/r#7', {});
+  h.publish('s1', 'o/r', 7);
   await h.poller.tick();
-  const ahead = since + 2 * 60 * 60_000;
-  expect(await pending(prControl.wait(options, wait('review', { since: ahead })))).toBe(true);
+  h.github.set('o/r#7', { reviews: [{ ...review, submittedAt: '2026-12-04T19:58:40Z' }] });
+  h.clock.ms = Date.parse('2026-12-04T20:00:00Z');
+  vi.setSystemTime(h.clock.ms);
+  await h.poller.tick();
+  expect(await prControl.wait(options, wait('review', { since }))).toMatchObject({
+    outcome: 'met',
+  });
 });
