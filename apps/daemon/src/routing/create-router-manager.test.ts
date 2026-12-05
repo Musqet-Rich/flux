@@ -34,11 +34,15 @@ test("a general's passing info is digest progress while busy, and a waking stopp
   t.turn('g', { provenance: ['manager:fm'], notifies: [note('info')] });
   t.setState('c', 'idle');
   t.turn('g', { provenance: ['wake'], notifies: [note('info')], replies: ['All waiting.'] });
+  // c going idle stalled the campaign after fm's turn routed nothing: late completion (§ 6)
+  // reported that turn as a waking stopped, which the stalled wake turn's stopped supersedes.
   expect(kinds(t, 'fm')).toEqual([
     ['g', 'info', false],
     ['g', 'stopped', true],
+    ['g', 'stopped', true],
   ]);
-  expect(t.entries('fm')[1]?.text).toMatch(/^All waiting\. \| status: s/u);
+  expect(t.entries('fm').map((e) => e.state)).toEqual(['superseded', 'superseded', 'queued']);
+  expect(t.entries('fm')[2]?.text).toMatch(/^All waiting\. \| status: s/u);
 });
 
 test('a waking entry queued for a descendant manager, or due in its own inbox, is not stalled', () => {

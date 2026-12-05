@@ -19,6 +19,8 @@ const entry = (over: Partial<InboxEntry>): InboxEntry => ({
   idle: false,
   stale: false,
   idleWoke: false,
+  batch: null,
+  progress: null,
   operatorPushed: false,
   stuckExempt: false,
   state: 'in_flight',

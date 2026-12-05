@@ -7,6 +7,7 @@ import type { InboxStore } from './create-inbox-store.ts';
 import type { RoutingMarks } from './create-routing-marks.ts';
 import { entryText } from './entry-text.ts';
 import type { QuietParts } from './idle-lane.ts';
+import type { LateCompletion } from './late-completion.ts';
 import type { TallyWrite, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
@@ -16,6 +17,12 @@ import { turnTally } from './turn-tally.ts';
 export interface PartsOptions extends QuietParts {
   log: EventLog;
   inbox: InboxStore;
+  // § 6's late completion (late-completion.ts).
+  late: LateCompletion;
+  // § 11's due storm flush, from delivery (open-routing.ts); none in a router on its own.
+  stormDue?: (manager: string) => boolean;
+  // The clock § 6's digest flush ages `batch` entries by (digest-flush.ts).
+  now: () => number;
   reports: ReportStore;
   marks: RoutingMarks;
   emit: (event: FluxEvent) => void;

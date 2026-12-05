@@ -153,3 +153,17 @@ test('a fault in a timer, an exit or a hold ending is logged, never thrown', () 
   expect(logged).toHaveBeenCalledTimes(3);
   logged.mockRestore();
 });
+
+test('when the idle lane fails on an event routing failed on too, the routing error goes on', () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { rig, t } = quietRig.pendingIdle();
+  t.turn('c', { provenance: ['self'], writes: [t.self('/compact')], end: 'open' });
+  rig.c.broken = true;
+  t.setState('c', 'ended', 'agent exited with 1');
+  const lines = logged.mock.calls.map(([line]) => String(line));
+  expect(lines).toEqual([
+    expect.stringContaining('idle lane failed: '),
+    expect.stringContaining('routing failed: '),
+  ]);
+  logged.mockRestore();
+});
