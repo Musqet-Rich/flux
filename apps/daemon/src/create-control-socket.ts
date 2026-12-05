@@ -104,6 +104,8 @@ export type ControlRequest =
       until: PrUntil;
       sha?: string;
       timeoutMs?: number;
+      // One re-issued after a restart (wait-again.ts): when the first began, epoch ms.
+      since?: number;
     }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };

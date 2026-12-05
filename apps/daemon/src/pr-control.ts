@@ -9,8 +9,8 @@ import type { PrPoller } from './pr-poller.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 import { prPollerSeed } from './pr-poller-seed.ts';
-import type { PrUntil } from './pr-wait-met.ts';
-import { prWaitMet } from './pr-wait-met.ts';
+import type { PrUntil } from './pr-wait-since.ts';
+import { prWaitSince } from './pr-wait-since.ts';
 
 // The daemon's side of the Flux PR tools (ADR 0045, Consequences): `pr.status` (flux_pr_status)
 // and `pr.wait` (flux_pr_wait) answer from what the one poller last read, so an agent learns its
@@ -27,7 +27,7 @@ export interface PrControlOptions {
   now?: () => number;
 }
 
-export type { PrUntil } from './pr-wait-met.ts';
+export type { PrUntil } from './pr-wait-since.ts';
 
 // How a call ended. A status: `known`, or `stale` when the last read is old (GitHub failing, the
 // poller backing off). A wait (pr-wait-met.ts): `met`, `ended` (merged or closed first), `stuck`
@@ -82,6 +82,7 @@ const isPrRequest = (v: Record<string, unknown>): boolean => {
     isRef(v) &&
     isOneOf(v['until'], untils) &&
     isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{7,40}$/iu.test(s)) &&
+    isOptional(v['since'], (n): n is number => isInteger(n, 1)) &&
     timed
   );
 };
@@ -217,6 +218,8 @@ interface Waiting {
   deadline: number;
   // What the wait is measured against: the state when it began, or the first one read.
   from: PrState | null;
+  // A re-issued wait's first start (pr-wait-since.ts), held to its longest run back.
+  since?: number;
   // The last read before the one now, if any: a sighting, so a poll that read nothing new (it
   // failed, or skipped the PR) is not taken for a second read.
   prior?: PrSighting;
@@ -232,15 +235,17 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
   if (seen !== undefined && from !== null) {
     const now = seen.state;
     const { until, sha } = request;
+    const history = () => options.log.prHistory(request.session);
     const prior = w.prior?.state && w.prior !== seen ? { prior: w.prior.state } : {};
-    const outcome = prWaitMet({
+    const measure = {
       until,
       from,
       now,
       headAgeMs: headAge(options, seen, w.started),
       ...prior,
       ...(sha === undefined ? {} : { sha }),
-    });
+    };
+    const outcome = prWaitSince.met(measure, w.since, history, ref);
     if (outcome !== null) return answer(ref, outcome, seen);
   }
   const last = seen ?? options.prPoller.known(ref);
@@ -270,7 +275,12 @@ const wait = async (
   const settled = begin(options, request.session, ref);
   if (settled !== null) return settled;
   const from = fresh(options, options.prPoller.known(ref))?.state ?? null;
-  return look(options, { request, ref, started, deadline, from, signal });
+  // A `since` is held between the longest a wait runs back and now.
+  const since =
+    request.since === undefined
+      ? {}
+      : { since: Math.min(Math.max(request.since, started - maxWaitMs), started) };
+  return look(options, { request, ref, started, deadline, from, signal, ...since });
 };
 
 export const prControl: {

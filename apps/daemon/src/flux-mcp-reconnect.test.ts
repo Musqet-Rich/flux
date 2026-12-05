@@ -63,9 +63,11 @@ test('flux_pr_wait cut off by a restart asks the next daemon again and returns i
   const second = await daemon.arrival(1);
   await prControlRig.settle();
   await h.poller.tick();
-  // The same wait, sha and all, with no more than the time it had left.
+  // The same wait, sha and all, with no more than the time it had left, from its first start.
   expect(second.request).toMatchObject({ ...first.request, timeoutMs: expect.any(Number) });
   expect(Number(Reflect.get(second.request, 'timeoutMs'))).toBeLessThanOrEqual(20 * 60_000);
+  expect(first.request).not.toHaveProperty('since');
+  expect(second.request).toHaveProperty('since', expect.any(Number));
   h.github.set('o/r#7', { state: 'MERGED' });
   await prControlRig.settle();
   await h.poller.tick();

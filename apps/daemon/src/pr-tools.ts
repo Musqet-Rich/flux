@@ -7,6 +7,7 @@ import type { PrAnswer, PrOutcome, PrUntil } from './pr-control.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 import { prToolsText } from './pr-tools-text.ts';
+import type { Asked } from './wait-again.ts';
 import { waitAgain } from './wait-again.ts';
 
 // The Flux PR tools (ADR 0045, Consequences) on the ordinary `flux` MCP server (flux-mcp.ts):
@@ -164,7 +165,8 @@ const call =
     }
     const timeout = timeoutOf(args['timeoutMinutes']);
     const first = { type: 'pr.wait', ...target, until, ...shaOf(args['sha']), ...timeout };
-    const again = ({ timeoutMs }: { timeoutMs: number }) => ({ ...first, timeoutMs });
+    // Re-issued with its first start, so what happened while the daemon was down still counts.
+    const again = ({ timeoutMs, since }: Asked) => ({ ...first, timeoutMs, since });
     const budget = timeout.timeoutMs ?? defaultWaitMs;
     const answered = await waitAgain.run(control, { first, again }, budget, signal);
     if (answered === null) return controlLost.interrupted('flux_pr_wait');
