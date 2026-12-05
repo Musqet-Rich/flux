@@ -26,10 +26,19 @@ export const fetchOrigin = async (
   repo: string,
   branch: string,
 ): Promise<string | null> => {
-  // `--prune`: a branch origin deleted (a merged PR's) must not be found below and reused.
+  // `--prune`: a branch origin deleted (a merged PR's) must not be found below and reused. The
+  // explicit refspec keeps the prune to remote-tracking refs: a `--mirror` clone's own refspec
+  // (`+refs/*:refs/*`) would prune its local branches, unpushed work among them. A failed fetch
+  // prunes nothing, so a stale `origin/<branch>` may still serve: better than losing its commits.
   let fetched = true;
   try {
-    await git(repo, ['fetch', '--quiet', '--prune', 'origin']);
+    await git(repo, [
+      'fetch',
+      '--quiet',
+      '--prune',
+      'origin',
+      '+refs/heads/*:refs/remotes/origin/*',
+    ]);
   } catch (error) {
     fetched = false;
     console.error(`flux daemon: fetching origin in ${repo} failed: ${String(error)}`);

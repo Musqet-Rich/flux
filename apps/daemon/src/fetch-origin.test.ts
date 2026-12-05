@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { gitIn } from '../test/git-in.ts';
 import { tempRepo } from '../test/temp-repo.ts';
 import { createGitService } from './create-git-service.ts';
+import { fetchOrigin } from './fetch-origin.ts';
 
 // A manager's new session starts from origin, fetched first (friction F13): against a real clone
 // whose origin moved on, a repository with no origin at all, a branch only origin has, one origin
@@ -63,6 +64,27 @@ test('a branch origin has since deleted is pruned, so it starts from the default
   gitIn(root, ['clone', '-q', origin, clone]);
   gitIn(origin, ['branch', '-D', 'pr']);
   expect(await createGitService().fetchOrigin(clone, 'pr')).toBe('origin/main');
+});
+
+test("a mirror clone's own branches are not pruned", async () => {
+  const { root, repo: origin } = await tempRepo();
+  const mirror = join(root, 'mirror.git');
+  gitIn(root, ['clone', '-q', '--mirror', origin, mirror]);
+  gitIn(mirror, ['branch', 'work', 'main']);
+  await createGitService().fetchOrigin(mirror, 'work');
+  expect(gitIn(mirror, ['branch', '--list', 'work']).trim()).toBe('work');
+});
+
+test('a failed fetch asks origin nothing more', async () => {
+  const calls: string[] = [];
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  // Offline: every git call fails, the fetch and the two lookups after it.
+  const git = (_repo: string, args: string[]): Promise<string> => {
+    calls.push(args.slice(0, 1).join(''));
+    return Promise.reject(new Error('offline'));
+  };
+  expect(await fetchOrigin(git, '/r', 'feat')).toBeNull();
+  expect(calls).toEqual(['fetch', 'rev-parse', 'rev-parse']);
 });
 
 // Friction S1: a repository given its origin by `remote add` has no `origin/HEAD` before git 2.48.
