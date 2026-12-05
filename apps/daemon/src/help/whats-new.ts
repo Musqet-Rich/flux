@@ -32,6 +32,7 @@ export const whatsNew: WhatsNewSection[] = [
       'The reply push is skipped while the operator has that session open and active in the app.',
       'Cancelling flux_ask now settles the question as aborted on the box too.',
       'The sidebar header is tidier and session titles keep their words before the state chip gives way.',
+      'Managers have flux_session_wait: it waits until a session is idle, asks a question, or reports done or blocked (up to 60 minutes), instead of polling flux_session_read.',
     ],
   },
 ];
