@@ -4,80 +4,13 @@ import { holdRig } from '../../test/hold-rig.ts';
 import { createHoldStore } from './create-hold-store.ts';
 import { createHolds } from './create-holds.ts';
 
-// The operator hold (ADR 0042 § 5) over the real stores: what starts it, what ends it, what it
-// refuses, the notes its end owes, and what drops it. Tree: fm > g > c, c2; f is flat.
+// The operator hold (ADR 0042 § 5) over the real stores: what starts it, an interrupt's hold, what
+// it refuses, the notes its end owes, and what drops it (a send's lapse: hold-lapse.test.ts).
+// Tree: fm > g > c, c2; f is flat.
 
 const { minute } = holdRig;
 const active = 'operator_active';
-const ended = 'operator hold ended: the operator is done with it; you may act on it again';
 const released = 'operator hold ended: released by operator; you may act on it again';
-
-test("a send's hold lapses 2 minutes after the turn that took the operator's write ends", () => {
-  const r = holdRig.create();
-  r.emit('c', 'turn.started', { provenance: ['manager:g'] });
-  r.send('c', 'leave the tests alone');
-  r.emit('c', 'turn.ended', {});
-  r.turn('c', ['self']);
-  r.advance(10 * minute);
-  expect(r.holds.kind('c')).toBe('send');
-  r.turn('c', ['operator']);
-  r.advance(minute);
-  r.turn('c', []);
-  r.advance(minute - 1);
-  expect([r.holds.held('c'), r.refused('g', 'c')]).toEqual([true, expect.stringContaining(active)]);
-  r.advance(1);
-  expect([r.holds.held('c'), r.refused('g', 'c')]).toEqual([false, null]);
-  expect(r.ended).toEqual([
-    {
-      session: 'c',
-      notes: [
-        {
-          manager: 'g',
-          kind: 'note',
-          waking: true,
-          text: ended,
-          operator: 'leave the tests alone',
-        },
-      ],
-    },
-  ]);
-});
-
-test('a later send restarts the clock; a process that exits ends the turn', () => {
-  const r = holdRig.create();
-  r.send('c', 'one');
-  r.turn('c', ['operator']);
-  r.advance(minute);
-  r.send('c', 'two');
-  r.advance(5 * minute);
-  r.emit('c', 'session.state', { state: 'idle' });
-  expect(r.holds.held('c')).toBe(true);
-  r.emit('c', 'session.state', { state: 'ended' });
-  r.advance(2 * minute);
-  expect(r.ended.map((e) => e.notes)).toEqual([[]]);
-});
-
-test('a write no turn takes (a slash command, a folded write) lapses from the settle window', () => {
-  const r = holdRig.create();
-  r.send('c', '/model');
-  r.advance(35_000);
-  r.advance(2 * minute - 1);
-  expect(r.holds.held('c')).toBe(true);
-  r.advance(1);
-  expect(r.holds.held('c')).toBe(false);
-});
-
-test('a write a nudge sequence holds waits for its batch, however long the sequence runs', () => {
-  const r = holdRig.create();
-  r.send('c', 'after you compact', true);
-  r.turn('c', ['self']);
-  r.advance(10 * minute);
-  r.turn('c', ['self']);
-  expect(r.holds.held('c')).toBe(true);
-  r.turn('c', ['operator']);
-  r.advance(2 * minute);
-  expect(r.ended.map((e) => e.session)).toEqual(['c']);
-});
 
 test('an interrupt holds until released, owing the manager whose turn it stopped', () => {
   const r = holdRig.create();
@@ -271,7 +204,12 @@ test("by default a hold keeps the daemon's own clock and timers", () => {
     },
   });
   holds.connect({ push: () => Promise.resolve(), chainGate: true });
-  holds.sent('c', 'hi', log.append('c', { type: 'msg.user', payload: { text: 'hi' } }).seq, false);
+  holds.sent(
+    'c',
+    'hi',
+    log.append('c', { type: 'msg.user', payload: { text: 'hi' } }).seq,
+    () => false,
+  );
   holds.observe(log.append('c', { type: 'turn.started', payload: {} }));
   holds.observe(log.append('c', { type: 'turn.ended', payload: {} }));
   vi.advanceTimersByTime(2 * minute);

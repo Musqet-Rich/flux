@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, test } from 'vitest';
 
 import { daemonDevice } from '../test/daemon-device.ts';
@@ -47,7 +48,7 @@ const setup = async (chainGate?: boolean) => {
   await relay.host();
   const d = await device();
   await pair(d);
-  return { d, repo };
+  return { d, repo, root };
 };
 
 const { device, call, pair, untilEvent } = daemonDevice({
@@ -107,7 +108,7 @@ test('with the gate on an operator turn on a routed captain is routed to its man
 test('with the gate on an operator interrupt holds a captain, and their send moves the hold on', async () => {
   process.env['FLUX_FAKE_FIXTURE'] = join(fixtures, 'session-two-turns.jsonl');
   process.env['FLUX_FAKE_HANG_PREFIX'] = 'wait';
-  const { d, repo } = await setup(true);
+  const { d, repo, root } = await setup(true);
   await call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] });
   const create = async (branch: string, extra: object) =>
     (await call(d, 'sessions.create', { repo, branch, harness: 'claude', ...extra })) as {
@@ -115,13 +116,20 @@ test('with the gate on an operator interrupt holds a captain, and their send mov
     };
   const fm = await create('flux/fm', { agent: 'marshal' });
   const cap = await create('flux/cap', { parent: fm.session });
+  // The hold's row, read beside the daemon.
+  const kind = (): unknown => {
+    const db = new DatabaseSync(join(root, 'data', 'flux.sqlite'), { readOnly: true });
+    const row = db.prepare('SELECT kind FROM operator_holds WHERE session = ?').get(cap.session);
+    db.close();
+    return row?.['kind'];
+  };
   const chip = async (): Promise<unknown> => {
     const list = (await call(d, 'sessions.list', {})) as { session: string; attention?: string }[];
     return list.find((s) => s.session === cap.session)?.attention;
   };
   await call(d, 'agent.send', { session: cap.session, text: 'wait for me' });
   await call(d, 'agent.interrupt', { session: cap.session });
-  expect(await chip()).toBe('held');
+  expect([await chip(), kind()]).toEqual(['held', 'interrupt']);
   await call(d, 'agent.send', { session: cap.session, text: 'go' });
-  expect(await chip()).not.toBe('held');
+  expect([await chip(), kind()]).toEqual([expect.not.stringMatching(/^held$/u), 'send']);
 });
