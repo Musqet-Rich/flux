@@ -107,6 +107,18 @@ const chainAbove = (sessions: SessionStore, record: SessionRecord | null): strin
   return found.filter((m) => wakeRows.recordOf(sessions, m)?.chain === true);
 };
 
+// A burst wait is forgotten, its timer with it.
+const forget = (p: Pace): void => {
+  p.firstAt = null;
+  p.timer?.cancel();
+  p.timer = null;
+};
+
+// A wake's send refused with the supervisor's `conflict`: another write got in first, or the
+// session closed meanwhile, so the slot it took is given back.
+const isConflict = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'conflict';
+
 export const deliveryPace: {
   firstWaitMs: number;
   // The longest delay a timer takes; a longer one fires at once. A hold past it rechecks then.
@@ -118,6 +130,8 @@ export const deliveryPace: {
   chainAbove: typeof chainAbove;
   pick: typeof pick;
   noHold: HoldGate;
+  forget: typeof forget;
+  isConflict: typeof isConflict;
 } = {
   firstWaitMs: 5000,
   maxDelayMs: 2 ** 31 - 1,
@@ -128,4 +142,6 @@ export const deliveryPace: {
   chainAbove,
   pick,
   noHold,
+  forget,
+  isConflict,
 };

@@ -111,7 +111,7 @@ export interface DeliveryOptions extends StormsOptions {
   schedule?: (run: () => void, ms: number) => Timer;
 }
 
-const { firstWaitMs, maxDelayMs, spacingMs, realSchedule } = deliveryPace;
+const { firstWaitMs, maxDelayMs, spacingMs, realSchedule, forget, isConflict } = deliveryPace;
 
 // The delivery's state: one `Pace` per manager, each harness's last `rate_limit` windows.
 interface Core {
@@ -167,10 +167,6 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   c.storms.settled(c.inbox.settle(manager, b.wakeSeq, outcome));
   poke(c, manager, false);
 };
-
-// The supervisor's `conflict`: another write got in first, or the session closed meanwhile.
-const isConflict = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'conflict';
 
 // Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
@@ -263,13 +259,6 @@ const rideAlong = (c: Core, manager: string): RideAlong | null => {
     if (!binding.started) settle(c, manager, binding, 'failed');
   };
   return { text, failed };
-};
-
-// A burst wait is forgotten, its timer with it.
-const forget = (p: Pace): void => {
-  p.firstAt = null;
-  p.timer?.cancel();
-  p.timer = null;
 };
 
 const gate = (c: Live, manager: string, at: number) => {
