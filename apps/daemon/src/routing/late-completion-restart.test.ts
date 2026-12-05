@@ -66,3 +66,15 @@ test('an archived general’s record goes with it', () => {
   t.router.started([]);
   expect(fmDone(t).filter((k) => k[2] === true)).toEqual([]);
 });
+
+test('a sibling’s turn after the start doesn’t judge the cut general; the caught one’s does', () => {
+  const t = stoppedMidTurn();
+  t.router.started(['c']);
+  t.turn('c2', { provenance: ['operator'], writes: [t.op('and you?')] });
+  expect(fmDone(t)).toEqual([['g', 'done', false, 'queued']]);
+  t.turn('c', { provenance: ['operator'], writes: [t.op('still there?')] });
+  expect(fmDone(t)).toEqual([
+    ['g', 'done', false, 'superseded'],
+    ['g', 'done', true, 'queued'],
+  ]);
+});

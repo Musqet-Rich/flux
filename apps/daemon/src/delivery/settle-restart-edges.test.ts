@@ -124,3 +124,16 @@ test('with the chain gate closed a start prunes nothing and an exit touches no w
   h.delivery.exited('m', false);
   expect(kinds(h)).toEqual([['e1', 'done', true, 'delivered']]);
 });
+
+test('a fault in the routing work still sets the pause and pushes', () => {
+  const h = midWake();
+  const broken = {
+    ...h.inbox,
+    prune: (): number => {
+      throw new RangeError('database is locked');
+    },
+  };
+  const run = settle({ ...h, inbox: broken }, { interrupted: ['c'] });
+  expect(paused(h)).toBe(true);
+  expect(run.pushes).toHaveLength(1);
+});

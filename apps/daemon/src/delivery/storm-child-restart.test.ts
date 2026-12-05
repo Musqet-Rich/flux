@@ -51,3 +51,14 @@ test('a storm on before a restart flushes what it demoted when its hour ends', (
   expect(r.sent).toHaveLength(1);
   expect(r.sent[0]).toContain('e3');
 });
+
+test('a storm on at the start rebuilds no counts, so one more identical entry after it doesn’t re-trip', () => {
+  const h = deliveryHarness();
+  same(h, ['e1', 'e2', 'e3']);
+  h.advance(20 * minute);
+  const r = h.restart();
+  r.advance(41 * minute);
+  same(r, ['e4']);
+  expect(r.pushes).toEqual([]);
+  expect(notes(r)).toHaveLength(1);
+});

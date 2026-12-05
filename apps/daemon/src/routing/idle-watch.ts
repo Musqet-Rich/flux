@@ -22,6 +22,11 @@ import { subtreeQuiet } from './subtree-quiet.ts';
 // exits by itself (`exited`), leaving no task of its own. A task that ends doesn't recheck: on
 // Claude its end starts a turn by itself (fixtures/claude/background-task.jsonl), whose own end
 // carries the flag (§ 19).
+//
+// What waits is kept in the routing marks (`idle_pending`), so a daemon start releases it
+// (`resume`, §§ 12, 19's deferred `stopped`): the process is gone, its tasks with it, so a
+// session now quiet raises its `idle` at once, saying the process ended with a task open. The
+// daemon's own stop (`stopping`) closes every agent, which drops nothing it has kept.
 
 export interface Timer {
   cancel: () => void;
@@ -37,6 +42,11 @@ export interface IdleWatchOptions {
   write: (child: string, drafts: Drafts) => void;
   now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
+  marks: {
+    idlePending: (session: string) => 'each' | 'batch' | null;
+    setIdlePending: (session: string, pending: 'each' | 'batch' | null) => void;
+    idleSessions: () => string[];
+  };
 }
 
 export interface IdleWatch extends IdleSink {
@@ -46,6 +56,10 @@ export interface IdleWatch extends IdleSink {
   // Its process exited (its tasks already forgotten); `caused` by an interrupt or a close.
   exited: (session: string, caused: boolean) => void;
   forget: (session: string) => void;
+  // After a start: what waited before it is raised for each session now quiet.
+  resume: () => void;
+  // The daemon is stopping: the closes that follow keep what waits for the next start.
+  stopping: () => void;
 }
 
 interface Pending {
@@ -67,11 +81,13 @@ const quietNow = (o: IdleWatchOptions, session: string, lapsed: boolean): boolea
 
 const flushOf = (batch: boolean): { digest?: 'batch' } => (batch ? { digest: 'batch' } : {});
 
-const writeIdle = (o: IdleWatchOptions, session: string, batch: boolean): void => {
+const restartText = 'idle: the process ended with a background task open';
+
+const writeIdle = (o: IdleWatchOptions, session: string, batch: boolean, text = ''): void => {
   const manager = routePlan.nearestLive(o.tree(), session);
   if (manager === null) return;
   // A batch child's digest `idle` flushes with its batch (§ 6, digest-flush.ts).
-  const draft = { manager, kind: 'idle', waking: !batch, text: '', ...flushOf(batch) };
+  const draft = { manager, kind: 'idle', waking: !batch, text, ...flushOf(batch) };
   o.write(session, { copies: [draft], notes: [] });
 };
 
@@ -80,7 +96,7 @@ interface Moves {
   start: (session: string) => void;
   drop: (session: string) => void;
   arm: (session: string) => void;
-  raise: (session: string, lapsed: boolean) => void;
+  raise: (session: string, lapsed: boolean, text?: string) => void;
 }
 
 // New work (a turn that is not `{self}`) takes back what waits; idle arms; an ask drops it; a
@@ -98,17 +114,21 @@ const onEvent = (o: IdleWatchOptions, m: Moves, event: KnownEvent): void => {
   if (state === 'waiting_user') m.drop(event.session);
 };
 
+interface Keep {
+  on: boolean;
+}
+
 // What waits per session, and the moves on it.
-const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>): Moves => {
+const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>, keep: Keep): Moves => {
   const drop = (session: string): void => {
     pending.get(session)?.timer?.cancel();
-    pending.delete(session);
+    if (pending.delete(session) && !keep.on) o.marks.setIdlePending(session, null);
   };
-  const raise = (session: string, lapsed: boolean): void => {
+  const raise = (session: string, lapsed: boolean, text?: string): void => {
     const p = pending.get(session);
     if (p === undefined || !quietNow(o, session, lapsed)) return;
     drop(session);
-    writeIdle(o, session, p.batch);
+    writeIdle(o, session, p.batch, text);
   };
   // Idle now: raise when its open tasks stop counting, or now if none is open any more (one ended
   // inside a `{self}` turn, or with a process a nudge sequence carried on past).
@@ -130,7 +150,8 @@ const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>): Moves => {
 
 export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
   const pending = new Map<string, Pending>();
-  const m = movesOf(o, pending);
+  const keep: Keep = { on: false };
+  const m = movesOf(o, pending, keep);
   // The `batch` of an idle a turn's start dropped, for that turn's end (the turn a task's end
   // starts reports as its batch, R4).
   const carried = new Map<string, boolean>();
@@ -145,7 +166,9 @@ export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
   return {
     ended: (session: string, check: IdleCheck | null) => {
       forget(session);
-      if (check?.later === true) pending.set(session, { batch: check.batch, timer: null });
+      if (check?.later !== true) return;
+      pending.set(session, { batch: check.batch, timer: null });
+      o.marks.setIdlePending(session, check.batch ? 'batch' : 'each');
     },
     pendingBatch: (session) =>
       pending.get(session)?.batch === true || carried.get(session) === true,
@@ -160,5 +183,16 @@ export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
       else m.raise(session, true);
     },
     forget,
+    stopping: () => {
+      keep.on = true;
+    },
+    resume: () => {
+      keep.on = false;
+      for (const session of o.marks.idleSessions()) {
+        const batch = o.marks.idlePending(session) === 'batch';
+        if (!pending.has(session)) pending.set(session, { batch, timer: null });
+        m.raise(session, true, restartText);
+      }
+    },
   };
 };

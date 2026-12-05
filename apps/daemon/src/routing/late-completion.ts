@@ -34,8 +34,11 @@ export interface LateCompletion {
   ended: (manager: string, drafts: Drafts, tally: Parameters<typeof lateRecord.of>[1]) => void;
   // Re-runs the test on the session and each of its ancestors.
   recheck: (session: string) => void;
-  // After a start: re-runs the test on every manager with a record.
+  // After a start: re-runs the test on every manager with a record, but one with a session the
+  // start caught mid-turn below it.
   resume: (interrupted: readonly string[]) => void;
+  // A routed turn of the session ended: a manager the start cut for it may be judged again.
+  turnEnded: (session: string) => void;
   // The session's agent was closed: its timer and progress flush go, its record stays.
   closed: (session: string) => void;
   forget: (session: string) => void;
@@ -62,6 +65,9 @@ export interface LateOptions extends DigestFlushOptions {
 interface State {
   // Each armed timer with the lapse it was armed for.
   timers: Map<string, { at: number; timer: Timer }>;
+  // Managers a start found with sessions caught mid-turn in their subtree, to those sessions:
+  // not judged until each has ended a turn since, since settling's idles produce nothing.
+  cut: Map<string, Set<string>>;
 }
 
 const save = (o: LateOptions, manager: string, r: TurnRecord): void => {
@@ -112,7 +118,7 @@ const arm = (o: LateOptions, st: State, manager: string): void => {
 const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void => {
   const r = lateRecord.read(o.marks.late(manager));
   const parent = routePlan.nearestLive(o.tree(), manager);
-  if (r === null || r.woke || parent === null) return;
+  if (r === null || r.woke || parent === null || st.cut.has(manager)) return;
   if (!qualifies(o, manager, lapsed)) {
     if (!lapsed) arm(o, st, manager);
     return;
@@ -122,8 +128,19 @@ const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void 
   o.write(manager, { copies: [draftOf(o, r, parent, manager)], notes: [] });
 };
 
+// Each recorded manager is judged, but one with sessions the start caught mid-turn below it is
+// cut until each of them ends a turn (`turnEnded`), when the next recheck judges it.
+const resume = (o: LateOptions, st: State, interrupted: readonly string[]): void => {
+  const tree = o.tree();
+  for (const m of o.marks.lateSessions()) {
+    const below = interrupted.filter((s) => s === m || tree.ancestors(s).includes(m));
+    if (below.length > 0) st.cut.set(m, new Set(below));
+    else fire(o, st, m);
+  }
+};
+
 export const lateCompletion = (o: LateOptions): LateCompletion => {
-  const st: State = { timers: new Map() };
+  const st: State = { timers: new Map(), cut: new Map() };
   const progress = progressFlush(o);
   return {
     progress,
@@ -135,15 +152,20 @@ export const lateCompletion = (o: LateOptions): LateCompletion => {
       for (const m of [session, ...o.tree().ancestors(session)]) fire(o, st, m);
     },
     resume: (interrupted) => {
-      const tree = o.tree();
-      const cut = new Set(interrupted.flatMap((s) => [s, ...tree.ancestors(s)]));
-      for (const m of o.marks.lateSessions()) if (!cut.has(m)) fire(o, st, m);
+      resume(o, st, interrupted);
+    },
+    turnEnded: (session) => {
+      for (const [m, sessions] of st.cut) {
+        sessions.delete(session);
+        if (sessions.size === 0) st.cut.delete(m);
+      }
     },
     closed: (session) => {
       cancel(st, session);
       progress.forget(session);
     },
     forget: (session) => {
+      st.cut.delete(session);
       o.marks.setLate(session, null);
       cancel(st, session);
       progress.forget(session);

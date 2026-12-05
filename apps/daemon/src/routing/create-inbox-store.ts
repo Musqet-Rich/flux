@@ -69,8 +69,8 @@ export interface InboxStore {
   // Settled entries (delivered, escalated, superseded, dropped) last moved before `before` go,
   // but for those of each manager's latest wake; returns how many (slice gap G3).
   prune: (before: Date) => number;
-  // The session was deleted: its settled entries go, in its own inbox and every other, but for
-  // those of each manager's latest wake.
+  // The session was deleted: its settled entries go, all of its own inbox, and in every other
+  // all but those of that manager's latest wake.
   purge: (session: string) => void;
 }
 
@@ -150,7 +150,9 @@ const statements = (db: DatabaseSync) => ({
 // progress flush.
 const overrideStatements = (db: DatabaseSync) => ({
   prune: db.prepare(`DELETE FROM inbox WHERE ${settledNotLatest} AND updated_at < ?`),
-  purge: db.prepare(`DELETE FROM inbox WHERE ${settledNotLatest} AND (manager = ? OR child = ?)`),
+  purge: db.prepare(
+    `DELETE FROM inbox WHERE NOT (${open}) AND (manager = ? OR (child = ? AND ${settledNotLatest}))`,
+  ),
   progressDue: db.prepare(
     `UPDATE inbox SET progress = 2, updated_at = ?
       WHERE manager = ? AND state = 'queued' AND progress = 1`,
