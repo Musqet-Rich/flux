@@ -57,6 +57,8 @@ export type BoxWrite = (session: string, text: string) => Promise<unknown>;
 interface Run {
   target: string;
   drain: Drain | null;
+  // The wait, once over: it tells the sessions it warned if the swap then fails.
+  drained: Drain | null;
   // The operator said now: the wait ends, or is skipped if not reached yet.
   hurried: boolean;
 }
@@ -76,7 +78,7 @@ const warn = (p: Parts, session: string, text: string): void => {
   void Promise.resolve()
     .then(() => p.write(session, text))
     .catch((error: unknown) => {
-      console.error(`flux daemon: session ${session}: update warning not sent: ${String(error)}`);
+      console.error(`flux daemon: session ${session}: update note not sent: ${String(error)}`);
     });
 };
 
@@ -96,17 +98,24 @@ const drainFor = (p: Parts, run: Run) => async (): Promise<void> => {
     },
   });
   await run.drain.done;
+  run.drained = run.drain;
   run.drain = null;
 };
 
 // The swap is done by the time the daemon stops: the next start is this update's, and the
 // writes a nudge sequence holds are delivered after it rather than dropped. The marker names
-// each session whose agent process it stops, for the next start to tell (ADR 0048).
+// each session whose agent process it stops, for the next start to tell (ADR 0048). The swap is
+// done, so a marker that cannot be written is logged and the stop goes ahead: the next start is
+// the new version's either way, its sessions only untold.
 const stopFor = (p: Parts, run: Run) => (): Promise<void> => {
   const { dataDir } = p.config;
   if (dataDir !== undefined) {
     const sessions = p.activity.stopping();
-    selfUpdateMarker.write(dataDir, new Date(), { from: version, to: run.target, sessions });
+    try {
+      selfUpdateMarker.write(dataDir, new Date(), { from: version, to: run.target, sessions });
+    } catch (error) {
+      console.error(`flux daemon: self-update marker not written: ${String(error)}`);
+    }
   }
   return p.stop();
 };
@@ -119,6 +128,7 @@ const start = (p: Parts, distDir: string, run: Run): Promise<void> => {
     fetch: fetch ?? realFetch,
     emit: p.emit,
     drain: drainFor(p, run),
+    abandon: () => run.drained?.abandon(),
     stop: stopFor(p, run),
     exit: p.deps.exit ?? ((code) => process.exit(code)),
     distDir,
@@ -139,7 +149,7 @@ const applier = (p: Parts, distDir: string | null): UpdateService['apply'] => {
       }
       return null;
     }
-    const run: Run = { target, drain: null, hurried: now };
+    const run: Run = { target, drain: null, drained: null, hurried: now };
     current = run;
     void start(p, distDir, run).finally(() => {
       current = null;
