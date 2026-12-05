@@ -279,7 +279,7 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
 // moved the baseline past it, so the next daemon would not see it: one last look at what was
 // read, then the refusal the client carries to the next daemon (control-lost.ts).
 const halted = (options: PrControlOptions, w: Waiting, before: PrSighting | undefined) => {
-  const seen = options.prPoller.known(w.ref);
+  const seen = fresh(options, options.prPoller.known(w.ref));
   const from = w.from ?? seen?.state ?? null;
   if (seen?.state && seen !== before && from !== null) {
     const after = before === undefined ? w : { ...w, prior: before };
