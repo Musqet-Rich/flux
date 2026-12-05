@@ -39,7 +39,10 @@ const renamed = (h: ReturnType<typeof setup>) =>
     .map((e) => ({ session: e.session, payload: e.payload }));
 
 const notChild = (target: string): RegExp =>
-  new RegExp(`^session ${target} is not your child: you may rename only sessions you opened`, 'u');
+  new RegExp(
+    `^session ${target} is not your child: you may rename only sessions directly under you`,
+    'u',
+  );
 
 test('a chain parent renames its child, and the logged event names it as by', async () => {
   const h = setup();
@@ -94,6 +97,16 @@ test('an archived child can be renamed, as the operator can', async () => {
   await rename(h, 'mgr', 'kid', 'Done');
   expect(h.sessions.get('kid').title).toBe('Done');
   expect(renamed(h)).toEqual([{ session: 'kid', payload: { title: 'Done', by: 'mgr' } }]);
+});
+
+test("a session moved away from its opener is no longer the opener's to rename", async () => {
+  const h = setup();
+  h.sessions.setParent('kid', 'gen2');
+  h.sessions.clearParent('cap', 'gen');
+  await expect(rename(h, 'mgr', 'kid', 'x')).rejects.toThrow(notChild('kid'));
+  await expect(rename(h, 'gen', 'cap', 'x')).rejects.toThrow(notChild('cap'));
+  await rename(h, 'gen2', 'kid', 'Moved');
+  expect(renamed(h)).toEqual([{ session: 'kid', payload: { title: 'Moved', by: 'gen2' } }]);
 });
 
 test('a manager cannot rename itself', async () => {
