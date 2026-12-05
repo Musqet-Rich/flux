@@ -119,3 +119,37 @@ test('an unknown repository is refused with the candidates, as the open refuses 
     'repo "nope" is not a git repository under /r and matches none; known repositories: app, other',
   );
 });
+
+// #232: a general lists only its descendants, so a refused `repo` names only their repositories,
+// and a repository past its reach is refused as unknown rather than named.
+test("a general's refusal names only the repositories within its reach", async () => {
+  const db = openDatabase(':memory:');
+  const sessions = createSessionStore({ db, lastSeq: () => 0, worktreeExists: () => true });
+  const add = (session: string, repo: string, extra: object): void => {
+    const row = { title: session, worktree: `/w/${session}`, branch: 'b', base: 'HEAD' };
+    sessions.create({ ...row, repo, harness: 'claude', session, ...extra });
+  };
+  add('fm', '/r/other', { manager: true, chain: true });
+  add('gen', '/r/other', { manager: true, chain: true, parent: 'fm', opener: 'fm' });
+  add('cap', '/r/app', { parent: 'gen', opener: 'gen' });
+  add('elsewhere', '/r/other', { parent: 'fm', opener: 'fm' });
+  const options = {
+    sessions,
+    asks,
+    resolveRepo: (repo: string, reach?: readonly string[]) =>
+      resolveRepoName(repo, { ...sources, reach }),
+  } as unknown as ManagerControlOptions;
+  const list = (caller: string, filter: FleetFilter) =>
+    listFleet(options, sessions.get(caller), filter);
+  await expect(list('gen', { repo: 'nope' })).rejects.toThrow(
+    'repo "nope" is not a git repository under /r and matches none; repositories in your reach: app',
+  );
+  await expect(list('gen', { repo: 'other' })).rejects.toThrow(
+    'matches none; repositories in your reach: app',
+  );
+  await expect(list('gen', { repo: 'app' })).resolves.toMatchObject({
+    sessions: [{ session: 'cap' }],
+  });
+  // The field marshal's list is the whole fleet, so its refusal names every repository.
+  await expect(list('fm', { repo: 'nope' })).rejects.toThrow('known repositories: app, other');
+});

@@ -33,10 +33,15 @@ The field marshals have run the fleet through the ADR 0025 manager tools for a w
 - A manager can send, wait and act with no polling turns. It can triage the fleet with one list call and read only the sessions that need it.
 - A manager that relied on the old fleet-wide default list now passes `all: true`. The help manual and the tool description say so.
 - A session that never reports (a flat session with no Stop hook gate) shows no `last:` line. Its state is still shown.
-- Nothing is backfilled from the log: every session shows no `last:` line until it next reports.
+- A box upgraded from before the report columns folds each session's newest top-level `notify` or `ask` from the log once, in database migration 003 (Follow-up: backfill and reach), so older sessions show their `last:` line without reporting again.
 - A `question` whose ask is no longer open shows as `question (settled)`: an answer, a timeout or the session ending all settle it.
 - The report kind is a rule over the notify level and the ask. A worker that sends `info` with `needs:` set reads as `progress`. Its needs are still in the summary, and § 19 still wakes its manager for it.
 
 ## Follow-up: a wait across a daemon restart (2026-12-05)
 
 `flux_session_wait` is carried across a daemon restart as `flux_pr_wait` is (ADR 0045, Follow-up: a wait across a daemon restart): cut off, it reconnects and asks again with what is left of its timeout, or returns a plain result telling the manager to call it again when the daemon is not back in time. A re-issued wait carries `since`, when the first began (epoch ms, an optional field on the internal `session.wait` control request), so it reports the whole time waited and a `done` or `blocked` report logged since then still meets it: the target's last report (§ 2) survives the restart on its session row. Only that last report is kept, so one logged during the outage and followed by another report before the wait is re-issued is missed.
+
+## Follow-up: backfill and reach (2026-12-05, #232)
+
+1. **The last report is backfilled once.** Database migration 003 (`run-migrations.ts`) gives every session with no report its newest top-level `notify` or `ask`, folded by the same rule as § 2 (`attention/last-report.ts` `of`). It runs once per box, at the first start after the update, and never overwrites a report folded live.
+2. **A general's refused `repo` filter names only what it can reach.** § 4's `repo` is resolved as the open resolves it, and a refusal used to list every repository on the box, past a general's chain reach. For a general (a `chain` manager with a parent, whose list is its descendants), the candidates are now the repositories of the sessions its list covers: a refusal names only those, a directory's listing stops at them, and a repository past them is refused as unknown even by exact path, so the refusal cannot be used to probe for one. The field marshal and plain managers list the whole fleet and keep the full list. `flux_session_open` is unchanged.

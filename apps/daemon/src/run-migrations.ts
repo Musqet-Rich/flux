@@ -1,4 +1,7 @@
+import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
+
+import { lastReport } from './attention/last-report.ts';
 
 // Ordered, idempotent database migrations, run once at boot after the schema exists and before
 // anything reads the event log (open-database.ts). The daemon self-updates (ADR 0021/0022): the
@@ -29,6 +32,35 @@ interface Migration {
 // none, so it is found from the `manager.acted` `open` event the manager tools have always
 // appended to the new session's own log (ADR 0025 § 4). Only rows with no opener are touched, and
 // a session no manager opened stays NULL, so a re-run changes nothing.
+//
+// 003: each session's last report (ADR 0046 § 2) is folded from events as they are logged, so a
+// session that last reported before the columns existed listed none until it reported again
+// (#232). Its newest top-level `notify` or `ask` is folded the same way (attention/last-report.ts
+// `of`). Only rows with no report are touched; a session that never reported stays NULL.
+const backfillLastReports = (db: DatabaseSync): void => {
+  const rows = db
+    .prepare(
+      `SELECT e.session, e.seq, e.ts, e.type, e.payload FROM sessions s JOIN events e
+        ON e.session = s.session AND e.seq = (
+          SELECT MAX(seq) FROM events WHERE session = s.session AND parent IS NULL
+            AND type IN ('notify', 'ask'))
+        WHERE s.report_kind IS NULL`,
+    )
+    .all();
+  const write = db.prepare(
+    `UPDATE sessions SET report_kind = ?, report_summary = ?, report_seq = ?, report_at = ?
+      WHERE session = ?`,
+  );
+  for (const row of rows) {
+    // A payload that fails its guard is left alone here, as the log's own read rejects it.
+    const payload: unknown = JSON.parse(String(row['payload']));
+    const event: unknown = { ...row, payload };
+    if (!fluxEvent.is(event) || !fluxEvent.isKnown(event)) continue;
+    const report = lastReport.of(event);
+    if (report !== null) write.run(report.kind, report.summary, event.seq, event.ts, event.session);
+  }
+};
+
 const migrations: readonly Migration[] = [
   {
     version: 1,
@@ -47,6 +79,11 @@ const migrations: readonly Migration[] = [
         "UPDATE sessions SET opener = (SELECT json_extract(e.payload, '$.actor') FROM events e WHERE e.session = sessions.session AND e.type = 'manager.acted' AND json_extract(e.payload, '$.action') = 'open' AND json_extract(e.payload, '$.target') = sessions.session ORDER BY e.seq LIMIT 1) WHERE opener IS NULL",
       );
     },
+  },
+  {
+    version: 3,
+    name: 'sessions.report_* from the newest notify or ask',
+    up: backfillLastReports,
   },
 ];
 

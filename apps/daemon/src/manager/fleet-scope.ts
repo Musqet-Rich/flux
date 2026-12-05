@@ -43,15 +43,27 @@ const stateMatches = (s: SessionSummary, filter: FleetFilter, all: boolean): boo
   return filter.state.includes(s.archived === true ? 'archived' : s.state);
 };
 
+// The repositories a general may name in a refusal: those of the sessions its reach lists
+// (#232); undefined for a caller whose list is the whole fleet.
+const reachOf = (
+  options: ManagerControlOptions,
+  caller: SessionRecord,
+): readonly string[] | undefined =>
+  chainScope.readable(options.sessions, caller) === undefined
+    ? undefined
+    : chainScope.listed(options.sessions, caller).map((s) => s.repo);
+
 const filterOf = async (
   options: ManagerControlOptions,
+  caller: SessionRecord,
   filter: FleetFilter,
 ): Promise<(s: SessionSummary, all: boolean) => boolean> => {
-  // An unknown or ambiguous name is refused with the candidates, as the open refuses it.
+  // An unknown or ambiguous name is refused with the candidates, as the open refuses it, but a
+  // general's refusal names only the repositories within its reach.
   const repo =
     filter.repo === undefined
       ? undefined
-      : await (options.resolveRepo?.(filter.repo) ?? filter.repo);
+      : await (options.resolveRepo?.(filter.repo, reachOf(options, caller)) ?? filter.repo);
   return (s, all) => (repo === undefined || sameRepo(s.repo, repo)) && stateMatches(s, filter, all);
 };
 
@@ -60,7 +72,7 @@ export const fleetScope = async (
   caller: SessionRecord,
   filter: FleetFilter,
 ): Promise<FleetScope> => {
-  const matches = await filterOf(options, filter);
+  const matches = await filterOf(options, caller, filter);
   const fleet = chainScope.listed(options.sessions, caller).filter((s) => matches(s, true));
   if (filter.all === true) return { shown: fleet, hidden: 0, hiddenArchived: 0 };
   const shown = fleet.filter((s) => matches(s, false) && childOf(options, caller, s));

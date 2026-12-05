@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      "flux_sessions_list shows a last report for sessions that last reported before 1.6.0, read once from their logs. A general's unknown-repo refusal names only repositories within its reach.",
+    ],
+  },
+  {
     version: '1.6.0',
     bullets: [
       'A flux_pr_wait or flux_session_wait cut off by a daemon restart reconnects and carries on; other Flux tools say the daemon restarted and the call may not have completed.',
