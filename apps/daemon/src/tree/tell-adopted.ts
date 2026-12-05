@@ -6,9 +6,9 @@ import { adoptedNote } from './adopted-note.ts';
 // says its reply is the status when it answers the operator (ADR 0049 § 5), which only holds for
 // a session with no live parent. It is told at once, with a `self` write as the box (ADR 0042
 // § 4), that the line no longer holds and what its new place asks of it: the tree's lines it would
-// get if it spawned now (chain-prompt.ts). Its next spawn has them in its prompt. Called after
-// every change to the tree (a tree call, an archive, an unarchive), so no path to a live parent is
-// missed; it never throws into the change that called it.
+// get if it spawned now (chain-prompt.ts). Its next spawn has them in its prompt. Called after a
+// tree call and an unarchive, the only changes that can give a session a live parent (an archive
+// only takes one away); it never throws into the change that called it.
 
 type Ctx = Pick<HandlerContext, 'replyLapsed' | 'sessions'> &
   Partial<Pick<HandlerContext, 'supervisor'>>;
