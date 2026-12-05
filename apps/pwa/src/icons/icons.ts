@@ -7,6 +7,7 @@ import arrowCounterClockwise from '@phosphor-icons/core/regular/arrow-counter-cl
 import arrowDown from '@phosphor-icons/core/regular/arrow-down.svg?path';
 import arrowLeft from '@phosphor-icons/core/regular/arrow-left.svg?path';
 import arrowsClockwise from '@phosphor-icons/core/regular/arrows-clockwise.svg?path';
+import arrowSquareOut from '@phosphor-icons/core/regular/arrow-square-out.svg?path';
 import bell from '@phosphor-icons/core/regular/bell.svg?path';
 import broom from '@phosphor-icons/core/regular/broom.svg?path';
 import caretDown from '@phosphor-icons/core/regular/caret-down.svg?path';
@@ -70,6 +71,7 @@ export const icons = {
   download: downloadSimple,
   edit: pencilSimple,
   expand: caretDown,
+  external: arrowSquareOut,
   failed: xCircle,
   file,
   forward: caretRight,

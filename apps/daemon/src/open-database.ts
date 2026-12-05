@@ -174,6 +174,17 @@ const schema = `
     question_pending INTEGER NOT NULL DEFAULT 0,
     done_armed INTEGER NOT NULL DEFAULT 0
   );
+  -- A chain manager's auto-compact (ADR 0042 § 12, auto-compact/create-auto-compact.ts): its
+  -- trigger, whether a failure left it uncapped, its last compaction's size, the due flag and the
+  -- errored attempts in a row.
+  CREATE TABLE IF NOT EXISTS auto_compact (
+    session TEXT PRIMARY KEY,
+    trigger_tokens INTEGER,
+    uncapped INTEGER NOT NULL DEFAULT 0,
+    post_tokens INTEGER,
+    due INTEGER NOT NULL DEFAULT 0,
+    errors INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
@@ -208,6 +219,8 @@ const addedColumns = [
   { table: 'sessions', column: 'down', type: 'INTEGER' },
   // The session meter (supervisor-meter.ts): 1 when on, NULL when off.
   { table: 'sessions', column: 'meter', type: 'INTEGER' },
+  // The URL the session's Preview tab frames (ADR 0044, `sessions.setPreview`); NULL when unset.
+  { table: 'sessions', column: 'preview_url', type: 'TEXT' },
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the

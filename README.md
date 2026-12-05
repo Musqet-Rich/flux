@@ -37,6 +37,23 @@ Each session is one agent working in its own git worktree, shown as a tab. Chat 
 
 The **Changes** screen lists the worktree's changed files. Open a diff to read it and leave line comments, tick files to narrow a commit, and commit, push, or open a PR (**Open PR** runs `gh` on the box). The **Files** screen browses the whole worktree — walk the tree, open any file, and edit it in place with an optimistic-concurrency check, not just the files that changed.
 
+### Preview
+
+The **Preview** tab, beside Changes and Files, shows a page the agent's dev server is serving, framed inside Flux. Flux never reaches the box's `localhost` (`docs/adr/0038`, `docs/adr/0044`): you give the tab an address from your own tunnel, and your browser loads it from there.
+
+With the box and your phone or laptop on one tailnet, Tailscale Serve is the simplest tunnel. On the box, expose the dev server's port over https:
+
+```sh
+tailscale serve --bg --https=5173 http://localhost:5173
+```
+
+That serves it at `https://<box>.<tailnet>.ts.net:5173` with a real certificate. Open the Preview tab, paste that address and Save. Every paired device sees the same address for the session, and the bar shows its host and port, with Reload, Open in new tab and Edit.
+
+- **"Blocked request" or "Invalid Host header":** the dev server checks the Host header. Add the `.ts.net` host to it, for example Vite's `server.allowedHosts: ['box.tailnet.ts.net']` or webpack-dev-server's `allowedHosts`.
+- **An `http://` address** (a bare `http://box:3000` on the tailnet) cannot show inside Flux, since the app is https and browsers block the mixed content. The tab says so and Open in new tab still works. Serve it over https to frame it.
+- **A blank frame:** some apps refuse to be framed (`X-Frame-Options` or a `frame-ancestors` CSP). Use Open in new tab.
+- Hot reload's websocket goes over the same Serve address, so it works once the page loads.
+
 ### Settings
 
 The Settings screen edits what the box lets you change while it runs: the repositories directory, the default **harness**, and which events send a push. Values that only the environment sets (relay URL, data dir, push subject, the `claude` binary) are shown read-only. Below that are the agent's global `CLAUDE.md` and `settings.json` from the flux user's `~/.claude`, edited as text; `settings.json` is refused unless it is a JSON object.

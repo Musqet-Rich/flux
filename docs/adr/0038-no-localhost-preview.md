@@ -1,6 +1,6 @@
 # 0038: No localhost preview in Flux: the operator brings their own tunnel
 
-Status: accepted, 2026-11-01.
+Status: accepted, 2026-11-01. Decision 1 is amended in part by 0044: Flux still does not reach localhost, but a Preview tab may frame a URL the operator supplies. Its other points stand.
 
 ## Context
 

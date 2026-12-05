@@ -248,6 +248,7 @@ const signals = (
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
   router.connect({ emit, ...gate });
   attention.connect({ emitEphemeral, ...gate });
+  context.auto?.connect(gate);
   context.connect({ emitEphemeral, push: notifier.push, routeHigh: router.contextHigh });
   return { emit, emitEphemeral, shell };
 };

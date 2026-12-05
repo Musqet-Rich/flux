@@ -116,6 +116,7 @@ const managerCompact = (s: Seq, sent: ManagerSent): Promise<boolean> => {
 const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
   if (run.managerSent !== null) return sendManagerCompact(s, run, run.managerSent);
   run.waitTurn = false;
+  if (run.auto) return sendCompact(s, run, nudgeTexts.managerFocus);
   const record = s.host.record();
   if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
   persist(s, run);
@@ -125,13 +126,15 @@ const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
 // True while the sequence runs on. An archive or restart while git ran leaves no sequence row and
 // spawns no agent for it; a turn the harness started meanwhile runs first, and the nudge goes as
 // it ends, so that turn's end is never taken for the nudge's.
+// A `chain` manager's due compaction (ADR 0042 § 12) begins the same way with no notes turn.
 const begin = async (s: Seq, resume = false): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
-  run.resume = resume;
+  run.auto = sequenceRun.managed(s);
+  run.resume = resume && !run.auto;
   s.run = run;
   const closes = s.host.closes();
-  await notesFile.exclude(s.host.worktree);
-  run.notes = await notesFile.stamp(s.host.worktree);
+  if (!run.auto) await notesFile.exclude(s.host.worktree);
+  if (!run.auto) run.notes = await notesFile.stamp(s.host.worktree);
   if (s.host.closes() !== closes || s.run !== run) {
     abandon(s, run);
     return false;
@@ -223,10 +226,14 @@ const endCompaction = async (
   const { held, session, tracker } = s.host;
   clear(run);
   const writes = held.held(session);
-  if (outcome !== 'errored' && run.managerSent === null) {
+  // A `chain` manager's trigger follows its compaction, a manager's `/compact` to it included.
+  const ran = tracker.auto?.ran(session, outcome, run.auto) ?? outcome;
+  const counted = run.auto ? ran : outcome;
+  if (counted !== 'errored' && run.managerSent === null) {
     const fold = writes.length === 0 || writes.some((w) => w.sender.kind === 'operator');
     const seen = contextLevel.max(run.seen, levelNow(s));
-    tracker.sequenceEnded(session, { outcome, seen, cause, fold });
+    const why = counted === outcome ? cause : causes.errored;
+    tracker.sequenceEnded(session, { outcome: counted, seen, cause: why, fold });
     held.setSkipNudge(session, false);
   }
   skipTo(s, run, s.host.lastSeq());
@@ -241,6 +248,7 @@ const causes = {
   crash: 'the agent crashed',
   unstarted: 'the agent could not be started',
   limit: "the daemon's 10-minute limit",
+  errored: 'three errored attempts in a row',
 };
 
 export const sequenceSteps: {

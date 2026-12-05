@@ -177,6 +177,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   i.state.alerts = hello.alerts === true;
   i.state.attentionCapable = hello.attention === true;
   i.state.hierarchy = hello.attention === true;
+  i.state.preview = hello.preview === true;
   // A self-update succeeded when the box comes back on the version we asked it to install: the
   // channel dropped on its exit, reconnect brought the new `hello.version`, so clear the banner.
   if (i.state.update.target !== null && hello.version === i.state.update.target) {
@@ -219,6 +220,10 @@ const patchSummary = (i: StoreInternals, event: FluxEvent): void => {
   if (event.type === 'session.state') summary.state = event.payload.state;
   else if (event.type === 'session.renamed') summary.title = event.payload.title;
   else if (event.type === 'session.head') summary.head = event.payload.head;
+  else if (event.type === 'session.preview') {
+    if (event.payload.url === null) delete summary.previewUrl;
+    else summary.previewUrl = event.payload.url;
+  }
 };
 
 // `alert` is the box's stamp on the live frame (ADR 0042 § 13); only live frames come here.

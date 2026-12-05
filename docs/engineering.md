@@ -151,7 +151,7 @@ Explicitly rejected, with the reason, so nobody re-proposes them:
 - The relay logs no room ids, no IPs beyond rate-limit counters held in memory.
 - All randomness from `crypto.getRandomValues` / `crypto.randomBytes`.
 - Nonces are counters, never random, and never reused (see `protocol.md`).
-- The PWA sets a strict CSP served by the relay: `default-src 'self'; connect-src 'self' wss:; img-src 'self' data: blob:` (`blob:` for attachment thumbnails shown from object URLs).
+- The PWA sets a strict CSP served by the relay: `default-src 'self'; connect-src 'self' wss:; img-src 'self' data: blob:; frame-src https:` (`blob:` for attachment thumbnails shown from object URLs; `frame-src https:` for the Preview tab, ADR 0044, which frames an https address the operator supplies). The relay's header is the only CSP: `index.html` carries no meta policy, the daemon serves no PWA, and the Vite dev server sends none.
 - GitHub Actions are pinned to full commit SHAs with the tag in a trailing comment; Dependabot proposes bumps for actions only. npm stays on the manual ledger process.
 - Dependency updates are reviewed diffs, not blind bumps.
 

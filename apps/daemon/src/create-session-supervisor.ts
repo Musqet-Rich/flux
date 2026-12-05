@@ -81,11 +81,12 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
+  const self = turnProvenance.selfOnly(ctx);
   turnProvenance.ended(ctx, unconsumed);
   if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
-  const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored })) ?? false;
+  const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored, self })) ?? false;
   if (!keep) setState(ctx, 'idle');
 };
 

@@ -74,6 +74,9 @@ export interface EventPayloads extends RoutingPayloads {
   };
   'session.state': { state: SessionState; reason?: string };
   'session.renamed': { title: string };
+  // The session's Preview URL was set, or cleared with `null` (`sessions.setPreview`, ADR 0044);
+  // `SessionSummary.previewUrl` follows.
+  'session.preview': { url: string | null };
   // The worktree's HEAD moved, to another branch (an agent's `git switch`, say) or off any (a
   // detached HEAD, given as its short sha): the box checks when a turn ends, at a `vcs.changed`
   // notice and before the message that spawns an agent, and `SessionSummary.head` follows.
@@ -243,6 +246,8 @@ export const eventPayloads: PayloadGuards = {
     isRecord(v) && isOneOf(v['state'], sessionStates) && isOptional(v['reason'], isString),
   'session.renamed': (v): v is EventPayloads['session.renamed'] =>
     isRecord(v) && isString(v['title']),
+  'session.preview': (v): v is EventPayloads['session.preview'] =>
+    isRecord(v) && (v['url'] === null || isString(v['url'])),
   'session.head': (v): v is EventPayloads['session.head'] => isRecord(v) && isString(v['head']),
   'session.cleared': (v): v is EventPayloads['session.cleared'] => isRecord(v),
   'msg.user': (v): v is EventPayloads['msg.user'] =>

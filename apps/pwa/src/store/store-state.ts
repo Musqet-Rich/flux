@@ -201,6 +201,9 @@ export interface StoreState {
   // `hello.attention`, which the box sets exactly while its chain gate is open, until the flip
   // (S2-23) ships `hello.hierarchy`; false until connected and from a daemon before them.
   hierarchy: boolean;
+  // The box takes `sessions.setPreview` and lists `previewUrl` (`hello.preview`, ADR 0044), so
+  // the session panel shows its Preview tab; false until connected and from a daemon before it.
+  preview: boolean;
   // The daemon self-update in progress, or idle (all null).
   update: DaemonUpdate;
   // The last update check Settings ran, or null before it opens (settings-actions.ts).
@@ -326,6 +329,7 @@ export const storeState = (): StoreState =>
     alerts: false,
     attentionCapable: false,
     hierarchy: false,
+    preview: false,
     update: { target: null, phase: null, failed: null },
     updateCheck: null,
     error: null,

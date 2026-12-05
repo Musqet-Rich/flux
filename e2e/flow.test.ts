@@ -450,6 +450,31 @@ const archiveAndReopen = async (page: Page): Promise<void> => {
   await expect(page.locator('.item.user .files img').last()).toHaveAttribute('src', /^blob:/u);
 };
 
+// The Preview tab (ADR 0044), reached from the panel strip over Changes: an https address with a
+// port, as Tailscale Serve gives one, is saved, shown in the bar as host and port, linked for a new
+// tab and framed. The `.invalid` host never resolves, so the frame's request failing is the proof
+// it was made: the relay's CSP (`frame-src https:`) let it through rather than refusing it.
+const previewUrl = 'https://preview.invalid:5173';
+
+const setPreview = async (page: Page): Promise<void> => {
+  await page.getByRole('button', { name: 'Changes' }).click();
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/preview$/u);
+  await expect(page.getByText('Tailscale Serve')).toBeVisible();
+  await page.getByLabel('Preview URL').fill(previewUrl);
+  const framed = page.waitForEvent('requestfailed', (r) => r.url().startsWith(previewUrl));
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.preview .host')).toHaveText('preview.invalid:5173');
+  await expect(page.getByRole('link', { name: 'Open in new tab' })).toHaveAttribute(
+    'href',
+    previewUrl,
+  );
+  await expect(page.locator('iframe.frame')).toHaveAttribute('src', previewUrl);
+  await framed;
+  await page.getByRole('button', { name: 'Back to session' }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/u);
+};
+
 test('pair, run an agent, comment on its diff, send, reload', async ({ page, stack }) => {
   await test.step('/favicon.ico is the app icon, not the shell', () => faviconServed(page, stack));
   await test.step('pair by pasting the link flux pair printed', () => pair(page, stack));
@@ -469,4 +494,6 @@ test('pair, run an agent, comment on its diff, send, reload', async ({ page, sta
     reloadCold(page, stack));
   await test.step('archived into the list, reopened with its timeline', () =>
     archiveAndReopen(page));
+  await test.step('set a Preview URL from the panel strip; the frame is let through', () =>
+    setPreview(page));
 });

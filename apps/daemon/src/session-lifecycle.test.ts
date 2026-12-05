@@ -113,6 +113,32 @@ const commitIn = async (cwd: string, subject: string): Promise<string> => {
   return gitIn(cwd, ['rev-parse', '--short=7', 'HEAD']).trim();
 };
 
+// A chain of commits on the worktree's branch, one file each, oldest first. One `fast-import`
+// builds them all: `commitIn` per commit spawned git three times each, which kept the test near
+// the timeout on a loaded machine. The reset brings the worktree up to the new tip.
+const commitsIn = (cwd: string, subjects: string[]): string[] => {
+  const ref = gitIn(cwd, ['symbolic-ref', 'HEAD']).trim();
+  const tip = gitIn(cwd, ['rev-parse', 'HEAD']).trim();
+  const commits = subjects.map((subject, i) =>
+    [
+      `commit ${ref}`,
+      'committer Test <t@example.com> now',
+      `data ${subject.length}`,
+      subject,
+      ...(i === 0 ? [`from ${tip}`] : []),
+      `M 100644 inline ${subject}.txt`,
+      `data ${subject.length + 1}`,
+      `${subject}\n`,
+    ].join('\n'),
+  );
+  gitIn(cwd, ['fast-import', '--quiet', '--date-format=now'], `${commits.join('\n')}\n`);
+  gitIn(cwd, ['reset', '-q', '--hard']);
+  return gitIn(cwd, ['log', '--format=%h', '--abbrev=7', `-${subjects.length}`])
+    .trim()
+    .split('\n')
+    .toReversed();
+};
+
 // The refusal says what is at risk and lists the commits, so the operator can judge them. A
 // branch kept by the delete holds its commits, so only a deleted one's are named.
 test('removing a worktree with work only on this machine is refused, naming it', async () => {
@@ -148,12 +174,11 @@ test('the refusal names ten commits, counts the rest, and says which are possibl
   gitIn(repo, ['remote', 'set-head', 'origin', 'main']);
   const worktree = join(worktreesDir, 's2');
   await create('s2', worktree);
-  const merged = await commitIn(worktree, 'merged');
   // One after another: each commit's parent is the one before.
-  const shas = await Array.from({ length: 11 }, (_, i) => `c${i}`).reduce<Promise<string[]>>(
-    async (done, subject) => [...(await done), await commitIn(worktree, subject)],
-    Promise.resolve([]),
-  );
+  const [merged = '', ...shas] = commitsIn(worktree, [
+    'merged',
+    ...Array.from({ length: 11 }, (_, i) => `c${i}`),
+  ]);
   await commitIn(repo, 'main moved on');
   gitIn(repo, ['-c', 'user.name=Test', '-c', 'user.email=t@example.com', 'cherry-pick', merged]);
   gitIn(repo, ['push', '-q', 'origin', 'main']);
