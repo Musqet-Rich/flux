@@ -291,6 +291,9 @@ const addedColumns = [
   // A chain manager's last judged turn for § 6's late completion, as JSON
   // (routing/late-record.ts), so a turn from before a restart is judged after it; NULL for none.
   { table: 'routing_marks', column: 'late_turn', type: 'TEXT' },
+  // § 22's late `idle` waiting for a routed captain (routing/idle-watch.ts): 1 from `each` sends,
+  // 2 when every send was `batch`; NULL for none. Kept so a start releases it (§§ 12, 19).
+  { table: 'routing_marks', column: 'idle_pending', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

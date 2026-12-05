@@ -6,8 +6,8 @@ import type { InboxEntry } from '../routing/inbox-entry.ts';
 // skipped), each counted once by id, since copies to several managers share one. A storm whose
 // parent note (`storm: …`) went within the window is still on, and `stormAt` says when it began:
 // its counts are empty, as live counting keeps none during a storm, and its demoted entries are
-// taken to be the child's queued digest entries made from an hour before it on, so its end
-// flushes them.
+// taken to be the child's queued digest entries made from an hour before it on (not § 6's batch
+// or progress digests, which flush their own way), so its end flushes them.
 
 export interface Seen {
   id: string;
@@ -38,6 +38,8 @@ const stormOn = (child: string, entries: readonly InboxEntry[], stormAt: number)
       e.state === 'queued' &&
       !e.waking &&
       !notes.has(e.kind) &&
+      e.batch === null &&
+      e.progress === null &&
       Date.parse(e.createdAt) >= stormAt - stormWindowMs,
   );
   return { child, delivered: [], recent: [], stormAt, demoted: demoted.map((e) => e.id) };

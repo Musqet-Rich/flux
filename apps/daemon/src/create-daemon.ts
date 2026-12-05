@@ -148,6 +148,7 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
   parts.services.delivery.stop();
+  parts.services.router.stopping();
   parts.services.holds.stop();
   parts.shell.stopAll();
   parts.transport.stop();

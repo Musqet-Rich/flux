@@ -42,6 +42,8 @@ export interface Parts {
   // The daemon started: § 6's late completion judges the turns recorded before it (§ 12).
   // `interrupted`: the sessions the restart caught mid-turn.
   started: (interrupted: readonly string[]) => void;
+  // The daemon is stopping: § 22's waiting late `idle` survives the closes (idle-watch.ts).
+  stopping: () => void;
   judge: PhoneParts['judge'];
 }
 
@@ -81,7 +83,10 @@ const answered = (
 const route = (o: PartsOptions, st: State, at: { session: string; seq: number }, end: TurnEnd) => {
   const t = st.tallies.get(at.session);
   if (t === undefined) return;
-  if (end === 'idle' || end === 'crashed') routeTurn.turn(o, at.session, t, end);
+  if (end === 'idle' || end === 'crashed') {
+    routeTurn.turn(o, at.session, t, end);
+    o.late.turnEnded(at.session);
+  }
   if (end === null) return;
   st.ended.set(at.session, at.seq);
   turnTally.reset(t, turnSources.foldsOf(o, at.session));
@@ -141,7 +146,7 @@ const quietCalls = ({
   late,
 }: ReturnType<typeof quietParts>): Pick<
   Parts,
-  'quietChanged' | 'exited' | 'unrecord' | 'started'
+  'quietChanged' | 'exited' | 'unrecord' | 'started' | 'stopping'
 > => ({
   unrecord: (session) => {
     late.forget(session);
@@ -156,7 +161,11 @@ const quietCalls = ({
     late.recheck(session);
   },
   started: (interrupted) => {
+    watch.resume();
     late.resume(interrupted);
+  },
+  stopping: () => {
+    watch.stopping();
   },
 });
 

@@ -54,6 +54,8 @@ export interface Router extends RouterOverride {
   // The daemon started (§ 12): § 6's late completion judges the turns recorded before it, but
   // for managers above a session it caught mid-turn (`interrupted`).
   started: (interrupted: readonly string[]) => void;
+  // The daemon is stopping: what the closes would drop is kept for the next start.
+  stopping: () => void;
   // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
   note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
   // What kept the session active under § 4's quiet test has ended (an operator hold, § 5): a
@@ -119,7 +121,8 @@ const quietOptions = (options: RouterOptions, open: () => boolean) => {
 const quietCalls = (
   parts: Parts,
   open: () => boolean,
-): Pick<Router, 'quietChanged' | 'exited' | 'started'> => ({
+): Pick<Router, 'quietChanged' | 'exited' | 'started' | 'stopping'> => ({
+  stopping: parts.stopping,
   started: (interrupted) => {
     if (open())
       safely('a start', () => {
