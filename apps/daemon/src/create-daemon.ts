@@ -195,14 +195,15 @@ const notifyEnabled =
     return kind === 'idle' ? flux.notifyOnIdle : flux.notifyOnDone;
   };
 
-// The push notifier: the operator's toggles, read per event, and the context tracker's line
-// for an idle push (ADR 0042 § 20).
+// The push notifier: the operator's toggles, read per event, the context tracker's line for an
+// idle push (ADR 0042 § 20), and the router's phone rule for a routed box (§ 13).
 const openNotifier = (services: Services, subject: string): Promise<Notifier> =>
   createNotifier({
     push: services.push,
     subject,
     enabled: notifyEnabled(services),
     idleNote: services.context.idleNote,
+    rule: services.router.judge,
   });
 
 const env = (config: DaemonConfig) => ({

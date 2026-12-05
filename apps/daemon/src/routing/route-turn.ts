@@ -130,8 +130,14 @@ const ask = (o: PartsOptions, session: string, t: TurnTally, payload: EventPaylo
   write(o, session, routeDrafts.ask(plan, payload, operatorMessage(o, session, t)));
 };
 
-export const routeTurn: { turn: typeof turnEnd; ask: typeof ask; write: typeof write } = {
-  turn: turnEnd,
-  ask,
-  write,
-};
+// The open turn's outcome as its end would route it now, writing nothing: the phone rule reads it
+// at the field marshal's `turn.ended`, which the notifier judges before the router sees it (§ 13).
+const outcome = (o: PartsOptions, session: string, t: TurnTally) =>
+  routeDrafts.turn(turnFacts(o, session, t, 'idle')).outcome;
+
+export const routeTurn: {
+  turn: typeof turnEnd;
+  ask: typeof ask;
+  write: typeof write;
+  outcome: typeof outcome;
+} = { turn: turnEnd, ask, write, outcome };

@@ -31,7 +31,10 @@ export interface RouterOverride {
   unchaining: (change: UnchainPlan, note: boolean) => void;
 }
 
-export interface RouterOverrideOptions extends Pick<OverrideOptions, 'sessions' | 'inbox' | 'log'> {
+export interface RouterOverrideOptions extends Pick<
+  OverrideOptions,
+  'sessions' | 'inbox' | 'log' | 'marks'
+> {
   settings: { get: () => FluxSettings };
   parts: Pick<Parts, 'write' | 'closed'>;
   live: () => boolean;

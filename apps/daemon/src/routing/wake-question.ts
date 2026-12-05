@@ -1,4 +1,5 @@
 import type { InboxStore } from './create-inbox-store.ts';
+import type { InboxEntry } from './inbox-entry.ts';
 
 // § 19's exception for a `chain` manager (ADR 0042): its turn's question is not a repeat when the
 // wake that started the turn carried a new, non-repeat question from below. That wake is the
@@ -8,10 +9,17 @@ import type { InboxStore } from './create-inbox-store.ts';
 
 const questions = new Set(['ask', 'blocked', 'needs']);
 
-const carried = (inbox: Pick<InboxStore, 'entries'>, manager: string): boolean => {
+// The entries of the manager's latest delivery (the phone rule reads them too, marshal-phone.ts).
+const latest = (inbox: Pick<InboxStore, 'entries'>, manager: string): InboxEntry[] => {
   const bound = inbox.entries(manager, ['in_flight', 'delivered']);
   const last = Math.max(-1, ...bound.map((e) => e.wakeSeq ?? -1));
-  return bound.some((e) => e.wakeSeq === last && e.waking && questions.has(e.kind));
+  return bound.filter((e) => e.wakeSeq === last);
 };
 
-export const wakeQuestion: { carried: typeof carried } = { carried };
+const carried = (inbox: Pick<InboxStore, 'entries'>, manager: string): boolean =>
+  latest(inbox, manager).some((e) => e.waking && questions.has(e.kind));
+
+export const wakeQuestion: { carried: typeof carried; latest: typeof latest } = {
+  carried,
+  latest,
+};

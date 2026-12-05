@@ -5,6 +5,8 @@ import type { QuietParts } from './idle-lane.ts';
 import type { IdleWatch, Timer } from './idle-watch.ts';
 import { idleWatch } from './idle-watch.ts';
 import { openTasks } from './open-tasks.ts';
+import type { PhoneParts } from './phone-parts.ts';
+import { phoneParts } from './phone-parts.ts';
 import type { Drafts } from './route-drafts.ts';
 import { routeMarks } from './route-marks.ts';
 import { routeTurn } from './route-turn.ts';
@@ -16,7 +18,8 @@ import { turnTally } from './turn-tally.ts';
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
 // (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts). § 4's quiet test
 // reads each session's open tasks (open-tasks.ts) and its hold (`held`, S2-14's), and § 22's idle
-// lane raises a late `idle` (idle-watch.ts).
+// lane raises a late `idle` (idle-watch.ts). The phone rule (phone-parts.ts) reads the open turns,
+// and `judge` is that rule.
 
 export interface PartsInput extends Omit<PartsOptions, keyof QuietParts> {
   held: (session: string) => boolean;
@@ -35,6 +38,7 @@ export interface Parts {
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
   exited: (session: string, caused: boolean) => void;
+  judge: PhoneParts['judge'];
 }
 
 // A top-level `msg.user` row read back from the log by its seq.
@@ -47,20 +51,28 @@ const rowOf =
     return { text: event.payload.text, deferred: event.payload.deferred === true };
   };
 
-// An answer reached the session (§ 19); the operator's reaches its ancestors' questions too. A
-// timeout, an abort, or a manager whose scope no longer covers the session reaches nobody.
-const answered = (o: PartsOptions, session: string, p: EventPayloads['ask.answered']): void => {
-  if (p.by !== 'device') return;
-  if (p.manager !== undefined && !o.covers(p.manager, session)) return;
-  routeMarks.reached(o.marks, o.tree(), session, p.manager === undefined);
-};
-
 // Per session: its open turn's tally, and the seq that last ended a turn there, so a step limit
-// marks only the turn it was armed over.
+// marks only the turn it was armed over; and the phone rule, which reads the open turns.
 interface State {
   tallies: Map<string, TurnTally>;
   ended: Map<string, number>;
+  phone: PhoneParts;
 }
+
+// An answer reached the session (§ 19); the operator's reaches its ancestors' questions too, and
+// the phone rule's `asked`. A timeout, an abort, or a manager whose scope no longer covers the
+// session reaches nobody.
+const answered = (
+  o: PartsOptions,
+  st: State,
+  session: string,
+  p: EventPayloads['ask.answered'],
+) => {
+  if (p.by !== 'device') return;
+  if (p.manager !== undefined && !o.covers(p.manager, session)) return;
+  routeMarks.reached(o.marks, o.tree(), session, p.manager === undefined);
+  if (p.manager === undefined) st.phone.reached(session);
+};
 
 const route = (o: PartsOptions, st: State, at: { session: string; seq: number }, end: TurnEnd) => {
   const t = st.tallies.get(at.session);
@@ -85,7 +97,8 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   if (event.type === 'ask' && event.parent === undefined) {
     routeTurn.ask(o, session, t, event.payload);
   }
-  if (event.type === 'ask.answered') answered(o, session, event.payload);
+  if (event.type === 'ask.answered') answered(o, st, session, event.payload);
+  if (event.type === 'manager.acted') st.phone.acted(event.payload);
   route(o, st, event, end);
   // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`),
   // except a nudge sequence's held writes, which it delivers to the next process.
@@ -122,13 +135,33 @@ const seen = (event: KnownEvent, routing: () => void, watch: Pick<IdleWatch, 'ob
   watch.observe(event);
 };
 
+// The calls that mark a session's open turn from outside the event path.
+const tallyCalls = ({ tallies, ended }: State): Pick<Parts, 'interrupted' | 'limited'> => ({
+  // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
+  interrupted: (session) => {
+    const t = tallies.get(session);
+    if (t === undefined) return;
+    t.writes = [];
+    if (t.open) t.interrupted = true;
+  },
+  // A nudge sequence's step limit killed the turn open since it was armed (`since`): it ends as
+  // it stands. A turn that ended after that was the step's, so a later one is not marked.
+  limited: (session, since) => {
+    const t = tallies.get(session);
+    if (t?.open === true && (ended.get(session) ?? 0) <= since) t.limited = true;
+  },
+});
+
 export const routeParts = (input: PartsInput): Parts => {
-  const st: State = { tallies: new Map(), ended: new Map() };
-  const { tallies, ended } = st;
+  const tallies: State['tallies'] = new Map();
+  const ended: State['ended'] = new Map();
   const { tasks, quiet, write, watch } = quietParts(input, tallies);
   const o: PartsOptions = { ...input, quiet, idle: watch };
+  const st: State = { tallies, ended, phone: phoneParts(o, tallies) };
+  const { phone } = st;
   return {
     write,
+    judge: phone.judge,
     observe: (event) => {
       seen(
         event,
@@ -146,27 +179,18 @@ export const routeParts = (input: PartsInput): Parts => {
       tasks.forget(session);
       watch.exited(session, caused);
     },
-    // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
-    interrupted: (session) => {
-      const t = tallies.get(session);
-      if (t === undefined) return;
-      t.writes = [];
-      if (t.open) t.interrupted = true;
-    },
-    // A nudge sequence's step limit killed the turn open since it was armed (`since`): it ends as
-    // it stands. A turn that ended after that was the step's, so a later one is not marked.
-    limited: (session, since) => {
-      const t = tallies.get(session);
-      if (t?.open === true && (ended.get(session) ?? 0) <= since) t.limited = true;
-    },
+    ...tallyCalls(st),
     closed: (session) => {
       tallies.delete(session);
       ended.delete(session);
       tasks.forget(session);
       watch.forget(session);
+      // Also on a routing switch (router-override.ts), so the phone rule keeps nothing it half saw.
+      phone.forget(session);
     },
     operatorWrote: (session, seq) => {
       routeMarks.reached(o.marks, o.tree(), session, true);
+      phone.reached(session);
       const found = tallies.get(session)?.writes.find((w) => w.seq === seq);
       if (found !== undefined) found.operator = true;
     },
