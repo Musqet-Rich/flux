@@ -136,6 +136,12 @@ test('lifecycle and interaction rows are one-line notes without an icon', () => 
     [ev('session.state', { state: 'waiting_user' }), 'Agent waiting user', null],
     [ev('session.state', { state: 'ended', reason: 'x' }), 'Agent ended', 'warn'],
     [ev('session.head', { head: 'feat/x' }), 'Now on feat/x', null],
+    [
+      ev('session.preview', { url: 'https://box.tail1234.ts.net:5173' }),
+      'Preview set to https://box.tail1234.ts.net:5173',
+      null,
+    ],
+    [ev('session.preview', { url: null }), 'Preview cleared', null],
     [ev('turn.ended', { costUsd: 0.5 }), 'Turn ended · $0.500', null],
     [ev('agent.spec', { model: 'm', effort: 'high' }), 'Running m:high', null],
     [ev('ask', { askId: 'q', question: 'Go?', timeoutAt: 'x' }), 'Asked: Go?', 'warn'],

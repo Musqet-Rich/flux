@@ -19,6 +19,7 @@ test('exports every runtime module', () => {
     'handshake',
     'isCodeRef',
     'pairing',
+    'previewUrl',
     'protocolVersion',
     'relayEndpoint',
     'relayMessage',

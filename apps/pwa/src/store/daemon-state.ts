@@ -60,6 +60,7 @@ const blank = (i: StoreInternals): void => {
   s.alerts = false;
   s.attentionCapable = false;
   s.hierarchy = false;
+  s.preview = false;
   s.update = { target: null, phase: null, failed: null };
   s.updateCheck = null;
   s.push = 'unavailable';

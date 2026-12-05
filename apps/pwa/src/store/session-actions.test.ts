@@ -119,3 +119,21 @@ test("a session.head event puts the summary's head on the new branch", async () 
   expect(calls('sessions.list')).toEqual([]);
   store.stop();
 });
+
+// The Preview URL (ADR 0044) is set like a title: the call, then `session.preview` puts it on the
+// summary (a null takes it off), with no list refresh.
+test('setPreview sends the URL and the session.preview event sets and clears the summary', async () => {
+  const url = 'https://box.tail1234.ts.net:5173';
+  const { store, relay, event, calls } = await pairedStore([], {
+    'sessions.setPreview': () => ({}),
+  });
+  expect(await store.setPreview('s1', url)).toBe(true);
+  expect(calls('sessions.setPreview')).toEqual([{ session: 's1', url }]);
+  await relay.emit(event(1, 'session.preview', { url }));
+  await until(() => store.state.sessions[0]?.previewUrl === url);
+  await relay.emit(event(2, 'session.preview', { url: null }));
+  await until(() => store.state.sessions[0]?.lastSeq === 2);
+  expect(store.state.sessions[0]).not.toHaveProperty('previewUrl');
+  expect(calls('sessions.list')).toEqual([]);
+  store.stop();
+});

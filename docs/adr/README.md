@@ -49,3 +49,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0041 | The daemon gives up a relay whose pings stop                                                       | accepted         |
 | 0042 | Manager hierarchy: a chain of command with event-driven upward routing                             | accepted in part |
 | 0043 | Remove Vite+; pnpm scripts call each tool directly                                                 | accepted         |
+| 0044 | A Preview tab frames a URL the operator supplies                                                   | accepted         |

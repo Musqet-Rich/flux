@@ -51,6 +51,9 @@ export interface SessionActions extends AttachmentActions {
   renameSession: (session: string, title: string) => Promise<boolean>;
   // The session meter (protocol.md § 7): nothing is logged for it, so the list is read again.
   setMeter: (session: string, on: boolean) => Promise<boolean>;
+  // The Preview tab's URL (ADR 0044), null clearing it; it reaches every device's summary through
+  // `session.preview`, as a rename does, so no refresh is needed.
+  setPreview: (session: string, url: string | null) => Promise<boolean>;
   // Re-parents a session (ADR 0042 § 17), only behind `hierarchy`; a plain manager given a
   // parent becomes a general. The box sends `session.parent` for what moved; the list is read
   // again all the same, as for the meter.
@@ -148,6 +151,8 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
     renameSession: (session, title) =>
       boxLink.attempt(i, () => boxLink.call(i, 'sessions.rename', { session, title })),
     setMeter: (session, on) => boxLink.attempt(i, () => setMeter(i, session, on)),
+    setPreview: (session, url) =>
+      boxLink.attempt(i, () => boxLink.call(i, 'sessions.setPreview', { session, url })),
     setParent: (session, parent) => boxLink.attempt(i, () => setParent(i, session, parent)),
     archiveSession: (session) => boxLink.attempt(i, () => archive(i, session)),
     unarchiveSession: (session) => boxLink.attempt(i, () => unarchive(i, session)),
