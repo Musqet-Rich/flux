@@ -114,11 +114,20 @@ const asAnswer = (result: unknown): PrAnswer => {
   return result;
 };
 
-// A commit hash, full or abbreviated; absent or blank is none.
+// A commit hash, full or abbreviated; absent or blank is none. GitHub names commits by SHA-1, 40
+// hex digits, so a longer hash (a SHA-256 one, friction F8) can never be a PR's head: it is
+// refused with why, rather than taken and left to wait out its timeout.
 const shaOf = (value: unknown): { sha?: string } => {
   const sha = isString(value) ? value.trim() : value;
   if (sha === undefined || sha === '') return {};
   if (isString(sha) && /^[0-9a-f]{7,40}$/iu.test(sha)) return { sha };
+  if (isString(sha) && /^[0-9a-f]{41,}$/iu.test(sha)) {
+    throw new DaemonError(
+      'bad_params',
+      `sha has ${String(sha.length)} hex digits, but GitHub names commits by 40-digit SHA-1 ` +
+        "hashes, so it can't be a PR's head: pass the pushed commit's `git rev-parse HEAD`",
+    );
+  }
   throw new DaemonError(
     'bad_params',
     'sha must be a commit hash (git rev-parse HEAD), 7 to 40 hex digits',

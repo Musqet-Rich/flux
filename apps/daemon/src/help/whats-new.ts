@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       "flux_session_open fetches origin first, and a new branch with no base starts from the remote's default branch (origin/main) rather than the repository's local HEAD.",
+      "flux_pr_wait refuses a sha longer than 40 hex digits (a SHA-256 hash) by saying GitHub's commits are 40-digit SHA-1, rather than calling it not a commit hash.",
       "flux_session_open on a branch only origin has (an open PR's) starts it from origin/<branch>, so its commits are kept.",
       'The note a manager gets when a session under it is archived names who closed it: the operator, the manager that closed it by its title, or "you".',
       '"Needs you" clears when the operator writes to a running session, and when the field marshal sends an info with needs: none.',

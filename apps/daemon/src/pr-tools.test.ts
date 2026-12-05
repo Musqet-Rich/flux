@@ -69,6 +69,22 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
 const status = (reply: unknown) =>
   prTools.call(control(reply), 's1')('flux_pr_status', { pr: 'o/r#7' });
 
+// Friction F8: a full SHA-1 hash is taken; a SHA-256 one can never be a GitHub head, and says so.
+test('a wait takes a full 40-digit hash and refuses a 64-digit one, saying why', async () => {
+  const sent: Record<string, unknown>[] = [];
+  const daemon = (request: Record<string, unknown>) => {
+    sent.push(request);
+    return Promise.resolve(pending);
+  };
+  const call = prTools.call(daemon, 's1');
+  const base = { pr: 'o/r#7', until: 'checks' };
+  await call('flux_pr_wait', { ...base, sha: 'a'.repeat(40) });
+  await expect(call('flux_pr_wait', { ...base, sha: 'a'.repeat(64) })).rejects.toThrow(
+    "sha has 64 hex digits, but GitHub names commits by 40-digit SHA-1 hashes, so it can't",
+  );
+  expect(sent).toMatchObject([{ sha: 'a'.repeat(40) }]);
+});
+
 test('an answer not in the daemon’s shape is an error, not a guess', async () => {
   await expect(status({})).rejects.toThrow('unreadable PR answer');
   await expect(status({ ...pending, sighting: 'x' })).rejects.toThrow('unreadable PR answer');
