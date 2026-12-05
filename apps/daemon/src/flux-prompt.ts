@@ -26,8 +26,8 @@ const asked =
 const raised =
   'For any material decision (design choices, destructive actions, ambiguous requirements), ' +
   'do not guess: raise it in your reply with the problem, your recommendation and the options, ' +
-  'then end the turn with flux_notify level "blocked", even when answering the operator\'s own ' +
-  'message, and the question in needs: (status / needs / next).';
+  'then end the turn with flux_notify level "blocked" and the question in needs: (status / needs / ' +
+  "next), even when you are answering the operator's own message.";
 
 const decisions: { on: string; off: string } = { on: asked, off: raised };
 

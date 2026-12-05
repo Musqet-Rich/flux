@@ -30,6 +30,6 @@ test("with ask off, the field marshal's prompt keeps the blocked notify on the o
   expect(decision).toBeGreaterThan(-1);
   expect(text.indexOf(fluxPrompt.operatorReply)).toBeGreaterThan(decision);
   expect(fluxPrompt.decisions.off).toContain(
-    'flux_notify level "blocked", even when answering the operator\'s own message, and the question in needs: (status / needs / next).',
+    'flux_notify level "blocked" and the question in needs: (status / needs / next), even when you are answering the operator\'s own message.',
   );
 });
