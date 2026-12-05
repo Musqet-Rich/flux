@@ -469,7 +469,7 @@ Three constraints govern every choice:
       - If it is quiet when its turn ends, `idle` is a flag on that turn's entry, not a second entry. If it goes quiet later (a task ends, a hold ends), `idle` is its own entry, routed like an `ancestor` outcome.
       - Waking from an `each` send, digest from a `batch` one, whose finished batch already flushes.
       - Never raised for a `chain` manager, whose quiet is § 6's subtree completion.
-      - A captain waiting on CI or a review waits in `flux_pr_wait` (ADR 0045's PR tools, which block its turn until the PR moves), and its appended lines say so; one that ends its turn with nothing running is reported idle, correctly, since nothing would wake it. One that ends its turn with a background `flux_pr_wait` pending is waiting on that PR (ADR 0058 § 5): its idle, a turn with no report, a manager's quiet-subtree `stopped` and a late `stopped` go as digest until the wait's own send wakes it.
+      - A captain waiting on CI or a review waits with a background `flux_pr_wait` (ADR 0045's PR tools, ADR 0058), and its appended lines say so: it reports what it waits on and ends its turn; one that ends its turn with nothing running is reported idle, correctly, since nothing would wake it. One that ends its turn with a background `flux_pr_wait` pending is waiting on that PR (ADR 0058 § 5): its idle, a turn with no report, a manager's quiet-subtree `stopped` and a late `stopped` go as digest until the wait's own send wakes it.
 
 ## Consequences
 
