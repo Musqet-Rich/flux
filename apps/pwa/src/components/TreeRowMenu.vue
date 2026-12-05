@@ -59,18 +59,19 @@ watch(
     if (count === 0) open.value = false;
   },
 );
-// Picking with nothing left to pick goes back to the menu's own items.
-watch(
-  () => choices.value.length,
-  (count) => {
-    if (count === 0) picking.value = false;
-  },
-);
-
 const focusFirst = async (): Promise<void> => {
   await nextTick();
   menuKeys.first(menu.value);
 };
+// Picking with nothing left to pick goes back to the menu's own items, the focus on the first.
+watch(
+  () => choices.value.length,
+  (count) => {
+    if (count > 0 || !picking.value) return;
+    picking.value = false;
+    if (open.value) void focusFirst();
+  },
+);
 const toggle = (): void => {
   open.value = !open.value;
   picking.value = false;
