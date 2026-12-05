@@ -50,3 +50,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0042 | Manager hierarchy: a chain of command with event-driven upward routing                             | accepted in part |
 | 0043 | Remove Vite+; pnpm scripts call each tool directly                                                 | accepted         |
 | 0044 | A Preview tab frames a URL the operator supplies                                                   | accepted         |
+| 0045 | One PR poller in the daemon: a watch list, one GraphQL query a minute, `pr.changed` events         | accepted         |
