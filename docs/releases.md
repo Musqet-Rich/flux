@@ -188,11 +188,12 @@ once, for the release proper. Its draft is marked a prerelease, so self-update a
 --check` (which read `releases/latest`) never offer it, and the relay image is pushed under its
 version tag only, leaving `latest` alone.
 
-`node scripts/whats-new.mjs X.Y.Z` prints the section (`X.Y.Z-rc.N` the one it falls back to); the release workflow runs it before it builds
-anything and **fails** when the version has no section, so a release cannot go out without one.
-If that happens, rename the section, commit, move the tag (`git tag -f vX.Y.Z` and
-`git push -f origin vX.Y.Z`) and the workflow runs again. `whats-new.test.ts` keeps the file in
-shape in the gate: `Unreleased` first, versions newest first, no empty section, no em-dash.
+`node scripts/whats-new.mjs X.Y.Z` prints the section (`X.Y.Z-rc.N` the one it falls back to);
+the release workflow runs it before it builds anything and **fails** when the version has no
+section, so a release cannot go out without one. If that happens, rename the section, commit,
+move the tag (`git tag -f vX.Y.Z` and `git push -f origin vX.Y.Z`) and the workflow runs again.
+`whats-new.test.ts` keeps the file in shape in the gate: `Unreleased` first, versions newest
+first, no empty section, no em-dash.
 
 ## Supervision
 

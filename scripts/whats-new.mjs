@@ -16,7 +16,7 @@ if (version === undefined) {
   const notes = whatsNewRelease(version, whatsNew);
   if (notes === null) {
     const fix = version.includes('-')
-      ? `add bullets under Unreleased (docs/releases.md)`
+      ? 'add bullets under Unreleased (docs/releases.md)'
       : `rename Unreleased to ${version} (docs/releases.md)`;
     console.error(
       `no what's-new section for ${version} in apps/daemon/src/help/whats-new.ts: ${fix}`,

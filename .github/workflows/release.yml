@@ -74,9 +74,9 @@ jobs:
       - name: Draft the GitHub Release
         run: |
           prerelease=""
-          case "$version" in *-*) prerelease="--prerelease" ;; esac
+          case "$version" in *-*) prerelease="yes" ;; esac
           gh release create "$GITHUB_REF_NAME" \
-            --draft $prerelease \
+            --draft ${prerelease:+--prerelease} \
             --title "$GITHUB_REF_NAME" \
             --notes-file "$notes" \
             --generate-notes \
