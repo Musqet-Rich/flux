@@ -104,3 +104,22 @@ test('two minutes with no input lapses to null at the tick, and input brings the
   expect(sent.at(-1)).toBe('s1');
   scope.stop();
 });
+
+test('bringing the page back to view counts as input, so an idle spell ends there', async () => {
+  const { sent, scope } = setup();
+  page.state = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  vi.advanceTimersByTime(180_000);
+  await nextTick();
+  expect(sent).toEqual(['s1', null]);
+  page.state = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await nextTick();
+  expect(sent).toEqual(['s1', null, 's1']);
+  vi.advanceTimersByTime(90_000);
+  window.dispatchEvent(new Event('pageshow'));
+  vi.advanceTimersByTime(90_000);
+  await nextTick();
+  expect(sent.at(-1)).toBe('s1');
+  scope.stop();
+});

@@ -9,7 +9,7 @@ import type { ConnectionStatus } from '../client/create-connection.ts';
 // two minutes; else null, so a window left open on a laptop does not hold back the phone's pushes.
 // Sent on every change and each time the link comes up, and every 30 seconds while a session is
 // shown, since the box lets a report lapse after 90 (the relay never tells it a tab is gone); the
-// tick also lets idle attention lapse here. Opening the page counts as input. Suppression stays on
+// tick also lets idle attention lapse here. Opening the page, or bringing it back to view, counts as input. Suppression stays on
 // the box: a service worker that drops a push it was sent would cost the device its subscription
 // on iOS.
 
@@ -23,7 +23,7 @@ export interface PresenceOptions {
 const refreshMs = 30_000;
 const idleMs = 120_000;
 const inputs = ['pointerdown', 'pointermove', 'keydown', 'touchstart', 'wheel'] as const;
-const focusEvents = ['focus', 'blur', 'pageshow'] as const;
+const focusEvents = ['focus', 'blur'] as const;
 
 // Whether the operator is at this page now; `check` re-reads it (the tick calls it so an idle
 // spell lapses).
@@ -41,17 +41,24 @@ const attention = (): { here: Ref<boolean>; check: () => void } => {
     lastInput = Date.now();
     check();
   };
+  // Bringing the page back to view is input: the operator came to watch.
+  const onShown = (): void => {
+    if (document.visibilityState === 'visible') onInput();
+    else check();
+  };
   // A page being put away may still read as visible and focused.
   const onHide = (): void => {
     here.value = false;
   };
   const options = { capture: true, passive: true };
-  document.addEventListener('visibilitychange', check);
+  document.addEventListener('visibilitychange', onShown);
+  window.addEventListener('pageshow', onShown);
   window.addEventListener('pagehide', onHide);
   for (const name of focusEvents) window.addEventListener(name, check);
   for (const name of inputs) window.addEventListener(name, onInput, options);
   onScopeDispose(() => {
-    document.removeEventListener('visibilitychange', check);
+    document.removeEventListener('visibilitychange', onShown);
+    window.removeEventListener('pageshow', onShown);
     window.removeEventListener('pagehide', onHide);
     for (const name of focusEvents) window.removeEventListener(name, check);
     for (const name of inputs) window.removeEventListener(name, onInput, options);

@@ -79,6 +79,13 @@ test('a question after an ask answered in the turn is a new one, raised as a que
   expect(settled.take('s1')).toEqual({ question: false, summary: 'Red it is.' });
 });
 
+test('a question answered through flux_ask is not raised again when no text follows it', () => {
+  const ask = event('ask', { askId: 'a', question: 'Red or blue?', timeoutAt: 'x' });
+  const edits = event('tool.start', { toolId: 't', name: 'Edit', input: {}, summary: 'a.ts' });
+  const events = [said('Red or blue?'), ask, edits, event('turn.ended', {})];
+  expect(turn(true, events, new Map([[ask, pushed]])).take('s1')).toBeNull();
+});
+
 test('a turn not answering the operator, or one whose end was muted, leaves nothing', () => {
   expect(turn(false, [said('Finished?'), event('turn.ended', {})]).take('s1')).toBeNull();
   const ended = event('turn.ended', {});

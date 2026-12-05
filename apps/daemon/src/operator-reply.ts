@@ -14,7 +14,7 @@ import { trailingQuestion } from './routing/trailing-question.ts';
 //   turn end that qualified), the start of the reply.
 // A `blocked` is the turn's question already, so it leaves nothing. A turn whose end the phone
 // rule muted (a routed child's, § 22) leaves nothing either. An ask in the turn was answered in
-// it, so the reply still goes, and a question after it is a new one. The push waits out the
+// it, so the text after it is the reply, and a question there is a new one. The push waits out the
 // daemon's own `{self}` turns that run before the idle (a nudge sequence, an auto-compaction,
 // § 20), as a folded context push does. The text is for the operator only, so it is clipped but
 // not escaped. Pure bookkeeping: the notifier (create-notifier.ts) decides whether it qualifies
@@ -62,7 +62,8 @@ const pushOf = (t: Turn): ReplyPush | null => {
   if (t.blocked || t.reply.trim() === '') return null;
   const question = trailingQuestion({
     text: t.after.join('\n'),
-    // An ask in the turn was answered in it, so a question after it is a new one, raised here.
+    // An ask in the turn was answered in it and cleared the text before it (`asked`), so a
+    // question here was written after it: a new one, raised here.
     askAfterLastNotify: false,
     notifies: t.notifies,
   });
@@ -84,6 +85,13 @@ const notified = (t: Turn, n: EventPayloads['notify'], alerted: boolean): void =
   t.after = [];
   if (n.level === 'blocked') t.blocked = true;
   else if (alerted || n.level === 'done') t.told = n.summary;
+};
+
+// An ask the turn raised is answered before it goes on, so the text before it, its question
+// included, is no longer the reply: only what is written after it counts.
+const asked = (t: Turn): void => {
+  t.after = [];
+  t.reply = '';
 };
 
 // `answering`: the session's running turn is the operator's and was not interrupted.
@@ -119,6 +127,7 @@ export const operatorReply = (answering: (session: string) => boolean): Operator
         t.after.push(event.payload.text);
         t.reply = event.payload.text;
       } else if (event.type === 'notify') notified(turnOf(session), event.payload, judged.alerted);
+      else if (event.type === 'ask') asked(turnOf(session));
       else if (event.type === 'turn.ended') ended(session, judged);
       else if (event.type === 'session.state' && event.payload.state === 'ended') {
         turns.delete(session);
