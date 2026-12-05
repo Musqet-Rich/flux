@@ -36,9 +36,8 @@ const spawner =
       command,
       ...(request.resume === undefined ? {} : { resume: request.resume }),
       env: { ...process.env, FLUX_FAKE_FIXTURE: fixture, ...extraEnv },
-      // The fake leaves on stdin EOF, so close waits for that rather than escalating on a clock
-      // a loaded box can outrun (#223); the largest bound a timer takes, cleared on exit.
-      close: { graceMs: 2 ** 31 - 1 },
+      // exit-grace.ts's grace, written out because this file is at its import limit.
+      close: { graceMs: 8000 },
     });
     h.agents.push(agent);
     return agent;

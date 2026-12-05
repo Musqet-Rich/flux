@@ -7,6 +7,7 @@ import { expect, test } from 'vitest';
 
 import type { AgentProcess, SpawnClaudeOptions } from './spawn-claude.ts';
 import { spawnClaude } from './spawn-claude.ts';
+import { exitGrace } from '../../test/exit-grace.ts';
 
 // The process boundary is mocked with a fixture-replaying script (engineering.md § Testing);
 // everything on this side of it is real.
@@ -23,20 +24,20 @@ const imageMeta = fileURLToPath(
   new URL('../../test/fixtures/claude/session-image-block.meta.json', import.meta.url),
 );
 
-// A child that leaves on stdin EOF is given all the time it needs to do so: with a short grace,
-// a loaded box let close escalate to SIGTERM before the fake had read the EOF, and a clean exit
-// came back as null (#223). The bound is the largest a timer takes; the exit clears it.
-const untilExit = { graceMs: 2 ** 31 - 1 };
 // Only the stubborn agent, which ignores EOF and SIGTERM, is escalated: its outcome is the same
 // however long each stage takes, so a short grace only makes the test quicker.
 const escalate = { graceMs: 100 };
 
-const start = (extra: NodeJS.ProcessEnv = {}, command = fake): AgentProcess =>
+const start = (
+  extra: NodeJS.ProcessEnv = {},
+  command = fake,
+  close: { graceMs: number } = exitGrace,
+): AgentProcess =>
   spawnClaude({
     cwd: process.cwd(),
     command,
     env: { ...process.env, FLUX_FAKE_FIXTURE: fixture, ...extra },
-    close: command === stubborn ? escalate : untilExit,
+    close,
   });
 
 // Collects lines until a `result` line arrives, which ends a turn.
@@ -88,7 +89,7 @@ const ready = (agent: AgentProcess): Promise<string> =>
 // An agent blocked inside an MCP call ignores stdin EOF and SIGTERM; kill is SIGKILL of its
 // group and does not wait, close escalates to it and still returns.
 test('kill ends an agent that ignores SIGTERM', async () => {
-  const agent = start({}, stubborn);
+  const agent = start({}, stubborn, escalate);
   const exit = new Promise<number | null>((resolve) => {
     agent.onExit(resolve);
   });
@@ -98,7 +99,7 @@ test('kill ends an agent that ignores SIGTERM', async () => {
 });
 
 test('close ends an agent that ignores EOF and SIGTERM', async () => {
-  const agent = start({}, stubborn);
+  const agent = start({}, stubborn, escalate);
   const exit = new Promise<number | null>((resolve) => {
     agent.onExit(resolve);
   });
@@ -119,7 +120,7 @@ const argsOf = async (
     cwd: process.cwd(),
     command: fake,
     env: { ...process.env, FLUX_FAKE_FIXTURE: fixture, FLUX_FAKE_ARGS_FILE: file },
-    close: untilExit,
+    close: exitGrace,
     ...options,
   });
   const done = turn(agent);
