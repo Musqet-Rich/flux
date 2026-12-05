@@ -6,6 +6,7 @@ import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
 import { managerEventsTool } from './manager-events-tool.ts';
 import type { Control } from './mcp-control.ts';
+import { renderAccountUsage } from './manager/render-account-usage.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
 // --manager, forwarding each call to the daemon over the control socket. It is the `flux-manager`
@@ -21,7 +22,7 @@ const tools = [
   {
     name: 'flux_sessions_list',
     description:
-      'List every session in the fleet: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
+      'List every session in the fleet: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, the Claude account it runs on and the 5-hour and weekly usage of that account with the time to each reset when known, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -141,6 +142,8 @@ interface ListedSession {
   asks?: ListedAsk[];
   contextTokens?: unknown;
   contextLevel?: unknown;
+  account?: unknown;
+  usage?: unknown;
 }
 
 const isAsk = (v: unknown): v is ListedAsk =>
@@ -174,7 +177,7 @@ const context = (s: ListedSession): string => {
 
 // A session's line, then one indented line per question it is waiting on.
 const renderSession = (s: ListedSession): string => {
-  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}`;
+  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}${renderAccountUsage(s, Date.now())}`;
   const asks = (s.asks ?? []).map((a) => renderAsk(a));
   return [line, ...asks].join('\n');
 };

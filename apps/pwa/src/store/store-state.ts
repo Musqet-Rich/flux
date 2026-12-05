@@ -21,6 +21,9 @@ import type { SyncSession } from '../client/sync-session.ts';
 import type { SoundName } from '../sound/notification-sounds.ts';
 import type { Pairing } from './pairings.ts';
 
+// The log type the store's internals hold, passed on so the store modules reach it with the others.
+export type { SessionLog };
+
 // What the views see (architecture.md § PWA): one connection store and one view per opened
 // session, all in a single reactive object so components can read it directly.
 

@@ -9,6 +9,7 @@ import { previewUrl, settings } from '@flux/protocol';
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { accountColumns } from './account/account-columns.ts';
 import { attentionColumns } from './attention/attention-columns.ts';
 import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -192,7 +193,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, meter, preview_url, ${contextColumns}, ${attentionColumns.read}`;
+const readColumns = `${columns}, head, down, meter, preview_url, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -292,6 +293,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number, live: boolean):
   ...contextFields(row),
   ...treeFields(row),
   ...(live ? attentionColumns.fields(row, stateOf(row['state'])) : {}),
+  ...accountColumns.fields(row),
 });
 
 const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSummary => ({
@@ -318,6 +320,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.meter === true ? { meter: true } : {}),
   ...(record.previewUrl === undefined ? {} : { previewUrl: record.previewUrl }),
   ...attentionColumns.copy(record),
+  ...accountColumns.copy(record),
 });
 
 const prepareStatements = (db: DatabaseSync) => {

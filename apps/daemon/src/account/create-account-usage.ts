@@ -1,0 +1,127 @@
+import type { Ephemeral, FluxEvent, SessionAccount } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
+import type { DatabaseSync } from 'node:sqlite';
+
+import { atomically } from '../atomically.ts';
+import { accountColumns } from './account-columns.ts';
+
+// Which Claude account each session runs on and that account's latest usage windows, written
+// here and read back with the session row (account-columns.ts). The account is read at each
+// Claude spawn (for-agent.ts) and again with each `rate_limit` event, before its readings are
+// filed: a `/login` takes effect inside agents already running, so the config as it is now is
+// what the reading belongs to. The config is the box's one login, so a change seen for one
+// session moves every other live Claude session that had an account too. Each reading replaces
+// that window's under the session's account, so the newest of each wins whichever session saw
+// it; windows an event leaves out stay. A reading's writes go in one transaction and its frames
+// only after it commits, so a failure part way moves nobody and says nothing.
+
+export interface AccountSinks {
+  // The account the agent is logged in as now (claude/claude-account-reader.ts).
+  read: () => SessionAccount | null;
+  emitEphemeral: (data: Ephemeral) => void;
+}
+
+export interface AccountUsage {
+  // Wires the reader and the frame sink; until then nothing is read or sent (tests, `devices`).
+  connect: (sinks: AccountSinks) => void;
+  // A Claude agent is starting for the session.
+  spawned: (session: string) => void;
+  // Neither this nor `spawned` throws: a failure here is logged, never let stop the event's
+  // broadcast, which this runs ahead of, or the spawn.
+  observe: (event: FluxEvent) => void;
+  // Stores the account (null clears it) and, when it changed, sends `session.account`. Unread by
+  // the daemon, which records through `spawned` and `observe`; the tests set accounts with it.
+  record: (session: string, account: SessionAccount | null) => void;
+}
+
+const statements = (db: DatabaseSync) => ({
+  account: db.prepare('SELECT account FROM sessions WHERE session = ?'),
+  setAccount: db.prepare('UPDATE sessions SET account = ? WHERE session = ?'),
+  fields: db.prepare(`SELECT ${accountColumns.read} FROM sessions WHERE session = ?`),
+  // The other live Claude sessions on some other account than the one now read.
+  others: db.prepare(
+    `SELECT session FROM sessions WHERE agent = 'claude' AND archived = 0
+     AND account IS NOT NULL AND account IS NOT ? AND session != ?`,
+  ),
+  // A session now on a named account files under it, so what it kept under its own id goes.
+  dropOwn: db.prepare('DELETE FROM account_usage WHERE key = ?'),
+  // `WHERE` keeps the SELECT form of the upsert unambiguous to SQLite's parser as well as
+  // selecting the row; a session that is gone writes nothing.
+  upsert: db.prepare(
+    `INSERT INTO account_usage (key, name, utilisation, resets_at)
+     SELECT ${accountColumns.usageKey}, ?, ?, ? FROM sessions WHERE session = ?
+     ON CONFLICT (key, name) DO UPDATE SET utilisation = excluded.utilisation,
+     resets_at = excluded.resets_at`,
+  ),
+});
+
+type Statements = ReturnType<typeof statements>;
+
+// Stores the account; true when that changed it.
+const store = (st: Statements, session: string, account: SessionAccount | null): boolean => {
+  const stored = account === null ? null : accountColumns.serialise(account);
+  const before = st.account.get(session);
+  if (before === undefined || before['account'] === stored) return false;
+  st.setAccount.run(stored, session);
+  if (account?.email !== undefined) st.dropOwn.run(session);
+  return true;
+};
+
+// The session's account and usage as they now read, restated whole.
+const announce = (st: Statements, sinks: AccountSinks | null, session: string): void => {
+  const row = st.fields.get(session);
+  const fields = row === undefined ? {} : accountColumns.fields(row);
+  sinks?.emitEphemeral({ type: 'session.account', session, ...fields });
+};
+
+const logFailure = (error: unknown): void => {
+  const reason = error instanceof Error ? error.message : String(error);
+  console.error(`flux daemon: account usage not filed: ${reason}`);
+};
+
+export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
+  const st = statements(db);
+  let sinks: AccountSinks | null = null;
+  const say = (sessions: string[]): void => {
+    for (const session of sessions) announce(st, sinks, session);
+  };
+  // The login now, for this session and, when it moved, for the other live ones: the sessions
+  // whose account changed, this one last.
+  const refresh = (session: string): string[] => {
+    if (sinks === null) return [];
+    const account = sinks.read();
+    if (!store(st, session, account)) return [];
+    const stored = account === null ? null : accountColumns.serialise(account);
+    const others = st.others.all(stored, session).map((row) => String(row['session']));
+    return [...others.filter((other) => store(st, other, account)), session];
+  };
+  const file = (event: FluxEvent): string[] => {
+    if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return [];
+    const changed = refresh(event.session);
+    for (const w of event.payload.windows) {
+      st.upsert.run(w.name, w.utilisation, w.resetsAt, event.session);
+    }
+    return changed;
+  };
+  const guarded = (work: () => string[]): void => {
+    try {
+      say(atomically(db, work));
+    } catch (error) {
+      logFailure(error);
+    }
+  };
+  return {
+    connect: (given) => {
+      sinks = given;
+    },
+    spawned: (session) => {
+      guarded(() => refresh(session));
+    },
+    observe: (event) => {
+      guarded(() => file(event));
+    },
+    record: (session, account) => {
+      if (store(st, session, account)) announce(st, sinks, session);
+    },
+  };
+};

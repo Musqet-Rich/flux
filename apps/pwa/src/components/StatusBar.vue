@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RateWindow } from '@flux/protocol';
+import type { RateWindow, SessionAccount } from '@flux/protocol';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 import type { ConnectionStatus } from '../client/create-connection.ts';
@@ -7,9 +7,9 @@ import type { PushState, SessionContext } from '../store/store-state.ts';
 import { formatRenewal } from './format-renewal.ts';
 import Icon from './Icon.vue';
 
-// Connection state, the open session's context-window usage, the agent's rate-limit windows and
-// their renewal times, the way to turn notifications on and the last error with a close button
-// to dismiss it, always visible at the bottom.
+// Connection state, the open session's context-window usage, the Claude account it runs on, its
+// rate-limit windows and their renewal times, the way to turn notifications on and the last error
+// with a close button to dismiss it, always visible at the bottom.
 
 const props = withDefaults(
   defineProps<{
@@ -23,8 +23,11 @@ const props = withDefaults(
     // The box's level for that size (`SessionSummary.contextLevel`, ADR 0042 § 20); null from a
     // daemon before it, when the share of the window colours the reading instead.
     level?: string | null;
+    // The open session's Claude account (`SessionSummary.account`), or null off a session, for
+    // pi and opencode, and from a daemon before it.
+    account?: SessionAccount | null;
   }>(),
-  { context: null, level: null },
+  { context: null, level: null, account: null },
 );
 defineEmits<{ enablePush: []; dismiss: [] }>();
 
@@ -74,14 +77,32 @@ const ctx = computed(() => {
   return { text: `ctx ${tokens} · ${pct}%`, level: boxLevel ?? ctxLevel(pct) };
 });
 
+// The account by its email, the organisation beside it where the bar has room (the style block
+// drops it on a phone) and both on the title; an API key names no account. With several logins on
+// one box this is what says which one a session's limits belong to.
+const account = computed(() => {
+  const a = props.account;
+  if (a?.kind === 'api_key') return { email: 'API key', org: '', title: 'Claude: an API key' };
+  if (a?.email === undefined) return null;
+  const org = a.org ?? '';
+  const title = `Claude account ${a.email}${org === '' ? '' : ` (${org})`}`;
+  return { email: a.email, org, title };
+});
+
 // The agent names its windows on the wire (`five_hour`, `seven_day`, ...). The two known ones
 // get a short label; any other only earns a place on a phone-width bar when it is the most used,
 // which is the one the operator needs to know about.
 const shortNames: Record<string, string> = { five_hour: '5h', seven_day: '7d' };
 
+// A window past its reset is a reading of the window before: it is left out until the next one
+// (an unparseable time is kept, without a renewal).
+const current = computed(() =>
+  props.rateWindows.filter((w) => !(Date.parse(w.resetsAt) <= now.value)),
+);
+
 const windows = computed(() => {
-  const max = Math.max(...props.rateWindows.map((w) => w.utilisation));
-  return props.rateWindows
+  const max = Math.max(...current.value.map((w) => w.utilisation));
+  return current.value
     .filter((w) => Object.hasOwn(shortNames, w.name) || w.utilisation === max)
     .map((w) => ({
       name: w.name,
@@ -119,6 +140,10 @@ const absolute = computed(() =>
   <footer class="bar">
     <span class="status" :class="status">{{ label }}</span>
     <span v-if="ctx !== null" class="ctx" :class="ctx.level">{{ ctx.text }}</span>
+    <span v-if="account !== null" class="account" :title="account.title">
+      <span class="email">{{ account.email }}</span>
+      <span v-if="account.org !== ''" class="org">{{ account.org }}</span>
+    </span>
     <span v-if="windows.length > 0" class="windows" @click="toggle">
       <span v-for="w in windows" :key="w.name" class="win-group">
         <span class="window" :class="{ high: w.high }">{{ w.label }} {{ w.percent }}</span>
@@ -185,6 +210,34 @@ const absolute = computed(() =>
 
 .ctx.red {
   color: var(--danger);
+}
+
+/* The account, its email cut short rather than wrapped: the windows beside it matter more. */
+.account {
+  display: inline-flex;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 20rem;
+  white-space: nowrap;
+}
+
+.email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.org::before {
+  content: '· ';
+}
+
+@media (max-width: 480px) {
+  .account {
+    max-width: 10rem;
+  }
+
+  .org {
+    display: none;
+  }
 }
 
 /* One run, `5h 13% ↻ 2h10m · 7d 24% ↻ 11h` (the arrow an Icon), tapped for a line of absolute times. Each window

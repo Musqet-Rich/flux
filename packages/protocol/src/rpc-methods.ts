@@ -1,4 +1,4 @@
-import type { AttentionSummary } from './attention-summary.ts';
+import type { SummaryExtras } from './summary-extras.ts';
 import { attachment } from './attachment.ts';
 import type { CodeRef, HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import type { FluxEvent } from './flux-event.ts';
@@ -13,8 +13,8 @@ import type { TreeMethods } from './tree-methods.ts';
 // RPC methods (protocol.md § 7): params are validated on the box with the guards below; results
 // are validated on the device with `rpc-results.ts`.
 
-// The tree rows' `attention`, `lastStatus` and `unreadSeq` (ADR 0042 § 17): attention-summary.ts.
-export interface SessionSummary extends AttentionSummary {
+// The tree rows' data (ADR 0042 § 17) and the Claude `account` and `usage`: summary-extras.ts.
+export interface SessionSummary extends SummaryExtras {
   session: string;
   title: string;
   repo: string;
