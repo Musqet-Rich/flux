@@ -6,6 +6,8 @@ import type { CommentStore } from './create-comment-store.ts';
 import type { ContextTracker } from './create-context-tracker.ts';
 import type { EventLog } from './create-event-log.ts';
 import type { GitService } from './create-git-service.ts';
+import type { ReplySpawns } from './create-reply-spawns.ts';
+import { createReplySpawns } from './create-reply-spawns.ts';
 import type { SessionRecord, SessionStore } from './create-session-store.ts';
 import type { SessionSupervisor, SupervisorOptions } from './create-session-supervisor.ts';
 import { createSessionSupervisor } from './create-session-supervisor.ts';
@@ -26,6 +28,9 @@ export interface SupervisorPool {
   // Whether the session's latest agent was spawned with the ask-tool switch off
   // (create-ask-tool-spawns.ts), for the control handler's refusal.
   askWithheld: (session: string) => boolean;
+  // The sessions whose running agent was spawned with the "reply is the status" line and that now
+  // have a live parent, each named once (create-reply-spawns.ts, #226).
+  replyLapsed: () => string[];
 }
 
 export interface PiOptions {
@@ -86,16 +91,18 @@ export interface SupervisorPoolOptions {
   askToolOn?: () => boolean;
 }
 
-// What each spawn reads (for-agent.ts): the pool's options plus its record of which agents got
-// flux_ask.
+// What each spawn reads (for-agent.ts): the pool's options plus its records of which agents got
+// flux_ask and which the "reply is the status" line.
 export interface SpawnOptions extends SupervisorPoolOptions {
   askTool: Pick<AskToolSpawns, 'spawned'>;
+  replySpawns: Pick<ReplySpawns, 'spawned'>;
 }
 
 export const createSupervisorPool = (options: SupervisorPoolOptions): SupervisorPool => {
   const pool = new Map<string, SessionSupervisor>();
   const askTool = createAskToolSpawns({ getAskTool: options.askToolOn ?? (() => true) });
-  const spawnOptions: SpawnOptions = { ...options, askTool };
+  const replySpawns = createReplySpawns();
+  const spawnOptions: SpawnOptions = { ...options, askTool, replySpawns };
   // Leaves the pool at once (a restart makes a fresh one meanwhile) but stays reachable by
   // killAll until its agent is gone: a shutdown cut short mid-close must still find it.
   const leaving = new Set<SessionSupervisor>();
@@ -106,6 +113,7 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
     // record for the old agent's close grace, and keeps it dropped if close throws: an agent
     // spawned with the switch off never had flux_ask, so only a truly stray call slips through.
     askTool.forget(session);
+    replySpawns.forget(session);
     if (!existing) return;
     leaving.add(existing);
     await existing.close();
@@ -132,5 +140,6 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
       for (const supervisor of [...pool.values(), ...leaving]) supervisor.kill();
     },
     askWithheld: askTool.withheld,
+    replyLapsed: () => replySpawns.lapsed(options.sessions),
   };
 };
