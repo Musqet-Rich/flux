@@ -37,6 +37,7 @@ const fakeSupervisor =
       state(record.session, on ? 'waiting_user' : 'running');
     },
     interrupt: () => {},
+    interrupted: () => false,
     close: () => Promise.resolve(),
     kill: () => {},
     state: () => 'idle',

@@ -378,8 +378,7 @@ const initial = (options: SupervisorOptions): Context => {
   return ctx;
 };
 
-// The agent is gone on purpose (stop, archive, restart), so a session caught mid-turn is idle now,
-// not running forever. A waiting write goes too, silently if idle: its waits are told (ADR 0046).
+// Gone on purpose (stop, archive, restart): mid-turn is idle now, and its waits told (ADR 0046).
 const close = async (ctx: Context): Promise<void> => {
   ctx.closing = true;
   ctx.closes += 1;
