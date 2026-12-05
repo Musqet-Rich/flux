@@ -27,6 +27,8 @@ export interface WaitingWrite {
   // The sender as turn provenance names it: `operator`, `manager:<session>`, `wake` or `self`.
   from: string;
   why: 'held' | 'queued' | 'waiting';
+  // The sequence's step (ADR 0042 § 20) waiting behind a turn the harness started, by its row.
+  step?: StepRef['kind'];
 }
 
 export interface TurnRead {
@@ -61,8 +63,13 @@ const of = (options: ManagerControlOptions, target: SessionRecord): TurnRead => 
     .filter((w) => !onTurn.has(w.seq))
     .map((w): WaitingWrite => ({ seq: w.seq, from: sourceOf(w.sender), why: 'held' }));
   const queued = writes.queued.map((w): WaitingWrite => ({ seq: w.seq, from: w.source, why }));
-  const step = writes.step === undefined ? {} : { step: writes.step };
-  return { state: target.state, turn: writes.turn, ...step, pending: [...held, ...queued] };
+  const { step } = writes;
+  const on = step === undefined ? {} : { step };
+  // A step queued behind the turn waits like a write, listed first, its row the step's own.
+  const from = step?.manager === undefined ? 'self' : `manager:${step.manager}`;
+  const ahead: WaitingWrite[] =
+    step?.queued === true ? [{ seq: step.seq, from, why, step: step.kind }] : [];
+  return { state: target.state, turn: writes.turn, ...on, pending: [...ahead, ...held, ...queued] };
 };
 
 const ago = (ts: string, now: number): string => {
@@ -95,8 +102,10 @@ const whyText = {
   waiting: 'waiting for a turn',
 } as const;
 
-const waitingLine = (w: WaitingWrite): string =>
-  `${whyText[w.why]}: message ${String(w.seq)} from ${named(w.from)}`;
+const waitingLine = (w: WaitingWrite): string => {
+  const step = w.step === undefined ? '' : `${w.step} step, `;
+  return `${whyText[w.why]}: ${step}message ${String(w.seq)} from ${named(w.from)}`;
+};
 
 // What the session is on: its turn's writes, else the sequence's step (sent with no write of its
 // own), else a turn the harness started.
@@ -104,10 +113,11 @@ const doing = (log: EventLog, session: string, read: TurnRead, now: number): str
   if (read.turn.length > 0) {
     return `, on ${read.turn.map((w) => onLine(log, session, w, now)).join('; ')}`;
   }
-  if (read.step?.manager !== undefined) {
-    return `, on a compaction step (sent by manager ${read.step.manager})`;
-  }
-  if (read.step !== undefined) return `, on flux's ${read.step.kind} step`;
+  // A step queued behind the turn is not what the session is on: it is listed as waiting.
+  const step = read.step?.queued === true ? undefined : read.step;
+  if (step?.manager !== undefined)
+    return `, on a compaction step (sent by manager ${step.manager})`;
+  if (step !== undefined) return `, on flux's ${step.kind} step`;
   return busy(read.state) ? ', on a turn no write started' : '';
 };
 
