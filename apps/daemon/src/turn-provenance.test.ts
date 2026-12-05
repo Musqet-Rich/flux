@@ -53,6 +53,17 @@ test('a write the end of the turn overtook waits, and the next turn to open take
   expect(hasUnconsumed(s)).toBe(false);
 });
 
+test("a wake and the operator's write both left pending at a turn's end make the next turn the operator's", () => {
+  // Claude ran both as one later turn, its prompt the wake's entries with the operator's words
+  // after them: that turn is the operator's, so the report gate exempts it (ADR 0042 § 19).
+  const s = runningTurn();
+  wrote(s, ['wake'], false);
+  wrote(s, ['operator'], false);
+  ended(s, true);
+  expect(opened(s, false, false)).toBeNull();
+  expect(turnProvenance.current(s)).toEqual(['operator', 'wake']);
+});
+
 test("the binder's settle window forgets every write no turn took, a /compact included", () => {
   const s = runningTurn();
   wrote(s, [m1], false);
