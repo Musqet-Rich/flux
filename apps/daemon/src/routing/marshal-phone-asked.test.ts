@@ -96,3 +96,28 @@ test('a done with a needs: is muted once a question was asked in the turn', () =
   t.turn('fm', { notifies: [note('blocked', 'which?'), note('done', 'a key')] });
   expect(notifies(t, 'fm')).toEqual([push(asking, 'notify', report('which?')), mute]);
 });
+
+test('a held question still pushes at the end after a different ask went out and timed out', () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('fm', {
+    provenance: ['wake'],
+    notifies: [note('blocked', 'retry or skip?')],
+    end: 'open',
+  });
+  t.append('fm', 'ask', { askId: 'k', question: 'which branch?', timeoutAt: 'x' });
+  t.append('fm', 'ask.answered', { askId: 'k', answer: '', by: 'timeout' });
+  t.finish('fm');
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', report('retry or skip?')));
+});
+
+test('a wake end whose question repeats an ask still reports its done with a needs:', () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('fm', { provenance: ['wake'], end: 'open' });
+  t.append('fm', 'ask', { askId: 'k', question: 'A or B?', timeoutAt: 'x' });
+  t.append('fm', 'notify', note('blocked', 'A or B?'));
+  t.append('fm', 'notify', note('done', 'a key'));
+  t.finish('fm');
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(['done'], 'notify', report('a key')));
+});

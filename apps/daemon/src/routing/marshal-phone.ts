@@ -58,7 +58,8 @@ const selfOnly = (sources: readonly string[]): boolean =>
 // asked since the operator's last write or answer reached it (`asked`, phone-rule.ts). A repeat
 // pushes nothing. On the operator's turn a `done` reports as today whatever its `needs:` says;
 // on another, one whose `needs:` is not `none` qualifies under `notifyOnDone` unless the
-// session's question is pending. A wake turn's notify waits for the turn's end.
+// session's question is pending or one was asked (`asked`). A wake turn's notify waits for the
+// turn's end.
 const notify = (
   o: MarshalOptions,
   session: string,
@@ -77,6 +78,8 @@ const notify = (
 
 // Whether a notify a wake turn holds back is a repeat: a question while one is pending or was
 // pushed since the operator's last write, unless the wake carried a new question from below.
+// That exception is the router's too (route-turn.ts `wakeCarried`), so the outcome a relay or a
+// wake end reads already applies it; here it is applied to each held notify as it comes.
 const heldRepeat = (o: MarshalOptions, session: string, n: Notify, asked: boolean): boolean =>
   question(n) &&
   (o.marks.has(session, 'pending') || asked) &&
@@ -113,22 +116,41 @@ const joined = (verdict: PhoneVerdict, held: readonly Held[], n: Notify): PhoneV
     ? verdict
     : (today([...held, { n, repeat: verdict.kind === 'mute' }]) ?? verdict);
 
+// Whether the turn's new question still goes: a held question that was no repeat when it came,
+// or, with no held question (a trailing one, which always follows any ask), nothing asked since
+// the operator's last write or answer.
+const freshQuestion = (held: readonly Held[], asked: boolean): boolean =>
+  held.some((h) => !h.repeat && question(h.n)) || (!asked && held.every((h) => !question(h.n)));
+
 // A relay: its new question (a `needs:`, a trailing one), else as today, else as an idle.
-const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>, asked: boolean) => {
-  if (outcome?.asked === 'new' && !asked) return push(asking, 'notify', outcome.text);
+const relayed = (
+  turn: OpenTurn,
+  outcome: ReturnType<OpenTurn['outcome']>,
+  kept: { held: readonly Held[]; asked: boolean },
+) => {
+  if (outcome?.asked === 'new' && freshQuestion(kept.held, kept.asked)) {
+    return push(asking, 'notify', outcome.text);
+  }
   // Any question the outcome did not count as new was a repeat.
   const items = turn.notifies.map((n) => ({ n, repeat: question(n) }));
   return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
 };
 
-// `asked`: a question (an ask) already went to the phone since the operator's last write or
-// answer, so the turn's own question is a repeat (§ 19).
+// A wake end whose question is a repeat still reports: its last held `done` whose `needs:` is
+// not `none`, as such a `done` qualifies on its own; a quiet `done` or an idle does not (§ 13).
+const reportOf = (held: readonly Held[]): PhoneVerdict => {
+  const told = held.findLast((h) => h.n.level === 'done' && needs(h.n));
+  return told === undefined ? mute : push(['done'], 'notify', told.n.summary);
+};
+
+// `kept`: the notifies the turn held, and whether a question (an ask) already went to the phone
+// since the operator's last write or answer (§ 19).
 const wakeEnd = (
   o: MarshalOptions,
   tree: TreeIndex,
   session: string,
   turn: OpenTurn,
-  asked: boolean,
+  kept: { held: readonly Held[]; asked: boolean },
 ) => {
   const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
@@ -139,8 +161,12 @@ const wakeEnd = (
     const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
     return push('always', 'notify', stopped);
   }
-  if (relay) return relayed(turn, outcome, asked);
-  if (outcome?.asked === 'new') return asked ? mute : push(asking, 'notify', text);
+  if (relay) return relayed(turn, outcome, kept);
+  if (outcome?.asked === 'new') {
+    return freshQuestion(kept.held, kept.asked)
+      ? push(asking, 'notify', text)
+      : reportOf(kept.held);
+  }
   if (outcome !== undefined && !outcome.reported && outcome.asked === null) {
     return push(['ask'], 'notify', text);
   }
@@ -159,11 +185,10 @@ const ended = (
   kept: { held: readonly Held[]; asked: boolean },
 ) => {
   const { sources } = turn;
-  const { held, asked } = kept;
   if (!sources.includes('wake')) return flat;
-  if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn, asked);
+  if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn, kept);
   relayMarks.carried(o.marks, tree, session, wakeQuestion.latest(o.inbox, session));
-  return today(held) ?? flat;
+  return today(kept.held) ?? flat;
 };
 
 export const marshalPhone: {
