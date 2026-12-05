@@ -246,3 +246,24 @@ test('after a restart an escalated ask’s needs you is gone', () => {
   restarted.connect({ emitEphemeral: () => {}, chainGate: true });
   expect(needsYouColumn(t, 'c')).toBe(0);
 });
+
+test('digest riding along with the operator’s message is not counted', () => {
+  const t = attentionHarness();
+  const entry = { id: 'd1', manager: 'm', child: 'c', kind: 'done', waking: false, text: 'x' };
+  t.inbox.add(entry, () => {});
+  const wake = { entries: ['d1'], superseded: [], operator: true };
+  t.inbox.start('m', ['d1'], () => t.append('m', 'wake', wake));
+  t.state('m', 'running');
+  t.append('c', 'manager.acted', { actor: 'm', action: 'read', target: 'c', detail: 'read' });
+  t.state('m', 'idle');
+  expect(t.counts()).toEqual({});
+});
+
+test('a manager whose breaker is tripped shows paused', () => {
+  const t = attentionHarness();
+  t.state('m', 'idle');
+  t.db
+    .prepare("UPDATE sessions SET breaker = '2026-12-05T10:00:00.000Z' WHERE session = 'm'")
+    .run();
+  expect(t.summary('m').attention).toBe('paused');
+});

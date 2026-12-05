@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import type { SessionHarness } from '../../test/session-harness.ts';
+import { nudgeSettings } from '../../test/nudge-harness.ts';
 import { sessionHarness } from '../../test/session-harness.ts';
 import { claudeAdapter } from '../claude/claude-adapter.ts';
 import { createGitService } from '../create-git-service.ts';
@@ -68,7 +69,7 @@ const setup = async (fault: Fault) => {
     timers.push(run);
     return { cancel: () => {} };
   };
-  const settings = { getRouting: () => true };
+  const settings = { get: () => nudgeSettings, getRouting: () => true };
   const { emit, sessions } = faulty(h, fault);
   const delivery = createDelivery({
     ...h,

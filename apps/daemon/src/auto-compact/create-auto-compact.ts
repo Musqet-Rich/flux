@@ -29,8 +29,8 @@ export interface AutoCompact {
   // Due, and no compaction's first reading is still pending.
   due: (session: string) => boolean;
   // Whether the daemon may send the due compaction now, rather than before the manager's next
-  // turn-starting write. The check S2-14's operator holds, S2-16's breaker and S2-17's deliveries
-  // pause plug into; none exists yet, so always true. Delivery (S2-12) deliberately stays out of
+  // turn-starting write. False while its breaker is tripped (§ 11); S2-14's operator holds and
+  // S2-17's deliveries pause plug in here too. Delivery (S2-12) deliberately stays out of
   // it: a wake is sent only to an idle manager with nothing unconsumed, and a wake that finds the
   // compaction due is held while it runs first (§ 20's hold-and-compact), so the compaction always
   // goes first (§ 7).
@@ -73,6 +73,7 @@ const parts = ({ db, sessions, settings }: Options) => {
       VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const forget = db.prepare('DELETE FROM auto_compact WHERE session = ?');
+  const paused = db.prepare('SELECT 1 FROM sessions WHERE session = ? AND breaker IS NOT NULL');
   const gate: { chainGate?: boolean } = {};
   return {
     gate,
@@ -83,6 +84,7 @@ const parts = ({ db, sessions, settings }: Options) => {
     forget: (session: string): void => {
       forget.run(session);
     },
+    paused: (session: string): boolean => paused.get(session) !== undefined,
     red: (session: string): number => {
       const flux = settings.get();
       const t = {
@@ -106,7 +108,7 @@ const failedLine = (session: string, s: AutoCompactState): void => {
 
 export const createAutoCompact = (options: Options): AutoCompact => {
   const { sessions } = options;
-  const { gate, get, set, forget, red, chain } = parts(options);
+  const { gate, get, set, forget, red, chain, paused } = parts(options);
   const manager = (session: string): boolean =>
     chain(session) && sessions.get(session).harness === 'claude';
   const governs = (session: string): boolean =>
@@ -128,7 +130,7 @@ export const createAutoCompact = (options: Options): AutoCompact => {
     },
     due: (session) =>
       governs(session) && get(session).due && sessions.context(session).held === null,
-    sendable: () => true,
+    sendable: (session) => !paused(session),
     ran: (session, outcome, auto) => {
       if (!manager(session) || (!auto && outcome === 'errored')) return outcome;
       const c = sessions.context(session);

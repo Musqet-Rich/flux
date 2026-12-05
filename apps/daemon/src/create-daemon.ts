@@ -310,6 +310,17 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
   ...(config.chainGate === undefined ? {} : { chainGate: config.chainGate }),
 });
 
+// Delivery (ADR 0042 § 7) sends its wakes through the supervisors, which exist only then, and
+// § 11's storm pushes through the notifier; a breaker moving a chip tells the tree rows.
+const connectDelivery = (
+  services: Pick<Services, 'delivery' | 'attention'>,
+  sinks: Pick<Parameters<Services['delivery']['connect']>[0], 'emit' | 'supervisor' | 'push'>,
+  config: Pick<DaemonConfig, 'chainGate'>,
+): void => {
+  const gated = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
+  services.delivery.connect({ ...sinks, treeChanged: services.attention.treeChanged, ...gated });
+};
+
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { dataDir, relayUrl, pushSubject: subject } = config;
   const services = openServices(servicesOptions(config));
@@ -329,9 +340,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
   const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config.closeGraceMs);
-  // Delivery (ADR 0042 § 7) sends its wakes through the supervisors, which exist only now.
-  const gated = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
-  services.delivery.connect({ emit, supervisor: supervisors.get, ...gated });
+  connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
   const update = createUpdateService(
     config,
     () => transport,

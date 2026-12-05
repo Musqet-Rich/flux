@@ -14,7 +14,9 @@ export interface RoutingPayloads {
   routed: { target: string; entryId: string; kind: string; waking: boolean };
   // On a manager's log: a delivery, or entries riding along with the operator's message.
   // `entries` are the entry ids it carried, `superseded` those they had replaced (§ 7).
-  wake: { entries: string[]; superseded: string[] };
+  // `operator` is true when they rode along with the operator's message, which no paced-wake
+  // count (§ 6's counters, § 10's in-flight clock, § 11's breaker) includes; absent otherwise.
+  wake: { entries: string[]; superseded: string[]; operator?: boolean };
   // On a child's log: an entry or outcome went to the phone instead of the manager (§ 10).
   // `reason` is `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm`, `routing_off` or
   // `unchained` (an open set); `entryId` and
@@ -36,7 +38,10 @@ export const routingPayloads: RoutingGuards = {
     isString(v['kind']) &&
     isBoolean(v['waking']),
   wake: (v): v is RoutingPayloads['wake'] =>
-    isRecord(v) && isStrings(v['entries']) && isStrings(v['superseded']),
+    isRecord(v) &&
+    isStrings(v['entries']) &&
+    isStrings(v['superseded']) &&
+    isOptional(v['operator'], isBoolean),
   escalated: (v): v is RoutingPayloads['escalated'] =>
     isRecord(v) &&
     isString(v['reason']) &&

@@ -2,6 +2,7 @@ import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import type { SessionHarness } from '../../test/session-harness.ts';
+import { nudgeSettings } from '../../test/nudge-harness.ts';
 import { sessionHarness } from '../../test/session-harness.ts';
 import { createInboxStore } from '../routing/create-inbox-store.ts';
 import { createDelivery } from './create-delivery.ts';
@@ -48,7 +49,7 @@ test('a wake is logged in order and bound to the turn it starts', async () => {
     inbox,
     schedule,
     now,
-    settings: { getRouting: () => true },
+    settings: { get: () => nudgeSettings, getRouting: () => true },
   });
   const emit = (event: FluxEvent): void => {
     delivery.observe(event);

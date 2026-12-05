@@ -1,4 +1,4 @@
-import type { FluxEvent, HarnessKind, KnownEvent, RateWindow } from '@flux/protocol';
+import type { FluxEvent, FluxSettings, HarnessKind, KnownEvent, RateWindow } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { routingGate } from '../routing/routing-gate.ts';
@@ -6,6 +6,8 @@ import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
 import type { RideAlong, SessionSupervisor } from '../supervisor-types.ts';
+import type { Storms, StormsOptions } from './create-storms.ts';
+import { createStorms } from './create-storms.ts';
 import { sendGate } from './send-gate.ts';
 import type { Binding } from './wake-binding.ts';
 import { wakeBinding } from './wake-binding.ts';
@@ -25,6 +27,10 @@ import { wakeRows } from './wake-rows.ts';
 // `rideAlong` as it logs the write), so the log reads `wake`, the operator's `msg.user` with only
 // their text, `running`, and a `turn.started` naming both `operator` and `wake`, bound as above.
 //
+// The breaker (§ 11, create-storms.ts): a paced wake that would be a manager's 25th in an hour
+// trips it instead, which shuts the send gate until the operator sends to the manager. A ride's
+// `wake` row says `operator`, and the breaker counts only paced wakes.
+//
 // With the chain gate closed it reads nothing and sends nothing. With `routing: off`
 // (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
 // in flight and tracks pacing and rate limits. Settling an in-flight wake across a restart is
@@ -36,6 +42,10 @@ export type WakeTarget = Pick<SessionSupervisor, 'send' | 'state' | 'unconsumed'
 export interface DeliverySinks {
   emit: (event: FluxEvent) => void;
   supervisor: (record: SessionRecord) => WakeTarget;
+  // The phone, for § 11's storm pushes and escalations.
+  push?: (message: { session: string; type: string; summary: string }) => Promise<void>;
+  // A breaker tripped or reset, so the tree rows' chips may have moved (§ 17).
+  treeChanged?: () => void;
   chainGate?: boolean;
 }
 
@@ -61,12 +71,13 @@ export interface Timer {
   cancel: () => void;
 }
 
-export interface DeliveryOptions {
+export interface DeliveryOptions extends StormsOptions {
   log: EventLog;
   sessions: SessionStore;
   inbox: InboxStore;
-  // Whether the operator has routing on (§ 15): off, nothing queued is delivered.
-  settings: { getRouting: () => boolean };
+  // Whether the operator has routing on (§ 15): off, nothing queued is delivered. The notify
+  // toggles, for § 11's pushes.
+  settings: { get: () => FluxSettings; getRouting: () => boolean };
   now?: () => number;
   schedule?: (run: () => void, ms: number) => Timer;
 }
@@ -108,6 +119,7 @@ interface Core {
   schedule: (run: () => void, ms: number) => Timer;
   paces: Map<string, Pace>;
   limits: Map<HarnessKind, readonly RateWindow[]>;
+  storms: Storms;
   sinks: DeliverySinks | null;
   stopped: boolean;
 }
@@ -164,13 +176,14 @@ const isConflict = (error: unknown): boolean =>
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
 // order. Null when none was still queued. The text is made inside the move, so a throw there
 // rolls the row back, counting a failure against the entries still queued; an emit that throws
-// once bound sends them back as failed, so no binding is left with nothing to settle it.
-const claim = (c: Live, manager: string, ids: string[]) => {
+// once bound sends them back as failed, so no binding is left with nothing to settle it. `ride`:
+// the entries go with the operator's write, which the `wake` row says.
+const claim = (c: Live, manager: string, ids: string[], ride: boolean) => {
   const made: { wake: FluxEvent | null; text: string } = { wake: null, text: '' };
   try {
     c.inbox.start(manager, ids, (entries) => {
       made.text = textOf(c, manager, entries);
-      made.wake = wakeEvent(c.log, manager, entries);
+      made.wake = wakeEvent(c.log, manager, entries, ride);
       return made.wake.seq;
     });
   } catch (error) {
@@ -193,9 +206,9 @@ const claim = (c: Live, manager: string, ids: string[]) => {
 };
 
 // A claim that throws is logged, never thrown on (into a timer, or the operator's write): null.
-const tryClaim = (c: Live, manager: string, ids: string[]) => {
+const tryClaim = (c: Live, manager: string, ids: string[], ride: boolean) => {
   try {
-    return claim(c, manager, ids);
+    return claim(c, manager, ids, ride);
   } catch (error) {
     console.error(`flux daemon: session ${manager}: no wake made: ${String(error)}`);
     return null;
@@ -211,7 +224,7 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
   const before = p.lastAt;
   p.lastAt = c.now();
   p.lastBy = null;
-  const claimed = tryClaim(c, manager, ids);
+  const claimed = tryClaim(c, manager, ids, false);
   if (claimed === null) {
     poke(c, manager, false);
     return;
@@ -228,6 +241,7 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
       console.error(`flux daemon: session ${manager}: wake not sent: ${String(error)}`);
       const refused = isConflict(error);
       if (refused && p.lastBy === binding) p.lastAt = before;
+      if (refused) c.storms.unadmit(manager);
       settle(c, manager, binding, refused ? 'refused' : 'failed');
     });
 };
@@ -241,7 +255,7 @@ const rideAlong = (c: Core, manager: string): RideAlong | null => {
   const r = recordOf(c.sessions, manager);
   if (r?.chain !== true || r.archived || r.down === true) return null;
   const ids = c.inbox.entries(manager, ['queued']).map((e) => e.id);
-  const claimed = ids.length === 0 ? null : tryClaim(c, manager, ids);
+  const claimed = ids.length === 0 ? null : tryClaim(c, manager, ids, true);
   if (claimed === null) return null;
   const { binding, text } = claimed;
   const failed = (): void => {
@@ -265,6 +279,7 @@ const gate = (c: Live, manager: string, at: number) => {
     state: supervisor?.state() ?? 'ended',
     unconsumed: supervisor?.unconsumed() ?? false,
     windows: (record === null ? undefined : c.limits.get(record.harness)) ?? [],
+    paused: c.storms.paused(manager),
     now: at,
   });
   return { verdict, supervisor };
@@ -298,6 +313,8 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
     later(c, manager, due);
     return;
   }
+  // The 25th paced wake in an hour trips the breaker instead (§ 11), which shuts the gate.
+  if (!c.storms.admit(manager)) return;
   const ids = queued.map((e) => e.id);
   deliver(c, manager, ids, supervisor);
 };
@@ -342,22 +359,39 @@ const observe = (c: Core, event: FluxEvent): void => {
   if (record?.chain === true) onManager(c, event.session, event);
 };
 
+// What the storms (create-storms.ts) reach of the delivery once it has its sinks.
+const stormEdges = (c: Core) => ({
+  emit: (event: FluxEvent): void => c.sinks?.emit(event),
+  push: (message: { session: string; type: string; summary: string }): boolean => {
+    const push = c.sinks?.push;
+    if (push === undefined) return false;
+    void push(message);
+    return true;
+  },
+  live: (): boolean => isOpen(c) && routingOn(c),
+  changed: (): void => c.sinks?.treeChanged?.(),
+});
+
 export const createDelivery = (options: DeliveryOptions): Delivery => {
+  const now = options.now ?? Date.now;
+  const schedule = options.schedule ?? realSchedule;
   const c: Core = {
     log: options.log,
     sessions: options.sessions,
     inbox: options.inbox,
     settings: options.settings,
-    now: options.now ?? Date.now,
-    schedule: options.schedule ?? realSchedule,
+    now,
+    schedule,
     paces: new Map(),
     limits: new Map(),
+    storms: createStorms({ ...options, now, schedule }),
     sinks: null,
     stopped: false,
   };
   return {
     connect: (given) => {
       c.sinks = given;
+      c.storms.connect(stormEdges(c));
     },
     observe: (event) => {
       observe(c, event);
@@ -369,7 +403,9 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
         else b.cutShort = true;
       }
     },
+    // The operator's send resets the manager's tripped breaker (§ 11).
     operatorWrote: (session) => {
+      if (isOpen(c)) c.storms.reset(session);
       operatorTurn(c, session);
     },
     rideAlong: (session) => rideAlong(c, session),
@@ -378,6 +414,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     },
     stop: () => {
       c.stopped = true;
+      c.storms.stop();
       for (const p of c.paces.values()) p.timer?.cancel();
     },
   };

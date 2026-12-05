@@ -24,6 +24,6 @@ export const openRouting = (
 ): Routing => {
   const inbox = createInboxStore(db, () => new Date());
   const router = createRouter({ ...base, inbox, marks: createRoutingMarks(db) });
-  const delivery = createDelivery({ ...base, inbox });
+  const delivery = createDelivery({ ...base, inbox, db });
   return { inbox, router, delivery };
 };
