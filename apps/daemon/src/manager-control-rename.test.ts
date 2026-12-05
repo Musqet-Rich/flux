@@ -96,6 +96,16 @@ test('an archived child can be renamed, as the operator can', async () => {
   expect(renamed(h)).toEqual([{ session: 'kid', payload: { title: 'Done', by: 'mgr' } }]);
 });
 
+test("a session moved away from its opener is no longer the opener's to rename", async () => {
+  const h = setup();
+  h.sessions.setParent('kid', 'gen2');
+  h.sessions.clearParent('cap', 'gen');
+  await expect(rename(h, 'mgr', 'kid', 'x')).rejects.toThrow(notChild('kid'));
+  await expect(rename(h, 'gen', 'cap', 'x')).rejects.toThrow(notChild('cap'));
+  await rename(h, 'gen2', 'kid', 'Moved');
+  expect(renamed(h)).toEqual([{ session: 'kid', payload: { title: 'Moved', by: 'gen2' } }]);
+});
+
 test('a manager cannot rename itself', async () => {
   const h = setup();
   await expect(rename(h, 'mgr', 'mgr', 'x')).rejects.toThrow(
