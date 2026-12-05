@@ -28,15 +28,15 @@ test('a session outside the tree, or unknown, gets nothing appended', () => {
   expect(chainPrompt(sessions, 'gone')).toBeUndefined();
 });
 
-test('a captain gets its depth, the report format and the background-watch line, not the manager lines', () => {
+test('a captain gets its depth, the report format and the PR-wait line, not the manager lines', () => {
   const text = prompt('cap');
   expect(text).toContain('You are at depth 2 of the Flux command chain');
   expect(text).toContain('You report to manager session gen.');
   expect(text).toContain('`status: <what you did> / needs: <what you need, or exactly none>');
-  // R4 word for word, and nothing after it.
+  // § 22's line last, pointing at the PR tools rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
-      "\n\nIf you're waiting on CI or a review, keep a background watch running, or you'll be reported idle",
+      "\n\nIf you're waiting on CI, a review or a merge, wait on the PR with flux_pr_wait (until checks, review, clean or merged) rather than polling gh, and use flux_pr_status for a one-off read. Don't end your turn with nothing running while you wait, or you'll be reported idle.",
     ),
   ).toBe(true);
   expect(text).not.toContain('flux_ask');
@@ -57,7 +57,7 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).toContain('flux_session_read with brief: true first');
   expect(text).toContain('report: "batch"');
   expect(text).toContain('Hand external waits (CI, review bots) to a captain');
-  expect(text).not.toContain('keep a background watch');
+  expect(text).not.toContain('flux_pr_wait');
   expect(text).not.toContain('never ages out');
 });
 
@@ -81,5 +81,5 @@ test('a captain whose manager is down is still routed: its lines all stay (§ 10
   const text = prompt('stray');
   expect(text).toContain('depth 1');
   expect(text).toContain('You report to manager session dn.');
-  expect(text).toContain('keep a background watch running');
+  expect(text).toContain('wait on the PR with flux_pr_wait');
 });
