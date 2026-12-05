@@ -51,7 +51,7 @@ test("each session's last report rides along; one that never reported carries no
   lastReports.fold({ seq: 7, ts, session: 'c1', type: 'notify', payload });
   const asks = createAskRegistry();
   const options = { sessions, asks, lastReports } as unknown as ManagerControlOptions;
-  const listed = (await listFleet(options, sessions.get('mgr'), {})) as {
+  const listed = (await listFleet(options, sessions.get('mgr'), { all: true })) as {
     sessions: { session: string }[];
   };
   expect(listed.sessions.find((s) => s.session === 'c1')).toMatchObject({

@@ -42,14 +42,32 @@ test('the report comes before the asks, and the hidden count closes the list', (
       's2  waiting_user  claude  b  Worker',
       '    last: question 1m ago: Which region?',
       '    waiting on ask a1: Which region?',
-      '(14 sessions hidden: in other repositories, not opened by you and not asking. Pass all: true to list them.)',
+      '(14 sessions hidden: not opened by you or under you, or archived. Pass all: true to list them.)',
     ].join('\n'),
+  );
+});
+
+test('a question whose ask is no longer open reads as answered', () => {
+  const asked = {
+    ...session,
+    lastReport: { kind: 'question', summary: 'Which region?', seq: 3, at: '2026-12-05T11:55:00Z' },
+    asks: [],
+  };
+  expect(renderFleet({ sessions: [asked], hidden: 0 }, now)).toBe(
+    's2  idle  claude  b  Worker\n    last: question (answered) 5m ago: Which region?',
+  );
+});
+
+test('an archived session is marked on its line', () => {
+  const archived = { ...session, archived: true };
+  expect(renderFleet({ sessions: [archived], hidden: 0 }, now)).toBe(
+    's2  idle archived  claude  b  Worker',
   );
 });
 
 test('no report, no line; nothing listed but one hidden says so', () => {
   expect(renderFleet({ sessions: [session], hidden: 0 }, now)).toBe('s2  idle  claude  b  Worker');
   expect(renderFleet({ sessions: [], hidden: 1 }, now)).toBe(
-    'No sessions.\n(1 session hidden: in other repositories, not opened by you and not asking. Pass all: true to list them.)',
+    'No sessions.\n(1 session hidden: not opened by you or under you, or archived. Pass all: true to list them.)',
   );
 });

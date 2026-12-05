@@ -1,25 +1,29 @@
 import type { SessionState } from '@flux/protocol';
 import { guards } from '@flux/protocol';
 
-// The filters of `flux_sessions_list` (ADR 0046 § 4) as the control socket carries them: `repo`
-// (a repository name or path, resolved as the open resolves it), `state` (a non-empty list),
-// `children` (only the sessions the caller opened) and `all` (lift the default scope). Each is
-// optional; `children` and `all` are only ever `true`, so an absent one means off.
+// What `flux_sessions_list` (ADR 0046 § 4) is asked for, as the control socket carries it: a
+// scope and the filters within it. The scope is the sessions the caller opened (`children: true`,
+// also the default) or the whole fleet (`all: true`); asking for both is contradictory and
+// refused. The filters only narrow: `repo` (a repository name or path, resolved as the open
+// resolves it) and `state` (a non-empty list, where `archived` matches an archived session
+// whatever its stored state, and nothing else does). `children` and `all` are only ever `true`.
+
+export type ListedState = SessionState | 'archived';
 
 export interface FleetFilter {
   repo?: string;
-  state?: SessionState[];
+  state?: ListedState[];
   children?: true;
   all?: true;
 }
 
 const { isFilledString, isArrayOf, isOneOf, isOptional } = guards;
 
-const states = ['idle', 'running', 'waiting_user', 'ended'] as const;
+const states = ['idle', 'running', 'waiting_user', 'ended', 'archived'] as const;
 
-const isState = (v: unknown): v is SessionState => isOneOf(v, states);
+const isState = (v: unknown): v is ListedState => isOneOf(v, states);
 
-const isStates = (v: unknown): v is SessionState[] => isArrayOf(v, isState) && v.length > 0;
+const isStates = (v: unknown): v is ListedState[] => isArrayOf(v, isState) && v.length > 0;
 
 const isTrue = (v: unknown): v is true => v === true;
 
@@ -29,16 +33,11 @@ const isList = (v: Record<string, unknown>): boolean =>
   isOptional(v['repo'], isFilledString) &&
   isOptional(v['state'], isStates) &&
   isOptional(v['children'], isTrue) &&
-  isOptional(v['all'], isTrue);
-
-// Whether any filter is given: the default scope applies only when none is.
-const filtered = (f: FleetFilter): boolean =>
-  f.repo !== undefined || f.state !== undefined || f.children === true;
+  isOptional(v['all'], isTrue) &&
+  !(v['children'] === true && v['all'] === true);
 
 // One value export per file (engineering.md § Code style).
 export const fleetFilter: {
   states: typeof states;
-  isState: typeof isState;
   isList: typeof isList;
-  filtered: typeof filtered;
-} = { states, isState, isList, filtered };
+} = { states, isList };

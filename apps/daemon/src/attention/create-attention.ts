@@ -78,6 +78,15 @@ const observeOne = (p: Parts, frames: AttentionFrames, event: KnownEvent): void 
   for (const s of sessions.list()) if (s.parent === event.session) frames.attention(s);
 };
 
+// Never thrown into the event path: a fault loses one update, not the session.
+const guarded = (session: string, what: string, run: () => void): void => {
+  try {
+    run();
+  } catch (error) {
+    console.error(`flux daemon: session ${session}: ${what} failed: ${String(error)}`);
+  }
+};
+
 // Called after the tree change has committed, so it never throws into its caller.
 const treeFrames = (sessions: SessionStore, frames: AttentionFrames): void => {
   try {
@@ -117,13 +126,15 @@ export const createAttention = (options: {
     },
     observe: (event) => {
       if (!fluxEvent.isKnown(event)) return;
-      // Never thrown into the event path: a fault loses one chip update, not the session.
-      try {
-        // Before the gate: every session's last report is kept, chain or not (ADR 0046 § 2).
+      // Before the gate: every session's last report is kept, chain or not (ADR 0046 § 2). Each
+      // has its own catch, so a fault in one never skips the other.
+      guarded(event.session, 'last report', () => {
         lastReports.fold(event);
-        if (open()) observeOne(parts, frames, event);
-      } catch (error) {
-        console.error(`flux daemon: session ${event.session}: attention failed: ${String(error)}`);
+      });
+      if (open()) {
+        guarded(event.session, 'attention', () => {
+          observeOne(parts, frames, event);
+        });
       }
     },
     live: open,

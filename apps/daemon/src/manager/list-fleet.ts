@@ -32,6 +32,8 @@ const row = (options: ManagerControlOptions, s: SessionSummary): unknown =>
       state: s.state,
       repo: s.repo,
       branch: s.branch,
+      // Listed only when asked for (ADR 0046 § 4), and marked so on its line.
+      ...(s.archived === true ? { archived: true } : {}),
       asks: managerAsks.listed(options.asks, s.session),
       ...lastReportOf(options, s.session),
       // The operator hold (§ 5), `send` or `interrupt`: a send, close or answer is refused.

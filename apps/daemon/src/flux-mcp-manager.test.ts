@@ -144,7 +144,7 @@ test('advertises the eight manager tools and forwards list and open', async () =
   // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
   // count the default scope hid closes the list.
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 sessions hidden: in other repositories, not opened by you and not asking. Pass all: true to list them.)',
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 sessions hidden: not opened by you or under you, or archived. Pass all: true to list them.)',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_session_open',
@@ -299,7 +299,13 @@ test('flux_sessions_list forwards only the given filters, one state as a list (A
     { type: 'sessions.list', session: 'm1', repo: 'flux', state: ['idle'], children: true },
     { type: 'sessions.list', session: 'm1', state: ['running', 'waiting_user'], all: true },
   ]);
-  const bad = [{ state: 'asleep' }, { state: [] }, { repo: '' }, { all: 'yes' }];
+  const bad = [
+    { state: 'asleep' },
+    { state: [] },
+    { repo: '' },
+    { all: 'yes' },
+    { children: true, all: true },
+  ];
   const replies = await Promise.all(
     bad.map((args) => server.call('tools/call', { name: 'flux_sessions_list', arguments: args })),
   );

@@ -3,9 +3,9 @@ import { guards } from '@flux/protocol';
 import { clipLine } from '../clip-line.ts';
 import { renderAccountUsage } from './render-account-usage.ts';
 
-// What `flux_sessions_list` prints (ADR 0025, 0046): one line per session, then an indented line
-// for its last report and one per question it is waiting on, and a closing line counting what the
-// default scope hid. Read from the control socket's reply, so every field is checked here.
+// What `flux_sessions_list` prints (ADR 0025, 0046): one line per session (an archived one marked
+// so), then an indented line for its last report and one per question it is waiting on, and a
+// closing line counting what the scope hid. Read from the control socket's reply, so every field is checked here.
 
 const { isString, isRecord, isInteger, isOptional, isArrayOf } = guards;
 
@@ -22,6 +22,7 @@ interface ListedSession {
   state: string;
   repo: string;
   branch: string;
+  archived?: unknown;
   asks?: ListedAsk[];
   lastReport?: unknown;
   contextTokens?: unknown;
@@ -71,10 +72,14 @@ const ago = (at: string, now: number): string => {
 };
 
 // `    last: done 12m ago: PR #210 merged`; nothing for a session that has never reported, or a
-// report whose time does not parse.
-const renderReport = (report: unknown, now: number): string[] => {
+// report whose time does not parse. A question with no ask still open has been answered (or
+// settled), so it says so rather than reading as a session still waiting.
+const renderReport = (s: ListedSession, now: number): string[] => {
+  const report = s.lastReport;
   if (!isReport(report) || Number.isNaN(Date.parse(report.at))) return [];
-  return [`    last: ${report.kind} ${ago(report.at, now)} ago: ${clipLine(report.summary)}`];
+  const settled = report.kind === 'question' && (s.asks ?? []).length === 0;
+  const kind = settled ? 'question (answered)' : report.kind;
+  return [`    last: ${kind} ${ago(report.at, now)} ago: ${clipLine(report.summary)}`];
 };
 
 // `ctx 160k high` when the box has a size (ADR 0042 § 20); nothing for a session without one.
@@ -85,16 +90,17 @@ const context = (s: ListedSession): string => {
 };
 
 const renderSession = (s: ListedSession, now: number): string => {
-  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}${renderAccountUsage(s, now)}`;
+  const state = s.archived === true ? `${s.state} archived` : s.state;
+  const line = `${s.session}  ${state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}${renderAccountUsage(s, now)}`;
   const asks = (s.asks ?? []).map((a) => renderAsk(a));
-  return [line, ...renderReport(s.lastReport, now), ...asks].join('\n');
+  return [line, ...renderReport(s, now), ...asks].join('\n');
 };
 
 const hiddenLine = (hidden: number): string[] => {
   if (hidden === 0) return [];
   const noun = hidden === 1 ? '1 session' : `${String(hidden)} sessions`;
   return [
-    `(${noun} hidden: in other repositories, not opened by you and not asking. Pass all: true to list them.)`,
+    `(${noun} hidden: not opened by you or under you, or archived. Pass all: true to list them.)`,
   ];
 };
 

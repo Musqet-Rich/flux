@@ -191,8 +191,9 @@ test('a broadcast carries text and exactly one of a target list and children: tr
 
 test("the list's filters pass in their shapes and nothing else does (ADR 0046 § 4)", async () => {
   const good = [
-    { type: 'sessions.list', session: 'm', repo: 'flux', state: ['idle', 'waiting_user'] },
-    { type: 'sessions.list', session: 'm', children: true, all: true },
+    { type: 'sessions.list', session: 'm', repo: 'flux', state: ['idle', 'archived'] },
+    { type: 'sessions.list', session: 'm', children: true },
+    { type: 'sessions.list', session: 'm', all: true },
   ];
   const bad = [
     { type: 'sessions.list', session: 'm', repo: '' },
@@ -201,6 +202,8 @@ test("the list's filters pass in their shapes and nothing else does (ADR 0046 §
     { type: 'sessions.list', session: 'm', state: ['asleep'] },
     { type: 'sessions.list', session: 'm', children: false },
     { type: 'sessions.list', session: 'm', all: 'yes' },
+    // The two scopes contradict each other.
+    { type: 'sessions.list', session: 'm', children: true, all: true },
   ];
   const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
   expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));

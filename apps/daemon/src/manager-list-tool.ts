@@ -15,7 +15,7 @@ const { isString } = guards;
 const tool = {
   name: 'flux_sessions_list',
   description:
-    'List sessions: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, the Claude account it runs on and the 5-hour and weekly usage of that account with the time to each reset when known, its last report (done, blocked, question or progress, how long ago, and its status line), and under each session any question it is waiting on (its askId, question and any options). With no filter it lists only the sessions you opened, the sessions in your own repository and any session waiting on a question, and ends by counting the ones it hid; pass `all: true` to list every session. `repo` (a repository name or path, matched as flux_session_open matches it), `state` and `children` narrow the list and combine with AND. Archived sessions are never listed. Read-only: it changes nothing and is not audited.',
+    'List sessions: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, the Claude account it runs on and the 5-hour and weekly usage of that account with the time to each reset when known, its last report (done, blocked, question or progress, how long ago, and its status line), and under each session any question it is waiting on (its askId, question and any options). The scope is your children, the sessions you opened or that sit directly under you in the tree (the default, or `children: true`) or, with `all: true`, every session; the list ends by counting the sessions the scope hid. `repo` (a repository name or path, matched as flux_session_open matches it) and `state` only narrow the scope, combined with AND: `state: "running"` lists your running children, `all: true, state: "running"` every running session. Archived sessions are left out unless you pass `all: true` (they are listed and marked archived) or a `state` that names `archived`. `children` and `all` together are refused. Read-only: it changes nothing and is not audited.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -28,24 +28,26 @@ const tool = {
           { type: 'string', enum: fleetFilter.states },
           { type: 'array', items: { type: 'string', enum: fleetFilter.states }, minItems: 1 },
         ],
-        description: 'Only sessions in this state, or in any of these states.',
+        description:
+          'Only sessions in this state, or in any of these states; `archived` matches archived sessions, whatever their state.',
       },
       children: {
         type: 'boolean',
         enum: [true],
-        description: 'true for only the sessions you opened.',
+        description:
+          'true for your children (opened by you or under you): the default scope, named.',
       },
       all: {
         type: 'boolean',
         enum: [true],
-        description: "true to list every session, not only yours and your repository's.",
+        description: 'true to scope the list to every session, archived ones included.',
       },
     },
   },
 };
 
 const bad =
-  'flux_sessions_list wants: repo a repository name or path; state one of idle, running, waiting_user, ended, or a non-empty list of them; children true; all true';
+  'flux_sessions_list wants: repo a repository name or path; state one of idle, running, waiting_user, ended, archived, or a non-empty list of them; children true or all true, not both';
 
 // Only the arguments given are forwarded, `false` counting as not given; one state is sent as a
 // list of one.

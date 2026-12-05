@@ -8,9 +8,9 @@ import { listFleet } from './list-fleet.ts';
 import type { FleetFilter } from './fleet-filter.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
-// `flux_sessions_list`'s scope (ADR 0046 § 4). `mgr` works in /r/app and opened `kid` in
-// /r/other; `mate` shares mgr's repository; `asker`, in a third, has an open ask; `far` and `busy`
-// are someone else's in /r/other; `gone` is archived in mgr's own repository.
+// `flux_sessions_list`'s scope and filters (ADR 0046 § 4). `mgr` works in /r/app and opened
+// `kid` (idle, /r/other), `run` (running, /r/app) and `old` (archived, /r/app). `mate` (idle,
+// /r/app) and `busy` (running, /r/other) are someone else's, and so is `gone` (archived, /r/other).
 
 const asks = createAskRegistry();
 
@@ -18,9 +18,9 @@ afterEach(() => {
   asks.close();
 });
 
-const known = ['/r/app', '/r/other', '/r/third'];
+const known = ['/r/app', '/r/other'];
 
-// The open's own resolver over a box that knows three repositories.
+// The open's own resolver over a box that knows two repositories.
 const sources = {
   reposDir: '/r',
   isRepo: (path: string) => Promise.resolve(known.includes(path)),
@@ -32,27 +32,20 @@ const setup = () => {
   const db = openDatabase(':memory:');
   const sessions = createSessionStore({ db, lastSeq: () => 0, worktreeExists: () => true });
   const add = (session: string, repo: string, extra: object = {}): void => {
-    sessions.create({
-      title: session,
-      repo,
-      worktree: `/w/${session}`,
-      branch: 'b',
-      base: 'HEAD',
-      harness: 'claude',
-      session,
-      ...extra,
-    });
+    const row = { title: session, worktree: `/w/${session}`, branch: 'b', base: 'HEAD' };
+    sessions.create({ ...row, repo, harness: 'claude', session, ...extra });
   };
   add('mgr', '/r/app', { manager: true });
   add('kid', '/r/other', { opener: 'mgr' });
+  add('run', '/r/app', { opener: 'mgr' });
+  add('old', '/r/app', { opener: 'mgr' });
   add('mate', '/r/app');
-  add('asker', '/r/third');
-  add('far', '/r/other');
   add('busy', '/r/other');
-  add('gone', '/r/app');
+  add('gone', '/r/other');
+  sessions.setState('run', 'running');
   sessions.setState('busy', 'running');
+  sessions.setArchived('old', true);
   sessions.setArchived('gone', true);
-  void asks.ask({ askId: 'a1', session: 'asker', question: 'Which region?' }, 60_000);
   const options = {
     sessions,
     asks,
@@ -67,30 +60,39 @@ const setup = () => {
   };
 };
 
-test('the default lists children, the own repository and open asks, counting the rest', async () => {
+test('the default scope is the sessions the caller opened, archived ones left out', async () => {
   const list = setup();
-  expect(await list({})).toEqual({ shown: ['asker', 'kid', 'mate', 'mgr'], hidden: 2 });
+  // Hidden: what `all: true` would add, the caller itself, others' sessions and the archived.
+  expect(await list({})).toEqual({ shown: ['kid', 'run'], hidden: 5 });
+  expect(await list({ children: true })).toEqual({ shown: ['kid', 'run'], hidden: 5 });
 });
 
-test('all lifts the default scope but never lists an archived session', async () => {
+test('all: true is the whole fleet, archived sessions included', async () => {
   const list = setup();
-  const every = ['asker', 'busy', 'far', 'kid', 'mate', 'mgr'];
+  const every = ['busy', 'gone', 'kid', 'mate', 'mgr', 'old', 'run'];
   expect(await list({ all: true })).toEqual({ shown: every, hidden: 0 });
 });
 
-test('the filters combine with AND and replace the default scope', async () => {
+test('a filter narrows within the scope and never widens it', async () => {
   const list = setup();
-  expect(await list({ repo: 'other' })).toEqual({ shown: ['busy', 'far', 'kid'], hidden: 0 });
-  expect(await list({ repo: '/r/other/', state: ['running'] })).toEqual({
-    shown: ['busy'],
+  // My running sessions; `busy` is hidden by the scope, not by the filter.
+  expect(await list({ state: ['running'] })).toEqual({ shown: ['run'], hidden: 1 });
+  expect(await list({ all: true, state: ['running'] })).toEqual({
+    shown: ['busy', 'run'],
     hidden: 0,
   });
-  expect(await list({ state: ['idle', 'running'], children: true })).toEqual({
-    shown: ['kid'],
+  expect(await list({ repo: 'other' })).toEqual({ shown: ['kid'], hidden: 2 });
+  expect(await list({ all: true, repo: '/r/app/', state: ['idle', 'running'] })).toEqual({
+    shown: ['mate', 'mgr', 'run'],
     hidden: 0,
   });
-  expect(await list({ children: true, state: ['ended'], all: true })).toEqual({
-    shown: [],
+});
+
+test('archived matches an archived session, whatever its stored state, and only those', async () => {
+  const list = setup();
+  expect(await list({ state: ['archived'] })).toEqual({ shown: ['old'], hidden: 1 });
+  expect(await list({ all: true, state: ['archived', 'idle'] })).toEqual({
+    shown: ['gone', 'kid', 'mate', 'mgr', 'old'],
     hidden: 0,
   });
 });
@@ -98,6 +100,6 @@ test('the filters combine with AND and replace the default scope', async () => {
 test('an unknown repository is refused with the candidates, as the open refuses it', async () => {
   const list = setup();
   await expect(list({ repo: 'nope' })).rejects.toThrow(
-    'repo "nope" is not a git repository under /r and matches none; known repositories: app, other, third',
+    'repo "nope" is not a git repository under /r and matches none; known repositories: app, other',
   );
 });
