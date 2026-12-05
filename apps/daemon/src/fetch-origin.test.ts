@@ -81,7 +81,8 @@ test("a mirror clone's unpushed commit on a branch origin also has is kept", asy
   const mirror = join(root, 'mirror.git');
   gitIn(root, ['clone', '-q', '--mirror', origin, mirror]);
   const tree = gitIn(mirror, ['rev-parse', 'main^{tree}']).trim();
-  const ahead = gitIn(mirror, ['commit-tree', tree, '-p', 'main', '-m', 'unpushed']).trim();
+  const who = ['-c', 'user.email=t@x', '-c', 'user.name=t'];
+  const ahead = gitIn(mirror, [...who, 'commit-tree', tree, '-p', 'main', '-m', 'unpushed']).trim();
   gitIn(mirror, ['update-ref', 'refs/heads/main', ahead]);
   await createGitService().fetchOrigin(mirror, 'main');
   expect(gitIn(mirror, ['rev-parse', 'refs/heads/main']).trim()).toBe(ahead);
