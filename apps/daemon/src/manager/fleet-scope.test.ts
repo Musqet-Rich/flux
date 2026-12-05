@@ -19,7 +19,7 @@ afterEach(() => {
   asks.close();
 });
 
-const known = ['/r/app', '/r/other'];
+const known = ['/r/app', '/r/far', '/r/other'];
 
 // The open's own resolver over a box that knows two repositories.
 const sources = {
@@ -116,6 +116,38 @@ test('archived matches an archived session, whatever its stored state, and only 
 test('an unknown repository is refused with the candidates, as the open refuses it', async () => {
   const list = setup();
   await expect(list({ repo: 'nope' })).rejects.toThrow(
-    'repo "nope" is not a git repository under /r and matches none; known repositories: app, other',
+    'repo "nope" is not a git repository under /r and matches none; known repositories: app, far, other',
   );
+});
+
+// #232: a general lists only its descendants, so a refused `repo` names only its own and their
+// repositories; a real repository past its reach still resolves, and simply lists nothing.
+test("a general's refusal names only the repositories within its reach", async () => {
+  const db = openDatabase(':memory:');
+  const sessions = createSessionStore({ db, lastSeq: () => 0, worktreeExists: () => true });
+  const add = (session: string, repo: string, extra: object): void => {
+    const row = { title: session, worktree: `/w/${session}`, branch: 'b', base: 'HEAD' };
+    sessions.create({ ...row, repo, harness: 'claude', session, ...extra });
+  };
+  add('fm', '/r/other', { manager: true, chain: true });
+  add('gen', '/r/other', { manager: true, chain: true, parent: 'fm', opener: 'fm' });
+  add('cap', '/r/app', { parent: 'gen', opener: 'gen' });
+  add('elsewhere', '/r/far', { parent: 'fm', opener: 'fm' });
+  const options = {
+    sessions,
+    asks,
+    resolveRepo: (repo: string, reach?: readonly string[]) =>
+      resolveRepoName(repo, { ...sources, reach }),
+  } as unknown as ManagerControlOptions;
+  const list = (caller: string, filter: FleetFilter) =>
+    listFleet(options, sessions.get(caller), filter);
+  await expect(list('gen', { repo: 'nope' })).rejects.toThrow(
+    'repo "nope" is not a git repository under /r and matches none; repositories in your reach: app, other',
+  );
+  await expect(list('gen', { repo: 'far' })).resolves.toMatchObject({ sessions: [] });
+  await expect(list('gen', { repo: 'app' })).resolves.toMatchObject({
+    sessions: [{ session: 'cap' }],
+  });
+  // The field marshal's list is the whole fleet, so its refusal names every repository.
+  await expect(list('fm', { repo: 'nope' })).rejects.toThrow('known repositories: app, far, other');
 });

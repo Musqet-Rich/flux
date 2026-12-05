@@ -60,7 +60,7 @@ export const createManagerOps = (
     clearSession: (session, by) =>
       closingBy(getCtx(), session, by, () => sessionLifecycle.clear(managed(), session)),
     // The list's `repo` filter (ADR 0046 § 4) names a repository exactly as the open does.
-    resolveRepo: (repo) => resolveRepoName(repo, repoNameSources(getCtx())),
+    resolveRepo: (repo, reach) => resolveRepoName(repo, { ...repoNameSources(getCtx()), reach }),
     getAgents: () => getCtx().settings.getAgents(),
     chainOpen: () => chainGate.open(getCtx()),
   };
