@@ -25,13 +25,12 @@
 set -eu
 
 if ! command -v node >/dev/null 2>&1; then
-  echo "pre-commit: node not found on PATH; Node 24 or later is required (docs/adr/0035)" >&2
+  echo "pre-commit: node not found on PATH; Node 24.11 or later is required (docs/adr/0035)" >&2
   exit 1
 fi
 
-major=$(node -p 'process.versions.node.split(".")[0]')
-if [ "$major" -lt 24 ]; then
-  echo "pre-commit: Node 24 or later required, found $(node --version)" >&2
+if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 24 || (a === 24 && b >= 11) ? 0 : 1)'; then
+  echo "pre-commit: Node 24.11 or later required, found $(node --version)" >&2
   exit 1
 fi
 

@@ -21,6 +21,6 @@
     "@phosphor-icons/core": "2.1.1"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=24.11"
   }
 }
