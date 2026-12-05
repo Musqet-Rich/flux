@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import type { SessionHarness } from '../../test/session-harness.ts';
 import { sessionHarness } from '../../test/session-harness.ts';
 import { claudeAdapter } from '../claude/claude-adapter.ts';
 import { createGitService } from '../create-git-service.ts';
@@ -11,18 +12,18 @@ import { createDelivery } from './create-delivery.ts';
 // ADR 0042 § 7: entries that rode along with an operator write whose agent could not be spawned
 // (a spawn that throws as it is called) go back to `queued` with a failure, and nothing is left
 // waiting for a turn, so the next wake still goes out; a ride that throws as it is made (its
-// `wake` row's emit, here) does the same, and the operator's write goes alone.
+// `wake` row's emit, here) does the same, and the operator's write goes alone; and a paced wake
+// that throws as it is made is logged, never thrown into its timer, and retried only after the
+// spacing.
 
 const flush = (): Promise<void> =>
   new Promise((resolve) => {
     setImmediate(resolve);
   });
 
-const setup = async (emitThrows: boolean) => {
-  const h = await sessionHarness();
-  h.db.prepare('UPDATE sessions SET manager = 1, chain = 1').run();
-  h.sessions.create({ ...h.sessions.get('s1'), session: 'c', parent: 's1', manager: false });
-  const supervisor = createSessionSupervisor({
+// The real supervisor over the harness's stores, with a spawn that throws as it is called.
+const unspawnable = (h: SessionHarness) =>
+  createSessionSupervisor({
     record: h.sessions.get('s1'),
     log: h.log,
     sessions: h.sessions,
@@ -34,6 +35,12 @@ const setup = async (emitThrows: boolean) => {
     emit: () => {},
     emitEphemeral: () => {},
   });
+
+const setup = async (emitThrows: boolean) => {
+  const h = await sessionHarness();
+  h.db.prepare('UPDATE sessions SET manager = 1, chain = 1').run();
+  h.sessions.create({ ...h.sessions.get('s1'), session: 'c', parent: 's1', manager: false });
+  const supervisor = unspawnable(h);
   const inbox = createInboxStore(h.db, () => new Date());
   const clock = { t: 0 };
   const timers: (() => void)[] = [];
@@ -52,22 +59,29 @@ const setup = async (emitThrows: boolean) => {
   const entry = { id: 'e1', manager: 's1', child: 'c', kind: 'done', waking: true, text: 'ok' };
   inbox.add(entry, () => {});
   const ride = () => delivery.rideAlong('s1');
-  const sent = supervisor.send('hi', [], [], null, [], 'operator', undefined, ride);
-  const fire = (): void => {
-    clock.t += 5000;
-    for (const run of timers.splice(0)) run();
+  const send = () => supervisor.send('hi', [], [], null, [], 'operator', undefined, ride);
+  const routed = () => {
+    const payload = { target: 's1', entryId: 'e1', kind: 'done', waking: true };
+    delivery.observe(h.log.append('c', { type: 'routed', payload }));
+  };
+  // Moves the clock 5 seconds `times` times, firing what is due each time.
+  const fire = (times = 1): void => {
+    for (let i = 0; i < times; i += 1) {
+      clock.t += 5000;
+      for (const run of timers.splice(0)) run();
+    }
   };
   const wakes = (): number => h.log.read('s1', 0).events.filter((e) => e.type === 'wake').length;
   const close = async (): Promise<void> => {
     delivery.stop();
     await h.supervisor.close();
   };
-  return { supervisor, inbox, sent, fire, wakes, close };
+  return { supervisor, inbox, send, routed, fire, wakes, close };
 };
 
 test('a ride whose spawn throws settles as failed, and the next wake still goes', async () => {
   const t = await setup(false);
-  await expect(t.sent).rejects.toMatchObject({ code: 'agent_unavailable' });
+  await expect(t.send()).rejects.toMatchObject({ code: 'agent_unavailable' });
   expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
   expect(t.supervisor.unconsumed()).toBe(false);
   t.fire();
@@ -78,8 +92,21 @@ test('a ride whose spawn throws settles as failed, and the next wake still goes'
 
 test('a ride that throws as it is made sends its entries back and the write goes alone', async () => {
   const t = await setup(true);
-  await expect(t.sent).rejects.toMatchObject({ code: 'agent_unavailable' });
+  await expect(t.send()).rejects.toMatchObject({ code: 'agent_unavailable' });
   expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
+  t.fire();
+  await flush();
+  expect(t.wakes()).toBe(2);
+  await t.close();
+});
+
+test('a paced wake that throws as it is made is retried only after the spacing', async () => {
+  const t = await setup(true);
+  t.routed();
+  t.fire();
+  expect(t.inbox.entries('s1', ['queued'])).toMatchObject([{ failures: 1 }]);
+  t.fire(23);
+  expect(t.wakes()).toBe(1);
   t.fire();
   await flush();
   expect(t.wakes()).toBe(2);

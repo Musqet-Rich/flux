@@ -162,40 +162,53 @@ const isConflict = (error: unknown): boolean =>
 
 // Moves the entries to `in_flight` and binds them: the `wake` row commits with the move and is
 // emitted before the supervisor logs the write that carries them, so the rows land in § 7's
-// order. Null when none was still queued. A throw once bound (the text, the emit) sends them back
-// as failed, so no binding is left with nothing to settle it.
+// order. Null when none was still queued. The text is made inside the move, so a throw there
+// rolls the row back; an emit that throws once bound sends them back as failed, so no binding is
+// left with nothing to settle it.
 const claim = (c: Live, manager: string, ids: string[]) => {
-  const made: { wake: FluxEvent | null } = { wake: null };
-  const moved = c.inbox.start(manager, ids, (entries) => {
+  const made: { wake: FluxEvent | null; text: string } = { wake: null, text: '' };
+  c.inbox.start(manager, ids, (entries) => {
+    made.text = textOf(c, manager, entries);
     made.wake = wakeEvent(c.log, manager, entries);
     return made.wake.seq;
   });
-  const { wake } = made;
+  const { wake, text } = made;
   if (wake === null) return null;
   const binding = wakeBinding.bind(wake.seq);
   const p = paceOf(c, manager);
   p.binding = binding;
   p.firstAt = null;
   try {
-    const text = textOf(c, manager, moved);
     c.sinks.emit(wake);
-    return { binding, text };
   } catch (error) {
     settle(c, manager, binding, 'failed');
     throw error;
+  }
+  return { binding, text };
+};
+
+// A claim that throws is logged, never thrown on (into a timer, or the operator's write): null.
+const tryClaim = (c: Live, manager: string, ids: string[]) => {
+  try {
+    return claim(c, manager, ids);
+  } catch (error) {
+    console.error(`flux daemon: session ${manager}: no wake made: ${String(error)}`);
+    return null;
   }
 };
 
 // A send refused with `conflict` puts its entries back without a failure, and gives back the
 // pacing slot it took unless something has taken it since: nothing was sent. Any other rejection
-// (a spawn that throws) is a failure.
+// (a spawn that throws) is a failure. The slot is taken before the claim, so a claim that fails
+// is retried only after the spacing.
 const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
   const p = paceOf(c, manager);
   const before = p.lastAt;
-  const claimed = claim(c, manager, ids);
+  p.lastAt = c.now();
+  p.lastBy = null;
+  const claimed = tryClaim(c, manager, ids);
   if (claimed === null) return;
   const { binding, text } = claimed;
-  p.lastAt = c.now();
   p.lastBy = binding;
   s.send(text, [], [], null, [], 'wake')
     .then((seq) => {
@@ -215,14 +228,6 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
 // the operator is sending anyway. Not while a wake is in flight, nor to an archived or `down`
 // manager. A ride that cannot be made is logged, and the operator's write goes alone. `failed`
 // does nothing once the turn has started: the turn's own end settles the entries then.
-const tryClaim = (c: Live, manager: string, ids: string[]) => {
-  try {
-    return claim(c, manager, ids);
-  } catch (error) {
-    console.error(`flux daemon: session ${manager}: nothing rode along: ${String(error)}`);
-    return null;
-  }
-};
 
 const rideAlong = (c: Core, manager: string): RideAlong | null => {
   if (!isOpen(c) || !routingOn(c) || paceOf(c, manager).binding !== null) return null;
