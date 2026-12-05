@@ -14,7 +14,8 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // flux_compact, flux_file_send (ADR 0036), flux_help and the PR tools flux_pr_status and
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
-// (help/manual.ts) with no round-trip. Spawned by the agent per session with FLUX_CONTROL_SOCKET
+// (help/manual.ts) with no round-trip. A PR tool call the client cancels (MCP
+// `notifications/cancelled`) drops its control connection, so the daemon's wait ends too. Spawned by the agent per session with FLUX_CONTROL_SOCKET
 // and FLUX_SESSION in env. Started with --manager it serves the manager tools instead
 // (manager-tools.ts, ADR 0025): one file carries both servers so a release needs no extra asset.
 // Started with --stop-hook it is instead the report gate's Stop hook (ADR 0042 § 19,
@@ -131,7 +132,12 @@ const answered = (result: unknown): string => {
   return `Answered by manager session ${by}, not the operator: ${result['answer']}`;
 };
 
-const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
+// `signal` aborts when the client cancels the call; only the PR tools pass it on for now.
+const callFloorTool = async (
+  name: unknown,
+  args: unknown,
+  signal?: AbortSignal,
+): Promise<string> => {
   const input = isRecord(args) ? args : {};
   if (name === 'flux_ask' && isString(input['question'])) {
     const options = isArrayOf(input['options'], isString) ? { options: input['options'] } : {};
@@ -157,7 +163,7 @@ const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
     return offered(await control({ type: 'offer', session, path, ...note }));
   }
   if (isString(name) && prTools.names.includes(name))
-    return prTools.call(control, session)(name, input);
+    return prTools.call(control, session)(name, input, signal);
   // Answered locally from the bundled manual: no control-socket round-trip, no daemon needed.
   if (name === 'flux_help') {
     return helpLookup(manual, isString(input['query']) ? input['query'] : undefined);
@@ -167,7 +173,9 @@ const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
 
 const floor = chain ? floorTools.filter((t) => t.name !== 'flux_ask') : floorTools;
 const tools = manager ? managerTools.listed(chain) : floor;
-const callTool = manager ? managerTools.callTool(control, session) : callFloorTool;
+const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<string> = manager
+  ? managerTools.callTool(control, session)
+  : callFloorTool;
 
 const respond = (id: unknown, body: Record<string, unknown>): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...body })}\n`);
@@ -183,18 +191,35 @@ const simple: Record<string, () => unknown> = {
   'tools/list': () => ({ tools }),
 };
 
+// Calls in flight by request id, so the client's `notifications/cancelled` (MCP) can abort one.
+// A cancelled call gets no response, as the MCP spec asks.
+const inflight = new Map<unknown, AbortController>();
+
+const callAndRespond = async (id: unknown, params: Record<string, unknown>): Promise<void> => {
+  const cancel = new AbortController();
+  inflight.set(id, cancel);
+  let body: Record<string, unknown>;
+  try {
+    const text = await callTool(params['name'], params['arguments'], cancel.signal);
+    body = { result: { content: [{ type: 'text', text }] } };
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    body = { result: { content: [{ type: 'text', text }], isError: true } };
+  }
+  if (inflight.get(id) === cancel) inflight.delete(id);
+  if (!cancel.signal.aborted) respond(id, body);
+};
+
 const handle = async (message: Record<string, unknown>): Promise<void> => {
   const id = message['id'];
   const method = message['method'];
   const params = isRecord(message['params']) ? message['params'] : {};
   if (method === 'tools/call') {
-    try {
-      const text = await callTool(params['name'], params['arguments']);
-      respond(id, { result: { content: [{ type: 'text', text }] } });
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      respond(id, { result: { content: [{ type: 'text', text }], isError: true } });
-    }
+    await callAndRespond(id, params);
+    return;
+  }
+  if (method === 'notifications/cancelled') {
+    inflight.get(params['requestId'])?.abort();
     return;
   }
   const answer = isString(method) ? simple[method] : undefined;

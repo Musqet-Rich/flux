@@ -50,7 +50,8 @@ export interface PrPoller {
   tick: () => Promise<void>;
   // Resolves true when the next poll ends, fetched or failed, and false once the poller has
   // halted (at once after): the Flux PR tools wait on it to read `known` again.
-  polled: () => Promise<boolean>;
+  // A caller whose `signal` aborts is dropped from the list, its promise left unsettled.
+  polled: (signal?: AbortSignal) => Promise<boolean>;
   // The last state GitHub gave for a PR, kept after it leaves the list (pr-known.ts).
   known: PrKnown['get'];
   cache: Pick<PrCache, 'refs' | 'state' | 'owners'>;
@@ -72,18 +73,29 @@ const liveness =
 
 interface Loop {
   tick: () => Promise<void>;
-  polled: () => Promise<boolean>;
+  polled: (signal?: AbortSignal) => Promise<boolean>;
   start: () => void;
   stop: () => void;
 }
 
-// The callers of `polled`, woken together at a poll's end (true) or at the stop (false).
+// The callers of `polled`, woken together at a poll's end (true) or at the stop (false). One
+// whose signal aborts leaves the list at once and is never woken: its caller has gone.
 const waitList = () => {
   let waiters: ((polled: boolean) => void)[] = [];
   return {
-    add: (): Promise<boolean> =>
+    add: (signal?: AbortSignal): Promise<boolean> =>
       new Promise((resolve) => {
-        waiters.push(resolve);
+        if (signal?.aborted === true) return;
+        const leave = (): void => {
+          waiters = waiters.filter((w) => w !== wake);
+        };
+        // Woken, it stops listening, so a long wait's polls do not pile listeners on one signal.
+        const wake = (polled: boolean): void => {
+          signal?.removeEventListener('abort', leave);
+          resolve(polled);
+        };
+        waiters.push(wake);
+        signal?.addEventListener('abort', leave, { once: true });
       }),
     wake: (polled: boolean): void => {
       const woken = waiters;
@@ -124,7 +136,7 @@ const loop = (
   };
   return {
     tick,
-    polled: () => (stopped ? Promise.resolve(false) : waiters.add()),
+    polled: (signal) => (stopped ? Promise.resolve(false) : waiters.add(signal)),
     start: () => {
       cancel = schedule(() => void tick(), intervalMs);
     },
