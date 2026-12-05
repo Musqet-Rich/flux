@@ -220,6 +220,12 @@ const hasUnconsumed = (ctx: ProvenanceState): boolean => ctx.provenance.unconsum
 
 const current = (ctx: ProvenanceState): string[] => listed(ctx.provenance.turn);
 
+// The turn is the daemon's own alone (`{self}`), as a compaction's turn is.
+const selfOnly = (ctx: ProvenanceState): boolean => {
+  const turn = current(ctx);
+  return turn.length > 0 && turn.every((source) => source === 'self');
+};
+
 // The seqs of the writes the logged turn took as its own.
 const own = (ctx: ProvenanceState): number[] => ctx.provenance.own;
 
@@ -236,6 +242,7 @@ export const turnProvenance: {
   discard: typeof discard;
   hasUnconsumed: typeof hasUnconsumed;
   current: typeof current;
+  selfOnly: typeof selfOnly;
   own: typeof own;
 } = {
   fresh,
@@ -250,5 +257,6 @@ export const turnProvenance: {
   discard,
   hasUnconsumed,
   current,
+  selfOnly,
   own,
 };

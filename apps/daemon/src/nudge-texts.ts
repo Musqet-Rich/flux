@@ -20,6 +20,10 @@ const resume =
 const staleFocus =
   'notes in .flux/state.md, if any, were not updated before this compaction and may be out of date; trust this summary over them';
 
+// A `chain` manager's auto-compact (ADR 0042 § 12) has no notes turn: its role already keeps the
+// campaign state in a notes file, which carries what the compaction drops.
+const managerFocus = 'keep the campaign state; read your notes file first';
+
 // Refused during the nudge and compact turns: the agent's ask, notify and file offer, and a
 // plain manager's send, open and close.
 const notNow = 'not now: write your notes and call flux_compact';
@@ -77,6 +81,7 @@ export const nudgeTexts: {
   defaultFocus: string;
   resume: string;
   staleFocus: string;
+  managerFocus: string;
   notNow: string;
   notNowAsk: string;
   isCommand: typeof isCommand;
@@ -88,6 +93,7 @@ export const nudgeTexts: {
   defaultFocus,
   resume,
   staleFocus,
+  managerFocus,
   notNow,
   notNowAsk,
   isCommand,
