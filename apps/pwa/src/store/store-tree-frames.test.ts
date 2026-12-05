@@ -85,9 +85,13 @@ test('session.parent restates the whole tree position', async () => {
   await until(() => find(store.state.sessions, 'c')?.parent === 'm');
   expect(find(store.state.sessions, 'c')).toMatchObject({ chain: true });
   expect(find(store.state.sessions, 'c')?.down).toBeUndefined();
-  await relay.ephemeral({ type: 'session.parent', session: 'c' });
+  await relay.ephemeral({ type: 'session.parent', session: 'c', wasUnder: 'm' });
   await until(() => find(store.state.sessions, 'c')?.parent === undefined);
   expect(find(store.state.sessions, 'c')?.chain).toBeUndefined();
+  expect(find(store.state.sessions, 'c')?.wasUnder).toBe('m');
+  await relay.ephemeral({ type: 'session.parent', session: 'c', parent: 'm' });
+  await until(() => find(store.state.sessions, 'c')?.parent === 'm');
+  expect(find(store.state.sessions, 'c')?.wasUnder).toBeUndefined();
   expect(find(store.state.sessions, 'm')).toMatchObject({ chain: true });
   store.stop();
 });

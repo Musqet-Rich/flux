@@ -175,3 +175,16 @@ test('a captain may be unassigned; what a new general could not adopt says so', 
   wrapper.unmount();
   box.store.stop();
 });
+
+// The field marshal goes down and the orphan is archived: nowhere is left to go.
+const gone: Record<string, Partial<TreeSession>> = { m: { down: true }, o: { archived: true } };
+
+test('picking with nothing left to pick goes back to the menu', async () => {
+  const { box, wrapper } = await mountTree(true, fleet());
+  expect(await reportTo(wrapper, 'T c')).toEqual(['T m', 'T o']);
+  box.store.state.sessions = fleet().map((x) => Object.assign(x, gone[x.session]));
+  await flushPromises();
+  expect(wrapper.findAll('[role="menuitem"]').map((b) => b.text())).toEqual(['Unassign']);
+  wrapper.unmount();
+  box.store.stop();
+});

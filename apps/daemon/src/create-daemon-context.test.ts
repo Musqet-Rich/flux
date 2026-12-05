@@ -14,7 +14,8 @@ import { createDaemon } from './create-daemon.ts';
 
 // Context size at the wire (ADR 0042 § 20): the size on `turn.ended` and the summary, the
 // `context` flag on `hello`, the thresholds in settings, and a threshold change sending every
-// session with a size its `session.context` frame. Also the alert stamp on live frames (§ 13).
+// session with a size its `session.context` frame. Also the alert stamp on live frames (§ 13),
+// and the tree flags on `hello` (§ 17), sent only while the chain gate is open.
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
 const fixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
@@ -28,7 +29,7 @@ afterEach(async () => {
   delete process.env['FLUX_FAKE_FIXTURE'];
 });
 
-const setup = async () => {
+const setup = async (chainGate?: boolean) => {
   const { root, repos, repo } = await tempRepo();
   process.env['FLUX_FAKE_FIXTURE'] = fixture;
   relay = await startFakeRelay();
@@ -44,6 +45,7 @@ const setup = async () => {
     opencodeCommand: 'no-such-binary-anywhere',
     claudeDir: join(root, 'claude'),
     home: root,
+    ...(chainGate === undefined ? {} : { chainGate }),
   });
   await daemon.start();
   await relay.host();
@@ -124,4 +126,19 @@ test('a live frame worth a push carries the alert stamp, and replay never does',
   expect(await untilMatch(d, isIdle)).toMatchObject({ kind: 'event', alert: true });
   const replay = await call(d, 'events.sync', { session, since: 0 });
   expect(JSON.stringify(replay)).not.toContain('"alert"');
+});
+
+test.each([
+  [false, {}],
+  [true, { attention: true, hierarchy: true }],
+])('with the chain gate open: %s, hello carries %j of the tree flags', async (gate, flags) => {
+  await setup(gate);
+  const d = await device();
+  await pair(d);
+  const hello = (await call(d, 'hello', { protocol: 2 })) as Record<string, unknown>;
+  expect({ attention: hello['attention'], hierarchy: hello['hierarchy'] }).toEqual({
+    attention: undefined,
+    hierarchy: undefined,
+    ...flags,
+  });
 });

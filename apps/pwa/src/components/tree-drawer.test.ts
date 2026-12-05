@@ -153,6 +153,38 @@ test('Back shuts it through its own history entry, and a choice pops that entry 
   done();
 });
 
+const escapeKey = 'Escape';
+const closers: [string, (wrapper: Wrapper) => Promise<unknown>][] = [
+  [
+    'Escape',
+    () => Promise.resolve(document.dispatchEvent(new KeyboardEvent('keydown', { key: escapeKey }))),
+  ],
+  ['a backdrop tap', (wrapper) => wrapper.get('.backdrop').trigger('click')],
+  ['a wide screen', (wrapper) => wrapper.setProps({ phone: false })],
+];
+
+test.each(closers)(
+  '%s pops the drawer’s entry, so the next Back is not spent on it',
+  async (_, shut) => {
+    const { wrapper, done } = await mountDrawer([s('a', 1)]);
+    const before: unknown = history.state;
+    await trigger(wrapper).trigger('click');
+    const pop = popped();
+    await shut(wrapper);
+    await pop;
+    expect([shown(wrapper), history.state]).toEqual([false, before]);
+    done();
+  },
+);
+
+test('a move the drawer did not make leaves its entry under the move', async () => {
+  const { wrapper, done } = await mountDrawer([s('a', 1), s('b', 2)], 'a');
+  await trigger(wrapper).trigger('click');
+  await wrapper.setProps({ active: 'b' });
+  expect([shown(wrapper), history.state]).toEqual([false, { drawer: true }]);
+  done();
+});
+
 const tab = 'Tab';
 const tabKey = (): boolean =>
   document.dispatchEvent(new KeyboardEvent('keydown', { key: tab, cancelable: true }));

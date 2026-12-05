@@ -118,6 +118,8 @@ test('archiving the field marshal escalates its inbox and orphans its generals',
     'g',
   ]);
   expect(notified(t, 'k')).toBe('high');
+  // Its own captain, sent to Unassigned with no ancestor, was under the field marshal.
+  expect(t.sessions.get('k').wasUnder).toBe('fm');
 });
 
 test('a detach drops the entries about it; a re-parent drops only its context-high', () => {

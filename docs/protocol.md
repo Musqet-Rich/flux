@@ -410,7 +410,14 @@ type Ephemeral =
       lastStatus?: string;
       unreadSeq?: number;
     } // the tree row's chip, status line or unread seq changed (ADR 0042 § 17)
-  | { type: 'session.parent'; session: string; parent?: string; chain?: boolean; down?: boolean } // the session's place in the manager tree changed: the whole position, an absent field meaning none or false
+  | {
+      type: 'session.parent';
+      session: string;
+      parent?: string;
+      chain?: boolean;
+      down?: boolean;
+      wasUnder?: string;
+    } // the session's place in the manager tree changed: the whole position, `wasUnder` as on `SessionSummary`, an absent field meaning none or false
   | {
       type: 'session.account';
       session: string;

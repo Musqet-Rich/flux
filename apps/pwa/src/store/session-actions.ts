@@ -111,6 +111,9 @@ const setParent = async (
   parent: string | null,
 ): Promise<void> => {
   const change = await boxLink.call(i, 'sessions.setParent', { session, parent });
+  // Whatever moved, or found a place, has no "not adopted" hint left to show.
+  for (const moved of [session, ...change.adopted])
+    Reflect.deleteProperty(i.state.leftUnassigned, moved);
   for (const left of change.unassigned) i.state.leftUnassigned[left] = session;
   await boxLink.refreshSessions(i);
 };

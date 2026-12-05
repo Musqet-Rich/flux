@@ -3,8 +3,7 @@ import { computed } from 'vue';
 
 import type { IconName } from '../icons/icons.ts';
 import type { Store } from '../store/create-store.ts';
-import type { TreeAction } from '../tree/tree-action.ts';
-import { treeAction } from '../tree/tree-action.ts';
+import { type TreeAction, treeAction } from '../tree/tree-action.ts';
 import { treeChip } from '../tree/tree-chip.ts';
 import { treeHint } from '../tree/tree-hint.ts';
 import type { TreeRow } from '../tree/tree-types.ts';
