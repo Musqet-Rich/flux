@@ -1,4 +1,5 @@
 import type { FluxEvent, SessionState } from '@flux/protocol';
+import { fluxEvent } from '@flux/protocol';
 
 import type { EventLog } from '../src/create-event-log.ts';
 import { createEventLog } from '../src/create-event-log.ts';
@@ -51,6 +52,9 @@ export interface RouterHarness {
   emitted: FluxEvent[];
   // What § 15 sent to the phone.
   pushes: Pushed[];
+  // The phone rule's verdict on each event, judged before the router reads it, as the notifier
+  // judges (create-daemon.ts `emitter`).
+  verdicts: { session: string; type: string; verdict: ReturnType<Router['judge']> }[];
   append: (session: string, type: string, payload: unknown) => FluxEvent;
   setState: (session: string, state: SessionState, reason?: string) => void;
   op: (text: string) => Send;
@@ -178,6 +182,18 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
   return { append, setState, op, self, from, held: { op: held.op, from: held.from }, turn, finish };
 };
 
+// Each event is collected, judged by the phone rule, then read by the router, in the daemon's
+// emitter's order (create-daemon.ts).
+const observer =
+  (router: Router, emitted: FluxEvent[], verdicts: RouterHarness['verdicts']) =>
+  (event: FluxEvent): void => {
+    emitted.push(event);
+    if (fluxEvent.isKnown(event)) {
+      verdicts.push({ session: event.session, type: event.type, verdict: router.judge(event) });
+    }
+    router.observe(event);
+  };
+
 // The inbox moves a test makes by hand: an escalation, and a wake as delivery starts one.
 const inboxMoves = (
   inbox: RouterHarness['inbox'],
@@ -212,10 +228,8 @@ export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): Route
   const marks = createRoutingMarks(db);
   const router = createRouter({ log, sessions, settings, inbox, reports, marks, newId, ...quiet });
   const pushes: Pushed[] = [];
-  const emit = (event: FluxEvent): void => {
-    emitted.push(event);
-    router.observe(event);
-  };
+  const verdicts: RouterHarness['verdicts'] = [];
+  const emit = observer(router, emitted, verdicts);
   const push = (message: Pushed): Promise<void> => {
     pushes.push(message);
     return Promise.resolve();
@@ -225,6 +239,7 @@ export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): Route
     log,
     sessions,
     router,
+    verdicts,
     inbox,
     settings,
     pushes,
