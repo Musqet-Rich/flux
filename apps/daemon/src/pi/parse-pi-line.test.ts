@@ -31,7 +31,6 @@ test('a text reply: start, delta, assistant text with usage, settled', () => {
     'agent_start',
     'user',
     'delta',
-    'delta',
     'assistant',
     'agent_settled',
   ]);
@@ -42,13 +41,13 @@ test('a text reply: start, delta, assistant text with usage, settled', () => {
     message: {
       blocks: [{ type: 'text', text: 'pong' }],
       stopReason: 'stop',
-      model: 'claude-haiku-4-5-20251001',
+      model: 'gemma4:latest',
       usage: {
-        input: 3415,
-        output: 5,
+        input: 2800,
+        output: 32,
         cacheRead: 0,
         cacheWrite: 0,
-        costUsd: expect.closeTo(0.00344, 6),
+        costUsd: expect.closeTo(0.00296, 6),
       },
     },
   });
@@ -61,13 +60,13 @@ test('a run with tools: read and bash start and end with their ids, names, args 
   expect(starts).toEqual([
     {
       kind: 'tool_start',
-      toolId: 'toolu_01P59yKEokMC1Y7n92tpf8JE',
+      toolId: 'call_v8zyjdpp',
       name: 'read',
       args: { path: 'notes.txt' },
     },
     {
       kind: 'tool_start',
-      toolId: 'toolu_01KzKJpB1BxruFFhonDFUbcG',
+      toolId: 'call_9x9lcbj9',
       name: 'bash',
       args: { command: 'ls' },
     },
@@ -75,14 +74,14 @@ test('a run with tools: read and bash start and end with their ids, names, args 
   expect(ends).toEqual([
     {
       kind: 'tool_end',
-      toolId: 'toolu_01P59yKEokMC1Y7n92tpf8JE',
+      toolId: 'call_v8zyjdpp',
       name: 'read',
       result: { content: [{ type: 'text', text: 'The secret word is marmalade.\n' }] },
       isError: false,
     },
     {
       kind: 'tool_end',
-      toolId: 'toolu_01KzKJpB1BxruFFhonDFUbcG',
+      toolId: 'call_9x9lcbj9',
       name: 'bash',
       result: { content: [{ type: 'text', text: 'notes.txt\n' }] },
       isError: false,
@@ -97,7 +96,7 @@ test('a run with tools: read and bash start and end with their ids, names, args 
       blocks: [
         {
           type: 'text',
-          text: 'The directory contains only notes.txt, which reveals the secret word is marmalade.',
+          text: 'I found the file `notes.txt`, which contains the secret word "marmalade."',
         },
       ],
       stopReason: 'stop',
@@ -124,7 +123,7 @@ test('an aborted run ends with stopReason aborted and the abort response is igno
   const lines = parseAll('interrupt');
   const last = lines.findLast((l) => l.kind === 'assistant');
   expect(last).toMatchObject({
-    message: { stopReason: 'aborted', errorMessage: 'This operation was aborted' },
+    message: { stopReason: 'aborted', errorMessage: 'Request was aborted' },
   });
   expect(lines.at(-1)).toEqual({ kind: 'ignored' });
   expect(lines.at(-2)).toEqual({ kind: 'agent_settled' });
@@ -146,7 +145,7 @@ test('a bad model is an assistant message with stopReason error and no text', ()
       stopReason: 'error',
       model: 'no-such-model',
       errorMessage:
-        '404 {"type":"error","error":{"type":"not_found_error","message":"model: no-such-model"},"request_id":"req_011CeX78mrAj15GPMpDyywUw"}',
+        '404: {"message":"model \'no-such-model\' not found","type":"not_found_error","param":null,"code":null}',
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 },
     },
   });
