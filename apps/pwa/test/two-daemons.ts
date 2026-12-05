@@ -48,6 +48,7 @@ const daemon = async (name: string, alerts: boolean, sessions: SessionSummary[] 
     'pair.request': () => ({ deviceId: `dev-${name}` }),
     'devices.remove': () => ({}),
     'push.subscribe': () => ({}),
+    'presence.set': () => ({}),
     'events.sync': () => ({ events: [event(`from ${name}`)], complete: true }),
   };
   const relay = await createFakeRelay(handlers);

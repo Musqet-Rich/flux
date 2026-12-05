@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import type { ImageBlock } from '../attachment-images.ts';
 import type { CloseChildOptions } from '../close-child.ts';
 import { closeChild } from '../close-child.ts';
+import { fluxPrompt } from '../flux-prompt.ts';
 import { killChildGroup } from '../kill-child-group.ts';
 import { compileClaudeTools } from './compile-claude-tools.ts';
 
@@ -65,19 +66,8 @@ const baseArgs = [
   '--dangerously-skip-permissions',
 ];
 
-// Goes with the Flux tools (ADR 0008): the agent has no interactive prompt in headless mode, so
-// it is told how to reach the operator instead of guessing or stalling.
-const fluxPrompt =
-  'You are running unattended under Flux. The operator is on a phone. For any material decision ' +
-  '(design choices, destructive actions, ambiguous requirements) call flux_ask instead of guessing; ' +
-  'call flux_notify with level "done" when the task is complete and "blocked" when you cannot proceed. ' +
-  'When the operator asked for a deliverable they will want on their device, offer it with ' +
-  'flux_file_send; do not offer every file you touch.';
-
-// The Agent's role (ADR 0023 § 2) is appended after the Flux prompt, never in its place, so the
-// operator channel survives whatever the role says.
-const systemPrompt = (role: string | undefined): string =>
-  role === undefined ? fluxPrompt : `${fluxPrompt}\n\n${role}`;
+// The Flux prompt (flux-prompt.ts), then the appended text.
+const systemPrompt = (role: string | undefined): string => fluxPrompt.system(role);
 
 const claudeArgs = (options: SpawnClaudeOptions): string[] => [
   ...baseArgs,

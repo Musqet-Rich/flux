@@ -19,7 +19,7 @@ export interface Drafts {
   copies: Draft[];
   notes: Draft[];
   // The turn's outcome before any target's `report` mode, when it has one (route-parts.ts keeps
-  // § 19's marks from it), and whether an `operator`-only `done` note spent its ancestor's arm.
+  // § 19's marks from it), and whether an `operator`-only turn's note spent its ancestor's arm.
   outcome?: TurnOutcome;
   spent?: boolean;
 }
@@ -88,9 +88,15 @@ const limitedOf = (o: TurnOutcome): TurnOutcome => {
 
 // An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` (a `needs:` counts) or a
 // crash, and for a `done` when its ancestor is armed, spending the arm. A § 19 repeat is digest.
+// The turn's reply is its status (ADR 0049), so one that ends asking nothing with a reply, and no
+// `done`, spends the arm as a `done` would; a slash command or an empty end has no reply to stand.
+const replied = (f: TurnFacts, base: TurnOutcome): boolean =>
+  base.kind === 'done' ||
+  (['stopped', 'info'].includes(base.kind) && (f.tally.reply?.text.trim() ?? '') !== '');
+
 const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => {
   const [ancestor = ''] = f.plan.targets;
-  const spent = f.armed && base.kind === 'done';
+  const spent = f.armed && replied(f, base);
   const asks = ['blocked', 'needs'].includes(base.kind) && base.asked !== 'repeat';
   const waking = spent || asks || base.kind === 'crashed';
   const limit = f.tally.limited ? `, ${limitWords}` : '';

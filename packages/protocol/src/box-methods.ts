@@ -1,0 +1,68 @@
+import { guards } from './guards.ts';
+import { skillName } from './skill-name.ts';
+
+// The calls about the device and the box rather than a session (protocol.md § 7), merged into
+// `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
+// paired devices, and the box's skills.
+
+// A paired device as the box lists it; `current` marks the caller's own device.
+export interface Device {
+  deviceId: string;
+  name?: string;
+  pairedAt: string;
+  lastSeenAt?: string;
+  current: boolean;
+}
+
+// A box-side skill (ADR 0015, § skills): `name` is the skill's directory under the flux user's
+// `~/.claude/skills`, `body` the contents of that directory's `SKILL.md`. The daemon reads and
+// writes only these files; it is not an execution surface. `name` is a safe single path segment
+// (skill-name.ts), enforced on `skills.write`/`skills.delete`.
+export interface Skill {
+  name: string;
+  body: string;
+}
+
+export interface BoxMethods {
+  'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
+  'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
+  // The session this connection shows the operator, or null (ADR 0049).
+  'presence.set': { params: { session: string | null }; result: Record<string, never> };
+  'devices.list': { params: Record<string, never>; result: Device[] };
+  'devices.remove': { params: { deviceId: string }; result: Record<string, never> };
+  // Box-side skills under the flux user's `~/.claude/skills` (§ skills). `list` reads every
+  // `<name>/SKILL.md`; `write` creates or overwrites one, making the `<name>/` dir as needed;
+  // `delete` removes the skill. `name` is a safe single path segment (skill-name.ts) — anything
+  // that could escape the skills dir is `bad_params`. A daemon built before these shipped answers
+  // `not_found`, which the device treats as "no skills" and degrades (no editor, no autocomplete).
+  'skills.list': { params: Record<string, never>; result: { skills: Skill[] } };
+  'skills.write': { params: { name: string; body: string }; result: Record<string, never> };
+  'skills.delete': { params: { name: string }; result: Record<string, never> };
+}
+
+const { isString, isRecord } = guards;
+
+const isEmpty = (v: unknown): v is Record<string, never> =>
+  isRecord(v) && Object.keys(v).length === 0;
+
+type Params = { [M in keyof BoxMethods]: (v: unknown) => v is BoxMethods[M]['params'] };
+
+// Their params' guards, spread into rpc-methods.ts's `rpcMethods`.
+const params: Params = {
+  'pair.request': (v): v is BoxMethods['pair.request']['params'] =>
+    isRecord(v) && isString(v['devPub']) && isString(v['proof']),
+  'push.subscribe': (v): v is BoxMethods['push.subscribe']['params'] =>
+    isRecord(v) && isRecord(v['subscription']),
+  'presence.set': (v): v is BoxMethods['presence.set']['params'] =>
+    isRecord(v) && (v['session'] === null || isString(v['session'])),
+  'devices.list': isEmpty,
+  'devices.remove': (v): v is BoxMethods['devices.remove']['params'] =>
+    isRecord(v) && isString(v['deviceId']),
+  'skills.list': isEmpty,
+  'skills.write': (v): v is BoxMethods['skills.write']['params'] =>
+    isRecord(v) && skillName.is(v['name']) && isString(v['body']),
+  'skills.delete': (v): v is BoxMethods['skills.delete']['params'] =>
+    isRecord(v) && skillName.is(v['name']),
+};
+
+export const boxMethods: { params: Params } = { params };

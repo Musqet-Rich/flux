@@ -31,6 +31,7 @@ const setup = async () => {
   };
   const out: Bytes[] = [];
   const gone: string[] = [];
+  const left: string[] = [];
   const channels = createDeviceChannels({
     identity: { publicKey: box.publicKey, privateKey: box.privateKey },
     deviceByKey: (key) => (bytes.equals(key, dev.publicKey) ? device : null),
@@ -42,11 +43,14 @@ const setup = async () => {
     onDeviceGone: (deviceId) => {
       gone.push(deviceId);
     },
+    onChannelGone: (peer) => {
+      left.push(peer.fingerprint);
+    },
   });
   const send = (data: Bytes): void => {
     out.push(data);
   };
-  return { box, dev, channels, out, gone, send };
+  return { box, dev, channels, out, gone, left, send };
 };
 
 // Runs the device side of the handshake and returns its channel; a confirming frame follows.
@@ -96,4 +100,16 @@ test('revoke does not fire onDeviceGone (the revoker tells the runner directly)'
   await confirm(h, await connect(h));
   await h.channels.revoke('d1', h.send);
   expect(h.gone).toEqual([]);
+});
+
+// ADR 0049: each channel's going is told, so what it reported of the operator's view goes too.
+test('reset and revoke tell of every channel gone', async () => {
+  const h = await setup();
+  await confirm(h, await connect(h));
+  h.channels.reset();
+  expect(h.left).toHaveLength(1);
+  const r = await setup();
+  await confirm(r, await connect(r));
+  await r.channels.revoke('d1', r.send);
+  expect(r.left).toHaveLength(1);
 });

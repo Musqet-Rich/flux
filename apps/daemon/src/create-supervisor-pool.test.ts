@@ -51,3 +51,13 @@ test('killAll reaches a supervisor that closeAll is still waiting on', async () 
   expect(supervisor.state()).toBe('idle');
   expect(sessions.get('s1').state).toBe('idle');
 });
+
+// ADR 0049: the notifier peeks, so a session with no supervisor is never given one.
+test('peek finds a supervisor the pool holds and never creates one', async () => {
+  const { pool, record } = await setup();
+  expect(pool.peek('s1')).toBeUndefined();
+  const supervisor = pool.get(record);
+  expect(pool.peek('s1')).toBe(supervisor);
+  await pool.close('s1');
+  expect(pool.peek('s1')).toBeUndefined();
+});

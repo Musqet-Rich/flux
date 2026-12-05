@@ -4,8 +4,8 @@ import { computed, onMounted } from 'vue';
 
 import Home from './components/Home.vue';
 import Shell from './components/Shell.vue';
-import { useDaemonLanding } from './composables/useDaemonLanding.ts';
 import { useLaunchHome } from './composables/useLaunchHome.ts';
+import { useShownSession } from './composables/useShownSession.ts';
 import { notificationOpens } from './push/notification-opens.ts';
 import { browserHistory } from './router/browser-history.ts';
 import { createRouter } from './router/create-router.ts';
@@ -21,8 +21,8 @@ const paired = computed(() => store.state.phase === 'paired');
 const error = computed(() => store.state.error?.message ?? null);
 // `daemon` is null until a hello answers; useLaunchHome latches the first list it is handed.
 useLaunchHome(() => (store.state.daemon === null ? null : store.state.sessions), router);
-// A switch to another daemon lands on a session there once it answers.
-useDaemonLanding(store.state, router);
+// A switch of daemon lands on a session there; the box hears which session is shown.
+useShownSession(store, router);
 
 // A pairing link lands here with its payload in the fragment (protocol.md § 1); it is cleared
 // before anything else reads the URL so it never survives a reload.

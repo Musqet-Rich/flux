@@ -59,6 +59,10 @@ const report = (summaries: readonly string[], deciding: number | null, after: st
 // A line clipped to `max` characters, such as § 5's operator message (100).
 const short = (text: string, max: number): string => cut(escape(flatten(text)), max);
 
+// The same for a line only a person reads (a push, ADR 0049): no agent sees it, so nothing is
+// escaped.
+const plain = (text: string, max: number): string => cut(flatten(text), max);
+
 // A router note's line: its own words first, then an entry line already made, within the cap.
 const prefixed = (prefix: string, line: string): string =>
   cut(`${escape(flatten(prefix))}${separator}${line}`, cap);
@@ -67,7 +71,8 @@ export const entryText: {
   cap: number;
   clip: typeof clip;
   short: typeof short;
+  plain: typeof plain;
   prefixed: typeof prefixed;
   stopped: typeof stopped;
   report: typeof report;
-} = { cap, clip, short, prefixed, stopped, report };
+} = { cap, clip, short, plain, prefixed, stopped, report };

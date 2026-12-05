@@ -37,6 +37,7 @@ const recording = () => {
     },
     resume: () => Promise.resolve(),
     provenance: () => [],
+    interrupted: () => false,
     unconsumed: () => false,
     inFlight: () => ({ turn: [], queued: [] }),
     managerCompact: () => Promise.resolve(0),

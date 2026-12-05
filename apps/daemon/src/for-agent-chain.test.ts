@@ -14,6 +14,12 @@ import { openDatabase } from './open-database.ts';
 // `cap` a captain under `fm`, `solo` outside the tree. The fake agents record their argv, so the
 // appended prompt is seen as the agent gets it; opencode's is what its config is written with.
 
+// The operator-reply line (flux-prompt.ts), as a session with no live parent gets it.
+const operatorReply =
+  "When you are answering the operator's own message, your reply is the status: you need no " +
+  'flux_notify, and a question in it reaches the operator. Use flux_notify on the turns nobody ' +
+  'is watching.';
+
 const fakeClaude = join(import.meta.dirname, '../test/fake-claude.ts');
 const fakePi = join(import.meta.dirname, '../test/fake-pi.ts');
 const claudeFixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
@@ -75,6 +81,7 @@ test('a captain spawns with the chain lines before its role, and keeps flux_ask'
   expect(await prompt()).toMatch(
     /call flux_ask[^]*You report to manager session fm\.[^]*\n\nROLE$/u,
   );
+  expect(await prompt()).not.toContain(operatorReply);
   expect(configs).toEqual(['cap manager=false chain=false']);
   await pool.closeAll();
 });
@@ -101,19 +108,22 @@ test('a re-parented captain respawns with its new parent, from the same supervis
   await pool.closeAll();
 });
 
-test('a pi session outside the tree passes its role through unchanged', async () => {
+// ADR 0049: a session with no live parent is told its reply to the operator is the status.
+test('a pi session outside the tree gets the operator-reply line, then its role', async () => {
   const { sessions, pool, prompt } = await setup('pi');
   await pool.get(sessions.get('solo')).send('go');
-  expect(await prompt()).toMatch(/flux_file_send; do not offer every file you touch\.\n\nROLE$/u);
+  expect(await prompt()).toMatch(/flux_file_send; do not offer every file you touch\.\n\n/u);
+  expect(await prompt()).toMatch(/\n\nROLE$/u);
+  expect(await prompt()).toContain(`touch.\n\n${operatorReply}\n\nROLE`);
   await pool.closeAll();
 });
 
-test('an opencode session outside the tree writes its config with its role unchanged', async () => {
+test('an opencode session outside the tree writes its config with the line before its role', async () => {
   const { sessions, pool, configs } = await setup('opencode');
   await pool
     .get(sessions.get('solo'))
     .send('go')
     .catch(() => {});
-  expect(configs).toEqual(['solo role=ROLE']);
+  expect(configs).toEqual([`solo role=${operatorReply}\n\nROLE`]);
   await pool.closeAll();
 });

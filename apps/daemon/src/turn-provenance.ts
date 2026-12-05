@@ -50,6 +50,8 @@ export interface Provenance {
   unconsumed: PendingWrite[];
   // The writes the turn took as its own, for its `turn.started` and a manager's read.
   own: WriteRef[];
+  // The operator interrupted the turn (ADR 0049: its end is no reply).
+  stopped: boolean;
 }
 
 interface ProvenanceState {
@@ -64,6 +66,7 @@ const fresh = (folds: boolean): Provenance => ({
   deferred: false,
   unconsumed: [],
   own: [],
+  stopped: false,
 });
 
 // A turn ends, or a write starts the next: nothing is taken or logged for it yet.
@@ -72,6 +75,7 @@ const unlogged = (p: Provenance): void => {
   p.logged = false;
   p.deferred = false;
   p.own = [];
+  p.stopped = false;
 };
 
 const sourceOf = (from: SendFrom): string => {
@@ -215,7 +219,10 @@ const settled = (ctx: ProvenanceState): void => {
 
 // The operator stopped the turn: it counts as theirs, and nothing sent is taken now.
 const interrupted = (ctx: ProvenanceState): void => {
-  if (ctx.provenance.taken) ctx.provenance.turn.add('operator');
+  if (ctx.provenance.taken) {
+    ctx.provenance.turn.add('operator');
+    ctx.provenance.stopped = true;
+  }
   ctx.provenance.unconsumed = [];
 };
 
@@ -233,6 +240,9 @@ const selfOnly = (ctx: ProvenanceState): boolean => {
   const turn = current(ctx);
   return turn.length > 0 && turn.every((source) => source === 'self');
 };
+
+// Whether the operator interrupted the running turn.
+const stopped = (ctx: ProvenanceState): boolean => ctx.provenance.stopped;
 
 // The seqs of the writes the logged turn took as its own.
 const own = (ctx: ProvenanceState): number[] => ctx.provenance.own.map((w) => w.seq);
@@ -266,6 +276,7 @@ export const turnProvenance: {
   selfOnly: typeof selfOnly;
   own: typeof own;
   inFlight: typeof inFlight;
+  stopped: typeof stopped;
 } = {
   fresh,
   sourceOf,
@@ -282,4 +293,5 @@ export const turnProvenance: {
   selfOnly,
   own,
   inFlight,
+  stopped,
 };

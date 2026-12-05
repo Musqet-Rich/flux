@@ -54,3 +54,4 @@ Format: Context, Decision, Consequences. Keep each under a page.
 | 0046 | Fleet triage: a session wait, each session's last report, the turn in flight, list filters         | accepted         |
 | 0047 | Pure progress is digest from any turn                                                              | accepted         |
 | 0048 | A self-update waits for busy sessions, warns them first, and tells them after                      | accepted         |
+| 0049 | When the operator wrote, the reply is the status                                                   | accepted         |

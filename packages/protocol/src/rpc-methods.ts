@@ -1,5 +1,7 @@
 import type { SummaryExtras } from './summary-extras.ts';
 import { attachment } from './attachment.ts';
+import type { BoxMethods } from './box-methods.ts';
+import { boxMethods } from './box-methods.ts';
 import type { CodeRef, HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import type { FluxEvent } from './flux-event.ts';
 import { guards } from './guards.ts';
@@ -7,7 +9,6 @@ import type { HelloFlags } from './hello-flags.ts';
 import { isCodeRef } from './is-code-ref.ts';
 import type { Settings, SettingsPatch } from './settings.ts';
 import { settings } from './settings.ts';
-import { skillName } from './skill-name.ts';
 import type { TreeMethods } from './tree-methods.ts';
 import { treeMethods } from './tree-methods.ts';
 
@@ -101,25 +102,7 @@ export interface FileContent {
   truncated?: boolean;
 }
 
-// A box-side skill (ADR 0015, § skills): `name` is the skill's directory under the flux user's
-// `~/.claude/skills`, `body` the contents of that directory's `SKILL.md`. The daemon reads and
-// writes only these files; it is not an execution surface. `name` is a safe single path segment
-// (skill-name.ts), enforced on `skills.write`/`skills.delete`.
-export interface Skill {
-  name: string;
-  body: string;
-}
-
-// A paired device as the box lists it; `current` marks the caller's own device.
-export interface Device {
-  deviceId: string;
-  name?: string;
-  pairedAt: string;
-  lastSeenAt?: string;
-  current: boolean;
-}
-
-export interface RpcMethods extends TreeMethods {
+export interface RpcMethods extends TreeMethods, BoxMethods {
   hello: {
     params: { protocol: number };
     result: HelloFlags & { protocol: number; daemon: string; sessions: SessionSummary[] };
@@ -261,20 +244,8 @@ export interface RpcMethods extends TreeMethods {
   };
   'fs.list': { params: { session: string; path: string }; result: { entries: DirEntry[] } };
   'repos.list': { params: Record<string, never>; result: { repos: Repo[] } };
-  'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
-  'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
-  'devices.list': { params: Record<string, never>; result: Device[] };
-  'devices.remove': { params: { deviceId: string }; result: Record<string, never> };
   'settings.get': { params: Record<string, never>; result: Settings };
   'settings.set': { params: SettingsPatch; result: Settings };
-  // Box-side skills under the flux user's `~/.claude/skills` (§ skills). `list` reads every
-  // `<name>/SKILL.md`; `write` creates or overwrites one, making the `<name>/` dir as needed;
-  // `delete` removes the skill. `name` is a safe single path segment (skill-name.ts) — anything
-  // that could escape the skills dir is `bad_params`. A daemon built before these shipped answers
-  // `not_found`, which the device treats as "no skills" and degrades (no editor, no autocomplete).
-  'skills.list': { params: Record<string, never>; result: { skills: Skill[] } };
-  'skills.write': { params: { name: string; body: string }; result: Record<string, never> };
-  'skills.delete': { params: { name: string }; result: Record<string, never> };
   // Installs the named release and restarts (ADR 0022): the daemon fetches that GitHub release,
   // verifies its signature, atomically swaps its files and exits for the supervisor to restart.
   // Returns `{}` at once; progress and failure arrive as the `update.progress` / `update.failed`
@@ -461,20 +432,9 @@ export const rpcMethods: ParamGuards = {
     isOptional(v['ifMatch'], isString),
   'fs.list': (v): v is RpcMethods['fs.list']['params'] => withSession(v) && isString(v['path']),
   'repos.list': isEmpty,
-  'pair.request': (v): v is RpcMethods['pair.request']['params'] =>
-    isRecord(v) && isString(v['devPub']) && isString(v['proof']),
-  'push.subscribe': (v): v is RpcMethods['push.subscribe']['params'] =>
-    isRecord(v) && isRecord(v['subscription']),
-  'devices.list': isEmpty,
-  'devices.remove': (v): v is RpcMethods['devices.remove']['params'] =>
-    isRecord(v) && isString(v['deviceId']),
+  ...boxMethods.params,
   'settings.get': isEmpty,
   'settings.set': settings.isPatch,
-  'skills.list': isEmpty,
-  'skills.write': (v): v is RpcMethods['skills.write']['params'] =>
-    isRecord(v) && skillName.is(v['name']) && isString(v['body']),
-  'skills.delete': (v): v is RpcMethods['skills.delete']['params'] =>
-    isRecord(v) && skillName.is(v['name']),
   'daemon.update': (v): v is RpcMethods['daemon.update']['params'] =>
     isRecord(v) && isString(v['version']) && isOptional(v['now'], isBoolean),
   'daemon.checkUpdate': isEmpty,

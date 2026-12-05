@@ -33,6 +33,11 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
   expect(text).toContain('You are at depth 2 of the Flux command chain');
   expect(text).toContain('You report to manager session gen.');
   expect(text).toContain('`status: <what you did> / needs: <what you need, or exactly none>');
+  // ADR 0049: a child cannot tell its manager's send from the operator's, so it always reports.
+  expect(text).toContain(
+    'Report through flux_notify on every turn, replies to the operator included',
+  );
+  expect(text).not.toContain('your reply is the status');
   // § 22's line last, pointing at the PR tools rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
@@ -61,9 +66,14 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).not.toContain('never ages out');
 });
 
-test('the field marshal reports to nobody and reaches the operator through flux_notify', () => {
+test('the field marshal reports to nobody and notifies only on the turns nobody watches', () => {
   const text = prompt('fm');
   expect(text).toContain('depth 0');
+  // ADR 0049: the chain line comes after the reply-is-status line, so it must not contradict it.
+  expect(text).toContain(
+    'on wakes and unattended work, where nobody is watching, reach the operator through ' +
+      "flux_notify; when you answer the operator's own message, your reply is the status.",
+  );
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are the field marshal');
   expect(text).toContain('never ages out, and flushes when your whole subtree goes quiet');

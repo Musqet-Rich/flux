@@ -130,6 +130,10 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['pair.request', { devPub: 'p' }, false],
   ['push.subscribe', { subscription: { endpoint: 'https://x' } }, true],
   ['push.subscribe', { subscription: 'x' }, false],
+  ['presence.set', { session: 's1' }, true],
+  ['presence.set', { session: null }, true],
+  ['presence.set', {}, false],
+  ['presence.set', { session: 1 }, false],
   ['devices.list', {}, true],
   ['devices.list', { all: true }, false],
   ['devices.remove', { deviceId: 'd' }, true],
@@ -205,5 +209,5 @@ test.each(cases)('%s params %j accepted=%s', (method, value, expected) => {
 });
 
 test('covers every method in protocol.md § 7', () => {
-  expect(Object.keys(rpcMethods)).toHaveLength(50);
+  expect(Object.keys(rpcMethods)).toHaveLength(51);
 });

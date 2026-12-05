@@ -1,5 +1,6 @@
 import type { EnvSettings, HarnessKind, RpcMethods } from '@flux/protocol';
 
+import type { Presence } from './create-presence.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import type { SessionSupervisor } from './create-session-supervisor.ts';
 import type { ShellRunner } from './create-shell-runner.ts';
@@ -43,6 +44,8 @@ export interface HandlerContext {
   comments: Services['comments'];
   attachments: Services['attachments'];
   push: Services['push'];
+  // The sessions the operator's devices show (ADR 0049); absent in tests that skip it.
+  presence?: Presence;
   settings: Services['settings'];
   // Context size and levels (ADR 0042 § 20): re-levelled on a threshold change, a clear or a
   // restart that changes the model.

@@ -165,6 +165,8 @@ export interface SessionSupervisor {
   unconsumed: () => boolean;
   // The writes the running turn is on and those queued behind it, for a manager's read (ADR 0046).
   inFlight: () => InFlight;
+  // The operator interrupted the turn running now (ADR 0049: its end is no reply).
+  interrupted: () => boolean;
 }
 
 export interface SupervisorOptions {

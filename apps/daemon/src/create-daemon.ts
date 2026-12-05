@@ -7,11 +7,11 @@ import type { HostTransport, ShellRunner, TransportStatus } from './connect-rela
 import { connectRelay, createShellRunner } from './connect-relay.ts';
 import type { BoxSessions, DaemonUpdate, UpdateDeps } from './create-update-service.ts';
 import { createUpdateService } from './create-update-service.ts';
-import type { Notifier, NotifierOptions } from './create-notifier.ts';
-import { createNotifier } from './create-notifier.ts';
 import type { PairingGate } from './create-pairing-gate.ts';
 import { createPairingGate } from './create-pairing-gate.ts';
 import { createRpcHandlers } from './create-rpc-handlers.ts';
+import type { Notifier, Presence } from './open-notifier.ts';
+import { openNotifier } from './open-notifier.ts';
 import type { SupervisorPool } from './create-supervisor-pool.ts';
 import { createSupervisorPool } from './create-supervisor-pool.ts';
 import type { Services, ServicesOptions } from './open-services.ts';
@@ -205,26 +205,6 @@ const servicesOptions = (config: DaemonConfig): ServicesOptions => ({
   reposDir: config.reposDir,
 });
 
-// Which push triggers the operator has left on; read per event so a change applies at once.
-const notifyEnabled =
-  (services: Services): NonNullable<NotifierOptions['enabled']> =>
-  (kind) => {
-    const flux = services.settings.get();
-    if (kind === 'ask') return flux.notifyOnAsk;
-    return kind === 'idle' ? flux.notifyOnIdle : flux.notifyOnDone;
-  };
-
-// The push notifier: the operator's toggles, read per event, the context tracker's line for an
-// idle push (ADR 0042 § 20), and the router's phone rule for a routed box (§ 13).
-const openNotifier = (services: Services, subject: string): Promise<Notifier> =>
-  createNotifier({
-    push: services.push,
-    subject,
-    enabled: notifyEnabled(services),
-    idleNote: services.context.idleNote,
-    rule: services.router.judge,
-  });
-
 const env = (config: DaemonConfig) => ({
   relayUrl: config.relayUrl,
   dataDir: config.dataDir,
@@ -327,6 +307,7 @@ const buildSupervisors = (
 
 interface ContextExtra {
   notifier: { vapidPublicKey: string };
+  presence: Presence;
   agents: HarnessKind[];
   supervisors: SupervisorPool;
   forget: (session: string) => void;
@@ -342,6 +323,7 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
   daemonName: config.daemonName,
   home: config.home,
   vapidPublicKey: extra.notifier.vapidPublicKey,
+  presence: extra.presence,
   env: env(config),
   agents: extra.agents,
   supervisor: extra.supervisors.get,
@@ -379,7 +361,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
-  const notifier = await openNotifier(services, subject);
+  const { notifier, presence } = await openNotifier(services, subject, () => supervisors);
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);
@@ -400,6 +382,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
   const ctx = daemonContext(services, config, {
     notifier,
+    presence,
     agents,
     supervisors,
     forget,
@@ -415,6 +398,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     pairingOpen: gate.open,
     handlers,
     onDeviceGone: shell.disconnect,
+    onChannelGone: presence.gone,
   });
   const parts = { services, supervisors, transport, control, gate, agents, shell, update };
   const daemon = assemble({ ...parts, push: notifier.push });

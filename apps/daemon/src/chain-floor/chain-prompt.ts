@@ -10,7 +10,8 @@ import { treeIndex } from '../tree/tree-index.ts';
 // outside the tree gets nothing, so with the chain gate off every prompt is what it was.
 
 const report =
-  'Report through flux_notify, with the summary written as `status: <what you did> / needs: ' +
+  'Report through flux_notify on every turn, replies to the operator included, with the ' +
+  'summary written as `status: <what you did> / needs: ' +
   '<what you need, or exactly none> / next: <what you do next>`. The daemon reads `needs:` from ' +
   'that summary only: write exactly `needs: none` when you need nothing; anything else wakes ' +
   'your manager, and so does a report it cannot parse. Use level done when your task is ' +
@@ -62,7 +63,9 @@ const discipline = [
 ].join('\n');
 
 const marshal =
-  'You are the field marshal, the root of the chain: reach the operator through flux_notify.';
+  'You are the field marshal, the root of the chain: on wakes and unattended work, where nobody ' +
+  "is watching, reach the operator through flux_notify; when you answer the operator's own " +
+  'message, your reply is the status.';
 
 const general = [
   'You are a general under the field marshal.',
