@@ -69,7 +69,7 @@ test('unchaining a general sends its asks and waking entries to the phone and te
     ['c2', 'ask'],
   ]);
   expect(t.entries('fm').at(-1)?.text).toBe(
-    'chain turned off by the operator; 1 undelivered entry about it dropped | done: status: s / needs: none / next: n',
+    'chain turned off by the operator; 1 undelivered entry about it dropped | (1) done: status: s / needs: none / next: n',
   );
 });
 

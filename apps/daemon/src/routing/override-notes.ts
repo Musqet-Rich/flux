@@ -10,19 +10,36 @@ import { routePlan } from './route-plan.ts';
 
 const { dropAbout, unrouted } = overrideParts;
 
-// `words`, then how many entries went and each one's line (kind first), so nothing the manager
-// was owed is lost unread. The lines share what the cap leaves after the words, each cut to its
-// share; already escaped (entry-text.ts), they are not escaped again.
-const dropped = (words: string, entries: readonly Pick<InboxEntry, 'kind' | 'text'>[]): string => {
+// The shortest share of the cap a line gets: past that, the last entries are only counted.
+const least = 60;
+
+// One entry's line, numbered so it stands apart from the ` | ` inside a report's own text, kind
+// first; an entry with no text (a bare `restarted`) is its kind alone.
+const line = (e: Pick<InboxEntry, 'kind' | 'text'>, at: number, max: number): string =>
+  entryText.cut(`(${String(at + 1)}) ${e.kind}${e.text === '' ? '' : `: ${e.text}`}`, max);
+
+// `words`, then how many entries went and each one's line, so nothing the manager was owed goes
+// unread. Copies of one entry in several inboxes share its id (§ 5) and are named once. The lines
+// share what the cap leaves after the words, each cut to its share; when that share would fall
+// below `least`, the last entries are counted ("and 3 more") instead. Lines are already escaped
+// (entry-text.ts), so they are not escaped again.
+const dropped = (
+  words: string,
+  all: readonly Pick<InboxEntry, 'id' | 'kind' | 'text'>[],
+): string => {
+  const entries = [...new Map(all.map((e) => [e.id, e])).values()];
   if (entries.length === 0) return words;
-  const count =
-    entries.length === 1 ? '1 undelivered entry' : `${String(entries.length)} undelivered entries`;
-  const head = `${words}; ${count} about it dropped`;
-  // Each line is preceded by the three-character separator `prefixed` and the join use.
-  const room = entryText.cap - head.length - 3 * entries.length;
-  const share = Math.max(20, Math.floor(room / entries.length));
-  const lines = entries.map((e) => entryText.cut(`${e.kind}: ${e.text}`, share));
-  return entryText.prefixed(head, lines.join(' | '));
+  const n = entries.length;
+  const head = `${words}; ${n === 1 ? '1 undelivered entry' : `${String(n)} undelivered entries`} about it dropped`;
+  // What each of the first `shown` lines may take, with the rest counted after them; `prefixed`
+  // and the join each put a three-character separator before a line.
+  const rest = (shown: number) => (shown === n ? '' : ` | and ${String(n - shown)} more`);
+  const share = (shown: number) =>
+    Math.floor((entryText.cap - head.length - rest(shown).length - 3 * shown) / shown);
+  let shown = n;
+  while (shown > 1 && share(shown) < least) shown -= 1;
+  const lines = entries.slice(0, shown).map((e, at) => line(e, at, share(shown)));
+  return `${entryText.prefixed(head, lines.join(' | '))}${rest(shown)}`;
 };
 
 // § 15's "drops entries about it, and leaves a note": the note goes, digest, to the nearest live

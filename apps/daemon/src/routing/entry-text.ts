@@ -23,7 +23,8 @@ const endsPair = (text: string, at: number): boolean => {
   return code >= 0xdc_00 && code <= 0xdf_ff;
 };
 
-// Cut at `max` characters, ending on `…`, without splitting a surrogate pair.
+// Cut at `max` characters, ending on `…`, without splitting a surrogate pair. It escapes nothing:
+// give it only text already escaped, or text no agent reads.
 const cut = (text: string, max: number): string => {
   if (text.length <= max) return text;
   let end = max - 1;
