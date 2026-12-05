@@ -78,3 +78,18 @@ test("a batch child further down than the manager's own children pokes it as it 
   h.advance(5000);
   expect(h.states()).toEqual({ e1: 'in_flight' });
 });
+
+// G49c: a flush that came due while routing was off goes once routing is back on, as a storm's
+// flush does, without waiting for the manager's next event.
+test('a digest flush due while routing was off goes when routing is back on', () => {
+  const h = deliveryHarness();
+  running(h);
+  h.routing.on = false;
+  h.add({ id: 'e1', ...batchDone });
+  h.advance(61 * minute);
+  expect(h.sent).toEqual([]);
+  h.routing.on = true;
+  h.delivery.switched();
+  h.advance(5000);
+  expect(h.states()).toEqual({ e1: 'in_flight' });
+});

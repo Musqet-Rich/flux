@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
@@ -91,4 +91,18 @@ test('a batch that throws is logged, and the next slot an hour on is still armed
   breaker.resume();
   expect(() => timers[0]?.run()).not.toThrow();
   expect(timers.map((t) => t.ms)).toEqual([0, 60 * minute]);
+});
+
+// G49b: the paused chip and the trip's push are each their own step, so one throwing never skips
+// the other.
+test("a fault moving the paused chip still sends the trip's push, and is logged", () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const h = deliveryHarness();
+  wakes(h, 24);
+  h.treeChanges.fail = true;
+  h.add({ id: 'late', text: 'one more' });
+  h.advance(2 * minute);
+  expect(h.pushes.map((p) => p.type)).toEqual(['storm']);
+  expect(String(logged.mock.calls[0]?.[0])).toContain('paused chip not moved');
+  logged.mockRestore();
 });

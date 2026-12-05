@@ -44,7 +44,8 @@ export interface DeliveryHarness {
   flux: typeof nudgeSettings;
   pushes: { session: string; type: string; summary: string }[];
   // Times the tree rows were told their chips may have moved.
-  treeChanges: { count: number };
+  // `fail`: the next tree change throws, as a fault in the tree rows would.
+  treeChanges: { count: number; fail: boolean };
   // Adds an entry to `m`'s inbox and emits its `routed` event.
   add: (entry: Partial<NewEntry> & { id: string }) => void;
   // Appends to a session's log and emits it.
@@ -162,13 +163,14 @@ const listing = (inbox: ReturnType<typeof stores>['inbox']) => {
 // The phone and the tree rows, as delivery's sinks reach them.
 const phone = () => {
   const pushes: DeliveryHarness['pushes'] = [];
-  const treeChanges = { count: 0 };
+  const treeChanges = { count: 0, fail: false };
   const push = (message: DeliveryHarness['pushes'][number]): Promise<void> => {
     pushes.push(message);
     return Promise.resolve();
   };
   const treeChanged = (): void => {
     treeChanges.count += 1;
+    if (treeChanges.fail) throw new TypeError('tree rows failed');
   };
   return { pushes, treeChanges, push, treeChanged };
 };

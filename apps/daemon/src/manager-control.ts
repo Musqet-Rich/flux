@@ -57,7 +57,8 @@ const handleManagerRequest = async (
   chainScope.refuse(options.sessions, caller, target, request.type);
   managerRefusals.operatorActive(options, request.session, target, request.type);
   if (request.type === 'session.send') return managerVerbs.send(options, request, target, audit);
-  if (request.type === 'session.close') return managerVerbs.close(options, target, audit);
+  if (request.type === 'session.close')
+    return managerVerbs.close(options, target, audit, request.session);
   if (request.type === 'session.answer') {
     return managerVerbs.answer(options, request, caller, target);
   }

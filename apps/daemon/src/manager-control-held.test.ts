@@ -83,9 +83,12 @@ const setup = () => {
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
     openSession: () => Promise.reject(new Error('unused')),
-    archiveSession: () => Promise.resolve(),
-    clearSession: (session) => {
-      cleared.push(session);
+    archiveSession: (session, by) => {
+      cleared.push(`archive ${session} by ${String(by)}`);
+      return Promise.resolve();
+    },
+    clearSession: (session, by) => {
+      cleared.push(`${session} by ${String(by)}`);
       return Promise.resolve({ seq: 7 });
     },
     getAgents: () => [],
@@ -124,7 +127,9 @@ test("only the operator can drop the operator's held write: a manager's close an
   expect(h.cleared).toEqual([]);
   h.fake('s2').operator = false;
   await h.handle({ type: 'session.send', session: 'mgr', target: 's2', text: '/clear' });
-  expect(h.cleared).toEqual(['s2']);
+  await h.handle({ type: 'session.close', session: 'mgr', target: 's2' });
+  // Each names the manager closing it, for the router (§ 19: no entry for itself).
+  expect(h.cleared).toEqual(['s2 by mgr', 'archive s2 by mgr']);
 });
 
 test('a manager saving its own notes may not send, open or close', async () => {

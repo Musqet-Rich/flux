@@ -351,14 +351,15 @@ const interrupted = (c: Core, session: string): void => {
 
 // Every burst wait is forgotten at the switch. With routing on, each `chain` manager with waking
 // entries queued (a hold that routing off dropped may have blocked them, leaving no timer), or a
-// storm's flush that came due while routing was off (§ 11), is looked at again, so it does not
-// wait for the manager's next event.
+// § 6 digest flush or a storm's flush (§ 11) that came due while routing was off, is looked at
+// again, so it does not wait for the manager's next event.
 const switched = (c: Core): void => {
   for (const p of c.paces.values()) forget(p);
   if (!isOpen(c) || !routingOn(c)) return;
   const managers = c.sessions.list().filter((s) => s.chain === true);
   for (const { session: m } of managers) {
-    if (c.storms.flushDue(m) || deliverable(c, m).some((e) => e.waking)) poke(c, m, false);
+    const due = c.flush.due(m) || c.storms.flushDue(m);
+    if (due || deliverable(c, m).some((e) => e.waking)) poke(c, m, false);
   }
 };
 

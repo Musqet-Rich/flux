@@ -35,10 +35,14 @@ export const createManagerOps = (
       const repo = await resolveRepoName(params.repo, repoNameSources(ctx));
       return sessionCreateOps.fromParams(ctx, { ...params, repo }, opener);
     },
-    archiveSession: async (session) => {
+    archiveSession: async (session, by) => {
+      if (by !== undefined) getCtx().router?.closing(session, by);
       await sessionLifecycle.archive(managed(), { session });
     },
-    clearSession: (session) => sessionLifecycle.clear(managed(), session),
+    clearSession: (session, by) => {
+      if (by !== undefined) getCtx().router?.closing(session, by);
+      return sessionLifecycle.clear(managed(), session);
+    },
     getAgents: () => getCtx().settings.getAgents(),
     chainOpen: () => chainGate.open(getCtx()),
   };

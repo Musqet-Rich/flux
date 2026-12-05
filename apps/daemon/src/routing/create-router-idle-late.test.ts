@@ -34,6 +34,19 @@ test('a process that exits by itself raises the idle; one the operator ends rais
   expect(kinds(closing.t, 'g')).toEqual([doneQueued, ['c', 'idle', 'queued', false, false]]);
 });
 
+// § 19: a manager's own close or `/clear` makes no entry for itself; another's still does.
+test('a close by the nearest live manager raises no idle for it; a close by anyone else does', () => {
+  const own = pendingIdle();
+  own.t.router.closing('c', 'g');
+  own.t.router.exited('c', true);
+  own.rig.advance(60 * minute);
+  expect(kinds(own.t, 'g')).toEqual([doneQueued]);
+  const other = pendingIdle();
+  other.t.router.closing('c', 'fm');
+  other.t.router.exited('c', true);
+  expect(kinds(other.t, 'g')).toEqual([doneQueued, ['c', 'idle', 'queued', false, false]]);
+});
+
 test("an exit a nudge sequence carries on past leaves none of the old process's tasks open", () => {
   const { t } = pendingIdle();
   t.turn('c', { ...fromG(t), notifies: done, end: 'open' });
