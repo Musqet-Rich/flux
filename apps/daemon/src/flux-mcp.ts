@@ -201,7 +201,11 @@ const simple: Record<string, () => unknown> = {
 // Calls in flight by request id, so the client's `notifications/cancelled` (MCP) can abort one.
 // A cancelled call gets no response, as the MCP spec asks. Stdin closing aborts every call too
 // (serve), but that is not a cancel: a call that still completes, such as a flux_notify that takes
-// no signal, is answered, and only one the abort cut off (it failed after the abort) is not.
+// no signal, is answered, as is one that fails otherwise; only one the abort ended as cancelled
+// (mcp-control.ts, wait-again.ts) is not.
+const cancelled = (error: unknown): boolean =>
+  error instanceof DaemonError && error.code === 'internal' && error.message === 'cancelled';
+
 interface Inflight {
   readonly abort: AbortController;
   cancelled: boolean;
@@ -219,7 +223,7 @@ const callAndRespond = async (id: unknown, params: Record<string, unknown>): Pro
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     body = { result: { content: [{ type: 'text', text }], isError: true } };
-    cutOff = call.abort.signal.aborted;
+    cutOff = call.abort.signal.aborted && cancelled(error);
   }
   if (inflight.get(id) === call) inflight.delete(id);
   if (!call.cancelled && !cutOff) respond(id, body);
@@ -252,6 +256,9 @@ const handle = async (message: Record<string, unknown>): Promise<void> => {
 // regardless is still answered on stdout, for a client that closed stdin but reads on.
 const serve = (): void => {
   const lines = createInterface({ input: process.stdin });
+  // A reply written after the agent went (its read end closed) fails with EPIPE; with no reader
+  // left it is dropped, not an unhandled error that crashes the process.
+  process.stdout.on('error', () => {});
   lines.on('close', () => {
     for (const call of inflight.values()) call.abort.abort();
   });
