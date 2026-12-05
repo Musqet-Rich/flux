@@ -229,6 +229,8 @@ const addedColumns = [
   { table: 'sessions', column: 'crashed', type: 'INTEGER' },
   { table: 'sessions', column: 'last_status', type: 'TEXT' },
   { table: 'sessions', column: 'unread_seq', type: 'INTEGER' },
+  // A field marshal's relay not yet carried (ADR 0042 § 13, routing/create-routing-marks.ts).
+  { table: 'routing_marks', column: 'relayed_by', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

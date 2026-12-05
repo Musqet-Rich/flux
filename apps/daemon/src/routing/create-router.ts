@@ -7,6 +7,7 @@ import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import { contextHigh } from './context-high.ts';
+import type { Parts } from './route-parts.ts';
 import { routeParts } from './route-parts.ts';
 import type { RouterOverride, RouterSinks } from './router-override.ts';
 import { routerOverride } from './router-override.ts';
@@ -15,8 +16,8 @@ import type { PartsOptions } from './turn-sources.ts';
 
 // The router (ADR 0042 § 5): reads every logged event and, when a routed session raises an ask or
 // ends a turn, writes the outcome into its managers' inboxes with a `routed` event per entry.
-// Delivery is S2-12's. With the chain gate closed it reads and writes nothing. The notifier is
-// untouched: a routed session's own pushes stop with § 13's notifier rules (S2-20).
+// Delivery is S2-12's. With the chain gate closed it reads and writes nothing, and `judge` leaves
+// the notifier flat; with routing on it is § 13's phone rule (phone-rule.ts).
 
 export interface Router extends RouterOverride {
   // The daemon's event sink and its chain-gate override; until then the router reads nothing.
@@ -39,6 +40,8 @@ export interface Router extends RouterOverride {
   closed: (session: string) => void;
   // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
   forget: (session: string) => void;
+  // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
+  judge: Parts['judge'];
 }
 
 export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
@@ -88,6 +91,7 @@ export const createRouter = (options: RouterOptions): Router => {
       if (open()) parts.limited(session, since);
     },
     contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
+    judge: (event) => (open() ? parts.judge(event) : { kind: 'flat' }),
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);
     },

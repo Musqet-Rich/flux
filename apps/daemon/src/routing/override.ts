@@ -13,7 +13,7 @@ import { unrouteContext } from './unroute-context.ts';
 // a detach or re-parent. Only with the chain gate open (the router's check): with it closed no
 // session is in a tree and nothing here runs.
 
-const { routed, unrouted, dropAbout, leaving, escalate } = overrideParts;
+const { routed, unrouted, dropAbout, leaving, released, escalate } = overrideParts;
 
 const open = ['queued', 'in_flight'] as const;
 
@@ -46,8 +46,8 @@ const fits = (tree: TreeIndex, heir: string, child: string): boolean => {
 };
 
 // A captain of an archived manager goes to the heir while it has room, with a note that logs the
-// move as `routed`; else to Unassigned, its entries dropped and it unrouted from then (§ 20),
-// unless `rearmed` says that was done already.
+// move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone) and it
+// unrouted from then (§ 20), unless `rearmed` says that was done already.
 const placeChild = (
   o: OverrideOptions,
   child: SessionSummary,
@@ -66,7 +66,7 @@ const placeChild = (
     o.write(child.session, { copies: [], notes: [note] });
     return;
   }
-  dropAbout(o, child.session);
+  released(o, dropAbout(o, child.session));
   o.sessions.clearParent(child.session);
   if (!rearmed.has(child.session)) unrouted(o, child.session);
 };
@@ -101,13 +101,13 @@ const archived = (o: OverrideOptions, session: string): void => {
 };
 
 // Before the operator detaches `session` (`parent` null) or re-parents it: a detach drops the
-// entries about it with a note (§ 15); a re-parent to another manager drops only its undelivered
+// entries about it with a note, its open asks to the phone (§ 15); a re-parent to another manager drops only its undelivered
 // `context-high` entry, re-armed (§ 20), since it stays routed and its next crossing makes an
 // entry for the new manager.
 const detaching = (o: OverrideOptions, session: string, parent: string | null): void => {
   const tree = treeIndex(o.sessions);
   if (parent === null) {
-    leaving(o, tree, session, 'detached by the operator');
+    released(o, leaving(o, tree, session, 'detached by the operator'));
     return;
   }
   if (!routed(tree, session) || tree.get(session)?.parent === parent) return;
@@ -127,7 +127,8 @@ const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, droppe
 };
 
 // Before a tree call or an unarchive unchains (tree/unchain.ts): each session it sends to
-// Unassigned is detached, its entries dropped and, if it was routed, re-armed; each manager losing
+// Unassigned is detached, its entries dropped (its open asks to the phone) and, if it was routed,
+// re-armed; each manager losing
 // `chain` leaves its parent, so the entries about it go, and its own open inbox, which no `chain`
 // session would own, empties: asks and waking entries to the phone (`unchained`), digest dropped.
 // With `note` (`sessions.setChain` off, not an unarchive, whose tree still shows the parent it is
@@ -147,7 +148,7 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): voi
   }
   for (const session of change.unassigned) {
     const was = routed(tree, session);
-    dropAbout(o, session);
+    released(o, dropAbout(o, session));
     if (was) unrouted(o, session);
   }
   for (const manager of change.unchained) {

@@ -3,6 +3,7 @@ import { base64url, fluxEvent } from '@flux/protocol';
 
 import type { IdleNote } from './context-pushes.ts';
 import type { PushStore } from './create-push-store.ts';
+import type { PhoneRule, PhoneVerdict } from './routing/phone-verdict.ts';
 import type { VapidKeys } from './web-push/vapid-token.ts';
 import { sendPush } from './web-push/send-push.ts';
 
@@ -11,7 +12,8 @@ import { sendPush } from './web-push/send-push.ts';
 // subscription, forgets the dead ones, never throws into the event path. It is the single judge
 // (ADR 0042 § 13): an event qualifies whether or not any subscription exists, and the caller
 // stamps `alert` on its live frame from the same answer, so a device rings exactly when the box
-// would push.
+// would push. With routing on, the router's phone rule (routing/phone-rule.ts) may overrule the
+// flat rule for a session in a tree.
 
 // Whether the event qualified, and the push under way when it did.
 export interface Judgement {
@@ -44,6 +46,8 @@ export interface NotifierOptions {
   // the turn (create-context-tracker.ts). A forced one is sent even with idle pushes off: it
   // carries a push folded into this one (ADR 0042 § 20).
   idleNote?: (session: string) => IdleNote | null;
+  // ADR 0042 § 13's rules for a routed box; flat for every event when absent.
+  rule?: PhoneRule;
   fetch?: typeof fetch;
 }
 
@@ -83,6 +87,41 @@ const messageFor = (
   return null;
 };
 
+// The message for an event the phone rule judged, under the same toggles. A muted idle still
+// takes its note, and a forced one is still sent: it carries a push folded into it (§ 20).
+const ruledFor = (
+  event: FluxEvent,
+  verdict: Exclude<PhoneVerdict, { kind: 'flat' }>,
+  wasRunning: boolean,
+  enabled: (kind: NotifyKind) => boolean,
+  idleNote: (session: string) => IdleNote | null,
+): PushMessage | null => {
+  const { session } = event;
+  if (verdict.kind === 'push') {
+    const { on, message } = verdict;
+    return on === 'always' || on.some((kind) => enabled(kind)) ? { session, ...message } : null;
+  }
+  const idle = fluxEvent.isKnown(event) && event.type === 'session.state';
+  if (!idle || event.payload.state !== 'idle' || !wasRunning) return null;
+  const note = idleNote(session);
+  if (note?.force !== true) return null;
+  return { session, type: event.type, summary: `Agent finished. ${note.text}` };
+};
+
+interface Judges {
+  rule: PhoneRule;
+  enabled: (kind: NotifyKind) => boolean;
+  idleNote: (session: string) => IdleNote | null;
+}
+
+// The push an event is worth: the phone rule's, or today's when the rule leaves it flat.
+const pushFor = (event: FluxEvent, was: boolean, j: Judges): PushMessage | null => {
+  const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
+  return verdict.kind === 'flat'
+    ? messageFor(event, () => was, j.enabled, j.idleNote)
+    : ruledFor(event, verdict, was, j.enabled, j.idleNote);
+};
+
 // The notifier's failures go to the console: nothing in the event path may see them.
 const failed = (error: unknown): void => {
   console.error(`flux daemon: notifier: ${String(error)}`);
@@ -98,6 +137,7 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
   const vapid: VapidKeys = await options.push.vapid();
   const enabled = options.enabled ?? ((): boolean => true);
   const idleNote = options.idleNote ?? ((): null => null);
+  const rule = options.rule ?? ((): PhoneVerdict => ({ kind: 'flat' }));
   const fetchOption = options.fetch === undefined ? {} : { fetch: options.fetch };
   const send = async (message: PushMessage): Promise<void> => {
     const payload = text.encode(JSON.stringify(message));
@@ -130,7 +170,7 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
     notify: (event) => {
       try {
         const was = track(event);
-        const message = messageFor(event, () => was, enabled, idleNote);
+        const message = pushFor(event, was, { rule, enabled, idleNote });
         if (message === null) return { alert: false, sent: Promise.resolve() };
         return { alert: true, sent: send(message).catch(failed) };
       } catch (error) {

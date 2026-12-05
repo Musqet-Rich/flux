@@ -43,15 +43,27 @@ const dropAbout = (o: OverrideOptions, session: string, kind?: string): InboxEnt
 
 // § 15's "drops entries about it, and leaves a note": the note goes, digest, to the nearest live
 // ancestor it had, and the session stops being routed (§ 20's drop rule). With no live ancestor
-// (a `down` manager's captain) the entries still go, with no note.
-const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: string): void => {
-  const dropped = dropAbout(o, session).length;
+// (a `down` manager's captain) the entries still go, with no note. Returns the entries dropped.
+const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: string) => {
+  const dropped = dropAbout(o, session);
   const manager = routePlan.nearestLive(tree, session);
-  if (manager === null || tree.get(session)?.chain === true) return;
-  const what = dropped === 0 ? '' : `; ${String(dropped)} undelivered entries about it dropped`;
+  if (manager === null || tree.get(session)?.chain === true) return dropped;
+  const what =
+    dropped.length === 0 ? '' : `; ${String(dropped.length)} undelivered entries about it dropped`;
   const note = { manager, kind: 'note', waking: false, text: `${words}${what}` };
   o.write(session, { copies: [], notes: [note] });
   unrouted(o, session);
+  return dropped;
+};
+
+// A session leaving the tree alive (a detach, a move to Unassigned): its own open asks then behave
+// flat (§ 15), so each ask among the entries dropped goes to the phone, once (copies share an id),
+// unless the phone already has it (`operatorPushed`).
+const released = (o: OverrideOptions, dropped: readonly InboxEntry[]): void => {
+  const asks = dropped.filter((e) => e.kind === 'ask' && !e.operatorPushed);
+  for (const [i, e] of asks.entries()) {
+    if (asks.findIndex((a) => a.id === e.id) === i) o.phone(e);
+  }
 };
 
 // § 10's escalation of one open entry: `escalated` on the child's log, and a push unless the phone
@@ -69,5 +81,6 @@ export const overrideParts: {
   unrouted: typeof unrouted;
   dropAbout: typeof dropAbout;
   leaving: typeof leaving;
+  released: typeof released;
   escalate: typeof escalate;
-} = { routed, unrouted, dropAbout, leaving, escalate };
+} = { routed, unrouted, dropAbout, leaving, released, escalate };

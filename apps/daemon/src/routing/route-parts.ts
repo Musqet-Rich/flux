@@ -1,6 +1,9 @@
 import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { phoneRule } from './phone-rule.ts';
+import type { OpenTurn, PhoneRule } from './phone-verdict.ts';
+import { relayMarks } from './relay-marks.ts';
 import type { Drafts } from './route-drafts.ts';
 import { routeMarks } from './route-marks.ts';
 import { routeTurn } from './route-turn.ts';
@@ -10,7 +13,8 @@ import type { RowOf, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
-// (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts).
+// (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts). The phone rule
+// (phone-rule.ts) reads a session's open turn through `peek`, and `judge` is that rule.
 
 export interface Parts {
   observe: (event: KnownEvent) => void;
@@ -19,6 +23,7 @@ export interface Parts {
   limited: (session: string, since: number) => void;
   operatorWrote: (session: string, seq: number) => void;
   closed: (session: string) => void;
+  judge: PhoneRule;
 }
 
 // A top-level `msg.user` row read back from the log by its seq.
@@ -55,6 +60,13 @@ const route = (o: PartsOptions, st: State, at: { session: string; seq: number },
   turnTally.reset(t, turnSources.foldsOf(o, at.session));
 };
 
+const peek = (o: PartsOptions, st: State, session: string): OpenTurn | null => {
+  const t = st.tallies.get(session);
+  if (t?.open !== true) return null;
+  const sources = turnSources.sourcesOf(o, session, t);
+  return { sources, notifies: t.notifies, outcome: () => routeTurn.outcome(o, session, t) };
+};
+
 const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   const { session } = event;
   const t = st.tallies.get(session) ?? turnTally.fresh();
@@ -70,6 +82,10 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
     routeTurn.ask(o, session, t, event.payload);
   }
   if (event.type === 'ask.answered') answered(o, session, event.payload);
+  if (event.type === 'manager.acted') {
+    const by = peek(o, st, event.payload.actor)?.sources ?? null;
+    relayMarks.sent(o.marks, o.tree(), event.payload, by);
+  }
   route(o, st, event, end);
   // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`),
   // except a nudge sequence's held writes, which it delivers to the next process.
@@ -86,6 +102,7 @@ export const routeParts = (o: PartsOptions): Parts => {
     write: (child, drafts) => {
       routeTurn.write(o, child, drafts);
     },
+    judge: phoneRule({ ...o, peek: (session) => peek(o, st, session) }),
     observe: (event) => {
       observe(o, st, event);
     },
