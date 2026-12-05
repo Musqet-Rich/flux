@@ -7,7 +7,7 @@ import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import { contextHigh } from './context-high.ts';
-import type { PartsInput } from './route-parts.ts';
+import type { Parts, PartsInput } from './route-parts.ts';
 import { routeParts } from './route-parts.ts';
 import type { RouterOverride, RouterSinks } from './router-override.ts';
 import { routerOverride } from './router-override.ts';
@@ -43,6 +43,9 @@ export interface Router extends RouterOverride {
   // What kept the session active under § 4's quiet test has ended (a hold, S2-14's): a routed
   // captain now quiet raises its `idle` (§ 22).
   quietChanged: (session: string) => void;
+  // The session's process exited, `caused` by an interrupt or a close, or not: only the current
+  // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
+  exited: (session: string, caused: boolean) => void;
 }
 
 export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
@@ -79,6 +82,19 @@ const quietOptions = (options: RouterOptions, open: () => boolean) => {
   };
 };
 
+// § 4's and § 22's calls from outside the event path, each only with the gate open.
+const quietCalls = (
+  parts: Parts,
+  open: () => boolean,
+): Pick<Router, 'quietChanged' | 'exited'> => ({
+  quietChanged: (session) => {
+    if (open()) parts.quietChanged(session);
+  },
+  exited: (session, caused) => {
+    if (open()) parts.exited(session, caused);
+  },
+});
+
 const audit = new Set(['routed', 'wake', 'escalated']);
 
 export const createRouter = (options: RouterOptions): Router => {
@@ -96,6 +112,7 @@ export const createRouter = (options: RouterOptions): Router => {
   const overrides = routerOverride({ ...options, parts, live: open, sinks: () => sinks });
   return {
     ...overrides,
+    ...quietCalls(parts, open),
     connect: (given) => {
       sinks = given;
     },
@@ -121,9 +138,6 @@ export const createRouter = (options: RouterOptions): Router => {
       if (open()) parts.limited(session, since);
     },
     contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
-    quietChanged: (session) => {
-      if (open()) parts.quietChanged(session);
-    },
     operatorWrote: (session, seq) => {
       if (open()) parts.operatorWrote(session, seq);
     },

@@ -65,7 +65,14 @@ const merge = (survivor: Merging, older: readonly InboxEntry[]): Merged => ({
 const replaced = (child: string, kind: string, queued: readonly InboxEntry[]): InboxEntry[] =>
   queued.filter((e) => e.child === child && e.state === 'queued' && replaces(kind, e.kind));
 
+// The queued entries of `child` that would replace one of `kind`: a newer one that absorbs it when
+// it goes back to `queued`. The relation is one-way for a late `idle`.
+const replacing = (child: string, kind: string, queued: readonly InboxEntry[]): InboxEntry[] =>
+  queued.filter((e) => e.child === child && e.state === 'queued' && replaces(e.kind, kind));
+
 export const coalesceEntry: {
   merge: typeof merge;
+  replaces: typeof replaces;
   replaced: typeof replaced;
-} = { merge, replaced };
+  replacing: typeof replacing;
+} = { merge, replaces, replaced, replacing };

@@ -47,6 +47,9 @@ export interface InboxStore {
   // `from`'s open entries move to `to`'s inbox, `queued` again and coalesced there; one `to`
   // already holds a copy of is dropped. Returns those moved.
   move: (from: string, to: string) => InboxEntry[];
+  // The child has new work (§ 22): its queued late `idle` entries are dropped, and no queued
+  // entry about it says `idle` any more.
+  unidle: (child: string) => void;
 }
 
 const open = `state IN ('queued', 'in_flight')`;
@@ -117,6 +120,13 @@ const overrideStatements = (db: DatabaseSync) => ({
   dropAll: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND ${open}`,
   ),
+  dropIdle: db.prepare(
+    `UPDATE inbox SET state = 'dropped', updated_at = ?
+      WHERE child = ? AND kind = 'idle' AND state = 'queued'`,
+  ),
+  clearIdle: db.prepare(
+    `UPDATE inbox SET idle = NULL, updated_at = ? WHERE child = ? AND state = 'queued' AND idle = 1`,
+  ),
 });
 
 const flag = (on: boolean): number | null => (on ? 1 : null);
@@ -176,27 +186,62 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
 // child still has one queued state entry (§ 7), keeping its failures and arrival for § 10.
 const requeue = (st: Statements, back: InboxEntry, at: string): void => {
   const queued = listed(st.list.all(back.manager, '["queued"]'));
-  const newer = coalesceEntry.replaced(back.child, back.kind, queued).find((e) => e.id !== back.id);
+  const newer = coalesceEntry
+    .replacing(back.child, back.kind, queued)
+    .find((e) => e.id !== back.id);
   if (newer === undefined) return;
   const merged = mergedRow(coalesceEntry.merge(newer, [back]));
   st.absorb.run({ ...merged, manager: back.manager, id: newer.id, updated_at: at });
   st.supersede.run(at, back.manager, back.id);
 };
 
-// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
-// the newest (creation, then row order) survives and absorbs the rest, whichever inbox each came
-// from, so an older `done` already there never hides a newer `blocked`.
-const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
-  const queued = listed(st.list.all(moved.manager, '["queued"]'));
-  const group = coalesceEntry
-    .replaced(moved.child, moved.kind, queued)
-    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+// The newest of `group` (oldest first) absorbs the older ones it replaces; those it can't (a late
+// `idle` never replaces a report) settle among themselves the same way.
+const absorbNewest = (st: Statements, group: readonly InboxEntry[], at: string): void => {
   const survivor = group.at(-1);
   if (survivor === undefined || group.length < 2) return;
-  const older = group.slice(0, -1);
-  const merged = mergedRow(coalesceEntry.merge(survivor, older));
-  st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
-  for (const e of older) st.supersede.run(at, e.manager, e.id);
+  const rest = group.slice(0, -1);
+  const older = rest.filter((e) => coalesceEntry.replaces(survivor.kind, e.kind));
+  if (older.length > 0) {
+    const merged = mergedRow(coalesceEntry.merge(survivor, older));
+    st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
+    for (const e of older) st.supersede.run(at, e.manager, e.id);
+  }
+  absorbNewest(
+    st,
+    rest.filter((e) => !older.includes(e)),
+    at,
+  );
+};
+
+// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
+// either way, the newest (creation, then row order) survives and absorbs the rest, whichever
+// inbox each came from, so an older `done` already there never hides a newer `blocked`.
+const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
+  const queued = listed(st.list.all(moved.manager, '["queued"]'));
+  const { replaced, replacing } = coalesceEntry;
+  const kin = new Set([
+    ...replaced(moved.child, moved.kind, queued),
+    ...replacing(moved.child, moved.kind, queued),
+  ]);
+  const group = queued.filter((e) => kin.has(e));
+  absorbNewest(
+    st,
+    group.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    at,
+  );
+};
+
+const unidle = (
+  db: DatabaseSync,
+  st: ReturnType<typeof overrideStatements>,
+  at: string,
+  child: string,
+) => {
+  atomically(db, () => {
+    st.dropIdle.run(at, child);
+    st.clearIdle.run(at, child);
+  });
 };
 
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
@@ -242,5 +287,8 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
         for (const e of moved) coalesceMoved(st, e, at);
         return moved;
       }),
+    unidle: (child) => {
+      unidle(db, st, stamp(), child);
+    },
   };
 };

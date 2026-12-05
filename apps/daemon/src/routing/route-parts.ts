@@ -33,6 +33,8 @@ export interface Parts {
   closed: (session: string) => void;
   // Something that kept the session active (a hold) has ended (idle-watch.ts `recheck`).
   quietChanged: (session: string) => void;
+  // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
+  exited: (session: string, caused: boolean) => void;
 }
 
 // A top-level `msg.user` row read back from the log by its seq.
@@ -112,6 +114,10 @@ export const routeParts = (input: PartsInput): Parts => {
     },
     quietChanged: (session) => {
       watch.recheck(session);
+    },
+    exited: (session, caused) => {
+      tasks.forget(session);
+      watch.exited(session, caused);
     },
     // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
     interrupted: (session) => {

@@ -110,7 +110,8 @@ const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): 
   const facts = turnFacts(o, session, t, end);
   const drafts = routeDrafts.turn(facts);
   write(o, session, drafts);
-  o.idle.ended(session, facts.check);
+  // A `{self}` turn (§ 20's nudge or compaction) is no new work: what is pending stays.
+  if (facts.plan.kind !== 'self') o.idle.ended(session, facts.check);
   routeMarks.kept(o.marks, o.tree(), session, { ...facts, drafts });
 };
 

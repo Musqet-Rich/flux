@@ -154,8 +154,13 @@ export interface SupervisorOptions {
   settings?: { get: () => FluxSettings };
   now?: () => number;
   // The router (ADR 0042 § 5), told when the agent is closed; absent in tests that skip routing;
-  // and when a nudge sequence's step limit kills the running turn.
-  router?: { closed: (session: string) => void; limited: (session: string, since: number) => void };
+  // when a nudge sequence's step limit kills the running turn; and at every exit of the agent,
+  // which a sequence that carries on past it logs nothing for.
+  router?: {
+    closed: (session: string) => void;
+    limited: (session: string, since: number) => void;
+    exited: (session: string, caused: boolean) => void;
+  };
 }
 
 // A types-only module still needs a runtime export named as the file for the module shape rule
