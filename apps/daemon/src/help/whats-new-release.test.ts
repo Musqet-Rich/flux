@@ -56,8 +56,11 @@ test('the script fails, saying what to do, for a version with no section', () =>
   expect(result.stderr).toContain('rename Unreleased to 0.0.1');
 });
 
+// The newest released section: an Unreleased one, when main has one, is not a version to cut.
 test('the script prints a prerelease from its base version', () => {
-  const { version } = whatsNew[0] as { version: string };
+  const { version } = whatsNew.find((s) => /^\d+\.\d+\.\d+$/u.test(s.version)) as {
+    version: string;
+  };
   const result = run([`${version}-rc.1`]);
   expect(result.status).toBe(0);
   expect(result.stdout).toBe(whatsNewRelease(version, whatsNew));
