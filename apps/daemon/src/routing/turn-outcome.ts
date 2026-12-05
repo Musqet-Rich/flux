@@ -30,7 +30,8 @@ export interface TurnOutcome {
   asked: 'new' | 'repeat' | null;
   // § 5's `stopped` before the router's manager rules: no `done`, `blocked` or `needs:`.
   stopped: boolean;
-  // A report that passes a manager's § 19 gate: a `done`, a `blocked` or a parseable `info`.
+  // A real report: a `done`, a `blocked` or a parseable `info` (any notify passes the § 19 gate,
+  // ADR 0055, but an unparseable one is still no report here).
   reported: boolean;
 }
 

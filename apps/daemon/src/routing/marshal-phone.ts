@@ -21,8 +21,9 @@ import { wakeQuestion } from './wake-question.ts';
 //   setting), and its idle pushes nothing. One that carried a waking entry and leaves the whole
 //   tree quiet always qualifies: "everything has stopped". A relay (relay-marks.ts) pushes its new
 //   question, else qualifies as today. Else its new question qualifies as a notify's would, and a
-//   turn with no passing report and no question qualifies under `notifyOnAsk`, carrying the reply
-//   tail. A wake turn the operator joined is judged as today, over the notifies it held back.
+//   waking turn with no report and no question qualifies under `notifyOnAsk`, carrying the reply
+//   tail; one paused to compact (ADR 0055) pushes nothing. A wake turn the operator joined is
+//   judged as today, over the notifies it held back.
 
 // What § 6's digest flush reads too: a flush due below keeps the tree from being quiet.
 export interface MarshalOptions extends DigestFlushOptions {
@@ -175,7 +176,8 @@ const wakeEnd = (
   }
   const report = reportOf(kept.held);
   if (report.kind === 'push') return report;
-  if (outcome !== undefined && !outcome.reported && outcome.asked === null) {
+  // A turn paused to compact (ADR 0055) is not waking: its missing report is no prompt.
+  if (outcome?.waking === true && !outcome.reported && outcome.asked === null) {
     return push(['ask'], 'notify', text);
   }
   return mute;

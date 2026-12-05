@@ -12,10 +12,10 @@ import { gateVerdict } from './gate-verdict.ts';
 // session re-parented since its spawn is judged where it sits now. A turn the operator is part of
 // is exempt, and so is one that is the session's own alone (`{self}`); with any other source, a
 // `self` counts for nothing (§ 4). A turn whose agent called `flux_compact` is pausing to compact
-// and passes too, a trailing question included (ADR 0055). Who the turn is for is the supervisor's live provenance, since a
-// write folded into a running turn joins it without logging anything; the log only says where the
-// turn started. The turn's facts are its notifies and asks and the assistant text after its last
-// notify. That text arrives on stdout while notifies arrive on the control socket, so the log's
+// and passes too, a trailing question included (ADR 0055). Who the turn is for is the
+// supervisor's live provenance, since a write folded into a running turn joins it without logging
+// anything; the log only says where the turn started. The turn's facts are its notifies and asks
+// and the assistant text after its last notify. That text arrives on stdout while notifies arrive on the control socket, so the log's
 // order across the two can lag: the hook's own last message is added to the tail unless it is
 // text already logged (after the last notify, or before it when nothing is logged after).
 
