@@ -171,7 +171,7 @@ const claim = (c: Live, manager: string, ids: string[], ride: boolean) => {
   }
   const { wake, text } = made;
   if (wake === null) return null;
-  const binding = wakeBinding.bind(wake.seq);
+  const binding = wakeBinding.bind(wake.seq, ride);
   const p = paceOf(c, manager);
   p.binding = binding;
   p.firstAt = null;
@@ -319,12 +319,14 @@ const operatorTurn = (c: Core, session: string): Pace | null => {
 
 const onManager = (c: Core, manager: string, event: KnownEvent): void => {
   const p = paceOf(c, manager);
+  const ride = p.binding?.ride === true;
   const outcome = p.binding === null ? null : wakeBinding.observe(p.binding, event);
   if (outcome !== null && p.binding !== null) settle(c, manager, p.binding, outcome);
-  // The process ended under a wake turn with no operator interrupt (`interrupted`, `refused`) and
-  // no close (which ends nothing): the manager is `down` (§ 10), once its entries are back.
+  // The process ended under a paced wake (not a ride) with no operator interrupt (`interrupted`,
+  // `refused`) and no close (which ends nothing): the manager is `down` (§ 10), once its entries
+  // are back.
   const ended = event.type === 'session.state' && event.payload.state === 'ended';
-  if (outcome === 'failed' && ended) c.storms.down(manager);
+  if (outcome === 'failed' && ended && !ride) c.storms.down(manager);
   const answered = event.type === 'ask.answered' && event.payload.by === 'device';
   const operatorStart =
     event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true;

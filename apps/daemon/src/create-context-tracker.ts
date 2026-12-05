@@ -113,7 +113,9 @@ interface Tracker {
   // Sessions whose pending compaction was a nudge sequence's: red at its first reading pushes.
   stillRedCheck: Set<string>;
   // Sessions with a failure or still-red push folded into their next idle push, at the level it
-  // names: counted as heard (`pushed`) only once that push goes.
+  // names: counted as heard (`pushed`) only once that push goes. A fold dropped unsent (an
+  // interrupt, `/clear`) leaves `pushed` lower than main did, which raised it at the fold: § 20
+  // counts only a push actually sent, and only the drop rules read `pushed`.
   folded: Map<string, ContextLevel>;
 }
 
@@ -169,8 +171,11 @@ const release = (tr: Tracker, session: string, pushed: boolean): void => {
   const level = tr.folded.get(session);
   if (level === undefined) return;
   tr.folded.delete(session);
+  // Only `pushed` moves, and never past `notified`: a re-level since the fold (a threshold or
+  // window change) may have lowered it, and the next real crossing must still push.
   const c = tr.options.sessions.context(session);
-  if (pushed) tr.options.sessions.setContext(session, told(c, level, 'pushed'));
+  const heard = contextLevel.max(c.pushed, contextLevel.min(level, c.notified));
+  if (pushed) tr.options.sessions.setContext(session, { ...c, pushed: heard });
   tr.sinks?.released?.(session, pushed);
 };
 

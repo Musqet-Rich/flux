@@ -85,10 +85,53 @@ test('an operator interrupt or a close does not mark the manager down', () => {
   h.delivery.interrupted('m');
   crash(h);
   h.add({ id: 'e2' });
-  h.advance(5000);
+  // Past the 2 minutes the interrupt counts for, so a second wake is in flight to be closed.
+  h.advance(3 * 60_000);
+  expect(h.sent).toHaveLength(2);
   h.append('m', 'turn.started', { provenance: ['wake'] });
   h.append('m', 'session.state', { state: 'idle', reason: 'agent closed' });
   expect(down(h)).toBe(false);
+});
+
+test("a crash in an operator's ride-along turn does not mark the manager down", () => {
+  const h = deliveryHarness();
+  h.manager.state = 'running';
+  h.add({ id: 'e1' });
+  expect(h.delivery.rideAlong('m')).not.toBeNull();
+  h.append('m', 'turn.started', { provenance: ['operator', 'wake'] });
+  crash(h);
+  expect([down(h), h.states()['e1']]).toEqual([false, 'queued']);
+});
+
+test('no manager is marked while routing is off', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.routing.on = false;
+  crash(h);
+  expect(down(h)).toBe(false);
+});
+
+test('a held entry moves to the heir and is released there', () => {
+  const h = general();
+  h.add({ id: 'h1', manager: 'g', child: 'k', kind: 'context-high', stuckExempt: true });
+  crash(h, 'g');
+  h.inbox.release('k', true);
+  const high = h.inbox.entries('m', ['queued']).filter((e) => e.kind === 'context-high');
+  expect(high.map((e) => [e.stuckExempt, e.operatorPushed])).toEqual([[false, true]]);
+});
+
+test('with no live ancestor, a routed session with no entry is re-armed, a flat one is not', () => {
+  const h = deliveryHarness();
+  const base = { repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
+  h.sessions.create({ ...base, session: 'c2', title: 'C2', worktree: '/w/c2', parent: 'm' });
+  h.sessions.create({ ...base, session: 'f', title: 'F', worktree: '/w/f' });
+  for (const s of ['c2', 'f'])
+    h.sessions.setContext(s, { ...h.sessions.context(s), notified: 'red' });
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  crash(h);
+  expect(['c2', 'f'].map((s) => h.sessions.context(s).notified)).toEqual(['high', 'red']);
 });
 
 test('a turn from the operator or the parent that ends cleanly clears the mark', () => {
@@ -98,6 +141,8 @@ test('a turn from the operator or the parent that ends cleanly clears the mark',
   h.append('g', 'turn.ended', {});
   h.append('g', 'turn.started', { provenance: ['operator'] });
   h.append('g', 'turn.ended', { error: true });
+  h.append('g', 'turn.started', { provenance: ['operator'] });
+  h.append('g', 'turn.ended', { stopReason: 'error' });
   expect(down(h, 'g')).toBe(true);
   h.append('g', 'turn.started', { provenance: ['manager:m'] });
   h.append('g', 'turn.ended', {});

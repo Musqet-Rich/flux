@@ -237,7 +237,7 @@ export const createEscalation = (given: EscalationOptions): Escalation => {
     down: (manager) => {
       const edges = s.edges;
       if (edges !== null && edges.live())
-        s.down.mark(manager, edges, sidesOf(s, edges, o.now()).escalate);
+        s.down.mark(manager, edges, sidesOf(s, edges, o.now()).alone);
     },
     stop: () => {
       s.timer?.cancel();

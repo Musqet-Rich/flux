@@ -37,7 +37,8 @@ export interface DownEdges {
 }
 
 export interface ManagerDown {
-  // The manager's wake turn crashed; `escalate` sends an entry to the phone (escalation-sides.ts).
+  // The manager's wake turn crashed; `escalate` sends one entry alone to the phone
+  // (escalation-sides.ts `alone`).
   mark: (
     manager: string,
     edges: DownEdges,
@@ -79,12 +80,13 @@ const handOver = (o: DownOptions, edges: DownEdges, manager: string, heir: strin
   edges.poke?.(heir);
 };
 
-// No live ancestor: to the phone, `context-high` dropped instead, and every session whose nearest
-// live manager this was re-armed once (`before`, the tree before the mark).
+// No live ancestor: each entry alone to the phone (§ 15's `parentDown` does the same), its
+// `context-high` dropped instead, and every session whose nearest live manager this was re-armed
+// once, an entry or not: with no live ancestor above the manager, none of them is routed now.
 const orphaned = (
   o: DownOptions,
   manager: string,
-  before: ReturnType<typeof treeIndex>,
+  tree: ReturnType<typeof treeIndex>,
   escalate: (e: InboxEntry, reason: string) => void,
 ): void => {
   const rearm = new Set<string>();
@@ -92,10 +94,9 @@ const orphaned = (
     if (entry.kind !== 'context-high') escalate(entry, 'parent_down');
     else if (o.inbox.drop(manager, entry.id)) rearm.add(entry.child);
   }
-  const after = treeIndex(o.sessions);
   for (const s of o.sessions.list()) {
-    const was = s.chain !== true && routePlan.nearestLive(before, s.session) === manager;
-    if (was && routePlan.nearestLive(after, s.session) === null) rearm.add(s.session);
+    if (s.chain !== true && routePlan.nearestLive(tree, s.session) === manager)
+      rearm.add(s.session);
   }
   for (const session of rearm) unrouteContext.unrouted(o.sessions, session);
 };
@@ -123,10 +124,11 @@ export const managerDown = (o: DownOptions): ManagerDown => {
         const before = treeIndex(o.sessions);
         const r = before.get(manager);
         if (r?.chain !== true || r.archived === true || r.down === true) return;
-        set.run(1, manager);
         const heir = routePlan.nearestLive(before, manager);
         if (heir === null) orphaned(o, manager, before, escalate);
         else handOver(o, edges, manager, heir);
+        // Last, so a step that throws leaves the manager live, its entries still reachable.
+        set.run(1, manager);
         edges.changed?.();
       });
     },
@@ -138,7 +140,9 @@ export const managerDown = (o: DownOptions): ManagerDown => {
         if (r?.down === true && clears(by, r.parent)) clearing.add(session);
         else clearing.delete(session);
       } else if (event.type === 'turn.ended' && clearing.delete(session)) {
-        if (event.payload.error === true) return;
+        // pi reports an errored turn by its `stopReason` (wake-binding.ts reads it the same way).
+        const { error, stopReason } = event.payload;
+        if (error === true || stopReason === 'error') return;
         guarded(session, () => {
           set.run(null, session);
           edges.changed?.();
