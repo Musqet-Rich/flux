@@ -27,9 +27,10 @@ import { wakeRows } from './wake-rows.ts';
 // `rideAlong` as it logs the write), so the log reads `wake`, the operator's `msg.user` with only
 // their text, `running`, and a `turn.started` naming both `operator` and `wake`, bound as above.
 //
-// The breaker (§ 11, create-storms.ts): a paced wake that would be a manager's 25th in an hour
-// trips it instead, which shuts the send gate until the operator sends to the manager. A ride's
-// `wake` row says `operator`, and the breaker counts only paced wakes.
+// Storms and the breaker (§ 11, create-storms.ts): a child in a storm has its waking entries
+// demoted, flushed when its window ends; a paced wake that would be a manager's 25th in an hour
+// trips its breaker instead, which shuts the send gate until the operator sends to it. A ride's
+// `wake` row says `operator`, and no breaker count includes it.
 //
 // A digest flush that has become due (§ 6, routing/digest-flush.ts) starts a wake as a waking
 // entry does, with the same pacing; a timer waits for the oldest `batch` digest to age out, and a
@@ -65,6 +66,8 @@ export interface Delivery {
   // entries go with it, moved to `in_flight` under a `wake` row logged now. Their wake text and
   // what settles them as failed should the write not reach the agent; null when nothing rides.
   rideAlong: (session: string) => RideAlong | null;
+  // The session was archived or detached: a storm of its (§ 11) goes.
+  forget: (session: string) => void;
   // The operator switched routing (§ 15): no burst wait carries across the switch.
   switched: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
@@ -178,7 +181,7 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   const p = paceOf(c, manager);
   if (p.binding !== b) return;
   p.binding = null;
-  c.inbox.settle(manager, b.wakeSeq, outcome);
+  c.storms.settled(c.inbox.settle(manager, b.wakeSeq, outcome));
   poke(c, manager, false);
 };
 
@@ -311,7 +314,8 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
     return;
   }
   const queued = c.inbox.entries(manager, ['queued']);
-  if (!queued.some((e) => e.waking) && !c.flush.due(manager)) {
+  const flushing = c.flush.due(manager) || c.storms.flushDue(manager);
+  if (!queued.some((e) => e.waking) && !flushing) {
     p.firstAt = null;
     const ages = c.flush.agesAt(manager);
     if (ages !== null) later(c, manager, ages);
@@ -367,7 +371,10 @@ const onManager = (c: Core, manager: string, event: KnownEvent): void => {
 
 const observe = (c: Core, event: FluxEvent): void => {
   if (!isOpen(c) || !fluxEvent.isKnown(event)) return;
-  if (event.type === 'routed') poke(c, event.payload.target, false);
+  if (event.type === 'routed') {
+    c.storms.routed(event.session, event.payload.target, event.payload.entryId);
+    poke(c, event.payload.target, false);
+  }
   const record = recordOf(c.sessions, event.session);
   if (event.type === 'rate_limit' && record !== null) {
     c.limits.set(record.harness, event.payload.windows);
@@ -391,9 +398,26 @@ const stormEdges = (c: Core) => ({
     void push(message);
     return true;
   },
+  poke: (manager: string): void => {
+    poke(c, manager, false);
+  },
   live: (): boolean => isOpen(c) && routingOn(c),
   changed: (): void => c.sinks?.treeChanged?.(),
 });
+
+const interrupted = (c: Core, session: string): void => {
+  const b = operatorTurn(c, session)?.binding;
+  if (b === null || b === undefined) return;
+  if (b.started) b.interrupted = true;
+  else b.cutShort = true;
+};
+
+// A storm's flush that came due while routing was off (§ 11) is looked at again, so it does not
+// wait for the manager's next event; no other burst wait starts at the switch.
+const switched = (c: Core): void => {
+  for (const p of c.paces.values()) forget(p);
+  for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
+};
 
 export const createDelivery = (options: DeliveryOptions): Delivery => {
   const now = options.now ?? Date.now;
@@ -421,11 +445,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       observe(c, event);
     },
     interrupted: (session) => {
-      const b = operatorTurn(c, session)?.binding;
-      if (b !== null && b !== undefined) {
-        if (b.started) b.interrupted = true;
-        else b.cutShort = true;
-      }
+      interrupted(c, session);
     },
     // The operator's send resets the manager's tripped breaker (§ 11).
     operatorWrote: (session) => {
@@ -433,8 +453,11 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       operatorTurn(c, session);
     },
     rideAlong: (session) => rideAlong(c, session),
+    forget: (session) => {
+      c.storms.forget(session);
+    },
     switched: () => {
-      for (const p of c.paces.values()) forget(p);
+      switched(c);
     },
     stop: () => {
       c.stopped = true;

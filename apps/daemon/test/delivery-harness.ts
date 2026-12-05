@@ -20,6 +20,7 @@ export interface DeliveryHarness {
   db: ReturnType<typeof openDatabase>;
   log: EventLog;
   sessions: ReturnType<typeof createSessionStore>;
+  inbox: ReturnType<typeof createInboxStore>;
   now: () => number;
   // The `report` modes § 6's digest flush reads (routing/digest-flush.ts).
   reports: ReturnType<typeof flushRig>['reports'];
@@ -102,7 +103,8 @@ const stores = (clock: { t: number }) => {
   return { db, log, sessions, inbox, now, ...flushRig(db, sessions, inbox, now) };
 };
 
-// Adds an entry to `m`'s inbox and emits its `routed` event, as the router does.
+// Adds an entry to its manager's inbox (`m` unless given) and emits its `routed` event on its
+// child's log, as the router does: one copy at a time.
 const adder =
   (log: EventLog, inbox: ReturnType<typeof stores>['inbox'], delivery: Delivery) =>
   (entry: Partial<NewEntry> & { id: string }): void => {
@@ -110,9 +112,9 @@ const adder =
     inbox.add(
       { manager: 'm', child: 'c', kind: 'done', waking: true, text: 'x', ...entry },
       (s) => {
-        routed = log.append('c', {
+        routed = log.append(s.child, {
           type: 'routed',
-          payload: { target: 'm', entryId: s.id, kind: s.kind, waking: s.waking },
+          payload: { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking },
         });
       },
     );
@@ -161,7 +163,8 @@ const phone = () => {
 
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const { db, log, sessions, inbox, now, reports, flush } = stores(clock);
+  const stored = stores(clock);
+  const { db, log, sessions, inbox, now, flush } = stored;
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
   const flux = { ...nudgeSettings };
@@ -188,11 +191,7 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   };
   const { entries, states } = listing(inbox);
   return {
-    db,
-    log,
-    sessions,
-    now,
-    reports,
+    ...stored,
     delivery,
     manager,
     sent,

@@ -37,8 +37,14 @@ export interface InboxStore {
   // A wake for these queued entries could not be made (its move rolled back): one more failure
   // each, so a recurring fault shows as one does on a failed turn.
   failQueued: (manager: string, ids: readonly string[]) => void;
-  // Settles the entries bound to `wakeSeq`; a second call for it finds none.
-  settle: (manager: string, wakeSeq: number, outcome: WakeOutcome) => void;
+  // Settles the entries bound to `wakeSeq`, and returns those it delivered; a second call for it
+  // finds none.
+  settle: (manager: string, wakeSeq: number, outcome: WakeOutcome) => InboxEntry[];
+  // One entry, in any state; null when there is none.
+  find: (manager: string, id: string) => InboxEntry | null;
+  // § 11's storm: `child`'s queued waking entries other than asks drop to digest, in every inbox.
+  // Returns those demoted.
+  demote: (child: string) => InboxEntry[];
   // The entry went to the phone; false when it was no longer `queued` or `in_flight`.
   escalate: (manager: string, id: string) => boolean;
   // An ask settled some other way (§ 9): its open entries, in every inbox, are dropped.
@@ -124,11 +130,17 @@ const statements = (db: DatabaseSync) => ({
   ),
 });
 
-// The operator's override (§ 15): dropping and moving open entries; and § 6's progress flush.
+// The operator's override (§ 15): dropping and moving open entries; § 11's storms; and § 6's
+// progress flush.
 const overrideStatements = (db: DatabaseSync) => ({
   progressDue: db.prepare(
     `UPDATE inbox SET progress = 2, updated_at = ?
       WHERE manager = ? AND state = 'queued' AND progress = 1`,
+  ),
+  find: db.prepare('SELECT * FROM inbox WHERE manager = ? AND id = ?'),
+  demote: db.prepare(
+    `UPDATE inbox SET waking = 0, updated_at = ?
+      WHERE child = ? AND state = 'queued' AND waking = 1 AND kind <> 'ask' RETURNING *`,
   ),
   drop: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND id = ? AND ${open}`,
@@ -163,7 +175,7 @@ const flag = (on: boolean): number | null => (on ? 1 : null);
 
 const listed = (rows: Record<string, unknown>[]): InboxEntry[] => rows.map((row) => inboxRow(row));
 
-type Statements = ReturnType<typeof statements>;
+type Statements = ReturnType<typeof statements> & ReturnType<typeof overrideStatements>;
 
 // The merged columns, as named parameters.
 const mergedRow = (m: Merged) => ({
@@ -307,6 +319,17 @@ const moveAll = (
   return queued;
 };
 
+// The entries bound to the wake, settled by how its turn ended; those delivered are returned.
+const settle = (
+  st: Statements,
+  at: string,
+  w: { manager: string; wakeSeq: number; outcome: WakeOutcome },
+): InboxEntry[] => {
+  const settled = listed(st[w.outcome].all(at, w.manager, w.wakeSeq));
+  for (const e of settled) if (e.state === 'queued') back(st, e, at);
+  return settled.filter((e) => e.state === 'delivered');
+};
+
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
   const st = { ...statements(db), ...overrideStatements(db) };
   const stamp = (): string => now().toISOString();
@@ -334,13 +357,13 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     failQueued: (manager, ids) => {
       for (const id of ids) st.failQueued.run(stamp(), manager, id);
     },
-    settle: (manager, wakeSeq, outcome) => {
-      atomically(db, () => {
-        const at = stamp();
-        const settled = listed(st[outcome].all(at, manager, wakeSeq));
-        for (const e of settled) if (e.state === 'queued') back(st, e, at);
-      });
+    settle: (manager, wakeSeq, outcome) =>
+      atomically(db, () => settle(st, stamp(), { manager, wakeSeq, outcome })),
+    find: (manager, id) => {
+      const row = st.find.get(manager, id);
+      return row === undefined ? null : inboxRow(row);
     },
+    demote: (child) => listed(st.demote.all(stamp(), child)),
     escalate: (manager, id) => Number(st.escalate.run(stamp(), manager, id).changes) > 0,
     dropAsk: (askId) => listed(st.dropAsk.all(stamp(), askId)),
     drop: (manager, id) => Number(st.drop.run(stamp(), manager, id).changes) > 0,
