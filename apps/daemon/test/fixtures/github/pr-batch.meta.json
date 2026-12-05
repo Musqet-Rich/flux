@@ -1,6 +1,6 @@
 {
   "refs": [
-    "Acme-Acme/flux#202",
+    "Acme-Acme/flux#104",
     "Acme-Acme/flux#147",
     "Acme-Acme/flux#145",
     "Acme-Acme/flux#148",
@@ -8,5 +8,5 @@
   ],
   "status": 0,
   "stderr": "",
-  "query": "query { rateLimit { remaining resetAt cost } r0: repository(owner: \"Acme-Acme\", name: \"flux\") { p0: pullRequest(number: 202) { ...PrFields } p1: pullRequest(number: 147) { ...PrFields } p2: pullRequest(number: 145) { ...PrFields } p3: pullRequest(number: 148) { ...PrFields } p4: pullRequest(number: 143) { ...PrFields } } }\nfragment PrFields on PullRequest {\n  number url state author { login } headRefName headRefOid mergeable mergeStateStatus reviewDecision\n  labels(first: 20) { nodes { name } }\n  reviews(last: 10) { nodes { state submittedAt author { login } } }\n  commits(last: 1) { nodes { commit { oid statusCheckRollup { state\n    contexts(first: 50) { nodes { __typename\n      ... on CheckRun { name status conclusion }\n      ... on StatusContext { context state } } } } } } }\n}"
+  "query": "query { rateLimit { remaining resetAt cost } r0: repository(owner: \"Acme-Acme\", name: \"flux\") { p0: pullRequest(number: 104) { ...PrFields } p1: pullRequest(number: 147) { ...PrFields } p2: pullRequest(number: 145) { ...PrFields } p3: pullRequest(number: 148) { ...PrFields } p4: pullRequest(number: 143) { ...PrFields } } }\nfragment PrFields on PullRequest {\n  number url state author { login } headRefName headRefOid mergeable mergeStateStatus reviewDecision\n  labels(first: 20) { nodes { name } }\n  reviews(last: 30) { nodes { state submittedAt author { login } } }\n  commits(last: 1) { nodes { commit { oid statusCheckRollup { state\n    contexts(first: 50) { nodes { __typename\n      ... on CheckRun { name status conclusion }\n      ... on StatusContext { context state } } } } } } }\n}"
 }

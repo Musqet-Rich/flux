@@ -13,7 +13,7 @@ import { prPollerDaemon } from './pr-poller-daemon.ts';
 // poller logs reaches the emitter the composition root connects.
 
 const answer = join(import.meta.dirname, '../test/fixtures/github/pr-batch.json');
-const prs = [202, 147, 145, 148, 143];
+const prs = [104, 147, 145, 148, 143];
 
 const roots: string[] = [];
 
@@ -57,7 +57,7 @@ test("a published PR's changes reach the session's log and the devices", async (
     return [e.session, e.type, number, change];
   });
   expect(told).toEqual([
-    ['s1', 'pr.changed', 202, 'checks_failed'],
+    ['s1', 'pr.changed', 104, 'checks_failed'],
     ['s1', 'pr.changed', 147, 'checks_passed'],
     ['s1', 'pr.changed', 147, 'merged'],
     ['s1', 'pr.changed', 145, 'checks_passed'],
@@ -68,7 +68,7 @@ test("a published PR's changes reach the session's log and the devices", async (
     ['s1', 'pr.changed', 143, 'merged'],
   ]);
   expect(log.prHistory('s1').filter((e) => e.type === 'pr.changed')).toEqual(emitted);
-  expect(prPoller.cache.refs().map((ref) => ref.number)).toEqual([202]);
+  expect(prPoller.cache.refs().map((ref) => ref.number)).toEqual([104]);
 });
 
 test('a device sink that throws after the row is logged does not make the poller log it again', async () => {
@@ -80,9 +80,9 @@ test('a device sink that throws after the row is logged does not make the poller
   prPoller.start();
   const payload = {
     provider: 'github',
-    url: 'https://github.com/Acme-Acme/flux/pull/202',
+    url: 'https://github.com/Acme-Acme/flux/pull/104',
     repo: 'Acme-Acme/flux',
-    identifier: '202',
+    identifier: '104',
     action: 'created',
   };
   prPoller.observe(log.append('s1', { type: 'pr.published', payload }));

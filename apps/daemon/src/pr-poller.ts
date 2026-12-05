@@ -2,6 +2,7 @@ import type { FluxEvent } from '@flux/protocol';
 
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
+import { DaemonError } from './daemon-error.ts';
 import type { PrCache } from './pr-cache.ts';
 import { prCache } from './pr-cache.ts';
 import type { PrPollerFetchOptions } from './pr-poller-fetch.ts';
@@ -49,10 +50,12 @@ const defaultIntervalMs = 60_000;
 const liveness =
   (sessions: PrPollerOptions['sessions']) =>
   (session: string): boolean => {
+    // Only a session the store does not have is gone; any other error keeps it for now, so a
+    // passing database error never releases owners and deletes their rows.
     try {
       return !sessions.get(session).archived;
-    } catch {
-      return false;
+    } catch (error) {
+      return !(error instanceof DaemonError && error.code === 'not_found');
     }
   };
 
@@ -172,8 +175,13 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
       polls.stop();
     },
     observe: (event) => {
-      const ref = prPollerSeed.publishedRef(event);
-      if (ref !== null) watch(event.session, ref, event.ts);
+      // Called from the emitter of whatever logged the event, which must not fail for the poller.
+      try {
+        const ref = prPollerSeed.publishedRef(event);
+        if (ref !== null) watch(event.session, ref, event.ts);
+      } catch (error) {
+        console.error(`flux daemon: PR poller: watching: ${String(error)}`);
+      }
     },
     watch: (session, ref) => {
       watch(session, ref);

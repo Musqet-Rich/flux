@@ -60,3 +60,11 @@ test('a failing gh that still printed an answer returns the answer', async () =>
   const { git } = await setup('Could not resolve to a PullRequest', body);
   expect(await git.graphql('query { x }')).toBe(body);
 });
+
+test("a failing gh that printed something other than JSON fails with gh's message", async () => {
+  const { git } = await setup('HTTP 502: Bad Gateway', '<html>bad gateway</html>');
+  await expect(git.graphql('query { x }')).rejects.toMatchObject({
+    code: 'gh_error',
+    message: expect.stringContaining('HTTP 502'),
+  });
+});

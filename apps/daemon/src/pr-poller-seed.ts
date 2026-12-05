@@ -39,22 +39,14 @@ const names = (key: string, payload: PrChanged): boolean => {
   return named !== null && prPollerRef.key(named) === key;
 };
 
-// What these events (one session's, in log order) already say about `ref`. A publication after a
-// logged close opens the PR again (it was reopened), so its next close is told. `quiet` asks for
-// a first sight that tells nothing, and holds only while nothing about the PR has been told.
+// What these events (one session's, in log order) already say about `ref`. A logged close stays
+// in the baseline: a PR published again is watched again, and the first poll reads from GitHub
+// whether it was reopened, so a close is told again only after a reopen. `quiet` asks for a first
+// sight that tells nothing, and holds only while nothing about the PR has been told.
 const baselineOf = (events: FluxEvent[], ref: PrRef, quiet: boolean): Baseline => {
   const key = prPollerRef.key(ref);
-  let told = false;
-  let base = prPollerBaseline.empty();
-  for (const event of events) {
-    const published = publishedRef(event);
-    if (published !== null && prPollerRef.key(published) === key) base.closed = false;
-    for (const payload of changedOf(event).filter((p) => names(key, p))) {
-      told = true;
-      base = prPollerBaseline.after(base, payload);
-    }
-  }
-  return { ...base, quiet: quiet && !told };
+  const told = events.flatMap((event) => changedOf(event)).filter((p) => names(key, p));
+  return { ...prPollerBaseline.fold(told), quiet: quiet && told.length === 0 };
 };
 
 // Each PR the session published, once, at its latest publication.

@@ -67,7 +67,7 @@ test('a later start reads the kept list: a quiet PR merged while the daemon was 
   expect(after.db.prepare('SELECT COUNT(*) AS n FROM pr_watch').get()?.['n']).toBe(0);
 });
 
-test('a PR closed, then published again, is still watched after a restart', async () => {
+test('a PR closed, reopened and published again is still watched after a restart', async () => {
   const before = prPollerHarness();
   before.poller.start();
   before.github.set('o/r#7', { state: 'CLOSED' });
@@ -75,6 +75,7 @@ test('a PR closed, then published again, is still watched after a restart', asyn
   await before.poller.tick();
   before.github.set('o/r#7', { state: 'OPEN' });
   before.publish('s1', 'o/r', 7);
+  await before.poller.tick();
   before.poller.stop();
   const after = prPollerHarness(before.db);
   after.github.set('o/r#7', { state: 'CLOSED' });
@@ -123,6 +124,17 @@ test('a row refused for one owner leaves the others told, and nothing is logged 
   await h.poller.tick();
   expect(h.changes('s1')).toEqual([pr('checks_passed'), pr('merged')]);
   expect(h.delays).toEqual([60_000, 60_000]);
+});
+
+test('a closed PR published again without a reopen is not told closed twice', async () => {
+  const h = prPollerHarness();
+  h.github.set('o/r#7', { state: 'CLOSED' });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  expect(h.changes('s1')).toEqual([pr('closed')]);
+  expect(h.poller.cache.refs()).toEqual([]);
 });
 
 test('a session publishing a PR with a history is told its checks, not its old reviews', async () => {
@@ -177,4 +189,29 @@ test('a tick while one is in flight joins it; a tick after stop makes no call', 
   await h.poller.tick();
   expect(h.github.queries).toHaveLength(1);
   expect(h.pending()).toBe(0);
+});
+
+test('the backoff starts over once the watch list has emptied', async () => {
+  const h = prPollerHarness();
+  h.publish('s1', 'o/r', 7);
+  h.github.fail('HTTP 502');
+  await h.poller.tick();
+  await h.poller.tick();
+  h.sessions.setArchived('s1', true);
+  await h.poller.tick();
+  h.publish('s2', 'o/r', 7);
+  await h.poller.tick();
+  expect(h.delays).toEqual([120_000, 240_000, 60_000, 120_000]);
+});
+
+test('an error while watching a published PR stays out of the emitter that logged it', () => {
+  const h = prPollerHarness();
+  h.db.exec('DROP INDEX events_pr');
+  const event = h.log.append('s1', {
+    type: 'pr.published',
+    payload: { provider: 'github', url: 'u', repo: 'o/r', identifier: '7', action: 'created' },
+  });
+  expect(() => {
+    h.poller.observe(event);
+  }).not.toThrow();
 });

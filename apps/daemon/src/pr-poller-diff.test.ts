@@ -173,7 +173,7 @@ test('the baseline keeps the last head through a change it does not know', () =>
   ]);
 });
 
-// Captured answers: an open PR of ours whose end-to-end checks failed (each check also has a
+// Captured answers: an open dependabot PR of ours whose audit failed (each check also has a
 // skipped run of the same name), merged ones, and two of cli/cli's with bot and human reviews.
 const toldOf = (name: string) => {
   const { body, slots } = githubFixture(name);
@@ -190,14 +190,8 @@ const toldOf = (name: string) => {
 
 test('a first sight of real PRs tells failed checks by name, every review, and the merge', () => {
   const batch = toldOf('pr-batch');
-  expect(batch('acme-acme/flux#202')).toEqual([
-    {
-      change: 'checks_failed',
-      failedChecks: [
-        'e2e (Playwright flow against the built relay, daemon and PWA)',
-        'e2e (node 26)',
-      ],
-    },
+  expect(batch('acme-acme/flux#104')).toEqual([
+    { change: 'checks_failed', failedChecks: ['audit (prod deps, fail on high or critical)'] },
   ]);
   expect(batch('acme-acme/flux#147')).toEqual([{ change: 'checks_passed' }, { change: 'merged' }]);
   const reviewed = toldOf('pr-reviews');

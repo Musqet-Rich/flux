@@ -38,7 +38,7 @@ export interface PrState {
   mergeStateStatus: string;
   reviewDecision: string | null;
   labels: string[];
-  // Oldest first, the last ten.
+  // Oldest first, the last thirty.
   reviews: PrReview[];
   // The rollup over the head commit's checks: `SUCCESS`, `FAILURE`, `ERROR`, `PENDING`,
   // `EXPECTED`, or null when it has none.

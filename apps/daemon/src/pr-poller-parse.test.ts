@@ -5,8 +5,8 @@ import { prPollerParse } from './pr-poller-parse.ts';
 import { prPollerQuery } from './pr-poller-query.ts';
 
 // The poller's parser against GitHub's own answers to the poller's own query (ADR 0045), captured
-// by fixtures/github/capture.ts: five PRs of one repository (open with failed checks, merged), and
-// a batch with a PR that does not exist.
+// by fixtures/github/capture.ts: five PRs of one repository (a labelled dependabot PR with a failed
+// check, and merged ones), and a batch with a PR that does not exist.
 
 test('the captured query is the one the builder makes today', () => {
   for (const name of ['pr-batch', 'pr-missing', 'pr-reviews']) {
@@ -18,24 +18,23 @@ test('the captured query is the one the builder makes today', () => {
 test('reads state, author, head, mergeability, reviews and the check rollup of each PR', () => {
   const { body, slots } = githubFixture('pr-batch');
   const { prs, rateLimit } = prPollerParse(body, slots);
-  expect(prs.get('acme-acme/flux#202')).toMatchObject({
+  expect(prs.get('acme-acme/flux#104')).toMatchObject({
     repo: 'Acme-Acme/flux',
-    number: 202,
-    url: 'https://github.com/Acme-Acme/flux/pull/202',
+    number: 104,
+    url: 'https://github.com/Acme-Acme/flux/pull/104',
     state: 'OPEN',
-    author: 'Acme-Acme',
-    headRef: 'feat/message-timestamps',
-    headSha: expect.stringMatching(/^7e83e3c39e2f/u),
-    mergeable: 'MERGEABLE',
-    mergeStateStatus: 'BLOCKED',
+    author: 'dependabot',
+    headRef: 'dependabot/github_actions/actions/upload-artifact-7.0.2',
+    headSha: expect.stringMatching(/^504d36c62259/u),
+    mergeable: 'UNKNOWN',
+    mergeStateStatus: 'UNKNOWN',
     reviewDecision: null,
-    labels: [],
+    labels: ['dependencies', 'github_actions'],
     reviews: [],
     checks: {
       state: 'FAILURE',
       runs: expect.arrayContaining([
-        { name: 'e2e (node 26)', conclusion: 'FAILURE' },
-        { name: 'check (node 26)', conclusion: 'SKIPPED' },
+        { name: 'audit (prod deps, fail on high or critical)', conclusion: 'FAILURE' },
         { name: 'check (node 26)', conclusion: 'SUCCESS' },
       ]),
     },
@@ -46,14 +45,14 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
   });
   expect(prs.get('acme-acme/flux#148')).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN' });
   expect(prs.size).toBe(5);
-  expect(rateLimit).toEqual({ remaining: 4998, resetAt: '2026-12-05T09:49:03Z' });
+  expect(rateLimit).toEqual({ remaining: 4303, resetAt: '2026-12-05T09:42:17Z' });
 });
 
 test('a PR GitHub cannot find is null and the rest of the batch still reads', () => {
   const { body, slots } = githubFixture('pr-missing');
   const { prs } = prPollerParse(body, slots);
   expect(prs.get('acme-acme/flux#99999')).toBeNull();
-  expect(prs.get('acme-acme/flux#202')).toMatchObject({
+  expect(prs.get('acme-acme/flux#104')).toMatchObject({
     state: 'OPEN',
     checks: { state: 'FAILURE' },
   });

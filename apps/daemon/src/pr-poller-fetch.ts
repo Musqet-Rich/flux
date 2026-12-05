@@ -93,7 +93,10 @@ export const prPollerFetch = (options: PrPollerFetchOptions): { poll: () => Prom
   let failures = 0;
   const poll = async (): Promise<number> => {
     const refs = options.cache.refs();
-    if (refs.length === 0) return options.intervalMs;
+    if (refs.length === 0) {
+      failures = 0;
+      return options.intervalMs;
+    }
     let wait = 0;
     try {
       // One query after another, not at once: a budget run low stops the rest.

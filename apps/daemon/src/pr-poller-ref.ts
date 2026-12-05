@@ -8,6 +8,9 @@ export interface PrRef {
   number: number;
 }
 
+// GraphQL's Int is 32-bit: a larger number would fail the whole batched query.
+const maxNumber = 2 ** 31 - 1;
+
 const ownerPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u;
 const namePattern = /^[A-Za-z0-9._-]{1,100}$/u;
 
@@ -16,8 +19,9 @@ const make = (owner: string, name: string, number: number): PrRef | null =>
   namePattern.test(name) &&
   name !== '.' &&
   name !== '..' &&
-  Number.isSafeInteger(number) &&
-  number > 0
+  Number.isInteger(number) &&
+  number > 0 &&
+  number <= maxNumber
     ? { owner, name, number }
     : null;
 
