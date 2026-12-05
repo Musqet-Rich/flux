@@ -5,6 +5,7 @@ import { usePhone } from '../composables/usePhone.ts';
 import type { Store } from '../store/create-store.ts';
 import HelpModal from './HelpModal.vue';
 import Icon from './Icon.vue';
+import OldBox from './OldBox.vue';
 import StaleApp from './StaleApp.vue';
 import TreeDrawer from './TreeDrawer.vue';
 import UnknownDevice from './UnknownDevice.vue';
@@ -84,6 +85,7 @@ const onHelpCreated = (session: { session: string }): void => {
   <HelpModal v-if="helpOpen" :store="store" @created="onHelpCreated" @close="helpOpen = false" />
   <UnknownDevice :store="store" />
   <StaleApp :store="store" />
+  <OldBox :store="store" />
 </template>
 
 <style scoped>
