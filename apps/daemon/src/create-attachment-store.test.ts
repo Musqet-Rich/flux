@@ -32,10 +32,9 @@ const thrown = (fn: () => unknown): string => {
 };
 
 const exists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false,
-  );
+  access(path)
+    .then(() => true)
+    .catch(() => false);
 
 // Uploads `data` in chunks of `chunk` bytes and ends with its real hash.
 const upload = async (

@@ -82,8 +82,7 @@ const piEnv = (
   session: string,
   ask: boolean,
 ): NodeJS.ProcessEnv => {
-  const { FLUX_ASK_TOOL: inherited, ...base } = options.env?.(session) ?? process.env;
-  void inherited;
+  const { FLUX_ASK_TOOL: _inherited, ...base } = options.env?.(session) ?? process.env;
   return ask ? base : { ...base, FLUX_ASK_TOOL: 'off' };
 };
 
