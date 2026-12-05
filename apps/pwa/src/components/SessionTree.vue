@@ -12,8 +12,8 @@ import Icon from './Icon.vue';
 import SessionTreeRow from './SessionTreeRow.vue';
 
 // The session tree (ADR 0042 § 17), the same in the phone's drawer (TreeDrawer) and the wide
-// screen's sidebar (TreeSidebar): a header with the daemon picker (a daemon is the root of its
-// tree) and New session; the field marshal's tree, its row first as Home; the rest under an
+// screen's sidebar (TreeSidebar): a header with the host's `lead` (the sidebar's tree button), the
+// daemon picker (a daemon is the root of its tree) and New session, a "+" named by its label; the field marshal's tree, its row first as Home; the rest under an
 // Unassigned heading, or, with no `chain` manager, simply the session list; and a foot linking to
 // Archived. The model is build-session-tree.ts; this draws it and keeps the device's view: which
 // generals are folded (useTreeFolds, one map for both hosts' trees), and where each session was
@@ -38,7 +38,10 @@ const emit = defineEmits<{
   release: [session: string | null];
   badge: [needsYou: number, unread: number];
 }>();
-defineSlots<{ 'row-extra'?: (props: { session: TreeSession }) => unknown }>();
+defineSlots<{
+  lead?: () => unknown;
+  'row-extra'?: (props: { session: TreeSession }) => unknown;
+}>();
 
 const sessions = (): readonly TreeSession[] => props.store.state.sessions;
 const daemon = (): string | null => props.store.state.activeDaemon;
@@ -74,9 +77,16 @@ useSwitchChord(
 <template>
   <nav class="tree" aria-label="Sessions">
     <header class="top">
+      <slot name="lead" />
       <DaemonPicker :store="store" />
-      <button type="button" class="new" @click="$emit('create')">
-        <Icon name="plus" />New session
+      <button
+        type="button"
+        class="new icon-only"
+        aria-label="New session"
+        title="New session"
+        @click="$emit('create')"
+      >
+        <Icon name="plus" />
       </button>
     </header>
     <ul class="rows">
@@ -132,13 +142,11 @@ useSwitchChord(
 .top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.25rem;
   padding: 0.4rem 0.5rem;
   border-bottom: 1px solid var(--border);
 }
 
-.new,
 .archived {
   display: inline-flex;
   align-items: center;
@@ -149,7 +157,10 @@ useSwitchChord(
 }
 
 .new {
+  flex: none;
   margin-left: auto;
+  background: transparent;
+  color: var(--fg);
 }
 
 .rows {

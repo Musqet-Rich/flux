@@ -148,6 +148,34 @@ test('a row is named by its content, chip and unread count included', async () =
   box.store.stop();
 });
 
+test('past 99 the unread count shows 99+, the exact count still in its name', async () => {
+  const { box, wrapper } = await mountTree([s('a', 1)]);
+  box.store.state.sessions = [s('a', 1, { lastSeq: 572 })];
+  await flushPromises();
+  const unread = wrapper.get('.unread');
+  expect(unread.get('[aria-hidden="true"]').text()).toBe('99+');
+  expect(unread.findAll('.visually-hidden').map((v) => v.text())).toEqual(['567', 'new']);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test("the header leads with the host's slot, and New session is a named + button", async () => {
+  const box = await pairedStore();
+  const wrapper = mount(SessionTree, {
+    props: { store: box.store, active: null },
+    slots: { lead: () => h('b', { class: 'lead' }, 'lead') },
+  });
+  const top = wrapper.get('header.top');
+  expect(top.element.firstElementChild?.className).toBe('lead');
+  const add = top.get('button.new');
+  expect(add.text()).toBe('');
+  expect(add.attributes('aria-label')).toBe('New session');
+  expect(add.attributes('title')).toBe('New session');
+  expect(add.classes()).toContain('icon-only');
+  wrapper.unmount();
+  box.store.stop();
+});
+
 test('a session that leaves the list takes its fold and its seen seq with it', async () => {
   const { box, wrapper } = await mountTree(fleet());
   await wrapper.find('button.caret').trigger('click');

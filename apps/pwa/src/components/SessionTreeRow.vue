@@ -12,8 +12,8 @@ import Icon from './Icon.vue';
 import TreeRowMenu from './TreeRowMenu.vue';
 
 // One row of the session tree (ADR 0042 § 17): the role by indentation and an icon, the title,
-// the context mark (§ 20), the unread count, one state chip, and the last report's `status:` on
-// one line, with an Unassigned row's hint below it ("was under X", tree-hint.ts). The field
+// the context mark (§ 20), the unread count (99+ on screen past 99), one state chip, and the
+// last report's `status:` on one line, with an Unassigned row's hint below it ("was under X", tree-hint.ts). The field
 // marshal's row is Home, with a house for its icon. A general carries the fold caret once it has
 // children, and folded it shows what is beneath as counts in place of its status; a branch held open by a "needs you" says so, its caret staying focusable but marked
 // disabled (the host drops the fold on a tap, so the branch stays open once the needs-you clears).
@@ -88,7 +88,11 @@ const foldLabel = computed(() => {
           >{{ mark.text }}</span
         >
         <span v-if="row.unread > 0" class="unread"
-          >{{ row.unread }}<span class="visually-hidden"> new</span></span
+          ><template v-if="row.unread > 99"
+            ><span aria-hidden="true">99+</span
+            ><span class="visually-hidden">{{ row.unread }}</span></template
+          ><template v-else>{{ row.unread }}</template
+          ><span class="visually-hidden"> new</span></span
         >
         <span class="chip" :class="row.chip">{{ treeChip.label(row.chip) }}</span>
       </span>
@@ -135,9 +139,10 @@ const foldLabel = computed(() => {
   min-width: 0;
 }
 
+/* The title comes first: it keeps room for a few words, and past that the chip gives way. */
 .title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min(5rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -177,7 +182,11 @@ const foldLabel = computed(() => {
 }
 
 .chip {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 1.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.7rem;
   line-height: 1.1rem;
   padding: 0 0.4rem;
