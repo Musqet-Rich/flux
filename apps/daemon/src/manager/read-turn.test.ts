@@ -130,18 +130,35 @@ test('a dropped write, a skipped row and the running step are no newer message',
 });
 
 // A compaction step waiting behind a turn the harness started reads as queued, first, as a held
-// write does (#231), not as what the session is on.
+// write does (#231), not as what the session is on; read idle, it waits for a turn. Its row is no
+// newer message after the last reply.
+const queuedStep = (manager?: string) => {
+  const by = manager === undefined ? {} : { manager };
+  const step = { kind: 'compaction' as const, seq: 3, queued: true as const, ...by };
+  const inFlight = () => ({ turn: [], queued: [{ seq: 4, source: 'operator' }], step });
+  return { supervisor: () => ({ inFlight }) } as unknown as ManagerControlOptions;
+};
+
 test('a compaction step queued behind a turn reads as queued, named as the step', () => {
   const h = setup();
-  const step = { kind: 'compaction' as const, seq: 5, manager: 'm1', queued: true as const };
-  const inFlight = () => ({ turn: [], queued: [{ seq: 7, source: 'operator' }], step });
-  const options = { supervisor: () => ({ inFlight }) } as unknown as ManagerControlOptions;
+  h.log.append('s', { type: 'msg.assistant', payload: { text: 'done' } });
+  h.log.append('s', { type: 'msg.user', payload: { text: 'harness reminder' } });
+  h.log.append('s', { type: 'msg.user', payload: { text: '/compact' } });
   h.sessions.setState('s', 'running');
-  const read = readTurn.of(options, h.record());
-  expect(read.step).toBeUndefined();
-  expect(readTurn.lines(h.log, h.record(), read, t0)).toBe(
+  const running = readTurn.of(queuedStep('m1'), h.record());
+  expect(readTurn.lines(h.log, h.record(), running, t0)).toBe(
     'state: running, on a turn no write started\n' +
-      'queued behind the turn: compaction step, message 5 from manager m1\n' +
-      'queued behind the turn: message 7 from operator\n',
+      'queued behind the turn: compaction step, message 3 from manager m1\n' +
+      'queued behind the turn: message 4 from operator\n',
+  );
+  expect(label(h, running)).toBe(
+    'last assistant message (seq 1, a newer message seq 2 came after it, in full):',
+  );
+  h.sessions.setState('s', 'idle');
+  const idleRead = readTurn.of(queuedStep(), h.record());
+  expect(readTurn.lines(h.log, h.record(), idleRead, t0)).toBe(
+    'state: idle\n' +
+      'waiting for a turn: compaction step, message 3 from flux\n' +
+      'waiting for a turn: message 4 from operator\n',
   );
 });
