@@ -255,3 +255,19 @@ test('a close keeps nothing already sent held: no resend after a restart, and no
   await createContextSequence(h.host).resume();
   expect(h.delivered).toHaveLength(sent);
 });
+
+// flux's own compaction step, sent after the notes turn, reads as queued while a turn the harness
+// started ahead of it reads the model, and past that turn's end, until its compaction shows (#231).
+test("flux's compaction step behind a harness turn is queued until its compaction shows", async () => {
+  const { h } = await started();
+  expect(h.sequence.step()).toMatchObject({ kind: 'notes' });
+  await h.sequence.turnEnded(ended);
+  const seq = h.tracker.log.lastSeq('s1');
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq });
+  h.sequence.line({ events: [], context: { tokens: 200_000, model: 'm' } });
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq, queued: true });
+  await h.sequence.turnEnded({ ...ended, fromSend: false });
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq, queued: true });
+  h.sequence.line({ events: [], compacting: true });
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq });
+});
