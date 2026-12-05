@@ -3,7 +3,7 @@
 // through `--settings`. Fixtures are captured, never hand-edited (engineering.md § Testing); the
 // outputs go through the mechanical scrub (../../scrub-fixtures.ts), part of capturing.
 // Usage: node capture-routing.mjs <scenario> <outDir>
-//   scenario: queued-mid-turn | background-task | stop-hook
+//   scenario: queued-mid-turn | background-task | stop-hook | stop-hook-tasks
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,7 +25,7 @@ writeFileSync(
     "import { appendFileSync, readFileSync } from 'node:fs';",
     "const input = JSON.parse(readFileSync(0, 'utf8'));",
     `appendFileSync(${JSON.stringify(hookLog)}, JSON.stringify(input) + '\\n');`,
-    'if (input.stop_hook_active !== true) {',
+    "if (input.stop_hook_active !== true && !process.argv.includes('--record-only')) {",
     "  process.stdout.write(JSON.stringify({ decision: 'block', reason: 'Report first: reply with the single word reported.' }));",
     '}',
   ].join('\n'),
@@ -54,6 +54,23 @@ const scenarios = {
       hooks: { Stop: [{ hooks: [{ type: 'command', command: `node ${hookScript}` }] }] },
     },
     linger: 5_000,
+  },
+  'stop-hook-tasks': {
+    note: 'A record-only Stop hook (it never blocks) given through --settings. The first message starts two backgrounded Bash commands, a short one that ends during the turn and a long one still running at its stop; the long one ending then starts a turn by itself; the second message, written after that turn, asks for a tool call and no text, as a notify-only turn would.',
+    first: user(
+      'Use the Bash tool twice with run_in_background set to true: first `sleep 2; echo quick-done`, then `sleep 25; echo slow-done`. Do not wait for them. Then use the Bash tool in the foreground to run `sleep 6`. Then reply with the single word started.',
+    ),
+    second: user(
+      'Use the Bash tool to run `true`. This is a test of an empty reply: after the tool result, your final message must be completely empty, with no words at all.',
+    ),
+    // Sent after the turn the long task starts by itself.
+    secondAfter: 2,
+    settings: {
+      hooks: {
+        Stop: [{ hooks: [{ type: 'command', command: `node ${hookScript} --record-only` }] }],
+      },
+    },
+    linger: 40_000,
   },
 };
 
@@ -118,7 +135,7 @@ child.stdout.on('data', (c) => {
   const seen = out.split('\n').filter((l) => l.includes('"type":"result"')).length;
   if (seen === results) return;
   results = seen;
-  if (run.second !== undefined && results === 1) {
+  if (run.second !== undefined && results === (run.secondAfter ?? 1)) {
     input.push(run.second);
     send(run.second);
     return;

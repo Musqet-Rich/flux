@@ -1,6 +1,10 @@
 import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import type { QuietParts } from './idle-lane.ts';
+import type { IdleWatch, Timer } from './idle-watch.ts';
+import { idleWatch } from './idle-watch.ts';
+import { openTasks } from './open-tasks.ts';
 import type { Drafts } from './route-drafts.ts';
 import { routeMarks } from './route-marks.ts';
 import { routeTurn } from './route-turn.ts';
@@ -10,7 +14,15 @@ import type { RowOf, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
-// (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts).
+// (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts). § 4's quiet test
+// reads each session's open tasks (open-tasks.ts) and its hold (`held`, S2-14's), and § 22's idle
+// lane raises a late `idle` (idle-watch.ts).
+
+export interface PartsInput extends Omit<PartsOptions, keyof QuietParts> {
+  held: (session: string) => boolean;
+  now: () => number;
+  schedule: (run: () => void, ms: number) => Timer;
+}
 
 export interface Parts {
   observe: (event: KnownEvent) => void;
@@ -19,6 +31,10 @@ export interface Parts {
   limited: (session: string, since: number) => void;
   operatorWrote: (session: string, seq: number) => void;
   closed: (session: string) => void;
+  // Something that kept the session active (a hold) has ended (idle-watch.ts `recheck`).
+  quietChanged: (session: string) => void;
+  // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
+  exited: (session: string, caused: boolean) => void;
 }
 
 // A top-level `msg.user` row read back from the log by its seq.
@@ -79,15 +95,56 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   if (turnTally.empty(t)) st.tallies.delete(session);
 };
 
-export const routeParts = (o: PartsOptions): Parts => {
+// § 4's quiet test and § 22's idle lane over the tallies.
+const quietParts = (input: PartsInput, tallies: State['tallies']) => {
+  const tasks = openTasks();
+  const quiet = { held: input.held, tasks: (s: string) => tasks.counts(s, input.now()) };
+  const write = (child: string, drafts: Drafts): void => {
+    routeTurn.write(input, child, drafts);
+  };
+  // Between turns every write left is untaken; a nudge sequence's own rows, which a `{self}` turn
+  // leaves in the tally, are not new work.
+  const unconsumed = (s: string): boolean =>
+    turnSources.anySent(input, s, tallies.get(s)?.writes ?? []);
+  const watch = idleWatch({ ...input, probe: quiet, unconsumed, tasks, write });
+  return { tasks, quiet, write, watch };
+};
+
+// The idle lane sees every event even when routing one throws: it runs, then the original error
+// goes on to be logged (create-router.ts).
+const seen = (event: KnownEvent, routing: () => void, watch: Pick<IdleWatch, 'observe'>): void => {
+  try {
+    routing();
+  } catch (error) {
+    watch.observe(event);
+    throw error;
+  }
+  watch.observe(event);
+};
+
+export const routeParts = (input: PartsInput): Parts => {
   const st: State = { tallies: new Map(), ended: new Map() };
   const { tallies, ended } = st;
+  const { tasks, quiet, write, watch } = quietParts(input, tallies);
+  const o: PartsOptions = { ...input, quiet, idle: watch };
   return {
-    write: (child, drafts) => {
-      routeTurn.write(o, child, drafts);
-    },
+    write,
     observe: (event) => {
-      observe(o, st, event);
+      seen(
+        event,
+        () => {
+          tasks.observe(event, input.now());
+          observe(o, st, event);
+        },
+        watch,
+      );
+    },
+    quietChanged: (session) => {
+      watch.recheck(session);
+    },
+    exited: (session, caused) => {
+      tasks.forget(session);
+      watch.exited(session, caused);
     },
     // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
     interrupted: (session) => {
@@ -105,6 +162,8 @@ export const routeParts = (o: PartsOptions): Parts => {
     closed: (session) => {
       tallies.delete(session);
       ended.delete(session);
+      tasks.forget(session);
+      watch.forget(session);
     },
     operatorWrote: (session, seq) => {
       routeMarks.reached(o.marks, o.tree(), session, true);

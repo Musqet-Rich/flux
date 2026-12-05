@@ -7,6 +7,7 @@ import type { SessionStore } from '../create-session-store.ts';
 import { chainScope } from '../manager/chain-scope.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import { contextHigh } from './context-high.ts';
+import type { Parts, PartsInput } from './route-parts.ts';
 import { routeParts } from './route-parts.ts';
 import type { RouterOverride, RouterSinks } from './router-override.ts';
 import { routerOverride } from './router-override.ts';
@@ -39,13 +40,76 @@ export interface Router extends RouterOverride {
   closed: (session: string) => void;
   // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
   forget: (session: string) => void;
+  // What kept the session active under § 4's quiet test has ended (a hold, S2-14's): a routed
+  // captain now quiet raises its `idle` (§ 22).
+  quietChanged: (session: string) => void;
+  // The session's process exited, `caused` by an interrupt or a close, or not: only the current
+  // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
+  exited: (session: string, caused: boolean) => void;
 }
 
 export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
+  // § 4's send hold (S2-14); none until then. The clock and timers § 22's late `idle` uses.
+  held?: PartsInput['held'];
+  now?: () => number;
+  schedule?: PartsInput['schedule'];
 }
+
+const realSchedule: PartsInput['schedule'] = (run, ms) => {
+  const handle = setTimeout(run, Math.max(0, ms));
+  handle.unref();
+  return {
+    cancel: () => {
+      clearTimeout(handle);
+    },
+  };
+};
+
+// Never thrown into the event path, a timer or the supervisor's exit: a routing fault loses one
+// outcome, not the session or the daemon. `what` names it in the log.
+const safely = (what: string, run: () => void): void => {
+  try {
+    run();
+  } catch (error) {
+    console.error(`flux daemon: ${what}: routing failed: ${String(error)}`);
+  }
+};
+
+// § 4's hold and § 22's clock and timers; a timer that fires once the gate has closed, or
+// routing is off, does nothing.
+const quietOptions = (options: RouterOptions, open: () => boolean) => {
+  const schedule = options.schedule ?? realSchedule;
+  return {
+    held: options.held ?? ((): boolean => false),
+    now: options.now ?? Date.now,
+    schedule: (run: () => void, ms: number) =>
+      schedule(() => {
+        if (open()) safely('an idle timer', run);
+      }, ms),
+  };
+};
+
+// § 4's and § 22's calls from outside the event path, each only with the gate open.
+const quietCalls = (
+  parts: Parts,
+  open: () => boolean,
+): Pick<Router, 'quietChanged' | 'exited'> => ({
+  quietChanged: (session) => {
+    if (open())
+      safely(`session ${session}`, () => {
+        parts.quietChanged(session);
+      });
+  },
+  exited: (session, caused) => {
+    if (open())
+      safely(`session ${session}`, () => {
+        parts.exited(session, caused);
+      });
+  },
+});
 
 const audit = new Set(['routed', 'wake', 'escalated']);
 
@@ -54,6 +118,7 @@ export const createRouter = (options: RouterOptions): Router => {
   const open = (): boolean => sinks !== null && routingGate.on(sinks, options.settings);
   const parts = routeParts({
     ...options,
+    ...quietOptions(options, open),
     newId: options.newId ?? ((): string => randomBytes(4).toString('hex')),
     emit: (event) => sinks?.emit(event),
     tree: () => treeIndex(options.sessions),
@@ -63,17 +128,15 @@ export const createRouter = (options: RouterOptions): Router => {
   const overrides = routerOverride({ ...options, parts, live: open, sinks: () => sinks });
   return {
     ...overrides,
+    ...quietCalls(parts, open),
     connect: (given) => {
       sinks = given;
     },
     observe: (event) => {
       if (!open() || audit.has(event.type) || !fluxEvent.isKnown(event)) return;
-      // Never thrown into the event path: a routing fault loses one outcome, not the session.
-      try {
+      safely(`session ${event.session}`, () => {
         parts.observe(event);
-      } catch (error) {
-        console.error(`flux daemon: session ${event.session}: routing failed: ${String(error)}`);
-      }
+      });
     },
     interrupted: (session) => {
       if (open()) parts.interrupted(session);

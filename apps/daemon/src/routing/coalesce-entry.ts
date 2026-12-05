@@ -6,14 +6,19 @@ import type { InboxEntry } from './inbox-entry.ts';
 // nothing and are never superseded. `in_flight` entries are never touched. The survivor stays
 // waking if anything it replaced was, keeps § 20's flags if either had them, the most failures
 // and the earliest arrival (§ 10's clocks), and carries the history and ids of what it replaced.
+// It is waking only by § 22's idle flag (`idleWoke`) when nothing in it woke on its own merits.
 
 const notes = new Set(['context-high', 'write.dropped', 'note']);
 
 const isState = (kind: string): boolean => kind !== 'ask' && !notes.has(kind);
 
-// Whether entries of these two kinds, for one child, coalesce.
-const replaces = (a: string, b: string): boolean =>
-  isState(a) ? isState(b) : a === 'context-high' && b === 'context-high';
+// Whether entries of these two kinds, for one child, coalesce. A late `idle` (§ 22) replaces only
+// an older `idle`, so it never hides the report of the turn it follows; any newer state entry
+// replaces it.
+const replaces = (a: string, b: string): boolean => {
+  if (a === 'idle') return b === 'idle';
+  return isState(a) ? isState(b) : a === 'context-high' && b === 'context-high';
+};
 
 // "done 10:20", on the box's UTC clock.
 const label = (e: Merging): string =>
@@ -24,6 +29,7 @@ export type Merging = Pick<
   InboxEntry,
   | 'kind'
   | 'waking'
+  | 'idleWoke'
   | 'operatorPushed'
   | 'stuckExempt'
   | 'history'
@@ -35,6 +41,8 @@ export type Merging = Pick<
 
 export interface Merged {
   waking: boolean;
+  // Waking only by § 22's idle flag: no entry in it woke on its own merits.
+  idleWoke: boolean;
   operatorPushed: boolean;
   stuckExempt: boolean;
   history: string;
@@ -44,8 +52,14 @@ export interface Merged {
 }
 
 // `survivor` absorbing `older` (oldest first, all of them replaced).
+const ownWaking = (e: Merging): boolean => e.waking && !e.idleWoke;
+
 const merge = (survivor: Merging, older: readonly InboxEntry[]): Merged => ({
   waking: survivor.waking || older.some((e) => e.waking),
+  idleWoke:
+    (survivor.waking || older.some((e) => e.waking)) &&
+    !ownWaking(survivor) &&
+    !older.some((e) => ownWaking(e)),
   operatorPushed: survivor.operatorPushed || older.some((e) => e.operatorPushed),
   stuckExempt: survivor.stuckExempt || older.some((e) => e.stuckExempt),
   history:
@@ -61,7 +75,14 @@ const merge = (survivor: Merging, older: readonly InboxEntry[]): Merged => ({
 const replaced = (child: string, kind: string, queued: readonly InboxEntry[]): InboxEntry[] =>
   queued.filter((e) => e.child === child && e.state === 'queued' && replaces(kind, e.kind));
 
+// The queued entries of `child` that would replace one of `kind`: a newer one that absorbs it when
+// it goes back to `queued`. The relation is one-way for a late `idle`.
+const replacing = (child: string, kind: string, queued: readonly InboxEntry[]): InboxEntry[] =>
+  queued.filter((e) => e.child === child && e.state === 'queued' && replaces(e.kind, kind));
+
 export const coalesceEntry: {
   merge: typeof merge;
+  replaces: typeof replaces;
   replaced: typeof replaced;
-} = { merge, replaced };
+  replacing: typeof replacing;
+} = { merge, replaces, replaced, replacing };
