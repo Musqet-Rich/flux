@@ -159,7 +159,7 @@ release, do not roll it out.
 
 ## What's new
 
-`apps/daemon/src/help/whats-new.ts` (ADR 0050) is the one maintained list of what changed in each
+`apps/daemon/src/help/whats-new.ts` (ADR 0051) is the one maintained list of what changed in each
 version, for agents and the operator: a few short, plain bullets per version, newest first, in
 British English with no em-dashes. It ships inside the daemon, so the box reads it offline:
 `flux_help` has a "What's new" topic (the running version and the three before it), and the message
@@ -181,6 +181,9 @@ The release notes template is that section, then GitHub's generated list:
 
 <GitHub's generated "What's Changed" list>
 ```
+
+A prerelease tag (`vX.Y.Z-rc.1`) needs a section of its own under that exact version, or the
+release workflow fails it: prereleases are otherwise not supported.
 
 `node scripts/whats-new.mjs X.Y.Z` prints the section; the release workflow runs it before it builds
 anything and **fails** when the version has no section, so a release cannot go out without one.

@@ -44,7 +44,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_ENV"
 
-      # The notes open with a short human summary taken from the what's-new source (ADR 0050).
+      # The notes open with a short human summary taken from the what's-new source (ADR 0051).
       # A version with no section FAILS here, before anything is built or drafted: rename the
       # source's Unreleased section to the version in the bump commit, then move the tag.
       - name: What's new for this version

@@ -12,7 +12,7 @@ import { updateTexts } from './update-texts.ts';
 // that work to its manager instead of resuming it: done in a `self` turn it would never be
 // reported, and the manager would send it again. A session gone or archived since is skipped; a
 // send that fails loses that one message, logged, never the start. Each message ends with a short
-// note of what is new since the version it replaced (ADR 0050).
+// note of what is new since the version it replaced (ADR 0051).
 
 export interface TellDeps {
   // The running version, which the update installed.

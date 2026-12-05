@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 import { whatsNew } from './whats-new.ts';
 
-// The source's own rules (whats-new.ts, ADR 0050), so a slip fails the gate rather than a release.
+// The source's own rules (whats-new.ts, ADR 0051), so a slip fails the gate rather than a release.
 
 const versions = whatsNew.map((section) => section.version);
 const released = versions.filter((version) => version !== 'Unreleased');

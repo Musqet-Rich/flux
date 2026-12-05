@@ -1,4 +1,4 @@
-// What's new in each release, for agents and the operator (ADR 0050). The one maintained source:
+// What's new in each release, for agents and the operator (ADR 0051). The one maintained source:
 // it is BUNDLED INTO THE BINARY like manual.ts (docs/ does not ship), so `flux_help` and the
 // message after a self-update read it, and the release workflow reads it through
 // scripts/whats-new.mjs for the release notes. Newest first.
@@ -26,7 +26,7 @@ export const whatsNew: WhatsNewSection[] = [
       "flux_session_read opens with the session's state and the message its turn is working on, including messages held during a compaction or queued behind the turn.",
       'A progress report with `needs: none` no longer wakes the manager: it rides along with the next delivery.',
       'Cancelling flux_pr_wait or flux_pr_status ends the wait on the box too. pi sessions now have both PR tools, and captains are told to wait on CI with flux_pr_wait rather than poll gh.',
-      'The PR poller stops watching a PR a session only asked about after 24 hours, and a checks wait ends with no_checks when the head has no CI for 3 minutes.',
+      'The PR poller stops watching a PR a session only asked about 24 hours after that session last asked, and keeps at most 20 such PRs per session. A checks wait ends with no_checks when the head has no CI for 3 minutes.',
       'Switching daemons in the app lands on the session that was open there, or the first one in the tree.',
       'The sidebar header is tidier and session titles keep their words before the state chip gives way.',
     ],

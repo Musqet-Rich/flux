@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { whatsNewNotes } from './whats-new-notes.ts';
 
-// ADR 0050: one source, read three ways.
+// ADR 0051: one source, read three ways.
 
 const sections = [
   { version: 'Unreleased', bullets: ['on main'] },
@@ -17,7 +17,7 @@ const sections = [
 test('the topic shows the running version and a few before it, never Unreleased', () => {
   const topic = whatsNewNotes.topic('1.7.0', sections);
   expect(topic.title).toBe("What's new");
-  expect(topic.body).toContain('This is 1.7.0.');
+  expect(topic.body).toContain('This is v1.7.0.');
   expect(topic.body).toContain('v1.7.0\n- seven a\n- seven b\n- seven c');
   expect(topic.body).toContain('v1.4.0\n- four');
   expect(topic.body).not.toContain('eight');
@@ -27,13 +27,13 @@ test('the topic shows the running version and a few before it, never Unreleased'
 
 test('a version with no notes says so', () => {
   expect(whatsNewNotes.topic('0.0.0-dev', sections).body).toBe(
-    'This is 0.0.0-dev. No notes are recorded for it yet.',
+    'This is v0.0.0-dev. No notes are recorded for it yet.',
   );
 });
 
 test('the note after an update covers the versions after the old one up to the new, capped', () => {
   expect(whatsNewNotes.since('1.5.0', '1.7.0', sections)).toBe(
-    'New in 1.7.0:\n- seven a\n- seven b\n- seven c\n- six a\n- six b',
+    'New since v1.5.0:\n- seven a\n- seven b\n- seven c\n- six a\n- six b',
   );
   const capped = whatsNewNotes.since('1.5.0', '1.8.0', sections);
   expect(capped).toContain('- eight a\n- eight b\n- seven a\n- seven b\n- seven c');
@@ -42,12 +42,12 @@ test('the note after an update covers the versions after the old one up to the n
 });
 
 test('with no old version the note covers only the new one; nothing new says nothing', () => {
-  expect(whatsNewNotes.since(null, '1.6.0', sections)).toBe('New in 1.6.0:\n- six a\n- six b');
+  expect(whatsNewNotes.since(null, '1.6.0', sections)).toBe('New in v1.6.0:\n- six a\n- six b');
+  expect(whatsNewNotes.since('1.5.0', '1.6.0', sections)).toBe('New in v1.6.0:\n- six a\n- six b');
   expect(whatsNewNotes.since('1.8.0', '1.9.0', sections)).toBeUndefined();
 });
 
-test('the release notes take exactly the version cut, or nothing', () => {
-  expect(whatsNewNotes.release('1.6.0', sections)).toBe("## What's new\n\n- six a\n- six b\n");
-  expect(whatsNewNotes.release('1.9.0', sections)).toBeNull();
-  expect(whatsNewNotes.release('1.2.0', [{ version: '1.2.0', bullets: [] }])).toBeNull();
+test('a new version that is not one says nothing, like an unknown old one', () => {
+  expect(whatsNewNotes.since('1.5.0', 'garbage', sections)).toBeUndefined();
+  expect(whatsNewNotes.since(null, 'Unreleased', sections)).toBeUndefined();
 });
