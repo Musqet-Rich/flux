@@ -32,7 +32,9 @@ test('a flat session, the field marshal and an orphan get the line; a child neve
 test('the Flux prompt keeps the flux_ask piece apart and appends after itself', () => {
   const base = fluxPrompt.system();
   expect(base).toMatch(/^You are running unattended under Flux\./u);
-  expect(base).toContain(fluxPrompt.decisions);
+  expect(base).toContain(fluxPrompt.decisions.on);
+  expect(fluxPrompt.system(undefined, { ask: true })).toBe(base);
+  expect(fluxPrompt.system(undefined, { ask: false })).toContain(fluxPrompt.decisions.off);
   expect(base).not.toContain(fluxPrompt.operatorReply);
   expect(fluxPrompt.system('role')).toBe(`${base}\n\nrole`);
 });
