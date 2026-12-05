@@ -82,16 +82,17 @@ test('with the chain gate closed, or routing off, every event is judged flat', (
   expect(both(off)).toEqual(new Set(['flat']));
 });
 
-test("the field marshal's own turn pushes a new question, never a repeat or a quiet done", () => {
+test("the field marshal's own turn pushes a new question and a done with a needs:, nothing else", () => {
   const t = routerHarness();
   const notifies = [note('done'), note('blocked', 'merge?'), note('info', 'still merge?')];
   t.turn('fm', { notifies });
-  t.turn('fm', { notifies: [note('done', 'deploy?')] });
+  t.turn('fm', { notifies: [note('info', 'merge, really?'), note('done', 'deploy?')] });
   expect(ruled(t, 'fm')).toEqual([
     ['notify', mute],
     ['notify', push(asking, 'notify', report('merge?'))],
     ['notify', mute],
     ['notify', mute],
+    ['notify', push(['done'], 'notify', report('deploy?'))],
   ]);
 });
 

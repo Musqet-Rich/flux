@@ -57,12 +57,11 @@ const question = (n: Notify): boolean => n.level === 'blocked' || (n.level === '
 const selfOnly = (sources: readonly string[]): boolean =>
   sources.length === 1 && sources[0] === 'self';
 
-// A repeat (§ 19): the session's question is still pending from an earlier turn, or one was
-// asked since the operator's last write or answer reached it (`asked`, phone-rule.ts). A repeat
-// pushes nothing. On the operator's turn a `done` reports as today whatever its `needs:` says;
-// on another, one whose `needs:` is not `none` qualifies under `notifyOnDone` unless the
-// session's question is pending or one was asked (`asked`). A wake turn's notify waits for the
-// turn's end.
+// A question's repeat (§ 19): the session's question is still pending from an earlier turn, or
+// one was asked since the operator's last write or answer reached it (`asked`, phone-rule.ts). A
+// repeat pushes nothing. A `done` is no question: on the operator's turn it reports as today
+// whatever its `needs:` says, and on another one whose `needs:` is not `none` qualifies under
+// `notifyOnDone` on its own (§ 13). A wake turn's notify waits for the turn's end.
 const notify = (
   o: MarshalOptions,
   session: string,
@@ -76,7 +75,7 @@ const notify = (
   const fresh = !o.marks.has(session, 'pending') && !asked;
   if (question(n)) return fresh ? push(asking, 'notify', n.summary) : mute;
   if (operator) return flat;
-  return n.level === 'done' && needs(n) && fresh ? push(['done'], 'notify', n.summary) : mute;
+  return n.level === 'done' && needs(n) ? push(['done'], 'notify', n.summary) : mute;
 };
 
 // Whether a notify a wake turn holds back is a repeat: a question while one is pending or was
@@ -134,13 +133,14 @@ const relayed = (
   if (outcome?.asked === 'new' && freshQuestion(kept.held, kept.asked)) {
     return push(asking, 'notify', outcome.text);
   }
-  // Any question the outcome did not count as new was a repeat.
+  // Any question the outcome did not count as new was a repeat; a `done` reports as today.
   const items = turn.notifies.map((n) => ({ n, repeat: question(n) }));
   return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
 };
 
-// A wake end whose question is a repeat still reports: its last held `done` whose `needs:` is
-// not `none`, as such a `done` qualifies on its own; a quiet `done` or an idle does not (§ 13).
+// A wake end with no fresh question to push still reports its last held `done` whose `needs:`
+// is not `none`, which qualifies on its own on every turn; a quiet `done` or an idle does not
+// (§ 13).
 const reportOf = (held: readonly Held[]): PhoneVerdict => {
   const told = held.findLast((h) => h.n.level === 'done' && needs(h.n));
   return told === undefined ? mute : push(['done'], 'notify', told.n.summary);
@@ -165,11 +165,11 @@ const wakeEnd = (
     return push('always', 'notify', stopped);
   }
   if (relay) return relayed(turn, outcome, kept);
-  if (outcome?.asked === 'new') {
-    return freshQuestion(kept.held, kept.asked)
-      ? push(asking, 'notify', text)
-      : reportOf(kept.held);
+  if (outcome?.asked === 'new' && freshQuestion(kept.held, kept.asked)) {
+    return push(asking, 'notify', text);
   }
+  const report = reportOf(kept.held);
+  if (report.kind === 'push') return report;
   if (outcome !== undefined && !outcome.reported && outcome.asked === null) {
     return push(['ask'], 'notify', text);
   }

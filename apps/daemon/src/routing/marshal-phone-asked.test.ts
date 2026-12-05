@@ -91,10 +91,38 @@ test("a manager's answer does not end the operator's repeat", () => {
   expect(notifies(t, 'fm')).toEqual([mute]);
 });
 
-test('a done with a needs: is muted once a question was asked in the turn', () => {
+test('a done with a needs: reports on its own after a question in the turn', () => {
   const t = routerHarness();
   t.turn('fm', { notifies: [note('blocked', 'which?'), note('done', 'a key')] });
-  expect(notifies(t, 'fm')).toEqual([push(asking, 'notify', report('which?')), mute]);
+  expect(notifies(t, 'fm')).toEqual([
+    push(asking, 'notify', report('which?')),
+    push(['done'], 'notify', report('a key')),
+  ]);
+});
+
+test('an ask, its repeat, then a done with a needs: pushes the done', () => {
+  const t = routerHarness();
+  t.turn('fm', { end: 'open' });
+  t.append('fm', 'ask', { askId: 'k', question: 'A or B?', timeoutAt: 'x' });
+  t.append('fm', 'notify', note('blocked', 'A or B?'));
+  t.append('fm', 'notify', note('done', 'a key'));
+  expect(notifies(t, 'fm')).toEqual([mute, push(['done'], 'notify', report('a key'))]);
+});
+
+test('a wake turn with only a done with a needs: pushes it at the end', () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('fm', { provenance: ['wake'], notifies: [note('done', 'a key')] });
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(['done'], 'notify', report('a key')));
+});
+
+test("a wake turn's pending repeat, then a done with a needs:, pushes the done", () => {
+  const t = routerHarness();
+  t.turn('fm', { notifies: [note('blocked', 'which?')] });
+  t.setState('c', 'running');
+  const said = [note('blocked', 'which?'), note('done', 'a key')];
+  t.turn('fm', { provenance: ['wake'], notifies: said });
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(['done'], 'notify', report('a key')));
 });
 
 test('a held question still pushes at the end after a different ask went out and timed out', () => {
