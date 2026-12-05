@@ -81,6 +81,15 @@ test("a background PR wait's send is the `pr` source, alone or folded into a run
   await h.supervisor.close();
 });
 
+// ADR 0059: a local script's `flux send` is its own source too, never `self`.
+test("a local script's send is the `script` source", async () => {
+  const h = await sessionHarness();
+  await h.supervisor.send('disk 91%', [], [], null, [], 'script');
+  await until(() => types(h.emitted).includes('turn.ended'));
+  expect(started(h.emitted)).toEqual([['script']]);
+  await h.supervisor.close();
+});
+
 test("the agent's own /compact adds nothing to the turn it is sent in, and its own is self", async () => {
   const env = { FLUX_FAKE_FIXTURE: compactFixture, FLUX_FAKE_BY_KIND: '1' };
   const h = await sessionHarness({ ...env, FLUX_FAKE_HANG_PREFIX: 'go' });

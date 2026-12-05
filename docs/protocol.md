@@ -190,7 +190,7 @@ type FluxEvent =
   | Envelope<'msg.assistant', { text: string }>
   | Envelope<'tool.start', { toolId: string; name: string; input: unknown; summary: string }>
   | Envelope<'tool.end', { toolId: string; ok: boolean; summary: string; output?: unknown }>
-  | Envelope<'turn.started', { provenance?: string[]; writes?: number[] }> // a turn began, the session going from `idle` or `ended` to `running` (ADR 0042 § 4); `provenance` is the sources of the writes it takes: `operator`, `manager:<session>`, `wake`, `pr`, `self` (an open set), empty for a turn the agent started itself; `writes`, the seqs of the `msg.user` rows it took as its own
+  | Envelope<'turn.started', { provenance?: string[]; writes?: number[] }> // a turn began, the session going from `idle` or `ended` to `running` (ADR 0042 § 4); `provenance` is the sources of the writes it takes: `operator`, `manager:<session>`, `wake`, `pr`, `script`, `self` (an open set), empty for a turn the agent started itself; `writes`, the seqs of the `msg.user` rows it took as its own
   | Envelope<
       'turn.ended',
       {

@@ -9,12 +9,14 @@ import type { PrWakes } from './create-pr-wakes.ts';
 import type { PrControlOptions } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 import type { HandlerContext } from './handler-context.ts';
+import { scriptSend } from './script-send.ts';
 
 // Wires the control socket (ADR 0008) to its handler at `<dataDir>/control.sock`. The manager ops
 // (ADR 0025) are built here from a lazy `ctx` getter, so the composition root can wire the socket
 // before the handler context exists (create-daemon.ts). The PR tools' verbs (`pr.status`,
 // `pr.wait`, ADR 0045) go straight to pr-control.ts: they read only the PR poller and the log. A
 // background `pr.wait` (ADR 0058) goes to the daemon's kept waits (create-pr-wakes.ts) instead.
+// A local script's `script.send` (ADR 0059) goes to script-send.ts.
 
 export interface AttachedControl extends ControlSocket {
   path: string;
@@ -54,6 +56,7 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
           ? prWakes.start(request)
           : prControl.wait(prs, request, signal);
       }
+      if (request.type === 'script.send') return scriptSend.send(options, request);
       return handle(request, signal);
     },
   });

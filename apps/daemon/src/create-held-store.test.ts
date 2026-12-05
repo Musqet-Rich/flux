@@ -22,6 +22,7 @@ test('held writes keep their sender, kind, prompt and files, oldest first, until
   held.hold('s2', { seq: 1, sender: { kind: 'other' }, kind: 'write', prompt: 'c', files: [] });
   held.hold('s2', { seq: 2, sender: { kind: 'wake' }, kind: 'write', prompt: 'd', files: [] });
   held.hold('s2', { seq: 3, sender: { kind: 'pr' }, kind: 'write', prompt: 'e', files: [] });
+  held.hold('s2', { seq: 4, sender: { kind: 'script' }, kind: 'write', prompt: 'f', files: [] });
   const reopened = createHeldStore(db);
   expect(reopened.held('s1')).toEqual([
     { seq: 5, sender: { kind: 'operator' }, kind: 'command', prompt: '/x', files: [file] },
@@ -31,6 +32,7 @@ test('held writes keep their sender, kind, prompt and files, oldest first, until
     { kind: 'other' },
     { kind: 'wake' },
     { kind: 'pr' },
+    { kind: 'script' },
   ]);
   reopened.unhold('s1', 5);
   expect(reopened.held('s1').map((w) => w.seq)).toEqual([7]);

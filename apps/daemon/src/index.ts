@@ -33,6 +33,7 @@ import { runUpdateCheck } from './update/run-update-check.ts';
 //   FLUX_OPENCODE    the opencode binary, default `opencode` on PATH (ADR 0027)
 //   FLUX_PUSH_SUBJECT VAPID contact (mailto: or https: URL) shown to push services
 //   FLUX_QR_INVERT   set to 1 on a light terminal; the pairing QR is drawn for a dark one
+// `flux send <session> [text]` hands a local script's message to a session over the socket.
 // `flux help [term]` prints the bundled operator manual (help/manual.ts) — the topic overview with
 // no term, or the section matching the term — needing no relay URL, daemon or socket. `flux pair`
 // asks a running daemon for a fresh pairing URL over its control socket. `flux
@@ -85,11 +86,12 @@ const controlRequest = (request: Record<string, unknown>): Promise<Record<string
         return;
       }
       const result = isRecord(reply) ? reply['result'] : null;
+      const refusal = isRecord(reply) && isString(reply['error']) ? reply['error'] : 'refused';
       if (isRecord(result)) {
         settle(() => {
           resolve(result);
         });
-      } else fail('internal', 'daemon refused');
+      } else fail('internal', `daemon: ${refusal}`);
     });
     client.on('close', () => {
       fail('internal', 'daemon closed without replying');
@@ -126,6 +128,32 @@ const removeDevice = async (daemon: Daemon, deviceId: string): Promise<void> => 
 if (command === 'pair') {
   try {
     printPairing(await pairViaSocket());
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+// `flux send <session> [text…]` (ADR 0059): a local script's message to a session, the text its
+// arguments joined, or stdin with none. The daemon labels it as data from a local script, with no
+// authority, before the agent sees it. Like `flux pair`, it needs only the running daemon.
+const readStdin = async (): Promise<string> => {
+  process.stdin.setEncoding('utf8');
+  let text = '';
+  for await (const chunk of process.stdin) text += String(chunk);
+  return text.replace(/\n$/u, '');
+};
+
+if (command === 'send') {
+  const [target, ...words] = process.argv.slice(3);
+  try {
+    if (target === undefined || target === '') {
+      throw new DaemonError('bad_params', 'use: flux send <session> [text…] (no text: stdin)');
+    }
+    const text = words.length > 0 ? words.join(' ') : await readStdin();
+    const sent = await controlRequest({ type: 'script.send', target, text });
+    console.log(sent['deferred'] === true ? 'held: delivered once the session compacts' : 'sent');
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
@@ -299,7 +327,7 @@ if (command === 'daemon') {
   await daemon.stop();
 } else {
   console.error(
-    `unknown command ${command}; use: flux daemon | flux pair | flux help [term] | flux update --check | flux devices ls | flux devices rm <id> | flux service install|uninstall|status`,
+    `unknown command ${command}; use: flux daemon | flux pair | flux send <session> [text] | flux help [term] | flux update --check | flux devices ls | flux devices rm <id> | flux service install|uninstall|status`,
   );
   await daemon.stop();
   process.exit(2);

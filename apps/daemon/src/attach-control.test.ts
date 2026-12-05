@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, stat } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +12,8 @@ import { createAskRegistry } from './create-ask-registry.ts';
 import { DaemonError } from './daemon-error.ts';
 
 // The control socket as the daemon wires it: the PR tools' verbs reach the PR poller (ADR 0045),
-// a background wait the daemon's kept waits (ADR 0058), every other verb the control handler.
+// a background wait the daemon's kept waits (ADR 0058), a script's send script-send.ts (ADR 0059),
+// every other verb the control handler.
 
 let control: AttachedControl | null = null;
 
@@ -101,4 +102,15 @@ test('a background wait is answered at once, and its end is sent to the session'
   expect(await send(path, { ...request, session: 'ghost', background: true })).toMatchObject({
     ok: false,
   });
+});
+
+// ADR 0059: `flux send` has no check but the socket's mode, so only the daemon's user may write.
+test("the socket is the daemon user's alone, and a script's send goes to the session", async () => {
+  const { path } = await attach();
+  expect((await stat(path)).mode & 0o777).toBe(0o600);
+  const request = { type: 'script.send', target: 's1', text: 'disk at 91%' };
+  // The rig's supervisor is `unused`: reaching it is reaching the session (script-send.test.ts).
+  expect(await send(path, request)).toEqual({ ok: false, error: 'unused' });
+  expect(await send(path, { ...request, target: 'ghost' })).toMatchObject({ ok: false });
+  expect(await send(path, { ...request, text: '' })).toEqual({ ok: false, error: 'bad request' });
 });

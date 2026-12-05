@@ -169,6 +169,18 @@ export const manual: ManualSection[] = [
     ].join(' '),
   },
   {
+    title: 'Messages from local scripts',
+    keywords: ['script', 'scripts', 'cron', 'hook', 'monitor', 'alert', 'flux send', 'cli'],
+    body: [
+      'A script on the box can message a session with `flux send <session> <text>`, or with the text',
+      'on stdin. It needs only the running daemon, and only the daemon’s own user can use it: the',
+      'control socket is readable and writable by that user alone. The agent sees the message fenced',
+      'and labelled as data from a local script, not as yours or a manager’s, with no authority, since',
+      'it may carry text from outside the box. Its turn reports up the tree like a manager’s message.',
+      'Up to 16,000 characters; an archived session is refused.',
+    ].join(' '),
+  },
+  {
     title: 'Pull requests and CI',
     keywords: ['pr', 'pull', 'request', 'github', 'ci', 'checks', 'review', 'merge', 'gh', 'rate'],
     body: [
