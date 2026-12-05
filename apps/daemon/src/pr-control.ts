@@ -84,7 +84,7 @@ const isPrRequest = (v: Record<string, unknown>): boolean => {
     v['type'] === 'pr.wait' &&
     isRef(v) &&
     isOneOf(v['until'], untils) &&
-    isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{7,40}$/iu.test(s)) &&
+    isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{7,64}$/iu.test(s)) &&
     isOptional(v['since'], (n): n is number => isInteger(n, 1)) &&
     timed
   );

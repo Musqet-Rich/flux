@@ -52,7 +52,7 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
   await expect(call('flux_pr_wait', { pr: 'o/r#7' })).rejects.toThrow('until must be one of');
   const base = { pr: 'o/r#7', until: 'checks' };
   await Promise.all(
-    ['HEAD', 'main', 'abcdef', 12, 'g123456'].map((sha) =>
+    ['HEAD', 'main', 'abcdef', 12, 'g123456', 'a'.repeat(65)].map((sha) =>
       expect(call('flux_pr_wait', { ...base, sha })).rejects.toThrow('sha must be a commit hash'),
     ),
   );
@@ -68,6 +68,18 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
 
 const status = (reply: unknown) =>
   prTools.call(control(reply), 's1')('flux_pr_status', { pr: 'o/r#7' });
+
+// Friction F8: a full hash is taken, SHA-1's 40 hex digits and SHA-256's 64.
+test.each([40, 64])('a wait takes a full %i-digit commit hash', async (digits) => {
+  const sent: Record<string, unknown>[] = [];
+  const daemon = (request: Record<string, unknown>) => {
+    sent.push(request);
+    return Promise.resolve(pending);
+  };
+  const sha = 'a'.repeat(digits);
+  await prTools.call(daemon, 's1')('flux_pr_wait', { pr: 'o/r#7', until: 'checks', sha });
+  expect(sent).toMatchObject([{ sha }]);
+});
 
 test('an answer not in the daemon’s shape is an error, not a guess', async () => {
   await expect(status({})).rejects.toThrow('unreadable PR answer');
