@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 
+import { useBackCloses } from '../composables/useBackCloses.ts';
 import { useEscape } from '../composables/useEscape.ts';
 import { useModalFocus } from '../composables/useModalFocus.ts';
 import type { Store } from '../store/create-store.ts';
@@ -10,9 +11,10 @@ import TreeButton from './TreeButton.vue';
 // The phone's way to its sessions (ADR 0042 § 17): the tree button (TreeButton, badged with how
 // many sessions need the operator, a dot instead when none does but something is unread), and
 // the open session's title and state dot, either of which opens the tree as a left drawer, full
-// height and 85% wide. No edge swipe: it would fight the browser's back gesture. The drawer is a
-// modal dialog (useModalFocus): focus moves in, Tab stays inside, and Escape, a tap on the
-// backdrop, a choice or a move elsewhere closes it, giving the focus back to what opened it, or,
+// height and 85% wide. No edge swipe: it would fight the browser's back gesture, which instead
+// closes it through a history entry of its own (useBackCloses). The drawer is a modal dialog
+// (useModalFocus): focus moves in, Tab stays inside, and Back, Escape, a tap on the backdrop, a
+// choice or a move elsewhere closes it, giving the focus back to what opened it, or,
 // when the screen turned wide and hid that, to the sidebar's tree button (TreeSidebar).
 // The tree stays mounted, hidden with the drawer, since it keeps the unread counts and folds.
 // `phone` is false on a wide screen, where the host hides this, and only then does this tree
@@ -40,8 +42,9 @@ const show = (event: MouseEvent): void => {
   opener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   open.value = true;
 };
+const back = useBackCloses(open);
 const close = (): void => {
-  open.value = false;
+  back.close();
 };
 useEscape(close, open);
 useModalFocus(
@@ -50,21 +53,31 @@ useModalFocus(
   () => opener,
   () => document.querySelector<HTMLElement>('#sidebar-tree-button'),
 );
-// A wide screen hides this, and a move the drawer did not make (Back, a notification's session)
-// leaves it behind: either way it shuts.
-watch(() => [props.phone, props.active, props.screen] as const, close);
+// A wide screen hides this: it shuts, popping its history entry, so the next Back is not spent
+// on it. A move the drawer did not make (a notification's session) leaves it behind: it shuts,
+// its entry left under the move's own (useBackCloses).
+watch(
+  () => props.phone,
+  () => {
+    back.close();
+  },
+);
+watch(() => [props.active, props.screen] as const, back.drop);
 
 const choose = (session: string): void => {
-  close();
-  emit('select', session);
+  back.close(() => {
+    emit('select', session);
+  });
 };
 const create = (): void => {
-  close();
-  emit('create');
+  back.close(() => {
+    emit('create');
+  });
 };
 const archived = (): void => {
-  close();
-  emit('archived');
+  back.close(() => {
+    emit('archived');
+  });
 };
 const badge = (count: number, unseen: number): void => {
   needsYou.value = count;

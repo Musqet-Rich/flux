@@ -21,7 +21,11 @@ const summary = (session: string, extra: Partial<SessionSummary> = {}): SessionS
   ...extra,
 });
 
-const setup = async (hello: { sessions: SessionSummary[]; attention?: boolean }) => {
+const setup = async (hello: {
+  sessions: SessionSummary[];
+  attention?: boolean;
+  hierarchy?: boolean;
+}) => {
   const box = await pairedStore([], {
     hello: () => ({ protocol: 1, daemon: 'box', ...hello }),
   });
@@ -42,6 +46,17 @@ test('a box that computes attention says so in its hello', async () => {
 test('a box from before attention leaves the tree on the session state', async () => {
   const { store } = await setup({ sessions: [summary('s1')] });
   expect(store.state.attentionCapable).toBe(false);
+  store.stop();
+});
+
+// The tree calls follow `hello.hierarchy` alone: `attention` without it offers none.
+test.each([
+  [{ attention: true }, false],
+  [{ attention: true, hierarchy: true }, true],
+])('a hello with %j takes the tree calls: %s', async (flags, expected) => {
+  const { store } = await setup({ sessions: [summary('s1')], ...flags });
+  await until(() => store.state.attentionCapable);
+  expect(store.state.hierarchy).toBe(expected);
   store.stop();
 });
 
@@ -70,9 +85,13 @@ test('session.parent restates the whole tree position', async () => {
   await until(() => find(store.state.sessions, 'c')?.parent === 'm');
   expect(find(store.state.sessions, 'c')).toMatchObject({ chain: true });
   expect(find(store.state.sessions, 'c')?.down).toBeUndefined();
-  await relay.ephemeral({ type: 'session.parent', session: 'c' });
+  await relay.ephemeral({ type: 'session.parent', session: 'c', wasUnder: 'm' });
   await until(() => find(store.state.sessions, 'c')?.parent === undefined);
   expect(find(store.state.sessions, 'c')?.chain).toBeUndefined();
+  expect(find(store.state.sessions, 'c')?.wasUnder).toBe('m');
+  await relay.ephemeral({ type: 'session.parent', session: 'c', parent: 'm' });
+  await until(() => find(store.state.sessions, 'c')?.parent === 'm');
+  expect(find(store.state.sessions, 'c')?.wasUnder).toBeUndefined();
   expect(find(store.state.sessions, 'm')).toMatchObject({ chain: true });
   store.stop();
 });

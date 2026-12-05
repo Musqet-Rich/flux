@@ -107,6 +107,28 @@ test('rename sends the title and leaves the list to the session.renamed event', 
   store.stop();
 });
 
+// A plain manager made a general (ADR 0042 § 1): what it could not adopt is kept for the hint.
+const changes: Record<string, { adopted: string[]; unassigned: string[] }> = {
+  p: { adopted: ['a'], unassigned: ['b', 'c'] },
+  q: { adopted: ['c'], unassigned: [] },
+};
+const changeOf = (session: string) => changes[session] ?? { adopted: [], unassigned: [] };
+test('setParent keeps the sessions the new general left Unassigned, and reads the list', async () => {
+  const { store, calls } = await pairedStore([], {
+    'sessions.setParent': (p) => changeOf(p.session),
+    'sessions.list': () => [listed],
+  });
+  store.state.leftUnassigned = { a: 'old' };
+  expect(await store.setParent('p', 'm')).toBe(true);
+  expect(store.state.leftUnassigned).toEqual({ b: 'p', c: 'p' });
+  expect(calls('sessions.list')).toHaveLength(1);
+  // A later move of `b`, and `c` adopted elsewhere, take their hints away.
+  await store.setParent('b', null);
+  await store.setParent('q', 'm');
+  expect(store.state.leftUnassigned).toEqual({});
+  store.stop();
+});
+
 // The place under the tabs follows the worktree: the box logs `session.head` when HEAD moved,
 // and the summary takes it as its `head`, as it takes a rename, with no list refresh; the
 // created branch stays what it was.

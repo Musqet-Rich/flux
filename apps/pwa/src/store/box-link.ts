@@ -176,7 +176,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   i.state.contextSettings = hello.context === true;
   i.state.alerts = hello.alerts === true;
   i.state.attentionCapable = hello.attention === true;
-  i.state.hierarchy = hello.attention === true;
+  i.state.hierarchy = hello.hierarchy === true;
   i.state.preview = hello.preview === true;
   // A self-update succeeded when the box comes back on the version we asked it to install: the
   // channel dropped on its exit, reconnect brought the new `hello.version`, so clear the banner.
@@ -335,7 +335,7 @@ const onTree = (
   const fields: Record<string, string | number | boolean | undefined> =
     data.type === 'session.attention'
       ? { attention: data.attention, lastStatus: data.lastStatus, unreadSeq: data.unreadSeq }
-      : { parent: data.parent, chain: data.chain, down: data.down };
+      : { parent: data.parent, chain: data.chain, down: data.down, wasUnder: data.wasUnder };
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined) Reflect.deleteProperty(summary, key);
     else Reflect.set(summary, key, value);

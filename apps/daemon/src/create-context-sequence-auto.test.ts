@@ -77,18 +77,22 @@ test('three errored attempts count as a failure: told at red, retried only after
   const errored = { ...ended, errored: true };
   await h.sequence.turnEnded(ended);
   expect(await h.sequence.turnEnded(errored)).toBe(false);
-  await h.sequence.turnEnded(ended);
+  // Retried at the next paced delivery (§ 12), never straight after the next turn.
+  expect(await h.sequence.turnEnded(ended)).toBe(false);
+  expect(prompts(h)).toEqual([compact]);
+  await autoHarness.hold(h, 'wake one', true);
   await h.sequence.turnEnded(errored);
+  // The held write goes after the errored attempt; its turn's end does not retry either.
+  expect(await h.sequence.turnEnded(ended)).toBe(false);
   expect(h.tracker.pushes).toEqual([]);
-  await h.sequence.turnEnded(ended);
+  await autoHarness.hold(h, 'wake two', true);
   await h.sequence.turnEnded(errored);
-  expect(prompts(h)).toEqual([compact, compact, compact]);
-  // Nothing was held, so the failure rides on the manager's idle push, forced.
+  expect(prompts(h)).toEqual([compact, compact, 'wake one', compact, 'wake two']);
+  expect(auto(h)).toMatchObject({ due: 0, uncapped: 1, trigger_tokens: 370_000 });
+  await h.sequence.turnEnded(ended);
   expect(h.tracker.tracker.idleNote('s1')).toMatchObject({
     text: expect.stringContaining('three errored attempts in a row'),
-    force: true,
   });
-  expect(auto(h)).toMatchObject({ due: 0, uncapped: 1, trigger_tokens: 370_000 });
   expect(await h.sequence.turnEnded(ended)).toBe(false);
 });
 

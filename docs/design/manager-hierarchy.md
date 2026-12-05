@@ -306,7 +306,7 @@ Three constraints govern every choice:
     - **Audit limit.** Its calls share the manager's MCP server, so they are logged as the manager's. The allowlist, not the audit trail, is what keeps it read-only.
 
 15. **Override.** The operator can type into any tab, answer any ask, re-parent any session, detach any non-manager, and archive any session. Two kinds of entry are affected by these changes: entries a session **holds** as a manager (its inbox), and entries **about** it, which sit in its manager's inbox.
-    - **Unarchiving** a session that would make a second root brings it back as a non-chain session, and any orphans pointing at it stay orphans. A child whose parent is archived goes to Unassigned.
+    - **Unarchiving** a session that would make a second root brings it back as a non-chain session. Any orphans pointing at it go to Unassigned as non-chain sessions, their captains with them, since an orphan is told from a root only by its archived parent and nothing sits under a non-chain one; the operator places them again ("Make a general under…"). A child whose parent is archived goes to Unassigned.
     - **Archiving the field marshal:**
       - its inbox escalates as `parent_down`;
       - its generals become orphans: they keep `parent` pointing at the archived field marshal (which is how the daemon tells them from a root), push to the phone under § 13's field-marshal rules, and still manage their captains;
@@ -335,7 +335,7 @@ Three constraints govern every choice:
       The daemon picker moves into the tree's header, since a daemon is the root of its tree. The tab strip is gone; wide screens get the sidebar below.
 
     - **Home.** Launch and the tree's top "Home" row open the field marshal, if there is one. A notification still opens the session it is about.
-    - **The tree is a left drawer**, full height and 85% wide, opened from the button. There is no edge swipe, because that collides with the browser's back gesture.
+    - **The tree is a left drawer**, full height and 85% wide, opened from the button. There is no edge swipe, because that collides with the browser's back gesture. Back closes it, through a history entry the drawer pushes as it opens.
       - A drawer, not a bottom sheet, because a tall list wants the full height and a sheet fights the composer and keyboard.
       - Its header has the daemon picker and a **New session** button, and its foot links to Archived.
       - Tapping a row opens that session and closes the drawer.

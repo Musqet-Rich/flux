@@ -1,7 +1,8 @@
 import type { Ephemeral, SessionSummary } from '@flux/protocol';
 
 // The two live-only tree frames (ADR 0042 § 17), each sent only when what it carries changed
-// since it was last sent for that session. `session.parent` restates the whole tree position.
+// since it was last sent for that session. `session.parent` restates the whole tree position,
+// with the "was under X" hint (§ 15) that goes with it.
 
 export interface AttentionFrames {
   attention: (s: SessionSummary) => void;
@@ -11,7 +12,7 @@ export interface AttentionFrames {
 }
 
 const treeKey = (s: SessionSummary): string =>
-  JSON.stringify({ parent: s.parent, chain: s.chain, down: s.down });
+  JSON.stringify({ parent: s.parent, chain: s.chain, down: s.down, wasUnder: s.wasUnder });
 
 const parentFrame = (s: SessionSummary): Ephemeral => ({
   type: 'session.parent',
@@ -19,6 +20,7 @@ const parentFrame = (s: SessionSummary): Ephemeral => ({
   ...(s.parent === undefined ? {} : { parent: s.parent }),
   ...(s.chain === true ? { chain: true } : {}),
   ...(s.down === true ? { down: true } : {}),
+  ...(s.wasUnder === undefined ? {} : { wasUnder: s.wasUnder }),
 });
 
 export const attentionFrames = (emit: (data: Ephemeral) => void): AttentionFrames => {

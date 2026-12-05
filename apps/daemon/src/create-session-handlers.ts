@@ -162,8 +162,9 @@ const hello = (ctx: HandlerContext, peer: Peer): Promise<RpcMethods['hello']['re
     context: true,
     alerts: true,
     preview: true,
-    // The tree rows' data (ADR 0042 § 17), sent while the chain gate is open.
-    ...(ctx.attention?.live() === true ? { attention: true } : {}),
+    // The tree rows' data and the operator's tree calls (ADR 0042 § 17), both sent while the
+    // chain gate is open, so never before the flip.
+    ...(ctx.attention?.live() === true ? { attention: true, hierarchy: true } : {}),
   });
 };
 

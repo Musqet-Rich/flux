@@ -6,16 +6,12 @@ import type { SessionSummary } from '@flux/protocol';
 // - a parent is a live `chain` manager: not archived, not down;
 // - with room: fewer than 8 children that are not archived;
 // - a `chain` session (a general, an orphaned general, a `chain` Agent being opened) goes only
-//   under the field marshal, since managers sit at depth 0 or 1 and there is one root;
+//   under the field marshal, since managers sit at depth 0 or 1 and there is one root; so does a
+//   plain 0025 manager (the caller passes `chain` for it), which the move makes a general;
 // - anything else goes under any of them: the field marshal, a general, an orphaned general;
-// - never under itself, the parent it already has, or anything beneath it: an unarchived old
-//   field marshal comes back flat with its orphans still pointing at it, and going under one
-//   of them would be a cycle.
+// - never under itself, the parent it already has, or anything beneath it, which would be a
+//   cycle (the box refuses one; the links are walked with a guard all the same).
 // The field marshal itself, and a general already under it, get nothing.
-//
-// A plain 0025 manager is a `manager` Agent, which the summary does not say, so its row lists
-// the generals too; the box refuses those, and placing it under the field marshal makes it a
-// general.
 
 // What is being placed: an existing session, or one about to be created (no `session`).
 export interface Placing {
