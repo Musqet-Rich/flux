@@ -37,6 +37,15 @@ interface Migration {
 // session that last reported before the columns existed listed none until it reported again
 // (#232). Its newest top-level `notify` or `ask` is folded the same way (attention/last-report.ts
 // `of`). Only rows with no report are touched; a session that never reported stays NULL.
+const parsed = (text: string): unknown => {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value;
+  } catch {
+    return undefined;
+  }
+};
+
 const backfillLastReports = (db: DatabaseSync): void => {
   const rows = db
     .prepare(
@@ -52,8 +61,8 @@ const backfillLastReports = (db: DatabaseSync): void => {
       WHERE session = ?`,
   );
   for (const row of rows) {
-    // A payload that fails its guard is left alone here, as the log's own read rejects it.
-    const payload: unknown = JSON.parse(String(row['payload']));
+    // A payload that does not parse or fails its guard is left alone, as the log's read rejects it.
+    const payload = parsed(String(row['payload']));
     const event: unknown = { ...row, payload };
     if (!fluxEvent.is(event) || !fluxEvent.isKnown(event)) continue;
     const report = lastReport.of(event);

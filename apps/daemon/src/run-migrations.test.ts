@@ -183,3 +183,18 @@ test('migration 003 folds the newest top-level notify or ask into the last repor
   // A report folded live is never overwritten.
   expect(reportOf(db, 'kept')).toMatchObject({ report_kind: 'progress', report_summary: 'live' });
 });
+
+// A payload that does not parse, or fails its guard, is skipped; it never stops the daemon booting.
+test('migration 003 leaves a session with a malformed newest report unfolded', () => {
+  const db = openEvents();
+  for (const session of ['broken', 'odd']) {
+    db.prepare('INSERT INTO sessions (session) VALUES (?)').run(session);
+  }
+  db.prepare(
+    "INSERT INTO events (session, seq, ts, type, payload) VALUES ('broken', 1, 'x', 'notify', '{not json')",
+  ).run();
+  logged(db, { session: 'odd', seq: 1, type: 'notify', payload: { level: 7 } });
+  runMigrations(db);
+  expect(reportOf(db, 'broken')).toMatchObject({ report_kind: null });
+  expect(reportOf(db, 'odd')).toMatchObject({ report_kind: null });
+});

@@ -22,8 +22,9 @@ export interface RepoNameSources {
   // included). Only asked for when the path itself is not a repository.
   known: () => Promise<string[]>;
   // The repositories the caller may see, when that is fewer than the box knows: a general's list
-  // is bounded by its chain reach (ADR 0046 § 4), so a refusal names only these and never a
-  // repository past it, nor resolves one, so a refusal cannot be used to probe (#232).
+  // is bounded by its chain reach (ADR 0046 § 4), so a refusal names only these (#232). It only
+  // narrows what a refusal lists; a name still resolves as the open resolves it, so a filter on a
+  // real repository past the reach lists nothing rather than being refused.
   reach?: readonly string[] | undefined;
 }
 
@@ -35,13 +36,10 @@ const reachable = (sources: RepoNameSources): ((path: string) => boolean) => {
   return (path) => reach === null || reach.has(resolve(path));
 };
 
-// Distinct, inside `reposDir` (lexically, as `inside` checks), within reach, and still a repository.
+// Distinct, inside `reposDir` (lexically, as `inside` checks), and still a repository.
 const candidatesOf = async (sources: RepoNameSources): Promise<string[]> => {
   const root = resolve(sources.reposDir);
-  const seen = reachable(sources);
-  const paths = [...new Set((await sources.known()).map((path) => resolve(path)))].filter((path) =>
-    seen(path),
-  );
+  const paths = [...new Set((await sources.known()).map((path) => resolve(path)))];
   const kept = await Promise.all(
     paths.map(async (path) => under(root, path) && (await sources.isRepo(path))),
   );
@@ -79,29 +77,34 @@ export const resolveRepoName = async (repo: string, sources: RepoNameSources): P
   const root = resolve(sources.reposDir);
   const given = repo.trim();
   const direct = inside(root, given);
-  // Past the reach a repository is refused as unknown, so the answer never says it exists.
-  if (reachable(sources)(direct) && (await sources.isRepo(direct))) return direct;
+  if (await sources.isRepo(direct)) return direct;
   const name = nameOf(given);
   const candidates = await candidatesOf(sources);
   const matched = name === null ? [] : matchesOf(name, candidates);
-  const known = `${sources.reach === undefined ? 'known repositories' : 'repositories in your reach'}: ${listed(root, candidates)}`;
+  const shown = reachable(sources);
+  const known = `${sources.reach === undefined ? 'known repositories' : 'repositories in your reach'}: ${listed(
+    root,
+    candidates.filter((path) => shown(path)),
+  )}`;
   const within = await sources.reposIn(direct);
   if (within !== null) {
-    const seen = reachable(sources);
-    const paths = [
-      ...new Set([...within.filter((path) => under(root, path) && seen(path)), ...matched]),
-    ];
+    const paths = [...new Set([...within.filter((path) => under(root, path)), ...matched])].filter(
+      (path) => shown(path),
+    );
+    const none =
+      sources.reach === undefined ? ' with no git repository in it' : ', not a git repository';
     throw refuse(
       paths.length === 0
-        ? `repo "${given}" is a directory under ${root} with no git repository in it; ${known}`
+        ? `repo "${given}" is a directory under ${root}${none}; ${known}`
         : `repo "${given}" is a directory under ${root}, not a git repository; pass one of these paths instead: ${listed(root, paths.toSorted())}`,
     );
   }
   const [only] = matched;
   if (matched.length === 1 && only !== undefined) return only;
-  if (matched.length > 1) {
+  const choices = matched.filter((path) => shown(path));
+  if (matched.length > 1 && choices.length > 0) {
     throw refuse(
-      `repo "${given}" matches several repositories under ${root}; pass one of these paths instead: ${listed(root, matched)}`,
+      `repo "${given}" matches several repositories under ${root}; pass one of these paths instead: ${listed(root, choices)}`,
     );
   }
   throw refuse(`repo "${given}" is not a git repository under ${root} and matches none; ${known}`);

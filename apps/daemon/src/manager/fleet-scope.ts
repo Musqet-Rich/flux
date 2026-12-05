@@ -43,15 +43,13 @@ const stateMatches = (s: SessionSummary, filter: FleetFilter, all: boolean): boo
   return filter.state.includes(s.archived === true ? 'archived' : s.state);
 };
 
-// The repositories a general may name in a refusal: those of the sessions its reach lists
-// (#232); undefined for a caller whose list is the whole fleet.
+// The repositories a general's refusal may name: its own and its descendants' (#232); undefined
+// for a caller whose list is the whole fleet.
 const reachOf = (
   options: ManagerControlOptions,
   caller: SessionRecord,
 ): readonly string[] | undefined =>
-  chainScope.readable(options.sessions, caller) === undefined
-    ? undefined
-    : chainScope.listed(options.sessions, caller).map((s) => s.repo);
+  chainScope.readable(options.sessions, caller)?.map((id) => options.sessions.get(id).repo);
 
 const filterOf = async (
   options: ManagerControlOptions,
