@@ -177,7 +177,7 @@ export const manual: ManualSection[] = [
       'control socket is readable and writable by that user alone. The agent sees the message fenced',
       'and labelled as data from a local script, not as yours or a manager’s, with no authority, since',
       'it may carry text from outside the box. Its turn reports up the tree like a manager’s message.',
-      'Up to 16,000 characters; an archived session is refused.',
+      'Up to 16,000 characters; a blank message or an archived session is refused.',
     ].join(' '),
   },
   {

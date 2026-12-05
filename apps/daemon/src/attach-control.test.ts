@@ -111,6 +111,9 @@ test("the socket is the daemon user's alone, and a script's send goes to the ses
   const request = { type: 'script.send', target: 's1', text: 'disk at 91%' };
   // The rig's supervisor is `unused`: reaching it is reaching the session (script-send.test.ts).
   expect(await send(path, request)).toEqual({ ok: false, error: 'unused' });
-  expect(await send(path, { ...request, target: 'ghost' })).toMatchObject({ ok: false });
+  expect(await send(path, { ...request, target: 'ghost' })).toEqual({
+    ok: false,
+    error: expect.stringContaining('ghost'),
+  });
   expect(await send(path, { ...request, text: '' })).toEqual({ ok: false, error: 'bad request' });
 });

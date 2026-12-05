@@ -293,15 +293,28 @@ export const createControlSocket = (options: ControlSocketOptions): ControlSocke
     listen: async () => {
       // A stale socket file from a previous run would refuse the bind.
       await unlink(options.path).catch(() => null);
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(options.path, () => {
-          resolve();
+      // Only the daemon's user may connect (ADR 0059): a script's `flux send` has no other check,
+      // and the manager verbs trust the caller's session id. The umask makes the socket 0600 as
+      // it is bound, so no other user can connect between the bind and the chmod.
+      const umask = process.umask(0o077);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(options.path, () => {
+            resolve();
+          });
         });
+      } finally {
+        process.umask(umask);
+      }
+      await chmod(options.path, 0o600).catch(async (error: unknown) => {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+        throw error;
       });
-      // Only the daemon's user may write to it (ADR 0059): a script's `flux send` has no other
-      // check, and the manager verbs trust the caller's session id.
-      await chmod(options.path, 0o600);
     },
     close: () =>
       new Promise((resolve) => {

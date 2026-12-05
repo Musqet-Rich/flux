@@ -142,16 +142,18 @@ const readStdin = async (): Promise<string> => {
   process.stdin.setEncoding('utf8');
   let text = '';
   for await (const chunk of process.stdin) text += String(chunk);
-  return text.replace(/\n$/u, '');
+  return text.replace(/\r?\n$/u, '');
 };
 
 if (command === 'send') {
   const [target, ...words] = process.argv.slice(3);
   try {
-    if (target === undefined || target === '') {
-      throw new DaemonError('bad_params', 'use: flux send <session> [text…] (no text: stdin)');
-    }
+    const usage = 'use: flux send <session> [text…] (no text: stdin, not a terminal)';
+    const noStdin = words.length === 0 && process.stdin.isTTY;
+    if (target === undefined || target === '' || noStdin)
+      throw new DaemonError('bad_params', usage);
     const text = words.length > 0 ? words.join(' ') : await readStdin();
+    if (text.trim() === '') throw new DaemonError('bad_params', `nothing to send; ${usage}`);
     const sent = await controlRequest({ type: 'script.send', target, text });
     console.log(sent['deferred'] === true ? 'held: delivered once the session compacts' : 'sent');
   } catch (error) {
