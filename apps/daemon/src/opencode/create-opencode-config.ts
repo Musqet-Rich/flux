@@ -16,10 +16,13 @@ export interface OpencodeConfigOptions {
   controlSocket: string;
 }
 
-// The Flux prompt (flux-prompt.ts), then the appended text.
-const instructions = (role: string | undefined): string => fluxPrompt.system(role);
+// The Flux prompt (flux-prompt.ts), its decision line following `ask` as the server's tools do,
+// then the appended text.
+const instructions = (role: string | undefined, ask: boolean): string =>
+  fluxPrompt.system(role, { ask });
 
-// `ask` false (the operator's ask-tool switch off) starts the Flux server without flux_ask.
+// `ask` false (the operator's ask-tool switch off, or a `chain` manager) starts the Flux server
+// without flux_ask.
 const config = (
   options: OpencodeConfigOptions,
   session: string,
@@ -46,7 +49,7 @@ export const createOpencodeConfig = (
   return (session, role, ask = true) => {
     const instructionsPath = join(dir, `${session}.md`);
     const configPath = join(dir, `${session}.json`);
-    writeFileSync(instructionsPath, instructions(role));
+    writeFileSync(instructionsPath, instructions(role, ask));
     writeFileSync(
       configPath,
       `${JSON.stringify(config(options, session, instructionsPath, ask), null, 2)}\n`,

@@ -31,8 +31,8 @@ const isChain = (options: SupervisorPoolOptions, session: string): boolean =>
   options.sessions.get(session).chain === true;
 
 // Whether this spawn gets flux_ask: the operator's ask-tool switch on and not a `chain` manager,
-// decided afresh at each spawn, respawn and resume (create-ask-tool-spawns.ts). Not yet passed to
-// the prompt; the wording that goes with it lands with the shared prompt builder.
+// decided afresh at each spawn, respawn and resume (create-ask-tool-spawns.ts). The same answer
+// gates the tool and picks the prompt's decision line (flux-prompt.ts), so the two always agree.
 const hasAsk = (options: SpawnOptions, session: string): boolean =>
   options.askTool.spawned(session, isChain(options, session));
 
@@ -67,6 +67,7 @@ const claudeSpawn =
       ...(record.model === undefined ? {} : { model: record.model }),
       ...(request.effort === undefined ? {} : { effort: request.effort }),
       ...(role === undefined ? {} : { role }),
+      ask,
       ...(record.tools === undefined ? {} : { tools: record.tools }),
       ...(settings === undefined ? {} : { settings }),
       close: closing(options, request.session),
@@ -93,7 +94,8 @@ const piSpawn =
   (request: SpawnRequest): AgentProcess => {
     const model = record.model ?? pi.model;
     const role = appended(options, record);
-    const env = piEnv(options, request.session, hasAsk(options, request.session));
+    const ask = hasAsk(options, request.session);
+    const env = piEnv(options, request.session, ask);
     return spawnPi({
       cwd: request.cwd,
       session: request.session,
@@ -104,6 +106,7 @@ const piSpawn =
       ...(model === undefined ? {} : { model }),
       ...(request.effort === undefined ? {} : { thinking: request.effort }),
       ...(role === undefined ? {} : { role }),
+      ask,
       env,
       close: closing(options, request.session),
     });

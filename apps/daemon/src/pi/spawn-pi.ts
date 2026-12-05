@@ -28,12 +28,16 @@ export interface SpawnPiOptions {
   thinking?: string;
   // The resolved Agent role (ADR 0023 § 2), appended after `fluxPrompt` in `--append-system-prompt`.
   role?: string;
+  // Whether this spawn has flux_ask (for-agent.ts, ADR 0050), so the prompt agrees with the tool
+  // list; default true.
+  ask?: boolean;
   env?: NodeJS.ProcessEnv;
   close?: CloseChildOptions;
 }
 
 // The Flux prompt (flux-prompt.ts), then the appended text.
-const systemPrompt = (role: string | undefined): string => fluxPrompt.system(role);
+const systemPrompt = (role: string | undefined, ask = true): string =>
+  fluxPrompt.system(role, { ask });
 
 const piArgs = (options: SpawnPiOptions): string[] => [
   '--mode',
@@ -55,7 +59,12 @@ const piArgs = (options: SpawnPiOptions): string[] => [
   ...(options.thinking === undefined ? [] : ['--thinking', options.thinking]),
   ...(options.extension === undefined
     ? []
-    : ['--extension', options.extension, '--append-system-prompt', systemPrompt(options.role)]),
+    : [
+        '--extension',
+        options.extension,
+        '--append-system-prompt',
+        systemPrompt(options.role, options.ask),
+      ]),
 ];
 
 // pi's RPC framing is LF-only JSONL; `node:readline` also splits on U+2028/U+2029, which are

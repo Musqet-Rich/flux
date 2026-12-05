@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { tempWorktree } from '../test/temp-worktree.ts';
 import { createEventLog } from './create-event-log.ts';
+import { fluxPrompt } from './flux-prompt.ts';
 import { createGitService } from './create-git-service.ts';
 import { createSessionStore } from './create-session-store.ts';
 import { createSupervisorPool } from './create-supervisor-pool.ts';
@@ -18,17 +19,43 @@ const claudeFixture = join(import.meta.dirname, '../test/fixtures/claude/session
 
 afterEach(() => {
   delete process.env['FLUX_FAKE_FIXTURE'];
+  delete process.env['FLUX_FAKE_ARGS_FILE'];
   vi.unstubAllEnvs();
 });
+
+// pi is a script that records its argv and the FLUX_ASK_TOOL its extension would read, then exits;
+// the fake Claude records its argv.
+const recorders = async (worktree: string) => {
+  const files = {
+    fakePi: `${worktree}-pi.sh`,
+    envFile: `${worktree}-pi-env`,
+    piArgs: `${worktree}-pi-args`,
+    claudeArgs: `${worktree}-claude-args.json`,
+  };
+  await writeFile(
+    files.fakePi,
+    `#!/bin/sh\nprintf '%s' "$*" > '${files.piArgs}'\nprintf '%s' "$FLUX_ASK_TOOL" > '${files.envFile}'\n`,
+  );
+  await chmod(files.fakePi, 0o755);
+  process.env['FLUX_FAKE_ARGS_FILE'] = files.claudeArgs;
+  return files;
+};
+
+// What each agent was started with: Claude's argv and pi's, joined.
+const argvOf = (claudeArgs: string, piArgs: string): Promise<string[]> =>
+  vi.waitFor(
+    async () => [
+      (JSON.parse(await readFile(claudeArgs, 'utf8')) as string[]).join(' '),
+      await readFile(piArgs, 'utf8'),
+    ],
+    { timeout: 10_000 },
+  );
 
 const setup = async (on: boolean) => {
   const state = { on };
   const worktree = await tempWorktree();
   process.env['FLUX_FAKE_FIXTURE'] = claudeFixture;
-  const envFile = `${worktree}-pi-env`;
-  const fakePi = `${worktree}-pi.sh`;
-  await writeFile(fakePi, `#!/bin/sh\nprintf '%s' "$FLUX_ASK_TOOL" > '${envFile}'\n`);
-  await chmod(fakePi, 0o755);
+  const { fakePi, envFile, piArgs, claudeArgs } = await recorders(worktree);
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -69,17 +96,23 @@ const setup = async (on: boolean) => {
   // The script starts behind the claude and opencode spawns, so it gets longer than the default.
   const piEnv = (): Promise<string> =>
     vi.waitFor(async () => readFile(envFile, 'utf8'), { timeout: 10_000 });
-  return { pool, configs, send, piEnv, state };
+  return { pool, configs, send, piEnv, state, started: () => argvOf(claudeArgs, piArgs) };
 };
 
 test('with the switch off every harness spawns without flux_ask, and the handler is told', async () => {
-  const { pool, configs, send, piEnv } = await setup(false);
+  const { pool, configs, send, piEnv, started } = await setup(false);
   await send('c');
   await send('o');
   await send('p');
   expect(configs).toEqual(['c ask=false', 'o ask=false']);
   expect(await piEnv()).toBe('off');
   expect(['c', 'o', 'p'].map((s) => pool.askWithheld(s))).toEqual([true, true, true]);
+  // Each prompt agrees with its tools: the off decision line, no flux_ask (opencode's is written
+  // by create-opencode-config.ts, tested there).
+  for (const argv of await started()) {
+    expect(argv).toContain(fluxPrompt.decisions.off);
+    expect(argv).not.toContain('flux_ask');
+  }
   await pool.closeAll();
 });
 

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { fluxPrompt } from '../flux-prompt.ts';
 import { createOpencodeConfig } from './create-opencode-config.ts';
 
 // The floor + role are injected entirely out of the worktree (ADR 0027 § 4/§ 5): a config under
@@ -48,6 +49,11 @@ test('the ask-tool switch off starts the flux server with --no-ask', () => {
   expect(on.mcp.flux.command).toHaveLength(2);
   const off = JSON.parse(readFileSync(write('s2', 'ROLE', false), 'utf8')) as Config;
   expect(off.mcp.flux.command.slice(2)).toEqual(['--no-ask']);
+  // The instructions agree with the tools: the off decision line, no flux_ask (ADR 0050).
+  const text = readFileSync(String(off.instructions[0]), 'utf8');
+  expect(text).toContain(fluxPrompt.decisions.off);
+  expect(text).not.toContain('flux_ask');
+  expect(readFileSync(String(on.instructions[0]), 'utf8')).toContain(fluxPrompt.decisions.on);
 });
 
 test('the instructions file carries the flux prompt, then the role appended after it', () => {

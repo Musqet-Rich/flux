@@ -89,7 +89,11 @@ test('a captain spawns with the chain lines before its role, and keeps flux_ask'
 test('a chain manager spawns with its servers told it is chain', async () => {
   const { sessions, pool, configs, prompt } = await setup();
   await pool.get(sessions.get('fm')).send('go');
-  expect(await prompt()).toContain('You are the field marshal');
+  const text = await prompt();
+  expect(text).toContain('You are the field marshal');
+  // It never gets flux_ask, so its prompt has the off decision line (ADR 0050).
+  expect(text).toContain('do not guess: raise it in your reply');
+  expect(text).not.toContain('call flux_ask');
   expect(configs).toEqual(['fm manager=true chain=true']);
   await pool.closeAll();
 });

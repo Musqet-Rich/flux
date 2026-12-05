@@ -19,6 +19,7 @@ const facts = (over: Partial<GateFacts>): GateFacts => ({
   asks: [],
   tail: 'all done.',
   background: false,
+  ask: true,
   ...over,
 });
 
@@ -70,4 +71,20 @@ test('a captain ending on a question is told to prefer flux_ask', () => {
 test('a turn with no report that ends on a question is told both, since it is blocked once', () => {
   const verdict = gateVerdict(facts({ role: 'manager', tail: 'Which one?' }));
   expect(verdict.block).toMatch(/^Before you stop: end with flux_notify info.*in needs:\.$/u);
+});
+
+// ADR 0050: a captain spawned without flux_ask is never pointed at it; a manager's texts are its own.
+test('a captain without flux_ask is told to report blocked with the question in needs:', () => {
+  expect(gateVerdict(facts({ ask: false })).block).toBe(
+    'Before you stop: end with flux_notify done, or blocked with the question in needs: if you need an answer, as status / needs / next.',
+  );
+  expect(
+    gateVerdict(facts({ ask: false, notifies: [at(2, 'done', 'x')], tail: 'Ship it?' })).block,
+  ).toBe(
+    'You ended on a question. Put it in needs: of a flux_notify level blocked (status / needs / next), or drop it if it needs no answer.',
+  );
+  expect(gateVerdict(facts({ ask: true })).block).toContain('use flux_ask');
+  expect(gateVerdict(facts({ ask: false, role: 'manager', notifies: [garbled] })).block).toBe(
+    gateVerdict(facts({ ask: true, role: 'manager', notifies: [garbled] })).block,
+  );
 });

@@ -44,6 +44,9 @@ export interface SpawnClaudeOptions {
   // The resolved Agent role (ADR 0023 § 2), appended after `fluxPrompt` in the same
   // `--append-system-prompt`; the Flux prompt and tools floor is never replaced.
   role?: string;
+  // Whether this spawn has flux_ask (for-agent.ts, ADR 0050), so the prompt agrees with the tool
+  // list; default true.
+  ask?: boolean;
   // The resolved Agent tool policy (ADR 0023 § 4), compiled to `--tools`/`--disallowedTools` by
   // `compile-claude-tools.ts`; unset (or mode `all`) leaves the full toolset. The Flux tools stay
   // available in every mode (§ 5).
@@ -67,7 +70,8 @@ const baseArgs = [
 ];
 
 // The Flux prompt (flux-prompt.ts), then the appended text.
-const systemPrompt = (role: string | undefined): string => fluxPrompt.system(role);
+const systemPrompt = (role: string | undefined, ask = true): string =>
+  fluxPrompt.system(role, { ask });
 
 const claudeArgs = (options: SpawnClaudeOptions): string[] => [
   ...baseArgs,
@@ -78,7 +82,12 @@ const claudeArgs = (options: SpawnClaudeOptions): string[] => [
   ...(options.settings === undefined ? [] : ['--settings', options.settings]),
   ...(options.mcpConfig === undefined
     ? []
-    : ['--mcp-config', options.mcpConfig, '--append-system-prompt', systemPrompt(options.role)]),
+    : [
+        '--mcp-config',
+        options.mcpConfig,
+        '--append-system-prompt',
+        systemPrompt(options.role, options.ask),
+      ]),
 ];
 
 // The message content as the API takes it: a string, or blocks when images ride along

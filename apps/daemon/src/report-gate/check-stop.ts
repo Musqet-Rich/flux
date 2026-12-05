@@ -32,6 +32,9 @@ export interface CheckStopOptions {
   provenance: (session: string) => string[];
   // The chain gate's test override (chain-gate.ts); absent means the gate constant.
   gate?: boolean;
+  // Whether the session's latest agent was spawned with the ask-tool switch off (ADR 0050);
+  // absent means it was not.
+  askWithheld?: (session: string) => boolean;
 }
 
 const exempt = (sources: readonly string[]): boolean =>
@@ -49,7 +52,10 @@ const tailOf = (after: string[], before: string[], hook: string | undefined): st
   return (said === '' || seen.includes(said) ? after : [...after, said]).join('\n');
 };
 
-const factsOf = (events: readonly FluxEvent[], request: StopCheck): Omit<GateFacts, 'role'> => {
+const factsOf = (
+  events: readonly FluxEvent[],
+  request: StopCheck,
+): Omit<GateFacts, 'role' | 'ask'> => {
   const notifies: GateNotify[] = [];
   const asks: number[] = [];
   let after: string[] = [];
@@ -74,5 +80,8 @@ export const checkStop = (options: CheckStopOptions, request: StopCheck): GateVe
   const started = options.log.lastOfType(request.session, 'turn.started');
   if (started === null || exempt(options.provenance(request.session))) return {};
   const events = options.log.typedSince(request.session, started.seq, turnTypes);
-  return gateVerdict({ role, ...factsOf(events, request) });
+  // The same decision the spawn made: a `chain` manager never has flux_ask, the switch may have
+  // taken it from anyone else.
+  const ask = record.chain !== true && options.askWithheld?.(request.session) !== true;
+  return gateVerdict({ role, ask, ...factsOf(events, request) });
 };
