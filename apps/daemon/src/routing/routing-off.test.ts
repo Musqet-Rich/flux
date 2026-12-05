@@ -54,8 +54,12 @@ test('its pushes fold with § 10’s: the first goes now, the rest a minute late
   put(t, 'w1', 'blocked');
   put(t, 'a1', 'ask', { askId: 'a1' });
   switchTo(t, false);
+  const first = [...t.pushes];
   fold.stop();
-  expect(t.pushes).toEqual([{ session: 'c', type: 'notify', summary: 'w1' }]);
+  expect([first, t.pushes.at(-1)]).toEqual([
+    [{ session: 'c', type: 'notify', summary: 'w1' }],
+    { session: 'c', type: 'ask', summary: 'a1' },
+  ]);
 });
 
 test('while off nothing is routed; back on, only new events are', () => {

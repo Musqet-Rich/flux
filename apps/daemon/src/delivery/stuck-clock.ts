@@ -17,9 +17,13 @@ export interface Hold {
 export interface ClockInput {
   now: number;
   holds: readonly Hold[];
-  // The paced wake an `in_flight` entry is bound to: its start, and whether it rides along with
-  // the operator's message; null when its row can't be read.
+  // The wake an `in_flight` entry is bound to: its start, and whether it rides along with the
+  // operator's message; null when its row can't be read, when the entry's own `updatedAt` (set as
+  // it went in flight) stands in for a paced wake's start, so the clock still fires.
   wake: { at: number; ride: boolean } | null;
+  // No clock runs from before this: the manager's breaker reset then (§ 11), so its entries start
+  // afresh, as § 12 resets every clock when deliveries resume; 0 when none.
+  floor: number;
 }
 
 const minute = 60_000;
@@ -37,15 +41,16 @@ const age = (since: number, i: ClockInput): number =>
 
 const stuck = (e: InboxEntry, i: ClockInput): boolean => {
   if (!e.waking) return false;
+  const from = (at: string): number => Math.max(Date.parse(at), i.floor);
   if (e.state === 'queued') {
     return (
       e.failures >= failureLimit ||
-      age(Date.parse(e.updatedAt), i) >= queuedMs ||
-      age(Date.parse(e.arrivedAt), i) >= arrivedMs
+      age(from(e.updatedAt), i) >= queuedMs ||
+      age(from(e.arrivedAt), i) >= arrivedMs
     );
   }
-  if (e.state !== 'in_flight' || i.wake === null || i.wake.ride) return false;
-  return age(i.wake.at, i) >= inFlightMs;
+  if (e.state !== 'in_flight' || i.wake?.ride === true) return false;
+  return age(i.wake?.at ?? from(e.updatedAt), i) >= inFlightMs;
 };
 
 const lastCallAt = (openedAt: number, timeoutAt: number): number =>

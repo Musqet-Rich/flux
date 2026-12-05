@@ -371,12 +371,6 @@ const observe = (c: Core, event: FluxEvent): void => {
 // What the storms (create-storms.ts) reach of the delivery once it has its sinks.
 const stormEdges = (c: Core) => ({
   emit: (event: FluxEvent): void => c.sinks?.emit(event),
-  push: (message: { session: string; type: string; summary: string }): boolean => {
-    const push = c.sinks?.push;
-    if (push === undefined) return false;
-    void push(message);
-    return true;
-  },
   poke: (manager: string): void => {
     poke(c, manager, false);
   },

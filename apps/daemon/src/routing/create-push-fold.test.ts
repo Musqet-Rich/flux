@@ -28,8 +28,8 @@ const rig = () => {
     sent.push(message);
     return Promise.resolve();
   };
-  const send = (type: string, summary: string): void => {
-    fold.send(push, { session: 's', type, summary });
+  const send = (type: string, summary: string, session = 's'): void => {
+    fold.send(push, { session, type, summary });
   };
   const advance = (ms: number): void => {
     clock.t += ms;
@@ -65,11 +65,25 @@ test('a follow-up keeps a common type, else is a plain notify', () => {
   expect(r.sent.slice(1).map((m) => m.type)).toEqual(['idle', 'notify']);
 });
 
-test('stopping cancels the follow-up', () => {
+test('stopping sends the follow-up now, and its timer no more', () => {
   const r = rig();
   r.send('notify', 'one');
   r.send('notify', 'two');
   r.fold.stop();
+  expect(r.sent.map((m) => m.summary)).toEqual(['one', 'two']);
   r.advance(minute);
-  expect(r.sent).toHaveLength(1);
+  expect(r.sent).toHaveLength(2);
+});
+
+test('a folded ask goes first, and the push opens its session', () => {
+  const r = rig();
+  r.send('notify', 'one');
+  r.send('notify', 'two', 'x');
+  r.send('ask', 'three?', 'y');
+  r.fold.stop();
+  expect(r.sent.at(-1)).toEqual({
+    session: 'y',
+    type: 'ask',
+    summary: '2 more for you: three?; two',
+  });
 });

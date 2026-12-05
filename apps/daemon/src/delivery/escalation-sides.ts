@@ -11,14 +11,22 @@ import type { EscalationEdges, EscalationOptions } from './create-escalation.ts'
 
 // What § 10's escalation (create-escalation.ts) does to the outside: an entry leaves for the
 // phone (override-parts.ts `escalate`: the `escalated` row, then a push unless the phone already
-// has it) with every open copy of its ask, pushed once; the manager whose inbox it left gets a
-// digest note ("escalated to operator at 10:12"), so it and the operator never both act on it
-// unknowingly; and the `rate_limited` push. Every push goes through § 10's fold.
+// has it) with every open copy of its ask (but a riding one when stuck), an ask pushed once
+// whenever its copies leave; the manager whose inbox it left gets a digest note ("escalated to
+// operator at 10:12"), so it and the operator never both act on it unknowingly; and the
+// `rate_limited` push. Every push goes through § 10's fold.
 
 export interface EscalationSides {
   escalate: (entry: InboxEntry, reason: string) => void;
-  // `waiting` waking entries are queued for a manager held by a rate limit for over 10 minutes.
-  rateLimited: (manager: string, waiting: number) => void;
+  // A harness held by a rate limit for over 10 minutes: its managers with waking entries queued.
+  rateLimited: (held: readonly { session: string; waiting: number }[]) => void;
+}
+
+export interface SidesState {
+  // The entry is in flight riding along with the operator's message (§ 7).
+  riding: (e: InboxEntry) => boolean;
+  // The asks already pushed, by id.
+  asks: { has: (askId: string) => boolean; add: (askId: string) => void };
 }
 
 type Options = Pick<EscalationOptions, 'log' | 'sessions' | 'inbox' | 'settings' | 'now'> & {
@@ -45,16 +53,19 @@ const note = (o: Options, emit: (event: FluxEvent) => void, e: InboxEntry, text:
   if (routed !== null) emit(routed);
 };
 
-// Every open copy of the entry's ask (§ 5 copies one to several managers) but one riding along
-// with the operator's message (the caller's own entry never is), or the entry alone.
-const copiesOf = (o: Options, e: InboxEntry, riding: (c: InboxEntry) => boolean): InboxEntry[] =>
-  e.askId === null ? [e] : o.inbox.about(e.child).filter((c) => c.askId === e.askId && !riding(c));
+// Every open copy of the entry's ask (§ 5 copies one to several managers) but those `skip` names,
+// or the entry alone. A stuck one leaves a riding copy where it is (the operator is present
+// there; a stuck entry itself never rides); its last call takes every copy, since the operator
+// never sees a child's ask in a ride.
+const copiesOf = (o: Options, e: InboxEntry, skip: (c: InboxEntry) => boolean): InboxEntry[] =>
+  e.askId === null ? [e] : o.inbox.about(e.child).filter((c) => c.askId === e.askId && !skip(c));
 
-// `riding`: the entry is in flight riding along with the operator's message (§ 7).
+const none = (): boolean => false;
+
 export const escalationSides = (
   o: Options,
   edges: EscalationEdges,
-  riding: (e: InboxEntry) => boolean,
+  state: SidesState,
 ): EscalationSides => {
   const send = (message: { session: string; type: string; summary: string }): boolean => {
     if (edges.push === null) return false;
@@ -62,30 +73,40 @@ export const escalationSides = (
     return true;
   };
   const phone = phoneEntry(o.settings, send);
+  // An ask already pushed counts as told, and is not pushed again.
+  const once = (e: InboxEntry): boolean => {
+    if (e.askId !== null && state.asks.has(e.askId)) return true;
+    const sent = phone(e);
+    if (sent && e.askId !== null) state.asks.add(e.askId);
+    return sent;
+  };
   return {
     escalate: (entry, reason) => {
-      let pushed = false;
-      const once = (e: InboxEntry): boolean => {
-        pushed ||= phone(e);
-        return pushed;
-      };
       // On the box's UTC clock, as coalescing's history is.
       const at = new Date(o.now()).toISOString().slice(11, 16);
-      for (const e of copiesOf(o, entry, riding)) {
+      for (const e of copiesOf(o, entry, reason === 'stuck' ? state.riding : none)) {
         overrideParts.escalate({ ...o, emit: edges.emit, phone: once }, e, reason);
         if (o.inbox.find(e.manager, e.id)?.state !== 'escalated') continue;
         const words = `${e.kind} entry ${e.id} escalated to operator at ${at} (${reason})`;
         note(o, edges.emit, e, entryText.clip(words));
       }
     },
-    rateLimited: (manager, waiting) => {
-      const payload = { reason: 'rate_limited', target: manager };
-      edges.emit(o.log.append(manager, { type: 'escalated', payload }));
+    rateLimited: (held) => {
+      for (const { session } of held) {
+        const payload = { reason: 'rate_limited', target: session };
+        edges.emit(o.log.append(session, { type: 'escalated', payload }));
+      }
+      const [first] = held;
       const flux = o.settings.get();
-      if (!flux.notifyOnAsk && !flux.notifyOnIdle && !flux.notifyOnDone) return;
-      const title = titleOf(o, manager);
-      const summary = `"${title}" is held by a usage limit; ${String(waiting)} waiting for it`;
-      send({ session: manager, type: 'notify', summary });
+      const any = flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
+      if (first === undefined || !any) return;
+      const titles = held.map((h) => `"${titleOf(o, h.session)}"`).join(', ');
+      const waiting = held.reduce((sum, h) => sum + h.waiting, 0);
+      send({
+        session: first.session,
+        type: 'notify',
+        summary: `${titles} held by a usage limit; ${String(waiting)} waiting`,
+      });
     },
   };
 };

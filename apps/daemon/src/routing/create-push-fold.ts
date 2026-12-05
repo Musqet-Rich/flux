@@ -6,11 +6,13 @@ import { entryText } from './entry-text.ts';
 // message has already passed its own notify toggle (phone-entry.ts). A follow-up of one message
 // is that message; of several, one push naming them all, typed `ask` when any is an ask (the
 // operator must act), else their common type, else `notify`. Every path that takes an inbox entry
-// to the phone goes through it: § 10's clocks (delivery) and § 15's override (the router).
+// to the phone goes through it: § 10's clocks and § 11's storm pushes (delivery), and § 15's
+// override (the router).
 
 export interface PushFold {
   // `push` is the sink in force at the call; the follow-up uses the latest one given.
   send: (push: (message: PushMessage) => Promise<void>, message: PushMessage) => void;
+  // Sends any follow-up now and arms nothing more.
   stop: () => void;
 }
 
@@ -40,13 +42,18 @@ const typeOf = (folded: readonly PushMessage[]): string => {
   return first !== undefined && folded.every((m) => m.type === first.type) ? first.type : 'notify';
 };
 
-// One push for what was folded.
+// One push for what was folded. Asks go first, so the cap never cuts one off, and an `ask` push
+// opens the session of its first ask.
 const followUp = (folded: readonly PushMessage[]): PushMessage | null => {
-  const [first] = folded;
-  if (first === undefined || folded.length === 1) return first ?? null;
-  const lines = folded.map((m) => m.summary).join('; ');
-  const summary = entryText.clip(`${String(folded.length)} more for you: ${lines}`);
-  return { session: first.session, type: typeOf(folded), summary };
+  const ordered = [
+    ...folded.filter((m) => m.type === 'ask'),
+    ...folded.filter((m) => m.type !== 'ask'),
+  ];
+  const [first] = ordered;
+  if (first === undefined || ordered.length === 1) return first ?? null;
+  const lines = ordered.map((m) => m.summary).join('; ');
+  const summary = entryText.clip(`${String(ordered.length)} more for you: ${lines}`);
+  return { session: first.session, type: typeOf(ordered), summary };
 };
 
 interface State {
@@ -87,9 +94,10 @@ export const createPushFold = (given: PushFoldOptions = {}): PushFold => {
         (s.lastAt ?? at) + windowMs - at,
       );
     },
+    // The daemon is stopping: a follow-up still folded goes now, not lost with its timer.
     stop: () => {
       s.timer?.cancel();
-      s.timer = null;
+      flush(o, s);
     },
   };
 };
