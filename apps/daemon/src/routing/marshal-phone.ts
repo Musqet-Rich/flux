@@ -6,6 +6,7 @@ import type { RoutingMarks } from './create-routing-marks.ts';
 import { parseReport } from './parse-report.ts';
 import type { OpenTurn, PhoneVerdict } from './phone-verdict.ts';
 import { relayMarks } from './relay-marks.ts';
+import type { QuietProbe } from './subtree-quiet.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
 import { wakeQuestion } from './wake-question.ts';
 
@@ -25,6 +26,8 @@ import { wakeQuestion } from './wake-question.ts';
 export interface MarshalOptions {
   inbox: InboxStore;
   marks: RoutingMarks;
+  // § 4's quiet test beyond running and asking: holds and open tasks (subtree-quiet.ts).
+  quiet: QuietProbe;
 }
 
 const flat: PhoneVerdict = { kind: 'flat' };
@@ -157,7 +160,7 @@ const wakeEnd = (
   const relay = relayMarks.carried(o.marks, tree, session, carried);
   const outcome = turn.outcome();
   const text = outcome?.text ?? '';
-  if (carried.some((e) => e.waking) && subtreeQuiet.quiet(tree, o.inbox, session)) {
+  if (carried.some((e) => e.waking) && subtreeQuiet.quiet(tree, o.inbox, session, o.quiet)) {
     const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
     return push('always', 'notify', stopped);
   }

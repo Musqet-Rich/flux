@@ -63,6 +63,12 @@ const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: st
 // already has it (`operatorPushed`) or a nudge sequence's idle push will carry it (`stuckExempt`).
 // True when a push was sent.
 const escalate = (o: OverrideOptions, entry: InboxEntry, reason: string): boolean => {
+  // Gone stale in flight (§ 22: the child has new work), a late `idle`, or an entry only the idle
+  // flag made waking, is digest now: dropped, never pushed.
+  if (entry.stale && (entry.kind === 'idle' || entry.idleWoke)) {
+    o.inbox.drop(entry.manager, entry.id);
+    return false;
+  }
   if (!o.inbox.escalate(entry.manager, entry.id)) return false;
   const payload = { reason, entryId: entry.id, target: entry.manager };
   o.emit(o.log.append(entry.child, { type: 'escalated', payload }));

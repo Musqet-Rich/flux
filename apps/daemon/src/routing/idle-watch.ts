@@ -1,0 +1,161 @@
+import type { KnownEvent } from '@flux/protocol';
+
+import type { TreeIndex } from '../tree/tree-index.ts';
+import type { InboxStore } from './create-inbox-store.ts';
+import type { IdleCheck, IdleSink } from './idle-lane.ts';
+import type { OpenTasks } from './open-tasks.ts';
+import type { Drafts } from './route-drafts.ts';
+import { routePlan } from './route-plan.ts';
+import type { QuietProbe } from './subtree-quiet.ts';
+import { subtreeQuiet } from './subtree-quiet.ts';
+
+// § 22's idle lane after the turn (ADR 0042, R4): a routed captain whose turn ended active only
+// by a hold or an open task raises `idle` as an entry of its own once it goes quiet, routed like
+// an `ancestor` outcome to its nearest live ancestor, digest when every send in that turn was
+// `batch`. Once per quiet spell: a turn that is not `{self}` (§ 20's nudge and compaction turns
+// aren't new work), an ask or a process end someone caused drops what is pending, and the next
+// turn's end decides afresh. New work also takes back what the inbox still holds about it: its
+// queued late `idle` entries are dropped and its queued entries lose the flag.
+//
+// It goes quiet when its open tasks stop counting (open-tasks.ts, 30 minutes idle; a timer, which
+// takes them as lapsed whatever the clock reads), a hold ends (`recheck`, S2-14's) or its process
+// exits by itself (`exited`), leaving no task of its own. A task that ends doesn't recheck: on
+// Claude its end starts a turn by itself (fixtures/claude/background-task.jsonl), whose own end
+// carries the flag (§ 19).
+
+export interface Timer {
+  cancel: () => void;
+}
+
+export interface IdleWatchOptions {
+  tree: () => TreeIndex;
+  inbox: Pick<InboxStore, 'unidle'>;
+  probe: QuietProbe;
+  // A write is waiting that no turn has taken yet: it will run again.
+  unconsumed: (session: string) => boolean;
+  tasks: OpenTasks;
+  write: (child: string, drafts: Drafts) => void;
+  now: () => number;
+  schedule: (run: () => void, ms: number) => Timer;
+}
+
+export interface IdleWatch extends IdleSink {
+  observe: (event: KnownEvent) => void;
+  // Something that kept the session active (a hold) has ended: raise its `idle` if now quiet.
+  recheck: (session: string) => void;
+  // Its process exited (its tasks already forgotten); `caused` by an interrupt or a close.
+  exited: (session: string, caused: boolean) => void;
+  forget: (session: string) => void;
+}
+
+interface Pending {
+  batch: boolean;
+  timer: Timer | null;
+}
+
+const isSelf = (event: KnownEvent): boolean =>
+  event.type === 'turn.started' &&
+  event.payload.provenance?.length === 1 &&
+  event.payload.provenance[0] === 'self';
+
+// `lapsed`: its open tasks no longer count, whatever the clock reads.
+const quietNow = (o: IdleWatchOptions, session: string, lapsed: boolean): boolean => {
+  const s = o.tree().get(session);
+  const probe = lapsed ? { ...o.probe, tasks: (): boolean => false } : o.probe;
+  return s !== undefined && !subtreeQuiet.active(s, probe) && !o.unconsumed(session);
+};
+
+const writeIdle = (o: IdleWatchOptions, session: string, batch: boolean): void => {
+  const manager = routePlan.nearestLive(o.tree(), session);
+  if (manager === null) return;
+  const draft = { manager, kind: 'idle', waking: !batch, text: '' };
+  o.write(session, { copies: [draft], notes: [] });
+};
+
+interface Moves {
+  // A turn that is not `{self}` starts: what waits goes, its `batch` carried to that turn's end.
+  start: (session: string) => void;
+  drop: (session: string) => void;
+  arm: (session: string) => void;
+  raise: (session: string, lapsed: boolean) => void;
+}
+
+// New work (a turn that is not `{self}`) takes back what waits; idle arms; an ask drops it; a
+// process gone (an exit `exited` didn't already settle, e.g. a crash in a `{self}` turn) raises it.
+const onEvent = (o: IdleWatchOptions, m: Moves, event: KnownEvent): void => {
+  if (event.parent !== undefined) return;
+  if (event.type === 'turn.started' && !isSelf(event)) {
+    m.start(event.session);
+    o.inbox.unidle(event.session);
+  }
+  if (event.type !== 'session.state') return;
+  const { state } = event.payload;
+  if (state === 'idle') m.arm(event.session);
+  if (state === 'ended') m.raise(event.session, true);
+  if (state === 'waiting_user') m.drop(event.session);
+};
+
+// What waits per session, and the moves on it.
+const movesOf = (o: IdleWatchOptions, pending: Map<string, Pending>): Moves => {
+  const drop = (session: string): void => {
+    pending.get(session)?.timer?.cancel();
+    pending.delete(session);
+  };
+  const raise = (session: string, lapsed: boolean): void => {
+    const p = pending.get(session);
+    if (p === undefined || !quietNow(o, session, lapsed)) return;
+    drop(session);
+    writeIdle(o, session, p.batch);
+  };
+  // Idle now: raise when its open tasks stop counting, or now if none is open any more (one ended
+  // inside a `{self}` turn, or with a process a nudge sequence carried on past).
+  const arm = (session: string): void => {
+    const p = pending.get(session);
+    const at = o.tasks.lapsesAt(session);
+    if (p === undefined || at === null) {
+      raise(session, false);
+      return;
+    }
+    p.timer?.cancel();
+    p.timer = o.schedule(() => {
+      p.timer = null;
+      raise(session, true);
+    }, at - o.now());
+  };
+  return { start: drop, drop, arm, raise };
+};
+
+export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
+  const pending = new Map<string, Pending>();
+  const m = movesOf(o, pending);
+  // The `batch` of an idle a turn's start dropped, for that turn's end (the turn a task's end
+  // starts reports as its batch, R4).
+  const carried = new Map<string, boolean>();
+  const start = (session: string): void => {
+    carried.set(session, pending.get(session)?.batch === true);
+    m.drop(session);
+  };
+  const forget = (session: string): void => {
+    m.drop(session);
+    carried.delete(session);
+  };
+  return {
+    ended: (session: string, check: IdleCheck | null) => {
+      forget(session);
+      if (check?.later === true) pending.set(session, { batch: check.batch, timer: null });
+    },
+    pendingBatch: (session) =>
+      pending.get(session)?.batch === true || carried.get(session) === true,
+    observe: (event) => {
+      onEvent(o, { ...m, start }, event);
+    },
+    recheck: (session) => {
+      m.raise(session, false);
+    },
+    exited: (session, caused) => {
+      if (caused) m.drop(session);
+      else m.raise(session, true);
+    },
+    forget,
+  };
+};

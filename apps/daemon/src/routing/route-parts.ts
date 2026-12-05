@@ -1,10 +1,12 @@
 import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-import { phoneRule } from './phone-rule.ts';
-import type { PhoneJudge } from './phone-rule.ts';
-import type { OpenTurn, PhoneRule } from './phone-verdict.ts';
-import { relayMarks } from './relay-marks.ts';
+import type { QuietParts } from './idle-lane.ts';
+import type { IdleWatch, Timer } from './idle-watch.ts';
+import { idleWatch } from './idle-watch.ts';
+import { openTasks } from './open-tasks.ts';
+import type { PhoneParts } from './phone-parts.ts';
+import { phoneParts } from './phone-parts.ts';
 import type { Drafts } from './route-drafts.ts';
 import { routeMarks } from './route-marks.ts';
 import { routeTurn } from './route-turn.ts';
@@ -14,8 +16,16 @@ import type { RowOf, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
-// (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts). The phone rule
-// (phone-rule.ts) reads a session's open turn through `peek`, and `judge` is that rule.
+// (route-turn.ts), and the § 19 marks sends and answers settle (route-marks.ts). § 4's quiet test
+// reads each session's open tasks (open-tasks.ts) and its hold (`held`, S2-14's), and § 22's idle
+// lane raises a late `idle` (idle-watch.ts). The phone rule (phone-parts.ts) reads the open turns,
+// and `judge` is that rule.
+
+export interface PartsInput extends Omit<PartsOptions, keyof QuietParts> {
+  held: (session: string) => boolean;
+  now: () => number;
+  schedule: (run: () => void, ms: number) => Timer;
+}
 
 export interface Parts {
   observe: (event: KnownEvent) => void;
@@ -24,7 +34,11 @@ export interface Parts {
   limited: (session: string, since: number) => void;
   operatorWrote: (session: string, seq: number) => void;
   closed: (session: string) => void;
-  judge: PhoneRule;
+  // Something that kept the session active (a hold) has ended (idle-watch.ts `recheck`).
+  quietChanged: (session: string) => void;
+  // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
+  exited: (session: string, caused: boolean) => void;
+  judge: PhoneParts['judge'];
 }
 
 // A top-level `msg.user` row read back from the log by its seq.
@@ -42,7 +56,7 @@ const rowOf =
 interface State {
   tallies: Map<string, TurnTally>;
   ended: Map<string, number>;
-  phone: PhoneJudge;
+  phone: PhoneParts;
 }
 
 // An answer reached the session (§ 19); the operator's reaches its ancestors' questions too, and
@@ -69,13 +83,6 @@ const route = (o: PartsOptions, st: State, at: { session: string; seq: number },
   turnTally.reset(t, turnSources.foldsOf(o, at.session));
 };
 
-const peek = (o: PartsOptions, st: State, session: string): OpenTurn | null => {
-  const t = st.tallies.get(session);
-  if (t?.open !== true) return null;
-  const sources = turnSources.sourcesOf(o, session, t);
-  return { sources, notifies: t.notifies, outcome: () => routeTurn.outcome(o, session, t) };
-};
-
 const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   const { session } = event;
   const t = st.tallies.get(session) ?? turnTally.fresh();
@@ -91,10 +98,7 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
     routeTurn.ask(o, session, t, event.payload);
   }
   if (event.type === 'ask.answered') answered(o, st, session, event.payload);
-  if (event.type === 'manager.acted') {
-    const by = peek(o, st, event.payload.actor)?.sources ?? null;
-    relayMarks.sent(o.marks, o.tree(), event.payload, by);
-  }
+  if (event.type === 'manager.acted') st.phone.acted(event.payload);
   route(o, st, event, end);
   // The process is gone: nothing it was sent will be taken (turn-provenance.ts `discard`),
   // except a nudge sequence's held writes, which it delivers to the next process.
@@ -104,38 +108,84 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   if (turnTally.empty(t)) st.tallies.delete(session);
 };
 
-export const routeParts = (o: PartsOptions): Parts => {
-  const st: State = {
-    tallies: new Map(),
-    ended: new Map(),
-    phone: phoneRule({ ...o, peek: (session) => peek(o, st, session) }),
+// § 4's quiet test and § 22's idle lane over the tallies.
+const quietParts = (input: PartsInput, tallies: State['tallies']) => {
+  const tasks = openTasks();
+  const quiet = { held: input.held, tasks: (s: string) => tasks.counts(s, input.now()) };
+  const write = (child: string, drafts: Drafts): void => {
+    routeTurn.write(input, child, drafts);
   };
-  const { tallies, ended, phone } = st;
+  // Between turns every write left is untaken; a nudge sequence's own rows, which a `{self}` turn
+  // leaves in the tally, are not new work.
+  const unconsumed = (s: string): boolean =>
+    turnSources.anySent(input, s, tallies.get(s)?.writes ?? []);
+  const watch = idleWatch({ ...input, probe: quiet, unconsumed, tasks, write });
+  return { tasks, quiet, write, watch };
+};
+
+// The idle lane sees every event even when routing one throws: it runs, then the original error
+// goes on to be logged (create-router.ts).
+const seen = (event: KnownEvent, routing: () => void, watch: Pick<IdleWatch, 'observe'>): void => {
+  try {
+    routing();
+  } catch (error) {
+    watch.observe(event);
+    throw error;
+  }
+  watch.observe(event);
+};
+
+// The calls that mark a session's open turn from outside the event path.
+const tallyCalls = ({ tallies, ended }: State): Pick<Parts, 'interrupted' | 'limited'> => ({
+  // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
+  interrupted: (session) => {
+    const t = tallies.get(session);
+    if (t === undefined) return;
+    t.writes = [];
+    if (t.open) t.interrupted = true;
+  },
+  // A nudge sequence's step limit killed the turn open since it was armed (`since`): it ends as
+  // it stands. A turn that ended after that was the step's, so a later one is not marked.
+  limited: (session, since) => {
+    const t = tallies.get(session);
+    if (t?.open === true && (ended.get(session) ?? 0) <= since) t.limited = true;
+  },
+});
+
+export const routeParts = (input: PartsInput): Parts => {
+  const tallies: State['tallies'] = new Map();
+  const ended: State['ended'] = new Map();
+  const { tasks, quiet, write, watch } = quietParts(input, tallies);
+  const o: PartsOptions = { ...input, quiet, idle: watch };
+  const st: State = { tallies, ended, phone: phoneParts(o, tallies) };
+  const { phone } = st;
   return {
-    write: (child, drafts) => {
-      routeTurn.write(o, child, drafts);
-    },
+    write,
     judge: phone.judge,
     observe: (event) => {
-      observe(o, st, event);
+      seen(
+        event,
+        () => {
+          tasks.observe(event, input.now());
+          observe(o, st, event);
+        },
+        watch,
+      );
     },
-    // Nothing sent is taken after an interrupt (turn-provenance.ts `interrupted`).
-    interrupted: (session) => {
-      const t = tallies.get(session);
-      if (t === undefined) return;
-      t.writes = [];
-      if (t.open) t.interrupted = true;
+    quietChanged: (session) => {
+      watch.recheck(session);
     },
-    // A nudge sequence's step limit killed the turn open since it was armed (`since`): it ends as
-    // it stands. A turn that ended after that was the step's, so a later one is not marked.
-    limited: (session, since) => {
-      const t = tallies.get(session);
-      if (t?.open === true && (ended.get(session) ?? 0) <= since) t.limited = true;
+    exited: (session, caused) => {
+      tasks.forget(session);
+      watch.exited(session, caused);
     },
-    // Also on a routing switch (router-override.ts), so the phone rule keeps nothing it half saw.
+    ...tallyCalls(st),
     closed: (session) => {
       tallies.delete(session);
       ended.delete(session);
+      tasks.forget(session);
+      watch.forget(session);
+      // Also on a routing switch (router-override.ts), so the phone rule keeps nothing it half saw.
       phone.forget(session);
     },
     operatorWrote: (session, seq) => {

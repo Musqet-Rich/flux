@@ -187,7 +187,15 @@ const brittle = (t: RouterHarness) => {
   };
   const turn = { sources: ['wake'], notifies: [], outcome: (): undefined => {} };
   const marks = createRoutingMarks(openDatabase(':memory:'));
-  const rule = phoneRule({ inbox: t.inbox, marks, tree, covers: () => false, peek: () => turn });
+  const quiet = { held: () => false, tasks: () => false };
+  const rule = phoneRule({
+    inbox: t.inbox,
+    marks,
+    quiet,
+    tree,
+    covers: () => false,
+    peek: () => turn,
+  });
   const event = (type: string, payload: object) =>
     known(t.log.append('fm', { type, payload } as never));
   return { state, judge: rule.judge, event };

@@ -2,8 +2,9 @@ import type { InboxEntry } from '../routing/inbox-entry.ts';
 
 // The text of a wake (ADR 0042 § 8), pure: a header, then one line per entry. Each line is
 // `[flux] <entry id> <child id> "<title>" <kind>: <text>`, the entry's text as the router stored
-// that text (already flattened, escaped and capped), then what §§ 5 and 7 add: its history,
-// the other managers a copy went to, and the operator's message when the operator was involved.
+// that text (already flattened, escaped and capped), then what §§ 5, 7 and 22 add: its history,
+// the other managers a copy went to, `idle` when the turn left the child quiet, and the
+// operator's message when the operator was involved.
 // Under it, indented, the turn's final reply (§ 22 R2): flattened, `[flux` escaped, capped at
 // 4,000 characters with `… (N more characters)`. Every outcome kind renders (§ 22 R3): one whose
 // text is empty says what happened in words.
@@ -42,6 +43,7 @@ const body = (e: InboxEntry): string => {
   const extras = [
     e.history === '' ? '' : ` (was: ${e.history})`,
     e.also.length === 0 ? '' : ` (also sent to ${e.also.join(', ')})`,
+    e.idle ? ` (${plain['idle'] ?? ''})` : '',
     e.operator === null ? '' : ` (operator involved: "${e.operator}")`,
   ];
   const text = e.text === '' ? (plain[e.kind] ?? e.kind) : e.text;
