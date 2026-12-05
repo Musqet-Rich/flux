@@ -5,6 +5,7 @@ import { createAskRegistry } from './create-ask-registry.ts';
 import type { HeldWrite } from './create-held-store.ts';
 import { DaemonError } from './daemon-error.ts';
 import { createContextSequence } from './create-context-sequence.ts';
+import type { SessionSupervisor } from './create-session-supervisor.ts';
 import { managerControl } from './manager-control.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 
@@ -51,6 +52,9 @@ const compactLines = (h: Harness): void => {
 
 const unused = (): Promise<never> => Promise.reject(new DaemonError('internal', 'unused'));
 
+// The read asks the supervisor only what the turn is on (ADR 0046); the sequence here has no agent.
+const noTurn: Pick<SessionSupervisor, 'inFlight'> = { inFlight: () => ({ turn: [], queued: [] }) };
+
 // `flux_session_read` of s1 by s2, a manager, through the real handler.
 const read = async (h: Harness): Promise<string> => {
   h.tracker.db.prepare("UPDATE sessions SET manager = 1 WHERE session = 's2'").run();
@@ -59,9 +63,7 @@ const read = async (h: Harness): Promise<string> => {
       asks: createAskRegistry(),
       log: h.tracker.log,
       sessions: h.tracker.sessions,
-      supervisor: () => {
-        throw new DaemonError('internal', 'unused');
-      },
+      supervisor: () => noTurn as SessionSupervisor,
       emit: () => {},
       openSession: unused,
       archiveSession: unused,

@@ -159,6 +159,7 @@ test('with no push sink, stuck entries and last calls still leave the inbox', ()
     send: () => Promise.resolve(1),
     state: () => 'running',
     unconsumed: () => false,
+    inFlight: () => ({ turn: [], queued: [] }),
   };
   h.delivery.connect({ emit: () => {}, supervisor: () => target as never, chainGate: true });
   ask(h, 12);

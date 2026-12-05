@@ -5,6 +5,7 @@ import type { LastReports } from '../attention/last-report.ts';
 import type { AskRegistry } from '../create-ask-registry.ts';
 import type { ControlRequest } from '../create-control-socket.ts';
 import type { EventLog } from '../create-event-log.ts';
+import type { HeldStore } from '../create-held-store.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { SessionSupervisor } from '../create-session-supervisor.ts';
 
@@ -35,8 +36,9 @@ export interface ManagerControlOptions {
   // Whether the chain gate is open (ADR 0042 § 1, chain-gate.ts); absent means the gate constant.
   chainOpen?: () => boolean;
   // The seq ranges of each session's nudge and compact turns (ADR 0042 § 20), skipped by a read
-  // so it still shows the last real reply; absent in tests that do not exercise them.
-  held?: { skips: (session: string) => [number, number][] };
+  // so it still shows the last real reply, and the writes held while it compacts, which a read
+  // names (ADR 0046); absent in tests that do not exercise them.
+  held?: Pick<HeldStore, 'skips' | 'held'>;
   // How a `chain` manager wants each child reported (ADR 0042 § 6), recorded at open and send;
   // absent in tests that do not exercise it.
   reports?: ReportStore;

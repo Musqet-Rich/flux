@@ -99,6 +99,20 @@ export interface RideAlong {
   failed: () => void;
 }
 
+// One logged write and its source (`operator`, `manager:<session>`, `wake` or `self`, as turn
+// provenance names them), for a manager's read (ADR 0046).
+export interface WriteRef {
+  seq: number;
+  source: string;
+}
+
+// The writes the running turn is on (its own and those folded into it) and those waiting for a
+// turn of their own, oldest first (turn-provenance.ts).
+export interface InFlight {
+  turn: WriteRef[];
+  queued: WriteRef[];
+}
+
 export interface SessionSupervisor {
   // `reply` is the message this one answers, already read from the log by the caller;
   // `attachments` are the files stored for it (create-attachment-store.ts); `draftOf` the dropped
@@ -138,6 +152,8 @@ export interface SessionSupervisor {
   // (empty between turns), and whether any write sent is still waiting for a turn to take it.
   provenance: () => string[];
   unconsumed: () => boolean;
+  // The writes the running turn is on and those queued behind it, for a manager's read (ADR 0046).
+  inFlight: () => InFlight;
 }
 
 export interface SupervisorOptions {

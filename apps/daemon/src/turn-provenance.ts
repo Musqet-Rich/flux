@@ -1,4 +1,4 @@
-import type { SendFrom } from './supervisor-types.ts';
+import type { InFlight, SendFrom, WriteRef } from './supervisor-types.ts';
 
 // Turn provenance (ADR 0042 § 4): who each turn is for. Every write is tagged with its sources,
 // `operator`, `manager:<session>`, `wake` or `self` (the daemon's own sends), and a turn's
@@ -48,8 +48,8 @@ export interface Provenance {
   deferred: boolean;
   // Writes no turn has consumed yet, oldest first.
   unconsumed: PendingWrite[];
-  // The seqs of the writes the turn took as its own, for its `turn.started`.
-  own: number[];
+  // The writes the turn took as its own, for its `turn.started` and a manager's read.
+  own: WriteRef[];
 }
 
 interface ProvenanceState {
@@ -82,6 +82,14 @@ const sourceOf = (from: SendFrom): string => {
 const listed = (turn: Set<string>): string[] => [...turn].toSorted();
 
 const isCompact = (write: PendingWrite): boolean => write.kind === 'compact';
+
+// Each of a write's rows with its sender. A held batch has one sender per row; a write that wake
+// entries rode along with has its wake source first, with no row of its own, so rows pair with
+// the sources from the end.
+const paired = (write: PendingWrite): WriteRef[] => {
+  const skip = write.sources.length - write.seqs.length;
+  return write.seqs.map((seq, i) => ({ seq, source: write.sources[skip + i] ?? 'self' }));
+};
 
 // A write delivered to the agent, with every sender it carries (a held batch has several);
 // `starts` when it starts a turn of its own (supervisor-turns.ts), `compact` for the agent's own
@@ -125,7 +133,7 @@ const take = (p: Provenance): void => {
       // its own turn's, not this one's.
       for (const source of waits && !p.folds ? [] : write.sources) p.turn.add(source);
       if (waits) kept.push(write);
-      else p.own.push(...write.seqs);
+      else p.own.push(...paired(write));
       if (write.kind === 'next') own = false;
     }
   }
@@ -227,7 +235,20 @@ const selfOnly = (ctx: ProvenanceState): boolean => {
 };
 
 // The seqs of the writes the logged turn took as its own.
-const own = (ctx: ProvenanceState): number[] => ctx.provenance.own;
+const own = (ctx: ProvenanceState): number[] => ctx.provenance.own.map((w) => w.seq);
+
+// What the session is on and what waits behind it, for a manager's read (ADR 0046). A write folded
+// into a turn that has not taken its writes yet is still waiting for it.
+const inFlight = (ctx: ProvenanceState): InFlight => {
+  const p = ctx.provenance;
+  const pending = p.unconsumed.filter((w) => !isCompact(w));
+  const folded = p.taken ? pending.filter((w) => w.kind === 'folded') : [];
+  const queued = pending.filter((w) => !folded.includes(w));
+  return {
+    turn: [...(p.taken ? p.own : []), ...folded.flatMap((w) => paired(w))],
+    queued: queued.flatMap((w) => paired(w)),
+  };
+};
 
 export const turnProvenance: {
   fresh: typeof fresh;
@@ -244,6 +265,7 @@ export const turnProvenance: {
   current: typeof current;
   selfOnly: typeof selfOnly;
   own: typeof own;
+  inFlight: typeof inFlight;
 } = {
   fresh,
   sourceOf,
@@ -259,4 +281,5 @@ export const turnProvenance: {
   current,
   selfOnly,
   own,
+  inFlight,
 };
