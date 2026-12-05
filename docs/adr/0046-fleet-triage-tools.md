@@ -13,7 +13,7 @@ The field marshals have run the fleet through the ADR 0025 manager tools for a w
 
 ## Decision
 
-1. **`flux_session_wait(target, until, timeoutMinutes)`**, a manager tool. It has the same reach as `flux_session_read` (chain-scope.ts `read`) and blocks the turn like `flux_pr_wait`: a minute to 60 minutes, 10 by default, and an MCP cancel ends it. It costs nothing while it waits: it listens to the target's events in the daemon and doesn't poll. `until` is one of these:
+1. **`flux_session_wait(target, until, timeoutMinutes)`**, a manager tool. It has the same reach as `flux_session_read` (chain-scope.ts `read`) and blocks the turn like `flux_pr_wait`: a minute to 60 minutes, 10 by default, and an MCP cancel ends it (amended 2026-12-05, friction 16: at most 25 minutes, below Claude Code's 30-minute MCP idle cut-off, as ADR 0058 caps a blocking `flux_pr_wait`). It costs nothing while it waits: it listens to the target's events in the daemon and doesn't poll. `until` is one of these:
    - `idle`: the turn has ended and no write is held or queued for the session.
    - `question`: the session has an open ask.
    - `done` or `blocked`: a report of that kind (point 2) is logged after the wait began.

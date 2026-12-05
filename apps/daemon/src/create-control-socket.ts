@@ -51,7 +51,7 @@ export type ControlRequest =
   // `brief` (ADR 0042 § 8): the target's last report only.
   | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
   // `flux_session_wait` (ADR 0046 § 1): blocks until the target meets `until` or returns early;
-  // `timeoutMs` is held to an hour (manager/wait-target.ts). The tool asks for 1 to 60 minutes;
+  // `timeoutMs` is held to an hour (manager/wait-target.ts). The tool asks for 1 to 25 minutes;
   // there is no floor here. A wait changes nothing, so it is safe to re-issue; one re-issued after
   // a daemon restart (wait-again.ts) carries `since`, when the first began (epoch ms).
   | {
