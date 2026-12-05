@@ -164,4 +164,5 @@ test('a row that cannot be dropped is logged, and the session is told all the sa
   expect(logged.mock.calls).toEqual([
     ['flux daemon: session s1: background PR wait not cleared: Error: disk full'],
   ]);
+  expect(r.store.of('s1')).toHaveLength(1);
 });

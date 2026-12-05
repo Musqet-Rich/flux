@@ -87,14 +87,12 @@ const deliver = (st: State, w: PrWake, text: string): void => {
 // news from it; that throw is logged, and a row it leaves runs again at the next start.
 type Ended = { answer: PrAnswer } | { error: unknown };
 
-const forget = (o: PrWakesOptions, st: State, w: PrWake): void => {
+// Each step logs its own throw, so one cannot skip the other or crash the daemon.
+const guarded = (session: string, what: string, step: () => void): void => {
   try {
-    o.store.drop(w.session, w.ref);
-    st.sinks?.changed();
+    step();
   } catch (error) {
-    console.error(
-      `flux daemon: session ${w.session}: background PR wait not cleared: ${String(error)}`,
-    );
+    console.error(`flux daemon: session ${session}: background PR wait ${what}: ${String(error)}`);
   }
 };
 
@@ -103,12 +101,14 @@ const settle = (o: PrWakesOptions, st: State, w: PrWake, run: AbortController) =
   return (ended: Ended): void => {
     if (st.stopped || st.runs.get(key) !== run) return;
     st.runs.delete(key);
-    if ('answer' in ended) deliver(st, w, textOf(w, ended.answer));
-    else
-      console.error(
-        `flux daemon: session ${w.session}: background PR wait: ${String(ended.error)}`,
-      );
-    forget(o, st, w);
+    guarded(w.session, 'not sent', () => {
+      if ('answer' in ended) deliver(st, w, textOf(w, ended.answer));
+      else throw ended.error;
+    });
+    guarded(w.session, 'not cleared', () => {
+      o.store.drop(w.session, w.ref);
+    });
+    guarded(w.session, 'not shown', () => st.sinks?.changed());
   };
 };
 
