@@ -30,6 +30,7 @@ export type RepoHandlers = Pick<
   | 'repos.list'
   | 'pair.request'
   | 'push.subscribe'
+  | 'presence.set'
 >;
 
 const diffOptions = (p: { path?: string; from?: string; to?: string }) => ({
@@ -149,6 +150,10 @@ export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers => {
       } catch {
         throw new DaemonError('bad_params', 'not a push subscription');
       }
+      return Promise.resolve({});
+    },
+    'presence.set': (p, peer) => {
+      ctx.presence?.set(peer, p.session);
       return Promise.resolve({});
     },
   };

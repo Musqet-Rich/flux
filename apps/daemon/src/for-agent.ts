@@ -1,5 +1,5 @@
 import { claudeAdapter } from './claude/claude-adapter.ts';
-import { chainPrompt } from './chain-floor/chain-prompt.ts';
+import { appendedPrompt } from './appended-prompt.ts';
 import type { AgentProcess } from './claude/spawn-claude.ts';
 import { spawnClaude } from './claude/spawn-claude.ts';
 import type { SessionRecord } from './create-session-store.ts';
@@ -21,14 +21,9 @@ import { spawnPi } from './pi/spawn-pi.ts';
 // snapshot the pool made the supervisor from, and an effort the operator sets in-band (ADR 0031)
 // lands in the store after it, so the supervisor carries the current one on each request.
 
-// The appended text after the Flux prompt: the manager tree's lines (ADR 0042, chain-prompt.ts)
-// then the Agent's role. Read from the store at each spawn, not the pool's snapshot, so a session
-// re-parented since its supervisor was made spawns with its current place in the tree.
-const appended = (options: SupervisorPoolOptions, record: SessionRecord): string | undefined => {
-  const parts = [chainPrompt(options.sessions, record.session), record.role];
-  const present = parts.filter((p): p is string => p !== undefined);
-  return present.length === 0 ? undefined : present.join('\n\n');
-};
+// The text after the Flux prompt (appended-prompt.ts), read from the store at each spawn.
+const appended = (options: SupervisorPoolOptions, record: SessionRecord): string | undefined =>
+  appendedPrompt(options.sessions, record);
 
 // Whether the session is a `chain` manager now: it gets no flux_ask (ADR 0042 § 3).
 const isChain = (options: SupervisorPoolOptions, session: string): boolean =>

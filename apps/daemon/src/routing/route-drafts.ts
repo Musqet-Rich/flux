@@ -88,13 +88,15 @@ const limitedOf = (o: TurnOutcome): TurnOutcome => {
 
 // An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` (a `needs:` counts) or a
 // crash, and for a `done` when its ancestor is armed, spending the arm. A § 19 repeat is digest.
-// The turn's reply is its status (ADR 0049), so one that ends asking nothing, with no `done`, spends
-// the arm as a `done` would.
-const answered = new Set(['done', 'stopped', 'info']);
+// The turn's reply is its status (ADR 0049), so one that ends asking nothing with a reply, and no
+// `done`, spends the arm as a `done` would; a slash command or an empty end has no reply to stand.
+const replied = (f: TurnFacts, base: TurnOutcome): boolean =>
+  base.kind === 'done' ||
+  (['stopped', 'info'].includes(base.kind) && (f.tally.reply?.text.trim() ?? '') !== '');
 
 const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => {
   const [ancestor = ''] = f.plan.targets;
-  const spent = f.armed && answered.has(base.kind);
+  const spent = f.armed && replied(f, base);
   const asks = ['blocked', 'needs'].includes(base.kind) && base.asked !== 'repeat';
   const waking = spent || asks || base.kind === 'crashed';
   const limit = f.tally.limited ? `, ${limitWords}` : '';

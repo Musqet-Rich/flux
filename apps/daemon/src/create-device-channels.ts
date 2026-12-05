@@ -48,6 +48,8 @@ export interface DeviceChannelsOptions {
   // the command runner (ADR 0026) kills any run it had, so no process is left with nobody to see
   // it. Fired once per device, never on a revoke (that path tells the runner directly).
   onDeviceGone?: (deviceId: string) => void;
+  // One channel is gone (closed, stale, evicted, revoked, or the relay socket dropped).
+  onChannelGone?: (peer: Peer) => void;
 }
 
 // The relay admits this many guests per room (protocol.md § 2), so a device cannot hold more
@@ -127,6 +129,7 @@ const channelsOf = (state: State, fingerprint: string): Connected[] =>
   state.connected.get(fingerprint) ?? [];
 
 const forget = (state: State, entry: Connected): void => {
+  state.options.onChannelGone?.(entry.peer);
   const remaining = channelsOf(state, entry.peer.fingerprint).filter((c) => c !== entry);
   if (remaining.length === 0) {
     state.connected.delete(entry.peer.fingerprint);
@@ -143,6 +146,7 @@ const withoutStale = (state: State, fingerprint: string): Connected[] => {
   const deadline = state.now().getTime() - confirmWithinMs;
   const all = channelsOf(state, fingerprint);
   const live = all.filter((c) => c.confirmed || c.since > deadline);
+  for (const c of all) if (!live.includes(c)) state.options.onChannelGone?.(c.peer);
   if (live.length === 0) {
     state.connected.delete(fingerprint);
     const device = all.find((c) => c.peer.device !== null)?.peer.device ?? null;
@@ -396,6 +400,7 @@ export const createDeviceChannels = (options: DeviceChannelsOptions): DeviceChan
     reset: () => {
       // The relay socket dropped: every device is gone from the box at once (ADR 0026).
       for (const entries of state.connected.values()) {
+        for (const entry of entries) state.options.onChannelGone?.(entry.peer);
         const device = entries.find((e) => e.peer.device !== null)?.peer.device ?? null;
         if (device !== null) state.options.onDeviceGone?.(device.deviceId);
       }

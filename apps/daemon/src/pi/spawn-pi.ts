@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { AgentProcess } from '../claude/spawn-claude.ts';
 import type { CloseChildOptions } from '../close-child.ts';
 import { closeChild } from '../close-child.ts';
+import { fluxPrompt } from '../flux-prompt.ts';
 import { killChildGroup } from '../kill-child-group.ts';
 
 const { isRecord, isString, isOneOf } = guards;
@@ -31,21 +32,8 @@ export interface SpawnPiOptions {
   close?: CloseChildOptions;
 }
 
-// Goes with the Flux tools (ADR 0008): the agent has no interactive prompt in headless mode, so
-// it is told how to reach the operator instead of guessing or stalling.
-const fluxPrompt =
-  'You are running unattended under Flux. The operator is on a phone. For any material decision ' +
-  '(design choices, destructive actions, ambiguous requirements) call flux_ask instead of guessing; ' +
-  'call flux_notify with level "done" when the task is complete and "blocked" when you cannot proceed ' +
-  'on turns nobody is watching (unattended, delegated or child turns). When you are answering the ' +
-  "operator's own message, your reply is the status: you need no flux_notify, and a question in " +
-  'it reaches the operator. ' +
-  'When the operator asked for a deliverable they will want on their device, offer it with ' +
-  'flux_file_send; do not offer every file you touch.';
-
-// The Agent's role (ADR 0023 § 2) is appended after the Flux prompt, never in its place.
-const systemPrompt = (role: string | undefined): string =>
-  role === undefined ? fluxPrompt : `${fluxPrompt}\n\n${role}`;
+// The Flux prompt (flux-prompt.ts), then the appended text.
+const systemPrompt = (role: string | undefined): string => fluxPrompt.system(role);
 
 const piArgs = (options: SpawnPiOptions): string[] => [
   '--mode',

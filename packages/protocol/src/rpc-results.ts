@@ -172,6 +172,7 @@ export const rpcResults: ResultGuards = {
   'repos.list': (v): v is { repos: Repo[] } => isRecord(v) && isArrayOf(v['repos'], isRepo),
   'pair.request': (v): v is { deviceId: string } => isRecord(v) && isString(v['deviceId']),
   'push.subscribe': isEmpty,
+  'presence.set': isEmpty,
   'devices.list': (v): v is Device[] => isArrayOf(v, isDevice),
   'devices.remove': isEmpty,
   'settings.get': settings.is,

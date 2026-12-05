@@ -15,6 +15,8 @@ import { forAgent } from './for-agent.ts';
 
 export interface SupervisorPool {
   get: (record: SessionRecord) => SessionSupervisor;
+  // The session's supervisor if it has one, never creating it.
+  peek: (session: string) => SessionSupervisor | undefined;
   close: (session: string) => Promise<void>;
   closeAll: () => Promise<void>;
   // Every agent's group SIGKILLed now, for a shutdown that cannot wait for closeAll.
@@ -95,6 +97,7 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
       pool.set(record.session, created);
       return created;
     },
+    peek: (session) => pool.get(session),
     close,
     closeAll: async () => {
       await Promise.all([...pool.keys()].map((session) => close(session)));

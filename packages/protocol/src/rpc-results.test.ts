@@ -98,6 +98,7 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   ],
   'pair.request': [{ deviceId: 'd' }, {}],
   'push.subscribe': [{}, false],
+  'presence.set': [{}, false],
   'devices.list': [[device, { ...device, name: 'phone', lastSeenAt: 't' }], [{ deviceId: 'd' }]],
   'devices.remove': [{}, 0],
   'settings.get': [settings, { ...settings, harnessConfig: {} }],

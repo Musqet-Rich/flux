@@ -446,13 +446,14 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
 };
 
 // Turn provenance (ADR 0042 § 4) as the supervisor's callers read it: the running turn's sources,
-// whether a write is still waiting for a turn, and the writes in flight for a manager's read
-// (ADR 0046).
+// whether a write is still waiting for a turn, whether the operator interrupted it (ADR 0049), and
+// the writes in flight for a manager's read (ADR 0046).
 const provenanceMethods = (
   ctx: Context,
-): Pick<SessionSupervisor, 'provenance' | 'unconsumed' | 'inFlight'> => ({
+): Pick<SessionSupervisor, 'provenance' | 'unconsumed' | 'interrupted' | 'inFlight'> => ({
   provenance: () => turnProvenance.current(ctx),
   unconsumed: () => turnProvenance.hasUnconsumed(ctx),
+  interrupted: () => turnProvenance.stopped(ctx),
   inFlight: () => {
     const step = ctx.sequence?.step() ?? null;
     return { ...turnProvenance.inFlight(ctx), ...(step === null ? {} : { step }) };

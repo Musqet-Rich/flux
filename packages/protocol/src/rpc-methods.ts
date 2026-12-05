@@ -263,6 +263,7 @@ export interface RpcMethods extends TreeMethods {
   'repos.list': { params: Record<string, never>; result: { repos: Repo[] } };
   'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
   'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
+  'presence.set': { params: { session: string | null }; result: Record<string, never> };
   'devices.list': { params: Record<string, never>; result: Device[] };
   'devices.remove': { params: { deviceId: string }; result: Record<string, never> };
   'settings.get': { params: Record<string, never>; result: Settings };
@@ -465,6 +466,8 @@ export const rpcMethods: ParamGuards = {
     isRecord(v) && isString(v['devPub']) && isString(v['proof']),
   'push.subscribe': (v): v is RpcMethods['push.subscribe']['params'] =>
     isRecord(v) && isRecord(v['subscription']),
+  'presence.set': (v): v is RpcMethods['presence.set']['params'] =>
+    isRecord(v) && (v['session'] === null || isString(v['session'])),
   'devices.list': isEmpty,
   'devices.remove': (v): v is RpcMethods['devices.remove']['params'] =>
     isRecord(v) && isString(v['deviceId']),

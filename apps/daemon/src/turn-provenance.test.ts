@@ -206,6 +206,16 @@ test("an interrupt makes the running turn the operator's and discards what was s
   expect(turnProvenance.current(s)).toEqual([]);
 });
 
+// ADR 0049: an interrupted turn's end is no reply to the operator, until the next turn.
+test('an interrupt marks the running turn stopped until it ends', () => {
+  const s = runningTurn();
+  expect(turnProvenance.stopped(s)).toBe(false);
+  interrupted(s);
+  expect(turnProvenance.stopped(s)).toBe(true);
+  ended(s, false);
+  expect(turnProvenance.stopped(s)).toBe(false);
+});
+
 test('an interrupt with no turn running leaves no provenance behind', () => {
   const s = at(false);
   interrupted(s);

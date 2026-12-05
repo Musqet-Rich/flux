@@ -68,6 +68,7 @@ const handlers: RpcHandlers = {
   'repos.list': unimplemented,
   'pair.request': (_params, peer) => Promise.resolve({ deviceId: `new-${peer.fingerprint}` }),
   'push.subscribe': unimplemented,
+  'presence.set': unimplemented,
   'devices.list': unimplemented,
   'devices.remove': unimplemented,
   'settings.get': unimplemented,

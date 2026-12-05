@@ -15,8 +15,8 @@ import { sendPush } from './web-push/send-push.ts';
 // (ADR 0042 § 13): an event qualifies whether or not any subscription exists, and the caller
 // stamps `alert` on its live frame from the same answer, so a device rings exactly when the box
 // would push. With routing on, the router's phone rule (routing/phone-rule.ts) may overrule the
-// flat rule for a session in a tree. A turn that answered the operator's own message and pushed no
-// report of its own has its idle carry the reply instead (ADR 0049, operator-reply.ts).
+// flat rule for a session in a tree. A turn that answered the operator's own message has its idle
+// carry the reply instead (ADR 0049, operator-reply.ts), unless a device shows that session.
 
 // Whether the event qualified, and the push under way when it did.
 export interface Judgement {
@@ -51,9 +51,11 @@ export interface NotifierOptions {
   idleNote?: (session: string) => IdleNote | null;
   // ADR 0042 § 13's rules for a routed box; flat for every event when absent.
   rule?: PhoneRule;
-  // The running turn's sources (turn-provenance.ts), read at its `turn.ended`: an `operator` turn's
-  // reply is its status (ADR 0049). Absent, no turn counts as the operator's.
-  sources?: (session: string) => readonly string[];
+  // Whether the session's running turn answers the operator's own message, read at its
+  // `turn.ended`: its reply is its status (ADR 0049). Absent, no turn does.
+  answering?: (session: string) => boolean;
+  // Whether a device shows the session now (`presence.set`): its reply needs no push.
+  viewing?: (session: string) => boolean;
   fetch?: typeof fetch;
 }
 
@@ -83,13 +85,11 @@ const replyMessage = (
 };
 
 // Returns the message to push for this event, or null when it is not worth a notification.
-// `reply`: what an operator turn left for this idle (operator-reply.ts).
 const messageFor = (
   event: FluxEvent,
   wasRunning: (session: string) => boolean,
   enabled: (kind: NotifyKind) => boolean,
   idleNote: (session: string) => IdleNote | null,
-  reply: ReplyPush | null,
 ): PushMessage | null => {
   if (!fluxEvent.isKnown(event)) return null;
   const base = { session: event.session, type: event.type };
@@ -104,8 +104,6 @@ const messageFor = (
   ) {
     // Taken whether or not the push is sent, so a note never rides a later turn's idle push.
     const note = idleNote(event.session);
-    const told = reply === null ? null : replyMessage(event.session, reply, note, enabled);
-    if (told !== null) return told;
     if (!enabled('idle') && note?.force !== true) return null;
     return { ...base, summary: note === null ? 'Agent finished' : `Agent finished. ${note.text}` };
   }
@@ -147,19 +145,33 @@ interface Judges {
   idleNote: (session: string) => IdleNote | null;
 }
 
-// The push an event is worth: the phone rule's, or today's when the rule leaves it flat. An
-// operator turn's reply rides only a flat idle: one the rule mutes (a routed child's, § 22) or
-// pushes itself stays as the rule says.
-const pushFor = (
-  event: FluxEvent,
-  was: boolean,
-  j: Judges,
-  reply: ReplyPush | null,
-): PushMessage | null => {
+// The idle's note, taken once however many judges ask for it.
+const takenOnce = (idleNote: Judges['idleNote']): Judges['idleNote'] => {
+  let taken: { note: IdleNote | null } | null = null;
+  return (session) => {
+    taken ??= { note: idleNote(session) };
+    return taken.note;
+  };
+};
+
+// The push an event is worth, and the phone rule's verdict on it. An operator turn's reply at its
+// idle (`reply`, judged eligible at the turn's end) goes first, whatever the idle's own verdict:
+// the `{self}` turns that may run before it mute their idle for the field marshal. When its
+// toggles keep it back, the idle is judged as without it: the phone rule's, or today's when the
+// rule leaves it flat.
+const pushFor = (event: FluxEvent, was: boolean, j: Judges, reply: ReplyPush | null) => {
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
-  return verdict.kind === 'flat'
-    ? messageFor(event, () => was, j.enabled, j.idleNote, reply)
-    : ruledFor(event, verdict, was, j.enabled, j.idleNote);
+  const idleNote = takenOnce(j.idleNote);
+  const told =
+    reply === null || !was
+      ? null
+      : replyMessage(event.session, reply, idleNote(event.session), j.enabled);
+  if (told !== null) return { message: told, verdict };
+  const message =
+    verdict.kind === 'flat'
+      ? messageFor(event, () => was, j.enabled, idleNote)
+      : ruledFor(event, verdict, was, j.enabled, idleNote);
+  return { message, verdict };
 };
 
 const isIdle = (event: FluxEvent): boolean =>
@@ -194,7 +206,8 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
   const enabled = options.enabled ?? ((): boolean => true);
   const idleNote = options.idleNote ?? ((): null => null);
   const rule = options.rule ?? ((): PhoneVerdict => ({ kind: 'flat' }));
-  const replies = operatorReply(options.sources ?? ((): string[] => []));
+  const replies = operatorReply(options.answering ?? ((): boolean => false));
+  const viewing = options.viewing ?? ((): boolean => false);
   const fetchOption = options.fetch === undefined ? {} : { fetch: options.fetch };
   const send = async (message: PushMessage): Promise<void> => {
     const payload = text.encode(JSON.stringify(message));
@@ -219,10 +232,12 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
     notify: (event) => {
       try {
         const was = track(event);
-        // Taken at every idle, so a reply never rides a later one.
-        const reply = isIdle(event) ? replies.take(event.session) : null;
-        const message = pushFor(event, was, { rule, enabled, idleNote }, reply);
-        if (fluxEvent.isKnown(event)) replies.observe(event, message !== null);
+        // Taken at every idle, so a reply never rides a later one; none for a session in view.
+        const taken = isIdle(event) ? replies.take(event.session) : null;
+        const reply = taken !== null && viewing(event.session) ? null : taken;
+        const { message, verdict } = pushFor(event, was, { rule, enabled, idleNote }, reply);
+        const judged = { alerted: message !== null, muted: verdict.kind === 'mute' };
+        if (fluxEvent.isKnown(event)) replies.observe(event, judged);
         if (message === null) return { alert: false, sent: Promise.resolve() };
         return { alert: true, sent: send(message).catch(failed) };
       } catch (error) {

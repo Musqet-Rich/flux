@@ -32,6 +32,7 @@ const pwaDom = [
   'src/composables/useFileDrop.test.ts',
   'src/composables/useFocusChord.test.ts',
   'src/composables/usePhone.test.ts',
+  'src/composables/usePresence.test.ts',
   'src/composables/useToday.test.ts',
   'src/composables/useWide.test.ts',
 ];

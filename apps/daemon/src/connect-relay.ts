@@ -1,6 +1,7 @@
 import { room } from '@flux/protocol';
 
 import { createDeviceChannels } from './create-device-channels.ts';
+import type { Peer } from './create-device-channels.ts';
 import type { BoxIdentity, Device } from './create-device-store.ts';
 import type { HostTransport } from './create-host-transport.ts';
 import { createHostTransport } from './create-host-transport.ts';
@@ -28,6 +29,8 @@ export interface ConnectRelayOptions {
   handlers: RpcHandlers;
   // A paired device lost its last channel (ADR 0026): the command runner kills its active run.
   onDeviceGone?: (deviceId: string) => void;
+  // A channel is gone: what it reported of the operator's view goes too (ADR 0049).
+  onChannelGone?: (peer: Peer) => void;
 }
 
 export const connectRelay = async (options: ConnectRelayOptions): Promise<HostTransport> => {
@@ -39,6 +42,7 @@ export const connectRelay = async (options: ConnectRelayOptions): Promise<HostTr
     pairingOpen: options.pairingOpen,
     onMessage: createRpcRouter(options.handlers),
     ...(options.onDeviceGone === undefined ? {} : { onDeviceGone: options.onDeviceGone }),
+    ...(options.onChannelGone === undefined ? {} : { onChannelGone: options.onChannelGone }),
   });
   return createHostTransport({ relayUrl: options.relayUrl, roomId, token, channels });
 };
