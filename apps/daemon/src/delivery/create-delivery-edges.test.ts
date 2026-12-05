@@ -104,17 +104,35 @@ test('a burst wait does not survive routing switched off and on while the manage
   const h = deliveryHarness();
   h.manager.state = 'running';
   h.add({ id: 'e1' });
+  h.advance(10 * minute);
   h.routing.on = false;
   h.delivery.switched();
   h.routing.on = true;
   h.delivery.switched();
-  h.advance(10 * minute);
   h.manager.state = 'idle';
   h.add({ id: 'e2', kind: 'blocked' });
   h.advance(4000);
   expect(h.sent).toEqual([]);
   h.advance(1000);
   expect(h.sent).toHaveLength(1);
+});
+
+// G43b: entries a hold kept back (dropped when routing went off) have no timer left; the switch
+// back on looks at them, so they go after the burst wait with no other event.
+test('routing back on looks at every manager with waking entries queued', () => {
+  const h = deliveryHarness();
+  h.hold.kind = 'interrupt';
+  h.add({ id: 'e1' });
+  h.advance(minute);
+  h.routing.on = false;
+  h.hold.kind = 'none';
+  h.delivery.switched();
+  h.routing.on = true;
+  h.delivery.switched();
+  h.advance(4999);
+  expect(h.sent).toEqual([]);
+  h.advance(1);
+  expect(h.states()).toEqual({ e1: 'in_flight' });
 });
 
 test('a ride whose write never reached the agent sends its entries back as failed', () => {
