@@ -111,6 +111,14 @@ test('a session stopped mid-turn is told to call its interrupted tool again, unl
   expect(updateTexts.restarted(versions, mid, true)).not.toContain(line);
 });
 
+test('each message ends with what is new since the version it replaced (ADR 0051)', async () => {
+  const send = vi.fn<(session: string, text: string) => Promise<unknown>>().mockResolvedValue(null);
+  const notes = [{ version: '1.6.0', bullets: ['Shiny'] }];
+  await tellUpdated(updated, { version: '1.6.0', send, routed: new Set(['b']), notes });
+  const texts = send.mock.calls.map(([, text]) => text);
+  expect(texts.every((text) => text.endsWith('\n\nNew in v1.6.0:\n- Shiny'))).toBe(true);
+});
+
 test('a send that fails loses only that message', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   const send = vi

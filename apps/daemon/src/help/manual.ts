@@ -214,7 +214,8 @@ export const manual: ManualSection[] = [
       'one to save its work and waits until they are idle, at most 10 minutes; Settings shows how',
       'many are busy and offers Update now to go ahead at once. After a self-update the daemon exits',
       'cleanly and its supervisor (installed by `flux service install`) restarts it into the new code,',
-      'and each session it stopped is told what was stopped so it can carry on.',
+      'and each session it stopped is told what was stopped so it can carry on, and what is new.',
+      "Ask about what's new for the changes in this version and the few before it.",
     ].join(' '),
   },
   {

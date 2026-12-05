@@ -44,6 +44,15 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_ENV"
 
+      # The notes open with a short human summary taken from the what's-new source (ADR 0051).
+      # A version with no section FAILS here, before anything is built or drafted: rename the
+      # source's Unreleased section to the version in the bump commit, then move the tag.
+      - name: What's new for this version
+        run: |
+          notes="$RUNNER_TEMP/whats-new.md"
+          node scripts/whats-new.mjs "$version" > "$notes"
+          echo "notes=$notes" >> "$GITHUB_ENV"
+
       - name: Build
         run: corepack pnpm run build
 
@@ -64,6 +73,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --draft \
             --title "$GITHUB_REF_NAME" \
+            --notes-file "$notes" \
             --generate-notes \
             "$stage/index.mjs" \
             "$stage/flux-mcp.mjs" \

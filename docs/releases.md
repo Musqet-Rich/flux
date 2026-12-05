@@ -103,8 +103,11 @@ The operator will forget between releases. Follow these steps in order.
 
 ### Cut a release
 
-1. **Bump the version.** Set the root `package.json` `version` to `X.Y.Z` and commit. The build
-   stamps this into the daemon, and the workflow refuses to run if it disagrees with the tag.
+1. **Bump the version and name the what's new.** Set the root `package.json` `version` to `X.Y.Z`,
+   rename the `Unreleased` section of `apps/daemon/src/help/whats-new.ts` to `X.Y.Z` (read its
+   bullets over: they are what the release notes, `flux_help` and every agent after the update will
+   see), and commit both together. The build stamps the version into the daemon, and the workflow
+   refuses to run if it disagrees with the tag or has no what's-new section for it.
 2. **Tag and push.**
 
    ```sh
@@ -113,7 +116,8 @@ The operator will forget between releases. Follow these steps in order.
    ```
 
 3. **Wait for the `release` workflow to go green.** On the `vX.Y.Z` tag it builds every package,
-   drafts a GitHub Release carrying the three daemon `.mjs` files and `manifest.json`, and pushes
+   drafts a GitHub Release whose notes open with the version's what's-new section (§ What's new)
+   ahead of GitHub's generated list of PRs, carrying the three daemon `.mjs` files and `manifest.json`, and pushes
    `ghcr.io/musqet-rich/flux-relay:X.Y.Z` and `:latest`. The release is a **draft** — it has no
    signature yet, so it is not public.
 4. **Sign and publish.** One command downloads CI's manifest, signs it offline, uploads the
@@ -152,6 +156,40 @@ PWA's Settings screen does the same over the wire (`daemon.checkUpdate`) when it
 offers **Update to X.Y.Z** once that verify has passed. This is the recommended confidence step
 before self-updating: if `flux update --check` does not say `verified ✓` against the real published
 release, do not roll it out.
+
+## What's new
+
+`apps/daemon/src/help/whats-new.ts` (ADR 0051) is the one maintained list of what changed in each
+version, for agents and the operator: a few short, plain bullets per version, newest first, in
+British English with no em-dashes. It ships inside the daemon, so the box reads it offline:
+`flux_help` has a "What's new" topic (the running version and the three before it), and the message
+each session gets after a self-update ends with what is new since the version it replaced, at most
+five bullets.
+
+- **Every PR** that changes what an agent or the operator sees adds a bullet under the
+  `Unreleased` section at the top (add the section if the last release renamed it away). Say what
+  changed for the reader, not how.
+- **Every release** renames `Unreleased` to the version in the bump commit (§ Cut a release).
+
+The release notes template is that section, then GitHub's generated list:
+
+```md
+## What's new
+
+- <bullet>
+- <bullet>
+
+<GitHub's generated "What's Changed" list>
+```
+
+A prerelease tag (`vX.Y.Z-rc.1`) needs a section of its own under that exact version, or the
+release workflow fails it: prereleases are otherwise not supported.
+
+`node scripts/whats-new.mjs X.Y.Z` prints the section; the release workflow runs it before it builds
+anything and **fails** when the version has no section, so a release cannot go out without one.
+If that happens, rename the section, commit, move the tag (`git tag -f vX.Y.Z` and
+`git push -f origin vX.Y.Z`) and the workflow runs again. `whats-new.test.ts` keeps the file in
+shape in the gate: `Unreleased` first, versions newest first, no empty section, no em-dash.
 
 ## Supervision
 

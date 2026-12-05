@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { helpLookup } from './help-lookup.ts';
 import type { ManualSection } from './manual.ts';
+import { helpManual } from './help-manual.ts';
 import { manual } from './manual.ts';
 
 const sample: ManualSection[] = [
@@ -64,4 +65,9 @@ test('at most three sections are returned for a broad query', () => {
   }));
   const out = helpLookup(broad, 'shared');
   expect(out.match(/^# /gmu)).toHaveLength(3);
+});
+
+test("the help manual lists a What's new topic and finds it", () => {
+  expect(helpLookup(helpManual)).toContain("  - What's new");
+  expect(helpLookup(helpManual, "what's new").startsWith("# What's new")).toBe(true);
 });

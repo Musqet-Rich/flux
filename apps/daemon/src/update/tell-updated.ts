@@ -1,3 +1,6 @@
+import type { WhatsNewSection } from '../help/whats-new.ts';
+import { whatsNew } from '../help/whats-new.ts';
+import { whatsNewNotes } from '../help/whats-new-notes.ts';
 import type { SelfUpdate } from '../self-update-marker.ts';
 import { updateTexts } from './update-texts.ts';
 
@@ -8,7 +11,8 @@ import { updateTexts } from './update-texts.ts';
 // its manager's, which the start left a `restarted` entry for (§ 12, `routed`), is told to leave
 // that work to its manager instead of resuming it: done in a `self` turn it would never be
 // reported, and the manager would send it again. A session gone or archived since is skipped; a
-// send that fails loses that one message, logged, never the start.
+// send that fails loses that one message, logged, never the start. Each message ends with a short
+// note of what is new since the version it replaced (ADR 0051).
 
 export interface TellDeps {
   // The running version, which the update installed.
@@ -16,16 +20,17 @@ export interface TellDeps {
   send: (session: string, text: string) => Promise<unknown>;
   // The sessions this start left a manager's `restarted` entry for.
   routed: ReadonlySet<string>;
-  // An agent-facing section appended to every message (a "what's new" note).
-  extra?: string;
+  // The what's-new source the note comes from; the bundled one unless a test gives its own.
+  notes?: readonly WhatsNewSection[];
 }
 
 export const tellUpdated = async (updated: SelfUpdate, deps: TellDeps): Promise<void> => {
   const versions = { from: updated.from, to: deps.version };
+  const extra = whatsNewNotes.since(updated.from, deps.version, deps.notes ?? whatsNew);
   await Promise.all(
     updated.sessions.map(async (stopped) => {
       const routed = deps.routed.has(stopped.session);
-      const text = updateTexts.restarted(versions, stopped, routed, deps.extra);
+      const text = updateTexts.restarted(versions, stopped, routed, extra);
       try {
         await deps.send(stopped.session, text);
       } catch (error) {
