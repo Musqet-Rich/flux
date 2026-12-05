@@ -10,13 +10,23 @@ import { turnProvenance } from './turn-provenance.ts';
 
 beforeEach(() => {
   vi.useFakeTimers();
+  told = [];
 });
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
+// The sessions whose waits were told a pending write was let go (ADR 0046 § 1).
+let told: string[] = [];
+
 const fresh = (): TurnState => ({
+  session: 's1',
+  waits: {
+    settled: (session) => {
+      told.push(session);
+    },
+  },
   state: 'idle',
   queued: [],
   fromSend: false,
@@ -44,12 +54,20 @@ const elapse = async (t: TurnState, ms: number): Promise<void> => {
   await t.queue;
 };
 
-test('a pending write is forgotten as folded only after 30 seconds with no turn', async () => {
+test('a pending write is forgotten as folded only after 30 seconds with no turn, said in the log and to the waits', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   const t = pendingBehind();
+  turnProvenance.wrote(t, [{ manager: 'm1' }], false, false, [7]);
   await elapse(t, 29_000);
   expect(supervisorTurns.startsTurn(t)).toBe(false);
+  expect(told).toEqual([]);
   await elapse(t, 1000);
   expect(supervisorTurns.startsTurn(t)).toBe(true);
+  expect(told).toEqual(['s1']);
+  expect(error).toHaveBeenCalledWith(
+    'flux daemon: session s1: no turn took message(s) 7 within the settle window; taken as folded into the last turn',
+  );
+  error.mockRestore();
 });
 
 test("a slow hook start keeps a pending write pending, and its turn is still the write's", async () => {

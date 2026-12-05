@@ -147,7 +147,9 @@ test('a wait ends early when the session ends or is archived meanwhile', async (
   rig.state('kid', 'running');
   const archived = wait(rig, 'done');
   await rig.handle({ type: 'session.close', session: 'mgr', target: 'kid' });
-  expect((await archived.answer).outcome).toBe('archived');
+  expect((await archived.answer).text).toBe(
+    'ended early: kid was archived (you waited for done)\nstate: running (archived)',
+  );
 });
 
 test('a write held while the session compacts keeps an idle wait waiting', async () => {
@@ -202,20 +204,30 @@ test('a write still waiting for a turn keeps an idle wait waiting; a turn that t
   expect((await waiting.answer).outcome).toBe('met');
 });
 
-test('a write the turn binder forgets without a word is rechecked after its settle window', async () => {
+test('a write the supervisor lets go of without a logged event wakes the wait as it says so', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   const rig = setup();
   rig.queued.set('kid', [{ seq: 5, source: 'manager:mgr' }]);
   rig.state('kid', 'idle');
   const waiting = wait(rig, 'idle');
-  // The deadline and the recheck.
-  expect(vi.getTimerCount()).toBe(2);
+  // The deadline is the only timer.
+  expect(vi.getTimerCount()).toBe(1);
   rig.queued.delete('kid');
-  await vi.advanceTimersByTimeAsync(34_999);
+  await settle();
   expect(waiting.settled()).toBe(false);
-  await vi.advanceTimersByTimeAsync(1);
+  rig.waits.settled('kid');
   expect((await waiting.answer).outcome).toBe('met');
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test('a wait met by the time its deadline comes says met, not timed out', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const rig = setup();
+  const waiting = wait(rig, 'idle', { timeoutMs: 60_000 });
+  // Idle in the store with nothing said: only the deadline's look sees it.
+  rig.sessions.setState('kid', 'idle');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect((await waiting.answer).outcome).toBe('met');
 });
 
 test('a wait times out after ten minutes by default, saying the state it left', async () => {

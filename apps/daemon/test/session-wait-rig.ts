@@ -86,7 +86,9 @@ const setup = () => {
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
     openSession: unused,
+    // In the archive op's order (session-lifecycle.ts): muted, archived, then told.
     archiveSession: (session) => {
+      waits.archiving(session);
       s.sessions.setArchived(session, true);
       waits.archived(session);
       return Promise.resolve();

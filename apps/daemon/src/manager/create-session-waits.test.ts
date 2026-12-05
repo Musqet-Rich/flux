@@ -26,7 +26,20 @@ test('events reach the waits on their session only, until each stops', () => {
   stop1();
   waits.observe(event('s1', 2));
   expect(s1.mock.calls).toEqual([[event('s1', 1)]]);
-  expect(s2.mock.calls).toEqual([[null]]);
+  expect(s2.mock.calls).toEqual([['archived']]);
+});
+
+test("while an archive runs the session's events wake nothing; its end wakes once", () => {
+  const waits = createSessionWaits();
+  const wake = vi.fn<Wake>();
+  waits.watch('s1', wake);
+  waits.archiving('s1');
+  waits.observe(event('s1', 1));
+  expect(wake).not.toHaveBeenCalled();
+  waits.archiveFailed('s1');
+  waits.observe(event('s1', 2));
+  waits.settled('s1');
+  expect(wake.mock.calls).toEqual([['settled'], [event('s1', 2)], ['settled']]);
 });
 
 test('a wake that throws is logged and the next one still hears the event', () => {

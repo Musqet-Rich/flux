@@ -15,13 +15,11 @@ import { waitPending } from './wait-pending.ts';
 // cancelled (the MCP cancel drops the control connection, which aborts `signal`). It costs nothing
 // while it waits: each event logged for the target (create-session-waits.ts) wakes one look, run
 // as a microtask so whatever the emitter is in the middle of (a turn's end, a close) has finished
-// first. An archive logs no event, so the archive op wakes the wait itself. Its only timers are
-// the deadline and, while the target is idle with a write still waiting for a turn, a recheck once
-// the turn binder's settle window has passed, since that window may forget a write folded into the
-// last turn without logging anything (delivery/send-gate.ts rechecks for the same reason).
+// first. What logs no event wakes it too: an archive once it has succeeded, and the supervisor
+// letting go of writes no turn took. Its one timer is the deadline.
 //
-// A wait changes nothing (no audit, no row, no state), so a client may issue the same one again,
-// with what is left of its timeout, after its connection drops; nothing here remembers the first.
+// A wait changes nothing (no audit, no row, no state), so it is safe to re-issue: the manager may
+// simply call it again, and nothing here remembers the first.
 
 type WaitRequest = Extract<ManagerRequest, { type: 'session.wait' }>;
 
@@ -32,8 +30,6 @@ export interface WaitAnswer {
 
 const maxMs = 60 * 60_000;
 const defaultMs = 10 * 60_000;
-// The binder's settle window (supervisor-turns.ts, 30 seconds) and a margin.
-const recheckMs = 35_000;
 
 interface Looked {
   end: WaitEnd | null;
@@ -84,27 +80,25 @@ const answer = (w: Waiting, outcome: WaitOutcome, seen: Looked): WaitAnswer => {
 
 // A done or blocked report from the target itself is remembered, so one logged and followed by
 // another event before the look still counts.
-const noteReport = (w: Waiting, event: KnownEvent | null): void => {
-  const kind = event === null ? undefined : lastReport.of(event)?.kind;
+const noteReport = (w: Waiting, event: KnownEvent | 'archived' | 'settled'): void => {
+  const kind = typeof event === 'string' ? undefined : lastReport.of(event)?.kind;
   if (w.reported === null && (kind === 'done' || kind === 'blocked')) w.reported = kind;
 };
 
-// What a blocked wait holds until it ends: its timers, its watch and its listener on the signal.
+// What a blocked wait holds until it ends: its deadline, its watch and its listener on the signal.
 interface Held {
   deadline?: NodeJS.Timeout;
-  recheck?: NodeJS.Timeout;
   stop?: () => void;
   cancel?: () => void;
 }
 
 const release = (held: Held, signal?: AbortSignal): void => {
   clearTimeout(held.deadline);
-  clearTimeout(held.recheck);
   held.stop?.();
   if (held.cancel !== undefined) signal?.removeEventListener('abort', held.cancel);
 };
 
-// Every look runs from a timer, a microtask or the fan-out, where a throw (a session row gone, say)
+// Every look runs from the deadline, a microtask or the fan-out, where a throw (a session row gone, say)
 // would take the daemon down; it ends the wait with the error instead.
 const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer> => {
   const watch = w.options.waits?.watch;
@@ -116,11 +110,8 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
       if (settled) return;
       try {
         const seen = look(w);
-        const ended = outcome() ?? seen.end;
-        clearTimeout(held.recheck);
-        if (ended === null && seen.record.state === 'idle' && seen.pending.length > 0) {
-          held.recheck = setTimeout(end, recheckMs, () => null);
-        }
+        // What the session shows wins: a wait met as its deadline or cancel comes says so.
+        const ended = seen.end ?? outcome();
         if (ended === null) return;
         settled = true;
         release(held, signal);
@@ -134,16 +125,11 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
     held.cancel = () => {
       end(() => 'cancelled');
     };
-    // Null is the archive op starting (session-lifecycle.ts): it ends the wait before the agent's
-    // close reads as the session going idle.
     held.stop = watch(w.session, (event) => {
-      if (event === null) end(() => 'archived');
-      else {
-        noteReport(w, event);
-        queueMicrotask(() => {
-          end(() => null);
-        });
-      }
+      noteReport(w, event);
+      queueMicrotask(() => {
+        end(() => null);
+      });
     });
     held.deadline = setTimeout(end, ms, () => 'timeout');
     signal?.addEventListener('abort', held.cancel, { once: true });

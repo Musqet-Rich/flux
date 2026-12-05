@@ -40,7 +40,7 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
     undefined,
     undefined,
     undefined,
-    () => ({ settleMs: 500 }),
+    () => ({ settleMs: 500, waits }),
     waits.observe,
   );
   h.sessions.create({ ...h.sessions.get('s1'), session: 'mgr', worktree: '/w/mgr', manager: true });
@@ -88,7 +88,7 @@ test('send, then wait at once: the wait returns when the turn the send started h
   await h.supervisor.close();
 });
 
-test('a write folded into the running turn keeps the wait going past that turn, until it is let go', async () => {
+test('a write folded into the running turn keeps the wait going past that turn, until the binder lets it go', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const { h, send, wait } = await setup({ FLUX_FAKE_HANG_PREFIX: 'also:' });
   await send('go');
@@ -104,11 +104,13 @@ test('a write folded into the running turn keeps the wait going past that turn, 
   // Idle, with the folded write still waiting for a turn that may yet take it.
   expect(h.supervisor.inFlight().queued).toHaveLength(1);
   expect(settled).toBe(false);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   await vi.advanceTimersByTimeAsync(500);
-  // The turn has ended and the binder has forgotten the write, but nothing said so.
+  // The binder took the write as folded into the last turn, logged no event, and said so: the
+  // wait is met then, with no timer of its own.
   expect(h.supervisor.inFlight().queued).toEqual([]);
-  expect(settled).toBe(false);
-  await vi.advanceTimersByTimeAsync(35_000);
   expect((await answer).outcome).toBe('met');
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/session s1: no turn took message/u));
+  error.mockRestore();
   await h.supervisor.close();
 });

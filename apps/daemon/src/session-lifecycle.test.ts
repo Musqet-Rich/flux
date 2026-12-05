@@ -79,12 +79,12 @@ test("an archive wakes a manager's wait on the session, since it logs no event (
   const { ctx, create, root, stores } = await setup();
   await create('s1', join(root, 'data', 'worktrees', 's1'));
   const heard: unknown[] = [];
+  // What the wait hears, and whether the row was archived by then.
   stores.waits.watch('s1', (event) => {
-    heard.push(event);
+    heard.push([event, ctx.sessions.get('s1').archived]);
   });
   await sessionLifecycle.archive({ ...ctx, waits: stores.waits }, { session: 's1' });
-  expect(heard).toEqual([null]);
-  expect(ctx.sessions.get('s1').archived).toBe(true);
+  expect(heard).toEqual([['archived', true]]);
 });
 
 test('only a worktree under the data directory is ever removed', async () => {

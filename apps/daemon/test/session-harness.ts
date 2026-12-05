@@ -66,7 +66,7 @@ export type NudgeParts = (
   db: ReturnType<typeof openDatabase>,
 ) => Pick<
   SupervisorOptions,
-  'held' | 'comments' | 'sequenceLimits' | 'settleMs' | 'settings' | 'now'
+  'held' | 'comments' | 'sequenceLimits' | 'settleMs' | 'settings' | 'now' | 'waits'
 >;
 
 // On the worktree's own branch, as a created session is, so the supervisor's check of HEAD

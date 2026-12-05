@@ -144,11 +144,26 @@ const removeWorktree = async (
   await ctx.git.removeWorktree(record.repo, record.worktree, discard);
 };
 
+// A manager waiting on the session (ADR 0046 § 1) hears nothing while the archive runs, then
+// `archived` once the row is, or, if it is refused, gets one look at the session as it is then.
 const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, never>> => {
   const record = ctx.sessions.get(params.session);
-  // A manager waiting on the session (ADR 0046 § 1) is told first, as an archive logs no event of
-  // its own and closing the agent would otherwise end the wait as a plain idle.
-  ctx.waits?.archived(record.session);
+  const told = { archived: false };
+  ctx.waits?.archiving(record.session);
+  try {
+    return await archiveNow(ctx, params, record, told);
+  } finally {
+    if (told.archived) ctx.waits?.archived(record.session);
+    else ctx.waits?.archiveFailed(record.session);
+  }
+};
+
+const archiveNow = async (
+  ctx: Ctx,
+  params: ArchiveParams,
+  record: SessionRecord,
+  told: { archived: boolean },
+): Promise<Record<string, never>> => {
   dropHeld(ctx, record.session, 'archive');
   await closeAgent(ctx, record.session);
   if (params.removeWorktree === true) {
@@ -163,6 +178,7 @@ const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, 
   // Read again after the awaits, so of two archives that overlap only the first moves anything.
   const already = ctx.sessions.get(record.session).archived;
   ctx.sessions.setArchived(record.session, true);
+  told.archived = true;
   // Its inbox, its children and the entries about it (ADR 0042 § 15), once: archiving an archived
   // session (to remove its worktree) moves nothing. The router logs its own faults.
   if (!already) {

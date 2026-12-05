@@ -49,8 +49,8 @@ export type ControlRequest =
   // `brief` (ADR 0042 § 8): the target's last report only.
   | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
   // `flux_session_wait` (ADR 0046 § 1): blocks until the target meets `until` or returns early;
-  // `timeoutMs` is held to an hour (manager/wait-target.ts). The tool asks for 1 to 60 minutes; no
-  // floor here, so a client re-issuing a wait (a daemon restart) may pass whatever is left of it.
+  // `timeoutMs` is held to an hour (manager/wait-target.ts). The tool asks for 1 to 60 minutes;
+  // there is no floor here. A wait changes nothing, so it is safe to re-issue.
   | {
       type: 'session.wait';
       session: string;
@@ -172,17 +172,18 @@ const isWait = (v: Record<string, unknown>): boolean =>
   isOneOf(v['until'], ['idle', 'question', 'done', 'blocked']) &&
   isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1));
 
+const isNotify = (v: Record<string, unknown>): boolean =>
+  isString(v['session']) &&
+  isString(v['summary']) &&
+  isOneOf(v['level'], ['info', 'done', 'blocked']);
+
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
     case 'ask':
       return isAsk(v);
     case 'notify':
-      return (
-        isString(v['session']) &&
-        isString(v['summary']) &&
-        isOneOf(v['level'], ['info', 'done', 'blocked'])
-      );
+      return isNotify(v);
     case 'compact':
       return (
         isString(v['session']) &&
@@ -200,8 +201,9 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'session.close':
       return filled(v['session']) && filled(v['target']);
     case 'session.read':
+      return isRead(v);
     case 'session.wait':
-      return v['type'] === 'session.wait' ? isWait(v) : isRead(v);
+      return isWait(v);
     case 'session.answer':
       return (
         filled(v['session']) && filled(v['target']) && filled(v['askId']) && filled(v['answer'])

@@ -81,5 +81,9 @@ test('archiving the session ends a wait on it early, before its close reads as i
   await control({ type: 'session.send', session: mgr, target: kid, text: 'hang on' });
   const waiting = control({ type: 'session.wait', session: mgr, target: kid, until: 'done' });
   await call(d, 'sessions.archive', { session: kid });
-  await expect(waiting).resolves.toMatchObject({ outcome: 'archived' });
+  // The archive closes the agent first; that idle wakes nothing until the archive is done.
+  await expect(waiting).resolves.toEqual({
+    outcome: 'archived',
+    text: `ended early: ${kid} was archived (you waited for done)\nstate: idle (archived)`,
+  });
 });
