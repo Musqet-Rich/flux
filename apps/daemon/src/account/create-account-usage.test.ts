@@ -1,5 +1,5 @@
 import type { Ephemeral, FluxEvent, RateWindow, SessionAccount } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { createSessionStore } from '../create-session-store.ts';
 import { openDatabase } from '../open-database.ts';
@@ -153,19 +153,31 @@ test('a /login seen at a reading moves every live session, the reading under the
     [undefined, undefined],
   ]);
   expect(t.frames).toEqual([
-    { type: 'session.account', session: 'a2', account: bob },
+    { type: 'session.account', session: 'a2', account: bob, usage: [fiveHour(0)] },
     { type: 'session.account', session: 'a1', account: bob, usage: [fiveHour(0)] },
   ]);
 });
 
-test('a failure while filing or at a spawn is logged, not thrown', () => {
-  const t = connected(['s1'], alice);
-  t.db.exec('DROP TABLE account_usage');
+// A failure part way undoes the reading's writes and sends nothing, so the next reading or spawn
+// finds the change still to make and makes it whole.
+test('a failure while filing or at a spawn is logged, not thrown, and leaves nobody half moved', () => {
+  const t = connected(['s1', 's2'], alice);
+  t.usage.spawned('s1');
+  t.usage.spawned('s2');
+  t.frames.length = 0;
+  // Moving s2 fails after s1 has moved.
+  t.db.exec(`CREATE TRIGGER fail AFTER UPDATE OF account ON sessions WHEN NEW.session = 's2'
+    BEGIN SELECT RAISE(ABORT, 'refused'); END`);
   t.now.login = bob;
-  expect(() => {
-    t.usage.observe(rateLimit('s1', [fiveHour(0.5)]));
-    t.usage.spawned('s1');
-  }).not.toThrow();
+  const logged = vi.spyOn(console, 'error').mockReturnValue();
+  t.usage.observe(rateLimit('s1', [fiveHour(0.5)]));
+  t.usage.spawned('s1');
+  expect(logged).toHaveBeenCalledTimes(2);
+  logged.mockRestore();
+  t.db.exec('DROP TRIGGER fail');
+  expect(t.summary('s1')).not.toHaveProperty('usage');
+  expect([t.summary('s1')?.account, t.summary('s2')?.account]).toEqual([alice, alice]);
+  expect(t.frames).toEqual([]);
 });
 
 test('a session that read before it had an account drops its own readings for the account', () => {

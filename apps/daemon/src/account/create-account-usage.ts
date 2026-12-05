@@ -2,6 +2,7 @@ import type { Ephemeral, FluxEvent, SessionAccount } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { atomically } from '../atomically.ts';
 import { accountColumns } from './account-columns.ts';
 
 // Which Claude account each session runs on and that account's latest usage windows, written
@@ -11,7 +12,8 @@ import { accountColumns } from './account-columns.ts';
 // what the reading belongs to. The config is the box's one login, so a change seen for one
 // session moves every other live Claude session that had an account too. Each reading replaces
 // that window's under the session's account, so the newest of each wins whichever session saw
-// it; windows an event leaves out stay.
+// it; windows an event leaves out stay. A reading's writes go in one transaction and its frames
+// only after it commits, so a failure part way moves nobody and says nothing.
 
 export interface AccountSinks {
   // The account the agent is logged in as now (claude/claude-account-reader.ts).
@@ -27,7 +29,8 @@ export interface AccountUsage {
   // Neither this nor `spawned` throws: a failure here is logged, never let stop the event's
   // broadcast, which this runs ahead of, or the spawn.
   observe: (event: FluxEvent) => void;
-  // Stores the account (null clears it) and, when it changed, sends `session.account`.
+  // Stores the account (null clears it) and, when it changed, sends `session.account`. Unread by
+  // the daemon, which records through `spawned` and `observe`; the tests set accounts with it.
   record: (session: string, account: SessionAccount | null) => void;
 }
 
@@ -79,45 +82,46 @@ const logFailure = (error: unknown): void => {
 export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
   const st = statements(db);
   let sinks: AccountSinks | null = null;
-  const record = (session: string, account: SessionAccount | null): void => {
-    if (store(st, session, account)) announce(st, sinks, session);
+  const say = (sessions: string[]): void => {
+    for (const session of sessions) announce(st, sinks, session);
   };
-  // The login now, for this session and, when it moved, for the others; true when it moved.
-  const refresh = (session: string): boolean => {
-    if (sinks === null) return false;
+  // The login now, for this session and, when it moved, for the other live ones: the sessions
+  // whose account changed, this one last.
+  const refresh = (session: string): string[] => {
+    if (sinks === null) return [];
     const account = sinks.read();
-    if (!store(st, session, account)) return false;
+    if (!store(st, session, account)) return [];
     const stored = account === null ? null : accountColumns.serialise(account);
-    for (const row of st.others.all(stored, session)) record(String(row['session']), account);
-    return true;
+    const others = st.others.all(stored, session).map((row) => String(row['session']));
+    return [...others.filter((other) => store(st, other, account)), session];
   };
-  const file = (event: FluxEvent): void => {
-    if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return;
+  const file = (event: FluxEvent): string[] => {
+    if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return [];
     const changed = refresh(event.session);
     for (const w of event.payload.windows) {
       st.upsert.run(w.name, w.utilisation, w.resetsAt, event.session);
     }
-    // After the readings are filed, so the frame carries them.
-    if (changed) announce(st, sinks, event.session);
+    return changed;
+  };
+  const guarded = (work: () => string[]): void => {
+    try {
+      say(atomically(db, work));
+    } catch (error) {
+      logFailure(error);
+    }
   };
   return {
     connect: (given) => {
       sinks = given;
     },
     spawned: (session) => {
-      try {
-        if (refresh(session)) announce(st, sinks, session);
-      } catch (error) {
-        logFailure(error);
-      }
+      guarded(() => refresh(session));
     },
     observe: (event) => {
-      try {
-        file(event);
-      } catch (error) {
-        logFailure(error);
-      }
+      guarded(() => file(event));
     },
-    record,
+    record: (session, account) => {
+      if (store(st, session, account)) announce(st, sinks, session);
+    },
   };
 };
