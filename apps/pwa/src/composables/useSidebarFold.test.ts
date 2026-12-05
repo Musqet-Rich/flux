@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import type { SyncStorage } from '../appearance/appearance.ts';
+import type { SyncStorage } from '../browser-storage.ts';
 import { useSidebarFold } from './useSidebarFold.ts';
 
 // The sidebar's fold, this device's own: read once, written on every change, and anything but
