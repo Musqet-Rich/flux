@@ -20,8 +20,9 @@ import { routingCounts } from './routing-counts.ts';
 // `session.parent` when an operator tree call moved it (attention-frames.ts). Also keeps the § 6
 // counters (routing-counts.ts). With the chain gate closed it reads and writes nothing, so no
 // summary changes, except each session's last report (ADR 0046 § 2, last-report.ts), which is on
-// no summary and is kept whatever the gate, for the manager tools. Later slices call `treeChanged` when they set `down` (§ 10), and feed the
-// chip's `paused` and `held` (attention-chip.ts).
+// no summary and is kept whatever the gate, for the manager tools. Later slices call
+// `treeChanged` when they set `down` (§ 10), and feed the chip's `paused` and `held`
+// (attention-chip.ts).
 
 export interface Attention {
   connect: (sinks: { emitEphemeral: (data: Ephemeral) => void; chainGate?: boolean }) => void;

@@ -144,7 +144,7 @@ test('advertises the eight manager tools and forwards list and open', async () =
   // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
   // count the default scope hid closes the list.
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 sessions hidden: not opened by you or under you, or archived. Pass all: true to list them.)',
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden. Pass all: true to list them.)',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_session_open',

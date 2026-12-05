@@ -2,9 +2,9 @@ import type { SessionState } from '@flux/protocol';
 import { guards } from '@flux/protocol';
 
 // What `flux_sessions_list` (ADR 0046 § 4) is asked for, as the control socket carries it: a
-// scope and the filters within it. The scope is the sessions the caller opened (`children: true`,
-// also the default) or the whole fleet (`all: true`); asking for both is contradictory and
-// refused. The filters only narrow: `repo` (a repository name or path, resolved as the open
+// scope and the filters within it. The scope is the caller's children, the sessions whose opener
+// or parent is the caller (the default, named by `children: true`), or the whole fleet
+// (`all: true`); asking for both is contradictory and refused. The filters only narrow: `repo` (a repository name or path, resolved as the open
 // resolves it) and `state` (a non-empty list, where `archived` matches an archived session
 // whatever its stored state, and nothing else does). `children` and `all` are only ever `true`.
 

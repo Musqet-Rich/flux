@@ -72,13 +72,13 @@ const ago = (at: string, now: number): string => {
 };
 
 // `    last: done 12m ago: PR #210 merged`; nothing for a session that has never reported, or a
-// report whose time does not parse. A question with no ask still open has been answered (or
-// settled), so it says so rather than reading as a session still waiting.
+// report whose time does not parse. A question with no ask still open is settled (answered,
+// timed out or ended), so it says so rather than reading as a session still waiting.
 const renderReport = (s: ListedSession, now: number): string[] => {
   const report = s.lastReport;
   if (!isReport(report) || Number.isNaN(Date.parse(report.at))) return [];
   const settled = report.kind === 'question' && (s.asks ?? []).length === 0;
-  const kind = settled ? 'question (answered)' : report.kind;
+  const kind = settled ? 'question (settled)' : report.kind;
   return [`    last: ${kind} ${ago(report.at, now)} ago: ${clipLine(report.summary)}`];
 };
 
@@ -96,18 +96,25 @@ const renderSession = (s: ListedSession, now: number): string => {
   return [line, ...renderReport(s, now), ...asks].join('\n');
 };
 
-const hiddenLine = (hidden: number): string[] => {
-  if (hidden === 0) return [];
-  const noun = hidden === 1 ? '1 session' : `${String(hidden)} sessions`;
-  return [
-    `(${noun} hidden: not opened by you or under you, or archived. Pass all: true to list them.)`,
+// `(3 not under you and 41 archived hidden. Pass all: true to list them.)`, a zero part left out.
+const hiddenLine = (hidden: number, archived: number): string[] => {
+  const parts = [
+    ...(hidden === 0 ? [] : [`${String(hidden)} not under you`]),
+    ...(archived === 0 ? [] : [`${String(archived)} archived`]),
   ];
+  if (parts.length === 0) return [];
+  return [`(${parts.join(' and ')} hidden. Pass all: true to list them.)`];
+};
+
+const countOf = (result: unknown, key: string): number => {
+  const n = isRecord(result) ? result[key] : undefined;
+  return isInteger(n, 0) ? n : 0;
 };
 
 export const renderFleet = (result: unknown, now: number): string => {
   const list = isRecord(result) && Array.isArray(result['sessions']) ? result['sessions'] : [];
   const rows = list.filter((s): s is ListedSession => isListed(s));
-  const hidden = isRecord(result) && isInteger(result['hidden'], 0) ? result['hidden'] : 0;
   const lines = rows.length === 0 ? ['No sessions.'] : rows.map((s) => renderSession(s, now));
-  return [...lines, ...hiddenLine(hidden)].join('\n');
+  const hidden = hiddenLine(countOf(result, 'hidden'), countOf(result, 'hiddenArchived'));
+  return [...lines, ...hidden].join('\n');
 };

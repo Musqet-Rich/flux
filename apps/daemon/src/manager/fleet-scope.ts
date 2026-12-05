@@ -12,12 +12,15 @@ import type { ManagerControlOptions } from './manager-types.ts';
 // `children: true`, or with `all: true` the whole fleet; a `chain` manager's reach (ADR 0042 § 2,
 // chain-scope.ts) bounds both. `repo` and `state` then narrow it. Archived sessions are out unless
 // asked for: `all: true` with no `state` lists them, and a `state` naming `archived` matches them
-// (and only them) in either scope. `hidden` counts what the scope hid, the sessions `all: true`
-// with the same filters would add, so nothing disappears silently.
+// (and only them) in either scope. What the scope hid, the sessions `all: true` with the same
+// filters would add, is counted, so nothing disappears silently.
 
+// `hidden` and `hiddenArchived` split what the scope hid: live sessions not under the caller, and
+// archived ones (the caller's own included).
 export interface FleetScope {
   shown: SessionSummary[];
   hidden: number;
+  hiddenArchived: number;
 }
 
 // Paths compared as the filesystem would, so a trailing slash or a `..` never splits a repository.
@@ -59,7 +62,9 @@ export const fleetScope = async (
 ): Promise<FleetScope> => {
   const matches = await filterOf(options, filter);
   const fleet = chainScope.listed(options.sessions, caller).filter((s) => matches(s, true));
-  if (filter.all === true) return { shown: fleet, hidden: 0 };
+  if (filter.all === true) return { shown: fleet, hidden: 0, hiddenArchived: 0 };
   const shown = fleet.filter((s) => matches(s, false) && childOf(options, caller, s));
-  return { shown, hidden: fleet.length - shown.length };
+  const kept = new Set(shown);
+  const archived = fleet.filter((s) => s.archived === true && !kept.has(s)).length;
+  return { shown, hidden: fleet.length - shown.length - archived, hiddenArchived: archived };
 };

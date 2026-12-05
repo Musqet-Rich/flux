@@ -46,12 +46,13 @@ const row = (options: ManagerControlOptions, s: SessionSummary): unknown =>
 // Each session's open asks (ADR 0042 § 9), last report (ADR 0046 § 2) and context (§ 20) ride
 // along, so a manager sees who is waiting, who finished and who is growing, with the Claude
 // account each runs on and that account's usage. Which sessions are listed, and how many the
-// default scope hid, is fleet-scope.ts's call.
+// scope hid (the caller's children by opener or parent, by default or with `children: true`, or
+// the whole fleet with `all: true`), is fleet-scope.ts's call.
 export const listFleet = async (
   options: ManagerControlOptions,
   caller: SessionRecord,
   filter: FleetFilter,
 ): Promise<unknown> => {
-  const { shown, hidden } = await fleetScope(options, caller, filter);
-  return { sessions: shown.map((s) => row(options, s)), hidden };
+  const { shown, hidden, hiddenArchived } = await fleetScope(options, caller, filter);
+  return { sessions: shown.map((s) => row(options, s)), hidden, hiddenArchived };
 };
