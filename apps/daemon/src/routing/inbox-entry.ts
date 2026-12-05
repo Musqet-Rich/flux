@@ -58,6 +58,8 @@ export interface InboxEntry {
   idle: boolean;
   // The child got new work while it was in flight (create-inbox-store.ts `unidle`).
   stale: boolean;
+  // Waking only by the idle flag (`inbox.idle` bit 4), so digest once the flag goes.
+  idleWoke: boolean;
   operatorPushed: boolean;
   stuckExempt: boolean;
   state: EntryState;

@@ -2,7 +2,7 @@ import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import type { QuietParts } from './idle-lane.ts';
-import type { Timer } from './idle-watch.ts';
+import type { IdleWatch, Timer } from './idle-watch.ts';
 import { idleWatch } from './idle-watch.ts';
 import { openTasks } from './open-tasks.ts';
 import type { Drafts } from './route-drafts.ts';
@@ -110,6 +110,18 @@ const quietParts = (input: PartsInput, tallies: State['tallies']) => {
   return { tasks, quiet, write, watch };
 };
 
+// The idle lane sees every event even when routing one throws: it runs, then the original error
+// goes on to be logged (create-router.ts).
+const seen = (event: KnownEvent, routing: () => void, watch: Pick<IdleWatch, 'observe'>): void => {
+  try {
+    routing();
+  } catch (error) {
+    watch.observe(event);
+    throw error;
+  }
+  watch.observe(event);
+};
+
 export const routeParts = (input: PartsInput): Parts => {
   const st: State = { tallies: new Map(), ended: new Map() };
   const { tallies, ended } = st;
@@ -117,14 +129,15 @@ export const routeParts = (input: PartsInput): Parts => {
   const o: PartsOptions = { ...input, quiet, idle: watch };
   return {
     write,
-    // The idle lane sees every event even when routing one throws (create-router.ts logs it).
     observe: (event) => {
-      try {
-        tasks.observe(event, input.now());
-        observe(o, st, event);
-      } finally {
-        watch.observe(event);
-      }
+      seen(
+        event,
+        () => {
+          tasks.observe(event, input.now());
+          observe(o, st, event);
+        },
+        watch,
+      );
     },
     quietChanged: (session) => {
       watch.recheck(session);

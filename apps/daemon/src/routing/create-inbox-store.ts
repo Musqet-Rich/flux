@@ -58,11 +58,8 @@ export interface InboxStore {
 const open = `state IN ('queued', 'in_flight')`;
 
 // The idle flag goes (`inbox.idle` bits: 1 the flag, 2 stale in flight, 4 waking only by the
-// flag), and with it a waking the flag alone gave, unless an entry it superseded was waking.
-const unflag = `waking = CASE WHEN idle & 4 AND NOT EXISTS (SELECT 1 FROM inbox o
-    WHERE o.manager = inbox.manager AND o.waking = 1
-      AND o.id IN (SELECT value FROM json_each(inbox.supersedes))) THEN 0 ELSE waking END,
-  idle = NULL`;
+// flag, decided as entries coalesce, coalesce-entry.ts), and with it a waking the flag alone gave.
+const unflag = `waking = CASE WHEN idle & 4 THEN 0 ELSE waking END, idle = NULL`;
 
 // Back to `queued`, unbound, counting a failure or not.
 const requeued = (db: DatabaseSync, failure: string) =>
@@ -89,7 +86,8 @@ const statements = (db: DatabaseSync) => ({
   absorb: db.prepare(
     `UPDATE inbox SET waking = $waking, operator_pushed = $operator_pushed,
       stuck_exempt = $stuck_exempt, history = $history, supersedes = $supersedes,
-      failures = $failures, arrived_at = $arrived_at, updated_at = $updated_at
+      failures = $failures, arrived_at = $arrived_at, updated_at = $updated_at,
+      idle = NULLIF((COALESCE(idle, 0) & ~4) | $woke, 0)
       WHERE manager = $manager AND id = $id`,
   ),
   start: db.prepare(
@@ -161,6 +159,7 @@ type Statements = ReturnType<typeof statements>;
 // The merged columns, as named parameters.
 const mergedRow = (m: Merged) => ({
   waking: m.waking ? 1 : 0,
+  woke: m.idleWoke ? 4 : 0,
   operator_pushed: flag(m.operatorPushed),
   stuck_exempt: flag(m.stuckExempt),
   history: m.history,
@@ -176,6 +175,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
   const incoming = {
     kind: entry.kind,
     waking: entry.waking,
+    idleWoke: entry.idleWoke === true,
     operatorPushed: entry.operatorPushed === true,
     stuckExempt: entry.stuckExempt === true,
     history: '',
@@ -184,6 +184,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     arrivedAt: at,
     createdAt: at,
   };
+  const { woke, ...merged } = mergedRow(coalesceEntry.merge(incoming, older));
   const row = {
     manager: entry.manager,
     id: entry.id,
@@ -195,11 +196,11 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     ask_id: entry.askId ?? null,
     operator: entry.operator ?? null,
     also: entry.also === undefined || entry.also.length === 0 ? null : JSON.stringify(entry.also),
-    idle: entry.idle === true ? 1 | (entry.idleWoke === true ? 4 : 0) : null,
     wake_seq: null,
     created_at: at,
     updated_at: at,
-    ...mergedRow(coalesceEntry.merge(incoming, older)),
+    ...merged,
+    idle: (entry.idle === true ? 1 : 0) | woke || null,
   };
   st.insert.run(row);
   return inboxRow(row);

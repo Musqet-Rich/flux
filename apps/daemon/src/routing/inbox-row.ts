@@ -39,6 +39,7 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   // Bit 1 is the flag; bit 2 marks it stale while in flight (create-inbox-store.ts `unidle`).
   idle: (Number(row['idle'] ?? 0) & 1) === 1,
   stale: (Number(row['idle'] ?? 0) & 2) === 2,
+  idleWoke: (Number(row['idle'] ?? 0) & 4) === 4,
   operatorPushed: row['operator_pushed'] === 1,
   stuckExempt: row['stuck_exempt'] === 1,
   state: stateOf(row['state']),

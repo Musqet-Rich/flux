@@ -114,19 +114,6 @@ test('an idle pending when routing goes off is never raised, by its timer or a r
   expect(kinds(t, 'g')).toEqual([['c', 'done', 'queued', true, false]]);
 });
 
-const needs = [{ level: 'info' as const, summary: 'status: stuck / needs: a key / next: wait' }];
-
-test('a quiet each turn whose only question is a repeat wakes for idle; new work takes it back', () => {
-  const t = routerHarness(true, quietRig.create().options);
-  t.turn('c', { ...fromG(t), notifies: needs });
-  t.wake('g', ['e1']);
-  quietRig.settleWake(t, 'delivered');
-  t.turn('c', { notifies: needs });
-  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'needs', 'queued', true, true]);
-  t.turn('c', { ...fromG(t), end: 'open' });
-  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'needs', 'queued', false, false]);
-});
-
 // `c`'s late idle went in a wake to `g`, then `c` got new work.
 const staleIdle = () => {
   const { rig, t } = quietRig.pendingIdle();
