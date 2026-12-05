@@ -22,8 +22,9 @@ import type { InFlight, SendFrom, WriteRef } from './supervisor-types.ts';
 //
 // A write is consumed once a turn took it as its own or, folded into a running turn, once that
 // turn ends with nothing left pending in the binder (supervisor-turns.ts), or with its own echo
-// read inside the turn (`echoed`, the binder's proof it was folded in); otherwise it waits, as Claude may yet run it as a turn of its own, until a turn takes it or the binder's
-// settle window forgets it. A process exit, a close or an operator interrupt discards whatever is
+// read inside the turn (`echoed`, the binder's proof it was folded in); otherwise it waits, as
+// Claude may yet run it as a turn of its own, until a turn takes it or the binder's settle window
+// forgets it. A process exit, a close or an operator interrupt discards whatever is
 // left, since no process remains to take it.
 
 // `folded`: started a turn or joined the running one; `next`: waits for a turn of its own;

@@ -371,20 +371,22 @@ const rateLimit = (line: Record<string, unknown>): ClaudeLine => {
 // no write's echo: it stays `other`, logged raw as before. A compaction's summary is not a replay.
 const harnessOutput = /^<(?:local-command-(?:stdout|stderr)|task-notification)>/u;
 
-// The text of a replayed `user` line: a string, or its one text block.
-const replayText = (line: Record<string, unknown>): string | null => {
+// The text of a replayed `user` line: a string, or its text blocks joined.
+const replayText = (line: Record<string, unknown>): string => {
   const message = line['message'];
   const content = isRecord(message) ? message['content'] : undefined;
   if (isString(content)) return content;
-  const texts = contentOf(line).filter((b) => isTextBlock(b));
-  return texts.length === 1 ? (texts[0]?.text ?? null) : null;
+  return contentOf(line)
+    .filter((b) => isTextBlock(b))
+    .map((b) => b.text)
+    .join('\n');
 };
 
-// A write's echo (`isReplay`, top level): the text Flux sent, a string, or the text block of a
-// write that carried images.
+// A write's echo (`isReplay`, top level): the text Flux sent, or the text of a write that carried
+// images, never logged raw, so an image's data never lands in the log. Its text may match no write.
 const echoText = (line: Record<string, unknown>): string | null => {
   const text = replayText(line);
-  return text === null || harnessOutput.test(text) ? null : text;
+  return harnessOutput.test(text) ? null : text;
 };
 
 // Any other top-level `user` line with text is nothing Flux sent, so it stays `other`; under a

@@ -19,3 +19,26 @@ test.each([
     .map((l) => parseStreamLine(l)?.kind);
   expect(replays).toEqual(kinds);
 });
+
+// A write that carried images replays as a content array: its text is the echo, and the image's
+// data is never kept, so a replay is never logged raw with it.
+test.each([
+  [
+    [
+      { type: 'text', text: 'look' },
+      { type: 'image', source: { data: 'AAAA' } },
+    ],
+    'look',
+  ],
+  [[{ type: 'image', source: { data: 'AAAA' } }], ''],
+  [
+    [
+      { type: 'text', text: 'a' },
+      { type: 'text', text: 'b' },
+    ],
+    'a\nb',
+  ],
+])('a replayed content array %j echoes %j', (content, text) => {
+  const line = { type: 'user', message: { role: 'user', content }, isReplay: true };
+  expect(parseStreamLine(JSON.stringify(line))).toEqual({ kind: 'echo', text });
+});

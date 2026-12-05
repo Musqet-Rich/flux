@@ -15,10 +15,12 @@ import { turnProvenance } from './turn-provenance.ts';
 // the settle window (30 seconds), which a hook starting restarts, so the bookkeeping always comes
 // back to a known state. Wrong guesses let a write through unchecked or check a turn as
 // self-started; a nudge can be bound to the wrong turn only if a pending write's turn shows no
-// line at all for the whole window. Claude echoes each write as it reads it (`--replay-user-messages`):
-// a pending write whose echo is read while a turn runs was folded into that turn, so it stops being
-// pending at once and the turn's end leaves nothing waiting, with no window. The settle window is
-// for what no echo settles (a harness that echoes nothing, a write the echo did not match).
+// line at all for the whole window. Claude echoes each plain write as it reads it
+// (`--replay-user-messages`): a pending write whose echo is read while a turn runs was folded into
+// that turn, so it stops being pending at once and the turn's end leaves nothing waiting, with no
+// window. The settle window is for what no echo settles: a harness that echoes nothing, a slash
+// command (whose replay is its output, if anything), an echo that matched no write, or one taken
+// for the turn's own write because the turn's own echo never came.
 
 const defaultSettleMs = 30_000;
 

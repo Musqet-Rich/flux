@@ -1,6 +1,6 @@
 // Captures the real `claude` run the session meter's delivery rests on (docs/protocol.md § 7
 // Session meter): a write whose agent-bound text ends with the meter line, built by the daemon's
-// own formatter, sent the way the daemon sends it (its base flags, no --replay-user-messages).
+// own formatter, sent the way the daemon then sent it (its base flags, before --replay-user-messages).
 // It shows that the model reads the line and that the process does not echo the write back, so
 // the logged `msg.user` is only ever the daemon's own copy of the operator's text. Fixtures are
 // captured, never hand-edited (engineering.md § Testing); the outputs go through the scrub.
