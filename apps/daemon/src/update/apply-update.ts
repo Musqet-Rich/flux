@@ -25,6 +25,9 @@ export interface ApplyUpdateDeps {
   // The wait for busy sessions (ADR 0048), between a verified release and its swap; it reports
   // its own `draining` progress. Absent, the swap follows the verify at once.
   drain?: () => Promise<void>;
+  // The swap failed after the wait: the sessions it warned are told the update is off (ADR 0048
+  // § 8). Called only once the wait has run, so a failure before it tells no one.
+  abandon?: () => void;
   // The daemon's bounded shutdown (ADR 0017); run before exit so in-flight agents stop first.
   stop: () => Promise<void>;
   exit: (code: number) => void;
@@ -103,6 +106,7 @@ export const applyUpdate = async (deps: ApplyUpdateDeps): Promise<void> => {
   deps.emit({ type: 'update.progress', phase: 'installing' });
   if (!(await installFiles(release.files, deps.distDir))) {
     deps.emit({ type: 'update.failed', reason: 'disk_error' });
+    deps.abandon?.();
     return;
   }
 
