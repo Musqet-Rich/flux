@@ -97,7 +97,7 @@ test("a question restated beside a child's new one, carried by the wake, is not 
 
 test("on the operator's turn a question qualifies under either trigger, once", () => {
   const t = routerHarness();
-  const told = [note('info', 'pick?'), note('blocked', 'still?'), note('done')];
+  const told = [note('info', 'pick?'), note('blocked', 'still?'), note('done', 'x')];
   t.turn('fm', { provenance: ['operator'], writes: [t.op('go')], notifies: told });
   expect(notifies(t, 'fm')).toEqual([
     push(asking, 'notify', report('pick?')),
@@ -190,6 +190,15 @@ test('a routing switch forgets what a turn left for its idle', () => {
   expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
 });
 
+// A wake turn that restates the field marshal's question X, then the operator writes and the turn
+// sends `after`.
+const joinedAfter = (t: RouterHarness, after: Notify[]): void => {
+  t.turn('fm', { provenance: ['wake'], notifies: [note('info', 'X?')], end: 'open' });
+  t.op('Y')('fm');
+  for (const n of after) t.append('fm', 'notify', n);
+  t.finish('fm');
+};
+
 // A wake turn holding `held`, joined by the operator, then sent `after`; its notify verdicts.
 const joinedWith = (held: Notify[], after: Notify[]) => {
   const t = routerHarness();
@@ -227,4 +236,35 @@ test('a held notify outlives an ask opened mid wake turn', () => {
   t.op('fine')('fm');
   t.append('fm', 'notify', note('info'));
   expect(last(t, 'fm', 'notify')).toEqual(push(asking, 'notify', report('which?')));
+});
+
+test("the operator's write ends a repeat: the next question on the same turn pushes", () => {
+  const t = routerHarness();
+  t.turn('fm', { provenance: ['operator'], writes: [t.op('go')], end: 'open' });
+  t.append('fm', 'notify', note('blocked', 'A or B?'));
+  t.op('B')('fm');
+  t.append('fm', 'notify', note('blocked', 'deploy now?'));
+  t.finish('fm');
+  expect(notifies(t, 'fm')).toEqual([
+    push(asking, 'notify', report('A or B?')),
+    push(asking, 'notify', report('deploy now?')),
+  ]);
+});
+
+test('a question a wake turn held as a repeat is never pushed once the operator answers', () => {
+  const t = routerHarness();
+  t.turn('fm', { notifies: [note('info', 'X?')] });
+  joinedAfter(t, [note('info')]);
+  const carried = [last(t, 'fm', 'notify'), last(t, 'fm', 'turn.ended')];
+  joinedAfter(t, []);
+  expect(carried).toEqual([{ kind: 'flat' }, { kind: 'flat' }]);
+  expect(last(t, 'fm', 'turn.ended')).toEqual({ kind: 'flat' });
+});
+
+test("a turn starting while a wake turn is still open carries that turn's stamp", () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.append('fm', 'turn.started', { provenance: ['self'] });
+  expect(last(t, 'fm', 'turn.started')).toEqual(push(asking, 'notify', report('which?')));
 });

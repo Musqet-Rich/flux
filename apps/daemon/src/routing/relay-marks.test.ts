@@ -36,3 +36,11 @@ test("moving a manager under another keeps its descendants' marks by it and by t
   relayMarks.moved(marks, tree(), 'g', 'g2');
   expect([marks.relayOf('c'), marks.relayOf('c2')]).toEqual(['g', 'fm']);
 });
+
+// An archive forgets the session's marks (session-lifecycle.ts, the router's `forget`), so an
+// archived descendant never carries one into a later move.
+test("forgetting a session's marks clears its relay mark", () => {
+  const marks = marked({ c: 'fm' });
+  marks.forget('c');
+  expect(marks.relayOf('c')).toBeNull();
+});

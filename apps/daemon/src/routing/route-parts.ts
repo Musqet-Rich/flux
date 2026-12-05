@@ -128,6 +128,7 @@ export const routeParts = (o: PartsOptions): Parts => {
     },
     operatorWrote: (session, seq) => {
       routeMarks.reached(o.marks, o.tree(), session, true);
+      phone.reached(session);
       const found = tallies.get(session)?.writes.find((w) => w.seq === seq);
       if (found !== undefined) found.operator = true;
     },

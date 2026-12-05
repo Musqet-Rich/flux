@@ -36,6 +36,12 @@ const push = (on: readonly ('ask' | 'idle' | 'done')[] | 'always', type: string,
 
 type Notify = EventPayloads['notify'];
 
+// A notify a wake turn held back, and whether it was a § 19 repeat when it came.
+export interface Held {
+  n: Notify;
+  repeat: boolean;
+}
+
 const question = (n: Notify): boolean => {
   if (n.level === 'blocked') return true;
   const report = parseReport(n.summary);
@@ -45,23 +51,35 @@ const question = (n: Notify): boolean => {
 const selfOnly = (sources: readonly string[]): boolean =>
   sources.length === 1 && sources[0] === 'self';
 
-// A repeat: the session's question is still pending from an earlier turn, or this turn already
-// asked one (§ 19), not counting the notifies a wake turn still holds back (`held`, judged apart).
-// A repeat pushes nothing, on any turn. A wake turn's notify waits for the turn's end.
+// A repeat (§ 19): the session's question is still pending from an earlier turn, or one was
+// pushed since the operator's last write reached it (`asked`, phone-rule.ts). A repeat pushes
+// nothing, except that on the operator's turn a `done` reports as today whatever its `needs:`
+// says, as one with `needs: none` does. A wake turn's notify waits for the turn's end.
 const notify = (
   o: MarshalOptions,
   session: string,
   n: Notify,
   turn: OpenTurn | null,
-  held: readonly Notify[],
+  asked: boolean,
 ) => {
   const sources = turn?.sources ?? [];
   const operator = sources.includes('operator');
   if (!operator && (selfOnly(sources) || sources.includes('wake'))) return mute;
-  const asked = turn?.notifies.some((m) => !held.includes(m) && question(m)) === true;
   if (!question(n)) return operator ? flat : mute;
-  return o.marks.has(session, 'pending') || asked ? mute : push(asking, 'notify', n.summary);
+  if (!o.marks.has(session, 'pending') && !asked) return push(asking, 'notify', n.summary);
+  return operator && n.level === 'done' ? flat : mute;
 };
+
+// Whether a notify a wake turn holds back is a repeat: a question while one is pending or was
+// pushed since the operator's last write, unless the wake carried a new question from below.
+const heldRepeat = (o: MarshalOptions, session: string, n: Notify, asked: boolean): boolean =>
+  question(n) &&
+  (o.marks.has(session, 'pending') || asked) &&
+  !wakeQuestion.carried(o.inbox, session);
+
+// A push of a question: it makes any later question a repeat until the operator writes.
+const asks = (verdict: PhoneVerdict): boolean =>
+  verdict.kind === 'push' && verdict.on !== 'always' && verdict.on.includes('ask');
 
 // What the idle after a turn with these sources gets.
 const idle = (sources: readonly string[]): PhoneVerdict => {
@@ -69,26 +87,33 @@ const idle = (sources: readonly string[]): PhoneVerdict => {
   return selfOnly(sources) || sources.includes('wake') ? mute : flat;
 };
 
-// Today's rule over these notifies, with § 19's question rule, as one push: the last question,
-// else the last `done` or `blocked`; null for none.
-const today = (notifies: readonly Notify[]) => {
-  const asked = notifies.findLast((n) => question(n));
-  if (asked !== undefined) return push(asking, 'notify', asked.summary);
-  const told = notifies.findLast((n) => n.level !== 'info');
-  return told === undefined ? null : push(['done'], 'notify', told.summary);
+// Today's rule over these notifies, with § 19's question rule, as one push: the last question
+// that is no repeat, else the last `done` or `blocked` (a repeat `blocked` left out); null for
+// none.
+const today = (items: readonly Held[]) => {
+  const asked = items.findLast((h) => !h.repeat && question(h.n));
+  if (asked !== undefined) return push(asking, 'notify', asked.n.summary);
+  const told = items.findLast(
+    (h) => h.n.level === 'done' || (h.n.level === 'blocked' && !h.repeat),
+  );
+  return told === undefined ? null : push(['done'], 'notify', told.n.summary);
 };
 
 // The first notify after the operator joined a wake turn (`n`, judged `verdict`): its own push,
 // else today's rule over the held ones and it together (a held question wins, else the newest
 // `done` or `blocked`), else its own verdict. A held question pushed here makes any later one a
 // repeat, since the turn's notifies hold it.
-const joined = (verdict: PhoneVerdict, held: readonly Notify[], n: Notify): PhoneVerdict =>
-  verdict.kind === 'push' ? verdict : (today([...held, n]) ?? verdict);
+const joined = (verdict: PhoneVerdict, held: readonly Held[], n: Notify): PhoneVerdict =>
+  verdict.kind === 'push'
+    ? verdict
+    : (today([...held, { n, repeat: verdict.kind === 'mute' }]) ?? verdict);
 
 // A relay: its new question (a `needs:`, a trailing one), else as today, else as an idle.
 const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>) => {
   if (outcome?.asked === 'new') return push(asking, 'notify', outcome.text);
-  return today(turn.notifies) ?? push(['idle'], 'session.state', 'Agent finished');
+  // Any question the outcome did not count as new was a repeat.
+  const items = turn.notifies.map((n) => ({ n, repeat: question(n) }));
+  return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
 };
 
 const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
@@ -118,7 +143,7 @@ const ended = (
   tree: TreeIndex,
   session: string,
   turn: OpenTurn,
-  held: readonly Notify[],
+  held: readonly Held[],
 ) => {
   const { sources } = turn;
   if (!sources.includes('wake')) return flat;
@@ -129,7 +154,9 @@ const ended = (
 
 export const marshalPhone: {
   notify: typeof notify;
+  heldRepeat: typeof heldRepeat;
+  asks: typeof asks;
   idle: typeof idle;
   joined: typeof joined;
   ended: typeof ended;
-} = { notify, idle, joined, ended };
+} = { notify, heldRepeat, asks, idle, joined, ended };
