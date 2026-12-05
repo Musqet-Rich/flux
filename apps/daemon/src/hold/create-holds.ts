@@ -57,10 +57,13 @@ const realSchedule = (run: () => void, ms: number): Timer => {
 };
 
 // The settle window: a write no turn has taken by its end (folded into the turn it rode on, or a
-// slash command that starts none) lapses from then, unless a nudge sequence holds it.
+// slash command that starts none) lapses from then. One a nudge sequence holds is looked at again
+// a window later, so a held batch that starts no turn still lapses.
 const settle = (c: Core, session: string): void => {
   later(c, session, c.now() + settleMs, () => {
-    if (!c.turns.taken(session) && !c.turns.deferred(session)) lapse(c, session);
+    if (c.turns.taken(session)) return;
+    if (c.turns.deferred(session)) settle(c, session);
+    else lapse(c, session);
   });
 };
 
