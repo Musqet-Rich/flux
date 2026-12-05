@@ -29,7 +29,7 @@ test('a send to a session with an open ask is refused for every manager, naming 
 test('the list shows each session open asks, with options', async () => {
   const { handle, asks, ask } = setup();
   const { askId } = ask('kid', 'Deploy?', ['yes', 'no']);
-  const result = (await handle({ type: 'sessions.list', session: 'other' })) as {
+  const result = (await handle({ type: 'sessions.list', session: 'other', all: true })) as {
     sessions: { session: string; asks: unknown[] }[];
   };
   expect(result.sessions.find((s) => s.session === 'kid')?.asks).toEqual([

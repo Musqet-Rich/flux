@@ -31,6 +31,8 @@ export interface ManagerStores extends Routing {
   openAuto: (settings: Parameters<typeof createAutoCompact>[0]['settings']) => AutoCompact;
   // Each session's Claude account and its usage windows, shown with every summary.
   accountUsage: AccountUsage;
+  // Each session's last report (ADR 0046 § 2), kept by the attention tracker, read by the list.
+  lastReports: Attention['lastReports'];
 }
 
 export const openManagerStores = (
@@ -38,11 +40,13 @@ export const openManagerStores = (
   base: { log: EventLog; sessions: SessionStore; settings: SettingsStore },
 ): ManagerStores => {
   const reports = createReportStore(db);
+  const attention = createAttention({ db, sessions: base.sessions });
   return {
     held: createHeldStore(db),
     reports,
     ...openRouting(db, { ...base, reports }),
-    attention: createAttention({ db, sessions: base.sessions }),
+    attention,
+    lastReports: attention.lastReports,
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
     accountUsage: createAccountUsage(db),
   };

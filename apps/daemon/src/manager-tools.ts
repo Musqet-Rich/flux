@@ -1,12 +1,11 @@
 import { guards } from '@flux/protocol';
 
 import { chainTools } from './chain-floor/chain-tools.ts';
-import { clipLine } from './clip-line.ts';
 import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
 import { managerEventsTool } from './manager-events-tool.ts';
+import { managerListTool } from './manager-list-tool.ts';
 import type { Control } from './mcp-control.ts';
-import { renderAccountUsage } from './manager/render-account-usage.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
 // --manager, forwarding each call to the daemon over the control socket. It is the `flux-manager`
@@ -16,15 +15,10 @@ import { renderAccountUsage } from './manager/render-account-usage.ts';
 // of their own: a fourth release asset would fail every older daemon's exact-file-set manifest
 // check, so no box could update onto it (docs/releases.md).
 
-const { isString, isRecord, isInteger, isOneOf, isOptional, isArrayOf } = guards;
+const { isString, isRecord, isInteger, isOneOf } = guards;
 
 const tools = [
-  {
-    name: 'flux_sessions_list',
-    description:
-      'List every session in the fleet: id, title, harness, state, repo and branch, its context size and level (ok, high or red) when known, the Claude account it runs on and the 5-hour and weekly usage of that account with the time to each reset when known, and under each session any question it is waiting on (its askId, question and any options). Read-only: it changes nothing and is not audited.',
-    inputSchema: { type: 'object', properties: {} },
-  },
+  managerListTool.tool,
   {
     name: 'flux_session_open',
     description:
@@ -126,69 +120,6 @@ const tools = [
   },
 ];
 
-interface ListedAsk {
-  askId: string;
-  question: string;
-  options?: string[];
-}
-
-interface ListedSession {
-  session: string;
-  title: string;
-  harness: string;
-  state: string;
-  repo: string;
-  branch: string;
-  asks?: ListedAsk[];
-  contextTokens?: unknown;
-  contextLevel?: unknown;
-  account?: unknown;
-  usage?: unknown;
-}
-
-const isAsk = (v: unknown): v is ListedAsk =>
-  isRecord(v) &&
-  isString(v['askId']) &&
-  isString(v['question']) &&
-  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString));
-
-// One line per ask: its id, the question and any options, each part clipped.
-const renderAsk = (a: ListedAsk): string => {
-  const options = a.options === undefined ? '' : ` [options: ${clipLine(a.options.join(' | '))}]`;
-  return `    waiting on ask ${a.askId}: ${clipLine(a.question)}${options}`;
-};
-
-const isListed = (v: unknown): v is ListedSession =>
-  isRecord(v) &&
-  isString(v['session']) &&
-  isString(v['title']) &&
-  isString(v['harness']) &&
-  isString(v['state']) &&
-  isString(v['repo']) &&
-  isString(v['branch']) &&
-  isOptional(v['asks'], (a): a is ListedAsk[] => isArrayOf(a, isAsk));
-
-// `ctx 160k high` when the box has a size (ADR 0042 § 20); nothing for a session without one.
-const context = (s: ListedSession): string => {
-  if (!isInteger(s.contextTokens)) return '';
-  const level = isString(s.contextLevel) ? ` ${s.contextLevel}` : '';
-  return `  ctx ${String(Math.round(s.contextTokens / 1000))}k${level}`;
-};
-
-// A session's line, then one indented line per question it is waiting on.
-const renderSession = (s: ListedSession): string => {
-  const line = `${s.session}  ${s.state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}${renderAccountUsage(s, Date.now())}`;
-  const asks = (s.asks ?? []).map((a) => renderAsk(a));
-  return [line, ...asks].join('\n');
-};
-
-const renderList = (result: unknown): string => {
-  const list = isRecord(result) && Array.isArray(result['sessions']) ? result['sessions'] : [];
-  const rows = list.filter((s): s is ListedSession => isListed(s));
-  if (rows.length === 0) return 'No sessions.';
-  return rows.map((s) => renderSession(s)).join('\n');
-};
-
 // Only the fields that were provided are forwarded, so an omitted optional stays omitted rather
 // than becoming a blank string the daemon guard would reject.
 const openFields = (input: Record<string, unknown>): Record<string, unknown> => {
@@ -257,8 +188,7 @@ const callTool =
   (control: Control, session: string) =>
   async (name: unknown, args: unknown): Promise<string> => {
     const input = isRecord(args) ? args : {};
-    if (name === 'flux_sessions_list')
-      return renderList(await control({ type: 'sessions.list', session }));
+    if (name === 'flux_sessions_list') return managerListTool.call(control, session, input);
     if (name === 'flux_session_open') return openSession(control, session, input);
     if (name === 'flux_session_send' && isString(input['target']) && isString(input['text'])) {
       const result = await control({

@@ -20,7 +20,7 @@ export interface AttachedControl extends ControlSocket {
 
 export interface AttachControlOptions extends Omit<
   ControlHandlerOptions,
-  'openSession' | 'archiveSession' | 'clearSession' | 'getAgents' | 'chainOpen'
+  'openSession' | 'archiveSession' | 'clearSession' | 'getAgents' | 'chainOpen' | 'resolveRepo'
 > {
   dataDir: string;
   ctx: () => HandlerContext;

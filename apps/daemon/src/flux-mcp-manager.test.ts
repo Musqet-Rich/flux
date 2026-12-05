@@ -31,6 +31,37 @@ const broadcastReply = {
   refused: 1,
 };
 
+// The list as the daemon returns it, three rows and the count the default scope hid.
+const listReply = {
+  sessions: [
+    {
+      session: 's2',
+      title: 'Worker',
+      harness: 'claude',
+      state: 'waiting_user',
+      repo: '/r',
+      branch: 'b',
+      asks: [
+        { askId: 'a1', question: 'Deploy now?\nIt is late.' },
+        { askId: 'a2', question: 'Which region?', options: ['eu', 'us'] },
+      ],
+    },
+    // A row with no asks, as an older daemon's list would carry it.
+    { session: 's3', title: 'Idle', harness: 'pi', state: 'idle', repo: '/r', branch: 'c' },
+    {
+      session: 's4',
+      title: 'Big',
+      harness: 'claude',
+      state: 'running',
+      repo: '/r',
+      branch: 'd',
+      contextTokens: 312_400,
+      contextLevel: 'red',
+    },
+  ],
+  hidden: 3,
+};
+
 const eventsReply = { text: 'Events (…): 0', count: 0 };
 
 beforeEach(async () => {
@@ -40,36 +71,7 @@ beforeEach(async () => {
     path: socketPath,
     handle: (request) => {
       requests.push(request);
-      if (request.type === 'sessions.list') {
-        return Promise.resolve({
-          sessions: [
-            {
-              session: 's2',
-              title: 'Worker',
-              harness: 'claude',
-              state: 'waiting_user',
-              repo: '/r',
-              branch: 'b',
-              asks: [
-                { askId: 'a1', question: 'Deploy now?\nIt is late.' },
-                { askId: 'a2', question: 'Which region?', options: ['eu', 'us'] },
-              ],
-            },
-            // A row with no asks, as an older daemon's list would carry it.
-            { session: 's3', title: 'Idle', harness: 'pi', state: 'idle', repo: '/r', branch: 'c' },
-            {
-              session: 's4',
-              title: 'Big',
-              harness: 'claude',
-              state: 'running',
-              repo: '/r',
-              branch: 'd',
-              contextTokens: 312_400,
-              contextLevel: 'red',
-            },
-          ],
-        });
-      }
+      if (request.type === 'sessions.list') return Promise.resolve(listReply);
       if (request.type === 'session.open')
         return Promise.resolve({ session: 'new1', title: 'Sub', repo: '/code/app' });
       // A send to the big session is held while it compacts (ADR 0042 § 20).
@@ -139,9 +141,10 @@ test('advertises the eight manager tools and forwards list and open', async () =
     'flux_session_broadcast',
   ]);
   const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
-  // ADR 0042 § 20: the size and level ride on the line when the box has them.
+  // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
+  // count the default scope hid closes the list.
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red',
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden. Pass all: true to list them.)',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_session_open',
@@ -283,6 +286,37 @@ test('flux_events_read forwards only the given filters, lowers a limit past the 
 });
 
 // A bad argument gets a message saying what is wanted, and nothing reaches the daemon.
+test('flux_sessions_list forwards only the given filters, one state as a list (ADR 0046 § 4)', async () => {
+  const server = start();
+  const calls = [
+    { repo: 'flux', state: 'idle', children: true },
+    { state: ['running', 'waiting_user'], all: true, children: false },
+  ];
+  await Promise.all(
+    calls.map((args) => server.call('tools/call', { name: 'flux_sessions_list', arguments: args })),
+  );
+  expect(requests.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
+    { type: 'sessions.list', session: 'm1', repo: 'flux', state: ['idle'], children: true },
+    { type: 'sessions.list', session: 'm1', state: ['running', 'waiting_user'], all: true },
+  ]);
+  const bad = [
+    { state: 'asleep' },
+    { state: [] },
+    { repo: '' },
+    { all: 'yes' },
+    { children: true, all: true },
+  ];
+  const replies = await Promise.all(
+    bad.map((args) => server.call('tools/call', { name: 'flux_sessions_list', arguments: args })),
+  );
+  for (const reply of replies) {
+    expect(reply['result']).toMatchObject({ isError: true });
+    expect(text(reply)).toMatch(/^flux_sessions_list wants: /u);
+  }
+  expect(requests).toHaveLength(2);
+  server.close();
+});
+
 test('flux_events_read refuses bad arguments before any request', async () => {
   const server = start();
   const bad = [{ kinds: ['tool'] }, { kinds: [] }, { level: 'urgent' }, { since: 'yesterday' }];

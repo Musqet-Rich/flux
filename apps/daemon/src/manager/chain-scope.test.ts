@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { managerAsksHarness } from '../../test/manager-asks-harness.ts';
+import type { FleetFilter } from './fleet-filter.ts';
 
 // A `chain` manager's reach (ADR 0042 § 2), through the real control handler. On top of the
 // harness's plain managers: `fm` is the field marshal, `gen` a general under it, `cap` a captain
@@ -23,8 +24,13 @@ const setup = () => {
   return h;
 };
 
-const listed = async (h: ReturnType<typeof setup>, session: string): Promise<string[]> => {
-  const result = (await h.handle({ type: 'sessions.list', session })) as {
+// The list in a scope (ADR 0046 § 4): the caller's children, or with `all` the whole fleet.
+const listed = async (
+  h: ReturnType<typeof setup>,
+  session: string,
+  scope: FleetFilter,
+): Promise<string[]> => {
+  const result = (await h.handle({ type: 'sessions.list', session, ...scope })) as {
     sessions: { session: string }[];
   };
   return result.sessions.map((s) => s.session).toSorted();
@@ -35,10 +41,37 @@ const acted = (h: ReturnType<typeof setup>): number =>
 
 test('a general lists only its subtree; the field marshal and a plain manager list everything', async () => {
   const h = setup();
-  expect(await listed(h, 'gen')).toEqual(['cap']);
+  // `all: true` widens the scope, never the reach.
+  expect(await listed(h, 'gen', { all: true })).toEqual(['cap']);
+  // The whole fleet takes in archived sessions, `old` among them.
   const all = ['cap', 'fm', 'gen', 'kid', 'mgr', 'old', 'orph', 'other', 'own'];
-  expect(await listed(h, 'fm')).toEqual(all);
-  expect(await listed(h, 'mgr')).toEqual(all);
+  expect(await listed(h, 'fm', { all: true })).toEqual(all);
+  expect(await listed(h, 'mgr', { all: true })).toEqual(all);
+});
+
+test("a manager's default scope is its children, by parent or by opener", async () => {
+  const h = setup();
+  // Moved under `fm` by the operator: its child by parent, though `fm` never opened it.
+  h.sessions.create({ ...row, session: 'moved', worktree: '/w/moved', parent: 'fm' });
+  // A captain `fm` opened, re-parented to `gen` (an archive cascade, or a new general put over
+  // it): the heir sees it, though its opener is still `fm`.
+  h.sessions.create({ ...row, session: 'heir', worktree: '/w/heir', parent: 'gen', opener: 'fm' });
+  expect(await listed(h, 'fm', {})).toEqual(['gen', 'heir', 'moved']);
+  expect(await listed(h, 'gen', {})).toEqual(['cap', 'heir']);
+  expect(await listed(h, 'mgr', {})).toEqual(['kid']);
+});
+
+test("a general's reach bounds every scope and filter, not only all: true", async () => {
+  const h = setup();
+  // `gen` opened `stray`, but it sits outside `gen`'s subtree, in another repository.
+  const stray = { ...row, repo: '/elsewhere', session: 'stray', worktree: '/w/stray' };
+  h.sessions.create({ ...stray, opener: 'gen' });
+  expect(await listed(h, 'gen', {})).toEqual(['cap']);
+  expect(await listed(h, 'gen', { children: true })).toEqual(['cap']);
+  expect(await listed(h, 'gen', { all: true, repo: '/elsewhere' })).toEqual([]);
+  expect(await listed(h, 'gen', { repo: '/elsewhere' })).toEqual([]);
+  expect(await listed(h, 'gen', { all: true, state: ['idle'] })).toEqual(['cap']);
+  expect(await listed(h, 'gen', { state: ['idle'] })).toEqual(['cap']);
 });
 
 test('a general may not read, send to, close or answer outside its subtree', async () => {

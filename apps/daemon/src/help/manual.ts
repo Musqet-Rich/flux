@@ -131,7 +131,11 @@ export const manual: ManualSection[] = [
       'read a digest of another session’s recent activity. These are the non-destructive verbs only —',
       'a manager can never delete a session, its worktree or its history, and cannot create another',
       'manager. Every action a manager takes is audited into the target session’s timeline, so you can',
-      'always see what it did and where.',
+      'always see what it did and where. The list shows each session’s last report (done, blocked,',
+      'question or progress, and when) and by default only the manager’s children (the sessions it',
+      'opened or that sit under it), saying how many others there are; `all: true` lists every',
+      'session, archived ones included. A repo or state filter only narrows whichever of the two it is',
+      'given, and a state of `archived` finds archived ones.',
     ].join(' '),
   },
   {
