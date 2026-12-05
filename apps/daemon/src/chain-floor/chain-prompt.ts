@@ -36,10 +36,12 @@ const wakes = [
     'reply as an indented block under it.',
   'A blocked, a question, any `needs:` other than exactly `none`, a crash, a restart, a stop ' +
     'without a report, a done from a `report: "each"` send, and a captain from an `each` send ' +
-    'going idle with nothing queued wake you. A done with `needs: none` from a `report: "batch"` ' +
-    'send (and a batch captain going idle) waits in a digest until none of that batch is still ' +
-    'running or holding an open ask, or until the oldest such done is 60 minutes old; a question ' +
-    'a child already raised is not raised again. Wakes are at least 2 minutes apart, and ' +
+    'going idle with nothing queued wake you. Progress (info with `needs: none`) is digest: it ' +
+    'rides along with the next wake, or waits with its batch. A done with `needs: none` from a ' +
+    '`report: "batch"` send (and a batch captain going idle) waits in a digest until none of that ' +
+    'batch is still running or holding an open ask, or until the oldest such entry is 60 minutes ' +
+    'old; a question a child already raised is not raised again. Wakes are at least 2 minutes ' +
+    'apart, and ' +
     'anything else pending rides along with the next one.',
   "Answer a child's flux_ask with flux_session_answer. Delivery can repeat: record the entry ids " +
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',

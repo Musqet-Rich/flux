@@ -21,7 +21,8 @@ export interface ManagerFacts {
   gated: boolean;
 }
 
-const of = (o: TurnOutcome, t: TurnTally, m: ManagerFacts): TurnOutcome | null => {
+// `wake`: the turn's provenance includes `wake`, so a passing `info` is the manager's progress.
+const of = (o: TurnOutcome, t: TurnTally, m: ManagerFacts, wake: boolean): TurnOutcome | null => {
   if (o.kind === 'crashed' || !o.stopped) return o;
   if (m.gated && !o.reported) return o;
   if (m.subtreeQuiet && m.nothingDue) {
@@ -32,7 +33,7 @@ const of = (o: TurnOutcome, t: TurnTally, m: ManagerFacts): TurnOutcome | null =
     // Waking, unless its only question is a § 19 repeat the parent already holds.
     return { ...o, kind: 'stopped', waking: o.asked !== 'repeat', text };
   }
-  return o.kind === 'info' ? o : null;
+  return o.kind === 'info' && wake ? o : null;
 };
 
 export const managerOutcome: { of: typeof of } = { of };

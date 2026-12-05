@@ -167,3 +167,25 @@ test('when the idle lane fails on an event routing failed on too, the routing er
   ]);
   logged.mockRestore();
 });
+
+// ADR 0047: a captain's pure progress (`info`, `needs: none`) is digest even from an `each` send,
+// so a captain waiting on CI with a watch open keeps its manager asleep. Going quiet still wakes.
+test("an each captain's progress waits as digest while a watch runs; going idle still wakes", () => {
+  const rig = quietRig.create();
+  const t = routerHarness(true, rig.options);
+  const progress = [{ level: 'info' as const, summary: report }];
+  t.turn('c', { ...fromG(t), notifies: progress, end: 'open' });
+  const payload = { taskId: 'bg', toolUseId: 'u', description: 'watch CI', background: true };
+  t.append('c', 'task.started', payload);
+  t.finish('c');
+  expect(kinds(t, 'g')).toEqual([['c', 'info', 'queued', false, false]]);
+  rig.advance(30 * minute);
+  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'idle', 'queued', true, false]);
+});
+
+test("an each captain's progress with nothing left running is flagged idle, so it wakes", () => {
+  const t = routerHarness(true, quietRig.create().options);
+  const progress = [{ level: 'info' as const, summary: report }];
+  t.turn('c', { ...fromG(t), notifies: progress });
+  expect(kinds(t, 'g')).toEqual([['c', 'info', 'queued', true, true]]);
+});
