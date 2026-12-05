@@ -79,23 +79,32 @@ const placeChild = (
   if (!done.rearmed.has(child.session)) unrouted(o, child.session);
 };
 
-// The session was just archived (still in the tree, its `archived` set). A captain leaves with a
-// note. A manager's entries about it are dropped with a note; its inbox moves to the next live
+// Who archived it, for the notes (friction Mac 4): the operator, or the manager that closed it,
+// named by its title, or "you" to that manager itself.
+const archivedBy = (tree: TreeIndex, by: string | undefined, to: string | null): string => {
+  if (by === undefined) return 'archived by the operator';
+  if (by === to) return 'archived by you';
+  return `archived by ${tree.get(by)?.title ?? by}`;
+};
+
+// The session was just archived (still in the tree, its `archived` set), by the operator or by
+// the manager `by`. A captain leaves with a note. A manager's entries about it are dropped with a note; its inbox moves to the next live
 // ancestor, or goes to the phone with none. A general's children follow its inbox in creation
 // order; the field marshal's generals become orphans and keep their captains.
-const archived = (o: OverrideOptions, session: string): void => {
+const archived = (o: OverrideOptions, session: string, by?: string): void => {
   const tree = treeIndex(o.sessions);
   const record = tree.get(session);
+  const heir = routePlan.nearestLive(tree, session);
+  const words = archivedBy(tree, by, heir);
   if (record?.chain !== true) {
-    leaving(o, tree, session, 'archived by the operator');
+    leaving(o, tree, session, words);
     return;
   }
-  const heir = routePlan.nearestLive(tree, session);
   const told = new Set<string>();
   const rearmed = heir === null ? parentDown(o, session, told) : new Set<string>();
   if (heir !== null) {
     const text = overrideNotes.dropped(
-      'archived by the operator; its inbox and sessions move to you',
+      `${words}; its inbox and sessions move to you`,
       dropAbout(o, session),
     );
     o.write(session, { copies: [], notes: [{ manager: heir, kind: 'note', waking: false, text }] });

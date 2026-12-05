@@ -25,7 +25,8 @@ export interface RouterSinks {
 }
 
 export interface RouterOverride {
-  archived: (session: string) => void;
+  // `by`: the manager that closed it (flux_session_close), absent for the operator's archive.
+  archived: (session: string, by?: string) => void;
   detaching: (session: string, parent: string | null) => void;
   switched: (on: boolean) => void;
   // `note`: the operator turned `chain` off (`sessions.setChain`), so the manager's parent is told.
@@ -83,10 +84,10 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
     if (gated()) guarded(what, step);
   };
   return {
-    archived: (session) => {
+    archived: (session, by) => {
       run(`archive ${session}`, () => {
         o.parts.unrecord(session);
-        override.archived(sides, session);
+        override.archived(sides, session, by);
       });
     },
     detaching: (session, parent) => {

@@ -87,6 +87,24 @@ test("an archive wakes a manager's wait on the session, since it logs no event (
   expect(heard).toEqual([['archived', true]]);
 });
 
+// Friction Mac 4: the manager that closed it reaches the router, which names it in the notes.
+test.each([
+  ['mgr', ['s1', 'mgr']],
+  [undefined, ['s1', undefined]],
+])('an archive by %s tells the router so', async (by, told) => {
+  const { ctx, create, root } = await setup();
+  await create('s1', join(root, 'data', 'worktrees', 's1'));
+  const heard: unknown[] = [];
+  const router = {
+    archived: (session: string, closer?: string) => {
+      heard.push([session, closer]);
+    },
+    forget: () => {},
+  } as unknown as NonNullable<Parameters<typeof sessionLifecycle.archive>[0]['router']>;
+  await sessionLifecycle.archive({ ...ctx, router }, { session: 's1' }, by);
+  expect(heard).toEqual([told]);
+});
+
 test('only a worktree under the data directory is ever removed', async () => {
   const { repo, ctx, sessions, git, closed } = await setup();
   const base = await git.revParse(repo, 'main');

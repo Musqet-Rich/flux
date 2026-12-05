@@ -218,3 +218,22 @@ test("the field marshal's own captain holding a context-high is re-armed once, n
   archive(t, 'fm');
   expect([notified(t, 'k'), parentOf(t, 'k')]).toEqual(['high', null]);
 });
+
+// Friction Mac 4: the note names who archived it, the manager that closed it as "you" to itself.
+test.each([
+  ['g', 'archived by you'],
+  ['fm', 'archived by fm'],
+  ['gone', 'archived by gone'],
+])("a captain closed by %s leaves the note '%s'", (by, words) => {
+  const t = routerHarness();
+  t.sessions.setArchived('c', true);
+  t.router.archived('c', by);
+  expect(t.entries('g')[0]?.text).toBe(words);
+});
+
+test('a general the field marshal closed moves its inbox to it as "archived by you"', () => {
+  const t = routerHarness();
+  t.sessions.setArchived('g', true);
+  t.router.archived('g', 'fm');
+  expect(t.entries('fm')[0]?.text).toBe('archived by you; its inbox and sessions move to you');
+});
