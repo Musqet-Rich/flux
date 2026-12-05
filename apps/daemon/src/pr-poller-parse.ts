@@ -41,7 +41,8 @@ export interface PrState {
   // Oldest first, the last thirty.
   reviews: PrReview[];
   // The rollup over the head commit's checks: `SUCCESS`, `FAILURE`, `ERROR`, `PENDING`,
-  // `EXPECTED`, or null when it has none.
+  // `EXPECTED`, or null when it has none. `PENDING` with no runs when GitHub's rollup was for
+  // another commit than the head (checksOf).
   checks: { state: string | null; runs: PrCheck[] };
 }
 
@@ -80,11 +81,16 @@ const review = (node: unknown): PrReview[] => {
   return [{ state: str(node['state']), author, submittedAt: str(node['submittedAt']) }];
 };
 
+// The head's checks, from the PR's own rollup, which names the commit it is for. A rollup for
+// another commit than `headRefOid` (one a push has not caught up with, or one without a commit
+// named) says nothing about the head: its checks read as pending with none listed, so no verdict
+// is drawn and no wait takes it for a head without CI. No rollup at all is a head with no checks.
 const checksOf = (pr: Record<string, unknown>): PrState['checks'] => {
-  const [head] = nodes(pr['commits']);
-  const commit = isRecord(head) ? head['commit'] : null;
-  const rollup = isRecord(commit) ? commit['statusCheckRollup'] : null;
+  const rollup = pr['statusCheckRollup'];
   if (!isRecord(rollup)) return { state: null, runs: [] };
+  const commit = rollup['commit'];
+  const oid = isRecord(commit) ? str(commit['oid']) : '';
+  if (oid === '' || oid !== str(pr['headRefOid'])) return { state: 'PENDING', runs: [] };
   return {
     state: str(rollup['state']),
     runs: nodes(rollup['contexts']).flatMap((node) => check(node)),

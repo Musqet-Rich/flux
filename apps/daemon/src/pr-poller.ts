@@ -44,6 +44,8 @@ export interface PrPoller {
   stop: () => void;
   // Every logged event passes through here; a `pr.published` adds its PR to the watch list.
   observe: (event: FluxEvent) => void;
+  // A session asked about a PR (the Flux PR tools): it owns it from now, or asked again. Past
+  // `maxAskedPerSession` the PR it asked about least lately is let go of.
   watch: (session: string, ref: PrRef) => void;
   // One poll: prune ended sessions, fetch, log changes, schedule the next. A call while one is in
   // flight joins it; after `stop` it does nothing.
@@ -58,6 +60,14 @@ export interface PrPoller {
 }
 
 const defaultIntervalMs = 60_000;
+// A session that only asked about a PR (it did not publish it) stops owning it a day after it last
+// asked: long enough for a review round or an overnight wait, short enough that PRs looked at once
+// do not stay polled for weeks (ADR 0045, follow-up).
+const askedExpiryMs = 24 * 60 * 60_000;
+// The most PRs one session may own by asking alone; past it, the session drops the one it asked
+// about least lately. Below the 25 PRs one query holds, so one session's questions never cost a
+// second point a minute on their own. PRs a session published are not counted, nor dropped.
+const maxAskedPerSession = 20;
 
 const liveness =
   (sessions: PrPollerOptions['sessions']) =>
@@ -162,8 +172,9 @@ const restore = (options: PrPollerOptions, cache: PrCache, live: (s: string) => 
     return;
   }
   for (const row of store.all()) {
-    if (live(row.session) && !row.baseline.merged) cache.watch(row.session, row.ref, row.baseline);
-    else store.drop(row.session, row.ref);
+    if (live(row.session) && !row.baseline.merged) {
+      cache.watch(row.session, row.ref, row.baseline, row.asked ?? undefined);
+    } else store.drop(row.session, row.ref);
   }
 };
 
@@ -210,13 +221,19 @@ const sighted = (
   },
 });
 
-// Adds one owner to the watch list, its baseline seeded from what its log already says.
+// Adds one owner to the watch list, its baseline seeded from what its log already says: one that
+// published the PR at `since`, or one that asked about it at `asked`. An owner already there
+// that asks again is marked as asking now; one that publishes it is kept from then on.
 const watcher =
   (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean) =>
-  (session: string, ref: PrRef, since?: string): void => {
-    if (cache.owners(ref).some(([owner]) => owner === session) || !live(session)) return;
-    const at = since ?? (options.now?.() ?? new Date()).toISOString();
-    cache.watch(session, ref, prPollerSeed.one(options.log.prHistory(session), ref, at));
+  (session: string, ref: PrRef, since?: string, asked?: string): void => {
+    if (!live(session)) return;
+    if (cache.asked(ref, session) !== undefined) {
+      cache.mark(ref, session, asked ?? null);
+      return;
+    }
+    const at = since ?? asked ?? (options.now?.() ?? new Date()).toISOString();
+    cache.watch(session, ref, prPollerSeed.one(options.log.prHistory(session), ref, at), asked);
   };
 
 // Watches each PR an event says was published. Called from the emitter of whatever logged the
@@ -250,6 +267,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     options.schedule,
     async () => {
       cache.prune(live);
+      cache.expire(new Date(Date.parse(stamp()) - askedExpiryMs).toISOString());
       return fetcher.poll();
     },
     intervalMs,
@@ -271,7 +289,8 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     },
     observe: observer(watch),
     watch: (session, ref) => {
-      watch(session, ref);
+      watch(session, ref, undefined, stamp());
+      cache.trim(session, maxAskedPerSession, ref);
     },
     tick: polls.tick,
     polled: polls.polled,

@@ -32,9 +32,11 @@ export type { PrUntil } from './pr-wait-met.ts';
 // How a call ended. A status: `known`, or `stale` when the last read is old (GitHub failing, the
 // poller backing off). A wait (pr-wait-met.ts): `met`, `ended` (merged or closed first), `stuck`
 // (`clean` needs the agent), `moved` (the head moved past the commit it named), `timeout`, or
-// `unwatched` (the PR left the list, its owners archived). Either: `pending` (nothing read yet),
-// `gone` (GitHub says no such PR), `refused` (GitHub will not say, `FORBIDDEN` behind SSO, say),
-// or `told` (this session's log says it merged, and a merged PR is never polled again, § 1).
+// `unwatched` (the PR left the list: its owners archived, or no longer asking about it), or
+// `no_checks` (a `checks` wait on a head that has shown no check for the grace). Either:
+// `pending` (nothing read yet), `gone` (GitHub says no such PR), `refused` (GitHub will not
+// say, `FORBIDDEN` behind SSO, say), or `told` (this session's log says it merged, and a merged
+// PR is never polled again, § 1).
 export type PrOutcome =
   | 'known'
   | 'stale'
@@ -44,6 +46,7 @@ export type PrOutcome =
   | 'moved'
   | 'timeout'
   | 'unwatched'
+  | 'no_checks'
   | 'pending'
   | 'gone'
   | 'refused'
@@ -142,6 +145,12 @@ const fresh = (options: PrControlOptions, seen?: PrSighting): PrSighting | undef
     ? seen
     : undefined;
 
+// How long the head read has been watched for checks: since the poller first read it
+// (pr-known.ts), or since the wait began if that is later, as CI can start on an old head without
+// a push (a draft marked ready, a label, a re-run).
+const headAge = (options: PrControlOptions, seen: PrSighting, started: number): number =>
+  clock(options)() - Math.max(Date.parse(seen.headSince ?? seen.at), started);
+
 // Settled: nothing more will happen to it, or GitHub says it does not exist. Asking about such a PR does
 // not watch it, so it costs no query and logs no history into the asking session.
 // A refusal is not settled: the asker is watched, so it keeps being asked about whatever happens
@@ -201,6 +210,8 @@ const status = async (
 interface Waiting {
   request: WaitRequest;
   ref: PrRef;
+  // When the wait began, and when it gives up.
+  started: number;
   deadline: number;
   // What the wait is measured against: the state when it began, or the first one read.
   from: PrState | null;
@@ -224,6 +235,7 @@ const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> =>
       until,
       from,
       now,
+      headAgeMs: headAge(options, seen, w.started),
       ...prior,
       ...(sha === undefined ? {} : { sha }),
     });
@@ -250,11 +262,12 @@ const wait = async (
   signal?: AbortSignal,
 ): Promise<PrAnswer> => {
   const ref = refOf(request);
-  const deadline = clock(options)() + Math.min(request.timeoutMs ?? defaultWaitMs, maxWaitMs);
+  const started = clock(options)();
+  const deadline = started + Math.min(request.timeoutMs ?? defaultWaitMs, maxWaitMs);
   const settled = begin(options, request.session, ref);
   if (settled !== null) return settled;
   const from = fresh(options, options.prPoller.known(ref))?.state ?? null;
-  return look(options, { request, ref, deadline, from, signal });
+  return look(options, { request, ref, started, deadline, from, signal });
 };
 
 export const prControl: {

@@ -8,12 +8,15 @@ import type { PrWatchStore } from './pr-watch-store.ts';
 // that own it and each one's baseline, and the latest state fetched for it. Every change to the
 // list or a baseline is written through to `pr_watch` (pr-watch-store.ts), which is what a
 // restart rebuilds it from; the fetched state is memory only. A PR leaves the list with its last
-// owner, and its state goes with it.
+// owner, and its state goes with it. An owner that only asked about a PR (the Flux PR tools)
+// carries the time it last asked, so it can be let go of: after a while without asking, or past
+// a cap on how many one session asks about (ADR 0045, follow-up). One that published it does not.
 
 export interface PrCache {
   // Adds `session` as an owner unless it already is one; a baseline that has seen the merge is
-  // not added at all.
-  watch: (session: string, ref: PrRef, baseline: Baseline) => void;
+  // not added at all. `asked` is when an owner that only asked about it asked; absent for one
+  // that published it.
+  watch: (session: string, ref: PrRef, baseline: Baseline, asked?: string) => void;
   refs: () => PrRef[];
   owners: (ref: PrRef) => [string, Baseline][];
   setBaseline: (ref: PrRef, session: string, baseline: Baseline) => void;
@@ -25,14 +28,28 @@ export interface PrCache {
   forget: (ref: PrRef) => void;
   state: (ref: PrRef) => PrState | undefined;
   put: (ref: PrRef, state: PrState) => void;
+  // When an owner last asked about the PR: null for one that published it, undefined for none.
+  asked: (ref: PrRef, session: string) => string | null | undefined;
+  // An owner that asked again (`at`), or that published it (null, and it is kept from then on).
+  // An owner that published it stays one that did.
+  mark: (ref: PrRef, session: string, at: string | null) => void;
+  // Lets go of every owner that last asked before `before` (an ISO time).
+  expire: (before: string) => void;
+  // Keeps `session` owning at most `max` PRs it only asked about, letting go of those it asked
+  // about least lately, never `keep` (the one it is asking about now, though asked in the same
+  // millisecond as another).
+  trim: (session: string, max: number, keep: PrRef) => void;
 }
 
 interface Entry {
   ref: PrRef;
   owners: Map<string, Baseline>;
+  // The owners that only asked, and when each last asked.
+  asked: Map<string, string>;
 }
 
 type Store = Pick<PrWatchStore, 'put' | 'drop'>;
+type Release = (key: string, session: string) => void;
 
 // Taking owners off, each one's row with it: one owner (and the PR with its last), or every owner.
 const removers = (entries: Map<string, Entry>, states: Map<string, PrState>, store: Store) => {
@@ -47,29 +64,86 @@ const removers = (entries: Map<string, Entry>, states: Map<string, PrState>, sto
     }
   };
   // The row goes first: an owner whose row will not drop stays, and the next prune tries again.
-  const release = (key: string, session: string): void => {
+  const release: Release = (key, session) => {
     const entry = entries.get(key);
     if (entry?.owners.has(session) !== true) return;
     store.drop(session, entry.ref);
     entry.owners.delete(session);
+    entry.asked.delete(session);
     if (entry.owners.size === 0) forget(key);
   };
   return { forget, release };
 };
+
+// Releases one owner, a row that will not drop logged and left for the next try.
+const letGo = (release: Release, key: string, session: string): void => {
+  try {
+    release(key, session);
+  } catch (error) {
+    console.error(`flux daemon: PR poller: releasing ${session} from ${key}: ${String(error)}`);
+  }
+};
+
+// The owners that only asked: refreshed, promoted, expired and capped.
+const askers = (entries: Map<string, Entry>, store: Store, release: Release) => ({
+  asked: (ref: PrRef, session: string): string | null | undefined => {
+    const entry = entries.get(prPollerRef.key(ref));
+    if (entry?.owners.has(session) !== true) return undefined;
+    return entry.asked.get(session) ?? null;
+  },
+  mark: (ref: PrRef, session: string, at: string | null): void => {
+    const entry = entries.get(prPollerRef.key(ref));
+    const baseline = entry?.owners.get(session);
+    if (entry === undefined || baseline === undefined || !entry.asked.has(session)) return;
+    // A row that will not take it costs at most an early let-go after a restart: not worth failing
+    // the question that asked again.
+    try {
+      store.put(session, entry.ref, baseline, at);
+    } catch (error) {
+      console.error(`flux daemon: PR poller: marking ${session}: ${String(error)}`);
+    }
+    if (at === null) entry.asked.delete(session);
+    else entry.asked.set(session, at);
+  },
+  expire: (before: string): void => {
+    for (const [key, entry] of entries) {
+      for (const [session, at] of entry.asked) {
+        if (at < before) letGo(release, key, session);
+      }
+    }
+  },
+  trim: (session: string, max: number, keep: PrRef): void => {
+    const kept = prPollerRef.key(keep);
+    const others = [...entries].flatMap(([key, entry]) => {
+      const at = entry.asked.get(session);
+      return at === undefined || key === kept ? [] : [{ key, at }];
+    });
+    const room = entries.get(kept)?.asked.has(session) === true ? max - 1 : max;
+    const oldest = others.toSorted((a, b) => a.at.localeCompare(b.at));
+    for (const { key } of oldest.slice(0, Math.max(0, others.length - room))) {
+      letGo(release, key, session);
+    }
+  },
+});
 
 export const prCache = (store: Store): PrCache => {
   const entries = new Map<string, Entry>();
   const states = new Map<string, PrState>();
   const { forget, release } = removers(entries, states, store);
   return {
-    watch: (session, ref, baseline) => {
+    watch: (session, ref, baseline, asked) => {
       if (baseline.merged) return;
       const key = prPollerRef.key(ref);
-      const entry = entries.get(key) ?? { ref, owners: new Map<string, Baseline>() };
+      const entry = entries.get(key) ?? {
+        ref,
+        owners: new Map<string, Baseline>(),
+        asked: new Map(),
+      };
       if (entry.owners.has(session)) return;
+      store.put(session, ref, baseline, asked ?? null);
       entry.owners.set(session, baseline);
+      if (asked !== undefined) entry.asked.set(session, asked);
       entries.set(key, entry);
-      store.put(session, ref, baseline);
     },
     refs: () => [...entries.values()].map((entry) => entry.ref),
     owners: (ref) => [...(entries.get(prPollerRef.key(ref))?.owners ?? [])],
@@ -77,7 +151,7 @@ export const prCache = (store: Store): PrCache => {
       const entry = entries.get(prPollerRef.key(ref));
       if (entry?.owners.has(session) !== true) return;
       entry.owners.set(session, baseline);
-      store.put(session, entry.ref, baseline);
+      store.put(session, entry.ref, baseline, entry.asked.get(session) ?? null);
     },
     release: (ref, session) => {
       release(prPollerRef.key(ref), session);
@@ -85,12 +159,7 @@ export const prCache = (store: Store): PrCache => {
     prune: (live) => {
       for (const [key, entry] of entries) {
         for (const session of entry.owners.keys()) {
-          if (live(session)) continue;
-          try {
-            release(key, session);
-          } catch (error) {
-            console.error(`flux daemon: PR poller: releasing ${session}: ${String(error)}`);
-          }
+          if (!live(session)) letGo(release, key, session);
         }
       }
     },
@@ -101,5 +170,6 @@ export const prCache = (store: Store): PrCache => {
     put: (ref, state) => {
       if (entries.has(prPollerRef.key(ref))) states.set(prPollerRef.key(ref), state);
     },
+    ...askers(entries, store, release),
   };
 };

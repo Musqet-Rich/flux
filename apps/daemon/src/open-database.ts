@@ -306,6 +306,10 @@ const addedColumns = [
   // § 22's late `idle` waiting for a routed captain (routing/idle-watch.ts): 1 from `each` sends,
   // 2 when every send was `batch`; NULL for none. Kept so a start releases it (§§ 12, 19).
   { table: 'routing_marks', column: 'idle_pending', type: 'INTEGER' },
+  // When a session that only asked about a watched PR (the Flux PR tools) last asked, so the
+  // poller lets go of it after a day without asking (ADR 0045, follow-up); NULL for one that
+  // published the PR.
+  { table: 'pr_watch', column: 'asked', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

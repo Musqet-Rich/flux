@@ -9,6 +9,9 @@ export interface FakePr {
   head?: string;
   // The rollup state; absent for a head with no checks yet.
   checks?: string;
+  // The commit GitHub's rollup is for, when it is not the head (a rollup a push has not caught up
+  // with).
+  rollupFor?: string;
   failed?: string[];
   // Check runs that passed, and ones still running (no conclusion yet).
   passed?: string[];
@@ -57,28 +60,20 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
       author: { login: r.author },
     })),
   },
-  commits: {
-    nodes: [
-      {
-        commit: {
-          oid: pr.head ?? 'sha1',
-          statusCheckRollup:
-            pr.checks === undefined
-              ? null
-              : {
-                  state: pr.checks,
-                  contexts: {
-                    nodes: [
-                      ...(pr.failed ?? []).map((n) => run(n, 'FAILURE')),
-                      ...(pr.passed ?? []).map((n) => run(n, 'SUCCESS')),
-                      ...(pr.running ?? []).map((n) => run(n, null)),
-                    ],
-                  },
-                },
+  statusCheckRollup:
+    pr.checks === undefined
+      ? null
+      : {
+          state: pr.checks,
+          commit: { oid: pr.rollupFor ?? pr.head ?? 'sha1' },
+          contexts: {
+            nodes: [
+              ...(pr.failed ?? []).map((n) => run(n, 'FAILURE')),
+              ...(pr.passed ?? []).map((n) => run(n, 'SUCCESS')),
+              ...(pr.running ?? []).map((n) => run(n, null)),
+            ],
+          },
         },
-      },
-    ],
-  },
 });
 
 const repoPattern = /^(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\)/u;

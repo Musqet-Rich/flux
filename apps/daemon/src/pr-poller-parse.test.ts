@@ -26,8 +26,8 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
     author: 'dependabot',
     headRef: 'dependabot/github_actions/actions/upload-artifact-7.0.2',
     headSha: expect.stringMatching(/^504d36c62259/u),
-    mergeable: 'UNKNOWN',
-    mergeStateStatus: 'UNKNOWN',
+    mergeable: 'MERGEABLE',
+    mergeStateStatus: 'BEHIND',
     reviewDecision: null,
     labels: ['dependencies', 'github_actions'],
     reviews: [],
@@ -45,7 +45,7 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
   });
   expect(prs.get('acme-acme/flux#148')).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN' });
   expect(prs.size).toBe(5);
-  expect(rateLimit).toEqual({ remaining: 4303, resetAt: '2026-12-05T09:42:17Z' });
+  expect(rateLimit).toEqual({ remaining: 4360, resetAt: '2026-12-05T11:43:28Z' });
 });
 
 test('a PR GitHub cannot find is null and the rest of the batch still reads', () => {
@@ -78,11 +78,8 @@ test('a commit status reads as a check, pending until it settles; odd shapes rea
     state: 'OPEN',
     reviews: { nodes: [{ state: 'COMMENTED', submittedAt: 'x', author: null }, 3] },
     labels: { nodes: [{ name: 'bug' }, null] },
-    commits: {
-      nodes: [
-        { commit: { statusCheckRollup: { state: 'FAILURE', contexts: { nodes: statuses } } } },
-      ],
-    },
+    headRefOid: 'abc',
+    statusCheckRollup: { state: 'FAILURE', commit: { oid: 'abc' }, contexts: { nodes: statuses } },
   };
   const { prs, rateLimit } = prPollerParse(JSON.stringify({ data: { r0: { p0: pr } } }), slots);
   expect(prs.get('o/r#1')).toMatchObject({
@@ -98,6 +95,39 @@ test('a commit status reads as a check, pending until it settles; odd shapes rea
     },
   });
   expect(rateLimit).toBeNull();
+});
+
+test('a head with no rollup has no checks', () => {
+  const { body, slots } = githubFixture('pr-reviews');
+  expect(prPollerParse(body, slots).prs.get('cli/cli#15237')).toMatchObject({
+    state: 'OPEN',
+    checks: { state: null, runs: [] },
+  });
+});
+
+// A passing rollup that says it is for `commit`.
+const rollup = (commit: unknown) => ({
+  state: 'SUCCESS',
+  commit,
+  contexts: { nodes: [{ __typename: 'CheckRun', name: 'ci', conclusion: 'SUCCESS' }] },
+});
+
+test('a rollup for another commit than the head, or naming none, reads as pending', () => {
+  const slots = prPollerQuery([
+    { owner: 'o', name: 'r', number: 1 },
+    { owner: 'o', name: 'r', number: 2 },
+  ]).flatMap((q) => q.slots);
+  const data = {
+    r0: {
+      p0: { headRefOid: 'new', statusCheckRollup: rollup({ oid: 'old' }) },
+      p1: { headRefOid: 'new', statusCheckRollup: rollup(null) },
+    },
+  };
+  const { prs } = prPollerParse(JSON.stringify({ data }), slots);
+  expect([...prs.values()].map((pr) => pr?.checks)).toEqual([
+    { state: 'PENDING', runs: [] },
+    { state: 'PENDING', runs: [] },
+  ]);
 });
 
 test('a null GitHub says nothing of is left out; an unreadable reset time is no rate limit', () => {
