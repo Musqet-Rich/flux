@@ -5,9 +5,10 @@ import { treeIndex } from '../tree/tree-index.ts';
 // The lines a session in the manager tree gets appended to its system prompt at each spawn (ADR
 // 0042 §§ 1, 3, 6, 8, 18, 22), after the Flux prompt and before its Agent's role. A routed child
 // (one whose parent is a live session) learns its depth and the report format; a captain also
-// learns to wait on CI or a review with flux_pr_wait rather than sit idle (§ 22). A `chain` manager
-// learns that it has no `flux_ask`, how wakes work and the § 18 role lines for its rank. A session
-// outside the tree gets nothing, so with the chain gate off every prompt is what it was.
+// learns to wait on CI or a review with a background flux_pr_wait rather than sit idle (§ 22,
+// ADR 0058). A `chain` manager learns that it has no `flux_ask`, how wakes work and the § 18 role
+// lines for its rank. A session outside the tree gets nothing, so with the chain gate off every
+// prompt is what it was.
 
 const report =
   'Report through flux_notify on every turn, replies to the operator included, with the ' +
@@ -19,12 +20,14 @@ const report =
   'still carries the same status.';
 
 // § 22: a captain that ends its turn with nothing running while it waits is reported idle. The PR
-// tools (ADR 0045) are its watch: flux_pr_wait blocks the turn until the PR moves, at no API cost.
+// tools (ADR 0045) are its watch: a background flux_pr_wait (ADR 0058) lets it end the turn, and
+// the daemon's message wakes it when the PR moves, its quiet turns meanwhile waking no manager.
 const watch =
-  "If you're waiting on CI, a review or a merge, wait on the PR with flux_pr_wait (until " +
-  'checks, review, clean or merged) rather than polling gh, and use flux_pr_status for a ' +
-  "one-off read. Don't end your turn with nothing running while you wait, or you'll be " +
-  'reported idle.';
+  "If you're waiting on CI, a review or a merge, call flux_pr_wait with background: true " +
+  '(until checks, review, clean or merged; timeoutMinutes up to 1440 for a slow review), report ' +
+  'it as info with `needs: none` (status: waiting on PR #<n>), and end your turn: the daemon ' +
+  'messages you when the wait ends. Use flux_pr_status for a one-off read, never poll gh. ' +
+  "Don't end your turn with nothing running or pending, or you'll be reported idle.";
 
 // The Flux prompt above already gives a chain manager the off decision line (flux-prompt.ts:
 // raise it in the reply, end blocked with needs:), so this keeps only what is a manager's own.
