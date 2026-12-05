@@ -251,12 +251,14 @@ test('clear settles a pending ask through the registry, an orphan in the log, th
   expect(cleared).toEqual({ seq: log.lastSeq('s3') });
 });
 
-// ADR 0042 § 20: a clear leaves no size and re-arms both levels; a restart onto another model
-// drops the stored window, so the level is not judged against the old model's.
+// ADR 0042 § 20: a clear leaves no size and re-arms both levels, and the meter's tokens start
+// again; a restart onto another model drops the stored window, so the level is not judged against
+// the old model's.
 test('clear forgets the context size; a restart that changes the model forgets the window', async () => {
   const { worktreesDir, ctx, sessions, create } = await setup();
   await create('s8', join(worktreesDir, 's8'));
   sessions.setModel('s8', 'opus');
+  sessions.addMeterTokens('s8', 3_000_000);
   ctx.context.reading('s8', 190_000, 200_000, false);
   expect(sessions.get('s8')).toMatchObject({ contextTokens: 190_000, contextLevel: 'red' });
   await sessionLifecycle.restart(ctx, { session: 's8', model: 'opus', effort: 'high' });
@@ -266,6 +268,7 @@ test('clear forgets the context size; a restart that changes the model forgets t
   await sessionLifecycle.clear(ctx, 's8');
   expect(sessions.get('s8')).not.toHaveProperty('contextTokens');
   expect(sessions.context('s8')).toMatchObject({ tokens: null, level: 'ok', notified: 'ok' });
+  expect(sessions.meterSpan('s8')).toMatchObject({ tokens: 0, from: 'clear' });
 });
 
 // ADR 0042 § 20: a restart, a clear or an archive drops every write a nudge sequence holds, the

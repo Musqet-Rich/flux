@@ -27,7 +27,7 @@
       "type": "user",
       "message": {
         "role": "user",
-        "content": "How many minutes have you spent on the task so far, by the meter? Reply with the number only.\n\nmeter: ctx 142k / 150k, 47 min on task, 3.1M tokens"
+        "content": "How many minutes have passed since your last compaction, by the meter? Reply with the number only.\n\nmeter: ctx 142k / 150k, 47 min and 3.1M tokens since last compaction"
       }
     }
   ],
