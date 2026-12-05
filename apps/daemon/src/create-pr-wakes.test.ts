@@ -150,3 +150,18 @@ test('a send that fails is logged and the wait dropped; a deleted session is ski
     ['flux daemon: session s1: background PR wait not sent: DaemonError: no agent'],
   ]);
 });
+
+test('a row that cannot be dropped is logged, and the session is told all the same', async () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const r = rig();
+  vi.spyOn(r.store, 'drop').mockImplementation(() => {
+    throw new Error('disk full');
+  });
+  r.h.github.set('o/r#7', { state: 'MERGED' });
+  r.wakes.start(wait('merged'));
+  await poll(r);
+  expect(r.heads()).toEqual([expect.stringContaining('Background wait on o/r#7 ended:')]);
+  expect(logged.mock.calls).toEqual([
+    ['flux daemon: session s1: background PR wait not cleared: Error: disk full'],
+  ]);
+});

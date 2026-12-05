@@ -82,37 +82,51 @@ const deliver = (st: State, w: PrWake, text: string): void => {
 };
 
 // The wait settled. One replaced by a later wait on the same PR, or cut by the daemon's stop,
-// says nothing; otherwise its row goes, then the session is told (`answer`) or, for a failure
-// that is not the stop, the console.
+// says nothing; otherwise the session is told (`answer`) or, for a failure that is not the stop,
+// the console, then its row goes. Told first, so a row or tree update that throws cannot keep the
+// news from it; that throw is logged, and a row it leaves runs again at the next start.
 type Ended = { answer: PrAnswer } | { error: unknown };
+
+const forget = (o: PrWakesOptions, st: State, w: PrWake): void => {
+  try {
+    o.store.drop(w.session, w.ref);
+    st.sinks?.changed();
+  } catch (error) {
+    console.error(
+      `flux daemon: session ${w.session}: background PR wait not cleared: ${String(error)}`,
+    );
+  }
+};
 
 const settle = (o: PrWakesOptions, st: State, w: PrWake, run: AbortController) => {
   const key = keyOf(w.session, w.ref);
   return (ended: Ended): void => {
     if (st.stopped || st.runs.get(key) !== run) return;
     st.runs.delete(key);
-    o.store.drop(w.session, w.ref);
-    st.sinks?.changed();
     if ('answer' in ended) deliver(st, w, textOf(w, ended.answer));
     else
       console.error(
         `flux daemon: session ${w.session}: background PR wait: ${String(ended.error)}`,
       );
+    forget(o, st, w);
   };
 };
 
-// The wait as a blocking call makes it, but held to a day, not an hour.
+// The wait as a blocking call makes it, but held to a day, not an hour. `done` is called outside
+// the try, so a throw of its own is not taken for the wait failing.
 const watch = async (
   o: PrWakesOptions,
   request: WaitRequest,
   run: AbortController,
   done: (ended: Ended) => void,
 ): Promise<void> => {
+  let ended: Ended;
   try {
-    done({ answer: await prControl.wait(o.prs, request, run.signal, maxMs) });
+    ended = { answer: await prControl.wait(o.prs, request, run.signal, maxMs) };
   } catch (error) {
-    done({ error });
+    ended = { error };
   }
+  done(ended);
 };
 
 const run = (o: PrWakesOptions, st: State, w: PrWake, since?: number): void => {
