@@ -262,7 +262,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
     pr: 'o/r#7',
     until: 'checks',
     sha: 'abc1234',
-    timeoutMinutes: 60,
+    timeoutMinutes: 25,
   });
   expect(wait?.content[0]?.text).toContain('the time ran out before every check');
   await expect(
@@ -280,7 +280,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
       number: 7,
       until: 'checks',
       sha: 'abc1234',
-      timeoutMs: 3_600_000,
+      timeoutMs: 1_500_000,
     },
   ]);
 });

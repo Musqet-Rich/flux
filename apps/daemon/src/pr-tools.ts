@@ -38,11 +38,14 @@ const outcomes: readonly PrOutcome[] = [
   'refused',
   'told',
 ];
-const maxMinutes = 60;
+// A blocking wait holds the agent's MCP call open, and Claude Code drops a call that sends nothing
+// for 30 minutes, so it stays below that (friction 16, ADR 0058 § 1): default and cap alike.
+const maxMinutes = 25;
 // A background wait keeps no turn open, so it may run a day (ADR 0058 § 1).
 const maxBackgroundMinutes = 24 * 60;
-// The daemon's own defaults (pr-control.ts), the budget for carrying a call across a restart.
-const defaultWaitMs = 30 * 60_000;
+// Sent explicitly when a blocking call names no timeout, rather than left to the daemon's longer
+// default (pr-control.ts); also the budget for carrying the call across a restart.
+const defaultWaitMs = maxMinutes * 60_000;
 const statusWaitMs = 90_000;
 
 const prParam = {
@@ -61,7 +64,7 @@ const definitions = [
   {
     name: 'flux_pr_wait' as const,
     description:
-      'Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon\'s one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; if no check at all shows on the head for three minutes of waiting, the wait stops and says no CI runs on it), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head\'s result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes`. With `background: true` it returns at once instead: the daemon keeps the wait, and when it ends, however it ends, you are sent a message saying so ("Background wait on owner/name#123 ended: ..."), which starts a turn if you are idle. Use it to end your turn while CI, a review or a merge takes its time, rather than waiting again and again; your manager is not woken by your quiet turns while it is pending. One background wait per PR: asking again replaces it; at most 10 at once.',
+      'Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon\'s one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; if no check at all shows on the head for three minutes of waiting, the wait stops and says no CI runs on it), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head\'s result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes` (at most 25). With `background: true` it returns at once instead: the daemon keeps the wait, and when it ends, however it ends, you are sent a message saying so ("Background wait on owner/name#123 ended: ..."), which starts a turn if you are idle. Use it to end your turn while CI, a review or a merge takes its time, rather than waiting again and again; your manager is not woken by your quiet turns while it is pending. One background wait per PR: asking again replaces it; at most 10 at once.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -77,7 +80,7 @@ const definitions = [
           minimum: 1,
           maximum: maxBackgroundMinutes,
           description:
-            'Optional: give up after this long. Blocking: default 30, at most 60. Background: default 60, at most 1440 (a day).',
+            'Optional: give up after this long. Blocking: default 25, at most 25. Background: default 60, at most 1440 (a day).',
         },
         background: {
           type: 'boolean',
@@ -143,15 +146,17 @@ const shaOf = (value: unknown): { sha?: string } => {
   );
 };
 
-// Whole minutes, at most the cap; absent is the daemon's default. A blocking wait asking for
-// more than its hour is refused, saying how to wait longer (ADR 0058 § 1).
+// Whole minutes, at most the cap. Absent is 25 minutes for a blocking wait and the daemon's default
+// for a background one. A blocking wait asking for more is refused, saying how to wait longer and
+// why it may not (ADR 0058 § 1).
 const timeoutOf = (minutes: unknown, background: boolean): { timeoutMs?: number } => {
-  if (minutes === undefined) return {};
+  if (minutes === undefined) return background ? {} : { timeoutMs: defaultWaitMs };
   const cap = background ? maxBackgroundMinutes : maxMinutes;
   if (isInteger(minutes, maxMinutes + 1) && !background) {
     throw new DaemonError(
       'bad_params',
-      `timeoutMinutes is at most ${String(maxMinutes)} for a wait that blocks your turn; pass ` +
+      `timeoutMinutes is at most ${String(maxMinutes)} for a wait that blocks your turn, since ` +
+        "a wait that blocks your turn longer can be cut off by the agent's MCP client; pass " +
         '`background: true` to wait longer (up to 1440) without holding the turn open',
     );
   }

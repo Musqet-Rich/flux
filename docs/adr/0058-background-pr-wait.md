@@ -12,6 +12,7 @@ Status: accepted, 2026-12-05. Amends ADR 0045 (the Flux PR tools) and ADR 0042 �
    - In the background, `timeoutMinutes` defaults to 60 and can be up to 1440 (24 hours).
    - A blocking wait keeps its 60-minute ceiling, and a blocking call asking for more than 60 is refused (`bad_params`).
    - The session is added as an owner of the PR on the watch list, as for any wait.
+   - Amended 2026-12-05 (friction 16): a blocking wait is capped at 25 minutes, below Claude Code's 30-minute MCP idle timeout; the server also sends MCP progress notifications while any call runs.
 2. **One background wait per session and PR; the latest wins.** Asking again for the same PR replaces the pending wait (its `until`, `sha` and deadline). A session can hold up to 10 pending background waits; an eleventh is refused (`conflict`).
 3. **When the wait ends, the session is told by a send of its own.** The wait can end because its condition was met, because the PR ended another way (`ended`, `stuck`, `moved`, `no_checks`, `gone`, `refused`, `told`), because no one is watching the PR any more (`unwatched`), or because the deadline passed (`timeout`). In every case the daemon sends the session one message, in the same words the blocking call would have returned, opening "Background wait on <repo>#<n> ended: …". The send's source is the new `pr`.
    - The `pr` source is not `self`: the turn it starts routes like any non-operator turn (ADR 0042 § 5's `ancestor` plan), so its `done` or `blocked` reaches the parent and § 19's report gate applies.
