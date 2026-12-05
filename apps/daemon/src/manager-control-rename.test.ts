@@ -39,7 +39,10 @@ const renamed = (h: ReturnType<typeof setup>) =>
     .map((e) => ({ session: e.session, payload: e.payload }));
 
 const notChild = (target: string): RegExp =>
-  new RegExp(`^session ${target} is not your child: you may rename only sessions you opened`, 'u');
+  new RegExp(
+    `^session ${target} is not your child: you may rename only sessions directly under you`,
+    'u',
+  );
 
 test('a chain parent renames its child, and the logged event names it as by', async () => {
   const h = setup();

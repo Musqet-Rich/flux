@@ -22,8 +22,8 @@ export const renameTarget = (
   if (target.parent !== request.session && !opened) {
     throw new DaemonError(
       'bad_params',
-      `session ${target.session} is not your child: you may rename only sessions ` +
-        'you opened or that sit directly under you',
+      `session ${target.session} is not your child: you may rename only sessions directly ` +
+        'under you, or, as a plain manager, ones you opened that sit under no one',
     );
   }
   const title = options.renameSession(target.session, request.title, request.session);
