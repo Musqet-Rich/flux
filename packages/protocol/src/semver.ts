@@ -27,13 +27,36 @@ const parse = (value: string): SemVer | null => {
   };
 };
 
+const numeric = /^\d+$/u;
+
+// One dot-separated pre-release identifier against another (SemVer 2.0.0 § 11, #249): two all-digit
+// ones compare as numbers, so `rc.10` is above `rc.9`; an all-digit one ranks below any other;
+// the rest compare by ASCII.
+const compareId = (a: string, b: string): number => {
+  const an = numeric.test(a);
+  const bn = numeric.test(b);
+  if (an && bn) return Math.sign(Number(a) - Number(b));
+  if (an !== bn) return an ? -1 : 1;
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+};
+
 // A release (null pre-release) outranks the same core version with a pre-release; two pre-releases
-// order by ASCII. `a === b` catches both null==null and identical strings.
+// compare identifier by identifier, and when all they share are equal the shorter ranks lower
+// (`alpha` below `alpha.1`). `a === b` catches both null==null and identical strings.
 const comparePre = (a: string | null, b: string | null): number => {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
-  return a < b ? -1 : 1;
+  const as = a.split('.');
+  const bs = b.split('.');
+  for (const [i, id] of as.entries()) {
+    const other = bs[i];
+    if (other === undefined) return 1;
+    const order = compareId(id, other);
+    if (order !== 0) return order;
+  }
+  return as.length < bs.length ? -1 : 0;
 };
 
 const rank = (a: SemVer, b: SemVer): number => {

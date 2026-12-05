@@ -19,6 +19,7 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'Pre-release versions order by SemVer: 1.7.0-rc.10 is newer than 1.7.0-rc.9, for self-update and for what is new.',
       "flux_session_open fetches origin first, and a new branch with no base starts from the remote's default branch (origin/main) rather than the repository's local HEAD.",
       "flux_session_open on a branch only origin has (an open PR's) starts it from origin/<branch>, so its commits are kept.",
       '"Needs you" clears when the operator writes to a running session, and when the field marshal sends an info with needs: none.',
