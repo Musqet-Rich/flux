@@ -38,6 +38,7 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
     'Report through flux_notify on every turn, replies to the operator included',
   );
   expect(text).not.toContain('your reply is the status');
+  expect(text).toContain('The notify is extra: your reply still carries the same status.');
   // § 22's line last, pointing at the PR tools rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
