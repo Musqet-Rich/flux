@@ -182,10 +182,13 @@ The release notes template is that section, then GitHub's generated list:
 <GitHub's generated "What's Changed" list>
 ```
 
-A prerelease tag (`vX.Y.Z-rc.1`) needs a section of its own under that exact version, or the
-release workflow fails it: prereleases are otherwise not supported.
+A prerelease tag (`vX.Y.Z-rc.N`) needs no section of its own: it reads the `X.Y.Z` section if
+one exists, else `Unreleased`, so an rc is cut from main as it stands and the rename still happens
+once, for the release proper. Its draft is marked a prerelease, so self-update and `flux update
+--check` (which read `releases/latest`) never offer it, and the relay image is pushed under its
+version tag only, leaving `latest` alone.
 
-`node scripts/whats-new.mjs X.Y.Z` prints the section; the release workflow runs it before it builds
+`node scripts/whats-new.mjs X.Y.Z` prints the section (`X.Y.Z-rc.N` the one it falls back to); the release workflow runs it before it builds
 anything and **fails** when the version has no section, so a release cannot go out without one.
 If that happens, rename the section, commit, move the tag (`git tag -f vX.Y.Z` and
 `git push -f origin vX.Y.Z`) and the workflow runs again. `whats-new.test.ts` keeps the file in
