@@ -244,3 +244,15 @@ test("a switch to another daemon and back keeps the first daemon's unread counts
   wrapper.unmount();
   store.stop();
 });
+
+// ADR 0058 § 6: a captain idle on a background PR wait shows the PR it waits on.
+test("a row waiting on a PR names the PR in its chip, and its folded general's counts", async () => {
+  const { box, wrapper } = await mountTree(fleet({ attention: 'waiting_on_pr', prWait: 268 }));
+  const chip = row(wrapper, 'c')?.querySelector('.chip');
+  expect(chip?.textContent).toBe('waiting on PR #268');
+  expect(chip?.classList.contains('waiting_on_pr')).toBe(true);
+  await wrapper.find('button.caret').trigger('click');
+  expect(wrapper.find('[data-session="g"]').text()).toContain('1 waiting on PR');
+  wrapper.unmount();
+  box.store.stop();
+});

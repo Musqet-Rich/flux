@@ -57,6 +57,7 @@ const managerFacts = (o: PartsOptions, tree: TreeIndex, session: string, sources
         subtreeQuiet: subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o }),
         nothingDue: subtreeQuiet.nothingDue(o, session),
         gated: !sources.includes('operator'),
+        waiting: o.waiting(session),
       }
     : null;
 
@@ -106,10 +107,13 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
     crash: end === 'crashed',
     modeOf: (m) => modeOf(o, session, t, m),
     message: operatorMessage(o, session, t),
-    judge: routeMarks.judge(o.marks, tree, session, {
-      completion,
-      wakeCarried: provenance.includes('wake') && wakeQuestion.carried(o.inbox, session),
-    }),
+    judge: {
+      ...routeMarks.judge(o.marks, tree, session, {
+        completion,
+        wakeCarried: provenance.includes('wake') && wakeQuestion.carried(o.inbox, session),
+      }),
+      waiting: o.waiting(session),
+    },
     manager,
     armed: plan.kind === 'operator' && o.marks.has(plan.targets[0] ?? '', 'armed'),
   };

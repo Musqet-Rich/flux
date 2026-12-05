@@ -7,7 +7,9 @@ import type { ChipCount, TreeSession } from './tree-types.ts';
 // "needs you". A box that can, and sends none, means no routing chip applies. An `attention` value
 // the tree doesn't know is shown as itself, ranked with the routing chips, above the session's
 // activity, so it is never hidden behind `running` or `idle`. A chip is the box's snake_case
-// `attention` value as sent; the row's CSS class is that value too.
+// `attention` value as sent; the row's CSS class is that value too. `waiting_on_pr` (ADR 0058)
+// ranks below `running`, so a session at work shows its work, and is labelled with the PR's number
+// from the summary's `prWait` when the box sent one.
 
 // The chips in precedence order, the first that applies winning. `paused_since_restart` (§ 12)
 // ranks with the other pause.
@@ -20,6 +22,7 @@ const precedence = [
   'held',
   'with_manager',
   'running',
+  'waiting_on_pr',
   'idle',
 ] as const;
 
@@ -30,7 +33,10 @@ const rank = (chip: string): number => {
   return at < 0 ? unknownRank : at;
 };
 
-const label = (chip: string): string => chip.replaceAll('_', ' ');
+const label = (chip: string, prWait?: number): string => {
+  if (chip !== 'waiting_on_pr') return chip.replaceAll('_', ' ');
+  return prWait === undefined ? 'waiting on PR' : `waiting on PR #${String(prWait)}`;
+};
 
 const candidates = (session: TreeSession, attentionCapable: boolean): string[] => {
   const list = [session.state === 'running' ? 'running' : 'idle'];

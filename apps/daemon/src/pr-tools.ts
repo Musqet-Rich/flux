@@ -16,9 +16,10 @@ import { waitAgain } from './wait-again.ts';
 // PR also adds it to the watch list, so its checks, reviews and merge reach the session's log.
 // Both change nothing, so a daemon restart under one is carried across (wait-again.ts): the call
 // is made again, the wait with the same arguments, what is left of its timeout and its first start
-// (`since`, pr-wait-since.ts).
+// (`since`, pr-wait-since.ts). A background wait (ADR 0058) returns at once: the daemon keeps it
+// (create-pr-wakes.ts) and sends the session a message when it ends.
 
-const { isString, isRecord, isInteger, isOneOf } = guards;
+const { isString, isRecord, isInteger, isOneOf, isBoolean } = guards;
 
 const untils: readonly PrUntil[] = ['checks', 'review', 'clean', 'merged', 'change'];
 // Every outcome the daemon may send; one this build does not know is an error, not a crash.
@@ -38,6 +39,8 @@ const outcomes: readonly PrOutcome[] = [
   'told',
 ];
 const maxMinutes = 60;
+// A background wait keeps no turn open, so it may run a day (ADR 0058 § 1).
+const maxBackgroundMinutes = 24 * 60;
 // The daemon's own defaults (pr-control.ts), the budget for carrying a call across a restart.
 const defaultWaitMs = 30 * 60_000;
 const statusWaitMs = 90_000;
@@ -58,7 +61,7 @@ const definitions = [
   {
     name: 'flux_pr_wait' as const,
     description:
-      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; if no check at all shows on the head for three minutes of waiting, the wait stops and says no CI runs on it), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes`.",
+      'Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon\'s one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed; if no check at all shows on the head for three minutes of waiting, the wait stops and says no CI runs on it), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head\'s result does not answer; if someone else pushes over it, the wait stops and says so. Blocks your turn until then or until `timeoutMinutes`. With `background: true` it returns at once instead: the daemon keeps the wait, and when it ends, however it ends, you are sent a message saying so ("Background wait on owner/name#123 ended: ..."), which starts a turn if you are idle. Use it to end your turn while CI, a review or a merge takes its time, rather than waiting again and again; your manager is not woken by your quiet turns while it is pending. One background wait per PR: asking again replaces it; at most 10 at once.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -72,8 +75,14 @@ const definitions = [
         timeoutMinutes: {
           type: 'integer',
           minimum: 1,
-          maximum: maxMinutes,
-          description: 'Optional: give up after this long (default 30, at most 60).',
+          maximum: maxBackgroundMinutes,
+          description:
+            'Optional: give up after this long. Blocking: default 30, at most 60. Background: default 60, at most 1440 (a day).',
+        },
+        background: {
+          type: 'boolean',
+          description:
+            'Optional: return at once and be sent a message when the wait ends (default false).',
         },
       },
       required: ['pr', 'until'],
@@ -134,16 +143,62 @@ const shaOf = (value: unknown): { sha?: string } => {
   );
 };
 
-// Whole minutes, at most the cap; absent is the daemon's default.
-const timeoutOf = (minutes: unknown): { timeoutMs?: number } => {
+// Whole minutes, at most the cap; absent is the daemon's default. A blocking wait asking for
+// more than its hour is refused, saying how to wait longer (ADR 0058 § 1).
+const timeoutOf = (minutes: unknown, background: boolean): { timeoutMs?: number } => {
   if (minutes === undefined) return {};
-  if (!isInteger(minutes, 1)) {
+  const cap = background ? maxBackgroundMinutes : maxMinutes;
+  if (isInteger(minutes, maxMinutes + 1) && !background) {
     throw new DaemonError(
       'bad_params',
-      `timeoutMinutes must be a whole number from 1 to ${String(maxMinutes)}`,
+      `timeoutMinutes is at most ${String(maxMinutes)} for a wait that blocks your turn; pass ` +
+        '`background: true` to wait longer (up to 1440) without holding the turn open',
     );
   }
-  return { timeoutMs: Math.min(minutes, maxMinutes) * 60_000 };
+  if (!isInteger(minutes, 1) || minutes > cap) {
+    throw new DaemonError(
+      'bad_params',
+      `timeoutMinutes must be a whole number from 1 to ${String(cap)}`,
+    );
+  }
+  return { timeoutMs: minutes * 60_000 };
+};
+
+const backgroundOf = (value: unknown): boolean => {
+  if (value === undefined || isBoolean(value)) return value === true;
+  throw new DaemonError('bad_params', 'background must be true or false');
+};
+
+// What a background wait waits for, as its reply says it.
+const awaited: Record<PrUntil, string> = {
+  checks: 'every check on the head has finished',
+  review: 'a new review comes in',
+  clean: 'GitHub would merge it',
+  merged: 'it merges',
+  change: 'anything about it changes',
+};
+
+// The daemon's answer to a background wait (create-pr-wakes.ts).
+const isStarted = (v: unknown): v is { deadline: string; replaced: boolean } =>
+  isRecord(v) && isString(v['deadline']) && isBoolean(v['replaced']);
+
+// Started: what is watched, until when, and that a message will come.
+const background = async (
+  control: Control,
+  request: Record<string, unknown> & { until: PrUntil },
+  signal?: AbortSignal,
+): Promise<string> => {
+  const started = await control({ ...request, background: true }, signal);
+  if (!isStarted(started)) {
+    throw new DaemonError('internal', 'the daemon sent an unreadable background wait');
+  }
+  const pr = `${String(request['repo'])}#${String(request['number'])}`;
+  return [
+    `Waiting in the background on ${pr} until ${awaited[request.until]}, giving up at ` +
+      `${started.deadline}.${started.replaced ? ' This replaces your earlier wait on it.' : ''}`,
+    `You can end your turn now. When the wait ends, however it ends, the daemon sends you a ` +
+      `message starting "Background wait on ${pr} ended:", which starts a turn if you are idle.`,
+  ].join('\n');
 };
 
 // A status or a wait is asked again as it was, with the time it has left, so a status cut off by a
@@ -173,8 +228,10 @@ const call =
     if (!isOneOf(until, untils)) {
       throw new DaemonError('bad_params', `until must be one of ${untils.join(', ')}`);
     }
-    const timeout = timeoutOf(args['timeoutMinutes']);
+    const kept = backgroundOf(args['background']);
+    const timeout = timeoutOf(args['timeoutMinutes'], kept);
     const first = { type: 'pr.wait', ...target, until, ...shaOf(args['sha']), ...timeout };
+    if (kept) return background(control, first, signal);
     // Re-issued with its first start, so what happened while the daemon was down still counts.
     const again = ({ timeoutMs, since }: Asked) => ({ ...first, timeoutMs, since });
     const budget = timeout.timeoutMs ?? defaultWaitMs;

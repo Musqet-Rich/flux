@@ -55,6 +55,8 @@ test.each([
   [{ type: 'session.attention', session: 's' }, false],
   [{ type: 'session.attention', session: 's', attention: 'idle', unreadSeq: -1 }, false],
   [{ type: 'session.attention', session: 's', attention: 'idle', lastStatus: 2 }, false],
+  [{ type: 'session.attention', session: 's', attention: 'waiting_on_pr', prWait: 7 }, true],
+  [{ type: 'session.attention', session: 's', attention: 'waiting_on_pr', prWait: 0 }, false],
   [{ type: 'session.parent', session: 's' }, true],
   [{ type: 'session.parent', session: 's', parent: 'm', chain: true, down: false }, true],
   [{ type: 'session.parent', session: 's', parent: 1 }, false],

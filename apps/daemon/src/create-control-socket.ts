@@ -106,6 +106,9 @@ export type ControlRequest =
       timeoutMs?: number;
       // One re-issued after a restart (wait-again.ts): when the first began, epoch ms.
       since?: number;
+      // ADR 0058: answered at once, the daemon keeping the wait and sending the session its end
+      // (create-pr-wakes.ts); its `timeoutMs` is held to a day, not an hour.
+      background?: true;
     }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };

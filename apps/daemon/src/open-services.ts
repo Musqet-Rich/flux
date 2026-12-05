@@ -32,6 +32,9 @@ export interface Services extends Stores {
   git: GitHubServices['git'];
   // Watches the sessions' pull requests on GitHub (ADR 0045); started and stopped with the daemon.
   prPoller: GitHubServices['prPoller'];
+  // The background PR waits (ADR 0058) over that poller: resumed after it starts, stopped before
+  // it halts.
+  prWakes: GitHubServices['prWakes'];
   // Refuses (`conflict`) while another daemon holds the directory (ADR 0017).
   lock: () => DaemonLock;
   // `push` sends the one `restarted` push a start makes (ADR 0042 §§ 12, 20).
@@ -75,7 +78,7 @@ export const openServices = (options: ServicesOptions): Services => {
   const db = openDatabase(join(options.dataDir, 'flux.sqlite'));
   const asks = createAskRegistry();
   const stores = openStores(db, options.reposDir, join(options.dataDir, 'attachments'));
-  const { git, prPoller } = prPollerDaemon({ ...stores, db });
+  const { git, prPoller, prWakes } = prPollerDaemon({ ...stores, db });
   return {
     ...stores,
     worktreesDir,
@@ -84,6 +87,7 @@ export const openServices = (options: ServicesOptions): Services => {
     asks,
     git,
     prPoller,
+    prWakes,
     lock: () => acquireDaemonLock(options.dataDir),
     settle: (push) =>
       push === undefined ? settleOrphans(stores) : settle(stores, options.dataDir, push),

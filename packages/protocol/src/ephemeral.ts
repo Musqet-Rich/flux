@@ -34,6 +34,8 @@ export type Ephemeral =
       attention: string;
       lastStatus?: string;
       unreadSeq?: number;
+      // The pending background PR wait's number (ADR 0058 § 6), as `SessionSummary.prWait`.
+      prWait?: number;
     }
   | {
       type: 'session.parent';
@@ -108,7 +110,8 @@ const isTreeFrame = (v: Record<string, unknown>): boolean =>
   v['type'] === 'session.attention'
     ? isString(v['attention']) &&
       isOptional(v['lastStatus'], isString) &&
-      isOptional(v['unreadSeq'], isInteger)
+      isOptional(v['unreadSeq'], isInteger) &&
+      isOptional(v['prWait'], (n): n is number => isInteger(n, 1))
     : isOptional(v['parent'], isString) &&
       isOptional(v['chain'], isBoolean) &&
       isOptional(v['down'], isBoolean) &&

@@ -138,6 +138,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     await parts.control.listen();
     parts.transport.start();
     parts.services.prPoller.start();
+    // The background PR waits the last daemon kept, once the poller runs (ADR 0058 § 4).
+    parts.services.prWakes.resume();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
     if (settled.updated !== undefined) {
       void parts.update.tell(settled.updated, settled.restarted ?? []);
@@ -157,6 +159,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  // The background PR waits let go first, their rows kept, so the halt ends none (ADR 0058 § 4).
+  parts.services.prWakes.stop();
   // Halted, not stopped: a PR published while the agents wind down is still watched, and
   // `services.close` stops it before the database closes.
   parts.services.prPoller.halt();
@@ -368,6 +372,18 @@ const boxSessions = (services: Services, supervisors: () => SupervisorPool): Box
   pending: (session) => supervisors().get(services.sessions.get(session)).unconsumed(),
 });
 
+// A background PR wait's end is written as the `pr` source, an archived session left alone, and
+// a wait starting or ending moves the tree rows' chip (ADR 0058 §§ 3, 6).
+const connectPrWakes = (services: Services, supervisors: () => SupervisorPool): void => {
+  services.prWakes.connect({
+    send: async (session, text) => {
+      const record = services.sessions.get(session);
+      if (!record.archived) await supervisors().get(record).send(text, [], [], null, [], 'pr');
+    },
+    changed: services.attention.treeChanged,
+  });
+};
+
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { dataDir, relayUrl, pushSubject: subject } = config;
   const services = openServices(servicesOptions(config));
@@ -393,6 +409,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
   const supervisors = buildSupervisors(sinks, pool, emit, emitEphemeral, config.closeGraceMs);
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
+  connectPrWakes(services, () => supervisors);
   const ctx = daemonContext(services, config, {
     notifier,
     presence,

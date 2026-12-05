@@ -4,7 +4,8 @@
 
 export interface AttentionSummary {
   // The one state chip, by precedence: `needs_you`, `down`, `crashed`, `paused`, `held`,
-  // `with_manager`, `running`, `idle`. A loose string, so a later value never fails a cached guard.
+  // `with_manager`, `running`, `waiting_on_pr` (a pending background PR wait, ADR 0058), `idle`.
+  // A loose string, so a later value never fails a cached guard.
   attention?: string;
   // The `status:` of the session's last parseable report (§ 6), on one line.
   lastStatus?: string;

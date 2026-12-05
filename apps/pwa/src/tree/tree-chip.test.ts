@@ -36,6 +36,10 @@ test.each([
   ['running', { attention: 'paused_since_restart' }, 'paused_since_restart'],
   ['idle', { attention: 'crashed' }, 'crashed'],
   ['running', { attention: 'idle' }, 'running'],
+  // A background PR wait (ADR 0058) shows on an idle row; a running one shows its work.
+  ['idle', { attention: 'waiting_on_pr', prWait: 268 }, 'waiting_on_pr'],
+  ['running', { attention: 'waiting_on_pr' }, 'running'],
+  ['idle', { attention: 'waiting_on_pr', down: true }, 'down'],
   // A value the tree doesn't know is shown as itself, over the session's activity.
   ['running', { attention: 'snoozed' }, 'snoozed'],
   ['idle', { attention: 'snoozed', down: true }, 'down'],
@@ -69,4 +73,11 @@ test('counts chips in precedence order, and says them as one line', () => {
   expect(treeChip.summary(treeChip.count([]))).toBe('');
   expect(treeChip.label('with_manager')).toBe('with manager');
   expect(treeChip.label('paused_since_restart')).toBe('paused since restart');
+});
+
+test('a PR wait is labelled with its number, and counted below running and above idle', () => {
+  expect(treeChip.label('waiting_on_pr', 268)).toBe('waiting on PR #268');
+  expect(treeChip.label('waiting_on_pr')).toBe('waiting on PR');
+  const counts = treeChip.count(['idle', 'waiting_on_pr', 'running']);
+  expect(treeChip.summary(counts)).toBe('1 running · 1 waiting on PR · 1 idle');
 });

@@ -17,13 +17,14 @@ export interface SequenceRow {
   landed: boolean;
 }
 
-// Who sent a held write: the operator, a manager (its session id), a wake (ADR 0042 § 4), or
-// anything else.
+// Who sent a held write: the operator, a manager (its session id), a wake (ADR 0042 § 4), a
+// background PR wait's end (ADR 0058), or anything else.
 export type Sender =
   | { kind: 'operator' }
   | { kind: 'manager'; manager: string }
   | { kind: 'other' }
-  | { kind: 'wake' };
+  | { kind: 'wake' }
+  | { kind: 'pr' };
 
 // A held write or slash command, logged as its `msg.user` (with `deferred`) when it arrived;
 // `prompt` is what the agent is sent, already rendered, and `files` the attachments it carries.
@@ -58,6 +59,7 @@ const senderText = (sender: Sender): string =>
 const senderOf = (text: string): Sender => {
   if (text === 'operator') return { kind: 'operator' };
   if (text === 'wake') return { kind: 'wake' };
+  if (text === 'pr') return { kind: 'pr' };
   return text.startsWith('manager:')
     ? { kind: 'manager', manager: text.slice('manager:'.length) }
     : { kind: 'other' };

@@ -213,6 +213,20 @@ const schema = `
     baseline TEXT NOT NULL,
     PRIMARY KEY (session, pr)
   );
+  -- The sessions' background PR waits (ADR 0058 § 4, pr-wake-store.ts): one row per session and
+  -- PR (pr, its lowercased owner/name#number), with what it waits for and since and until when
+  -- (epoch ms), so a restart runs each again.
+  CREATE TABLE IF NOT EXISTS pr_wake (
+    session TEXT NOT NULL,
+    pr TEXT NOT NULL,
+    repo TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    until TEXT NOT NULL,
+    sha TEXT,
+    started INTEGER NOT NULL,
+    deadline INTEGER NOT NULL,
+    PRIMARY KEY (session, pr)
+  );
   -- Each Claude account's latest usage windows (account/create-account-usage.ts), keyed by the
   -- account a session runs on, or by the session while it has none.
   CREATE TABLE IF NOT EXISTS account_usage (

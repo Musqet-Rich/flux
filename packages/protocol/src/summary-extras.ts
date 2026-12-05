@@ -35,9 +35,14 @@ export interface SummaryExtras extends AttentionSummary {
   // to Unassigned (ADR 0042 § 15), for the row's "was under X" hint; cleared once it has a parent
   // again. Absent otherwise, and from older daemons.
   wasUnder?: string;
+  // The PR number of the session's pending background `flux_pr_wait` with the earliest deadline
+  // (ADR 0058 § 6), for the `waiting_on_pr` chip's "waiting on PR #<n>". Sent with the other tree
+  // row data (attention-summary.ts), so absent while the chain gate is closed, when no background
+  // wait is pending, and from older daemons.
+  prWait?: number;
 }
 
-const { isRecord, isString, isBoolean, isOptional } = guards;
+const { isRecord, isString, isBoolean, isInteger, isOptional } = guards;
 
 const isAccount = (v: unknown): v is SessionAccount =>
   isRecord(v) &&
@@ -53,7 +58,8 @@ const isExtras = (v: Record<string, unknown>): boolean =>
   isOptional(v['account'], isAccount) &&
   isOptional(v['usage'], isUsage) &&
   isOptional(v['manager'], isBoolean) &&
-  isOptional(v['wasUnder'], isString);
+  isOptional(v['wasUnder'], isString) &&
+  isOptional(v['prWait'], (n): n is number => isInteger(n, 1));
 
 export const summaryExtras: {
   isAccount: typeof isAccount;

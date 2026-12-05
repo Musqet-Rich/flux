@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 
 import { attentionHarness } from '../../test/attention-harness.ts';
+import { prWakeStore } from '../pr-wake-store.ts';
 import { createAttention } from './create-attention.ts';
 
 const report = (status: string, needs: string): string =>
@@ -312,5 +313,36 @@ test('with the chain gate closed an operator write changes nothing', () => {
   t.attention.operatorWrote('p');
   expect(t.db.prepare("SELECT needs_you FROM sessions WHERE session = 'p'").get()).toEqual({
     needs_you: 1,
+  });
+});
+
+// ADR 0058 § 6: a pending background PR wait shows below running and above idle, with its number.
+const prRef = (number: number) => ({ owner: 'o', name: 'r', number });
+
+test('a session idle on a background PR wait shows waiting_on_pr, the earliest deadline its PR', () => {
+  const t = attentionHarness();
+  const wakes = prWakeStore(t.db);
+  t.state('c', 'idle');
+  wakes.put({ session: 'c', ref: prRef(9), until: 'merged', started: 1, deadline: 3 });
+  wakes.put({ session: 'c', ref: prRef(8), until: 'checks', started: 1, deadline: 2 });
+  t.attention.treeChanged();
+  expect(t.summary('c')).toMatchObject({ attention: 'waiting_on_pr', prWait: 8 });
+  expect(t.frames).toContainEqual(
+    expect.objectContaining({ session: 'c', attention: 'waiting_on_pr', prWait: 8 }),
+  );
+  t.state('c', 'running');
+  expect(t.summary('c')).toMatchObject({ attention: 'running', prWait: 8 });
+  t.state('c', 'idle');
+  wakes.drop('c', prRef(8));
+  wakes.drop('c', prRef(9));
+  t.attention.treeChanged();
+  expect(t.summary('c').attention).toBe('idle');
+  expect(t.summary('c')).not.toHaveProperty('prWait');
+  // The idle row's frame after the wait, with no PR on it.
+  expect(t.frames).toContainEqual({
+    type: 'session.attention',
+    session: 'c',
+    attention: 'idle',
+    unreadSeq: 3,
   });
 });
