@@ -2,9 +2,11 @@ import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { DaemonError } from '../daemon-error.ts';
+import type { HoldGate } from '../delivery/delivery-pace.ts';
 import type { Hold, HoldKind } from './create-hold-store.ts';
 import type { Core, HoldSinks, HoldsOptions, Timer } from './hold-core.ts';
 import { holdCore } from './hold-core.ts';
+import { holdGate } from './hold-gate.ts';
 import { holdScope } from './hold-scope.ts';
 import { holdTurns } from './hold-turns.ts';
 
@@ -18,7 +20,8 @@ export type { HoldSinks, HoldsOptions, Timer } from './hold-core.ts';
 // hold ends only when the operator sends to the session (it becomes a send's hold, keeping who it
 // owes) or to its parent, or releases it, with one reminder push after 2 hours. While it lasts a
 // manager's send, close or answer is refused with `operator_active`, and the manager is owed a
-// waking note at its end, as is any manager whose turn the interrupt stopped. A hold is dropped,
+// waking note at its end, as is any manager whose turn the interrupt stopped. On a manager it
+// pauses deliveries, except § 13 relays past a send's hold (hold-gate.ts). A hold is dropped,
 // owing nothing, once it no longer stands (hold-scope.ts) or routing goes off (hold-core.ts); with
 // the chain gate closed none starts and every check is false.
 
@@ -36,6 +39,8 @@ export interface Holds {
   refuse: (manager: string, target: string) => void;
   // The operator switched routing (§ 15): off drops every hold.
   switched: (on: boolean) => void;
+  // For delivery (§ 7): what may go to the manager now, and which of it skips the spacing.
+  pass: HoldGate;
   // The tree changed (a re-parent, `chain` set or cleared, an archive or unarchive).
   sweep: () => void;
   stop: () => void;
@@ -174,6 +179,7 @@ export const createHolds = (options: HoldsOptions): Holds => {
     interrupted: (session) => {
       interrupted(c, session);
     },
+    pass: holdGate(c),
     ...operatorCalls(c),
   };
 };

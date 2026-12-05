@@ -46,6 +46,7 @@ const handlers: RpcHandlers = {
   'sessions.rename': unimplemented,
   'sessions.setChain': unimplemented,
   'sessions.setParent': unimplemented,
+  'sessions.release': unimplemented,
   'sessions.setMeter': unimplemented,
   'sessions.setPreview': unimplemented,
   'sessions.restart': unimplemented,

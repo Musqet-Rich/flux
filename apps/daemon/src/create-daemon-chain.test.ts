@@ -65,6 +65,7 @@ test('a default daemon refuses chainAgents and lists sessions without tree field
     call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] }),
   ).rejects.toThrow('bad_params');
   expect(await call(d, 'settings.get', {})).not.toHaveProperty('chainAgents');
+  await expect(call(d, 'sessions.release', {})).rejects.toThrow('bad_params');
   const summary = await call(d, 'sessions.create', { repo, branch: 'flux/c0', harness: 'claude' });
   for (const key of ['parent', 'chain', 'down']) expect(summary).not.toHaveProperty(key);
 });
@@ -101,6 +102,10 @@ test('with the gate on an operator turn on a routed captain is routed to its man
   expect(routed).toMatchObject({
     event: { session: cap.session, payload: { target: fm.session, kind: 'note', waking: false } },
   });
+  // The operator's send held the captain (§ 5); "release" ends the hold, and "resume all" is taken.
+  await expect(call(d, 'sessions.release', { session: cap.session })).resolves.toEqual({});
+  await expect(call(d, 'sessions.release', {})).resolves.toEqual({});
+  await expect(call(d, 'sessions.release', { session: 'nope' })).rejects.toThrow('not_found');
 });
 
 // The operator hold end to end (ADR 0042 § 5): interrupting a routed captain's running turn holds

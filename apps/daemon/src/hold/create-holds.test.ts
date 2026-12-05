@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
 import { holdRig } from '../../test/hold-rig.ts';
+import { createRoutingMarks } from '../routing/create-routing-marks.ts';
 import { createHoldStore } from './create-hold-store.ts';
 import { createHolds } from './create-holds.ts';
 
@@ -198,6 +199,7 @@ test("by default a hold keeps the daemon's own clock and timers", () => {
   const holds = createHolds({
     store: createHoldStore(db),
     sessions,
+    marks: createRoutingMarks(db),
     settings: { getRouting: () => true },
     ended: (session) => {
       done.push(session);
@@ -211,4 +213,25 @@ test("by default a hold keeps the daemon's own clock and timers", () => {
   vi.advanceTimersByTime(2 * minute);
   vi.useRealTimers();
   expect(done).toEqual(['c']);
+});
+
+test("delivery's pass: a send's hold lets only § 13 relays through, an interrupt's nothing", () => {
+  const r = holdRig.create();
+  const relayed = { id: 'e1', child: 'c', waking: true } as never;
+  const other = { id: 'e2', child: 'f', waking: true } as never;
+  expect(r.holds.pass('fm', [relayed, other])).toEqual({
+    held: false,
+    all: [relayed, other],
+    relays: [],
+  });
+  r.db.prepare('INSERT INTO routing_marks (session, relayed_by) VALUES (?, ?)').run('g', 'fm');
+  r.send('fm', 'ask g how it is going');
+  expect(r.holds.pass('fm', [relayed, other])).toEqual({
+    held: true,
+    all: [relayed],
+    relays: [relayed],
+  });
+  r.emit('fm', 'turn.started', {});
+  r.holds.interrupted('fm');
+  expect(r.holds.pass('fm', [relayed])).toEqual({ held: true, all: [], relays: [] });
 });

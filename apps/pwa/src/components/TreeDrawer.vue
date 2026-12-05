@@ -70,9 +70,10 @@ const badge = (count: number, unseen: number): void => {
   needsYou.value = count;
   unread.value = unseen;
 };
-// A no-op until S2-14 ships `sessions.release`; the tree only offers it on a held or paused
-// row, which a box sends once that slice lands, so nothing reaches here before then.
-const release = (): void => {};
+// A row's "release" or "resume all" (`sessions.release`, tree-action.ts).
+const release = (session: string | null): void => {
+  void props.store.release(session);
+};
 </script>
 
 <template>

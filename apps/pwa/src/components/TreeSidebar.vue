@@ -80,8 +80,10 @@ const badge = (count: number, unseen: number): void => {
   needsYou.value = count;
   unread.value = unseen;
 };
-// A no-op until S2-14 ships `sessions.release`, as in TreeDrawer.
-const release = (): void => {};
+// A row's "release" or "resume all" (`sessions.release`, tree-action.ts).
+const release = (session: string | null): void => {
+  void props.store.release(session);
+};
 </script>
 
 <template>

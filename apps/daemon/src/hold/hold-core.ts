@@ -1,5 +1,6 @@
 import type { PushMessage } from '../create-notifier.ts';
 import type { SessionStore } from '../create-session-store.ts';
+import type { RoutingMarks } from '../routing/create-routing-marks.ts';
 import type { Draft } from '../routing/route-drafts.ts';
 import { routingGate } from '../routing/routing-gate.ts';
 import type { Hold, HoldStore } from './create-hold-store.ts';
@@ -25,6 +26,8 @@ export interface HoldSinks {
 export interface HoldsOptions {
   store: HoldStore;
   sessions: SessionStore;
+  // § 13's relay marks, which let a relay past a hold its send started (hold-gate.ts).
+  marks: Pick<RoutingMarks, 'relayOf'>;
   settings: { getRouting: () => boolean };
   // A hold ended (not dropped), with the notes it owes.
   ended: (session: string, notes: Draft[]) => void;

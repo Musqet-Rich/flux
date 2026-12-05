@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 // trips it: the 25th paced wake is not sent, deliveries to the manager pause, and one `storm`
 // push says so. Its waking entries then go to the phone in one batched push 10 minutes after the
 // trip and at most hourly after that (create-storms.ts). Only the operator resets it, by sending
-// to the manager (or S2-14's release), which also clears the rolling count. Entries riding along
+// to the manager (or taps "release", `sessions.release`), which also clears the rolling count. Entries riding along
 // with the operator's message are not wakes here: delivery counts only paced ones.
 //
 // The trip time is the `breaker` column, so a tripped breaker survives a restart and the tree

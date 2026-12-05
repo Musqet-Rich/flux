@@ -24,7 +24,25 @@ const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecor
   );
 };
 
+// While the operator holds the target (ADR 0042 § 5), any manager's send, close or answer is
+// refused with `operator_active`, a plain manager's included; a read is not.
+const refuseOperatorActive = (
+  options: ManagerControlOptions,
+  caller: string,
+  target: SessionRecord,
+  type: ManagerRequest['type'],
+): void => {
+  if (type === 'session.send' || type === 'session.close' || type === 'session.answer') {
+    options.holds?.refuse(caller, target.session);
+  }
+};
+
 export const managerRefusals: {
   inSequence: typeof refuseInSequence;
   operatorHeld: typeof refuseOperatorHeld;
-} = { inSequence: refuseInSequence, operatorHeld: refuseOperatorHeld };
+  operatorActive: typeof refuseOperatorActive;
+} = {
+  inSequence: refuseInSequence,
+  operatorHeld: refuseOperatorHeld,
+  operatorActive: refuseOperatorActive,
+};
