@@ -386,8 +386,8 @@ const switched = (c: Core): void => {
 };
 
 // § 12's deliveries pause lifts, if set: every stuck clock starts again from now, and the tree
-// rows' chips move. Every burst wait starts again from now and each `chain` manager is looked at, which a
-// self-update's start also needs, with nothing paused, for the entries it sent back to `queued`.
+// rows' chips move. Every burst wait starts again from now and each `chain` manager is looked at,
+// which a self-update's start also needs, with nothing paused, for the entries it sent back.
 const resumeAll = (c: Core): void => {
   if (!isOpen(c)) return;
   if (c.pause?.lift() === true) {

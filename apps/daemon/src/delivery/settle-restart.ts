@@ -17,8 +17,9 @@ import type { RestartPause } from './restart-pause.ts';
 //    dropped: no ask survives a start.
 // 2. Each routed session caught mid-turn gets a `restarted` entry in its nearest live manager's
 //    inbox: waking after a self-update, digest after any other start, so a stopped fleet doesn't
-//    restart itself. One that is itself a `chain` manager leaves its manager only a digest note,
-//    since it resumes its own captains from its own entries, so no two levels resume one captain.
+//    restart itself; none with routing off. One that is itself a `chain` manager leaves its
+//    manager only a digest note, since it resumes its own captains from its own entries, so no
+//    two levels resume one captain.
 // 3. After a self-update every manager is looked at, so what is queued goes. After any other start
 //    the deliveries pause is set, if a `chain` manager exists (restart-pause.ts), and one
 //    `restarted` push names the interrupted managers, the held writes dropped (§ 20) and the
@@ -28,7 +29,7 @@ export interface RestartOptions {
   log: EventLog;
   sessions: SessionStore;
   inbox: InboxStore;
-  settings: { get: () => FluxSettings };
+  settings: { get: () => FluxSettings; getRouting: () => boolean };
   pause: RestartPause;
   delivery: { live: () => boolean; resumeAll: () => void };
   // The entries' ids; random unless a test gives them.
@@ -122,7 +123,7 @@ export const settleRestart =
       o,
       chain.map((s) => s.session),
     );
-    const named = tell(o, f);
+    const named = o.settings.getRouting() ? tell(o, f) : [];
     if (f.selfUpdate) o.delivery.resumeAll();
     else notice(o, f, named, push);
   };

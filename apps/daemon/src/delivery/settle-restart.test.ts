@@ -28,7 +28,7 @@ const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
   let n = 0;
   const restart = settleRestart({
     ...h,
-    settings: { get: () => h.flux },
+    settings: { get: () => h.flux, getRouting: () => h.routing.on },
     pause: restartPause(h.db),
     newId: () => {
       n += 1;
@@ -130,6 +130,13 @@ test('a box with nothing in flight restarts silently', () => {
   const run = settle(h, {});
   expect(run.pushes).toEqual([]);
   expect(paused(h)).toBe(true);
+});
+
+test('with routing off, nobody is told of an interrupted turn', () => {
+  const h = midWake();
+  h.routing.on = false;
+  settle(h, { interrupted: ['c'] });
+  expect(h.entries().filter((e) => e.kind === 'restarted')).toEqual([]);
 });
 
 test('with every notify toggle off, nothing is pushed', () => {
