@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events';
 import { expect, test } from 'vitest';
 
 import { prControlRig } from '../test/pr-control-rig.ts';
@@ -120,6 +121,28 @@ test('a caller that goes away ends its wait', async () => {
   expect(await waiting).toMatchObject({ outcome: 'timeout' });
   const status2 = prControl.status(options, { ...status, number: 8 }, AbortSignal.abort());
   expect(await status2).toMatchObject({ outcome: 'pending' });
+});
+
+// A long wait sees many polls on one connection's signal: each poll's listeners go when it ends,
+// so they never pile up (Node warns past 10), and the caller going away leaves none behind, its
+// place in the poller's list of waiters included.
+test("a long wait holds no more than one poll's listeners on its caller's signal", async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  const gone = new AbortController();
+  const waiting = prControl.wait(options, wait('merged'), gone.signal);
+  // Twelve polls, one after another, each read by the wait.
+  await Array.from({ length: 12 }).reduce<Promise<void>>(async (before) => {
+    await before;
+    await settle();
+    await h.poller.tick();
+  }, Promise.resolve());
+  await settle();
+  // The wait's own timer-or-abort listener and its place in the poller's list.
+  expect(getEventListeners(gone.signal, 'abort')).toHaveLength(2);
+  gone.abort();
+  expect(await waiting).toMatchObject({ outcome: 'timeout' });
+  expect(getEventListeners(gone.signal, 'abort')).toHaveLength(0);
 });
 
 test('a daemon that stops under a wait refuses it rather than spinning', async () => {

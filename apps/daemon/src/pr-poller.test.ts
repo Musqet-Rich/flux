@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { prControlRig } from '../test/pr-control-rig.ts';
 import { prPollerHarness } from '../test/pr-poller-harness.ts';
 
 // The PR poller (ADR 0045) over the real log and session store, GitHub faked at the `gh`
@@ -202,4 +203,20 @@ test('the PR tools: `polled` resolves true at the next poll, fetched or failed, 
   h.poller.halt();
   expect(await third).toBe(false);
   expect(await h.poller.polled()).toBe(false);
+});
+
+// A cancelled flux_pr_wait (its MCP call cancelled, its control connection closed) must not sit
+// in the list until the next poll, which under a backoff may be half an hour away.
+test('the PR tools: a `polled` whose signal aborts leaves the list and is never woken', async () => {
+  const h = prPollerHarness();
+  h.publish('s1', 'o/r', 7);
+  const gone = new AbortController();
+  const left = h.poller.polled(gone.signal);
+  const stays = h.poller.polled(new AbortController().signal);
+  const never = h.poller.polled(AbortSignal.abort());
+  gone.abort();
+  await h.poller.tick();
+  expect(await stays).toBe(true);
+  expect(await prControlRig.pending(left)).toBe(true);
+  expect(await prControlRig.pending(never)).toBe(true);
 });

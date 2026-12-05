@@ -118,7 +118,7 @@ const nextPoll = async (
     };
     signal?.addEventListener('abort', ends.abort);
   });
-  const polled = options.prPoller.polled().then((p): Woken => (p ? 'polled' : 'halted'));
+  const polled = options.prPoller.polled(signal).then((p): Woken => (p ? 'polled' : 'halted'));
   try {
     return await Promise.race([polled, cut]);
   } finally {

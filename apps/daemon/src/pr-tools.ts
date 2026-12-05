@@ -129,11 +129,11 @@ const timeoutOf = (minutes: unknown): { timeoutMs?: number } => {
 
 const call =
   (control: Control, session: string) =>
-  async (name: string, args: Record<string, unknown>): Promise<string> => {
+  async (name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
     const ref = refOf(args['pr']);
     const target = { session, repo: prPollerRef.repoOf(ref), number: ref.number };
     if (name === 'flux_pr_status') {
-      return prToolsText(asAnswer(await control({ type: 'pr.status', ...target })));
+      return prToolsText(asAnswer(await control({ type: 'pr.status', ...target }, signal)));
     }
     const until = args['until'];
     if (!isOneOf(until, untils)) {
@@ -146,7 +146,7 @@ const call =
       ...shaOf(args['sha']),
       ...timeoutOf(args['timeoutMinutes']),
     };
-    return prToolsText(asAnswer(await control(request)), until);
+    return prToolsText(asAnswer(await control(request, signal)), until);
   };
 
 export const prTools: {

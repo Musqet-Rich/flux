@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { Server } from 'node:net';
@@ -60,6 +61,10 @@ const tools = (): Record<string, Tool> => {
   return registered;
 };
 
+// One registered tool, failing loudly when it is not.
+const tool = (name: string): Tool =>
+  tools()[name] ?? expect.unreachable(`${name} is not registered`);
+
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
   expect(Object.keys(registered)).toEqual([
@@ -118,6 +123,22 @@ test('flux_ask blocks on the daemon and returns the answer; flux_notify returns 
     { type: 'notify', session: 's1', summary: 'done', level: 'done' },
     { type: 'notify', session: 's1', summary: 'hm', level: 'info' },
   ]);
+});
+
+// One turn's signal is handed to every call in it: a call that settles stops listening on it, so
+// many calls in one turn leave nothing behind (Node warns past 10 listeners).
+test('calls that settle leave no abort listener on the turn signal', async () => {
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(
+    () => `${JSON.stringify({ ok: true, result: { answer: 'yes' } })}\n`,
+  );
+  const ask = tool('flux_ask');
+  const turn = new AbortController();
+  await Array.from({ length: 12 }).reduce<Promise<void>>(async (before) => {
+    await before;
+    await ask.execute('t', { question: 'again?' }, turn.signal);
+  }, Promise.resolve());
+  expect(seen).toHaveLength(12);
+  expect(getEventListeners(turn.signal, 'abort')).toHaveLength(0);
 });
 
 // A manager's answer (ADR 0042 § 9) is prefixed so the model knows the operator did not give it.
