@@ -52,7 +52,7 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
   await expect(call('flux_pr_wait', { pr: 'o/r#7' })).rejects.toThrow('until must be one of');
   const base = { pr: 'o/r#7', until: 'checks' };
   await Promise.all(
-    ['HEAD', 'main', 'abcdef', 12, 'g123456', 'a'.repeat(65)].map((sha) =>
+    ['HEAD', 'main', 'abcdef', 12, 'g123456'].map((sha) =>
       expect(call('flux_pr_wait', { ...base, sha })).rejects.toThrow('sha must be a commit hash'),
     ),
   );
@@ -69,16 +69,20 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
 const status = (reply: unknown) =>
   prTools.call(control(reply), 's1')('flux_pr_status', { pr: 'o/r#7' });
 
-// Friction F8: a full hash is taken, SHA-1's 40 hex digits and SHA-256's 64.
-test.each([40, 64])('a wait takes a full %i-digit commit hash', async (digits) => {
+// Friction F8: a full SHA-1 hash is taken; a SHA-256 one can never be a GitHub head, and says so.
+test('a wait takes a full 40-digit hash and refuses a 64-digit one, saying why', async () => {
   const sent: Record<string, unknown>[] = [];
   const daemon = (request: Record<string, unknown>) => {
     sent.push(request);
     return Promise.resolve(pending);
   };
-  const sha = 'a'.repeat(digits);
-  await prTools.call(daemon, 's1')('flux_pr_wait', { pr: 'o/r#7', until: 'checks', sha });
-  expect(sent).toMatchObject([{ sha }]);
+  const call = prTools.call(daemon, 's1');
+  const base = { pr: 'o/r#7', until: 'checks' };
+  await call('flux_pr_wait', { ...base, sha: 'a'.repeat(40) });
+  await expect(call('flux_pr_wait', { ...base, sha: 'a'.repeat(64) })).rejects.toThrow(
+    "sha has 64 hex digits, but GitHub names commits by 40-digit SHA-1 hashes, so it can't",
+  );
+  expect(sent).toMatchObject([{ sha: 'a'.repeat(40) }]);
 });
 
 test('an answer not in the daemon’s shape is an error, not a guess', async () => {

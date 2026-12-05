@@ -14,8 +14,6 @@ test('the guard takes both verbs in their shapes and nothing else', () => {
   expect(prControl.is({ ...status, repo: '' })).toBe(false);
   expect(prControl.is({ ...status, session: '' })).toBe(false);
   expect(prControl.is(wait('checks', { sha: 'not-a-sha' }))).toBe(false);
-  expect(prControl.is(wait('checks', { sha: 'a'.repeat(64) }))).toBe(true);
-  expect(prControl.is(wait('checks', { sha: 'a'.repeat(65) }))).toBe(false);
   expect(prControl.is(wait('checks', { timeoutMs: 0 }))).toBe(false);
   expect(prControl.is({ ...wait('checks'), until: 'never' })).toBe(false);
   expect(prControl.is({ type: 'notify', session: 's1' })).toBe(false);
