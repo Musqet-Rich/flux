@@ -73,7 +73,8 @@ export interface EventPayloads extends RoutingPayloads {
     title?: string;
   };
   'session.state': { state: SessionState; reason?: string };
-  'session.renamed': { title: string };
+  // `by` is the manager session that renamed it (`flux_session_rename`), absent for the operator.
+  'session.renamed': { title: string; by?: string };
   // The session's Preview URL was set, or cleared with `null` (`sessions.setPreview`, ADR 0044);
   // `SessionSummary.previewUrl` follows.
   'session.preview': { url: string | null };
@@ -267,7 +268,7 @@ export const eventPayloads: PayloadGuards = {
   'session.state': (v): v is EventPayloads['session.state'] =>
     isRecord(v) && isOneOf(v['state'], sessionStates) && isOptional(v['reason'], isString),
   'session.renamed': (v): v is EventPayloads['session.renamed'] =>
-    isRecord(v) && isString(v['title']),
+    isRecord(v) && isString(v['title']) && isOptional(v['by'], isString),
   'session.preview': (v): v is EventPayloads['session.preview'] =>
     isRecord(v) && (v['url'] === null || isString(v['url'])),
   'session.head': (v): v is EventPayloads['session.head'] => isRecord(v) && isString(v['head']),

@@ -94,6 +94,9 @@ const setup = () => {
       cleared.push(`${session} by ${String(by)}`);
       return Promise.resolve({ seq: 7 });
     },
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
   });
   return { log, sessions, held, fake, cleared, handle };

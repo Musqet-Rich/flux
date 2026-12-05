@@ -84,6 +84,10 @@ beforeEach(async () => {
         return Promise.resolve({ seq: 8, deferred: 'context', contextTokens: 312_400 });
       }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
+      // The daemon stores the title trimmed and says back what it stored.
+      if (request.type === 'session.rename') {
+        return Promise.resolve({ renamed: request.target, title: request.title.trim() });
+      }
       if (request.type === 'session.read') return Promise.resolve({ digest: 'user: hi', count: 1 });
       if (request.type === 'session.wait') {
         return Promise.resolve({ outcome: 'met', text: 'met: s2 is idle with nothing pending' });
@@ -132,7 +136,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the nine manager tools and forwards list and open', async () => {
+test('advertises the ten manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -143,6 +147,7 @@ test('advertises the nine manager tools and forwards list and open', async () =>
     'flux_session_open',
     'flux_session_send',
     'flux_session_close',
+    'flux_session_rename',
     'flux_session_read',
     'flux_session_wait',
     'flux_session_answer',
@@ -238,6 +243,26 @@ test('forwards send, close, read and answer to the control socket with readable 
     { type: 'session.close', session: 'm1', target: 's2' },
     { type: 'session.read', session: 'm1', target: 's2', limit: 5 },
     { type: 'session.answer', session: 'm1', target: 's2', askId: 'a1', answer: 'yes' },
+  ]);
+  server.close();
+});
+
+// The manager is told the title as stored; an empty one is refused before any request.
+test('flux_session_rename forwards the title and says back the trimmed one', async () => {
+  const server = start();
+  const renamed = await server.call('tools/call', {
+    name: 'flux_session_rename',
+    arguments: { target: 's2', title: '  Fix login ' },
+  });
+  expect(text(renamed)).toBe('Renamed s2 to "Fix login"');
+  const empty = await server.call('tools/call', {
+    name: 'flux_session_rename',
+    arguments: { target: 's2', title: '' },
+  });
+  expect(empty['result']).toMatchObject({ isError: true });
+  expect(text(empty)).toBe('title is empty');
+  expect(requests).toEqual([
+    { type: 'session.rename', session: 'm1', target: 's2', title: '  Fix login ' },
   ]);
   server.close();
 });

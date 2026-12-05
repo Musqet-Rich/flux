@@ -71,6 +71,19 @@ const tools = [
     },
   },
   {
+    name: 'flux_session_rename',
+    description:
+      "Rename ANOTHER session you opened or that sits directly under you: its title, the label in the operator's tree and tabs. `target` is its id; `title` is trimmed and at most 200 characters. Logged on that session as renamed by you.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: "The other session's id." },
+        title: { type: 'string', description: 'Its new title.' },
+      },
+      required: ['target', 'title'],
+    },
+  },
+  {
     name: 'flux_session_read',
     description:
       "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. It opens with what the session is doing: its state and, while it works, the message its turn is on (seq, sender, how long ago it was delivered) or the notes or compaction step it is on, then any message held while it compacts, queued behind the turn, or waiting for a turn; then its context size, level (ok, high or red) and last compaction when known. The last assistant message is labelled when it came before the message the turn is on, or when a newer message came after it. `target` is that session's id; `limit` defaults to 40.",
@@ -178,6 +191,23 @@ const answerAsk = async (
   return `Answered ask ${askId} on ${target}`;
 };
 
+// The title as the daemon stored it: the op trims it.
+const renameSession = async (
+  control: Control,
+  session: string,
+  input: Record<string, unknown>,
+): Promise<string> => {
+  const { target, title } = input;
+  if (!isString(target) || !isString(title)) {
+    throw new DaemonError('bad_params', 'target and title are required');
+  }
+  // Refused here with the reason, not as the socket's bare `bad request` for an empty string.
+  if (title.trim() === '') throw new DaemonError('bad_params', 'title is empty');
+  const result = await control({ type: 'session.rename', session, target, title });
+  const stored = isRecord(result) && isString(result['title']) ? result['title'] : title.trim();
+  return `Renamed ${target} to "${stored}"`;
+};
+
 // A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
 // size that caused it: it is delivered after, not now. A `/compact` queued for a busy session
 // (ADR 0056) says that.
@@ -216,6 +246,7 @@ const callTool =
       await control({ type: 'session.close', session, target: input['target'] });
       return `Archived ${input['target']} (reversible; the operator can reopen it)`;
     }
+    if (name === 'flux_session_rename') return renameSession(control, session, input);
     if (name === 'flux_session_answer') return answerAsk(control, session, input);
     if (name === 'flux_events_read') return managerEventsTool.call(control, session, input);
     if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);

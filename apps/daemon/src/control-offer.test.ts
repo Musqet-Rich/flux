@@ -78,6 +78,9 @@ const setup = async (refuse = false) => {
     openSession: () => Promise.reject(new Error('unused')),
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.reject(new Error('unused')),
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
   });
   return { root, worktree, dir, log, attachments, clock, emitted, handle };

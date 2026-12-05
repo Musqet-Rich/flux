@@ -227,3 +227,16 @@ test("the box's own message is a marked note with its first line, not the operat
   expect(describeEvent(ev('msg.user', { text: '/compact' }), true).text).toBe('Flux · /compact');
   expect(describeEvent(ev('msg.user', { text: '/compact' })).kind).toBe('user');
 });
+
+// The operator's rename says only the title; a manager's (`flux_session_rename`) names it.
+test('a rename names the manager that made it, and only then', () => {
+  expect(describeEvent(ev('session.renamed', { title: 'Fix login' })).text).toBe(
+    'Renamed to Fix login',
+  );
+  expect(describeEvent(ev('session.renamed', { title: 'Fix login', by: 'm1' }))).toEqual({
+    kind: 'note',
+    text: 'Renamed to Fix login by manager session m1',
+    detail: undefined,
+    tone: null,
+  });
+});

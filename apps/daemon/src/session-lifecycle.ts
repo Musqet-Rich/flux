@@ -293,9 +293,16 @@ const restart = async (ctx: Ctx, params: RestartParams): Promise<Record<string, 
 // The title is the tab's label and nothing else, so a rename touches only the row and the log,
 // archived or not. Whitespace is trimmed; a title that is nothing but whitespace would leave a
 // blank tab, and one longer than a tab could ever show is refused rather than logged forever.
+// `by` is the manager renaming it (`flux_session_rename`), logged as the audit; absent for the
+// operator.
 const titleLimit = 200;
 
-const rename = (ctx: Ctx, session: string, title: string): Record<string, never> => {
+const rename = (
+  ctx: Pick<Ctx, 'sessions' | 'log'>,
+  session: string,
+  title: string,
+  by?: string,
+): Record<string, never> => {
   ctx.sessions.get(session);
   const trimmed = title.trim();
   if (trimmed === '') throw new DaemonError('bad_params', 'title is empty');
@@ -303,7 +310,8 @@ const rename = (ctx: Ctx, session: string, title: string): Record<string, never>
     throw new DaemonError('bad_params', `title is longer than ${titleLimit} characters`);
   }
   ctx.sessions.setTitle(session, trimmed);
-  ctx.log.append(session, { type: 'session.renamed', payload: { title: trimmed } });
+  const payload = by === undefined ? { title: trimmed } : { title: trimmed, by };
+  ctx.log.append(session, { type: 'session.renamed', payload });
   return {};
 };
 

@@ -12,19 +12,22 @@ import type { ManagerControlOptions, ManagerRequest } from './manager/manager-ty
 export type { ManagerControlOptions, ManagerRequest } from './manager/manager-types.ts';
 
 // The manager surface (ADR 0025): a session marked `manager` may list / open / send / close / read
-// OTHER sessions, and answer the open asks of sessions it opened (ADR 0042 § 9, manager-asks.ts).
+// OTHER sessions, answer the open asks of sessions it opened (ADR 0042 § 9, manager-asks.ts), and
+// rename its own children (manager/rename-target.ts).
 // Every verb is authorised against the CALLER's persisted `manager` flag (§5), so a hand-crafted
 // control frame from a non-manager is rejected even though the socket is local. The
 // four mutating verbs are audited to the TARGET session's log as `manager.acted` (§4); `list` is
 // read-only and not audited. Lifecycle is not duplicated here: open and close call the same ops the
 // RPC session-handlers use. An answer is audited as `manager.answered`, by the ask's own handler
-// once the answer is logged (create-control-handler.ts). Each verb lives in ./manager/.
+// once the answer is logged (create-control-handler.ts), and a rename by the `by` on its
+// `session.renamed`. Each verb lives in ./manager/.
 
 const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
   request.type === 'sessions.list' ||
   request.type === 'session.open' ||
   request.type === 'session.send' ||
   request.type === 'session.close' ||
+  request.type === 'session.rename' ||
   request.type === 'session.read' ||
   request.type === 'session.wait' ||
   request.type === 'session.answer' ||
@@ -56,6 +59,8 @@ const handleManagerRequest = async (
     throw new DaemonError('bad_params', 'a manager cannot target its own session');
   }
   const target = options.sessions.get(request.target);
+  // Before the chain scope: a rename reaches only the caller's children, narrower than any scope.
+  if (request.type === 'session.rename') return managerVerbs.rename(options, request, target);
   // A `chain` manager reaches only its subtree (ADR 0042 § 2); a plain one is not narrowed.
   chainScope.refuse(options.sessions, caller, target, request.type);
   managerRefusals.operatorActive(options, request.session, target, request.type);

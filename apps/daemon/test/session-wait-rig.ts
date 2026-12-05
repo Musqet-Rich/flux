@@ -96,6 +96,9 @@ const setup = () => {
       return Promise.resolve();
     },
     clearSession: () => Promise.resolve({ seq: 1 }),
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
   });
   return { ...s, asks, waits, queued, emitted, watching, emit, state, handle };

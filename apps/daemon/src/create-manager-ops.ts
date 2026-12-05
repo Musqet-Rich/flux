@@ -16,7 +16,13 @@ import { sessionLifecycle } from './session-lifecycle.ts';
 // device-driven one does (the plain `ctx.log` appends without broadcasting).
 type ManagerOps = Pick<
   ManagerControlOptions,
-  'openSession' | 'archiveSession' | 'clearSession' | 'getAgents' | 'chainOpen' | 'resolveRepo'
+  | 'openSession'
+  | 'archiveSession'
+  | 'clearSession'
+  | 'renameSession'
+  | 'getAgents'
+  | 'chainOpen'
+  | 'resolveRepo'
 >;
 
 // A manager's own close or `/clear` (ADR 0042 § 19): the router knows who is closing for as long
@@ -59,6 +65,12 @@ export const createManagerOps = (
     },
     clearSession: (session, by) =>
       closingBy(getCtx(), session, by, () => sessionLifecycle.clear(managed(), session)),
+    // The op trims the title, so the manager is told the one stored.
+    renameSession: (session, title, by) => {
+      const ctx = managed();
+      sessionLifecycle.rename(ctx, session, title, by);
+      return ctx.sessions.get(session).title;
+    },
     // The list's `repo` filter (ADR 0046 § 4) names a repository exactly as the open does.
     resolveRepo: (repo, reach) => resolveRepoName(repo, { ...repoNameSources(getCtx()), reach }),
     getAgents: () => getCtx().settings.getAgents(),

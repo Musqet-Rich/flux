@@ -32,6 +32,9 @@ export interface ManagerControlOptions {
   // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034); `by` as
   // for the archive.
   clearSession: (session: string, by?: string) => Promise<{ seq: number }>;
+  // The shared rename op (session-lifecycle.ts), logging `session.renamed` with `by`, the manager
+  // renaming it, as its audit; returns the title as stored, trimmed.
+  renameSession: (session: string, title: string, by: string) => string;
   // The saved Agents, to refuse opening a manager (§6).
   getAgents: () => AgentSpec[];
   // Whether the chain gate is open (ADR 0042 § 1, chain-gate.ts); absent means the gate constant.
@@ -76,6 +79,7 @@ export type ManagerRequest = Extract<
       | 'session.open'
       | 'session.send'
       | 'session.close'
+      | 'session.rename'
       | 'session.read'
       | 'session.wait'
       | 'session.answer'
