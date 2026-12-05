@@ -1,5 +1,5 @@
 import type { Ephemeral, FluxEvent } from '@flux/protocol';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -20,9 +20,9 @@ const event = (session: string, type: string, payload: object): FluxEvent =>
   ({ session, seq: 1, at: '', type, payload }) as unknown as FluxEvent;
 const state = (session: string, s: string) => event(session, 'session.state', { state: s });
 
-const rig = async () => {
+const rig = async (dataAt?: string) => {
   const distDir = await signedRelease.distDir();
-  const dataDir = await mkdtemp(join(tmpdir(), 'flux-data-'));
+  const dataDir = dataAt ?? (await mkdtemp(join(tmpdir(), 'flux-data-')));
   const emitted: Ephemeral[] = [];
   const writes: { session: string; text: string }[] = [];
   const exited = Promise.withResolvers<number>();
@@ -105,6 +105,70 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
   expect(r.writes.map((w) => w.session)).toEqual(['busy', 'idle']);
   expect(r.writes[0]?.text).toContain('Your manager has been told you restarted');
   expect(r.writes[1]?.text).toContain('Otherwise end your turn.');
+});
+
+test('a swap that fails after the wait tells each warned session the update is off', async () => {
+  const r = await rig();
+  r.service.observe(state('busy', 'running'));
+  r.service.observe(state('asking', 'running'));
+  r.service.observe(state('asking', 'waiting_user'));
+  r.service.observe(state('idle', 'idle'));
+  await chmod(r.distDir, 0o555);
+  try {
+    r.service.apply(target);
+    await vi.waitFor(() => {
+      expect(r.writes).toHaveLength(1);
+    });
+    r.service.observe(state('busy', 'idle'));
+    r.service.apply(target, true);
+    await vi.waitFor(() => {
+      expect(r.emitted.at(-1)).toEqual({ type: 'update.failed', reason: 'disk_error' });
+    });
+  } finally {
+    await chmod(r.distDir, 0o755);
+  }
+  // Only the session the wait warned is told; the one on an ask and the idle one never were.
+  // The run is over: a new update may start. It fails at its download here, and once it has, any
+  // note the first run queued has landed.
+  r.emitted.length = 0;
+  expect(r.service.apply('98.0.0')).toBeNull();
+  await vi.waitFor(() => {
+    expect(r.emitted.at(-1)?.type).toBe('update.failed');
+  });
+  expect(r.writes.map((w) => w.session)).toEqual(['busy', 'busy']);
+  expect(r.writes[1]?.text).toContain('did not happen');
+  expect(r.stop).not.toHaveBeenCalled();
+});
+
+test('a swap that fails after a now that skipped the wait tells no one', async () => {
+  const r = await rig();
+  r.service.observe(state('busy', 'running'));
+  await chmod(r.distDir, 0o555);
+  try {
+    r.service.apply(target, true);
+    await vi.waitFor(() => {
+      expect(r.emitted.at(-1)).toEqual({ type: 'update.failed', reason: 'disk_error' });
+    });
+  } finally {
+    await chmod(r.distDir, 0o755);
+  }
+  // Once a later run has failed too, any note the first queued has landed.
+  r.emitted.length = 0;
+  r.service.apply('98.0.0');
+  await vi.waitFor(() => {
+    expect(r.emitted.at(-1)?.type).toBe('update.failed');
+  });
+  expect(r.writes).toEqual([]);
+});
+
+test('a marker that cannot be written is logged, and the stop goes ahead', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const r = await rig(join(tmpdir(), 'flux-no-such-dir', 'nested'));
+  r.service.apply(target, true);
+  expect(await r.exited).toBe(0);
+  expect(r.stop).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('self-update marker not written'));
+  error.mockRestore();
 });
 
 test('the operator’s now ends the wait with the session still busy', async () => {

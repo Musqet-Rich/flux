@@ -35,6 +35,9 @@ export interface Drain {
   done: Promise<string[]>;
   // The operator's "update now": the wait ends at once.
   now: () => void;
+  // The swap failed after the wait: each session warned of a restart that will not come is told
+  // the update is off (ADR 0048 § 8), with the same write as the warning.
+  abandon: () => void;
 }
 
 const realSchedule = (run: () => void, ms: number): Timer => {
@@ -105,5 +108,9 @@ export const drainSessions = (deps: DrainDeps): Drain => {
     off.push(deps.activity.onChange(look));
     timers.push(schedule(finish, st.until - now()), schedule(tick, tickMs));
   }
-  return { done: ended.promise, now: finish };
+  const abandon = (): void => {
+    const text = updateTexts.abandoned(deps.versions.from, deps.versions.to);
+    for (const session of st.warned) deps.warn(session, text);
+  };
+  return { done: ended.promise, now: finish, abandon };
 };

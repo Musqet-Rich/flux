@@ -1,5 +1,5 @@
 import type { Ephemeral } from '@flux/protocol';
-import { readdir, readFile } from 'node:fs/promises';
+import { chmod, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
@@ -149,4 +149,46 @@ test('a manifest for a different version reports download_failed and never swaps
   expect(events).toEqual(['fetching', 'verifying', 'failed:download_failed']);
   const untouched = await readFile(join(distDir, 'index.mjs'), 'utf8');
   expect(untouched).toBe('old index.mjs');
+});
+
+test('a swap that fails after the wait reports disk_error and tells the warned (ADR 0048 § 8)', async () => {
+  const { deps, events, distDir } = await harness(
+    '1.2.3',
+    releaseAssets('1.2.3', () => {}),
+  );
+  deps.drain = () => {
+    events.push('drain');
+    return Promise.resolve();
+  };
+  deps.abandon = () => {
+    events.push('abandon');
+  };
+  // A read-only install directory: the staging dir cannot be made, so nothing is swapped.
+  await chmod(distDir, 0o555);
+  try {
+    await applyUpdate(deps);
+  } finally {
+    await chmod(distDir, 0o755);
+  }
+  expect(events).toEqual([
+    'fetching',
+    'verifying',
+    'drain',
+    'installing',
+    'failed:disk_error',
+    'abandon',
+  ]);
+  expect(await readFile(join(distDir, 'index.mjs'), 'utf8')).toBe('old index.mjs');
+});
+
+test('a failure before the wait abandons nothing: no one was warned', async () => {
+  const assets = releaseAssets('1.2.3', (files) => {
+    files.set('index.mjs', enc('tampered'));
+  });
+  const { deps, events } = await harness('1.2.3', assets);
+  deps.abandon = () => {
+    events.push('abandon');
+  };
+  await applyUpdate(deps);
+  expect(events).toEqual(['fetching', 'verifying', 'failed:bad_signature']);
 });
