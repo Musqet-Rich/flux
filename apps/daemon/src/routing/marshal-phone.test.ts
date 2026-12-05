@@ -268,3 +268,24 @@ test("a turn starting while a wake turn is still open carries that turn's stamp"
   t.append('fm', 'turn.started', { provenance: ['self'] });
   expect(last(t, 'fm', 'turn.started')).toEqual(push(asking, 'notify', report('which?')));
 });
+
+// The field marshal's operator turn, open, with an ask of its own.
+const askedOnTurn = (t: RouterHarness): void => {
+  t.turn('fm', { provenance: ['operator'], writes: [t.op('go')], end: 'open' });
+  t.append('fm', 'ask', { askId: 'k', question: 'A or B?', timeoutAt: 'x' });
+};
+
+test("an ask makes a notify asking again a repeat, and the operator's answer ends it", () => {
+  const t = routerHarness();
+  askedOnTurn(t);
+  t.append('fm', 'notify', note('blocked', 'A or B?'));
+  t.append('fm', 'ask.answered', { askId: 'k', answer: 'B', by: 'device' });
+  t.append('fm', 'notify', note('blocked', 'deploy now?'));
+  expect(notifies(t, 'fm')).toEqual([mute, push(asking, 'notify', report('deploy now?'))]);
+});
+
+test("off the operator's turn a done with a needs: reports under notifyOnDone, not as a question", () => {
+  const t = routerHarness();
+  t.turn('fm', { notifies: [note('done', 'a key')] });
+  expect(notifies(t, 'fm')).toEqual([push(['done'], 'notify', report('a key'))]);
+});

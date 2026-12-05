@@ -34,7 +34,7 @@ interface Kept {
 
 // The rule; `forget`: a session's kept state goes (its agent closed, routing switched), so
 // nothing kept while the rule saw only part of a turn is read later; `reached`: the operator's
-// write reached the session, so its next question is no repeat (route-parts.ts).
+// write or answer reached the session, so its next question is no repeat (route-parts.ts).
 export interface PhoneJudge {
   judge: PhoneRule;
   forget: (session: string) => void;
@@ -106,6 +106,12 @@ const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): 
   if (isIdle(event)) return taken(k, session);
   if (event.type === 'notify') return notified(o, k, event);
   const turn = o.peek(session);
+  // An ask is a question too (§ 19): a later notify asking again is a repeat until the operator
+  // writes or answers. A wake turn's waits with its notifies.
+  if (event.type === 'ask') {
+    if (turn?.sources.includes('wake') !== true) k.asked.add(session);
+    return flat;
+  }
   // A turn that starts with a wake turn still open (a nudge sequence carried on past its end):
   // that turn's stamp rides this frame, before the reset.
   if (event.type === 'turn.started' && turn !== null) {

@@ -2,6 +2,7 @@ import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { phoneRule } from './phone-rule.ts';
+import type { PhoneJudge } from './phone-rule.ts';
 import type { OpenTurn, PhoneRule } from './phone-verdict.ts';
 import { relayMarks } from './relay-marks.ts';
 import type { Drafts } from './route-drafts.ts';
@@ -36,20 +37,28 @@ const rowOf =
     return { text: event.payload.text, deferred: event.payload.deferred === true };
   };
 
-// An answer reached the session (§ 19); the operator's reaches its ancestors' questions too. A
-// timeout, an abort, or a manager whose scope no longer covers the session reaches nobody.
-const answered = (o: PartsOptions, session: string, p: EventPayloads['ask.answered']): void => {
-  if (p.by !== 'device') return;
-  if (p.manager !== undefined && !o.covers(p.manager, session)) return;
-  routeMarks.reached(o.marks, o.tree(), session, p.manager === undefined);
-};
-
 // Per session: its open turn's tally, and the seq that last ended a turn there, so a step limit
-// marks only the turn it was armed over.
+// marks only the turn it was armed over; and the phone rule, which reads the open turns.
 interface State {
   tallies: Map<string, TurnTally>;
   ended: Map<string, number>;
+  phone: PhoneJudge;
 }
+
+// An answer reached the session (§ 19); the operator's reaches its ancestors' questions too, and
+// the phone rule's `asked`. A timeout, an abort, or a manager whose scope no longer covers the
+// session reaches nobody.
+const answered = (
+  o: PartsOptions,
+  st: State,
+  session: string,
+  p: EventPayloads['ask.answered'],
+) => {
+  if (p.by !== 'device') return;
+  if (p.manager !== undefined && !o.covers(p.manager, session)) return;
+  routeMarks.reached(o.marks, o.tree(), session, p.manager === undefined);
+  if (p.manager === undefined) st.phone.reached(session);
+};
 
 const route = (o: PartsOptions, st: State, at: { session: string; seq: number }, end: TurnEnd) => {
   const t = st.tallies.get(at.session);
@@ -81,7 +90,7 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
   if (event.type === 'ask' && event.parent === undefined) {
     routeTurn.ask(o, session, t, event.payload);
   }
-  if (event.type === 'ask.answered') answered(o, session, event.payload);
+  if (event.type === 'ask.answered') answered(o, st, session, event.payload);
   if (event.type === 'manager.acted') {
     const by = peek(o, st, event.payload.actor)?.sources ?? null;
     relayMarks.sent(o.marks, o.tree(), event.payload, by);
@@ -96,9 +105,12 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
 };
 
 export const routeParts = (o: PartsOptions): Parts => {
-  const st: State = { tallies: new Map(), ended: new Map() };
-  const { tallies, ended } = st;
-  const phone = phoneRule({ ...o, peek: (session) => peek(o, st, session) });
+  const st: State = {
+    tallies: new Map(),
+    ended: new Map(),
+    phone: phoneRule({ ...o, peek: (session) => peek(o, st, session) }),
+  };
+  const { tallies, ended, phone } = st;
   return {
     write: (child, drafts) => {
       routeTurn.write(o, child, drafts);
