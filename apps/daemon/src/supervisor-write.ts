@@ -2,12 +2,15 @@ import type { Attachment, CodeRef } from '@flux/protocol';
 import { attachment } from '@flux/protocol';
 
 import { DaemonError } from './daemon-error.ts';
+import { nudgeTexts } from './nudge-texts.ts';
 import type { Context } from './supervisor-context.ts';
-import type { AttachedRecord, SendFrom } from './supervisor-types.ts';
+import type { AttachedRecord, Reply, RideAlong, SendFrom } from './supervisor-types.ts';
+import { turnProvenance } from './turn-provenance.ts';
 
 // The pieces of a write the supervisor (create-session-supervisor.ts) prepares before logging it:
 // a referenced file's content, the attachments as the log records them, the sender as a held
-// write keeps it (ADR 0042 § 20), and the refusal when the session closed meanwhile.
+// write keeps it (ADR 0042 § 20), the wake text riding along with it (ADR 0042 § 7), and the
+// refusal when the session closed meanwhile.
 
 // A file at a revision, or null when it is binary or can't be read.
 const fileContent = (ctx: Context, ref: CodeRef): Promise<string | null> =>
@@ -30,12 +33,52 @@ const senderOf = (from: SendFrom) => {
   return { kind: from };
 };
 
+// Queued inbox entries ride along only with a write delivered as it arrives that starts a turn of
+// its own (`starts`, with nothing else waiting for one), so that turn is theirs too; never with a
+// slash command, which must stay a command. Asked just before the write is logged.
+const rideOf = (
+  ctx: Context,
+  text: string,
+  ride: (() => RideAlong | null) | undefined,
+  starts: boolean,
+): RideAlong | null => {
+  if (ride === undefined || !starts || turnProvenance.hasUnconsumed(ctx)) return null;
+  return nudgeTexts.isCommand(text) ? null : ride();
+};
+
+// A write as the supervisor's `send` takes it.
+export interface Outgoing {
+  text: string;
+  refs: CodeRef[];
+  commentIds: string[];
+  reply: Reply | null;
+  attachments: AttachedRecord[];
+  from: SendFrom;
+  draftOf?: number;
+  ride?: () => RideAlong | null;
+  compact?: boolean;
+  // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
+  step?: { manager: string };
+}
+
+// The write's `msg.user` payload; `deferred` when a nudge sequence holds it (ADR 0042 § 20).
+const payloadOf = (out: Outgoing, deferred: boolean) => ({
+  text: out.text,
+  ...(out.refs.length === 0 ? {} : { refs: out.refs }),
+  ...(out.commentIds.length === 0 ? {} : { commentIds: out.commentIds }),
+  ...(out.reply === null ? {} : { replyTo: out.reply.seq }),
+  ...(out.attachments.length === 0 ? {} : { attachments: logged(out.attachments) }),
+  ...(deferred ? { deferred: true } : {}),
+  ...(out.draftOf === undefined ? {} : { draftOf: out.draftOf }),
+});
+
 const closedMeanwhile = (): DaemonError =>
   new DaemonError('conflict', 'the session closed while the message was being prepared');
 
 export const supervisorWrite: {
   closedMeanwhile: typeof closedMeanwhile;
   fileContent: typeof fileContent;
-  logged: typeof logged;
+  payloadOf: typeof payloadOf;
+  rideOf: typeof rideOf;
   senderOf: typeof senderOf;
-} = { closedMeanwhile, fileContent, logged, senderOf };
+} = { closedMeanwhile, fileContent, payloadOf, rideOf, senderOf };
