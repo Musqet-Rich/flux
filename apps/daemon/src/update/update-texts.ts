@@ -2,12 +2,13 @@ import type { StoppedSession } from '../self-update-marker.ts';
 
 // The words a graceful self-update (ADR 0048) writes into sessions as the box: the warning a busy
 // session is sent before the swap, the message each session the restart stopped is sent after
-// it, and the note a warned session gets when the swap fails instead. Kept in one place so the agent, the tests and the docs read the same text, and so a
-// start can tell these rows from a sender's (`isOwn`): a `msg.user` row does not say who wrote it.
+// it, and the note a warned session gets when the swap fails instead. Kept in one place so the
+// agent, the tests and the docs read the same text, and so a start can tell these rows from a
+// sender's (`isOwn`): a `msg.user` row does not say who wrote it.
 
 const warningHead = 'Flux: Flux will update from ';
 const restartedHead = 'Flux: Flux was updated';
-const abandonedHead = 'Flux: the update from ';
+const abandonedHead = 'Flux: the update of Flux from ';
 
 const minutes = (ms: number): string => {
   const n = Math.max(1, Math.ceil(ms / 60_000));
@@ -20,7 +21,7 @@ const warning = (from: string, to: string, leftMs: number): string =>
 // Sent to each warned session when the swap fails after the wait (ADR 0048 § 8): nothing was
 // stopped, and the agent that stood down for the restart picks its work up again.
 const abandoned = (from: string, to: string): string =>
-  `${abandonedHead}${from} to ${to} did not happen: it failed while installing, and Flux will not restart now. Your process, background tasks, subagents and timers are still running. If you stopped work for the update, carry on with the task you were on. If you had finished it, end your turn.`;
+  `${abandonedHead}${from} to ${to} did not happen: the install failed, and Flux is not restarting. Your process, background tasks, subagents and timers are still running. If you stopped work for the update, carry on with the task you were on. If you had finished it, end your turn.`;
 
 const isOwn = (text: string): boolean =>
   [warningHead, restartedHead, abandonedHead].some((head) => text.startsWith(head));

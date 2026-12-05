@@ -104,12 +104,18 @@ const drainFor = (p: Parts, run: Run) => async (): Promise<void> => {
 
 // The swap is done by the time the daemon stops: the next start is this update's, and the
 // writes a nudge sequence holds are delivered after it rather than dropped. The marker names
-// each session whose agent process it stops, for the next start to tell (ADR 0048).
+// each session whose agent process it stops, for the next start to tell (ADR 0048). The swap is
+// done, so a marker that cannot be written is logged and the stop goes ahead: the next start is
+// the new version's either way, its sessions only untold.
 const stopFor = (p: Parts, run: Run) => (): Promise<void> => {
   const { dataDir } = p.config;
   if (dataDir !== undefined) {
     const sessions = p.activity.stopping();
-    selfUpdateMarker.write(dataDir, new Date(), { from: version, to: run.target, sessions });
+    try {
+      selfUpdateMarker.write(dataDir, new Date(), { from: version, to: run.target, sessions });
+    } catch (error) {
+      console.error(`flux daemon: self-update marker not written: ${String(error)}`);
+    }
   }
   return p.stop();
 };
