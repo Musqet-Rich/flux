@@ -62,6 +62,8 @@ export interface Delivery {
   // entries go with it, moved to `in_flight` under a `wake` row logged now. Their wake text and
   // what settles them as failed should the write not reach the agent; null when nothing rides.
   rideAlong: (session: string) => RideAlong | null;
+  // The session was archived or detached: a storm of its (§ 11) goes.
+  forget: (session: string) => void;
   // The operator switched routing (§ 15): no burst wait carries across the switch.
   switched: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
@@ -165,7 +167,7 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   const p = paceOf(c, manager);
   if (p.binding !== b) return;
   p.binding = null;
-  c.storms.delivered(c.inbox.settle(manager, b.wakeSeq, outcome));
+  c.storms.settled(c.inbox.settle(manager, b.wakeSeq, outcome));
   poke(c, manager, false);
 };
 
@@ -197,7 +199,6 @@ const claim = (c: Live, manager: string, ids: string[], ride: boolean) => {
   const p = paceOf(c, manager);
   p.binding = binding;
   p.firstAt = null;
-  c.storms.flushed(manager);
   try {
     c.sinks.emit(wake);
   } catch (error) {
@@ -417,6 +418,9 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       operatorTurn(c, session);
     },
     rideAlong: (session) => rideAlong(c, session),
+    forget: (session) => {
+      c.storms.forget(session);
+    },
     switched: () => {
       for (const p of c.paces.values()) forget(p);
     },

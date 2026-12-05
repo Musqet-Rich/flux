@@ -6,9 +6,12 @@ import type { StormTimer } from './storm-breaker.ts';
 // entries from it delivered (asks included), or 3 consecutive entries from it identical (same
 // kind and line; notes, which the daemon writes, are not the child's and are skipped). For the
 // 60 minutes after the trip its asks go straight to the phone, its other waking entries drop to
-// digest, its parent gets one note and the phone one `storm` push (create-storms.ts). When the
-// window ends, the entries it demoted flush. Copies to several managers share an entry id, so
-// each id counts once. Memory only: rebuilding the counts after a restart is S2-17's.
+// digest (again whenever a wake turn sends one back to `queued`), its parent gets one note and the
+// phone one `storm` push (create-storms.ts). When the window ends, the entries it demoted flush:
+// a manager is due while one of them is still queued in its inbox, wherever it has moved, and
+// stops being due once each has been delivered, dropped or superseded. Copies to several managers
+// share an entry id, so each id counts once. Memory only: rebuilding all this after a restart is
+// S2-17's.
 
 export interface ChildDeps {
   inbox: InboxStore;
@@ -16,8 +19,8 @@ export interface ChildDeps {
   schedule: (run: () => void, ms: number) => StormTimer;
   // A storm began for `child`, for the reason given.
   tripped: (child: string, why: string) => void;
-  // An ask of a child in a storm goes to the phone.
-  escalate: (entry: InboxEntry) => void;
+  // Asks of a child in a storm go to the phone (copies of one ask share an id).
+  asks: (entries: InboxEntry[]) => void;
   // The window ended: these managers hold entries it demoted, which flush now.
   ended: (managers: string[]) => void;
 }
@@ -25,8 +28,12 @@ export interface ChildDeps {
 export interface StormChild {
   // An entry about `child` went to `manager`'s inbox (its `routed` event).
   routed: (child: string, manager: string, entryId: string) => void;
-  // A wake turn delivered these entries.
-  delivered: (entries: readonly InboxEntry[]) => void;
+  // A wake turn settled, delivering these entries. `live`: routing is on, so storms count and act.
+  settled: (delivered: readonly InboxEntry[], live: boolean) => void;
+  // Entries a storm demoted wait queued in the manager's inbox after their window ended.
+  flushDue: (manager: string) => boolean;
+  // The child was archived or detached: its storm and its flush go.
+  forget: (child: string) => void;
   stop: () => void;
 }
 
@@ -40,7 +47,15 @@ interface Child {
   delivered: Seen[];
   recent: Seen[];
   timer: StormTimer | null;
+  // The ids of the entries this storm demoted.
   demoted: Set<string>;
+}
+
+interface State {
+  d: ChildDeps;
+  children: Map<string, Child>;
+  // Demoted entries whose window has ended, by id, to their child.
+  flush: Map<string, string>;
 }
 
 const windowMs = 60 * 60_000;
@@ -57,68 +72,106 @@ const counted = (list: readonly Seen[], seen: Seen): Seen[] =>
 const sameKey = (list: readonly Seen[]): boolean =>
   list.length === identical && list.every((s) => s.key === list[0]?.key);
 
-const fresh = (): Child => ({ delivered: [], recent: [], timer: null, demoted: new Set() });
+const childOf = (s: State, child: string): Child => {
+  const found = s.children.get(child) ?? {
+    delivered: [],
+    recent: [],
+    timer: null,
+    demoted: new Set<string>(),
+  };
+  s.children.set(child, found);
+  return found;
+};
 
 // In a storm: its queued asks go to the phone, its other waking entries to digest.
 const act = (d: ChildDeps, child: string, c: Child): void => {
-  for (const e of d.inbox.about(child)) {
-    if (e.state === 'queued' && e.kind === 'ask') d.escalate(e);
-  }
-  for (const e of d.inbox.demote(child)) c.demoted.add(e.manager);
+  d.asks(d.inbox.about(child).filter((e) => e.state === 'queued' && e.kind === 'ask'));
+  for (const e of d.inbox.demote(child)) c.demoted.add(e.id);
 };
 
-// The window ended: the managers holding entries it demoted flush them.
-const end = (d: ChildDeps, c: Child): void => {
+// The window ended: what it demoted flushes from the inboxes it is queued in now.
+const end = (s: State, child: string, c: Child): void => {
   c.timer = null;
-  const managers = [...c.demoted];
+  for (const id of c.demoted) s.flush.set(id, child);
   c.demoted.clear();
-  if (managers.length > 0) d.ended(managers);
+  if (c.delivered.length === 0 && c.recent.length === 0) s.children.delete(child);
+  const queued = s.d.inbox.about(child).filter((e) => e.state === 'queued' && s.flush.has(e.id));
+  const managers = [...new Set(queued.map((e) => e.manager))];
+  if (managers.length > 0) s.d.ended(managers);
 };
 
-const trip = (d: ChildDeps, child: string, c: Child, why: string): void => {
+const trip = (s: State, child: string, c: Child, why: string): void => {
   c.delivered = [];
   c.recent = [];
-  c.timer = d.schedule(() => {
-    end(d, c);
+  c.timer = s.d.schedule(() => {
+    end(s, child, c);
   }, windowMs);
-  act(d, child, c);
-  d.tripped(child, why);
+  act(s.d, child, c);
+  s.d.tripped(child, why);
 };
 
-const routed = (d: ChildDeps, c: Child, child: string, entry: InboxEntry): void => {
+const routed = (s: State, child: string, entry: InboxEntry): void => {
+  const c = childOf(s, child);
   if (c.timer !== null) {
-    act(d, child, c);
+    act(s.d, child, c);
     return;
   }
-  const seen = { id: entry.id, key: `${entry.kind}\n${entry.text}`, at: d.now() };
+  const seen = { id: entry.id, key: `${entry.kind}\n${entry.text}`, at: s.d.now() };
   c.recent = counted(c.recent, seen).slice(-identical);
-  if (sameKey(c.recent)) trip(d, child, c, `${String(identical)} identical entries in a row`);
+  if (sameKey(c.recent)) trip(s, child, c, `${String(identical)} identical entries in a row`);
+};
+
+const count = (s: State, delivered: readonly InboxEntry[]): void => {
+  for (const e of delivered) {
+    const c = childOf(s, e.child);
+    if (!e.waking || c.timer !== null) continue;
+    c.delivered = counted(c.delivered, { id: e.id, key: '', at: s.d.now() });
+    if (c.delivered.length > deliveredLimit) {
+      trip(s, e.child, c, `over ${String(deliveredLimit)} waking entries delivered in an hour`);
+    }
+  }
+};
+
+// A flush mark lasts while some copy of its entry is still open (queued, or in flight on a wake
+// that may yet fail); a record with no storm and nothing inside the window goes.
+const prune = (s: State): void => {
+  for (const child of new Set(s.flush.values())) {
+    const open = new Set(s.d.inbox.about(child).map((e) => e.id));
+    for (const [id, of] of s.flush) if (of === child && !open.has(id)) s.flush.delete(id);
+  }
+  const since = s.d.now() - windowMs;
+  for (const [child, c] of s.children) {
+    const inside = [...c.delivered, ...c.recent].some((x) => x.at > since);
+    if (c.timer === null && !inside) s.children.delete(child);
+  }
+};
+
+const forget = (s: State, child: string): void => {
+  s.children.get(child)?.timer?.cancel();
+  s.children.delete(child);
+  for (const [id, of] of s.flush) if (of === child) s.flush.delete(id);
 };
 
 export const stormChild = (d: ChildDeps): StormChild => {
-  const children = new Map<string, Child>();
-  const childOf = (child: string): Child => {
-    const found = children.get(child) ?? fresh();
-    children.set(child, found);
-    return found;
-  };
+  const s: State = { d, children: new Map(), flush: new Map() };
   return {
     routed: (child, manager, entryId) => {
       const entry = d.inbox.find(manager, entryId);
-      if (entry !== null && !notes.has(entry.kind)) routed(d, childOf(child), child, entry);
+      if (entry !== null && !notes.has(entry.kind)) routed(s, child, entry);
     },
-    delivered: (entries) => {
-      for (const e of entries) {
-        const c = childOf(e.child);
-        if (!e.waking || c.timer !== null) continue;
-        c.delivered = counted(c.delivered, { id: e.id, key: '', at: d.now() });
-        if (c.delivered.length > deliveredLimit) {
-          trip(d, e.child, c, `over ${String(deliveredLimit)} waking entries delivered in an hour`);
-        }
-      }
+    settled: (delivered, live) => {
+      prune(s);
+      if (!live) return;
+      count(s, delivered);
+      for (const [child, c] of s.children) if (c.timer !== null) act(d, child, c);
+    },
+    flushDue: (manager) =>
+      d.inbox.entries(manager, ['queued']).some((e) => s.flush.get(e.id) === e.child),
+    forget: (child) => {
+      forget(s, child);
     },
     stop: () => {
-      for (const c of children.values()) c.timer?.cancel();
+      for (const c of s.children.values()) c.timer?.cancel();
     },
   };
 };

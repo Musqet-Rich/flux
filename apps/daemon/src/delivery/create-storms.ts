@@ -45,11 +45,12 @@ export interface Storms {
   reset: (manager: string) => void;
   // An entry about `child` went to `manager`'s inbox.
   routed: (child: string, manager: string, entryId: string) => void;
-  delivered: (entries: readonly InboxEntry[]) => void;
-  // Entries a storm demoted wait in the manager's inbox, and their window has ended: they flush.
+  // A wake turn settled, delivering these entries (storm-child.ts).
+  settled: (delivered: readonly InboxEntry[]) => void;
+  // Entries a storm demoted wait queued in the manager's inbox, their window ended: they flush.
   flushDue: (manager: string) => boolean;
-  // A delivery or ride took the manager's queued entries.
-  flushed: (manager: string) => void;
+  // The child was archived or detached: its storm goes.
+  forget: (child: string) => void;
   stop: () => void;
 }
 
@@ -89,7 +90,7 @@ const sidesOf = (options: Options, held: Held) =>
     newId: () => randomBytes(4).toString('hex'),
   });
 
-const partsOf = (options: Options, held: Held, flush: Set<string>) => {
+const partsOf = (options: Options, held: Held) => {
   const sides = sidesOf(options, held);
   const { now, schedule } = options;
   const breaker = stormBreaker({
@@ -107,9 +108,8 @@ const partsOf = (options: Options, held: Held, flush: Set<string>) => {
     now,
     schedule,
     tripped: sides.childTripped,
-    escalate: sides.ask,
+    asks: sides.asks,
     ended: (managers) => {
-      for (const m of managers) flush.add(m);
       for (const m of managers) held.edges.poke(m);
     },
   });
@@ -118,8 +118,7 @@ const partsOf = (options: Options, held: Held, flush: Set<string>) => {
 
 export const createStorms = (options: Options): Storms => {
   const held: Held = { edges: nothing };
-  const flush = new Set<string>();
-  const { breaker, child } = partsOf(options, held, flush);
+  const { breaker, child } = partsOf(options, held);
   const live = whenLive(held);
   return {
     connect: (given) => {
@@ -142,12 +141,11 @@ export const createStorms = (options: Options): Storms => {
       if (breaker.reset(manager)) held.edges.changed();
     },
     routed: live(child.routed),
-    delivered: live(child.delivered),
-    flushDue: (manager) =>
-      flush.has(manager) && options.inbox.entries(manager, ['queued']).length > 0,
-    flushed: (manager) => {
-      flush.delete(manager);
+    settled: (delivered) => {
+      child.settled(delivered, held.edges.live());
     },
+    flushDue: child.flushDue,
+    forget: child.forget,
     stop: () => {
       breaker.stop();
       child.stop();

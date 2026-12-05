@@ -19,6 +19,7 @@ export interface DeliveryHarness {
   db: ReturnType<typeof openDatabase>;
   log: EventLog;
   sessions: ReturnType<typeof createSessionStore>;
+  inbox: ReturnType<typeof createInboxStore>;
   now: () => number;
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
@@ -156,7 +157,8 @@ const phone = () => {
 
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const { db, log, sessions, inbox } = stores(clock);
+  const stored = stores(clock);
+  const { db, log, sessions, inbox } = stored;
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
   const flux = { ...nudgeSettings };
@@ -184,9 +186,7 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   };
   const { entries, states } = listing(inbox);
   return {
-    db,
-    log,
-    sessions,
+    ...stored,
     now,
     delivery,
     manager,

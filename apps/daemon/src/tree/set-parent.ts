@@ -25,6 +25,7 @@ const unassign = (ctx: HandlerContext, record: SessionRecord): TreeChange => {
   }
   if (record.parent === undefined) return { adopted: [], unassigned: [] };
   ctx.router?.detaching(record.session, null);
+  ctx.delivery?.forget(record.session);
   ctx.sessions.clearParent(record.session);
   return { adopted: [], unassigned: [] };
 };
