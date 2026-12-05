@@ -68,6 +68,10 @@ test('review: a review not there when the wait began answers; the author replyin
   const from = pr({ reviews: [first] });
   expect(prWaitMet('review', from, from)).toBeNull();
   expect(prWaitMet('review', from, pr({ reviews: [first, reply] }))).toBeNull();
+  // A pending review (the login's own draft) is not a review yet.
+  const draft = { state: 'PENDING', author: 'me', submittedAt: '' };
+  expect(prWaitMet('review', from, pr({ reviews: [first, draft] }))).toBeNull();
+  expect(prWaitMet('change', from, pr({ reviews: [first, draft] }))).toBeNull();
   const again = { ...first, state: 'CHANGES_REQUESTED', submittedAt: '2026-12-05T10:02:00Z' };
   expect(prWaitMet('review', from, pr({ reviews: [first, again] }))).toBe('met');
 });
@@ -89,6 +93,10 @@ test('clean: answered by merge state CLEAN on the head; stuck on a conflict or f
   expect(prWaitMet('clean', pr(), pr({ mergeStateStatus: 'DIRTY' }))).toBe('stuck');
   expect(prWaitMet('clean', pr(), pr({ checks: failed }))).toBe('stuck');
   expect(prWaitMet('clean', pr(), pr({ checks: passed }))).toBeNull();
+  expect(prWaitMet('clean', pr(), pr({ mergeStateStatus: 'HAS_HOOKS' }))).toBe('met');
+  expect(prWaitMet('clean', pr(), pr({ mergeStateStatus: 'DRAFT' }))).toBe('stuck');
+  expect(prWaitMet('clean', pr(), pr({ mergeStateStatus: 'BEHIND' }))).toBe('stuck');
+  expect(prWaitMet('clean', pr(), pr({ mergeStateStatus: 'UNSTABLE' }))).toBeNull();
 });
 
 test('merged: only the merge answers; a close ends the wait, as it ends every other', () => {

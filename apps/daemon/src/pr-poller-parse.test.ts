@@ -106,9 +106,22 @@ test('a null GitHub says nothing of is left out; an unreadable reset time is no 
     data: { rateLimit: { remaining: 1, resetAt: 'soon' }, r0: { p0: null } },
     errors: [{ type: 'FORBIDDEN', path: ['r0', 'p0'], message: 'SSO' }],
   };
-  const { prs, rateLimit } = prPollerParse(JSON.stringify(body), slots);
+  const { prs, refused, rateLimit } = prPollerParse(JSON.stringify(body), slots);
   expect(prs.size).toBe(0);
+  // Kept aside, with GitHub's error type, for the PR tools to say why.
+  expect([...refused]).toEqual([['o/r#1', 'FORBIDDEN']]);
   expect(rateLimit).toBeNull();
+});
+
+test('a null whose error names no type is refused as ERROR; one with no error at all is not', () => {
+  const slots = prPollerQuery([
+    { owner: 'o', name: 'r', number: 1 },
+    { owner: 'o', name: 'r', number: 2 },
+  ]).flatMap((q) => q.slots);
+  const body = { data: { r0: { p0: null, p1: null } }, errors: [{ path: ['r0', 'p0'] }] };
+  const { prs, refused } = prPollerParse(JSON.stringify(body), slots);
+  expect(prs.size).toBe(0);
+  expect([...refused]).toEqual([['o/r#1', 'ERROR']]);
 });
 
 test('a repository GitHub cannot find takes every PR asked of it', () => {

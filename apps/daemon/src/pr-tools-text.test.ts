@@ -92,10 +92,16 @@ test('a wait says first how it ended', () => {
   expect(first(answer('ended', state({ state: 'CLOSED' })), 'review')).toBe(
     'Stopped waiting: the PR is closed.',
   );
-  expect(first(answer('stuck', state({ mergeStateStatus: 'DIRTY' })), 'clean')).toContain(
-    'merge conflicts',
+  expect(first(answer('stuck', state({ mergeStateStatus: 'DIRTY' })), 'clean')).toBe(
+    'Stopped waiting: it cannot become clean until you act: it has merge conflicts.',
   );
-  expect(first(answer('stuck'), 'clean')).toContain('checks failed');
+  expect(first(answer('stuck', state({ mergeStateStatus: 'DRAFT' })), 'clean')).toContain(
+    'it is a draft',
+  );
+  expect(first(answer('stuck', state({ mergeStateStatus: 'BEHIND' })), 'clean')).toContain(
+    'behind the base',
+  );
+  expect(first(answer('stuck'), 'clean')).toContain('checks failed on the head');
   expect(first(answer('timeout'), 'merged')).toBe(
     'Stopped waiting: the time ran out before it merged.',
   );
@@ -107,9 +113,26 @@ test('with no state, the line alone', () => {
     /^o\/r#7 is watched now, but .* flux_pr_wait\.$/u,
   );
   expect(prToolsText(answer('gone', null))).toBe(
-    'GitHub says o/r#7 does not exist, or this login cannot see it. It is no longer watched.',
+    'GitHub says o/r#7 does not exist, or this login cannot see it. It is not watched.',
   );
+  const refused = {
+    ...answer('refused', null),
+    sighting: { state: null, at, refused: 'FORBIDDEN' },
+  };
+  expect(prToolsText(refused)).toMatch(
+    /^GitHub will not tell this login about o\/r#7 \(FORBIDDEN\)/u,
+  );
+  expect(prToolsText({ ...answer('refused'), sighting: null })).toContain('(refused)');
   expect(prToolsText({ ...answer('told'), sighting: null })).toBe(
     'This session was already told o/r#7 merged; a merged PR is not polled again.',
   );
+});
+
+test('a stale status says when it was read, before the state', () => {
+  const lines = prToolsText(answer('stale')).split('\n');
+  expect(lines[0]).toBe(
+    `The daemon has not read o/r#7 from GitHub lately (GitHub has been failing or rate-limiting, and its poller backs off), so this is the state it read at ${at}.`,
+  );
+  expect(lines[1]).toBe('o/r#7 is OPEN: https://github.com/o/r/pull/7');
+  expect(prToolsText({ ...answer('stale'), sighting: null })).toContain('an unknown time');
 });

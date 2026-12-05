@@ -175,16 +175,26 @@ const guarded = (store: PrWatchStore, stopped: () => boolean): Parameters<typeof
 });
 
 // The cache the fetcher applies an answer to, every state it puts (or a PR GitHub says is gone)
-// noted in `known` first, so the tools can read it even after the PR leaves the list.
-const sighted = (cache: PrCache, known: PrKnown, now: () => string): PrCache => ({
-  ...cache,
-  put: (ref, state) => {
-    known.see(ref, state, now());
-    cache.put(ref, state);
+// noted in `known` first, so the tools can read it even after the PR leaves the list; and where
+// it reports a PR GitHub refused to answer about.
+const sighted = (
+  cache: PrCache,
+  known: PrKnown,
+  now: () => string,
+): Pick<PrPollerFetchOptions, 'cache' | 'refused'> => ({
+  cache: {
+    ...cache,
+    put: (ref, state) => {
+      known.see(ref, state, now());
+      cache.put(ref, state);
+    },
+    forget: (ref) => {
+      known.see(ref, null, now());
+      cache.forget(ref);
+    },
   },
-  forget: (ref) => {
-    known.see(ref, null, now());
-    cache.forget(ref);
+  refused: (ref, why) => {
+    known.see(ref, null, now(), why);
   },
 });
 
@@ -222,8 +232,8 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
   const append: PrPollerFetchOptions['log']['append'] = (session, input) =>
     halted ? null : log.append(session, input);
   const stamp = (): string => (options.now?.() ?? new Date()).toISOString();
-  const seen = sighted(cache, known, stamp);
-  const fetcher = prPollerFetch({ ...options, log: { append }, cache: seen, intervalMs, live });
+  const tools = sighted(cache, known, stamp);
+  const fetcher = prPollerFetch({ ...options, ...tools, log: { append }, intervalMs, live });
   const polls = loop(
     options.schedule,
     async () => {

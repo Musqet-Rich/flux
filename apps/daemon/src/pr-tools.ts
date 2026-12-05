@@ -33,7 +33,7 @@ const definitions = [
   {
     name: 'flux_pr_wait',
     description:
-      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer. Blocks your turn until then or until `timeoutMinutes`.",
+      "Wait until something happens to a GitHub pull request, then return its state. Use this INSTEAD OF `gh pr checks --watch`, `gh run watch` or a sleep loop around `gh`: the daemon's one poller reads GitHub once a minute for every session, so waiting costs no API calls. `until`: `checks` (every check on the head has finished, passed or failed), `review` (a new review is submitted), `clean` (GitHub would merge it now; it also stops on merge conflicts, a draft, a branch behind its base, or failed checks, which need you), `merged`, or `change` (any change to its state, head, checks, reviews or labels). Any wait also stops when the PR is merged or closed. After a push, pass `sha` so an older head's result does not answer. Blocks your turn until then or until `timeoutMinutes`.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -89,6 +89,29 @@ const asAnswer = (result: unknown): PrAnswer => {
   return result;
 };
 
+// A commit hash, full or abbreviated; absent or blank is none.
+const shaOf = (value: unknown): { sha?: string } => {
+  const sha = isString(value) ? value.trim() : value;
+  if (sha === undefined || sha === '') return {};
+  if (isString(sha) && /^[0-9a-f]{4,40}$/iu.test(sha)) return { sha };
+  throw new DaemonError(
+    'bad_params',
+    'sha must be a commit hash (git rev-parse HEAD), 4 to 40 hex digits',
+  );
+};
+
+// Whole minutes, at most the cap; absent is the daemon's default.
+const timeoutOf = (minutes: unknown): { timeoutMs?: number } => {
+  if (minutes === undefined) return {};
+  if (!isInteger(minutes, 1)) {
+    throw new DaemonError(
+      'bad_params',
+      `timeoutMinutes must be a whole number from 1 to ${String(maxMinutes)}`,
+    );
+  }
+  return { timeoutMs: Math.min(minutes, maxMinutes) * 60_000 };
+};
+
 const call =
   (control: Control, session: string) =>
   async (name: string, args: Record<string, unknown>): Promise<string> => {
@@ -101,12 +124,13 @@ const call =
     if (!isOneOf(until, untils)) {
       throw new DaemonError('bad_params', `until must be one of ${untils.join(', ')}`);
     }
-    const sha = isString(args['sha']) && args['sha'] !== '' ? { sha: args['sha'] } : {};
-    const minutes = args['timeoutMinutes'];
-    const timeout = isInteger(minutes, 1)
-      ? { timeoutMs: Math.min(minutes, maxMinutes) * 60_000 }
-      : {};
-    const request = { type: 'pr.wait', ...target, until, ...sha, ...timeout };
+    const request = {
+      type: 'pr.wait',
+      ...target,
+      until,
+      ...shaOf(args['sha']),
+      ...timeoutOf(args['timeoutMinutes']),
+    };
     return prToolsText(asAnswer(await control(request)), until);
   };
 

@@ -53,6 +53,8 @@ export interface RateLimit {
 export interface PollResult {
   // Null for a PR GitHub says does not exist; absent for one it could not answer about.
   prs: Map<string, PrState | null>;
+  // The error type GitHub gave for a PR it answered null about for another reason (`FORBIDDEN`).
+  refused: Map<string, string>;
   rateLimit: RateLimit | null;
 }
 
@@ -130,27 +132,31 @@ const dataOf = (root: unknown): Record<string, unknown> => {
   throw new DaemonError('gh_error', messages.join('; ') || 'GitHub answered without data');
 };
 
-// The aliases GitHub says do not exist (`NOT_FOUND`, at `r0` or `r0.p1`): only those PRs are gone.
-// A null for any other reason (no access through SSO, a scope, an error deeper in the PR) says
-// nothing about the PR, so it is left out of the result and polled again.
-const notFound = (root: Record<string, unknown>): Set<string> =>
-  new Set(
-    errorsOf(root)
-      .filter((e) => e['type'] === 'NOT_FOUND' && Array.isArray(e['path']))
-      .map((e) => (Array.isArray(e['path']) ? e['path'].join('.') : '')),
+// The type of each error GitHub put at an alias (`r0` or `r0.p1`). Only `NOT_FOUND` makes a PR
+// gone; a null for any other reason (no access through SSO, a scope, an error deeper in the PR)
+// says nothing about the PR, so it is left out of `prs` and polled again, its error type kept in
+// `refused` for the PR tools to report.
+const errorTypes = (root: Record<string, unknown>): Map<string, string> =>
+  new Map(
+    errorsOf(root).flatMap((e) =>
+      Array.isArray(e['path']) ? [[e['path'].join('.'), str(e['type']) || 'ERROR'] as const] : [],
+    ),
   );
 
 export const prPollerParse = (text: string, slots: QuerySlot[]): PollResult => {
   const root: unknown = JSON.parse(text);
   const data = dataOf(root);
-  const gone = notFound(isRecord(root) ? root : {});
+  const errors = errorTypes(isRecord(root) ? root : {});
   const prs = new Map<string, PrState | null>();
+  const refused = new Map<string, string>();
   for (const slot of slots) {
     const repo = data[slot.repo];
     const pr = isRecord(repo) ? repo[slot.pr] : null;
     const key = prPollerRef.key(slot.ref);
+    const error = errors.get(`${slot.repo}.${slot.pr}`) ?? errors.get(slot.repo);
     if (isRecord(pr)) prs.set(key, prState(slot, pr));
-    else if (gone.has(slot.repo) || gone.has(`${slot.repo}.${slot.pr}`)) prs.set(key, null);
+    else if (error === 'NOT_FOUND') prs.set(key, null);
+    else if (error !== undefined) refused.set(key, error);
   }
-  return { prs, rateLimit: rateLimitOf(data) };
+  return { prs, refused, rateLimit: rateLimitOf(data) };
 };

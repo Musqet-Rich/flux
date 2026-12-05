@@ -19,6 +19,8 @@ export interface PrPollerFetchOptions {
   graphql: (query: string) => Promise<string>;
   // Whether a session may still be told anything: it exists and is not archived.
   live: (session: string) => boolean;
+  // A PR GitHub answered null about without saying it does not exist, and the error type it gave.
+  refused?: (ref: PrRef, why: string) => void;
   now?: () => Date;
   intervalMs: number;
 }
@@ -61,7 +63,11 @@ const apply = (options: PrPollerFetchOptions, result: PollResult): void => {
   const { cache } = options;
   for (const ref of cache.refs()) {
     const state = result.prs.get(prPollerRef.key(ref));
-    if (state === undefined) continue;
+    if (state === undefined) {
+      const why = result.refused.get(prPollerRef.key(ref));
+      if (why !== undefined) options.refused?.(ref, why);
+      continue;
+    }
     // GitHub says the PR does not exist, or this login can no longer see it.
     if (state === null) {
       try {

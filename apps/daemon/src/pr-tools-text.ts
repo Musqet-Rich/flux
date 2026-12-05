@@ -54,32 +54,45 @@ const waited: Record<PrUntil, string> = {
   change: 'something changed',
 };
 
+type Headline = (
+  pr: string,
+  state?: PrState | null,
+  until?: PrUntil,
+  at?: string,
+  refused?: string,
+) => string;
+
+const stuckWhy: Record<string, string> = {
+  DIRTY: 'it has merge conflicts',
+  DRAFT: 'it is a draft',
+  BEHIND: 'its branch is behind the base, which must be up to date to merge',
+};
+
 // The line before the state, by how the call ended; none for a plain status.
-const headlines: Record<
-  PrOutcome,
-  (pr: string, state?: PrState | null, until?: PrUntil) => string
-> = {
+const headlines: Record<PrOutcome, Headline> = {
   known: () => '',
+  stale: (pr, _state, _until, at) =>
+    `The daemon has not read ${pr} from GitHub lately (GitHub has been failing or rate-limiting, and its poller backs off), so this is the state it read at ${at ?? 'an unknown time'}.`,
+  refused: (pr, _state, _until, _at, why) =>
+    `GitHub will not tell this login about ${pr} (${why ?? 'refused'}): it may sit behind SSO, or the token lacks a scope. The daemon keeps asking; tell the operator if it matters.`,
   met: (_pr, _state, until) => `Done waiting: ${until === undefined ? 'answered' : waited[until]}.`,
   ended: (_pr, state) =>
     `Stopped waiting: the PR is ${state?.state === 'MERGED' ? 'merged' : 'closed'}.`,
   stuck: (_pr, state) =>
-    state?.mergeStateStatus === 'DIRTY'
-      ? 'Stopped waiting: it has merge conflicts, so it cannot become clean until you resolve them.'
-      : 'Stopped waiting: checks failed on the head, so it cannot become clean until you fix them.',
+    `Stopped waiting: it cannot become clean until you act: ${stuckWhy[state?.mergeStateStatus ?? ''] ?? 'checks failed on the head'}.`,
   timeout: (_pr, _state, until) =>
     `Stopped waiting: the time ran out before ${until === undefined ? 'an answer' : waited[until]}.`,
   pending: (pr) =>
     `${pr} is watched now, but the daemon's poller has not read it from GitHub yet (it polls about once a minute, less often while GitHub is failing). Ask again in a minute or wait on it with flux_pr_wait.`,
-  gone: (pr) =>
-    `GitHub says ${pr} does not exist, or this login cannot see it. It is no longer watched.`,
+  gone: (pr) => `GitHub says ${pr} does not exist, or this login cannot see it. It is not watched.`,
   told: (pr) => `This session was already told ${pr} merged; a merged PR is not polled again.`,
 };
 
 export const prToolsText = (answer: PrAnswer, until?: PrUntil): string => {
   const state = answer.sighting?.state;
-  const head = headlines[answer.outcome](`${answer.repo}#${String(answer.number)}`, state, until);
-  const body =
-    state === undefined || state === null ? [] : stateBlock(state, answer.sighting?.at ?? '');
+  const { at, refused } = answer.sighting ?? {};
+  const pr = `${answer.repo}#${String(answer.number)}`;
+  const head = headlines[answer.outcome](pr, state, until, at, refused);
+  const body = state === undefined || state === null ? [] : stateBlock(state, at ?? '');
   return [...(head === '' ? [] : [head]), ...body].join('\n');
 };

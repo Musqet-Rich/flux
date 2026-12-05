@@ -29,11 +29,14 @@ export interface PrControlOptions {
 
 export type { PrUntil } from './pr-wait-met.ts';
 
-// `known` answers a status; `met`, `ended` and `stuck` answer a wait (pr-wait-met.ts); `timeout` ran out first; `pending` has no state read yet;
+// `known` answers a status, `stale` one whose last read is old (GitHub failing, the poller
+// backing off); `refused` is GitHub refusing to say (`FORBIDDEN` behind SSO, say); `met`, `ended` and `stuck` answer a wait (pr-wait-met.ts); `timeout` ran out first; `pending` has no state read yet;
 // `gone` is GitHub saying no such PR (or none this login can see); `told` is a PR this session
 // was already told merged, which is never polled again (§ 1).
 export type PrOutcome =
   | 'known'
+  | 'stale'
+  | 'refused'
   | 'met'
   | 'ended'
   | 'stuck'
@@ -135,16 +138,42 @@ const fresh = (options: PrControlOptions, seen?: PrSighting): PrSighting | undef
     ? seen
     : undefined;
 
-// Adds the caller as an owner. A PR its log says merged is refused by the watch list (§ 1), and is
-// answered from the log when no fresh sighting says more.
+// Settled: nothing more will happen to it, or GitHub will not say. Asking about such a PR does
+// not watch it, so it costs no query and logs no history into the asking session.
+const settledState = (seen: PrSighting): boolean =>
+  seen.state === null || seen.state.state !== 'OPEN';
+
+// Adds the caller as an owner, unless a fresh sighting already settles the PR. A PR its log says
+// merged is refused by the watch list (§ 1), and is answered from the log when nothing read says
+// more.
 const begin = (options: PrControlOptions, session: string, ref: PrRef): PrAnswer | null => {
+  const seen = fresh(options, options.prPoller.known(ref));
+  if (seen !== undefined && settledState(seen)) return null;
   options.prPoller.watch(session, ref);
-  if (fresh(options, options.prPoller.known(ref)) !== undefined || watched(options, ref)) {
-    return null;
-  }
+  if (seen !== undefined || watched(options, ref)) return null;
   const now = new Date(clock(options)()).toISOString();
   const told = prPollerSeed.one(options.log.prHistory(session), ref, now).merged;
   return told ? answer(ref, 'told') : null;
+};
+
+// A sighting with no state: GitHub said the PR does not exist, or refused to say.
+const unread = (ref: PrRef, seen: PrSighting): PrAnswer =>
+  answer(ref, seen.refused === undefined ? 'gone' : 'refused', seen);
+
+// Waits, poll by poll, until the PR has been read lately, it is no longer watched, the time runs
+// out or the poller halts. A poll already running when the PR joined the list did not ask about
+// it, so one poll's end is not enough.
+const read = async (
+  options: PrControlOptions,
+  ref: PrRef,
+  deadline: number,
+  signal?: AbortSignal,
+): Promise<void> => {
+  if (fresh(options, options.prPoller.known(ref)) !== undefined || !watched(options, ref)) return;
+  const left = deadline - clock(options)();
+  if (left <= 0) return;
+  if ((await nextPoll(options, left, signal)) === 'polled')
+    await read(options, ref, deadline, signal);
 };
 
 const status = async (
@@ -155,14 +184,12 @@ const status = async (
   const ref = refOf(request);
   const settled = begin(options, request.session, ref);
   if (settled !== null) return settled;
-  const { prPoller } = options;
-  if (fresh(options, prPoller.known(ref)) === undefined && watched(options, ref)) {
-    await nextPoll(options, statusWaitMs, signal);
-  }
-  // After that poll, whatever was last read, however old: its time is in the answer.
-  const seen = prPoller.known(ref);
+  await read(options, ref, clock(options)() + statusWaitMs, signal);
+  // Whatever was last read, however old: an old one says so.
+  const seen = options.prPoller.known(ref);
   if (seen === undefined) return answer(ref, 'pending');
-  return answer(ref, seen.state === null ? 'gone' : 'known', seen);
+  if (seen.state === null) return unread(ref, seen);
+  return answer(ref, fresh(options, seen) === undefined ? 'stale' : 'known', seen);
 };
 
 interface Waiting {
@@ -178,7 +205,7 @@ interface Waiting {
 const look = async (options: PrControlOptions, w: Waiting): Promise<PrAnswer> => {
   const { ref, request } = w;
   const seen = fresh(options, options.prPoller.known(ref));
-  if (seen?.state === null) return answer(ref, 'gone', seen);
+  if (seen?.state === null) return unread(ref, seen);
   const from = w.from ?? seen?.state ?? null;
   if (seen !== undefined && from !== null) {
     const outcome = prWaitMet(request.until, from, seen.state, request.sha);

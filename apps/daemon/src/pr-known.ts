@@ -12,10 +12,13 @@ export interface PrSighting {
   state: PrState | null;
   // ISO time the poll read it.
   at: string;
+  // With a null state: GitHub answered null for another reason than that the PR does not exist,
+  // and this is the error type it gave (`FORBIDDEN` behind SSO, say). The PR stays watched.
+  refused?: string;
 }
 
 export interface PrKnown {
-  see: (ref: PrRef, state: PrState | null, at: string) => void;
+  see: (ref: PrRef, state: PrState | null, at: string, refused?: string) => void;
   get: (ref: PrRef) => PrSighting | undefined;
 }
 
@@ -24,11 +27,11 @@ const defaultCap = 500;
 export const prKnown = (cap = defaultCap): PrKnown => {
   const sightings = new Map<string, PrSighting>();
   return {
-    see: (ref, state, at) => {
+    see: (ref, state, at, refused) => {
       const key = prPollerRef.key(ref);
       // Re-inserted, so the map's order stays oldest sighting first.
       sightings.delete(key);
-      sightings.set(key, { state, at });
+      sightings.set(key, refused === undefined ? { state, at } : { state, at, refused });
       for (const old of sightings.keys()) {
         if (sightings.size <= cap) break;
         sightings.delete(old);

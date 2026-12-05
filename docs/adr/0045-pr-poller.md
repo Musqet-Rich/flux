@@ -36,4 +36,12 @@ On 2026-12-04 eight sessions on one box each polled GitHub through `gh` (`gh pr 
 
 ## Follow-up: the Flux PR tools (2026-12-05)
 
-`flux_pr_status` and `flux_pr_wait` landed on the ordinary `flux` MCP server (`pr-tools.ts`, served by `pr-control.ts`), as this decision foresaw; they add no GitHub call and no second cadence. Asking about a PR makes the asking session an owner (§ 1, § 5). The answers come from the last state each poll read, kept in memory after the PR leaves the list so a wait on a merge still reads it. A sighting older than 3 minutes does not answer a call: a PR nobody watched since, or one GitHub has been failing on, is read again first. A status of a PR not read yet waits at most 90 seconds for the next poll; a wait re-reads after every poll until its condition holds, the PR merges or closes, or its timeout (default 30 minutes, at most 60) runs out. A PR the session's log says merged is answered from the log, since it is never watched again.
+`flux_pr_status` and `flux_pr_wait` landed on the ordinary `flux` MCP server (`pr-tools.ts`, served by `pr-control.ts`), as this decision foresaw. They add no GitHub call and no second cadence. Asking about a PR makes the asking session an owner (§ 1, § 5), unless what was read lately already settles it: merged, closed, gone, or refused. Such a PR is not watched, so asking about it costs no query and logs no history. Answers come from the last state each poll read (`pr-known.ts`), kept in memory after the PR leaves the list, so a wait on a merge still reads it.
+
+- **Stale reads.** A sighting older than 3 minutes does not answer a call. Its PR may not have been watched since, or GitHub may have been failing on it. The tools wait for a newer poll instead.
+- **Status.** A status of a PR not read lately waits, poll by poll, at most 90 seconds. It then answers with whatever was last read, marked stale.
+- **Wait.** A wait reads the PR again after every poll. It ends when its condition holds, when the PR merges or closes, or when its timeout runs out (30 minutes by default, 60 at most).
+- **GitHub refuses.** When GitHub answers null for another reason than `NOT_FOUND`, such as `FORBIDDEN` behind SSO, its error type is kept. The tools say GitHub refused, and the PR stays watched (§ 7).
+- **Merged, per the log.** If the session's log says a PR merged, the tools answer from the log, since a merged PR is never watched again.
+
+A PR asked about stays watched like a published one, until it merges or closes or its session is archived. Nothing caps how many one session asks about, and there is no unwatch. The cost is one GraphQL point a minute per 25 PRs, from a budget separate from REST's. A cap or an expiry for PRs that were only asked about is left for when it matters.

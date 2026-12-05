@@ -76,16 +76,32 @@ test('a status of a PR GitHub does not have says so, and it leaves the list', as
   expect(h.poller.cache.refs()).toEqual([]);
 });
 
-test('a status while GitHub fails answers pending after the poll', async () => {
-  const { h, options } = setup();
+test('a status while GitHub fails waits poll after poll, then answers pending', async () => {
+  const { h, options, clock } = setup();
   h.github.fail('boom');
   const asked = prControl.status(options, status);
   await settle();
   await h.poller.tick();
+  expect(await pending(asked)).toBe(true);
+  clock.ms += 91_000;
+  await h.poller.tick();
   expect(await asked).toEqual({ repo: 'o/r', number: 7, outcome: 'pending', sighting: null });
 });
 
-test('an old sighting is read again before it answers; after the poll, whatever was read', async () => {
+test('a poll already running when the PR joined does not answer a status: the next one does', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  h.github.set('o/r#8', {});
+  h.publish('s1', 'o/r', 8);
+  const running = h.poller.tick();
+  const asked = prControl.status(options, status);
+  await running;
+  expect(await pending(asked)).toBe(true);
+  await h.poller.tick();
+  expect(await asked).toMatchObject({ outcome: 'known' });
+});
+
+test('an old sighting is read again first; one still old says it is stale', async () => {
   const { h, options, clock } = setup();
   h.github.set('o/r#7', {});
   h.publish('s1', 'o/r', 7);
@@ -93,8 +109,23 @@ test('an old sighting is read again before it answers; after the poll, whatever 
   clock.ms += 10 * 60_000;
   const asked = prControl.status(options, status);
   expect(await pending(asked)).toBe(true);
+  // The harness's poller still stamps its reads at the start: they stay old.
   await h.poller.tick();
-  expect(await asked).toMatchObject({ outcome: 'known' });
+  expect(await pending(asked)).toBe(true);
+  clock.ms += 91_000;
+  await h.poller.tick();
+  expect(await asked).toMatchObject({ outcome: 'stale', sighting: { state: { state: 'OPEN' } } });
+});
+
+test('a fresh sighting that settles the PR answers without watching it', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', { state: 'MERGED' });
+  h.publish('s2', 'o/r', 7);
+  await h.poller.tick();
+  expect(await prControl.status(options, status)).toMatchObject({ outcome: 'known' });
+  expect(await prControl.wait(options, wait('checks'))).toMatchObject({ outcome: 'ended' });
+  expect(h.poller.cache.refs()).toEqual([]);
+  expect(h.changes('s1')).toEqual([]);
 });
 
 test("a PR the session's log says merged is not polled again and is answered from the log", async () => {
@@ -164,19 +195,25 @@ test('a merge answers a merged wait, though the poll also takes the PR off the l
   expect(h.poller.cache.refs()).toEqual([]);
 });
 
-test('a PR that disappears ends a wait as gone', async () => {
+test('GitHub refusing to say ends a wait as refused, and the PR stays watched', async () => {
   const { h, options } = setup();
   h.github.set('o/r#7', {});
   const waiting = prControl.wait(options, wait('review'));
   await settle();
   await h.poller.tick();
-  h.github.forbid('o/r#7');
-  h.github.set('o/r#8', {});
-  // FORBIDDEN keeps it watched (ADR 0045 § 7); only NOT_FOUND makes it gone.
-  await settle();
-  await h.poller.tick();
   expect(await pending(waiting)).toBe(true);
-  h.github.fail(null);
+  h.github.forbid('o/r#7');
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'refused', sighting: { refused: 'FORBIDDEN' } });
+  expect(await prControl.status(options, status)).toMatchObject({ outcome: 'refused' });
+  // FORBIDDEN keeps it watched (ADR 0045 § 7); only NOT_FOUND makes it gone.
+  expect(h.poller.cache.refs()).toHaveLength(1);
+});
+
+test('a PR that disappears ends a wait as gone; one no longer watched ends with what was read', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', {});
+  const waiting = prControl.wait(options, wait('review'));
   const missing = prControl.wait(options, { ...wait('review'), number: 9 });
   await settle();
   await h.poller.tick();
