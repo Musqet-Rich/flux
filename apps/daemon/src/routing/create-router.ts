@@ -50,8 +50,10 @@ export interface Router extends RouterOverride {
   closed: (session: string) => void;
   // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
   forget: (session: string) => void;
-  // What kept the session active under § 4's quiet test has ended (a hold, S2-14's): a routed
-  // captain now quiet raises its `idle` (§ 22).
+  // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
+  note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
+  // What kept the session active under § 4's quiet test has ended (an operator hold, § 5): a
+  // routed captain now quiet raises its `idle` (§ 22).
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close, or not: only the current
   // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
@@ -67,7 +69,7 @@ export interface RouterOptions extends Pick<
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
-  // § 4's send hold (S2-14); none until then. The clock and timers § 22's late `idle` uses.
+  // § 4's operator hold (hold/create-holds.ts); none when absent. The clock and timers § 22's late `idle` uses.
   held?: PartsInput['held'];
   now?: () => number;
   schedule?: PartsInput['schedule'];
@@ -143,6 +145,24 @@ const phone =
     }
   };
 
+// § 20's calls from the context tracker, each only with the gate open and routing on.
+const contextCalls = (
+  options: RouterOptions,
+  parts: Parts,
+  open: () => boolean,
+): Pick<Router, 'contextHigh' | 'contextReleased'> => {
+  const high = contextHigh(options, parts.write);
+  return {
+    contextHigh: (session, level, tokens, failed) => open() && high(session, level, tokens, failed),
+    contextReleased: (session, pushed) => {
+      if (open())
+        safely(`session ${session}`, () => {
+          options.inbox.release(session, pushed);
+        });
+    },
+  };
+};
+
 export const createRouter = (options: RouterOptions): Router => {
   let sinks: RouterSinks | null = null;
   const open = (): boolean => sinks !== null && routingGate.on(sinks, options.settings);
@@ -154,11 +174,11 @@ export const createRouter = (options: RouterOptions): Router => {
     tree: () => treeIndex(options.sessions),
     covers: (manager, session) => chainScope.covers(options.sessions, manager, session),
   });
-  const high = contextHigh(options, parts.write);
   const overrides = routerOverride({ ...options, parts, live: open, sinks: () => sinks });
   return {
     ...overrides,
     ...quietCalls(parts, open),
+    ...contextCalls(options, parts, open),
     connect: (given) => {
       sinks = given;
     },
@@ -180,11 +200,10 @@ export const createRouter = (options: RouterOptions): Router => {
     limited: (session, since) => {
       if (open()) parts.limited(session, since);
     },
-    contextHigh: (session, level, tokens, failed) => open() && high(session, level, tokens, failed),
-    contextReleased: (session, pushed) => {
+    note: (child, notes) => {
       if (open())
-        safely(`session ${session}`, () => {
-          options.inbox.release(session, pushed);
+        safely(`session ${child}`, () => {
+          parts.write(child, { copies: [], notes });
         });
     },
     operatorWrote: (session, seq) => {

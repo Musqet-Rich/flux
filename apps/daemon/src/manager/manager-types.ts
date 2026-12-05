@@ -37,6 +37,12 @@ export interface ManagerControlOptions {
   // How a `chain` manager wants each child reported (ADR 0042 § 6), recorded at open and send;
   // absent in tests that do not exercise it.
   reports?: ReportStore;
+  // The operator holds (ADR 0042 § 5, hold/create-holds.ts): a held target refuses a manager's
+  // send, close and answer, and the list shows the hold; absent in tests that skip them.
+  holds?: {
+    refuse: (manager: string, target: string) => void;
+    kind: (session: string) => string | null;
+  };
 }
 
 export type ManagerRequest = Extract<

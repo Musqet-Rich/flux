@@ -7,7 +7,7 @@ import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
 import type { RideAlong, SessionSupervisor } from '../supervisor-types.ts';
 import type { Storms, StormsOptions } from './create-storms.ts';
 import { createStorms } from './create-storms.ts';
-import type { Flush, Pace, Timer } from './delivery-pace.ts';
+import type { Flush, HoldGate, Pace, Timer } from './delivery-pace.ts';
 import { deliveryPace } from './delivery-pace.ts';
 import { sendGate } from './send-gate.ts';
 import type { Binding } from './wake-binding.ts';
@@ -37,6 +37,10 @@ import { wakeRows } from './wake-rows.ts';
 // A digest flush that has become due (§ 6, routing/digest-flush.ts) starts a wake as a waking
 // entry does, with the same pacing; a timer waits for the oldest `batch` digest to age out, and a
 // session going idle pokes every `chain` manager above it (delivery-pace.ts `chainAbove`).
+//
+// An operator hold on the manager (§ 5, `hold`) pauses its wakes, except § 13 relays past a hold
+// its send started, which also skip the 2-minute spacing (G28, delivery-pace.ts `pick`); its
+// burst wait starts again when the hold ends. Riding along is unaffected.
 //
 // With the chain gate closed it reads nothing and sends nothing. With `routing: off`
 // (routing-gate.ts) it sends nothing and starts no burst wait, though it still settles a wake turn
@@ -74,6 +78,10 @@ export interface Delivery {
   stormDue: (manager: string) => boolean;
   // The operator switched routing (§ 15): no burst wait carries across the switch.
   switched: () => void;
+  // An operator hold on the manager ended (§ 5): what it held back may go.
+  holdEnded: (session: string) => void;
+  // The operator tapped "release" on its row (`sessions.release`): a tripped breaker resets too.
+  release: (session: string) => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -87,6 +95,8 @@ export interface DeliveryOptions extends StormsOptions {
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   // § 6's digest flush (routing/digest-flush.ts `DigestFlush`); none never flushes.
   flush?: Flush;
+  // The operator holds (§ 5, hold/hold-gate.ts); none holds nothing.
+  hold?: HoldGate;
   now?: () => number;
   schedule?: (run: () => void, ms: number) => Timer;
 }
@@ -100,6 +110,7 @@ interface Core {
   inbox: InboxStore;
   settings: DeliveryOptions['settings'];
   flush: Flush;
+  hold: HoldGate;
   now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
   paces: Map<string, Pace>;
@@ -290,20 +301,25 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
   }
   const t = c.now();
   p.firstAt ??= t;
+  const gather = p.firstAt + firstWaitMs;
+  const due = Math.max(gather, (p.lastAt ?? -Infinity) + spacingMs);
+  const pick = deliveryPace.pick(c.hold(manager, queued), { t, gather, due, flushing });
+  if (pick.held) {
+    p.firstAt = null;
+    return;
+  }
   const { verdict, supervisor } = gate(c, manager, t);
   if (!verdict.open) {
     if (verdict.until !== null) later(c, manager, verdict.until);
     return;
   }
-  const due = Math.max(p.firstAt + firstWaitMs, (p.lastAt ?? -Infinity) + spacingMs);
-  if (t < due || !fromTimer || supervisor === null) {
-    later(c, manager, due);
+  if (pick.ids === null || !fromTimer || supervisor === null) {
+    later(c, manager, pick.at);
     return;
   }
   // The 25th paced wake in an hour trips the breaker instead (§ 11), which shuts the gate.
   if (!c.storms.admit(manager)) return;
-  const ids = queued.map((e) => e.id);
-  deliver(c, manager, ids, supervisor);
+  deliver(c, manager, pick.ids, supervisor);
 };
 
 // The operator is at the session: no wake until 2 minutes after this turn of theirs ends.
@@ -386,6 +402,23 @@ const switched = (c: Core): void => {
   for (const m of c.paces.keys()) if (c.storms.flushDue(m)) poke(c, m, false);
 };
 
+// An operator hold on a `chain` manager ended, or the operator released its row, which resets a
+// tripped breaker too (§ 11): what was held back may go.
+const holdCalls = (c: Core): Pick<Delivery, 'holdEnded' | 'release'> => {
+  const managed = (session: string): boolean =>
+    isOpen(c) && recordOf(c.sessions, session)?.chain === true;
+  return {
+    holdEnded: (session) => {
+      if (managed(session)) poke(c, session, false);
+    },
+    release: (session) => {
+      if (!managed(session)) return;
+      c.storms.reset(session);
+      poke(c, session, false);
+    },
+  };
+};
+
 // The delivery's state from its options: the real clock and timers unless given.
 const coreOf = (options: DeliveryOptions): Core => {
   const now = options.now ?? Date.now;
@@ -393,8 +426,9 @@ const coreOf = (options: DeliveryOptions): Core => {
   const { log, sessions, inbox, settings } = options;
   const storms = createStorms({ ...options, now, schedule });
   const flush = options.flush ?? deliveryPace.noFlush;
+  const hold = options.hold ?? deliveryPace.noHold;
   const state = { paces: new Map(), limits: new Map(), sinks: null, stopped: false };
-  return { log, sessions, inbox, settings, flush, now, schedule, storms, ...state };
+  return { log, sessions, inbox, settings, flush, hold, now, schedule, storms, ...state };
 };
 
 export const createDelivery = (options: DeliveryOptions): Delivery => {
@@ -423,6 +457,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     switched: () => {
       switched(c);
     },
+    ...holdCalls(c),
     stop: () => {
       c.stopped = true;
       c.storms.stop();
