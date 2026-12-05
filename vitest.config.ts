@@ -42,7 +42,19 @@ export default defineConfig({
     ...testRules,
     projects: [
       { extends: true, test: { name: '@flux/protocol', root: 'packages/protocol' } },
-      { extends: true, test: { name: '@flux/daemon', root: 'apps/daemon' } },
+      // Daemon tests run the real thing: git repos, a whole daemon, agent processes that each
+      // cost a Node start. That work alone came within a second of Vitest's 5s default at load
+      // 45 and went past it with parallel full checks running (#223). Nothing in them waits on
+      // a clock, so the budget is sized to the work; a hang still fails.
+      {
+        extends: true,
+        test: {
+          name: '@flux/daemon',
+          root: 'apps/daemon',
+          testTimeout: 20_000,
+          hookTimeout: 20_000,
+        },
+      },
       { extends: true, test: { name: '@flux/relay', root: 'apps/relay' } },
       {
         extends: './apps/pwa/vite.config.ts',

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
 import { closeChild } from './close-child.ts';
+import { exitGrace } from '../test/exit-grace.ts';
 
 // The process boundary is real: a fixture-replaying agent that leaves on stdin EOF, and one
 // that ignores EOF and SIGTERM alike, as an agent blocked inside an MCP call does.
@@ -50,7 +51,7 @@ const gone = (pid: number | undefined): boolean => {
 
 test('an agent that leaves on stdin EOF is closed at the first stage', async () => {
   const { child, exited, stages, log } = start(fake);
-  expect(await closeChild(child, exited, { graceMs: 5000, log })).toBe(0);
+  expect(await closeChild(child, exited, { ...exitGrace, log })).toBe(0);
   expect(stages).toEqual(['stdin closed']);
   expect(gone(child.pid)).toBe(true);
 });

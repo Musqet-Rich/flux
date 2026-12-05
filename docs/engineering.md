@@ -103,7 +103,7 @@ Vitest everywhere. `pnpm test` runs all packages; `pnpm run check` runs them wit
 - PWA: component tests with `@vue/test-utils` for anything with logic; composables tested directly. No snapshot tests.
 - E2E: one Playwright flow (`e2e/flow.test.ts`: pair → create session → send → see reply → comment → send → reload) run against the real relay and daemon from `dist` and the built PWA (service worker included), with the daemon's fixture-replaying fake agent behind `FLUX_CLAUDE` (`e2e/fake-claude.sh`). `pnpm run e2e` builds and runs it; `pnpm exec playwright install chromium` once first. Chromium only. It is its own CI job (`e2e`, required by the ruleset like the other five), not part of `pnpm run check`: it needs a browser and the build, and takes seconds on top of the unit gate. The harness lives at the root (`e2e/`, `playwright.config.ts`), type-checked by the root tsconfig, and imports nothing from the packages. It stays one flow: a new screen gets a step here, not a new spec.
 - A bug fix includes a test that fails without the fix.
-- Tests are deterministic. No sleeps; await the thing.
+- Tests are deterministic. No sleeps; await the thing. A test that closes a child process which leaves on stdin EOF gives it a grace no loaded box will outrun (`test/exit-grace.ts`), but still well inside the test timeout, so a regression is killed and fails rather than hanging; only a test about escalation shortens it. Daemon tests spawn real processes, so their timeout (`vitest.config.ts`) is longer than the default; it catches hangs and does not stand in for a wait.
 
 ## Dependencies
 

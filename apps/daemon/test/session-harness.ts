@@ -36,7 +36,8 @@ const spawner =
       command,
       ...(request.resume === undefined ? {} : { resume: request.resume }),
       env: { ...process.env, FLUX_FAKE_FIXTURE: fixture, ...extraEnv },
-      close: { graceMs: 100 },
+      // exit-grace.ts's grace, written out because this file is at its import limit.
+      close: { graceMs: 8000 },
     });
     h.agents.push(agent);
     return agent;
