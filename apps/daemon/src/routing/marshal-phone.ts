@@ -114,14 +114,22 @@ const joined = (verdict: PhoneVerdict, held: readonly Held[], n: Notify): PhoneV
     : (today([...held, { n, repeat: verdict.kind === 'mute' }]) ?? verdict);
 
 // A relay: its new question (a `needs:`, a trailing one), else as today, else as an idle.
-const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>) => {
-  if (outcome?.asked === 'new') return push(asking, 'notify', outcome.text);
+const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>, asked: boolean) => {
+  if (outcome?.asked === 'new' && !asked) return push(asking, 'notify', outcome.text);
   // Any question the outcome did not count as new was a repeat.
   const items = turn.notifies.map((n) => ({ n, repeat: question(n) }));
   return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
 };
 
-const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
+// `asked`: a question (an ask) already went to the phone since the operator's last write or
+// answer, so the turn's own question is a repeat (§ 19).
+const wakeEnd = (
+  o: MarshalOptions,
+  tree: TreeIndex,
+  session: string,
+  turn: OpenTurn,
+  asked: boolean,
+) => {
   const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
   const relay = relayMarks.carried(o.marks, tree, session, carried);
@@ -131,8 +139,8 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
     const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
     return push('always', 'notify', stopped);
   }
-  if (relay) return relayed(turn, outcome);
-  if (outcome?.asked === 'new') return push(asking, 'notify', text);
+  if (relay) return relayed(turn, outcome, asked);
+  if (outcome?.asked === 'new') return asked ? mute : push(asking, 'notify', text);
   if (outcome !== undefined && !outcome.reported && outcome.asked === null) {
     return push(['ask'], 'notify', text);
   }
@@ -148,11 +156,12 @@ const ended = (
   tree: TreeIndex,
   session: string,
   turn: OpenTurn,
-  held: readonly Held[],
+  kept: { held: readonly Held[]; asked: boolean },
 ) => {
   const { sources } = turn;
+  const { held, asked } = kept;
   if (!sources.includes('wake')) return flat;
-  if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn);
+  if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn, asked);
   relayMarks.carried(o.marks, tree, session, wakeQuestion.latest(o.inbox, session));
   return today(held) ?? flat;
 };

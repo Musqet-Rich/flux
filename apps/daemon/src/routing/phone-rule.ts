@@ -52,6 +52,13 @@ const ends = (event: KnownEvent): boolean =>
 const isIdle = (event: KnownEvent): boolean =>
   event.type === 'session.state' && event.payload.state === 'idle';
 
+// What a turn's end reads: the notifies it held, and whether a question was asked since the
+// operator's last write or answer.
+const kept = (k: Kept, session: string) => ({
+  held: k.held.get(session) ?? [],
+  asked: k.asked.has(session),
+});
+
 const taken = (k: Kept, session: string): PhoneVerdict => {
   const verdict = k.idles.get(session) ?? flat;
   k.idles.delete(session);
@@ -106,20 +113,20 @@ const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): 
   if (isIdle(event)) return taken(k, session);
   if (event.type === 'notify') return notified(o, k, event);
   const turn = o.peek(session);
-  // An ask is a question too (§ 19): a later notify asking again is a repeat until the operator
-  // writes or answers. A wake turn's waits with its notifies.
+  // An ask is a question too (§ 19), and pushes at once, flat, on any turn: a later notify asking
+  // again, held or not, is a repeat until the operator writes or answers.
   if (event.type === 'ask') {
-    if (turn?.sources.includes('wake') !== true) k.asked.add(session);
+    k.asked.add(session);
     return flat;
   }
   // A turn that starts with a wake turn still open (a nudge sequence carried on past its end):
   // that turn's stamp rides this frame, before the reset.
   if (event.type === 'turn.started' && turn !== null) {
-    return marshalPhone.ended(o, tree, session, turn, k.held.get(session) ?? []);
+    return marshalPhone.ended(o, tree, session, turn, kept(k, session));
   }
   if (!ends(event) || turn === null) return flat;
   if (event.type === 'turn.ended') k.idles.set(session, marshalPhone.idle(turn.sources));
-  return marshalPhone.ended(o, tree, session, turn, k.held.get(session) ?? []);
+  return marshalPhone.ended(o, tree, session, turn, kept(k, session));
 };
 
 const unrouted = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): PhoneVerdict => {
