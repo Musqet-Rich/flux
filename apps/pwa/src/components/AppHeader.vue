@@ -14,7 +14,8 @@ import UnknownDevice from './UnknownDevice.vue';
 // session's title (TreeDrawer), the daemon picker living in the tree's header; on a wider
 // screen nothing at its start, the tree being the sidebar's (TreeSidebar, which Shell places).
 // Then the command runner, help and settings buttons; under it, the banners for an open daemon
-// that no longer knows this device and for an app older than the daemon. It owns the help
+// that no longer knows this device, for an app older than the daemon and for a daemon older
+// than the app (whose Update opens settings). It owns the help
 // modal its button opens, a created help session coming out as a `select`. Its own component
 // so Shell keeps its dependency budget; `screen` is the route name, so the runner and settings
 // buttons can show which of them is open.
@@ -85,7 +86,7 @@ const onHelpCreated = (session: { session: string }): void => {
   <HelpModal v-if="helpOpen" :store="store" @created="onHelpCreated" @close="helpOpen = false" />
   <UnknownDevice :store="store" />
   <StaleApp :store="store" />
-  <OldBox :store="store" />
+  <OldBox :store="store" @update="$emit('settings')" />
 </template>
 
 <style scoped>
