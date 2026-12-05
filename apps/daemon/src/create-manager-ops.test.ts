@@ -53,6 +53,7 @@ const setup = async () => {
     git: {
       branches: () => Promise.resolve([]),
       revParse: () => Promise.resolve('abc123'),
+      fetchOrigin: () => Promise.resolve(null),
       addWorktree: (repo: string) => {
         worktrees.push(repo);
         return Promise.resolve();

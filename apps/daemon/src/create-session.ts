@@ -41,6 +41,20 @@ const undoStep = async (what: string, step: () => Promise<void>): Promise<void> 
   }
 };
 
+// The rev a new session's base is read from. An existing branch is its own. A manager's new branch
+// (friction F13) fetches `origin` first, so an explicit base like `origin/main` is current too,
+// and with none given starts from the remote's default branch (fetch-origin.ts). The operator's
+// keeps the repository's `HEAD`.
+const baseRev = async (
+  ctx: HandlerContext,
+  spec: SessionSpec,
+  exists: boolean,
+): Promise<string> => {
+  if (exists) return spec.base ?? spec.branch;
+  const fetched = spec.opener === undefined ? null : await ctx.git.fetchOrigin(spec.repo);
+  return spec.base ?? fetched ?? 'HEAD';
+};
+
 export const createSession = async (
   ctx: HandlerContext,
   spec: SessionSpec,
@@ -49,7 +63,7 @@ export const createSession = async (
     throw new DaemonError('agent_unavailable', `${spec.harness} is not installed on the box`);
   }
   const exists = (await ctx.git.branches(spec.repo)).includes(spec.branch);
-  const base = await ctx.git.revParse(spec.repo, spec.base ?? (exists ? spec.branch : 'HEAD'));
+  const base = await ctx.git.revParse(spec.repo, await baseRev(ctx, spec, exists));
   const session = crypto.randomUUID();
   // `worktreesDir` is a normalised absolute path and `session` a UUID, so this is `join` here.
   const worktree = `${ctx.worktreesDir}/${session}`;
