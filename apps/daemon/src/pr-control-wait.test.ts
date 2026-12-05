@@ -214,6 +214,56 @@ test('a wait the daemon halts under looks once more at what the last poll read',
   });
 });
 
+// A poller whose polls each run `during`, then report, in turn, `outcomes`: true for a poll done,
+// false for one the daemon halted part way through.
+const pollsThen = (
+  h: ReturnType<typeof setup>['h'],
+  options: ReturnType<typeof setup>['options'],
+  during: () => Promise<void>,
+  outcomes: boolean[],
+) => ({
+  ...options,
+  prPoller: {
+    watch: h.poller.watch,
+    known: h.poller.known,
+    cache: h.poller.cache,
+    polled: async (): Promise<boolean> => {
+      await during();
+      return outcomes.shift() ?? false;
+    },
+  },
+});
+
+// Friction 13: the halted look carries the read before it as `prior`, so a third head read twice,
+// the second time by the halted poll, is `moved` there as on the normal path.
+test('a halted look counts the read before it: a head moved past the named commit', async () => {
+  const { h, options } = setup();
+  h.github.set('o/r#7', { head: 'aaaa1', checks: 'PENDING', running: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  h.github.set('o/r#7', { head: 'cccc3', checks: 'PENDING', running: ['test'] });
+  const halting = pollsThen(h, options, () => h.poller.tick(), [true, false]);
+  expect(await prControl.wait(halting, wait('checks', { sha: 'bbbb2' }))).toMatchObject({
+    outcome: 'moved',
+    sighting: { state: { headSha: 'cccc3' } },
+  });
+});
+
+// Friction 14: a halted poll that read nothing new judges nothing, so an old read is not answered
+// from by time alone, as the normal path would not: a head with no check, past the grace.
+test('a halted poll that read nothing new answers nothing, past the no-checks grace', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', {});
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  const later = (): Promise<void> => {
+    clock.ms += 3 * 60_000;
+    return Promise.resolve();
+  };
+  const halting = pollsThen(h, options, later, [false]);
+  await expect(prControl.wait(halting, wait('checks'))).rejects.toThrow('the daemon is stopping');
+});
+
 test('a daemon that halts does not answer a wait from an old read', async () => {
   const { h, options, clock } = setup();
   h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
