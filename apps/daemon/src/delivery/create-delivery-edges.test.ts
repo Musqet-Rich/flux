@@ -14,13 +14,13 @@ const flush = (): Promise<void> =>
     setImmediate(resolve);
   });
 
-const ride = (h: DeliveryHarness): string | null => h.delivery.rideAlong('m');
+const ride = (h: DeliveryHarness) => h.delivery.rideAlong('m');
 
 test('every queued entry rides along, digest too, and settles with the turn', () => {
   const h = deliveryHarness();
   h.add({ id: 'e1' });
   h.add({ id: 'e2', kind: 'note', waking: false });
-  expect(ride(h)?.split('\n')[0]).toBe('[flux wake] 2 entries; context unknown');
+  expect(ride(h)?.text.split('\n')[0]).toBe('[flux wake] 2 entries; context unknown');
   expect(h.states()).toEqual({ e1: 'in_flight', e2: 'in_flight' });
   expect(h.log.read('m', 0).events.map((e) => e.type)).toEqual(['wake']);
   h.append('m', 'turn.started', { provenance: ['operator', 'wake'] });
@@ -96,5 +96,32 @@ test('a burst wait begun before routing went off starts again when it comes back
   h.advance(4000);
   expect(h.sent).toEqual([]);
   h.advance(1000);
+  expect(h.sent).toHaveLength(1);
+});
+
+// A routing switch with no poke between (the manager running throughout) forgets the wait too.
+test('a burst wait does not survive routing switched off and on while the manager runs', () => {
+  const h = deliveryHarness();
+  h.manager.state = 'running';
+  h.add({ id: 'e1' });
+  h.routing.on = false;
+  h.delivery.switched();
+  h.routing.on = true;
+  h.delivery.switched();
+  h.advance(10 * minute);
+  h.manager.state = 'idle';
+  h.add({ id: 'e2', kind: 'blocked' });
+  h.advance(4000);
+  expect(h.sent).toEqual([]);
+  h.advance(1000);
+  expect(h.sent).toHaveLength(1);
+});
+
+test('a ride whose write never reached the agent sends its entries back as failed', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  ride(h)?.failed();
+  expect(h.entries()).toMatchObject([{ id: 'e1', state: 'queued', failures: 1 }]);
+  h.advance(5000);
   expect(h.sent).toHaveLength(1);
 });

@@ -1,5 +1,3 @@
-import type { CodeRef } from '@flux/protocol';
-
 import type { ImageBlock } from './attachment-images.ts';
 import { attachmentImages } from './attachment-images.ts';
 import { contextWindow } from './claude/context-window.ts';
@@ -10,11 +8,12 @@ import { renderPrompt } from './render-prompt.ts';
 import type { Context } from './supervisor-context.ts';
 import { supervisorContext } from './supervisor-context.ts';
 import { supervisorTurns } from './supervisor-turns.ts';
+import type { Outgoing } from './supervisor-write.ts';
 import { supervisorWrite } from './supervisor-write.ts';
 import type {
   AttachedRecord,
   Mapped,
-  Reply,
+  RideAlong,
   SendFrom,
   SessionSupervisor,
   SupervisorOptions,
@@ -50,7 +49,7 @@ const {
 const turnProvenance = supervisorContext.provenance;
 
 const { markWrite, operatorAt, startsTurn } = supervisorTurns;
-const { closedMeanwhile, fileContent, logged, rideOf, senderOf } = supervisorWrite;
+const { closedMeanwhile, fileContent, payloadOf, rideOf, senderOf } = supervisorWrite;
 const { stepper, stepped } = supervisorContext.managerStep;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
@@ -236,25 +235,11 @@ const headBeforeSpawn = (ctx: Context): Promise<void> => {
   return ctx.spawnCheck;
 };
 
-interface Outgoing {
-  text: string;
-  refs: CodeRef[];
-  commentIds: string[];
-  reply: Reply | null;
-  attachments: AttachedRecord[];
-  from: SendFrom;
-  draftOf?: number;
-  ride?: () => string | null;
-  compact?: boolean;
-  // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
-  step?: { manager: string };
-}
-
 // A write is delivered as it arrives, or held while a nudge sequence runs first: logged at once
 // with `deferred`, so its seq is the caller's as usual, and delivered later without a new row.
 const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const { closes } = ctx;
-  const { text, refs, reply, attachments } = out;
+  const { text, refs, attachments } = out;
   const [contents, images] = await Promise.all([
     Promise.all(refs.map((ref) => fileContent(ctx, ref))),
     attachmentImages(attachments),
@@ -269,25 +254,40 @@ const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const step = out.step === undefined ? null : stepper(ctx);
   const starts = startsTurn(ctx);
   const admission = ctx.sequence?.admit(text, out.from, starts) ?? 'pass';
-  const payload = {
-    text,
-    ...(refs.length === 0 ? {} : { refs }),
-    ...(out.commentIds.length === 0 ? {} : { commentIds: out.commentIds }),
-    ...(reply === null ? {} : { replyTo: reply.seq }),
-    ...(attachments.length === 0 ? {} : { attachments: logged(attachments) }),
-    ...(admission === 'pass' ? {} : { deferred: true }),
-    ...(out.draftOf === undefined ? {} : { draftOf: out.draftOf }),
-  };
   const rode = admission === 'pass' ? rideOf(ctx, text, out.ride, starts) : null;
+  // Entries that rode along with a write that never reached the agent go back as failed.
+  try {
+    return await logAndSend(ctx, out, { contents, images, step, starts, admission, rode });
+  } catch (error) {
+    rode?.failed();
+    throw error;
+  }
+};
+
+interface Prepared {
+  contents: (string | null)[];
+  images: ImageBlock[];
+  step: ReturnType<typeof stepper> | null;
+  starts: boolean;
+  admission: ReturnType<ContextSequence['admit']>;
+  rode: RideAlong | null;
+}
+
+// The write logged, then delivered, sent as a step or held; nothing is awaited before it is sent.
+const logAndSend = async (ctx: Context, out: Outgoing, w: Prepared): Promise<number> => {
+  const { text, refs, reply, attachments } = out;
+  const { images, step, starts, admission, rode } = w;
+  const payload = payloadOf(out, admission !== 'pass');
   const event = append(ctx, { type: 'msg.user', payload });
-  const prompt = renderPrompt({ text, refs, contents, reply, attachments });
+  const prompt = renderPrompt({ text, refs, contents: w.contents, reply, attachments });
   if (step !== null && out.step !== undefined) {
     return stepped(ctx, { text: prompt, seq: event.seq, manager: out.step.manager }, step);
   }
   if (admission === 'pass') {
     const compact = out.compact === true ? { compact: true } : {};
     const rider = rode === null ? {} : { senders: ['wake', out.from] satisfies SendFrom[] };
-    const agentPrompt = meter.appended(ctx, text, rode === null ? prompt : `${rode}\n\n${prompt}`);
+    const ridden = rode === null ? prompt : `${rode.text}\n\n${prompt}`;
+    const agentPrompt = meter.appended(ctx, text, ridden);
     deliver(ctx, agentPrompt, images, attachments, out.from, starts, {
       ...compact,
       ...rider,

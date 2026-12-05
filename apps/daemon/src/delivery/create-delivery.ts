@@ -5,7 +5,7 @@ import { routingGate } from '../routing/routing-gate.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { InboxStore, WakeOutcome } from '../routing/create-inbox-store.ts';
-import type { SessionSupervisor } from '../supervisor-types.ts';
+import type { RideAlong, SessionSupervisor } from '../supervisor-types.ts';
 import { sendGate } from './send-gate.ts';
 import type { Binding } from './wake-binding.ts';
 import { wakeBinding } from './wake-binding.ts';
@@ -48,9 +48,11 @@ export interface Delivery {
   // The operator wrote to the session: a turn it joins counts as theirs for pacing.
   operatorWrote: (session: string) => void;
   // The operator's write is about to start a turn on the session (§ 7, Riding along): its queued
-  // entries go with it, moved to `in_flight` under a `wake` row logged now. Their wake text, or
-  // null when nothing rides.
-  rideAlong: (session: string) => string | null;
+  // entries go with it, moved to `in_flight` under a `wake` row logged now. Their wake text and
+  // what settles them as failed should the write not reach the agent; null when nothing rides.
+  rideAlong: (session: string) => RideAlong | null;
+  // The operator switched routing (§ 15): no burst wait carries across the switch.
+  switched: () => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -205,12 +207,25 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
 // Every queued entry goes with the operator's write, waking or not, with no pacing or send gate:
 // the operator is sending anyway. Not while a wake is in flight, nor to an archived or `down`
 // manager.
-const rideAlong = (c: Core, manager: string): string | null => {
+const rideAlong = (c: Core, manager: string): RideAlong | null => {
   if (!isOpen(c) || !routingOn(c) || paceOf(c, manager).binding !== null) return null;
   const r = recordOf(c.sessions, manager);
   if (r?.chain !== true || r.archived || r.down === true) return null;
   const ids = c.inbox.entries(manager, ['queued']).map((e) => e.id);
-  return ids.length === 0 ? null : (claim(c, manager, ids)?.text ?? null);
+  const claimed = ids.length === 0 ? null : claim(c, manager, ids);
+  if (claimed === null) return null;
+  const { binding, text } = claimed;
+  const failed = (): void => {
+    settle(c, manager, binding, 'failed');
+  };
+  return { text, failed };
+};
+
+// A burst wait is forgotten, its timer with it.
+const forget = (p: Pace): void => {
+  p.firstAt = null;
+  p.timer?.cancel();
+  p.timer = null;
 };
 
 const gate = (c: Live, manager: string, at: number) => {
@@ -234,9 +249,7 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
   // With routing off no burst wait runs on, so one begun before the switch never cuts short the
   // first wait after it.
   if (!routingOn(c)) {
-    p.firstAt = null;
-    p.timer?.cancel();
-    p.timer = null;
+    forget(p);
     return;
   }
   const queued = c.inbox.entries(manager, ['queued']);
@@ -331,6 +344,9 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       operatorTurn(c, session);
     },
     rideAlong: (session) => rideAlong(c, session),
+    switched: () => {
+      for (const p of c.paces.values()) forget(p);
+    },
     stop: () => {
       c.stopped = true;
       for (const p of c.paces.values()) p.timer?.cancel();

@@ -96,7 +96,7 @@ const sendMessage = async (
   const supervisor = ctx.supervisor(record);
   const { text, draftOf } = params;
   // Queued inbox entries ride along with it to a `chain` manager (ADR 0042 § 7).
-  const ride = (): string | null => ctx.delivery?.rideAlong(params.session) ?? null;
+  const ride = () => ctx.delivery?.rideAlong(params.session) ?? null;
   const seq = await supervisor.send(
     text,
     refs,
