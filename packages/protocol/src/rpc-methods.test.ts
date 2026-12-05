@@ -182,6 +182,8 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['attach.delete', { attachmentId: 'a', session: null }, false],
   ['attach.delete', {}, false],
   ['daemon.update', { version: '1.2.3' }, true],
+  ['daemon.update', { version: '1.2.3', now: true }, true],
+  ['daemon.update', { version: '1.2.3', now: 'yes' }, false],
   ['daemon.update', { version: 1 }, false],
   ['daemon.update', {}, false],
   ['daemon.checkUpdate', {}, true],

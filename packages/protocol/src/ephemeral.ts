@@ -50,8 +50,17 @@ export type Ephemeral =
   | { type: 'device.revoked'; deviceId: string }
   // Self-update progress and failure (ADR 0022), session-less like `device.revoked`: the daemon
   // reports each phase as it fetches, verifies, installs and restarts, or the reason it aborted.
-  // Success has no event; the daemon exits and the device reads the new `hello.version`.
-  | { type: 'update.progress'; phase: UpdatePhase }
+  // Success has no event; the daemon exits and the device reads the new `hello.version`. While it
+  // waits for busy sessions before the swap (`draining`, ADR 0048) it also names the `target`, how
+  // many sessions are still `busy` and the time it goes ahead regardless (`until`, ISO 8601),
+  // restated every half minute so a device that connects meanwhile sees it.
+  | {
+      type: 'update.progress';
+      phase: UpdatePhase;
+      target?: string;
+      busy?: number;
+      until?: string;
+    }
   | { type: 'update.failed'; reason: UpdateFailReason }
   // Command runner (ADR 0026), session-less like the update events: the daemon streams a one-off
   // command's output as it arrives and reports its exit. `runId` names the run; nothing is logged.
@@ -64,7 +73,7 @@ export type Ephemeral =
       truncated: boolean;
     };
 
-export type UpdatePhase = 'fetching' | 'verifying' | 'installing' | 'restarting';
+export type UpdatePhase = 'fetching' | 'verifying' | 'draining' | 'installing' | 'restarting';
 
 export type ShellStream = 'stdout' | 'stderr';
 
@@ -75,7 +84,13 @@ export type UpdateFailReason =
   | 'unsupported'
   | 'disk_error';
 
-const updatePhases: readonly UpdatePhase[] = ['fetching', 'verifying', 'installing', 'restarting'];
+const updatePhases: readonly UpdatePhase[] = [
+  'fetching',
+  'verifying',
+  'draining',
+  'installing',
+  'restarting',
+];
 const updateFailReasons: readonly UpdateFailReason[] = [
   'bad_signature',
   'download_failed',
@@ -99,10 +114,16 @@ const isTreeFrame = (v: Record<string, unknown>): boolean =>
       isOptional(v['down'], isBoolean) &&
       isOptional(v['wasUnder'], isString);
 
+const isProgress = (v: Record<string, unknown>): boolean =>
+  isOneOf(v['phase'], updatePhases) &&
+  isOptional(v['target'], isString) &&
+  isOptional(v['busy'], isInteger) &&
+  isOptional(v['until'], isString);
+
 const is = (v: unknown): v is Ephemeral => {
   if (!isRecord(v)) return false;
   if (v['type'] === 'device.revoked') return isString(v['deviceId']);
-  if (v['type'] === 'update.progress') return isOneOf(v['phase'], updatePhases);
+  if (v['type'] === 'update.progress') return isProgress(v);
   if (v['type'] === 'update.failed') return isOneOf(v['reason'], updateFailReasons);
   if (v['type'] === 'shell.output') {
     return isString(v['runId']) && isOneOf(v['stream'], shellStreams) && isString(v['chunk']);

@@ -5,6 +5,7 @@ import type { AttachedControl } from './attach-control.ts';
 import { attachControl } from './attach-control.ts';
 import type { HostTransport, ShellRunner, TransportStatus } from './connect-relay.ts';
 import { connectRelay, createShellRunner } from './connect-relay.ts';
+import type { BoxSessions, DaemonUpdate, UpdateDeps } from './create-update-service.ts';
 import { createUpdateService } from './create-update-service.ts';
 import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
@@ -64,6 +65,8 @@ export interface DaemonConfig {
   // The account Claude Code is logged in as now (claude-account-reader.ts), read at each Claude
   // spawn and `rate_limit` reading; absent, no account is recorded.
   claudeAccount?: () => SessionAccount | null;
+  // Tests only: the self-update's fetch, keys, exit and wait clock (create-update-service.ts).
+  update?: UpdateDeps;
 }
 
 export interface Daemon {
@@ -96,6 +99,8 @@ interface Parts {
   // Sends the `restarted` push when a start drops held writes or interrupted routed work (ADR
   // 0042 §§ 12, 20).
   push: Notifier['push'];
+  // Tells each session a self-update stopped, after its start (ADR 0048).
+  update: Pick<DaemonUpdate, 'tell'>;
 }
 
 // Store first so a device that is already gone from trust cannot re-handshake while its channel
@@ -133,6 +138,10 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     await parts.control.listen();
     parts.transport.start();
     parts.services.prPoller.start();
+    // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
+    if (settled.updated !== undefined) {
+      void parts.update.tell(settled.updated, settled.restarted ?? []);
+    }
     return settled;
   } catch (error) {
     state.lock.release();
@@ -241,7 +250,7 @@ const emitter =
     sinks: Pick<
       Services,
       'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller'
-    >,
+    > & { update: Pick<DaemonUpdate, 'observe'> },
   ) =>
   (event: FluxEvent): void => {
     sinks.accountUsage.observe(event);
@@ -254,6 +263,7 @@ const emitter =
     sinks.attention.observe(event);
     sinks.delivery.observe(event);
     sinks.prPoller.observe(event);
+    sinks.update.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -267,7 +277,7 @@ const signals = (
   services: Pick<
     Services,
     'context' | 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller'
-  >,
+  > & { update: Pick<DaemonUpdate, 'observe'> },
 ) => {
   const { context, router, attention } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
@@ -290,9 +300,10 @@ const signals = (
 
 // The session supervisor pool, with an optional close-grace override folded in (the object spread
 // keeps `exactOptionalPropertyTypes` happy when the config leaves it unset). Each Claude spawn
-// records its account (a no-op until `signals` connects the reader).
+// records its account (a no-op until `signals` connects the reader). Every agent exit reaches the
+// self-update too, since the exit takes the session's tasks with it (ADR 0048).
 const buildSupervisors = (
-  services: Services,
+  services: Services & { update: Pick<DaemonUpdate, 'exited'> },
   pool: ReturnType<typeof createAgentCommands>['pool'],
   emit: (event: FluxEvent) => void,
   emitEphemeral: (data: Ephemeral) => void,
@@ -301,6 +312,13 @@ const buildSupervisors = (
   createSupervisorPool({
     ...services,
     ...pool,
+    router: {
+      ...services.router,
+      exited: (session, caused) => {
+        services.router.exited(session, caused);
+        services.update.exited(session, caused);
+      },
+    },
     emit,
     emitEphemeral,
     claudeAccount: services.accountUsage.spawned,
@@ -313,7 +331,7 @@ interface ContextExtra {
   supervisors: SupervisorPool;
   forget: (session: string) => void;
   revokeDevice: (deviceId: string) => Promise<void>;
-  update: ReturnType<typeof createUpdateService>;
+  update: DaemonUpdate;
   shell: ShellRunner;
 }
 
@@ -346,13 +364,27 @@ const connectDelivery = (
   services.delivery.connect({ ...sinks, treeChanged: services.attention.treeChanged, ...gated });
 };
 
+// A write into a session as the box (ADR 0048), an archived session left alone; and whether a
+// write sent to it still waits for a turn.
+const boxSessions = (services: Services, supervisors: () => SupervisorPool): BoxSessions => ({
+  write: (session, text) => {
+    const record = services.sessions.get(session);
+    return record.archived ? Promise.resolve() : supervisors().get(record).send(text);
+  },
+  pending: (session) => supervisors().get(services.sessions.get(session)).unconsumed(),
+});
+
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { dataDir, relayUrl, pushSubject: subject } = config;
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
   const notifier = await openNotifier(services, subject);
-  const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, services);
+  const write = boxSessions(services, () => supervisors);
+  const stop = (): Promise<void> => daemon.stop();
+  const update = createUpdateService(config, () => transport, stop, write, config.update);
+  const sinks = { ...services, update };
+  const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({
     ...services,
     dataDir,
@@ -364,13 +396,8 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     ctx: () => ctx,
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
-  const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config.closeGraceMs);
+  const supervisors = buildSupervisors(sinks, pool, emit, emitEphemeral, config.closeGraceMs);
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
-  const update = createUpdateService(
-    config,
-    () => transport,
-    () => daemon.stop(),
-  );
   const ctx = daemonContext(services, config, {
     notifier,
     agents,
@@ -389,7 +416,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     handlers,
     onDeviceGone: shell.disconnect,
   });
-  const push = notifier.push;
-  const daemon = assemble({ services, supervisors, transport, control, gate, agents, shell, push });
+  const parts = { services, supervisors, transport, control, gate, agents, shell, update };
+  const daemon = assemble({ ...parts, push: notifier.push });
   return daemon;
 };

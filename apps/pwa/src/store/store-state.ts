@@ -121,11 +121,13 @@ export interface StoreError {
 // A daemon self-update in progress (ADR 0022). `target` is the version being installed, null when
 // idle; `phase` follows the `update.progress` ephemerals; `failed` carries an `update.failed`
 // reason. Success has no event: the channel drops, reconnect brings the new `hello.version`, and
-// the store clears this back to idle.
+// the store clears this back to idle. `drain` is set while the box waits for busy sessions before
+// the swap (ADR 0048): how many are busy and when it goes ahead regardless.
 export interface DaemonUpdate {
   target: string | null;
   phase: UpdatePhase | null;
   failed: UpdateFailReason | null;
+  drain: { busy: number; until: string } | null;
 }
 
 // The last `daemon.checkUpdate` result (ADR 0021/0022): what the box discovered and its verify-
@@ -337,7 +339,7 @@ export const storeState = (): StoreState =>
     hierarchy: false,
     leftUnassigned: {},
     preview: false,
-    update: { target: null, phase: null, failed: null },
+    update: { target: null, phase: null, failed: null, drain: null },
     updateCheck: null,
     error: null,
     push: 'unavailable',

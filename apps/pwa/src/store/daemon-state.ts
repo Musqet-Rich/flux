@@ -62,7 +62,7 @@ const blank = (i: StoreInternals): void => {
   s.hierarchy = false;
   s.leftUnassigned = {};
   s.preview = false;
-  s.update = { target: null, phase: null, failed: null };
+  s.update = { target: null, phase: null, failed: null, drain: null };
   s.updateCheck = null;
   s.push = 'unavailable';
   s.sessions = [];

@@ -1,6 +1,7 @@
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { settleAsks } from './settle-asks.ts';
+import type { SelfUpdate } from './self-update-marker.ts';
 import { selfUpdateMarker } from './self-update-marker.ts';
 import type { HeldAtStart } from './settle-held-writes.ts';
 import { settleHeldWrites } from './settle-held-writes.ts';
@@ -29,6 +30,11 @@ export interface Settled {
   // read only where held writes are settled), for ADR 0042 § 12's restart (settle-restart.ts).
   interrupted?: string[];
   selfUpdate?: boolean;
+  // What that self-update's marker said: the sessions it stopped, to be told after the start
+  // (ADR 0048). Absent after any other start.
+  updated?: SelfUpdate;
+  // The sessions the start left a manager's `restarted` entry for (ADR 0042 § 12).
+  restarted?: string[];
 }
 
 export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOptions): Settled => {
@@ -47,7 +53,8 @@ export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOption
     settled.interrupted.push(session);
   }
   if (heldWrites === undefined) return settled;
-  const selfUpdate = selfUpdateMarker.consume(heldWrites.dataDir, heldWrites.now);
+  const updated = selfUpdateMarker.consume(heldWrites.dataDir, heldWrites.now);
+  const selfUpdate = updated !== null;
   const resume = settleHeldWrites.settle({ ...heldWrites, log, sessions }, selfUpdate);
-  return { ...settled, resume, selfUpdate };
+  return { ...settled, resume, selfUpdate, ...(updated === null ? {} : { updated }) };
 };

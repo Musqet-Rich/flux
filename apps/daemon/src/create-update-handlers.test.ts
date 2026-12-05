@@ -28,8 +28,9 @@ const fixture = (over: Partial<UpdateService>): Fixture => {
   const update: UpdateService = {
     currentVersion: '1.0.0',
     distDir: '/opt/flux/dist',
-    apply: (target) => {
-      calls.push(target);
+    apply: (target, now) => {
+      calls.push(now === true ? `${target} now` : target);
+      return null;
     },
     check: () => Promise.resolve(idleCheck),
     ...over,
@@ -39,10 +40,14 @@ const fixture = (over: Partial<UpdateService>): Fixture => {
 
 // The handler validates synchronously (the router wraps the call in try/catch); resolve first so
 // a refusal surfaces as a rejected promise for `.rejects`, exactly as the awaited router sees it.
-const run = (update: UpdateService, target: string): Promise<Record<string, never>> =>
+const run = (
+  update: UpdateService,
+  target: string,
+  now?: boolean,
+): Promise<Record<string, never>> =>
   Promise.resolve().then(() =>
     createUpdateHandlers({ update } as unknown as HandlerContext)['daemon.update'](
-      { version: target },
+      now === undefined ? { version: target } : { version: target, now },
       peer,
     ),
   );
@@ -51,6 +56,21 @@ test('a valid newer target returns {} at once and kicks off the update', async (
   const { update, calls } = fixture({ currentVersion: '1.0.0' });
   await expect(run(update, '1.2.0')).resolves.toEqual({});
   expect(calls).toEqual(['1.2.0']);
+});
+
+test('`now` is passed on, to end a wait for busy sessions (ADR 0048)', async () => {
+  const { update, calls } = fixture({ currentVersion: '1.0.0' });
+  await run(update, '1.2.0', true);
+  await run(update, '1.2.0', false);
+  expect(calls).toEqual(['1.2.0 now', '1.2.0']);
+});
+
+test('a call while another version is under way is refused as conflict (ADR 0048)', async () => {
+  const { update } = fixture({ apply: () => '1.2.0' });
+  await expect(run(update, '1.3.0')).rejects.toMatchObject({
+    code: 'conflict',
+    message: 'an update to 1.2.0 is under way',
+  });
 });
 
 test('a dev build (no dist dir) is refused as unsupported and starts nothing', async () => {

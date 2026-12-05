@@ -12,13 +12,19 @@ import { verifyManifest } from './verify-manifest.ts';
 // the running bundle, then stop and exit for the supervisor to restart into the new code. Every
 // side effect is injected — fetch, ephemeral emit, the daemon's graceful stop, process exit, the
 // install directory — so the whole path is unit-tested with an ephemeral signing key and no real
-// network or process exit. ORDERING IS LOAD-BEARING: verify before any swap, all swaps before the
-// exit, and never swap or exit on any failure. Never throws (engineering.md § TypeScript).
+// network or process exit. ORDERING IS LOAD-BEARING: verify before any swap, the wait for busy
+// sessions after the verify (a release that fails it never warns anyone) and before the swap (so
+// no agent spawned while waiting runs a newer MCP entry than the daemon serving it), all swaps
+// before the exit, and never swap or exit on any failure. Never throws (engineering.md §
+// TypeScript).
 
 export interface ApplyUpdateDeps {
   target: string;
   fetch: FetchFn;
   emit: (data: Ephemeral) => void;
+  // The wait for busy sessions (ADR 0048), between a verified release and its swap; it reports
+  // its own `draining` progress. Absent, the swap follows the verify at once.
+  drain?: () => Promise<void>;
   // The daemon's bounded shutdown (ADR 0017); run before exit so in-flight agents stop first.
   stop: () => Promise<void>;
   exit: (code: number) => void;
@@ -93,6 +99,7 @@ export const applyUpdate = async (deps: ApplyUpdateDeps): Promise<void> => {
     return;
   }
 
+  await deps.drain?.();
   deps.emit({ type: 'update.progress', phase: 'installing' });
   if (!(await installFiles(release.files, deps.distDir))) {
     deps.emit({ type: 'update.failed', reason: 'disk_error' });

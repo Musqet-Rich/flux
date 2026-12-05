@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { deliveryHarness } from '../../test/delivery-harness.ts';
 import { restartRig } from '../../test/restart-rig.ts';
+import { updateTexts } from '../update/update-texts.ts';
 import { restartPause } from './restart-pause.ts';
 
 // The edges of a start's routing work (ADR 0042 § 12): routing off, the toggles, a general, the
@@ -106,6 +107,23 @@ test('a send logged after the last turn.started counts as routed work, whoever r
   h.append('c', 'msg.user', { text: 'go on' });
   settle(h, { selfUpdate: true, interrupted: ['c'] });
   expect(kinds(h).at(-1)).toEqual(['r1', 'restarted', true, 'queued']);
+});
+
+// ADR 0048: the box's update warning, folded into an operator's turn, is the box's own `self`
+// row, not a send that would make the turn routed; a real send after it still is.
+test('an update warning folded into an operator turn does not make it routed', () => {
+  const h = midWake();
+  h.append('c', 'turn.started', { provenance: ['operator'] });
+  const warning = updateTexts.warning('1.5.0', '1.6.0', 60_000);
+  h.append('c', 'msg.user', { text: warning });
+  const run = settle(h, { selfUpdate: true, interrupted: ['c'] });
+  expect(h.entries().filter((e) => e.kind === 'restarted')).toEqual([]);
+  expect(run.restarted).toEqual([]);
+  const after = midWake();
+  after.append('c', 'turn.started', { provenance: ['operator'] });
+  after.append('c', 'msg.user', { text: warning });
+  after.append('c', 'msg.user', { text: 'go on' });
+  expect(settle(after, { selfUpdate: true, interrupted: ['c'] }).restarted).toEqual(['c']);
 });
 
 test('a self-update with no chain manager left clears a pause left behind', () => {

@@ -64,8 +64,9 @@ const settle = (stores: Stores, dataDir: string, push: Push): Settled => {
   const heldWrites = { ...stores, dataDir, push: keep, now, routed: stores.delivery.live() };
   const settled = settleOrphans({ ...stores, heldWrites });
   const interrupted = settled.interrupted ?? [];
-  stores.restart({ selfUpdate: settled.selfUpdate === true, now, interrupted, held }, push);
-  return settled;
+  const facts = { selfUpdate: settled.selfUpdate === true, now, interrupted, held };
+  const restarted = stores.restart(facts, push);
+  return { ...settled, restarted };
 };
 
 export const openServices = (options: ServicesOptions): Services => {

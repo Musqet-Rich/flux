@@ -37,6 +37,8 @@ export interface SettingsActions {
   checkUpdate: () => Promise<void>;
   // Asks the daemon to install `target` (ADR 0022); progress and failure arrive as ephemerals.
   updateDaemon: (target: string) => Promise<boolean>;
+  // While the box waits for busy sessions before its swap (ADR 0048): go ahead now.
+  updateNow: () => Promise<boolean>;
   // Box-side skills (protocol.md § 7 `skills.*`), used by the Settings editor and the composer's
   // slash autocomplete. `refreshSkills` never surfaces an error — an older daemon answers
   // `not_found`, which degrades to an empty list (no editor, no autocomplete). `saveSkill` and
@@ -88,13 +90,19 @@ const checkUpdate = async (i: StoreInternals): Promise<void> => {
 // `unsupported` target, say) clears the marker and rethrows so the failure reaches `state.error`;
 // on success the ephemerals drive the phase and the reconnect clears the marker.
 const updateDaemon = async (i: StoreInternals, target: string): Promise<void> => {
-  i.state.update = { target, phase: null, failed: null };
+  i.state.update = { target, phase: null, failed: null, drain: null };
   try {
     await boxLink.call(i, 'daemon.update', { version: target });
   } catch (error) {
-    i.state.update = { target: null, phase: null, failed: null };
+    i.state.update = { target: null, phase: null, failed: null, drain: null };
     throw error;
   }
+};
+
+const updateNow = async (i: StoreInternals): Promise<void> => {
+  const { target } = i.state.update;
+  if (target === null) return;
+  await boxLink.call(i, 'daemon.update', { version: target, now: true });
 };
 
 const relistSkills = async (i: StoreInternals): Promise<void> => {
@@ -135,6 +143,7 @@ export const settingsActions = (i: StoreInternals): SettingsActions => ({
     boxLink.attempt(i, () => foldedStrips.set(i, session, folded)),
   checkUpdate: () => checkUpdate(i),
   updateDaemon: (target) => boxLink.attempt(i, () => updateDaemon(i, target)),
+  updateNow: () => boxLink.attempt(i, () => updateNow(i)),
   refreshSkills: () => refreshSkills(i),
   saveSkill: (name, body) =>
     boxLink.attempt(i, async () => {

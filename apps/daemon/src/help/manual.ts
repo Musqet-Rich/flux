@@ -210,8 +210,11 @@ export const manual: ManualSection[] = [
       'discovers the latest release itself, fetches it, and verifies its signature and per-file hashes',
       'against a built-in set of trusted keys before it ever installs — it only runs bytes an offline',
       'key signed. `flux update --check` proves a release from the command line without applying it.',
-      'After a self-update the daemon exits cleanly and its supervisor (installed by `flux service',
-      'install`) restarts it into the new code.',
+      'If sessions are busy (a turn running, or a background task open) the box first warns each',
+      'one to save its work and waits until they are idle, at most 10 minutes; Settings shows how',
+      'many are busy and offers Update now to go ahead at once. After a self-update the daemon exits',
+      'cleanly and its supervisor (installed by `flux service install`) restarts it into the new code,',
+      'and each session it stopped is told what was stopped so it can carry on.',
     ].join(' '),
   },
   {

@@ -1,0 +1,81 @@
+import type { StoppedSession } from '../self-update-marker.ts';
+
+// The words a graceful self-update (ADR 0048) writes into sessions as the box: the warning a busy
+// session is sent before the swap, and the message each session the restart stopped is sent
+// after it. Kept in one place so the agent, the tests and the docs read the same text, and so a
+// start can tell these rows from a sender's (`isOwn`): a `msg.user` row does not say who wrote it.
+
+const warningHead = 'Flux: Flux will update from ';
+const restartedHead = 'Flux: Flux was updated';
+
+const minutes = (ms: number): string => {
+  const n = Math.max(1, Math.ceil(ms / 60_000));
+  return n === 1 ? 'about a minute' : `about ${n} minutes`;
+};
+
+const warning = (from: string, to: string, leftMs: number): string =>
+  `${warningHead}${from} to ${to} in ${minutes(leftMs)}, sooner if every session is idle first, and restart your process. Get to a safe point, commit or save your work now, then end your turn. Your background tasks, subagents and timers will be stopped. After the restart you will be told which, and can carry on.`;
+
+const isOwn = (text: string): boolean =>
+  text.startsWith(warningHead) || text.startsWith(restartedHead);
+
+const taskLine = (task: StoppedSession['tasks'][number]): string =>
+  task.agentType === undefined
+    ? `- ${task.description}`
+    : `- ${task.description} (${task.agentType})`;
+
+const taskList = (stopped: StoppedSession): string =>
+  `These background tasks and subagents of yours were stopped:\n${stopped.tasks.map(taskLine).join('\n')}`;
+
+const rearm = 'Re-arm any timer or scheduled wake-up you had set; Flux cannot see those.';
+
+// A turn cut off mid-call: the agent saw only the transport fail.
+const interruptedCall =
+  'Any tool call you were in when the daemon stopped (for example flux_pr_wait or another Flux tool) was interrupted with an error such as "Connection closed"; call it again.';
+
+// An unrouted session that was at work: it carries on by itself.
+const resumeParts = (stopped: StoppedSession): string[] => [
+  ...(stopped.running ? [interruptedCall] : []),
+  stopped.tasks.length === 0
+    ? 'No background task or subagent of yours was open.'
+    : `${taskList(stopped)}\nStart again the ones you still need.`,
+  rearm,
+  ...(stopped.asking
+    ? ['Your open question (flux_ask) was cancelled: ask again if you still need the answer.']
+    : []),
+  'Check your work is saved, then carry on with the task you were on. If you had finished it, end your turn.',
+];
+
+// A session whose stopped turn was its manager's (ADR 0042 § 12): the manager is told it
+// restarted and sends again what it still needs, so resuming here would do the work twice.
+const routedParts = (stopped: StoppedSession): string[] => [
+  ...(stopped.tasks.length === 0 ? [] : [taskList(stopped)]),
+  'Your manager has been told you restarted and will send again what it still needs. Do not resume the task you were on or restart its tasks; end your turn.',
+];
+
+// An idle session: nothing of its was open but a timer it may have set.
+const idleParts = [`${rearm} Otherwise end your turn.`];
+
+// `routed`: the start left its manager a `restarted` entry for the turn it stopped. `extra`, a
+// section appended after the rest (a "what's new" note for agents, a later slice).
+const restarted = (
+  versions: { from: string | null; to: string },
+  stopped: StoppedSession,
+  routed: boolean,
+  extra?: string,
+): string => {
+  const from = versions.from === null ? '' : ` from ${versions.from}`;
+  const body = routed ? routedParts(stopped) : stopped.idle ? idleParts : resumeParts(stopped);
+  const parts = [
+    `${restartedHead}${from} to ${versions.to}, and the restart stopped your process.`,
+    ...body,
+    ...(extra === undefined || extra === '' ? [] : [extra]),
+  ];
+  return parts.join('\n\n');
+};
+
+export const updateTexts: {
+  warning: typeof warning;
+  restarted: typeof restarted;
+  isOwn: typeof isOwn;
+} = { warning, restarted, isOwn };
