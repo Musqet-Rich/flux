@@ -458,6 +458,7 @@ const sequenceMethods = (
   holdsOperator: () => ctx.sequence?.holdsOperator() ?? false,
   refusal: (tool) => ctx.sequence?.refusal(tool) ?? null,
   compact: async (focus) => {
+    turnProvenance.pausing(ctx);
     if (ctx.sequence?.compact(focus) === true) return;
     const text = focus === undefined ? '/compact' : `/compact ${focus}`;
     await send(ctx, {

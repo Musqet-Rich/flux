@@ -46,11 +46,18 @@ export interface TurnTally {
   dropped: number[];
   // A turn is open: started and not yet ended.
   open: boolean;
+  // The turn, not `{self}`, logged a `/compact` that is no manager's or operator's: the agent's
+  // own `flux_compact`, pausing it to compact (ADR 0055).
+  paused: boolean;
 }
 
 // How an event ends the open turn: at its `turn.ended`, a crash (`ended` with no `turn.ended`),
 // or dropped (an idle with no `turn.ended`, a close's, which routes nothing, § 4).
 export type TurnEnd = 'idle' | 'crashed' | 'dropped' | null;
+
+// A manager's `/compact` goes only to an idle session and the operator's joins the turn as theirs,
+// so one logged inside a gated turn is the agent's own.
+const isCompact = (text: string): boolean => /^\/compact(?:\s|$)/u.test(text);
 
 const fresh = (): TurnTally => ({
   provenance: [],
@@ -65,6 +72,7 @@ const fresh = (): TurnTally => ({
   limited: false,
   dropped: [],
   open: false,
+  paused: false,
 });
 
 const begin = (t: TurnTally, provenance: string[], seq: number, listed: number[]): void => {
@@ -97,6 +105,7 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   if (event.type === 'msg.user') {
     const deferred = event.payload.deferred === true;
     t.writes.push({ seq, text: event.payload.text, operator: false, deferred });
+    if (t.open && !isSelf(t) && isCompact(event.payload.text)) t.paused = true;
   }
   if (event.type === 'write.dropped') {
     t.writes = t.writes.filter((w) => w.seq !== event.payload.seq);

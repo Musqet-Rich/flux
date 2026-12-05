@@ -32,6 +32,8 @@ export interface TurnFacts {
   // A `chain` manager's turn that ended with its whole subtree quiet: § 6's structural
   // completion, which makes its `done` waking whatever `needs:` says.
   completion: boolean;
+  // The agent paused the turn to compact (`flux_compact`, ADR 0055): a missing report is digest.
+  paused?: boolean;
 }
 
 // `none` is a turn with no notify and no trailing question: a missing report.
@@ -106,6 +108,8 @@ const isWaking = (f: TurnFacts, c: Candidate): boolean => {
   // still wakes, and the idle lane (idle-lane.ts) and late completion still catch a session that
   // stops for good.
   if (c.kind === 'info') return !(c.report !== null && c.report.needsNone);
+  // A turn the agent paused to compact reports after it (ADR 0055): its silence wakes no one.
+  if (c.kind === 'none') return f.paused !== true;
   return c.kind !== 'repeat';
 };
 

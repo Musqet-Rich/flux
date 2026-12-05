@@ -8,8 +8,9 @@ import type { KnownEvent } from '@flux/protocol';
 // daemon restart only tasks the new process starts count. A task stops counting once the session
 // has been otherwise idle for 30 minutes (§ 19: a dev server or a `tail -f` never ends).
 //
-// The Stop hook's `background_tasks` lists only tasks still running: one that ended during the
-// turn is gone from it (fixtures/claude/stop-hook-tasks.hook-input.jsonl).
+// A Stop hook's `background_tasks` lists only tasks still running: one that ended during the turn
+// is gone from it (fixtures/claude/stop-hook-tasks.hook-input.jsonl). The report gate no longer
+// reads it (ADR 0055).
 
 export interface OpenTasks {
   observe: (event: KnownEvent, now: number) => void;

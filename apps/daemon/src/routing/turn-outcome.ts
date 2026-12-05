@@ -63,7 +63,8 @@ const classify = (t: TurnTally, sends: readonly ReportMode[], wake: boolean, jud
     : asks.length > 0
       ? 'repeat'
       : null;
-  const c = classifyTurn({ notifies, trailing, sends, wake, completion: judge.completion });
+  const { completion } = judge;
+  const c = classifyTurn({ notifies, trailing, sends, wake, completion, paused: t.paused });
   return { c, asked };
 };
 

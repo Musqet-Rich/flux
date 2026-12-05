@@ -95,7 +95,7 @@ test('the gate covers a chain manager and its captain only, and only with the ch
   expect(stopHookSettings(socketPath, false)(sessions, 'fm')).toBeUndefined();
 });
 
-test("a block from the daemon is Claude's block decision, and the hook asked about the turn", async () => {
+test("a block from the daemon is Claude's block decision; the hook sends no background tasks", async () => {
   answer = () => Promise.resolve({ block: 'Report first.' });
   const result = await run(hookInput({ background_tasks: [{ id: 't1' }] }));
   expect(result.code).toBe(0);
