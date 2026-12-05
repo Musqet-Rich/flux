@@ -12,6 +12,7 @@ import { openDatabase } from './open-database.ts';
 const setup = (chainGate = false) => {
   const settings = createSettingsStore({ db: openDatabase(':memory:'), reposDir: '/r' });
   const relevels: number[] = [];
+  const switched: boolean[] = [];
   const ctx = {
     settings,
     chainGate,
@@ -23,8 +24,13 @@ const setup = (chainGate = false) => {
         relevels.push(1);
       },
     },
+    router: {
+      switched: (on: boolean) => {
+        switched.push(on);
+      },
+    },
   } as unknown as HandlerContext;
-  return { handlers: createSettingsHandlers(ctx), relevels };
+  return { handlers: createSettingsHandlers(ctx), relevels, switched };
 };
 
 const peer = {} as Peer;
@@ -91,4 +97,26 @@ test('with the gate on a chain Agent pinned to another harness is refused, savin
   // A flux-only patch leaves the list alone.
   await handlers['settings.set']({ flux: { notifyOnAsk: false } }, peer);
   expect((await handlers['settings.get']({}, peer)).chainAgents).toEqual(['marshal']);
+});
+
+// ADR 0042 § 15: `routing` is refused and unsent with the gate off; with it on, a change is saved
+// and the router told.
+
+test('with the gate off routing is refused and settings.get omits it', async () => {
+  const { handlers, switched } = setup();
+  await expect(handlers['settings.set']({ flux: { routing: false } }, peer)).rejects.toMatchObject({
+    code: 'bad_params',
+  });
+  expect((await handlers['settings.get']({}, peer)).flux).not.toHaveProperty('routing');
+  expect(switched).toEqual([]);
+});
+
+test('with the gate on routing is on by default, and a change is saved and switched', async () => {
+  const { handlers, switched } = setup(true);
+  expect((await handlers['settings.get']({}, peer)).flux.routing).toBe(true);
+  const off = await handlers['settings.set']({ flux: { routing: false } }, peer);
+  await handlers['settings.set']({ flux: { routing: false, notifyOnAsk: false } }, peer);
+  expect([off.flux.routing, switched]).toEqual([false, [false]]);
+  const on = await handlers['settings.set']({ flux: { routing: true } }, peer);
+  expect([on.flux, switched]).toMatchObject([{ routing: true, notifyOnAsk: false }, [false, true]]);
 });

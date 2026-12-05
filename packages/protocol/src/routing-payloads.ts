@@ -16,7 +16,8 @@ export interface RoutingPayloads {
   // `entries` are the entry ids it carried, `superseded` those they had replaced (§ 7).
   wake: { entries: string[]; superseded: string[] };
   // On a child's log: an entry or outcome went to the phone instead of the manager (§ 10).
-  // `reason` is `stuck`, `last_call`, `rate_limited`, `parent_down` or `storm`; `entryId` and
+  // `reason` is `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm`, `routing_off` or
+  // `unchained` (an open set); `entryId` and
   // `target` (the manager whose inbox it left) are absent when no entry was made.
   escalated: { reason: string; entryId?: string; target?: string };
 }

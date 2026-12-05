@@ -2,7 +2,7 @@ import type { AgentSpec, FluxSettings } from '@flux/protocol';
 import { settings } from '@flux/protocol';
 import { statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -25,6 +25,9 @@ export interface SettingsStore {
   // The `chain` Agents by name (ADR 0042 § 1), their own row; a malformed row reads as none.
   getChainAgents: () => string[];
   setChainAgents: (names: string[]) => void;
+  // The routing kill switch (ADR 0042 § 15), its own row; on unless stored off.
+  getRouting: () => boolean;
+  setRouting: (on: boolean) => void;
   // First-run seeding of the default Agents (the "Help" Agent). Runs once ever, guarded by a
   // marker row: it adds "Help" only when no Agent of that name exists, and never re-adds it after
   // the operator deletes it — so it neither clobbers an operator's edits nor resurrects a deletion.
@@ -57,6 +60,7 @@ const thresholdsKey = 'context_thresholds';
 const agentsKey = 'agents';
 const seededKey = 'defaults_seeded';
 const chainAgentsKey = 'chain_agents';
+const routingKey = 'routing';
 
 const defaults = (reposDir: string): FluxSettings => ({
   reposDir,
@@ -170,6 +174,16 @@ const cleanReposDir = (patch: Partial<FluxSettings>): Partial<FluxSettings> => {
   return { ...patch, reposDir };
 };
 
+const routingRow = (
+  value: (row: string) => unknown,
+  upsert: StatementSync,
+): Pick<SettingsStore, 'getRouting' | 'setRouting'> => ({
+  getRouting: () => value(routingKey) !== 'off',
+  setRouting: (on) => {
+    upsert.run(routingKey, on ? 'on' : 'off');
+  },
+});
+
 export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
@@ -203,6 +217,7 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
     setChainAgents: (names) => {
       upsert.run(chainAgentsKey, JSON.stringify(names));
     },
+    ...routingRow(value, upsert),
     seedDefaults: () => {
       const saved = getAgents();
       const upgraded = saved.map((agent) => upgradeHelpAgent(agent));

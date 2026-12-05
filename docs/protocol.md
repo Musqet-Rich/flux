@@ -310,7 +310,7 @@ type FluxEvent =
   | Envelope<
       'escalated',
       {
-        reason: string; // `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm` (an open set)
+        reason: string; // `stuck`, `last_call`, `rate_limited`, `parent_down`, `storm`, `routing_off`, `unchained` (an open set)
         entryId?: string; // the entry that left the inbox, when there was one
         target?: string; // the manager whose inbox it left
       }
@@ -600,6 +600,7 @@ interface FluxSettings {
   notifyOnDone: boolean; // push on `notify` done | blocked
   contextHighTokens?: number; // a session is `high` (amber) above this many tokens of context; default 150000, at least 50000 (ADR 0042 § 20)
   contextRedTokens?: number; // and `red` above this; default 300000, at least 120000 and above contextHighTokens, judged against the stored value of whichever a patch leaves out (`bad_params` otherwise). Both optional so a device's guard passes against a daemon from before them; the daemon that has them always sends both. Changing either re-levels every session at once, silently
+  routing?: boolean; // the routing kill switch (ADR 0042 § 15), default true; sent, and accepted in a patch, only while the box's chain gate is open (`bad_params` otherwise). Setting it false sends every open ask and waking inbox entry to the phone now (an `escalated` row with reason `routing_off`), drops queued digest entries and returns the box to flat notifications; setting it true again routes only new events
 }
 
 interface EnvSettings {

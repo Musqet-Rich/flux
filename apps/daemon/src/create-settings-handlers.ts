@@ -33,7 +33,10 @@ const listDevices = (ctx: HandlerContext, peer: Peer): Device[] =>
   });
 
 const readSettings = async (ctx: HandlerContext): Promise<Settings> => ({
-  flux: ctx.settings.get(),
+  // `routing` (ADR 0042 § 15) likewise only once `chain` can be set.
+  flux: chainGate.open(ctx)
+    ? { ...ctx.settings.get(), routing: ctx.settings.getRouting() }
+    : ctx.settings.get(),
   env: ctx.env,
   harnessConfig: await ctx.harnessConfig.read(),
   agents: ctx.settings.getAgents(),
@@ -41,11 +44,21 @@ const readSettings = async (ctx: HandlerContext): Promise<Settings> => ({
   ...(chainGate.open(ctx) ? { chainAgents: ctx.settings.getChainAgents() } : {}),
 });
 
+// The routing kill switch (ADR 0042 § 15), refused while the chain gate is closed. A change is
+// saved, then the router acts on it: off escalates and drops what the inboxes hold.
+const setRouting = (ctx: HandlerContext, on: boolean | undefined): void => {
+  if (on === undefined || on === ctx.settings.getRouting()) return;
+  ctx.settings.setRouting(on);
+  ctx.router?.switched(on);
+};
+
 // A threshold that moved re-levels every session at once (ADR 0042 § 20), silently: the
 // operator just made the change, so nothing is pushed for it.
 const setFlux = (ctx: HandlerContext, patch: Partial<FluxSettings>): void => {
+  const { routing, ...rest } = patch;
   const before = ctx.settings.get();
-  const after = ctx.settings.set(patch);
+  const after = ctx.settings.set(rest);
+  setRouting(ctx, routing);
   if (
     before.contextHighTokens !== after.contextHighTokens ||
     before.contextRedTokens !== after.contextRedTokens
@@ -69,6 +82,9 @@ export const createSettingsHandlers = (ctx: HandlerContext): SettingsHandlers =>
     // write then leaves the database untouched too.
     if (p.harnessConfig !== undefined) ctx.harnessConfig.check(p.harnessConfig);
     if (p.flux !== undefined) ctx.settings.check(p.flux);
+    if (p.flux?.routing !== undefined && !chainGate.open(ctx)) {
+      throw new DaemonError('bad_params', 'routing is not available yet');
+    }
     const harness = p.flux?.defaultHarness;
     if (harness !== undefined && !ctx.agents.includes(harness)) {
       throw new DaemonError('agent_unavailable', `${harness} is not installed on the box`);
