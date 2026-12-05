@@ -295,18 +295,20 @@ export const createControlSocket = (options: ControlSocketOptions): ControlSocke
       await unlink(options.path).catch(() => null);
       // Only the daemon's user may connect (ADR 0059): a script's `flux send` has no other check,
       // and the manager verbs trust the caller's session id. The umask makes the socket 0600 as
-      // it is bound, so no other user can connect between the bind and the chmod.
-      const umask = process.umask(0o077);
-      try {
-        await new Promise<void>((resolve, reject) => {
-          server.once('error', reject);
+      // it is bound, so no other user can connect between the bind and the chmod. Node binds a
+      // socket path inside `listen` itself, so the umask is put back as soon as that returns: it
+      // is the whole process's, and agents spawned meanwhile would inherit it.
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject);
+        const umask = process.umask(0o077);
+        try {
           server.listen(options.path, () => {
             resolve();
           });
-        });
-      } finally {
-        process.umask(umask);
-      }
+        } finally {
+          process.umask(umask);
+        }
+      });
       await chmod(options.path, 0o600).catch(async (error: unknown) => {
         await new Promise<void>((resolve) => {
           server.close(() => {
