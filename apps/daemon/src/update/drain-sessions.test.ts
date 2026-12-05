@@ -155,3 +155,12 @@ test('every half minute the wait is told again and looked at afresh', async () =
   expect(await r.result()).toEqual(['a']);
   expect(r.timers.filter((t) => !t.ran).every((t) => t.cancelled)).toBe(true);
 });
+
+test('a swap that fails after the wait tells each warned session, and no one else, it is off', async () => {
+  const r = rig(['a', 'b'], { b: 'waiting_user' });
+  r.drain.now();
+  expect(await r.result()).toEqual(['a']);
+  r.drain.abandon();
+  expect(r.warned.map((w) => w.session)).toEqual(['a', 'a']);
+  expect(r.warned[1]?.text).toContain('from 1.5.0 to 1.6.0 did not happen');
+});
