@@ -12,7 +12,8 @@ import { dropHeldWrites } from './drop-held-writes.ts';
 // delivered once settling is done, so the sessions to resume are returned. After any other start
 // (the operator stopping the daemon, a crash, a reboot) nothing is delivered, the operator's
 // writes included, since a restarted box resumes only on a message sent after it: each is dropped
-// with a `write.dropped`, and one `restarted` push names them, unless every notify toggle is off.
+// with a `write.dropped`, and one `restarted` push names them, unless every notify toggle is off
+// (a background PR wait's news is dropped too, but logged on the console, not pushed).
 
 export interface SettleHeldOptions {
   log: EventLog;
@@ -43,6 +44,15 @@ const whose = (sessions: SettleHeldOptions['sessions'], write: HeldWrite): strin
 const summary = (lines: string[]): string =>
   `Flux restarted; these held messages were not delivered: ${lines.join('; ')}. Send again to continue.`;
 
+// A background PR wait's news (ADR 0058, the `pr` source) is no one's to send again, so the push
+// leaves it out; its pr_wake row is already gone, and the session's log still has the PR's
+// `pr.changed` rows.
+const unsent = (session: string): void => {
+  console.error(
+    `flux daemon: session ${session}: background PR wait's news dropped by the restart`,
+  );
+};
+
 const anyToggle = (flux: FluxSettings): boolean =>
   flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
 
@@ -67,9 +77,11 @@ const settle = (options: SettleHeldOptions, selfUpdate: boolean): string[] => {
   for (const session of sessions) {
     const dropped = dropHeldWrites(options, session, 'daemon restarted');
     if (dropped.some((w) => w.sender.kind === 'operator')) options.held.setSkipNudge(session, true);
-    if (dropped.length === 0) continue;
+    const resendable = dropped.filter((w) => w.sender.kind !== 'pr');
+    if (resendable.length < dropped.length) unsent(session);
+    if (resendable.length === 0) continue;
     first ??= session;
-    const senders = [...new Set(dropped.map((w) => whose(options.sessions, w)))];
+    const senders = [...new Set(resendable.map((w) => whose(options.sessions, w)))];
     lines.push(`${senders.join(' and ')} to ${titleOf(options.sessions, session)}`);
   }
   if (first !== null && anyToggle(options.settings.get())) {
