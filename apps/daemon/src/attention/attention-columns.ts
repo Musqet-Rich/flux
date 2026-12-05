@@ -5,12 +5,16 @@ import { attentionChip } from './attention-chip.ts';
 // The session row's attention columns as the summary sends them (ADR 0042 § 17), read by the
 // session store. `needs_you` is NULL until the attention tracker has seen the session, which it
 // does only behind the chain gate, so with the gate closed every summary reads as it did before.
-// `with_manager` is read from the inbox in the same query, so it is never stale, and so is § 12's
-// deliveries pause (`deliveries_paused`).
+// `with_manager` is read from the inbox in the same query, so it is never stale, and `held` from
+// the operator holds (§ 5): only an interrupt's hold shows, since a send's lapses by itself, and
+// only on a session still in the tree, so a hold not yet swept never shows on a flat one. § 12's
+// deliveries pause is read in the same query too (`deliveries_paused`).
 
 const read = `needs_you, crashed, last_status, unread_seq, breaker, EXISTS (SELECT 1 FROM inbox
   WHERE inbox.child = sessions.session AND inbox.manager = sessions.parent
-  AND inbox.state IN ('queued', 'in_flight')) AS with_manager,
+  AND inbox.state IN ('queued', 'in_flight')) AS with_manager, EXISTS (SELECT 1 FROM operator_holds
+  WHERE operator_holds.session = sessions.session AND operator_holds.kind = 'interrupt'
+  AND sessions.archived = 0 AND (sessions.chain = 1 OR sessions.parent IS NOT NULL)) AS held,
   EXISTS (SELECT 1 FROM deliveries_paused) AS restart_paused`;
 
 const fields = (row: Record<string, unknown>, state: SessionState): AttentionSummary => {
@@ -26,6 +30,7 @@ const fields = (row: Record<string, unknown>, state: SessionState): AttentionSum
     withManager: row['with_manager'] === 1,
     paused: typeof row['breaker'] === 'string',
     pausedSinceRestart: row['restart_paused'] === 1 && row['chain'] === 1,
+    held: row['held'] === 1,
   });
   return {
     attention,

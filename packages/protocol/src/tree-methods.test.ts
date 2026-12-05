@@ -17,6 +17,10 @@ const params: [keyof TreeMethods, unknown, boolean][] = [
   ['sessions.setParent', { ...s, parent: null }, true],
   ['sessions.setParent', { ...s, parent: '' }, false],
   ['sessions.setParent', s, false],
+  ['sessions.release', s, true],
+  ['sessions.release', {}, true],
+  ['sessions.release', { session: '' }, false],
+  ['sessions.release', null, false],
 ];
 
 test.each(params)('%s params %j accepted=%s', (method, value, expected) => {

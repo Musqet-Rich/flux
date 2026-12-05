@@ -185,6 +185,22 @@ const schema = `
     due INTEGER NOT NULL DEFAULT 0,
     errors INTEGER NOT NULL DEFAULT 0
   );
+  -- Operator holds (ADR 0042 § 5, hold/create-hold-store.ts): send or interrupt, its start,
+  -- when a send hold lapses (NULL while the operator's turn runs), the operator's last message to
+  -- the session, and whether the 2-hour reminder went; hold_owed, the managers its end notes.
+  CREATE TABLE IF NOT EXISTS operator_holds (
+    session TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    ends_at INTEGER,
+    message TEXT,
+    reminded INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE TABLE IF NOT EXISTS hold_owed (
+    session TEXT NOT NULL,
+    manager TEXT NOT NULL,
+    PRIMARY KEY (session, manager)
+  );
   -- Each Claude account's latest usage windows (account/create-account-usage.ts), keyed by the
   -- account a session runs on, or by the session while it has none.
   CREATE TABLE IF NOT EXISTS account_usage (

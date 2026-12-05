@@ -73,6 +73,7 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
     { adopted: [], unassigned: ['b'] },
     { adopted: [1], unassigned: [] },
   ],
+  'sessions.release': [{}, null],
   'agent.send': [{ seq: 3 }, { seq: 0 }],
   'agent.answer': [{}, []],
   'agent.interrupt': [{}, 1],

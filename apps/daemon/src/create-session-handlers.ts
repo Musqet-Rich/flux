@@ -66,6 +66,21 @@ const attached = (ctx: HandlerContext, session: string, ids: string[]) => {
   return files;
 };
 
+interface Sent {
+  seq: number;
+  deferred: () => boolean;
+}
+
+// The routing core hears of the operator's write (ADR 0042): the router and delivery mark it as
+// theirs, and the session's managers are held off while the operator is there (§ 5).
+// A write a nudge sequence holds (`deferred`, asked when the settle window ends) waits for its
+// batch, however long that takes.
+const operatorSent = (ctx: HandlerContext, session: string, text: string, sent: Sent): void => {
+  ctx.router?.operatorWrote(session, sent.seq);
+  ctx.delivery?.operatorWrote(session);
+  ctx.holds?.sent(session, text, sent.seq, sent.deferred);
+};
+
 const sendMessage = async (
   ctx: HandlerContext,
   params: RpcMethods['agent.send']['params'],
@@ -107,8 +122,7 @@ const sendMessage = async (
     draftOf,
     ride,
   );
-  ctx.router?.operatorWrote(params.session, seq);
-  ctx.delivery?.operatorWrote(params.session);
+  operatorSent(ctx, params.session, text, { seq, deferred: () => supervisor.holds(seq) });
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);
@@ -127,6 +141,7 @@ const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string,
   if (state === 'running' || state === 'waiting_user') {
     ctx.router?.interrupted(session);
     ctx.delivery?.interrupted(session);
+    ctx.holds?.interrupted(session);
   }
   supervisor.interrupt();
   return Promise.resolve({});

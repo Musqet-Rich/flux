@@ -54,6 +54,9 @@ export interface HandlerContext {
   // The tree rows' data (ADR 0042 § 17): told of interrupts and tree calls; absent in tests that
   // skip it.
   attention?: Services['attention'];
+  // The operator holds (ADR 0042 § 5): started by the operator's send and interrupt, ended by
+  // `sessions.release`; absent in tests that skip them.
+  holds?: Services['holds'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];

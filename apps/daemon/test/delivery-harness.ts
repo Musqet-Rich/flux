@@ -35,6 +35,9 @@ export interface DeliveryHarness {
   sent: string[];
   // Every timer delay asked for.
   delays: number[];
+  // The operator hold on `m` as delivery's gate sees it (§ 5): none, a send's (only the relay
+  // entries, named by id, go) or an interrupt's (nothing goes); relays skip the spacing.
+  hold: { kind: 'none' | 'send' | 'interrupt'; relays: string[] };
   // The operator's `routing` setting (§ 15), which a test may switch off.
   routing: { on: boolean };
   // The operator's notify toggles, which a test may change, and what went to the phone.
@@ -170,8 +173,8 @@ const phone = () => {
   return { pushes, treeChanges, push, treeChanged };
 };
 
-// The wake's turn on `m`, as `DeliveryHarness['turn']`.
-const turner =
+// The wake's turn on `m`: started, then `turn.ended` with `ended`, then idle.
+const wakeTurn =
   (append: DeliveryHarness['append']) =>
   (ended: object = {}): void => {
     append('m', 'turn.started', { provenance: ['wake'] });
@@ -179,11 +182,39 @@ const turner =
     append('m', 'session.state', { state: 'idle' });
   };
 
+// The operator hold's pass (§ 5, hold/hold-gate.ts), as the test sets it.
+const holdGate = () => {
+  const held: DeliveryHarness['hold'] = { kind: 'none', relays: [] };
+  const pass = (_manager: string, queued: readonly InboxEntry[]) => {
+    const relays =
+      held.kind === 'interrupt' ? [] : queued.filter((e) => held.relays.includes(e.id));
+    const none = held.kind === 'none';
+    return { held: !none, all: none ? queued : relays, relays };
+  };
+  return { held, hold: pass };
+};
+
 // The operator's settings, which a test may change.
 const settingsOf = () => {
   const routing = { on: true };
   const flux = { ...nudgeSettings };
   return { routing, flux, settings: { get: () => flux, getRouting: () => routing.on } };
+};
+
+// Appends to a session's log and has delivery read it.
+const appender =
+  (log: EventLog, delivery: Delivery): DeliveryHarness['append'] =>
+  (session, type, payload) => {
+    const event = log.append(session, { type, payload } as never);
+    delivery.observe(event);
+    return event;
+  };
+
+// The manager's supervisor faked at its edge, its answers and what it was sent.
+const managerOf = (append: DeliveryHarness['append']) => {
+  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: null };
+  const sent: string[] = [];
+  return { manager, sent, target: fakeTarget(manager, sent, append) };
 };
 
 export const deliveryHarness = (
@@ -195,24 +226,21 @@ export const deliveryHarness = (
   const { db, log, sessions, inbox, now, flush } = stored;
   const { schedule, advance, delays } = timers(clock);
   const { routing, flux, settings } = settingsOf();
-  const pause = restartPause(db);
-  const base = { db, log, sessions, inbox, settings, flush, pause };
-  const delivery = createDelivery({ ...base, now, schedule });
-  const append = (session: string, type: string, payload: unknown): FluxEvent => {
-    const event = log.append(session, { type, payload } as never);
-    delivery.observe(event);
-    return event;
-  };
-  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: null };
-  const sent: string[] = [];
-  const target = fakeTarget(manager, sent, append);
-  const emit = (e: FluxEvent): void => {
-    delivery.observe(e);
-  };
+  const { held, hold } = holdGate();
+  const options = { db, log, sessions, inbox, settings, flush, pause: restartPause(db), hold };
+  const delivery = createDelivery({ ...options, now, schedule });
+  const append = appender(log, delivery);
+  const { manager, sent, target } = managerOf(append);
   const { pushes, treeChanges, push, treeChanged } = phone();
-  delivery.connect({ emit, supervisor: () => target, push, treeChanged, chainGate });
+  delivery.connect({
+    emit: delivery.observe,
+    supervisor: () => target,
+    push,
+    treeChanged,
+    chainGate,
+  });
   const add = adder(log, inbox, delivery);
-  const turn = turner(append);
+  const turn = wakeTurn(append);
   const { entries, states } = listing(inbox);
   return {
     ...stored,
@@ -220,6 +248,7 @@ export const deliveryHarness = (
     manager,
     sent,
     delays,
+    hold: held,
     routing,
     flux,
     pushes,

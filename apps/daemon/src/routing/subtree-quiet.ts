@@ -10,8 +10,8 @@ import { digestFlush } from './digest-flush.ts';
 // waiting on an ask, is under no send hold, and has no open background task that still counts
 // (open-tasks.ts). A manager's subtree is quiet when every descendant is, and no descendant
 // manager has a waking entry queued, or (given `flush`) a digest flush due, which wakes it as
-// surely. The hold is S2-14's: until then `held` answers false. A digest flush that has become
-// due (digest-flush.ts) counts as due (slice gap G13).
+// surely. The hold is § 5's (hold/create-holds.ts). A digest flush that has become due
+// (digest-flush.ts) counts as due (slice gap G13).
 
 // What the quiet test reads beyond a session's state.
 export interface QuietProbe {

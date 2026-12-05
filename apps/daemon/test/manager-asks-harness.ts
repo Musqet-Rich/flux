@@ -64,7 +64,19 @@ interface Harness {
 }
 
 // `gate` is the chain gate (ADR 0042 § 1), open unless a test shuts it.
-export const managerAsksHarness = (opts: { holds?: boolean; gate?: boolean } = {}): Harness => {
+type Options = Parameters<typeof createControlHandler>[0];
+
+// `operatorHolds`: the operator holds (ADR 0042 § 5) the handler checks, made over its stores.
+interface HarnessOptions {
+  holds?: boolean;
+  gate?: boolean;
+  operatorHolds?: (
+    db: ReturnType<typeof openDatabase>,
+    sessions: Options['sessions'],
+  ) => NonNullable<Options['holds']>;
+}
+
+export const managerAsksHarness = (opts: HarnessOptions = {}): Harness => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -93,6 +105,7 @@ export const managerAsksHarness = (opts: { holds?: boolean; gate?: boolean } = {
     clearSession: () => Promise.resolve({ seq: 1 }),
     getAgents: () => [],
     chainOpen: () => opts.gate ?? true,
+    ...(opts.operatorHolds === undefined ? {} : { holds: opts.operatorHolds(db, sessions) }),
   });
   // The session asks as its agent would; resolves with what the agent is told.
   const ask = (session: string, question: string, options?: string[]) => {

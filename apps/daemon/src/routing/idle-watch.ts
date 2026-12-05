@@ -18,7 +18,7 @@ import { subtreeQuiet } from './subtree-quiet.ts';
 // queued late `idle` entries are dropped and its queued entries lose the flag.
 //
 // It goes quiet when its open tasks stop counting (open-tasks.ts, 30 minutes idle; a timer, which
-// takes them as lapsed whatever the clock reads), a hold ends (`recheck`, S2-14's) or its process
+// takes them as lapsed whatever the clock reads), a hold ends (`recheck`, § 5) or its process
 // exits by itself (`exited`), leaving no task of its own. A task that ends doesn't recheck: on
 // Claude its end starts a turn by itself (fixtures/claude/background-task.jsonl), whose own end
 // carries the flag (§ 19).
