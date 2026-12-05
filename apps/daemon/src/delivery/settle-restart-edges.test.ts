@@ -124,3 +124,18 @@ test('with the chain gate closed a start prunes nothing and an exit touches no w
   h.delivery.exited('m', false);
   expect(kinds(h)).toEqual([['e1', 'done', true, 'delivered']]);
 });
+
+test('a fault in one routing step skips no other, and the pause and push still follow', () => {
+  const h = midWake();
+  const broken = {
+    ...h.inbox,
+    prune: (): number => {
+      throw new RangeError('database is locked');
+    },
+  };
+  const run = settle({ ...h, inbox: broken }, { interrupted: ['c'] });
+  // The prune's fault skips nothing after it: the wake in flight is still sent back.
+  expect(h.states()['e1']).not.toBe('in_flight');
+  expect(paused(h)).toBe(true);
+  expect(run.pushes).toHaveLength(1);
+});

@@ -88,6 +88,31 @@ const notice = (o: RestartOptions, f: RestartFacts, named: string[], push: Push)
   void push({ session, type: 'restarted', summary: summary(o, f.held, named, n) });
 };
 
+// One step of the routing work: a fault is logged, never thrown, and the rest still run.
+const step = <T>(what: string, run: () => T, otherwise: T): T => {
+  try {
+    return run();
+  } catch (error) {
+    console.error(`flux daemon: restart ${what} failed: ${String(error)}`);
+    return otherwise;
+  }
+};
+
+// Steps 1, 2, 4 and 5, each guarded on its own, so the pause and the push, or a self-update's
+// look, still follow (slice gap G47); returns the managers to name.
+const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { session: string }[]) => {
+  step('prune', () => o.inbox.prune(new Date(f.now.getTime() - keepMs)), 0);
+  const managers = chain.map((s) => s.session);
+  const inFlight = step('requeue', () => settleEntries(o, managers), new Set<string>());
+  const interrupted = { sessions: f.interrupted, inFlight };
+  const routing = o.settings.getRouting();
+  const tell = (): string[] => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
+  const named = step('entries', tell, []);
+  // Before the push, so what late completion queues is counted in it.
+  step('late completion', () => o.recheck?.(f.interrupted) ?? null, null);
+  return named;
+};
+
 export const settleRestart =
   (o: RestartOptions) =>
   (f: RestartFacts, push: Push): void => {
@@ -95,16 +120,8 @@ export const settleRestart =
       for (const message of f.held) void push(message);
       return;
     }
-    o.inbox.prune(new Date(f.now.getTime() - keepMs));
     const chain = o.sessions.list().filter((s) => s.chain === true);
-    const inFlight = settleEntries(
-      o,
-      chain.map((s) => s.session),
-    );
-    const interrupted = { sessions: f.interrupted, inFlight };
-    const named = restartEntries.tell(o, interrupted, o.settings.getRouting(), f.selfUpdate);
-    // Before the push, so what late completion queues is counted in it.
-    o.recheck?.(f.interrupted);
+    const named = routingWork(o, f, chain);
     if (!f.selfUpdate) notice(o, f, named, push);
     else if (chain.some((s) => s.archived !== true)) o.delivery.look();
     else o.pause.lift();

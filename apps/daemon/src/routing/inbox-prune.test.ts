@@ -53,3 +53,9 @@ test('deleting a session takes its settled entries, but the latest wake’s and 
   expect(ids(h)).toEqual(['e2', 'e3']);
   expect(latestWake(h)).toBe(latest);
 });
+
+test('deleting a manager takes every settled entry in its own inbox, its latest wake’s too', () => {
+  const h = settledAndOpen();
+  h.inbox.purge('m');
+  expect(ids(h)).toEqual(['e3']);
+});

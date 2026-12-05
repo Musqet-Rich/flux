@@ -115,9 +115,10 @@ const partsOf = (options: Options, held: Held) => {
     db: options.db,
     now,
     schedule,
+    // The paused chip moves first, so a throw in the trip's own push leaves no stale chip.
     tripped: (manager) => {
-      sides.managerTripped(manager);
       held.edges.changed();
+      sides.managerTripped(manager);
     },
     batch: (manager) => {
       if (!held.edges.live()) return false;
@@ -137,6 +138,19 @@ const partsOf = (options: Options, held: Held) => {
     },
   });
   return { breaker, child, escalation };
+};
+
+// Whether the breaker is tripped, after it failed: false when that can't be read either.
+const pausedOrNot = (
+  breaker: { paused: (manager: string) => boolean },
+  manager: string,
+): boolean => {
+  try {
+    return breaker.paused(manager);
+  } catch (error) {
+    console.error(`flux daemon: session ${manager}: breaker unread: ${String(error)}`);
+    return false;
+  }
 };
 
 // The live `chain` managers, whose inboxes a start rebuilds the child storms from.
@@ -159,13 +173,13 @@ export const createStorms = (options: Options): Storms => {
       escalation.connect({ ...given, push: given.phone, paused });
     },
     // A fault in the breaker is logged, never thrown into delivery's timer; the wake goes unless
-    // the breaker got as far as tripping.
+    // the breaker got as far as tripping, or when that can't be read either.
     admit: (manager) => {
       try {
         return breaker.admit(manager);
       } catch (error) {
         console.error(`flux daemon: session ${manager}: breaker failed: ${String(error)}`);
-        return !breaker.paused(manager);
+        return !pausedOrNot(breaker, manager);
       }
     },
     unadmit: breaker.unadmit,

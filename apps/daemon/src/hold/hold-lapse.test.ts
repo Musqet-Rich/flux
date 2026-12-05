@@ -154,6 +154,21 @@ test("a send after an interrupt waits past the interrupted process's exit for it
   const r = holdRig.create();
   r.emit('c', 'turn.started', { provenance: ['manager:g'] });
   r.holds.interrupted('c');
+  const seq = r.send('c', 'do it my way');
+  r.emit('c', 'session.state', { state: 'ended' });
+  r.advance(10_000);
+  r.emit('c', 'turn.started', { provenance: ['operator'], writes: [seq] });
+  r.advance(5 * minute);
+  expect(r.holds.kind('c')).toBe('send');
+  r.emit('c', 'turn.ended', {});
+  r.advance(2 * minute);
+  expect(r.holds.held('c')).toBe(false);
+});
+
+test("after the exit, a turn that lists no writes takes the operator's write it follows", () => {
+  const r = holdRig.create();
+  r.emit('c', 'turn.started', { provenance: ['manager:g'] });
+  r.holds.interrupted('c');
   r.send('c', 'do it my way');
   r.emit('c', 'session.state', { state: 'ended' });
   r.advance(10_000);
@@ -162,5 +177,16 @@ test("a send after an interrupt waits past the interrupted process's exit for it
   expect(r.holds.kind('c')).toBe('send');
   r.emit('c', 'turn.ended', {});
   r.advance(2 * minute);
+  expect(r.holds.held('c')).toBe(false);
+});
+
+test('a process exiting while the settle window runs does not start it again', () => {
+  const r = holdRig.create();
+  r.send('c', '/model');
+  r.advance(20_000);
+  r.emit('c', 'session.state', { state: 'ended' });
+  r.advance(15_000 + 2 * minute - 1);
+  expect(r.holds.held('c')).toBe(true);
+  r.advance(1);
   expect(r.holds.held('c')).toBe(false);
 });
