@@ -15,7 +15,8 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
-// gets no response; a PR tool's also drops its control connection, so the daemon's wait ends too.
+// gets no response; flux_ask's or a PR tool's also drops its control connection, so the daemon's
+// side ends too (the ask settles as aborted, the wait stops).
 // Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started
 // with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
 // carries both servers so a release needs no extra asset.
@@ -133,7 +134,8 @@ const answered = (result: unknown): string => {
   return `Answered by manager session ${by}, not the operator: ${result['answer']}`;
 };
 
-// `signal` aborts when the client cancels the call; only the PR tools pass it on for now.
+// `signal` aborts when the client cancels the call. flux_ask and the PR tools pass it on, so the
+// daemon's side ends too: the ask settles as aborted, the wait stops.
 const callFloorTool = async (
   name: unknown,
   args: unknown,
@@ -143,7 +145,7 @@ const callFloorTool = async (
   if (name === 'flux_ask' && isString(input['question'])) {
     const options = isArrayOf(input['options'], isString) ? { options: input['options'] } : {};
     return answered(
-      await control({ type: 'ask', session, question: input['question'], ...options }),
+      await control({ type: 'ask', session, question: input['question'], ...options }, signal),
     );
   }
   if (name === 'flux_notify' && isString(input['summary'])) {

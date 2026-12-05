@@ -4,21 +4,23 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import { askCancelRig } from '../test/ask-cancel-rig.ts';
 import { prCancelRig } from '../test/pr-cancel-rig.ts';
 
 // An MCP client cancelling a PR tool call (`notifications/cancelled`) reaches the daemon-side
 // wait: the real flux-mcp binary drops its control connection, the real control socket aborts the
 // handler's signal, and the real pr-control wait over the real poller ends at once, leaving no
-// timer and sending no response for the cancelled call.
+// timer and sending no response for the cancelled call. A cancelled flux_ask reaches the real
+// control handler the same way and settles as aborted.
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 afterEach(() => {
   vi.useRealTimers();
 });
 
-const mcp = (socketPath: string) => {
+const mcp = (socketPath: string, session = 's1') => {
   const child = spawn(process.execPath, [binary], {
-    env: { ...process.env, FLUX_CONTROL_SOCKET: socketPath, FLUX_SESSION: 's1' },
+    env: { ...process.env, FLUX_CONTROL_SOCKET: socketPath, FLUX_SESSION: session },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const lines: unknown[] = [];
@@ -103,4 +105,36 @@ test('a cancel naming no call in flight changes nothing; an uncancelled call is 
     },
   ]);
   server.child.kill();
+});
+
+test('cancelling flux_ask settles the ask as aborted, with no response; a late answer is refused', async () => {
+  const { path, socket, harness, started } = await askCancelRig.daemon();
+  const server = mcp(path, 'kid');
+  server.send({
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'flux_ask', arguments: { question: 'Deploy now?' } },
+  });
+  const { answer, signal, askId } = await started;
+  server.send({ method: 'notifications/cancelled', params: { requestId: 1, reason: 'Esc' } });
+  expect(await answer).toEqual({ answer: '', by: 'aborted' });
+  expect(signal.aborted).toBe(true);
+  expect(harness.asks.pending()).toEqual([]);
+  // The operator's card closes on the logged answer, as for any aborted ask.
+  expect(harness.emitted.map((e) => e.type)).toEqual(['ask', 'ask.answered']);
+  expect(harness.emitted.at(-1)?.payload).toEqual({ askId, answer: '', by: 'aborted' });
+  // A late answer finds nothing pending: the operator's is refused (`agent.answer` says no such
+  // ask), and a manager's gets already_answered.
+  expect(harness.asks.answer(askId, 'yes')).toBe(false);
+  await expect(
+    harness.handle({ type: 'session.answer', session: 'mgr', target: 'kid', askId, answer: 'yes' }),
+  ).rejects.toThrow(/^already_answered: .* aborted$/u);
+  expect(harness.emitted).toHaveLength(2);
+  // The next line out is the ping's: the cancelled call is never answered.
+  const pinged = server.next();
+  server.send({ id: 2, method: 'ping' });
+  await pinged;
+  expect(server.lines).toEqual([{ jsonrpc: '2.0', id: 2, result: {} }]);
+  server.child.kill();
+  await socket.close();
 });
