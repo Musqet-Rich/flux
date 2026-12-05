@@ -163,12 +163,15 @@ export const waitTarget = async (
 ): Promise<WaitAnswer> => {
   const ms = Math.min(request.timeoutMs ?? defaultMs, maxMs);
   const now = Date.now();
+  // A `since` is held between an hour back (the longest a wait runs) and now.
+  const since =
+    request.since === undefined ? undefined : Math.min(Math.max(request.since, now - maxMs), now);
   const w: Waiting = {
     options,
     until: request.until,
     session: target.session,
-    started: Math.min(request.since ?? now, now),
-    reported: reportedSince(options, target.session, request.since),
+    started: since ?? now,
+    reported: reportedSince(options, target.session, since),
   };
   const first = look(w);
   if (first.end !== null) return answer(w, first.end, first);

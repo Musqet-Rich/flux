@@ -75,13 +75,14 @@ const isRef = (v: Record<string, unknown>): boolean =>
 
 // The control-socket guard for both verbs (create-control-socket.ts).
 const isPrRequest = (v: Record<string, unknown>): boolean => {
-  if (v['type'] === 'pr.status') return isRef(v);
+  const timed = isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1));
+  if (v['type'] === 'pr.status') return isRef(v) && timed;
   return (
     v['type'] === 'pr.wait' &&
     isRef(v) &&
     isOneOf(v['until'], untils) &&
     isOptional(v['sha'], (s): s is string => isFilledString(s) && /^[0-9a-f]{7,40}$/iu.test(s)) &&
-    isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1))
+    timed
   );
 };
 
@@ -199,7 +200,8 @@ const status = async (
   const ref = refOf(request);
   const settled = begin(options, request.session, ref);
   if (settled !== null) return settled;
-  await read(options, ref, clock(options)() + statusWaitMs, signal);
+  const waitMs = Math.min(request.timeoutMs ?? statusWaitMs, statusWaitMs);
+  await read(options, ref, clock(options)() + waitMs, signal);
   // Whatever was last read, however old: an old one says so.
   const seen = options.prPoller.known(ref);
   if (seen === undefined) return answer(ref, 'pending');

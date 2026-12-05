@@ -135,14 +135,18 @@ const timeoutOf = (minutes: unknown): { timeoutMs?: number } => {
   return { timeoutMs: Math.min(minutes, maxMinutes) * 60_000 };
 };
 
-// A status is asked again as it was; a wait the same, with the time it has left.
+// A status or a wait is asked again as it was, with the time it has left, so a status cut off by a
+// restart waits no more than its 90 seconds in all.
 const status = async (
   control: Control,
   target: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<string> => {
   const first = { type: 'pr.status', ...target };
-  const calls = { first, again: () => first };
+  const calls = {
+    first,
+    again: ({ timeoutMs }: { timeoutMs: number }) => ({ ...first, timeoutMs }),
+  };
   const answered = await waitAgain.run(control, calls, statusWaitMs, signal);
   if (answered === null) return controlLost.interrupted('flux_pr_status');
   return prToolsText(asAnswer(answered.result));

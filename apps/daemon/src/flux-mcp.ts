@@ -235,8 +235,14 @@ const handle = async (message: Record<string, unknown>): Promise<void> => {
   else if (id !== undefined) respond(id, { error: { code: -32601, message: 'method not found' } });
 };
 
+// The agent gone (stdin closed) ends every call in flight, so a wait carried across a restart does
+// not keep this process alive, retrying for a client that is no longer there.
 const serve = (): void => {
-  createInterface({ input: process.stdin }).on('line', (line) => {
+  const lines = createInterface({ input: process.stdin });
+  lines.on('close', () => {
+    for (const call of inflight.values()) call.abort();
+  });
+  lines.on('line', (line) => {
     if (line.trim() === '') return;
     let message: unknown;
     try {

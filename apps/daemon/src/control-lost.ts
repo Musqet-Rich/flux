@@ -6,7 +6,11 @@ import { DaemonError } from './daemon-error.ts';
 // says what happened instead of passing on a bare transport error, since a call with an effect
 // (an ask, a notify, a send) may or may not have landed and must not be repeated blind.
 
-type Kind = 'dropped' | 'unreachable';
+// `unreachable` is a daemon not up yet (its socket gone or refusing); any other connect failure
+// (a path too long, no permission) is `broken`, which no wait outlasts.
+type Kind = 'dropped' | 'unreachable' | 'broken';
+
+const notUpYet: ReadonlySet<unknown> = new Set(['ENOENT', 'ECONNREFUSED']);
 
 class ControlLost extends DaemonError {
   readonly kind: Kind;
@@ -30,15 +34,19 @@ const kindOf = (error: unknown): Kind | null => (error instanceof ControlLost ? 
 export const controlLost: {
   stopping: string;
   dropped: (message?: string) => DaemonError;
-  unreachable: (detail: string) => DaemonError;
+  unreachable: (error: NodeJS.ErrnoException) => DaemonError;
   kindOf: typeof kindOf;
   interrupted: (tool: string) => string;
 } = {
   stopping,
   dropped: (message = dropped) => new ControlLost('dropped', message),
-  unreachable: (detail) => new ControlLost('unreachable', `flux daemon unreachable: ${detail}`),
+  unreachable: (error) =>
+    new ControlLost(
+      notUpYet.has(error.code) ? 'unreachable' : 'broken',
+      `flux daemon unreachable: ${error.message}`,
+    ),
   kindOf,
   // A wait that could not reconnect in its time: a plain result, not an error, for the agent to act on.
   interrupted: (tool) =>
-    `The flux daemon restarted; the wait was interrupted and the daemon was not back in time to carry it on. Call ${tool} again.`,
+    `The flux daemon restarted or stopped; the wait was interrupted and the daemon was not back in time to carry it on. Call ${tool} again.`,
 };

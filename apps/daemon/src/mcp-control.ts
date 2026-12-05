@@ -62,7 +62,7 @@ const exchange = (
     };
     signal?.addEventListener('abort', cancel, { once: true });
     client.on('error', (error) => {
-      fail(connected ? controlLost.dropped() : controlLost.unreachable(error.message));
+      fail(connected ? controlLost.dropped() : controlLost.unreachable(error));
     });
     client.on('connect', () => {
       connected = true;

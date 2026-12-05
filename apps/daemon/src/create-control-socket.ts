@@ -94,7 +94,8 @@ export type ControlRequest =
   | { type: 'stop.check'; session: string; tail?: string; background?: boolean }
   // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
   // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
-  | { type: 'pr.status'; session: string; repo: string; number: number }
+  // A status's `timeoutMs` (held to its 90 seconds) bounds one re-issued after a restart.
+  | { type: 'pr.status'; session: string; repo: string; number: number; timeoutMs?: number }
   | {
       type: 'pr.wait';
       session: string;

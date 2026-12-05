@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
-import { getEventListeners } from 'node:events';
+import { getEventListeners, once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 import { askCancelRig } from '../test/ask-cancel-rig.ts';
+import { controlRestartRig } from '../test/control-restart-rig.ts';
 import { prCancelRig } from '../test/pr-cancel-rig.ts';
 
 // An MCP client cancelling a PR tool call (`notifications/cancelled`) reaches the daemon-side
@@ -128,4 +129,22 @@ test('cancelling flux_ask settles the ask as aborted, with no response; a late a
   server.send({ id: 2, method: 'ping' });
   await pinged;
   expect(server.lines).toEqual([{ jsonrpc: '2.0', id: 2, result: {} }]);
+});
+
+// The agent gone, a wait being carried across a daemon restart (wait-again.ts) must not keep
+// flux-mcp alive, retrying for nobody: closing stdin ends it, and the process exits.
+test('closing stdin ends a wait being carried across a restart, so the server exits', async () => {
+  const { daemon } = await controlRestartRig.prDaemon();
+  const server = mcp(daemon.path);
+  // Killed however the test ends, so a server that never exits is not left behind.
+  onTestFinished(() => {
+    server.child.kill();
+  });
+  server.send(waitCall(1));
+  await daemon.arrival(0);
+  await daemon.stop();
+  const exited = once(server.child, 'exit');
+  server.child.stdin.end();
+  expect(await exited).toEqual([0, null]);
+  expect(daemon.count()).toBe(1);
 });

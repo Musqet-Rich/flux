@@ -119,3 +119,15 @@ test('a reference that is not a GitHub PR is refused', async () => {
     'not a GitHub pull request',
   );
 });
+
+test('a status given a shorter timeout answers pending once it runs out', async () => {
+  const { h, options, clock } = setup();
+  h.github.fail('boom');
+  const asked = prControl.status(options, { ...status, timeoutMs: 30_000 });
+  await settle();
+  await h.poller.tick();
+  expect(await pending(asked)).toBe(true);
+  clock.ms += 31_000;
+  await h.poller.tick();
+  expect(await asked).toEqual({ repo: 'o/r', number: 7, outcome: 'pending', sighting: null });
+});
