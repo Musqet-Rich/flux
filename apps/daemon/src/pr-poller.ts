@@ -3,7 +3,7 @@ import type { FluxEvent } from '@flux/protocol';
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
-import type { PrCache } from './pr-cache.ts';
+import type { PrCache, Pinned } from './pr-cache.ts';
 import { prCache } from './pr-cache.ts';
 import type { PrPollerFetchOptions } from './pr-poller-fetch.ts';
 import { prPollerFetch } from './pr-poller-fetch.ts';
@@ -31,6 +31,9 @@ export interface PrPollerOptions {
   schedule: (run: () => void, ms: number) => () => void;
   now?: () => Date;
   intervalMs?: number;
+  // A PR a session has a pending background wait on (ADR 0058): its ask never expires or is
+  // trimmed, so the wait does not end as unwatched.
+  pinned?: Pinned;
 }
 
 export interface PrPoller {
@@ -267,7 +270,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     options.schedule,
     async () => {
       cache.prune(live);
-      cache.expire(new Date(Date.parse(stamp()) - askedExpiryMs).toISOString());
+      cache.expire(new Date(Date.parse(stamp()) - askedExpiryMs).toISOString(), options.pinned);
       return fetcher.poll();
     },
     intervalMs,
@@ -290,7 +293,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     observe: observer(watch),
     watch: (session, ref) => {
       watch(session, ref, undefined, stamp());
-      cache.trim(session, maxAskedPerSession, ref);
+      cache.trim(session, maxAskedPerSession, ref, options.pinned);
     },
     tick: polls.tick,
     polled: polls.polled,

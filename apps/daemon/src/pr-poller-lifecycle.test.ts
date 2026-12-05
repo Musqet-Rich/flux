@@ -69,6 +69,22 @@ test('past 20 PRs asked about, the one asked about least lately goes; published 
   expect(h.poller.cache.refs()).toHaveLength(22);
 });
 
+test('a PR with a pending background wait is neither let go of for age nor trimmed', async () => {
+  const waits = new Set(['s1 1']);
+  const h = prPollerHarness(undefined, (session, pr) =>
+    waits.has(`${session} ${String(pr.number)}`),
+  );
+  for (let n = 1; n <= 21; n += 1) {
+    h.github.set(`o/r#${String(n)}`, {});
+    h.poller.watch('s1', ref(n));
+    h.clock.ms += 1000;
+  }
+  expect([owners(h, 1), owners(h, 2), owners(h, 21)]).toEqual([['s1'], ['s1'], ['s1']]);
+  h.clock.ms += day;
+  await h.poller.tick();
+  expect(h.poller.cache.refs()).toEqual([ref(1)]);
+});
+
 test('asked in the same instant as others, the PR asked about now is the one kept', () => {
   const h = prPollerHarness();
   for (let n = 1; n <= 21; n += 1) h.poller.watch('s1', ref(n));

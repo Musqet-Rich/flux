@@ -54,6 +54,13 @@ export const prPollerDaemon = (
     sessions: stores.sessions,
     store: prWatchStore(stores.db),
     graphql: (query) => git.graphql(query),
+    pinned: (session, ref) =>
+      stores.prWakeStore
+        .of(session)
+        .some(
+          (w) =>
+            w.ref.owner === ref.owner && w.ref.name === ref.name && w.ref.number === ref.number,
+        ),
     schedule: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();
