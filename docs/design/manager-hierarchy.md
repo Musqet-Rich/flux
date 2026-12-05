@@ -376,7 +376,7 @@ Three constraints govern every choice:
     - send investigations to the aide, once it ships (§ 14);
     - close finished captains, since each manager has room for 8;
     - mark parallel work, and work queues, `batch`;
-    - for the field marshal, reach the operator through `flux_notify`;
+    - for the field marshal, reach the operator through `flux_notify` on wakes and unattended work; on its replies to the operator's own messages, the reply is the status (ADR 0049);
     - for generals:
       - hand external waits (CI, review bots) to a captain, which waits on a small context of its own, much cheaper than a manager wake, rather than ending with nothing running;
       - send `done` only when a phase is complete, not after each dispatch;

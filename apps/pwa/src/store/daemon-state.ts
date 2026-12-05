@@ -78,12 +78,37 @@ const blank = (i: StoreInternals): void => {
   s.runner = { runs: [], activeRunId: null };
 };
 
+// The box lets a device's presence report lapse only after 90 seconds, since the relay never says
+// a tab left (ADR 0049), so a daemon being switched away from hears null first, best effort: its
+// connection, already let go by the store, stops once that is answered or after `partingMs`.
+const partingMs = 2000;
+
+const part = (connection: Connection): void => {
+  if (connection.status() !== 'connected') {
+    connection.stop();
+    return;
+  }
+  const stop = (): void => {
+    clearTimeout(timer);
+    connection.stop();
+  };
+  const timer = setTimeout(stop, partingMs);
+  void connection
+    .call('presence.set', { session: null })
+    .catch(() => null)
+    .then(stop);
+};
+
 // Lets the open daemon go, synchronously, so nothing its connection says afterwards reaches the
-// screens: `keep` writes its cache and stashes its drafts; without it both are dropped.
+// screens: `keep` writes its cache and stashes its drafts, and tells the box this device has
+// left it (`part`); without it both are dropped and the connection stops at once.
 const leave = (i: StoreInternals, keep: boolean): void => {
   const pairing = i.pairing;
   i.link = null;
-  i.connection?.stop();
+  if (i.connection !== null) {
+    if (keep) part(i.connection);
+    else i.connection.stop();
+  }
   i.connection = null;
   i.sync = null;
   i.deviceId = null;

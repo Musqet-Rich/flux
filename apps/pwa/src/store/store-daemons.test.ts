@@ -1,5 +1,5 @@
 import { handshake } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { reactive } from 'vue';
 
 import { twoDaemons } from '../../test/two-daemons.ts';
@@ -35,6 +35,25 @@ test('pairs a second daemon beside the first; one connection, drafts kept per da
   expect(store.state.drafts['s1\u0000a.txt']?.text).toBe('unsent on work');
   expect(store.state.sessions.map((x) => x.session)).toEqual(['s1']);
   await until(() => hobby.relay.guests() === 0);
+  store.stop();
+});
+
+test('a switch tells the daemon left that this device shows nothing there, then lets it go', async () => {
+  const { work, hobby, make } = await setup();
+  const store = make();
+  await store.pair('https://relay.example', work.link);
+  await store.pair('https://relay.example', hobby.link);
+  const parting = [{ method: 'presence.set', params: { session: null } }];
+  // The guest count is not reactive, and the parting frame is sealed before it goes, so poll.
+  await vi.waitFor(() => {
+    expect(work.called('presence.set')).toEqual(parting);
+    expect(work.relay.guests()).toBe(0);
+  });
+  await store.switchDaemon(work.id);
+  await vi.waitFor(() => {
+    expect(hobby.called('presence.set')).toEqual(parting);
+    expect(hobby.relay.guests()).toBe(0);
+  });
   store.stop();
 });
 

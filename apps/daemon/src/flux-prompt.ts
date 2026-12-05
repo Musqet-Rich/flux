@@ -7,10 +7,10 @@
 // `decisions` is the one piece that raises a decision to the operator, chosen by the builder's
 // `ask` option (default true): `on` sends it through flux_ask; `off` is for a session without
 // flux_ask, and says the same for now until its own wording (raise it in the reply, end the turn
-// blocked with `needs:`) lands with the setting that selects it. `operatorReply` (ADR 0049) is appended only for a session with
-// no live parent (operator-prompt.ts): a flat session or the field marshal, whose only other input
-// is a prefixed wake, can tell the operator's message apart; a child cannot tell its manager's send
-// from the operator's, so it always reports.
+// blocked with `needs:`) lands with the setting that selects it. `operatorReply` (ADR 0049) is
+// appended only for a session with no live parent (operator-prompt.ts): a flat session or the
+// field marshal, whose only other input is a prefixed wake, can tell the operator's message
+// apart; a child cannot tell its manager's send from the operator's, so it always reports.
 
 const opening = 'You are running unattended under Flux. The operator is on a phone.';
 

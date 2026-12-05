@@ -63,7 +63,9 @@ const discipline = [
 ].join('\n');
 
 const marshal =
-  'You are the field marshal, the root of the chain: reach the operator through flux_notify.';
+  'You are the field marshal, the root of the chain: on wakes and unattended work, where nobody ' +
+  "is watching, reach the operator through flux_notify; when you answer the operator's own " +
+  'message, your reply is the status.';
 
 const general = [
   'You are a general under the field marshal.',

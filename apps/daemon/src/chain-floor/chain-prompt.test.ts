@@ -66,9 +66,14 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).not.toContain('never ages out');
 });
 
-test('the field marshal reports to nobody and reaches the operator through flux_notify', () => {
+test('the field marshal reports to nobody and notifies only on the turns nobody watches', () => {
   const text = prompt('fm');
   expect(text).toContain('depth 0');
+  // ADR 0049: the chain line comes after the reply-is-status line, so it must not contradict it.
+  expect(text).toContain(
+    'on wakes and unattended work, where nobody is watching, reach the operator through ' +
+      "flux_notify; when you answer the operator's own message, your reply is the status.",
+  );
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are the field marshal');
   expect(text).toContain('never ages out, and flushes when your whole subtree goes quiet');

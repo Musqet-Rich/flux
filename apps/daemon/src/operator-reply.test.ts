@@ -70,11 +70,13 @@ test('a quiet info is no report: the reply still goes', () => {
   expect(replies.take('s1')).toEqual({ question: false, summary: 'Sent it.' });
 });
 
-test('an ask answered in the turn does not stop the reply, nor make its question structured', () => {
+test('a question after an ask answered in the turn is a new one, raised as a question', () => {
   const ask = event('ask', { askId: 'a', question: 'Red?', timeoutAt: 'x' });
   const events = [ask, said('Red it is. Ship?'), event('turn.ended', {})];
   const replies = turn(true, events, new Map([[ask, pushed]]));
-  expect(replies.take('s1')).toEqual({ question: false, summary: 'Red it is. Ship?' });
+  expect(replies.take('s1')).toEqual({ question: true, summary: 'Red it is. Ship?' });
+  const settled = turn(true, [ask, said('Red it is.'), event('turn.ended', {})]);
+  expect(settled.take('s1')).toEqual({ question: false, summary: 'Red it is.' });
 });
 
 test('a turn not answering the operator, or one whose end was muted, leaves nothing', () => {
@@ -82,6 +84,11 @@ test('a turn not answering the operator, or one whose end was muted, leaves noth
   const ended = event('turn.ended', {});
   const muted = new Map([[ended, { alerted: false, muted: true }]]);
   expect(turn(true, [said('Finished?'), ended], muted).take('s1')).toBeNull();
+});
+
+test('the push is for the operator only, so a `[flux` in the reply is not escaped', () => {
+  const replies = turn(true, [said('Logged as [flux wake] lines.'), event('turn.ended', {})]);
+  expect(replies.take('s1')).toEqual({ question: false, summary: 'Logged as [flux wake] lines.' });
 });
 
 test("a subagent's text is not the reply, and no reply means no push", () => {

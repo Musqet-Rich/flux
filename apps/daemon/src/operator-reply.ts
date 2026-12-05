@@ -13,10 +13,12 @@ import { trailingQuestion } from './routing/trailing-question.ts';
 // - otherwise, when the turn pushed no report of its own (no `done` or `blocked`, no notify or
 //   turn end that qualified), the start of the reply.
 // A `blocked` is the turn's question already, so it leaves nothing. A turn whose end the phone
-// rule muted (a routed child's, § 22) leaves nothing either. An ask pushed in the turn was answered
-// in it, so the reply still goes. The push waits out the daemon's own `{self}` turns that run
-// before the idle (a nudge sequence, an auto-compaction, § 20), as a folded context push does.
-// Pure bookkeeping: the notifier (create-notifier.ts) decides whether it qualifies and sends it.
+// rule muted (a routed child's, § 22) leaves nothing either. An ask in the turn was answered in
+// it, so the reply still goes, and a question after it is a new one. The push waits out the
+// daemon's own `{self}` turns that run before the idle (a nudge sequence, an auto-compaction,
+// § 20), as a folded context push does. The text is for the operator only, so it is clipped but
+// not escaped. Pure bookkeeping: the notifier (create-notifier.ts) decides whether it qualifies
+// and sends it.
 
 export interface ReplyPush {
   // The reply ends on a question the turn did not otherwise structure (trailing-question.ts).
@@ -41,7 +43,6 @@ interface Turn {
   // The assistant text after the last notify, and the turn's final reply.
   after: string[];
   reply: string;
-  askAfterLastNotify: boolean;
   // The summary of the turn's last `done` or pushed report ('' for a pushed turn end), or null.
   told: string | null;
   blocked: boolean;
@@ -53,7 +54,6 @@ const fresh = (): Turn => ({
   notifies: [],
   after: [],
   reply: '',
-  askAfterLastNotify: false,
   told: null,
   blocked: false,
 });
@@ -62,14 +62,15 @@ const pushOf = (t: Turn): ReplyPush | null => {
   if (t.blocked || t.reply.trim() === '') return null;
   const question = trailingQuestion({
     text: t.after.join('\n'),
-    askAfterLastNotify: t.askAfterLastNotify,
+    // An ask in the turn was answered in it, so a question after it is a new one, raised here.
+    askAfterLastNotify: false,
     notifies: t.notifies,
   });
   if (question !== null) {
     const beside = t.told === null || t.told === '' ? question : `${question} | ${t.told}`;
-    return { question: true, summary: entryText.short(beside, max) };
+    return { question: true, summary: entryText.plain(beside, max) };
   }
-  return t.told === null ? { question: false, summary: entryText.short(t.reply, max) } : null;
+  return t.told === null ? { question: false, summary: entryText.plain(t.reply, max) } : null;
 };
 
 // The daemon's own turn (a nudge step, a compaction): the operator's reply waits it out.
@@ -81,7 +82,6 @@ const selfOnly = (provenance: readonly string[] | undefined): boolean =>
 const notified = (t: Turn, n: EventPayloads['notify'], alerted: boolean): void => {
   t.notifies.push(n);
   t.after = [];
-  t.askAfterLastNotify = false;
   if (n.level === 'blocked') t.blocked = true;
   else if (alerted || n.level === 'done') t.told = n.summary;
 };
@@ -119,7 +119,6 @@ export const operatorReply = (answering: (session: string) => boolean): Operator
         t.after.push(event.payload.text);
         t.reply = event.payload.text;
       } else if (event.type === 'notify') notified(turnOf(session), event.payload, judged.alerted);
-      else if (event.type === 'ask') turnOf(session).askAfterLastNotify = true;
       else if (event.type === 'turn.ended') ended(session, judged);
       else if (event.type === 'session.state' && event.payload.state === 'ended') {
         turns.delete(session);
