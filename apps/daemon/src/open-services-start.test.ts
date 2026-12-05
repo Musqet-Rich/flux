@@ -111,7 +111,9 @@ test('after any other start the held-write push is kept back and sent once, with
 // ADR 0042's held writes, which are still delivered.
 test('after a graceful self-update settling hands on the sessions it stopped', async () => {
   const { s, dataDir } = await stopped();
-  const stoppedSessions = [{ session: 'c', tasks: [{ description: 'dev server' }], asking: false }];
+  const stoppedSessions = [
+    { session: 'c', tasks: [{ description: 'dev server' }], asking: false, idle: false },
+  ];
   const record = { from: '1.5.0', to: '1.6.0', sessions: stoppedSessions };
   selfUpdateMarker.write(dataDir, new Date(), record);
   const { settled } = settle(s);

@@ -5,6 +5,7 @@ import { fluxEvent } from '@flux/protocol';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import type { InboxStore } from '../routing/create-inbox-store.ts';
+import { updateTexts } from '../update/update-texts.ts';
 import type { NewEntry } from '../routing/inbox-entry.ts';
 import { routePlan } from '../routing/route-plan.ts';
 import { treeIndex } from '../tree/tree-index.ts';
@@ -14,7 +15,9 @@ import { treeIndex } from '../tree/tree-index.ts';
 // its turn's `turn.started` provenance is not only `operator` and `self` (a manager's send, a
 // wake, or no sender at all, which routes to its ancestor). A turn with no `turn.started` counts
 // too, and so does one whose last `msg.user` came after its last `turn.started`: the daemon
-// stopped between a send and the turn it started, and the row doesn't say who sent it. Its nearest live manager is named, and with `write` gets a `restarted` entry, waking after
+// stopped between a send and the turn it started, and the row doesn't say who sent it. The box's
+// own update rows (ADR 0048, a warning folded into the running turn) are not such a send: they are
+// `self`, and known by their text. Its nearest live manager is named, and with `write` gets a `restarted` entry, waking after
 // a self-update, or, for a `chain` manager, which resumes its own captains from its own entries,
 // a digest note, so no two levels resume one captain. The interrupted managers are named too.
 
@@ -40,7 +43,10 @@ const routedTurn = (o: EntriesOptions, session: string, inFlight: ReadonlySet<st
   if (inFlight.has(session)) return true;
   const start = o.log.lastOfType(session, 'turn.started');
   if (start === null || !fluxEvent.isKnown(start) || start.type !== 'turn.started') return true;
-  if ((o.log.lastOfType(session, 'msg.user')?.seq ?? 0) > start.seq) return true;
+  const sent = o.log.typedSince(session, start.seq, ['msg.user']);
+  const own = (e: (typeof sent)[number]): boolean =>
+    fluxEvent.isKnown(e) && e.type === 'msg.user' && updateTexts.isOwn(e.payload.text);
+  if (sent.some((e) => !own(e))) return true;
   const p = start.payload.provenance ?? [];
   return p.length === 0 || p.some((source) => !unrouted.has(source));
 };
@@ -52,10 +58,17 @@ const add = (o: EntriesOptions, entry: NewEntry): void => {
   });
 };
 
-// The managers to name; with `write`, their entries too (`waking` after a self-update).
-const tell = (o: EntriesOptions, i: Interrupted, write: boolean, waking: boolean): string[] => {
+// The managers to name; with `write`, their entries too (`waking` after a self-update), and the
+// sessions given a `restarted` entry (`restarted`).
+const tell = (
+  o: EntriesOptions,
+  i: Interrupted,
+  write: boolean,
+  waking: boolean,
+): { named: string[]; restarted: string[] } => {
   const tree = treeIndex(o.sessions);
   const named = new Set<string>();
+  const restarted: string[] = [];
   for (const child of i.sessions) {
     const self = tree.get(child);
     const manager = routePlan.nearestLive(tree, child);
@@ -70,8 +83,9 @@ const tell = (o: EntriesOptions, i: Interrupted, write: boolean, waking: boolean
       : { kind: 'restarted', waking, text: '' };
     const id = o.newId?.() ?? randomBytes(4).toString('hex');
     add(o, { ...draft, id, manager, child });
+    if (!own) restarted.push(child);
   }
-  return [...named];
+  return { named: [...named], restarted };
 };
 
 export const restartEntries: { tell: typeof tell } = { tell };

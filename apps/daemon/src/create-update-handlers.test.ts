@@ -30,6 +30,7 @@ const fixture = (over: Partial<UpdateService>): Fixture => {
     distDir: '/opt/flux/dist',
     apply: (target, now) => {
       calls.push(now === true ? `${target} now` : target);
+      return null;
     },
     check: () => Promise.resolve(idleCheck),
     ...over,
@@ -62,6 +63,14 @@ test('`now` is passed on, to end a wait for busy sessions (ADR 0048)', async () 
   await run(update, '1.2.0', true);
   await run(update, '1.2.0', false);
   expect(calls).toEqual(['1.2.0 now', '1.2.0']);
+});
+
+test('a call while another version is under way is refused as conflict (ADR 0048)', async () => {
+  const { update } = fixture({ apply: () => '1.2.0' });
+  await expect(run(update, '1.3.0')).rejects.toMatchObject({
+    code: 'conflict',
+    message: 'an update to 1.2.0 is under way',
+  });
 });
 
 test('a dev build (no dist dir) is refused as unsupported and starts nothing', async () => {

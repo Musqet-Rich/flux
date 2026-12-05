@@ -15,7 +15,8 @@ import { updateEligibility } from './update/update-eligibility.ts';
 // verify, swap and exit; progress and failure arrive as the `update.progress` / `update.failed`
 // ephemerals, not in this result. `daemon.checkUpdate` discovers the newest release and dry-run
 // verifies it WITHOUT applying, so the box learns it is behind and proves a release before
-// running it. The PWA passes its own version as the update target.
+// running it. The PWA passes its own version as the update target. While an update is under way a
+// call for another version is refused with `conflict` (ADR 0048).
 
 export type UpdateHandlers = Pick<
   {
@@ -53,7 +54,8 @@ const check = (update: UpdateService, target: string): void => {
 export const createUpdateHandlers = (ctx: HandlerContext): UpdateHandlers => ({
   'daemon.update': (params) => {
     check(ctx.update, params.version);
-    ctx.update.apply(params.version, params.now === true);
+    const busy = ctx.update.apply(params.version, params.now === true);
+    if (busy !== null) throw new DaemonError('conflict', `an update to ${busy} is under way`);
     return Promise.resolve({});
   },
   'daemon.checkUpdate': () => ctx.update.check(),

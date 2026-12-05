@@ -1,80 +1,68 @@
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
-import { daemonDevice } from '../test/daemon-device.ts';
-import type { FakeRelay } from '../test/fake-relay.ts';
-import { startFakeRelay } from '../test/fake-relay.ts';
-import type { FrameRouter } from '../test/frame-router.ts';
-import { frameRouter } from '../test/frame-router.ts';
-import { tempRepo } from '../test/temp-repo.ts';
-import type { Daemon } from './create-daemon.ts';
-import { createDaemon } from './create-daemon.ts';
-import { createEventLog } from './create-event-log.ts';
-import { openDatabase } from './open-database.ts';
+import { updateDaemonRig } from '../test/update-daemon-rig.ts';
 import { selfUpdateMarker } from './self-update-marker.ts';
 
-// ADR 0048 at the composition root: the start after a graceful self-update tells each session the
-// marker names, as the box, what the update stopped; an archived one is left alone.
+// ADR 0048 at the composition root: the update reads every logged event and every agent exit,
+// warns a busy session before the swap, and the start after it tells each session it stopped, as
+// the box; an archived one is left alone. The fake agent replays a captured turn that leaves a
+// background task open, and its next turn, which ends it.
 
-const fake = join(import.meta.dirname, '../test/fake-claude.ts');
-let relay: FakeRelay;
-let frames: FrameRouter;
-let daemon: Daemon;
+const fixture = join(import.meta.dirname, '../test/fixtures/claude/background-task.jsonl');
+const { target, boot, restart, call, untilEvent } = updateDaemonRig;
 
 afterEach(async () => {
-  await daemon.stop();
-  await relay.close();
+  await updateDaemonRig.stop();
+  delete process.env['FLUX_FAKE_FIXTURE'];
 });
 
-const configFor = (root: string, repos: string) => ({
-  dataDir: join(root, 'data'),
-  relayUrl: relay.url,
-  reposDir: repos,
-  daemonName: 'flux@test',
-  pushSubject: 'mailto:ops@example.com',
-  claudeCommand: fake,
-  piCommand: 'no-such-binary-anywhere',
-  opencodeCommand: 'no-such-binary-anywhere',
-  claudeDir: join(root, 'claude'),
-  home: root,
+test('a session with a background task open is warned, and told after the restart', async () => {
+  process.env['FLUX_FAKE_FIXTURE'] = fixture;
+  const { config, d, create, sent, exited } = await boot();
+  const session = await create('a');
+  await call(d, 'agent.send', { session, text: 'go' });
+  await untilEvent(d, 'turn.ended');
+  await call(d, 'daemon.update', { version: target });
+  // The warning's turn ends the task, so the update goes ahead without the cap.
+  expect(await exited).toBe(0);
+  expect(sent(session)).toEqual(['go', expect.stringMatching(/^Flux: Flux will update from /u)]);
+  await restart(config);
+  const [text] = await vi.waitFor(() => {
+    const found = sent(session).slice(2);
+    expect(found).toHaveLength(1);
+    return found;
+  });
+  // The restarted daemon is this test's build, whatever the release said.
+  expect(text).toMatch(/^Flux: Flux was updated from \S+ to \S+, and the restart stopped/u);
+  expect(text).toContain('Otherwise end your turn.');
 });
 
-const { device, call, pair } = daemonDevice({
-  daemon: () => daemon,
-  relay: () => relay,
-  frames: () => frames,
+test('an agent closed by an archive is neither waited for nor named', async () => {
+  process.env['FLUX_FAKE_FIXTURE'] = fixture;
+  const { config, d, create, exited } = await boot();
+  const session = await create('a');
+  await call(d, 'agent.send', { session, text: 'go' });
+  await untilEvent(d, 'turn.ended');
+  await call(d, 'sessions.archive', { session });
+  await call(d, 'daemon.update', { version: target });
+  expect(await exited).toBe(0);
+  const updated = selfUpdateMarker.consume(config.dataDir, new Date());
+  expect(updated?.sessions).toEqual([]);
 });
 
 test('the start after a self-update tells each session it stopped, once', async () => {
-  const { root, repos, repo } = await tempRepo();
-  relay = await startFakeRelay();
-  frames = frameRouter(relay.nextFrame);
-  daemon = await createDaemon(configFor(root, repos));
-  await daemon.start();
-  await relay.host();
-  const d = await device();
-  await pair(d);
-  const create = async (branch: string): Promise<string> =>
-    ((await call(d, 'sessions.create', { repo, branch, harness: 'claude' })) as { session: string })
-      .session;
+  const { config, d, create, sent } = await boot();
   const told = await create('a');
   const archived = await create('b');
   await call(d, 'sessions.archive', { session: archived });
-  await daemon.stop();
-  const dataDir = join(root, 'data');
+  await updateDaemonRig.daemon().stop();
   const sessions = [
-    { session: told, tasks: [{ description: 'npm run dev' }], asking: false },
-    { session: archived, tasks: [], asking: false },
+    { session: told, tasks: [{ description: 'npm run dev' }], asking: false, idle: false },
+    { session: archived, tasks: [], asking: false, idle: false },
   ];
-  selfUpdateMarker.write(dataDir, new Date(), { from: '1.5.0', to: '9.9.9', sessions });
-  daemon = await createDaemon(configFor(root, repos));
-  await daemon.start();
-  const log = createEventLog({ db: openDatabase(join(dataDir, 'flux.sqlite')) });
-  const sent = (session: string) =>
-    log
-      .read(session, 0)
-      .events.filter((e) => e.type === 'msg.user')
-      .map((e) => (e.payload as { text: string }).text);
+  selfUpdateMarker.write(config.dataDir, new Date(), { from: '1.5.0', to: target, sessions });
+  await restart(config);
   const [text] = await vi.waitFor(() => {
     const found = sent(told);
     expect(found).toHaveLength(1);

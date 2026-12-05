@@ -33,6 +33,8 @@ export interface Settled {
   // What that self-update's marker said: the sessions it stopped, to be told after the start
   // (ADR 0048). Absent after any other start.
   updated?: SelfUpdate;
+  // The sessions the start left a manager's `restarted` entry for (ADR 0042 § 12).
+  restarted?: string[];
 }
 
 export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOptions): Settled => {

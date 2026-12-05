@@ -99,30 +99,34 @@ const step = <T>(what: string, run: () => T, otherwise: T): T => {
 };
 
 // Steps 1, 2, 4 and 5, each guarded on its own, so the pause and the push, or a self-update's
-// look, still follow (slice gap G47); returns the managers to name.
+// look, still follow (slice gap G47); returns the managers to name and the sessions given a
+// `restarted` entry.
 const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { session: string }[]) => {
   step('prune', () => o.inbox.prune(new Date(f.now.getTime() - keepMs)), 0);
   const managers = chain.map((s) => s.session);
   const inFlight = step('requeue', () => settleEntries(o, managers), new Set<string>());
   const interrupted = { sessions: f.interrupted, inFlight };
   const routing = o.settings.getRouting();
-  const tell = (): string[] => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
-  const named = step('entries', tell, []);
+  const tell = () => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
+  const told = step('entries', tell, { named: [], restarted: [] });
   // Before the push, so what late completion queues is counted in it.
   step('late completion', () => o.recheck?.(f.interrupted) ?? null, null);
-  return named;
+  return told;
 };
 
+// Returns the sessions given a `restarted` entry, whose own message after a self-update says so
+// (ADR 0048).
 export const settleRestart =
   (o: RestartOptions) =>
-  (f: RestartFacts, push: Push): void => {
+  (f: RestartFacts, push: Push): string[] => {
     if (!o.delivery.live()) {
       for (const message of f.held) void push(message);
-      return;
+      return [];
     }
     const chain = o.sessions.list().filter((s) => s.chain === true);
-    const named = routingWork(o, f, chain);
+    const { named, restarted } = routingWork(o, f, chain);
     if (!f.selfUpdate) notice(o, f, named, push);
     else if (chain.some((s) => s.archived !== true)) o.delivery.look();
     else o.pause.lift();
+    return restarted;
   };

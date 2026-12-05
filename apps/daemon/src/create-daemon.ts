@@ -5,7 +5,7 @@ import type { AttachedControl } from './attach-control.ts';
 import { attachControl } from './attach-control.ts';
 import type { HostTransport, ShellRunner, TransportStatus } from './connect-relay.ts';
 import { connectRelay, createShellRunner } from './connect-relay.ts';
-import type { BoxWrite, DaemonUpdate } from './create-update-service.ts';
+import type { BoxSessions, DaemonUpdate, UpdateDeps } from './create-update-service.ts';
 import { createUpdateService } from './create-update-service.ts';
 import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
@@ -65,6 +65,8 @@ export interface DaemonConfig {
   // The account Claude Code is logged in as now (claude-account-reader.ts), read at each Claude
   // spawn and `rate_limit` reading; absent, no account is recorded.
   claudeAccount?: () => SessionAccount | null;
+  // Tests only: the self-update's fetch, keys, exit and wait clock (create-update-service.ts).
+  update?: UpdateDeps;
 }
 
 export interface Daemon {
@@ -137,7 +139,9 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     parts.transport.start();
     parts.services.prPoller.start();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
-    if (settled.updated !== undefined) void parts.update.tell(settled.updated);
+    if (settled.updated !== undefined) {
+      void parts.update.tell(settled.updated, settled.restarted ?? []);
+    }
     return settled;
   } catch (error) {
     state.lock.release();
@@ -360,13 +364,15 @@ const connectDelivery = (
   services.delivery.connect({ ...sinks, treeChanged: services.attention.treeChanged, ...gated });
 };
 
-// A write into a session as the box (ADR 0048); an archived session is left alone.
-const boxWrite =
-  (services: Services, supervisors: () => SupervisorPool): BoxWrite =>
-  (session, text) => {
+// A write into a session as the box (ADR 0048), an archived session left alone; and whether a
+// write sent to it still waits for a turn.
+const boxSessions = (services: Services, supervisors: () => SupervisorPool): BoxSessions => ({
+  write: (session, text) => {
     const record = services.sessions.get(session);
     return record.archived ? Promise.resolve() : supervisors().get(record).send(text);
-  };
+  },
+  pending: (session) => supervisors().get(services.sessions.get(session)).unconsumed(),
+});
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { dataDir, relayUrl, pushSubject: subject } = config;
@@ -374,13 +380,9 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
   const notifier = await openNotifier(services, subject);
-  const write = boxWrite(services, () => supervisors);
-  const update = createUpdateService(
-    config,
-    () => transport,
-    () => daemon.stop(),
-    write,
-  );
+  const write = boxSessions(services, () => supervisors);
+  const stop = (): Promise<void> => daemon.stop();
+  const update = createUpdateService(config, () => transport, stop, write, config.update);
   const sinks = { ...services, update };
   const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({

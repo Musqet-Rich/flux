@@ -6,8 +6,8 @@ import { join } from 'node:path';
 // after it. Only a marker written in the 5 minutes before that start counts, so a crash-looping
 // release followed by a manual start is not taken for a self-update. After a self-update, held
 // writes are delivered; after any other start they are dropped. Since ADR 0048 the marker also
-// carries the versions and each session the restart stopped, with the tasks it had open, for the
-// message each is sent after the start. A marker written by a daemon before that is a bare ISO
+// carries the versions and each session whose agent process the restart stopped, with the tasks it
+// had open, for the message each is sent after the start. A marker written by a daemon before that is a bare ISO
 // time: still a self-update, with nobody to tell.
 
 export interface StoppedTask {
@@ -20,6 +20,8 @@ export interface StoppedSession {
   tasks: StoppedTask[];
   // It was waiting on a `flux_ask`, which the restart answered `aborted` (ADR 0017).
   asking: boolean;
+  // It was idle with nothing open: only a timer it had set may be lost.
+  idle: boolean;
 }
 
 export interface SelfUpdate {
@@ -53,7 +55,7 @@ const taskOf = (v: unknown): StoppedTask[] => {
 const sessionOf = (v: unknown): StoppedSession[] => {
   if (!isRecord(v) || typeof v['session'] !== 'string') return [];
   const tasks = Array.isArray(v['tasks']) ? v['tasks'].flatMap(taskOf) : [];
-  return [{ session: v['session'], tasks, asking: v['asking'] === true }];
+  return [{ session: v['session'], tasks, asking: v['asking'] === true, idle: v['idle'] === true }];
 };
 
 // The time it was written and what it says; a bare time (a marker from before ADR 0048), or a

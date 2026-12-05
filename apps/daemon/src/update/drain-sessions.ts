@@ -6,7 +6,8 @@ import { updateTexts } from './update-texts.ts';
 // nobody busy it goes ahead at once and warns no one. A session waiting on a `flux_ask` is not
 // warned while it waits: a write would put it back to running under the open ask. It is warned
 // when it leaves the ask, if it is still busy then. A session that becomes busy during the wait
-// (a new message) is warned too.
+// (a new message) is warned too. Before a session is warned its background tasks' lapse is held
+// where it stands (session-activity.ts `hold`), so the warning's own turn does not restart it.
 
 const drainCapMs = 10 * 60_000;
 // How often the wait restates itself to devices and looks again (a task's 30-minute lapse is a
@@ -18,7 +19,7 @@ export interface Timer {
 }
 
 export interface DrainDeps {
-  activity: Pick<SessionActivity, 'busy' | 'state' | 'onChange'>;
+  activity: Pick<SessionActivity, 'busy' | 'state' | 'onChange' | 'hold' | 'release'>;
   versions: { from: string; to: string };
   // Writes the warning into the session.
   warn: (session: string, text: string) => void;
@@ -60,6 +61,7 @@ const warnBusy = (deps: DrainDeps, st: State, busy: string[], now: number): void
   for (const session of busy) {
     if (st.warned.has(session) || deps.activity.state(session) === 'waiting_user') continue;
     st.warned.add(session);
+    deps.activity.hold(session);
     deps.warn(session, updateTexts.warning(from, to, st.until - now));
   }
   if (busy.length !== st.told) {
@@ -84,6 +86,7 @@ export const drainSessions = (deps: DrainDeps): Drain => {
     if (st.finished) return;
     st.finished = true;
     for (const stop of [...off, ...timers.map((t) => t.cancel)]) stop();
+    deps.activity.release();
     ended.resolve([...st.warned]);
   };
   const look = (): void => {

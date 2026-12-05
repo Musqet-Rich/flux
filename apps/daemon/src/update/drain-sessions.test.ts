@@ -17,7 +17,14 @@ interface FakeTimer {
 // The activity a drain reads: `busy` and `states` are changed in place by a test, then `change`.
 const fakeActivity = (busy: string[], states: Record<string, SessionState>) => {
   const listeners = new Set<() => void>();
+  const held: string[] = [];
   const activity = {
+    hold: (session: string) => {
+      held.push(session);
+    },
+    release: () => {
+      held.push('released');
+    },
     busy: () => busy,
     state: (session: string): SessionState => states[session] ?? 'idle',
     onChange: (listener: () => void) => {
@@ -30,7 +37,7 @@ const fakeActivity = (busy: string[], states: Record<string, SessionState>) => {
   const change = (): void => {
     for (const listener of listeners) listener();
   };
-  return { activity, listeners, change };
+  return { activity, listeners, change, held };
 };
 
 // A clock and timers a test moves by hand.
@@ -58,7 +65,7 @@ const fakeClock = () => {
 };
 
 const rig = (busy: string[], states: Record<string, SessionState> = {}) => {
-  const { activity, listeners, change } = fakeActivity(busy, states);
+  const { activity, listeners, change, held } = fakeActivity(busy, states);
   const { timers, schedule, fire, now } = fakeClock();
   const warned: { session: string; text: string }[] = [];
   const progress: { busy: number; until: string }[] = [];
@@ -81,7 +88,7 @@ const rig = (busy: string[], states: Record<string, SessionState> = {}) => {
     await Promise.resolve();
     return settled;
   };
-  return { drain, warned, progress, timers, listeners, change, fire, result, busy, states };
+  return { drain, warned, progress, timers, listeners, change, fire, result, busy, states, held };
 };
 
 test('with no busy session it goes ahead at once, warning and telling nobody', async () => {
@@ -96,6 +103,8 @@ test('a busy session is warned once, and the update waits until none is busy', a
   const r = rig(['a']);
   expect(r.warned.map((w) => w.session)).toEqual(['a']);
   expect(r.warned[0]?.text).toContain('from 1.5.0 to 1.6.0 in about 10 minutes');
+  expect(r.warned[0]?.text).toContain('then end your turn');
+  expect(r.held).toEqual(['a']);
   expect(r.progress).toEqual([{ busy: 1, until: '1970-01-01T00:10:00.000Z' }]);
   r.change();
   expect(r.warned).toHaveLength(1);
@@ -105,6 +114,7 @@ test('a busy session is warned once, and the update waits until none is busy', a
   expect(await r.result()).toEqual(['a']);
   expect(r.timers.every((t) => t.cancelled)).toBe(true);
   expect(r.listeners.size).toBe(0);
+  expect(r.held).toEqual(['a', 'released']);
 });
 
 test('a session that becomes busy during the wait is warned too', () => {

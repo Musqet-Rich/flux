@@ -4,6 +4,7 @@ import type { HostTransport } from './connect-relay.ts';
 import type { UpdateService } from './handler-context.ts';
 import type { SelfUpdate } from './self-update-marker.ts';
 import { selfUpdateMarker } from './self-update-marker.ts';
+import type { ApplyUpdateDeps } from './update/apply-update.ts';
 import { applyUpdate } from './update/apply-update.ts';
 import { checkUpdate } from './update/check-update.ts';
 import type { Drain, DrainDeps } from './update/drain-sessions.ts';
@@ -19,11 +20,13 @@ import { version } from './version.ts';
 // distDir) is refused in the handler and guarded again here, so nothing installs over a source
 // checkout. The real fetch and process exit are wired here so `apply-update` stays testable.
 //
-// One update runs at a time. Between its verify and its swap it waits for busy sessions (ADR
-// 0048, drain-sessions.ts), warning each with a write as the box; a second `daemon.update` while
-// it waits ends the wait when it says `now`, and is otherwise ignored, as is one during any other
-// phase. The service reads every logged event and agent exit for that, and after a start a
-// self-update made it tells each session the update stopped.
+// One update runs at a time (ADR 0048). Between its verify and its swap it waits for busy
+// sessions (drain-sessions.ts), warning each with a write as the box. Another `daemon.update` for
+// the same version changes nothing, unless it says `now`, which ends the wait (or skips it, if the
+// update has not reached it yet); one for another version is refused with the version under way.
+// `now` with no update running starts one that does not wait. The service reads every logged
+// event and agent exit for the wait, and after a start a self-update made it tells each session
+// the update stopped.
 
 export interface UpdateServiceConfig {
   distDir?: string | null;
@@ -32,11 +35,20 @@ export interface UpdateServiceConfig {
   dataDir?: string;
 }
 
+// Tests only: the wait's clock and cap, the release fetch and its trusted keys, and the exit.
+export interface UpdateDeps {
+  drain?: Pick<DrainDeps, 'now' | 'schedule' | 'capMs'>;
+  fetch?: ApplyUpdateDeps['fetch'];
+  keys?: string[];
+  exit?: (code: number) => void;
+}
+
 export interface DaemonUpdate extends UpdateService {
   observe: SessionActivity['observe'];
   exited: SessionActivity['exited'];
-  // After a start a self-update made: each session it stopped is told (ADR 0048).
-  tell: (updated: SelfUpdate) => Promise<void>;
+  // After a start a self-update made: each session it stopped is told (ADR 0048); `routed`, the
+  // ones the start left a manager's `restarted` entry for (ADR 0042 § 12).
+  tell: (updated: SelfUpdate, routed: readonly string[]) => Promise<void>;
 }
 
 // Writes `text` into the session as the box (a `self` write, ADR 0042 § 4).
@@ -45,7 +57,8 @@ export type BoxWrite = (session: string, text: string) => Promise<unknown>;
 interface Run {
   target: string;
   drain: Drain | null;
-  warned: string[];
+  // The operator said now: the wait ends, or is skipped if not reached yet.
+  hurried: boolean;
 }
 
 interface Parts {
@@ -54,7 +67,7 @@ interface Parts {
   write: BoxWrite;
   emit: (data: Ephemeral) => void;
   stop: () => Promise<void>;
-  drain: Pick<DrainDeps, 'now' | 'schedule' | 'capMs'>;
+  deps: UpdateDeps;
 }
 
 const realFetch = (url: string): Promise<Response> => globalThis.fetch(url);
@@ -68,9 +81,10 @@ const warn = (p: Parts, session: string, text: string): void => {
 };
 
 const drainFor = (p: Parts, run: Run) => async (): Promise<void> => {
+  if (run.hurried) return;
   const { target } = run;
   run.drain = drainSessions({
-    ...p.drain,
+    ...p.deps.drain,
     activity: p.activity,
     versions: { from: version, to: target },
     warn: (session, text) => {
@@ -81,59 +95,78 @@ const drainFor = (p: Parts, run: Run) => async (): Promise<void> => {
       p.emit({ type: 'update.progress', phase: 'draining', target, busy, until: at });
     },
   });
-  run.warned = await run.drain.done;
+  await run.drain.done;
   run.drain = null;
 };
 
 // The swap is done by the time the daemon stops: the next start is this update's, and the
 // writes a nudge sequence holds are delivered after it rather than dropped. The marker names
-// the sessions it stops, for the next start to tell (ADR 0048).
+// each session whose agent process it stops, for the next start to tell (ADR 0048).
 const stopFor = (p: Parts, run: Run) => (): Promise<void> => {
   const { dataDir } = p.config;
   if (dataDir !== undefined) {
-    const sessions = p.activity.stopping(run.warned);
+    const sessions = p.activity.stopping();
     selfUpdateMarker.write(dataDir, new Date(), { from: version, to: run.target, sessions });
   }
   return p.stop();
 };
 
+const start = (p: Parts, distDir: string, run: Run): Promise<void> => {
+  const { releaseRepo: repo } = p.config;
+  const { keys, fetch } = p.deps;
+  return applyUpdate({
+    target: run.target,
+    fetch: fetch ?? realFetch,
+    emit: p.emit,
+    drain: drainFor(p, run),
+    stop: stopFor(p, run),
+    exit: p.deps.exit ?? ((code) => process.exit(code)),
+    distDir,
+    ...(repo === undefined ? {} : { repo }),
+    ...(keys === undefined ? {} : { keys }),
+  });
+};
+
 const applier = (p: Parts, distDir: string | null): UpdateService['apply'] => {
   let current: Run | null = null;
   return (target, now = false) => {
-    if (distDir === null) return;
+    if (distDir === null) return null;
     if (current !== null) {
-      if (now) current.drain?.now();
-      return;
+      if (current.target !== target) return current.target;
+      if (now) {
+        current.hurried = true;
+        current.drain?.now();
+      }
+      return null;
     }
-    const run: Run = { target, drain: null, warned: [] };
+    const run: Run = { target, drain: null, hurried: now };
     current = run;
-    const repo = p.config.releaseRepo;
-    void applyUpdate({
-      target,
-      fetch: realFetch,
-      emit: p.emit,
-      drain: drainFor(p, run),
-      stop: stopFor(p, run),
-      exit: (code) => process.exit(code),
-      distDir,
-      ...(repo === undefined ? {} : { repo }),
-    }).finally(() => {
+    void start(p, distDir, run).finally(() => {
       current = null;
     });
+    return null;
   };
 };
+
+// What the update writes into a session as the box, and reads back: whether a write sent to it
+// still waits for a turn to take it.
+export interface BoxSessions {
+  write: BoxWrite;
+  pending: (session: string) => boolean;
+}
 
 export const createUpdateService = (
   config: UpdateServiceConfig,
   transport: () => HostTransport,
   stop: () => Promise<void>,
-  write: BoxWrite,
-  drain: Parts['drain'] = {},
+  box: BoxSessions,
+  deps: UpdateDeps = {},
 ): DaemonUpdate => {
   const distDir = config.distDir ?? null;
-  const activity = sessionActivity();
+  const { write } = box;
+  const activity = sessionActivity(Date.now, box.pending);
   const emit = (data: Ephemeral): void => void transport().broadcast({ kind: 'ephemeral', data });
-  const parts: Parts = { config, activity, write, emit, stop, drain };
+  const parts: Parts = { config, activity, write, emit, stop, deps };
   // Discovery + verify-only dry-run over the real fetch and repo; production verifies against the
   // vendored trusted keys (no `keys` override). Never applies, never writes distDir.
   const check = (): ReturnType<UpdateService['check']> =>
@@ -152,6 +185,7 @@ export const createUpdateService = (
       activity.observe(event);
     },
     exited: activity.exited,
-    tell: (updated) => tellUpdated(updated, { version, send: write }),
+    tell: (updated, routed) =>
+      tellUpdated(updated, { version, send: write, routed: new Set(routed) }),
   };
 };
