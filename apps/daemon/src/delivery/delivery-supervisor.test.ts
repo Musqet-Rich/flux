@@ -19,6 +19,14 @@ const until = (check: () => boolean): Promise<void> =>
     poll();
   });
 
+const runAll = (runs: readonly (() => void)[]): void => {
+  for (const run of runs) run();
+};
+
+const replay = (events: readonly FluxEvent[], emit: (event: FluxEvent) => void): void => {
+  for (const event of events) emit(event);
+};
+
 const turnOver = (h: SessionHarness): boolean =>
   h.supervisor.state() === 'idle' && h.emitted.some((e) => e.type === 'turn.ended');
 
@@ -50,7 +58,7 @@ test('a wake is logged in order and bound to the turn it starts', async () => {
     );
   });
   clock.t = 5000;
-  for (const run of timers.splice(0)) run();
+  runAll(timers.splice(0));
   await until(() => turnOver(h));
   const rows = h.log.read('s1', 0).events.slice(0, 4);
   expect(rows.map((e) => e.type)).toEqual(['wake', 'msg.user', 'session.state', 'turn.started']);
@@ -58,7 +66,7 @@ test('a wake is logged in order and bound to the turn it starts', async () => {
   expect(rows[1]?.payload).toMatchObject({
     text: expect.stringMatching(/^\[flux wake\] 1 entries/u),
   });
-  for (const event of h.emitted) emit(event);
+  replay(h.emitted, emit);
   expect(inbox.entries('s1', ['delivered'])).toMatchObject([{ id: 'e1', wakeSeq: rows[0]?.seq }]);
   await h.supervisor.close();
 });

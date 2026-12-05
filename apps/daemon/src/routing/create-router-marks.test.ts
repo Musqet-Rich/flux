@@ -120,3 +120,9 @@ test("a manager's restated question is new when its wake carried a new question 
     ['needs', false],
   ]);
 });
+
+test("an operator-only turn's note carries no reply for the manager (§ 22 R2)", () => {
+  const t = routerHarness();
+  t.turn('c', { provenance: ['operator'], replies: ['private answer'], notifies: [ask('none')] });
+  expect(t.entries('g')).toMatchObject([{ kind: 'note', replySeq: null }]);
+});

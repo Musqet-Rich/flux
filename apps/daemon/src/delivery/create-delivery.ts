@@ -36,8 +36,11 @@ export interface DeliverySinks {
 export interface Delivery {
   connect: (sinks: DeliverySinks) => void;
   observe: (event: FluxEvent) => void;
-  // The operator interrupted the session (§ 7): a wake in flight on it settles as `interrupted`.
+  // The operator interrupted the session's running turn (§ 7): a wake turn under way settles as
+  // `interrupted`, and the interrupt counts as an operator turn for pacing.
   interrupted: (session: string) => void;
+  // The operator wrote to the session: a turn it joins counts as theirs for pacing.
+  operatorWrote: (session: string) => void;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }
@@ -55,6 +58,8 @@ export interface DeliveryOptions {
 }
 
 const firstWaitMs = 5000;
+// The longest delay a timer takes; a longer one fires at once. A hold past it rechecks then.
+const maxDelayMs = 2 ** 31 - 1;
 const spacingMs = 120_000;
 
 interface Pace {
@@ -140,10 +145,13 @@ const textOf = (c: Core, manager: string, moved: readonly InboxEntry[]): string 
 const later = (c: Core, manager: string, at: number): void => {
   const p = paceOf(c, manager);
   p.timer?.cancel();
-  p.timer = c.schedule(() => {
-    p.timer = null;
-    poke(c, manager, true);
-  }, at - c.now());
+  p.timer = c.schedule(
+    () => {
+      p.timer = null;
+      poke(c, manager, true);
+    },
+    Math.min(at - c.now(), maxDelayMs),
+  );
 };
 
 const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): void => {
@@ -156,6 +164,8 @@ const settle = (c: Core, manager: string, b: Binding, outcome: WakeOutcome): voi
   poke(c, manager, false);
 };
 
+// A refused send (`conflict`, the session closing meanwhile) puts its entries back without a
+// failure: nothing was delivered or failed.
 // The `wake` row commits with the entries' move to `in_flight` and is emitted before the
 // supervisor logs the wake text, so the rows land in § 7's order.
 const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void => {
@@ -178,8 +188,9 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
       return seq;
     })
     .catch((error: unknown) => {
+      if (c.stopped) return;
       console.error(`flux daemon: session ${manager}: wake not sent: ${String(error)}`);
-      settle(c, manager, binding, 'failed');
+      settle(c, manager, binding, 'refused');
     });
 };
 
@@ -222,13 +233,20 @@ const poke = (c: Core, manager: string, fromTimer: boolean): void => {
   deliver(c, manager, ids, supervisor);
 };
 
+// The operator is at the session: no wake until 2 minutes after this turn of theirs ends.
+const operatorTurn = (c: Core, session: string): Pace => {
+  const p = paceOf(c, session);
+  p.operatorTurn = true;
+  p.lastAt = c.now();
+  return p;
+};
+
 const onManager = (c: Core, manager: string, event: KnownEvent): void => {
   const p = paceOf(c, manager);
   const outcome = p.binding === null ? null : wakeBinding.observe(p.binding, event);
   if (outcome !== null && p.binding !== null) settle(c, manager, p.binding, outcome);
   if (event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true) {
-    p.operatorTurn = true;
-    p.lastAt = c.now();
+    operatorTurn(c, manager);
   }
   const state = event.type === 'session.state' ? event.payload.state : null;
   const quiet = state === 'idle' || state === 'ended';
@@ -269,8 +287,11 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
       observe(c, event);
     },
     interrupted: (session) => {
-      const b = c.paces.get(session)?.binding;
-      if (b !== null && b !== undefined) b.interrupted = true;
+      const p = operatorTurn(c, session);
+      if (p.binding?.started === true) p.binding.interrupted = true;
+    },
+    operatorWrote: (session) => {
+      operatorTurn(c, session);
     },
     stop: () => {
       c.stopped = true;

@@ -15,7 +15,9 @@ import { inboxRow } from './inbox-row.ts';
 // restart (back to `queued`, one more failure), or interrupted by the operator (digest entries
 // count as delivered, asks and waking entries go back to `queued` to ride along). An entry back
 // in `queued` coalesces like a new one: a newer queued entry it would supersede absorbs it.
-export type WakeOutcome = 'delivered' | 'failed' | 'interrupted';
+// `refused`: the wake was never sent (the session took another write first, or closed), so its
+// entries go back to `queued` with no failure.
+export type WakeOutcome = 'delivered' | 'failed' | 'interrupted' | 'refused';
 
 export interface InboxStore {
   // Inserts the entry, superseding what § 7's coalescing says it replaces, and calls `emit`
@@ -41,6 +43,13 @@ export interface InboxStore {
 }
 
 const open = `state IN ('queued', 'in_flight')`;
+
+// Back to `queued`, unbound, counting a failure or not.
+const requeued = (db: DatabaseSync, failure: string) =>
+  db.prepare(
+    `UPDATE inbox SET state = 'queued', wake_seq = NULL, ${failure} updated_at = ?
+      WHERE manager = ? AND wake_seq = ? AND state = 'in_flight' RETURNING *`,
+  );
 
 const statements = (db: DatabaseSync) => ({
   chain: db.prepare('SELECT chain FROM sessions WHERE session = ?'),
@@ -72,10 +81,8 @@ const statements = (db: DatabaseSync) => ({
     `UPDATE inbox SET state = 'delivered', updated_at = ?
       WHERE manager = ? AND wake_seq = ? AND state = 'in_flight' RETURNING *`,
   ),
-  failed: db.prepare(
-    `UPDATE inbox SET state = 'queued', wake_seq = NULL, failures = failures + 1, updated_at = ?
-      WHERE manager = ? AND wake_seq = ? AND state = 'in_flight' RETURNING *`,
-  ),
+  failed: requeued(db, 'failures = failures + 1,'),
+  refused: requeued(db, ''),
   interrupted: db.prepare(
     `UPDATE inbox SET
       state = CASE WHEN waking = 0 AND kind <> 'ask' THEN 'delivered' ELSE 'queued' END,

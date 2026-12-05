@@ -146,3 +146,83 @@ test('a harness at its rate limit holds the wake until the window resets', () =>
   h.advance(minute);
   expect(h.sent).toHaveLength(1);
 });
+
+const flush = (): Promise<void> =>
+  new Promise((resolve) => {
+    setImmediate(resolve);
+  });
+
+test('a gate shut only by an unconsumed write is rechecked once the binder may forget it', () => {
+  const h = deliveryHarness();
+  h.manager.unconsumed = true;
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.manager.unconsumed = false;
+  h.advance(35_000);
+  expect(h.sent).toHaveLength(1);
+});
+
+test('an interrupted wake waits 2 minutes before waking again', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.append('m', 'turn.started', { provenance: ['wake'] });
+  h.advance(3 * minute);
+  h.delivery.interrupted('m');
+  h.append('m', 'session.state', { state: 'ended', reason: 'agent killed' });
+  h.advance(10_000);
+  expect(h.sent).toHaveLength(1);
+  h.advance(2 * minute);
+  expect(h.sent).toHaveLength(2);
+});
+
+test('an interrupt before the wake turn starts does not mark it', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.delivery.interrupted('m');
+  h.turn();
+  expect(h.states()).toEqual({ e1: 'delivered' });
+});
+
+test('an operator write folded into the wake turn counts for pacing', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.append('m', 'turn.started', { provenance: ['wake'] });
+  h.delivery.operatorWrote('m');
+  h.advance(3 * minute);
+  h.turn();
+  h.add({ id: 'e2', kind: 'blocked' });
+  h.advance(minute);
+  expect(h.sent).toHaveLength(1);
+  h.advance(minute);
+  expect(h.sent).toHaveLength(2);
+});
+
+test('a refused wake goes back to the inbox with no failure', async () => {
+  const h = deliveryHarness();
+  h.manager.refuse = true;
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  await flush();
+  expect(h.entries()).toMatchObject([{ id: 'e1', state: 'queued', failures: 0 }]);
+});
+
+test('a wake refused after the daemon stopped writes nothing', async () => {
+  const h = deliveryHarness();
+  h.manager.refuse = true;
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.delivery.stop();
+  await flush();
+  expect(h.states()).toEqual({ e1: 'in_flight' });
+});
+
+test('a far-off rate-limit reset never asks a timer for more than it can wait', () => {
+  const h = deliveryHarness();
+  const resetsAt = new Date(Date.UTC(2027, 1, 4)).toISOString();
+  h.append('c', 'rate_limit', { windows: [{ name: '7d', utilisation: 1, resetsAt }] });
+  h.add({ id: 'e1' });
+  expect(Math.max(...h.delays)).toBeLessThanOrEqual(2 ** 31 - 1);
+});

@@ -117,6 +117,7 @@ const sendMessage = async (
   const { text, draftOf } = params;
   const seq = await supervisor.send(text, refs, commentIds, reply, files, 'operator', draftOf);
   ctx.router?.operatorWrote(params.session, seq);
+  ctx.delivery?.operatorWrote(params.session);
   if (ids.length > 0) ctx.attachments.markSent(ids, seq);
   if (commentIds.length > 0) {
     ctx.comments.markSent(commentIds, seq);
@@ -132,8 +133,10 @@ const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string,
   // Attention marks the interrupt either way (ADR 0042 § 17).
   ctx.attention?.interrupted(session);
   const state = supervisor.state();
-  if (state === 'running' || state === 'waiting_user') ctx.router?.interrupted(session);
-  ctx.delivery?.interrupted(session);
+  if (state === 'running' || state === 'waiting_user') {
+    ctx.router?.interrupted(session);
+    ctx.delivery?.interrupted(session);
+  }
   supervisor.interrupt();
   return Promise.resolve({});
 };

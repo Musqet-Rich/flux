@@ -3,6 +3,7 @@ import type { FluxEvent, SessionState } from '@flux/protocol';
 import type { EventLog } from '../src/create-event-log.ts';
 import { createEventLog } from '../src/create-event-log.ts';
 import { createSessionStore } from '../src/create-session-store.ts';
+import { DaemonError } from '../src/daemon-error.ts';
 import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
 import { createDelivery } from '../src/delivery/create-delivery.ts';
 import { openDatabase } from '../src/open-database.ts';
@@ -16,9 +17,11 @@ import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 export interface DeliveryHarness {
   log: EventLog;
   delivery: Delivery;
-  // The manager's supervisor's answers to the send gate.
-  manager: { state: SessionState; unconsumed: boolean };
+  // The manager's supervisor's answers to the send gate, and whether it refuses the wake.
+  manager: { state: SessionState; unconsumed: boolean; refuse: boolean };
   sent: string[];
+  // Every timer delay asked for.
+  delays: number[];
   // Adds an entry to `m`'s inbox and emits its `routed` event.
   add: (entry: Partial<NewEntry> & { id: string }) => void;
   // Appends to a session's log and emits it.
@@ -52,7 +55,9 @@ interface Pending {
 
 const timers = (clock: { t: number }) => {
   const pending: Pending[] = [];
+  const delays: number[] = [];
   const schedule = (run: () => void, ms: number) => {
+    delays.push(ms);
     const timer = { at: clock.t + ms, run, live: true };
     pending.push(timer);
     return {
@@ -67,7 +72,7 @@ const timers = (clock: { t: number }) => {
     for (const p of due) p.live = false;
     for (const p of due) p.run();
   };
-  return { schedule, advance };
+  return { schedule, advance, delays };
 };
 
 const stores = (clock: { t: number }) => {
@@ -83,17 +88,18 @@ const stores = (clock: { t: number }) => {
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
   const { log, sessions, inbox } = stores(clock);
-  const { schedule, advance } = timers(clock);
+  const { schedule, advance, delays } = timers(clock);
   const delivery = createDelivery({ log, sessions, inbox, now: () => clock.t, schedule });
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
     return event;
   };
-  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false };
+  const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: false };
   const sent: string[] = [];
   const target: WakeTarget = {
     send: (text) => {
+      if (manager.refuse) return Promise.reject(new DaemonError('conflict', 'refused'));
       sent.push(text);
       return Promise.resolve(append('m', 'msg.user', { text }).seq);
     },
@@ -125,5 +131,5 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const entries = (): InboxEntry[] => inbox.entries('m', all);
   const states = (): Record<string, string> =>
     Object.fromEntries(entries().map((e) => [e.id, e.state]));
-  return { log, delivery, manager, sent, add, append, turn, advance, states, entries };
+  return { log, delivery, manager, sent, delays, add, append, turn, advance, states, entries };
 };

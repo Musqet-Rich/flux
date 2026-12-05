@@ -6,7 +6,9 @@ import type { SessionRecord } from '../create-session-store.ts';
 // send, so the manager must be a live `chain` session (not archived, not `down`) that is `idle`,
 // or `ended` (the send respawns it with resume), with no write still waiting for a turn to take
 // it. And not while its harness's last `rate_limit` shows a window at utilisation 1 before that
-// window's `resetsAt`: then `until` is when the last such window resets.
+// window's `resetsAt`: then `until` is when the last such window resets. Shut only by an
+// unconsumed write, `until` is a recheck after the turn binder's settle window (30 seconds),
+// which may forget a folded write without logging anything.
 //
 // Still to come, each with its slice: the operator hold (S2-14), the breaker (S2-16), the
 // deliveries-paused flag after a restart (S2-17) and a due compaction going first (S2-18).
@@ -23,6 +25,8 @@ export type GateVerdict = { open: true } | { open: false; until: number | null }
 
 const shut: GateVerdict = { open: false, until: null };
 
+const recheckMs = 35_000;
+
 const limitedUntil = (windows: readonly RateWindow[], now: number): number | null => {
   const resets = windows
     .filter((w) => w.utilisation >= 1)
@@ -34,7 +38,8 @@ const limitedUntil = (windows: readonly RateWindow[], now: number): number | nul
 const judge = (g: GateInput): GateVerdict => {
   const r = g.record;
   if (r?.chain !== true || r.archived || r.down === true) return shut;
-  if ((g.state !== 'idle' && g.state !== 'ended') || g.unconsumed) return shut;
+  if (g.state !== 'idle' && g.state !== 'ended') return shut;
+  if (g.unconsumed) return { open: false, until: g.now + recheckMs };
   const until = limitedUntil(g.windows, g.now);
   return until === null ? { open: true } : { open: false, until };
 };
