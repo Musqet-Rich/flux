@@ -169,8 +169,15 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): voi
     if (was) unrouted(o, session);
   }
   for (const manager of change.unchained) {
-    const text = overrideNotes.dropped('chain turned off by the operator', dropAbout(o, manager));
-    if (note && manager === change.unchained[0]) noteParent(o, tree, manager, text);
+    const dropped = dropAbout(o, manager);
+    if (note && manager === change.unchained[0]) {
+      noteParent(
+        o,
+        tree,
+        manager,
+        overrideNotes.dropped('chain turned off by the operator', dropped),
+      );
+    }
   }
 };
 
