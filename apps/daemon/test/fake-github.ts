@@ -10,6 +10,11 @@ export interface FakePr {
   // The rollup state; absent for a head with no checks yet.
   checks?: string;
   failed?: string[];
+  // Check runs that passed, and ones still running (no conclusion yet).
+  passed?: string[];
+  running?: string[];
+  // `mergeStateStatus`; `CLEAN` when not set.
+  mergeState?: string;
   reviews?: { state: string; author: string; submittedAt: string }[];
   // The PR author's login; `agent` when not set.
   author?: string;
@@ -27,6 +32,13 @@ export interface FakeGitHub {
   budget: (remaining: number, resetAt: string) => void;
 }
 
+const run = (name: string, conclusion: string | null): unknown => ({
+  __typename: 'CheckRun',
+  name,
+  status: conclusion === null ? 'IN_PROGRESS' : 'COMPLETED',
+  conclusion,
+});
+
 const node = (owner: string, name: string, number: number, pr: FakePr): unknown => ({
   number,
   url: `https://github.com/${owner}/${name}/pull/${number}`,
@@ -35,7 +47,7 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
   headRefName: 'feature',
   headRefOid: pr.head ?? 'sha1',
   mergeable: 'MERGEABLE',
-  mergeStateStatus: 'CLEAN',
+  mergeStateStatus: pr.mergeState ?? 'CLEAN',
   reviewDecision: null,
   labels: { nodes: [] },
   reviews: {
@@ -56,12 +68,11 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
               : {
                   state: pr.checks,
                   contexts: {
-                    nodes: (pr.failed ?? []).map((n) => ({
-                      __typename: 'CheckRun',
-                      name: n,
-                      status: 'COMPLETED',
-                      conclusion: 'FAILURE',
-                    })),
+                    nodes: [
+                      ...(pr.failed ?? []).map((n) => run(n, 'FAILURE')),
+                      ...(pr.passed ?? []).map((n) => run(n, 'SUCCESS')),
+                      ...(pr.running ?? []).map((n) => run(n, null)),
+                    ],
                   },
                 },
         },

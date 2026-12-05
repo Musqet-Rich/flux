@@ -249,3 +249,31 @@ test('close destroys open connections instead of waiting for them', async () => 
   await socket.listen();
   expect(await roundTrip([JSON.stringify({ type: 'pair' })])).toEqual(['{"ok":true,"result":{}}']);
 });
+
+test("accepts the PR tools' verbs in their shapes and refuses the rest (ADR 0045)", async () => {
+  const good = [
+    { type: 'pr.status', session: 's', repo: 'o/r', number: 7 },
+    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7, until: 'checks' },
+    {
+      type: 'pr.wait',
+      session: 's',
+      repo: 'o/r',
+      number: 7,
+      until: 'clean',
+      sha: 'abc1234',
+      timeoutMs: 9,
+    },
+  ];
+  const bad = [
+    { type: 'pr.status', session: 's', repo: 'o/r' },
+    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7 },
+    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7, until: 'checks', sha: 'xyz' },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const refused = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(refused.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});

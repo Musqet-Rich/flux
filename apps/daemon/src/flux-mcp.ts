@@ -7,10 +7,12 @@ import { helpLookup } from './help/help-lookup.ts';
 import { manual } from './help/manual.ts';
 import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
+import { prTools } from './pr-tools.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
-// flux_compact, flux_file_send (ADR 0036) and flux_help to the agent. All but flux_help forward to
+// flux_compact, flux_file_send (ADR 0036), flux_help and the PR tools flux_pr_status and
+// flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. Spawned by the agent per session with FLUX_CONTROL_SOCKET
 // and FLUX_SESSION in env. Started with --manager it serves the manager tools instead
@@ -108,6 +110,7 @@ const floorTools = [
       },
     },
   },
+  ...prTools.definitions,
 ];
 
 // What the agent reads back from flux_file_send: the stored name and size, so it can tell the
@@ -153,6 +156,8 @@ const callFloorTool = async (name: unknown, args: unknown): Promise<string> => {
     const note = isString(input['note']) ? { note: input['note'] } : {};
     return offered(await control({ type: 'offer', session, path, ...note }));
   }
+  if (isString(name) && prTools.names.includes(name))
+    return prTools.call(control, session)(name, input);
   // Answered locally from the bundled manual: no control-socket round-trip, no daemon needed.
   if (name === 'flux_help') {
     return helpLookup(manual, isString(input['query']) ? input['query'] : undefined);

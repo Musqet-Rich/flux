@@ -169,3 +169,37 @@ test('stop cancels the next poll and a poll in flight logs nothing', async () =>
   expect(h.changes('s1')).toEqual([]);
   expect(h.delays).toEqual([]);
 });
+
+test('the PR tools: `known` keeps the last state read, past a merge and past NOT_FOUND', async () => {
+  const h = prPollerHarness();
+  const ref = { owner: 'o', name: 'r', number: 7 };
+  const gone = { owner: 'o', name: 'r', number: 8 };
+  h.github.set('o/r#7', {});
+  h.publish('s1', 'o/r', 7);
+  h.publish('s1', 'o/r', 8);
+  expect(h.poller.known(ref)).toBeUndefined();
+  await h.poller.tick();
+  expect(h.poller.known(ref)).toMatchObject({
+    at: '2026-12-04T20:00:00.000Z',
+    state: { state: 'OPEN', headSha: 'sha1' },
+  });
+  expect(h.poller.known(gone)).toEqual({ state: null, at: '2026-12-04T20:00:00.000Z' });
+  h.github.set('o/r#7', { state: 'MERGED' });
+  await h.poller.tick();
+  expect(h.poller.cache.refs()).toEqual([]);
+  expect(h.poller.known(ref)?.state?.state).toBe('MERGED');
+});
+
+test('the PR tools: `polled` resolves true at the next poll, fetched or failed, false once halted', async () => {
+  const h = prPollerHarness();
+  h.publish('s1', 'o/r', 7);
+  const first = h.poller.polled();
+  const second = h.poller.polled();
+  h.github.fail('boom');
+  await h.poller.tick();
+  expect(await Promise.all([first, second])).toEqual([true, true]);
+  const third = h.poller.polled();
+  h.poller.halt();
+  expect(await third).toBe(false);
+  expect(await h.poller.polled()).toBe(false);
+});

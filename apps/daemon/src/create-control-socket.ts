@@ -7,9 +7,12 @@ import { createInterface } from 'node:readline';
 
 import type { ReportMode } from './chain-floor/create-report-store.ts';
 import { managerEvents } from './manager-events.ts';
+import type { PrUntil } from './pr-control.ts';
+import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
-// The Flux MCP server calls `ask`, `notify`, `compact` and `offer` (flux_file_send, ADR 0036)
+// The Flux MCP server calls `ask`, `notify`, `compact`, `offer` (flux_file_send, ADR 0036) and
+// `pr.status`/`pr.wait` (the PR tools, ADR 0045)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels. Nothing here is reachable from
 // outside the box.
@@ -74,6 +77,18 @@ export type ControlRequest =
   // The report gate's Stop hook (ADR 0042 § 19): may the running turn end? `tail` is the hook's
   // last assistant message, `background` whether the agent has a background task open.
   | { type: 'stop.check'; session: string; tail?: string; background?: boolean }
+  // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
+  // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
+  | { type: 'pr.status'; session: string; repo: string; number: number }
+  | {
+      type: 'pr.wait';
+      session: string;
+      repo: string;
+      number: number;
+      until: PrUntil;
+      sha?: string;
+      timeoutMs?: number;
+    }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string };
 
@@ -184,7 +199,7 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'devices.rm':
       return isString(v['deviceId']);
     default:
-      return v['type'] === 'events.read' && managerEvents.is(v);
+      return (v['type'] === 'events.read' && managerEvents.is(v)) || prControl.is(v);
   }
 };
 

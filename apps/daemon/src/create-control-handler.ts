@@ -144,6 +144,10 @@ export const createControlHandler = (
     if (managerControl.is(request)) return managerControl.handle(options, request);
     // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
     if (request.type === 'stop.check') return stopCheck(options, request);
+    // attach-control.ts sends the PR tools' verbs to pr-control.ts instead.
+    if (request.type === 'pr.status' || request.type === 'pr.wait') {
+      throw new DaemonError('bad_params', `${request.type} is not handled here`);
+    }
     const record = options.sessions.get(request.session);
     // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and file offer during its
     // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or

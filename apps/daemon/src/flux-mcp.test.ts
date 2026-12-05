@@ -16,6 +16,16 @@ const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 let socketPath: string;
 let control: ControlSocket;
 let requests: ControlRequest[];
+const floorNames = [
+  'flux_ask',
+  'flux_notify',
+  'flux_compact',
+  'flux_file_send',
+  'flux_help',
+  'flux_pr_status',
+  'flux_pr_wait',
+];
+const prAnswer = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
 const offered = { id: 'a1', name: 'report.pdf', mime: 'application/pdf', size: 2048, image: false };
 
 beforeEach(async () => {
@@ -31,6 +41,8 @@ beforeEach(async () => {
       }
       if (request.type === 'ask') return Promise.resolve({ answer: 'ship it', by: 'device' });
       if (request.type === 'offer') return Promise.resolve({ attachment: offered });
+      if (request.type === 'pr.status') return Promise.resolve(prAnswer);
+      if (request.type === 'pr.wait') return Promise.resolve({ ...prAnswer, outcome: 'timeout' });
       return Promise.resolve({});
     },
   });
@@ -84,7 +96,7 @@ test('initializes, lists the flux tools, and forwards ask/notify/compact to the 
   server.notify('notifications/initialized');
   const list = await server.call('tools/list');
   const tools = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
-  expect(tools).toEqual(['flux_ask', 'flux_notify', 'flux_compact', 'flux_file_send', 'flux_help']);
+  expect(tools).toEqual(floorNames);
   const asked = await server.call('tools/call', {
     name: 'flux_ask',
     arguments: { question: 'deploy?', options: ['yes', 'no'] },
@@ -193,7 +205,7 @@ test('exposes no command-runner tool to the agent (ADR 0026 § 1)', async () => 
   const server = start();
   const list = await server.call('tools/list');
   const names = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
-  expect(names).toEqual(['flux_ask', 'flux_notify', 'flux_compact', 'flux_file_send', 'flux_help']);
+  expect(names).toEqual(floorNames);
   expect(names.some((name) => /shell|command|exec|\brun\b|terminal/iu.test(name))).toBe(false);
   const asked = await server.call('tools/call', {
     name: 'shell.run',
@@ -211,5 +223,45 @@ test('unknown tools and methods are reported, not fatal', async () => {
   expect(missing['error']).toMatchObject({ code: -32601 });
   const stillAlive = await server.call('ping');
   expect(stillAlive['result']).toEqual({});
+  server.close();
+});
+
+test('the PR tools forward to the daemon and read its answer back as text', async () => {
+  const server = start();
+  const text = async (name: string, args: unknown): Promise<unknown> =>
+    (await server.call('tools/call', { name, arguments: args }))['result'];
+  expect(await text('flux_pr_status', { pr: 'https://github.com/o/r/pull/7' })).toEqual({
+    content: [
+      { type: 'text', text: expect.stringContaining('has not read o/r#7 from GitHub yet') },
+    ],
+  });
+  expect(
+    await text('flux_pr_wait', {
+      pr: 'o/r#7',
+      until: 'checks',
+      sha: 'abc1234',
+      timeoutMinutes: 90,
+    }),
+  ).toEqual({
+    content: [
+      { type: 'text', text: expect.stringContaining('the time ran out before every check') },
+    ],
+  });
+  expect(await text('flux_pr_wait', { pr: 'o/r#7', until: 'soon' })).toMatchObject({
+    isError: true,
+  });
+  expect(await text('flux_pr_status', { pr: 'seven' })).toMatchObject({ isError: true });
+  expect(requests).toEqual([
+    { type: 'pr.status', session: 's1', repo: 'o/r', number: 7 },
+    {
+      type: 'pr.wait',
+      session: 's1',
+      repo: 'o/r',
+      number: 7,
+      until: 'checks',
+      sha: 'abc1234',
+      timeoutMs: 3_600_000,
+    },
+  ]);
   server.close();
 });
