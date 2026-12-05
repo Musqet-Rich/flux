@@ -18,7 +18,7 @@ const claudeFixture = join(import.meta.dirname, '../test/fixtures/claude/session
 
 afterEach(() => {
   delete process.env['FLUX_FAKE_FIXTURE'];
-  delete process.env['FLUX_ASK_TOOL'];
+  vi.unstubAllEnvs();
 });
 
 const setup = async (on: boolean) => {
@@ -95,7 +95,8 @@ test('with the switch on every harness spawns as before', async () => {
 });
 
 test('an off inherited from the daemon environment never reaches pi while the switch is on', async () => {
-  process.env['FLUX_ASK_TOOL'] = 'off';
+  // Stubbed, so the afterEach restores whatever the shell had.
+  vi.stubEnv('FLUX_ASK_TOOL', 'off');
   const { pool, send, piEnv } = await setup(true);
   await send('p');
   expect(await piEnv()).toBe('');
@@ -113,5 +114,17 @@ test('a respawn after the switch goes off is withheld; closing the session forge
   expect(pool.askWithheld('c')).toBe(true);
   await pool.close('c');
   expect(pool.askWithheld('c')).toBe(false);
+  await pool.closeAll();
+});
+
+test('a fresh spawn made while the old agent is still closing keeps its record', async () => {
+  const { pool, configs, send, state } = await setup(true);
+  await send('c');
+  const closing = pool.close('c');
+  state.on = false;
+  await send('c');
+  await closing;
+  expect(configs).toEqual(['c ask=true', 'c ask=false']);
+  expect(pool.askWithheld('c')).toBe(true);
   await pool.closeAll();
 });

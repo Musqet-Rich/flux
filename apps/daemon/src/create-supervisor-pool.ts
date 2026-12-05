@@ -102,7 +102,9 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
   const close = async (session: string): Promise<void> => {
     const existing = pool.get(session);
     pool.delete(session);
-    // Before any await, so a fresh spawn made meanwhile is never forgotten.
+    // Before any await, so a fresh spawn made meanwhile is never forgotten. It also drops the
+    // record for the old agent's close grace, and keeps it dropped if close throws: an agent
+    // spawned with the switch off never had flux_ask, so only a truly stray call slips through.
     askTool.forget(session);
     if (!existing) return;
     leaving.add(existing);

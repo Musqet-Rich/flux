@@ -1,6 +1,6 @@
 # 0023: Harness vs Agent: `claude`/`pi` is the harness; an Agent is a saved Model + Tools + Role preset compiled to per-harness flags
 
-Status: accepted, 2026-08-30.
+Status: accepted, 2026-08-30. Amended by ADR 0050: the operator's ask-tool switch can take `flux_ask` from every session spawned afterwards, so § 5's floor keeps it only while the switch is on (a `chain` manager never has it, ADR 0042 § 3).
 
 ## Context
 

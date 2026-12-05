@@ -130,8 +130,8 @@ test('flux_ask is refused for an agent spawned without it, judged by its spawn',
   const asked = handle({ type: 'ask', session: 's1', question: 'go on?' });
   asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes');
   expect(await asked).toMatchObject({ answer: 'yes' });
-  // A chain manager never gets it, whatever the switch, but the switch did not take it away: once
-  // its chain is dropped its asks are not refused as switched off.
+  // A chain manager never gets it, whatever the switch, but only the switch is recorded, so the
+  // record never says "switched off" for a chain spawn.
   on = true;
   expect(spawns.spawned('s1', true)).toBe(false);
   expect(spawns.withheld('s1')).toBe(false);

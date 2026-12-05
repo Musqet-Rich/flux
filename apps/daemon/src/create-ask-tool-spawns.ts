@@ -7,7 +7,8 @@ import type { SettingsStore } from './create-settings-store.ts';
 // the current setting. It is keyed by session, so the latest spawn's answer stands for the
 // session: an older agent still closing beside a fresh one is judged by the fresh one's. Only
 // the switch is recorded; a `chain` manager never has flux_ask whatever the switch (ADR 0042 § 3),
-// and the control handler refuses it on the session's current `chain` flag. In memory only: a
+// and the control handler refuses it on the session's current `chain` flag (a chain change
+// restarts the agent anyway, so the two agree). In memory only: a
 // daemon restart respawns every agent, which decides afresh.
 
 export interface AskToolSpawns {
