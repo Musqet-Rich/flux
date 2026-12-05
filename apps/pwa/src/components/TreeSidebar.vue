@@ -10,9 +10,10 @@ import SessionTree from './SessionTree.vue';
 import TreeButton from './TreeButton.vue';
 
 // The wide screen's way to its sessions (ADR 0042 § 17), at 48rem (768px) and over: the
-// session tree in a left sidebar about 280px wide, beside the routed screen. It folds to a
-// rail holding only the tree button and its badge (TreeButton), the button folding and
-// unfolding it; the fold is this device's (useSidebarFold). Between 48rem and 64rem a panel
+// session tree in a left sidebar about 280px wide, beside the routed screen. Open, the tree
+// button (TreeButton) leads the tree's header, beside the daemon picker, so the sidebar spends
+// no column on it; folded, the sidebar is a rail holding only that button and its badge, the
+// button folding and unfolding it; the fold is this device's (useSidebarFold). Between 48rem and 64rem a panel
 // route (`paned`: Changes, Files, a diff, an editor) takes the whole screen beside it, so the
 // sidebar keeps to its rail while one is up, unsaved; the tree button opens it over that for
 // the while. From 64rem (useWide) the sidebar, the chat and the pane sit side by side. Hidden
@@ -43,6 +44,15 @@ const toggle = (): void => {
   if (squeezed.value) peek.value = !peek.value;
   else saved.value = !saved.value;
 };
+// The button moves between the rail and the tree's header as the sidebar folds and unfolds,
+// whatever folded it (the button, a pane, Back, a resize), so the focus it had follows it there:
+// looked at before the render takes the old one away, given after it draws the new one.
+watch(folded, () => {
+  if (document.activeElement?.id !== 'sidebar-tree-button') return;
+  void nextTick(() => {
+    document.querySelector<HTMLElement>('#sidebar-tree-button')?.focus();
+  });
+});
 
 const daemon = computed(() => {
   const { activeDaemon, daemons } = props.store.state;
@@ -88,13 +98,13 @@ const release = (session: string | null): void => {
 
 <template>
   <aside v-show="!phone" ref="root" class="sidebar" :class="{ folded }">
-    <div class="rail">
+    <div v-if="folded" class="rail">
       <TreeButton
         id="sidebar-tree-button"
         :needs-you="needsYou"
         :unread="unread"
         :daemon="daemon"
-        :aria-expanded="!folded"
+        :aria-expanded="false"
         aria-controls="tree-sidebar"
         @click="toggle"
       />
@@ -110,7 +120,19 @@ const release = (session: string | null): void => {
         @archived="$emit('archived')"
         @release="release"
         @badge="badge"
-      />
+      >
+        <template #lead>
+          <TreeButton
+            v-if="!folded"
+            id="sidebar-tree-button"
+            :needs-you="needsYou"
+            :unread="unread"
+            :aria-expanded="true"
+            aria-controls="tree-sidebar"
+            @click="toggle"
+          />
+        </template>
+      </SessionTree>
     </div>
   </aside>
 </template>
@@ -143,6 +165,5 @@ const release = (session: string | null): void => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--border);
 }
 </style>

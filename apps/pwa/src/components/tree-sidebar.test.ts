@@ -6,9 +6,9 @@ import type { TreeSession } from '../tree/tree-types.ts';
 import SessionTree from './SessionTree.vue';
 import TreeSidebar from './TreeSidebar.vue';
 
-// The wide screen's sidebar (ADR 0042 § 17): the tree beside the screen, folded to its rail by
-// the tree button and kept so on this device, squeezed to the rail by a panel route under 64rem
-// without saving, hidden on a phone.
+// The wide screen's sidebar (ADR 0042 § 17): the tree beside the screen, its tree button leading
+// the tree's header, folded by it to a rail holding only that button and kept so on this device,
+// squeezed to the rail by a panel route under 64rem without saving, hidden on a phone.
 
 const s = (session: string, extra: Partial<TreeSession> = {}): TreeSession => ({
   session,
@@ -177,4 +177,57 @@ test('widened again before the next frame, or gone, it hands nothing over', asyn
   await frame();
   expect(document.activeElement).not.toBe(drawer);
   drawer.remove();
+});
+
+test("open, the button leads the tree's header and no rail is drawn; folded, the rail holds it", async () => {
+  const { wrapper, done } = await mountSidebar(1280);
+  expect(wrapper.find('.rail').exists()).toBe(false);
+  expect(wrapper.get('header.top').element.firstElementChild?.id).toBe('sidebar-tree-button');
+  expect(wrapper.findAll('#sidebar-tree-button')).toHaveLength(1);
+  await button(wrapper).trigger('click');
+  expect(wrapper.get('.rail').find('#sidebar-tree-button').exists()).toBe(true);
+  expect(wrapper.findAll('#sidebar-tree-button')).toHaveLength(1);
+  expect(button(wrapper).attributes('aria-expanded')).toBe('false');
+  done();
+});
+
+test('the focus follows the button between the header and the rail', async () => {
+  const { wrapper, done } = await mountSidebar(1280);
+  (button(wrapper).element as HTMLElement).focus();
+  await button(wrapper).trigger('click');
+  await flushPromises();
+  expect(document.activeElement).toBe(button(wrapper).element);
+  expect(wrapper.get('.rail').element.contains(document.activeElement)).toBe(true);
+  await button(wrapper).trigger('click');
+  await flushPromises();
+  expect(document.activeElement).toBe(button(wrapper).element);
+  expect(wrapper.get('header.top').element.contains(document.activeElement)).toBe(true);
+  done();
+});
+
+test('a fold the button did not make (a pane squeezing it) moves no focus', async () => {
+  const { wrapper, done } = await mountSidebar(900);
+  const elsewhere = document.createElement('input');
+  document.body.append(elsewhere);
+  elsewhere.focus();
+  await wrapper.setProps({ paned: true });
+  await flushPromises();
+  expect(open(wrapper)).toBe(false);
+  expect(document.activeElement).toBe(elsewhere);
+  elsewhere.remove();
+  done();
+});
+
+test('a fold the button did not make (Back closing a pane) keeps the focus on the button', async () => {
+  const { wrapper, done } = await mountSidebar(900, true);
+  (button(wrapper).element as HTMLElement).focus();
+  expect(wrapper.find('.rail #sidebar-tree-button').exists()).toBe(true);
+  await wrapper.setProps({ paned: false });
+  await flushPromises();
+  expect(wrapper.get('header.top').element.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement?.id).toBe('sidebar-tree-button');
+  await wrapper.setProps({ paned: true });
+  await flushPromises();
+  expect(wrapper.get('.rail').element.contains(document.activeElement)).toBe(true);
+  done();
 });

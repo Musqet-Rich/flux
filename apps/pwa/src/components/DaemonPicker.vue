@@ -75,10 +75,11 @@ const startPairing = (): void => {
 </template>
 
 <style scoped>
+/* Shrinks only once the header has nothing else to give, its name then ellipsed. */
 .picker {
   position: relative;
-  flex: none;
-  max-width: 40%;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .current {
@@ -89,7 +90,6 @@ const startPairing = (): void => {
   background: transparent;
   color: var(--fg);
   padding: 0.4rem 0.5rem;
-  margin-left: 0.3rem;
   font-weight: 600;
 }
 
