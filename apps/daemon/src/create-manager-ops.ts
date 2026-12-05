@@ -54,7 +54,7 @@ export const createManagerOps = (
     },
     archiveSession: async (session, by) => {
       await closingBy(getCtx(), session, by, () =>
-        sessionLifecycle.archive(managed(), { session }),
+        sessionLifecycle.archive(managed(), { session }, by),
       );
     },
     clearSession: (session, by) =>

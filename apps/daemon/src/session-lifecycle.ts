@@ -160,12 +160,17 @@ const refuseDirtyFirst = async (ctx: Ctx, record: SessionRecord, params: Archive
 
 // A manager waiting on the session (ADR 0046 § 1) hears nothing while the archive runs, then
 // `archived` once the row is, or, if it is refused, gets one look at the session as it is then.
-const archive = async (ctx: Ctx, params: ArchiveParams): Promise<Record<string, never>> => {
+// `by`: the manager closing it (flux_session_close), named in the notes the router writes.
+const archive = async (
+  ctx: Ctx,
+  params: ArchiveParams,
+  by?: string,
+): Promise<Record<string, never>> => {
   const record = ctx.sessions.get(params.session);
   const told = { archived: false };
   ctx.waits?.archiving(record.session);
   try {
-    return await archiveNow(ctx, params, record, told);
+    return await archiveNow(ctx, params, record, { told, by });
   } finally {
     if (told.archived) ctx.waits?.archived(record.session);
     else ctx.waits?.archiveFailed(record.session);
@@ -176,7 +181,7 @@ const archiveNow = async (
   ctx: Ctx,
   params: ArchiveParams,
   record: SessionRecord,
-  told: { archived: boolean },
+  { told, by }: { told: { archived: boolean }; by: string | undefined },
 ): Promise<Record<string, never>> => {
   await refuseDirtyFirst(ctx, record, params);
   dropHeld(ctx, record.session, 'archive');
@@ -197,7 +202,7 @@ const archiveNow = async (
   // Its inbox, its children and the entries about it (ADR 0042 § 15), once: archiving an archived
   // session (to remove its worktree) moves nothing. The router logs its own faults.
   if (!already) {
-    ctx.router?.archived(record.session);
+    ctx.router?.archived(record.session, by);
     ctx.holds?.sweep();
     ctx.attention?.treeChanged();
   }
