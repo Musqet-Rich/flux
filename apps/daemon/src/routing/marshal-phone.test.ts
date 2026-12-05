@@ -126,3 +126,64 @@ test("a turn's idle verdict does not outlive a crash", () => {
   t.setState('fm', 'idle', 'agent closed');
   expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
 });
+
+test("the first notify after the operator joins a wake turn carries what it held; later ones don't", () => {
+  const t = routerHarness();
+  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.op('fine')('fm');
+  t.append('fm', 'notify', note('info'));
+  t.finish('fm');
+  const carried = [last(t, 'fm', 'notify'), last(t, 'fm', 'turn.ended')];
+  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.op('fine')('fm');
+  t.append('fm', 'notify', note('info', 'and the region?'));
+  t.finish('fm');
+  expect(carried).toEqual([push(asking, 'notify', report('which?')), { kind: 'flat' }]);
+  expect(last(t, 'fm', 'notify')).toEqual(push(asking, 'notify', report('and the region?')));
+  expect(last(t, 'fm', 'turn.ended')).toEqual({ kind: 'flat' });
+});
+
+// The field marshal's operator turn sends to `session`, marking it for a relay.
+const relayedTo = (t: RouterHarness, session: string): void => {
+  t.turn('fm', { provenance: ['operator'], writes: [t.op('ask')], end: 'open' });
+  t.append(session, 'manager.acted', { actor: 'fm', action: 'send', target: session, detail: 'x' });
+  t.finish('fm');
+};
+
+test("a relay mark survives a move within the relaying manager's subtree, not a detach", () => {
+  const t = routerHarness();
+  t.setState('c2', 'running');
+  relayedTo(t, 'c');
+  t.router.detaching('c', 'g2');
+  t.sessions.setParent('c', 'g2');
+  t.turn('c', {
+    provenance: ['manager:fm'],
+    writes: [t.from('fm', 'x')],
+    notifies: [note('done')],
+  });
+  woken(t, { notifies: [note('done')] });
+  const kept = last(t, 'fm', 'turn.ended');
+  relayedTo(t, 'c');
+  t.router.detaching('c', null);
+  t.sessions.clearParent('c');
+  t.turn('c', {
+    provenance: ['manager:fm'],
+    writes: [t.from('fm', 'x')],
+    notifies: [note('done')],
+  });
+  woken(t, { notifies: [note('done')] });
+  expect(kept).toEqual(push(['done'], 'notify', report('none')));
+  expect(last(t, 'fm', 'turn.ended')).toEqual(mute);
+});
+
+test('a routing switch forgets what a turn left for its idle', () => {
+  const t = routerHarness();
+  t.turn('fm', { provenance: ['wake'], end: 'open' });
+  t.append('fm', 'turn.ended', {});
+  t.settings.setRouting(false);
+  t.router.switched(false);
+  t.settings.setRouting(true);
+  t.router.switched(true);
+  t.setState('fm', 'idle');
+  expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
+});

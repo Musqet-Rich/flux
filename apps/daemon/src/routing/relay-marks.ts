@@ -40,8 +40,27 @@ const carried = (
   return relayed.size > 0;
 };
 
-export const relayMarks: { top: typeof top; sent: typeof sent; carried: typeof carried } = {
-  top,
-  sent,
-  carried,
+// The session and its live descendants.
+const subtree = (tree: TreeIndex, session: string): string[] => [
+  session,
+  ...tree.liveChildren(session).flatMap((c) => subtree(tree, c.session)),
+];
+
+// `session` is about to move under `parent` (null: detached, so out of every tree). A mark on it
+// or below it stays only while the relaying manager's subtree still holds the new parent, so a
+// no-op move or a re-parent within that subtree keeps it.
+const moved = (marks: RoutingMarks, tree: TreeIndex, session: string, parent: string | null) => {
+  for (const id of subtree(tree, session)) {
+    const by = marks.relayOf(id);
+    const stays =
+      parent !== null && by !== null && (parent === by || tree.isDescendant(parent, by));
+    if (by !== null && !stays) marks.setRelay(id, null);
+  }
 };
+
+export const relayMarks: {
+  top: typeof top;
+  sent: typeof sent;
+  carried: typeof carried;
+  moved: typeof moved;
+} = { top, sent, carried, moved };

@@ -22,10 +22,19 @@ export interface PhoneOptions extends MarshalOptions {
 }
 
 // Per session, what a turn leaves for a later frame: the verdict for the idle after its
-// `turn.ended`, whose turn is gone by then, and a wake turn's notifies held back for its end.
+// `turn.ended`, whose turn is gone by then; a wake turn's notifies held back for its end; and
+// whether the operator has joined that wake turn, which judges the held ones at once.
 interface Kept {
   idles: Map<string, PhoneVerdict>;
   held: Map<string, EventPayloads['notify'][]>;
+  joined: Set<string>;
+}
+
+// The rule, and `forget`: a session's kept state goes (its agent closed, routing switched), so
+// nothing kept while the rule saw only part of a turn is read later.
+export interface PhoneJudge {
+  judge: PhoneRule;
+  forget: (session: string) => void;
 }
 
 const flat: PhoneVerdict = { kind: 'flat' };
@@ -46,26 +55,44 @@ const taken = (k: Kept, session: string): PhoneVerdict => {
 };
 
 // A new turn, or a state other than idle (a crash, a restart): nothing kept from before applies.
+const forget = (k: Kept, session: string): void => {
+  k.idles.delete(session);
+  k.held.delete(session);
+  k.joined.delete(session);
+};
+
 const reset = (k: Kept, event: KnownEvent): void => {
   if (event.type !== 'turn.started' && (event.type !== 'session.state' || isIdle(event))) return;
-  k.idles.delete(event.session);
-  k.held.delete(event.session);
+  forget(k, event.session);
+};
+
+// A notify of a top manager's turn. Muted on a wake turn, it is held for the turn's end. The
+// first one after the operator joins the turn also carries the held ones (marshal-phone.ts
+// `joined`), so none is left stale for the end; held ones never make a later one a repeat.
+const notified = (o: PhoneOptions, k: Kept, event: KnownEvent & { type: 'notify' }) => {
+  const { session, payload } = event;
+  const turn = o.peek(session);
+  const held = k.held.get(session) ?? [];
+  const verdict = marshalPhone.notify(o, session, payload, turn, held);
+  if (turn?.sources.includes('wake') !== true) return verdict;
+  if (verdict.kind === 'mute') {
+    k.held.set(session, [...held, payload]);
+    return verdict;
+  }
+  if (k.joined.has(session)) return verdict;
+  k.joined.add(session);
+  return marshalPhone.joined(verdict, held);
 };
 
 const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): PhoneVerdict => {
   const { session } = event;
   if (isIdle(event)) return taken(k, session);
+  if (event.type === 'notify') return notified(o, k, event);
   const turn = o.peek(session);
-  if (event.type === 'notify') {
-    const verdict = marshalPhone.notify(o, session, event.payload, turn);
-    if (verdict.kind === 'mute' && turn?.sources.includes('wake') === true) {
-      k.held.set(session, [...(k.held.get(session) ?? []), event.payload]);
-    }
-    return verdict;
-  }
   if (!ends(event) || turn === null) return flat;
   if (event.type === 'turn.ended') k.idles.set(session, marshalPhone.idle(turn.sources));
-  return marshalPhone.ended(o, tree, session, turn, k.held.get(session) ?? []);
+  const held = k.joined.has(session) ? [] : (k.held.get(session) ?? []);
+  return marshalPhone.ended(o, tree, session, turn, held);
 };
 
 const unrouted = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): PhoneVerdict => {
@@ -78,8 +105,8 @@ const unrouted = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent):
   return mute;
 };
 
-export const phoneRule = (o: PhoneOptions): PhoneRule => {
-  const k: Kept = { idles: new Map(), held: new Map() };
+export const phoneRule = (o: PhoneOptions): PhoneJudge => {
+  const k: Kept = { idles: new Map(), held: new Map(), joined: new Set() };
   const judge = (event: KnownEvent): PhoneVerdict => {
     if (event.type === 'turn.started') return flat;
     const tree = o.tree();
@@ -88,10 +115,18 @@ export const phoneRule = (o: PhoneOptions): PhoneRule => {
     const top = relayMarks.top(tree, event.session);
     return top ? marshal(o, k, tree, event) : unrouted(o, k, tree, event);
   };
-  return (event) => {
-    if (!judged.has(event.type)) return flat;
-    const verdict = judge(event);
-    reset(k, event);
-    return verdict;
+  return {
+    // Reset even when the judgement throws, so a fault never leaves a turn's state behind.
+    judge: (event) => {
+      if (!judged.has(event.type)) return flat;
+      try {
+        return judge(event);
+      } finally {
+        reset(k, event);
+      }
+    },
+    forget: (session) => {
+      forget(k, session);
+    },
   };
 };

@@ -88,7 +88,8 @@ const messageFor = (
 };
 
 // The message for an event the phone rule judged, under the same toggles. A muted idle still
-// takes its note, and a forced one is still sent: it carries a push folded into it (§ 20).
+// takes its note, and a forced one is still sent: it carries a push folded into it (§ 20). A
+// push of the idle's kind carries the note itself.
 const ruledFor = (
   event: FluxEvent,
   verdict: Exclude<PhoneVerdict, { kind: 'flat' }>,
@@ -99,7 +100,14 @@ const ruledFor = (
   const { session } = event;
   if (verdict.kind === 'push') {
     const { on, message } = verdict;
-    return on === 'always' || on.some((kind) => enabled(kind)) ? { session, ...message } : null;
+    // A push standing in for the idle's (a relay's end) takes the idle's note now, so the idle
+    // after it never sends a forced one again.
+    const note = message.type === 'session.state' ? idleNote(session) : null;
+    const qualifies = on === 'always' || on.some((kind) => enabled(kind)) || note?.force === true;
+    if (!qualifies) return null;
+    return note === null
+      ? { session, ...message }
+      : { session, type: message.type, summary: `${message.summary}. ${note.text}` };
   }
   const idle = fluxEvent.isKnown(event) && event.type === 'session.state';
   if (!idle || event.payload.state !== 'idle' || !wasRunning) return null;

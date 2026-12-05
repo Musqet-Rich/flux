@@ -98,11 +98,12 @@ const observe = (o: PartsOptions, st: State, event: KnownEvent): void => {
 export const routeParts = (o: PartsOptions): Parts => {
   const st: State = { tallies: new Map(), ended: new Map() };
   const { tallies, ended } = st;
+  const phone = phoneRule({ ...o, peek: (session) => peek(o, st, session) });
   return {
     write: (child, drafts) => {
       routeTurn.write(o, child, drafts);
     },
-    judge: phoneRule({ ...o, peek: (session) => peek(o, st, session) }),
+    judge: phone.judge,
     observe: (event) => {
       observe(o, st, event);
     },
@@ -119,9 +120,11 @@ export const routeParts = (o: PartsOptions): Parts => {
       const t = tallies.get(session);
       if (t?.open === true && (ended.get(session) ?? 0) <= since) t.limited = true;
     },
+    // Also on a routing switch (router-override.ts), so the phone rule keeps nothing it half saw.
     closed: (session) => {
       tallies.delete(session);
       ended.delete(session);
+      phone.forget(session);
     },
     operatorWrote: (session, seq) => {
       routeMarks.reached(o.marks, o.tree(), session, true);

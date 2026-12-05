@@ -243,3 +243,28 @@ test('a failure to judge or to send is logged, never thrown', async () => {
   expect(stamped.alert).toBe(true);
   await expect(stamped.sent).resolves.toBeUndefined();
 });
+
+// A relay's end pushes in the idle's stead and carries the idle's note, forced or not, so the
+// idle after it sends nothing more.
+const ended: PhoneVerdict = {
+  kind: 'push',
+  on: ['idle'],
+  message: { type: 'session.state', summary: 'Agent finished' },
+};
+const relay: PhoneRule = (e) => (e.type === 'turn.ended' ? ended : { kind: 'mute' });
+
+test("a push of the idle's kind carries its note; the idle after it sends none", async () => {
+  const note = vi
+    .fn<(session: string) => IdleNote | null>()
+    .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
+    .mockReturnValue(null);
+  const { posted, notifier } = await setup(() => 201, ['idle'], note, relay);
+  const judged = [
+    notifier.notify(event('session.state', { state: 'running' })),
+    notifier.notify(event('turn.ended', {})),
+    notifier.notify(event('session.state', { state: 'idle' })),
+  ];
+  expect(judged.map((j) => j.alert)).toEqual([false, true, false]);
+  await Promise.all(judged.map(async (j) => j.sent));
+  expect(posted).toHaveLength(2);
+});

@@ -156,3 +156,12 @@ test("a relay: the operator's send comes back as today, once, from the sent sess
   ]);
   expect(ruled(t, 'fm', next)[1]).toEqual(['turn.ended', mute]);
 });
+
+test('a fault in the rule leaves the event flat', () => {
+  const t = routerHarness();
+  t.sessions.list = () => {
+    throw new TypeError('store gone');
+  };
+  t.append('c', 'notify', note('done'));
+  expect(t.verdicts.at(-1)?.verdict).toEqual({ kind: 'flat' });
+});

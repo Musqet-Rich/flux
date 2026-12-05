@@ -46,12 +46,19 @@ const selfOnly = (sources: readonly string[]): boolean =>
   sources.length === 1 && sources[0] === 'self';
 
 // A repeat: the session's question is still pending from an earlier turn, or this turn already
-// asked one (§ 19). A wake turn's notify waits for the turn's end.
-const notify = (o: MarshalOptions, session: string, n: Notify, turn: OpenTurn | null) => {
+// asked one (§ 19), not counting the notifies a wake turn held back (`held`, judged apart). A
+// wake turn's notify waits for the turn's end.
+const notify = (
+  o: MarshalOptions,
+  session: string,
+  n: Notify,
+  turn: OpenTurn | null,
+  held: readonly Notify[],
+) => {
   const sources = turn?.sources ?? [];
   const operator = sources.includes('operator');
   if (!operator && (selfOnly(sources) || sources.includes('wake'))) return mute;
-  const asked = turn?.notifies.some((m) => question(m)) === true;
+  const asked = turn?.notifies.some((m) => !held.includes(m) && question(m)) === true;
   if (question(n) && !o.marks.has(session, 'pending') && !asked) {
     return push(asking, 'notify', n.summary);
   }
@@ -72,6 +79,11 @@ const today = (notifies: readonly Notify[]) => {
   const told = notifies.findLast((n) => n.level !== 'info');
   return told === undefined ? null : push(['done'], 'notify', told.summary);
 };
+
+// The first notify after the operator joined a wake turn: its own push, else the held notifies'
+// as today, else its own verdict.
+const joined = (verdict: PhoneVerdict, held: readonly Notify[]): PhoneVerdict =>
+  verdict.kind === 'push' ? verdict : (today(held) ?? verdict);
 
 // A relay: its new question (a `needs:`, a trailing one), else as today, else as an idle.
 const relayed = (turn: OpenTurn, outcome: ReturnType<OpenTurn['outcome']>) => {
@@ -99,7 +111,8 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
 
 // The frame that ends the turn: a wake turn's stamp; any other turn's end is judged as today. A
 // wake turn the operator joined has the operator's answer already: its relay is spent, and the
-// notifies held back (`held`) are judged as today.
+// notifies held back (`held`, empty once a notify after the join carried them) are judged as
+// today.
 const ended = (
   o: MarshalOptions,
   tree: TreeIndex,
@@ -114,8 +127,9 @@ const ended = (
   return today(held) ?? flat;
 };
 
-export const marshalPhone: { notify: typeof notify; idle: typeof idle; ended: typeof ended } = {
-  notify,
-  idle,
-  ended,
-};
+export const marshalPhone: {
+  notify: typeof notify;
+  idle: typeof idle;
+  joined: typeof joined;
+  ended: typeof ended;
+} = { notify, idle, joined, ended };

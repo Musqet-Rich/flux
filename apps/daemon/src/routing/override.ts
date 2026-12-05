@@ -6,6 +6,7 @@ import { treeIndex } from '../tree/tree-index.ts';
 import type { UnchainPlan } from '../tree/unchain.ts';
 import type { OverrideOptions } from './override-parts.ts';
 import { overrideParts } from './override-parts.ts';
+import { relayMarks } from './relay-marks.ts';
 import { releasedAsks } from './released-asks.ts';
 import { routePlan } from './route-plan.ts';
 import { unrouteContext } from './unroute-context.ts';
@@ -107,13 +108,13 @@ const archived = (o: OverrideOptions, session: string): void => {
   }
 };
 
-// Before the operator detaches `session` (`parent` null) or re-parents it: either way its relay
-// mark goes (§ 13). A detach drops the entries about it with a note, its open asks to the phone
+// Before the operator detaches `session` (`parent` null) or re-parents it: a relay mark on it or
+// below it goes unless the new parent is still in the relaying manager's subtree (§ 13). A detach drops the entries about it with a note, its open asks to the phone
 // (§ 15); a re-parent to another manager drops only its undelivered `context-high` entry,
 // re-armed (§ 20), since it stays routed and its next crossing makes an entry for the new manager.
 const detaching = (o: OverrideOptions, session: string, parent: string | null): void => {
   const tree = treeIndex(o.sessions);
-  o.marks.setRelay(session, null);
+  relayMarks.moved(o.marks, tree, session, parent);
   if (parent === null) {
     releasedAsks(o, session, leaving(o, tree, session, 'detached by the operator'), new Set());
     return;
