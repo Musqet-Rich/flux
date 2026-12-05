@@ -23,8 +23,26 @@ import { spawnPi } from './pi/spawn-pi.ts';
 // lands in the store after it, so the supervisor carries the current one on each request.
 
 // The text after the Flux prompt (appended-prompt.ts), read from the store at each spawn.
-const appended = (options: SupervisorPoolOptions, record: SessionRecord): string | undefined =>
+const appended = (options: SpawnOptions, record: SessionRecord): string | undefined =>
   appendedPrompt(options.sessions, record);
+
+type Spawn = (request: SpawnRequest) => AgentProcess;
+
+// Whether the spawn's prompt carries the "reply is the status" line is recorded for a later
+// adoption (#226), for as long as the agent runs: the record goes when it exits or the spawn throws.
+const tracked =
+  (options: SpawnOptions, spawn: Spawn): Spawn =>
+  (request) => {
+    const exited = options.replySpawns.spawned(options.sessions, request.session);
+    try {
+      const agent = spawn(request);
+      agent.onExit(exited);
+      return agent;
+    } catch (error) {
+      exited();
+      throw error;
+    }
+  };
 
 // Whether the session is a `chain` manager now: it gets no flux_ask (ADR 0042 § 3).
 const isChain = (options: SupervisorPoolOptions, session: string): boolean =>
@@ -135,18 +153,19 @@ const opencodeSpawn =
 export const forAgent = (
   options: SpawnOptions,
   record: SessionRecord,
-): { spawn: (request: SpawnRequest) => AgentProcess; adapter: AgentAdapter } => {
+): { spawn: Spawn; adapter: AgentAdapter } => {
   if (record.harness === 'pi' && options.pi !== undefined) {
-    return { spawn: piSpawn(options, options.pi, record), adapter: piAdapter(record.worktree) };
+    const spawn = tracked(options, piSpawn(options, options.pi, record));
+    return { spawn, adapter: piAdapter(record.worktree) };
   }
   if (record.harness === 'opencode' && options.opencode !== undefined) {
     return {
-      spawn: opencodeSpawn(options, options.opencode, record),
+      spawn: tracked(options, opencodeSpawn(options, options.opencode, record)),
       adapter: opencodeAdapter(record.worktree),
     };
   }
   return {
-    spawn: claudeSpawn(options, record),
+    spawn: tracked(options, claudeSpawn(options, record)),
     adapter: claudeAdapter(record.worktree, { configDir: options.claudeDir }),
   };
 };
