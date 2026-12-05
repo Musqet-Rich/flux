@@ -12,7 +12,7 @@ import type {
 } from './sequence-run.ts';
 import { sequenceRun } from './sequence-run.ts';
 import { sequenceSteps } from './sequence-steps.ts';
-import type { Mapped, SendFrom, SequenceTool } from './supervisor-types.ts';
+import type { Mapped, SendFrom, SequenceTool, StepRef } from './supervisor-types.ts';
 
 export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from './sequence-run.ts';
 
@@ -203,6 +203,14 @@ const resume = async (s: Seq): Promise<void> => {
   await begin(s);
 };
 
+// The step's turn runs once its row is sent and no harness turn is ahead of it: one the harness
+// started first moves the step's range past its rows (`waitOn`), so `from` leaves the step's row.
+const onStep = (run: Run | null): StepRef | null => {
+  if (run === null || run.step === 0 || run.waitTurn || run.from !== run.step) return null;
+  if (run.phase === 'nudge') return { kind: 'notes', seq: run.step };
+  return run.phase === 'compact' ? { kind: 'compaction', seq: run.step } : null;
+};
+
 const line = (run: Run | null, mapped: Mapped, landed: () => void): void => {
   if (run === null) return;
   if (mapped.compacting === true || mapped.compacted !== undefined) run.compacting = true;
@@ -253,5 +261,6 @@ export const createContextSequence = (
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),
     holdsOperator: () => host.held.held(host.session).some((w) => w.sender.kind === 'operator'),
     resume: () => resume(s),
+    step: () => onStep(s.run),
   };
 };

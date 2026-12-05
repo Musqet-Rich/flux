@@ -453,7 +453,10 @@ const provenanceMethods = (
 ): Pick<SessionSupervisor, 'provenance' | 'unconsumed' | 'inFlight'> => ({
   provenance: () => turnProvenance.current(ctx),
   unconsumed: () => turnProvenance.hasUnconsumed(ctx),
-  inFlight: () => turnProvenance.inFlight(ctx),
+  inFlight: () => {
+    const step = ctx.sequence?.step() ?? null;
+    return { ...turnProvenance.inFlight(ctx), ...(step === null ? {} : { step }) };
+  },
 });
 
 // The nudge sequence's side of the supervisor (ADR 0042 § 20); with no sequence, nothing is held

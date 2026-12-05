@@ -106,11 +106,20 @@ export interface WriteRef {
   source: string;
 }
 
+// A nudge sequence's step the session is on (ADR 0042 § 20): the notes turn or the compaction,
+// with the step's own `msg.user` row. The box sends a step with no write of its own, so a
+// manager's read names it from here (ADR 0046).
+export interface StepRef {
+  kind: 'notes' | 'compaction';
+  seq: number;
+}
+
 // The writes the running turn is on (its own and those folded into it) and those waiting for a
-// turn of their own, oldest first (turn-provenance.ts).
+// turn of their own, oldest first (turn-provenance.ts), and the sequence's step when it is on one.
 export interface InFlight {
   turn: WriteRef[];
   queued: WriteRef[];
+  step?: StepRef;
 }
 
 export interface SessionSupervisor {

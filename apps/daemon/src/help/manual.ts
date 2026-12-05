@@ -129,7 +129,7 @@ export const manual: ManualSection[] = [
       'default floor. A manager session gets five extra fleet-control tools over a separate MCP server:',
       'list sessions, open a session, send a prompt to another session, archive (close) a session, and',
       'read a digest of another session’s recent activity, opening with what it is doing now (the',
-      'message its turn is on, and any message held while it compacts or queued behind the turn).',
+      'message or compaction step its turn is on, and any message held, queued or waiting for a turn).',
       'These are the non-destructive verbs only —',
       'a manager can never delete a session, its worktree or its history, and cannot create another',
       'manager. Every action a manager takes is audited into the target session’s timeline, so you can',

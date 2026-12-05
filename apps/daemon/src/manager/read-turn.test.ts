@@ -60,21 +60,66 @@ test('a turn its write did not start, the pending writes, and an archived idle s
   expect(readTurn.empty(idle)).toBe('(no new activity; the session is idle)');
 });
 
-test('the last reply is labelled as before the current message only when a newer one came', () => {
+test("the sequence's step is named when the box sent it with no write; a write waits when no turn runs", () => {
+  const h = setup();
+  const notes = { state: 'running' as const, turn: [], step: { kind: 'notes' as const, seq: 3 } };
+  const compaction = { ...notes, step: { kind: 'compaction' as const, seq: 5 } };
+  expect(readTurn.lines(h.log, h.record(), { ...notes, pending: [] }, t0)).toBe(
+    "state: running, on flux's notes step\n",
+  );
+  expect(readTurn.lines(h.log, h.record(), { ...compaction, pending: [] }, t0)).toBe(
+    "state: running, on flux's compaction step\n",
+  );
+  const waiting = [{ seq: 6, from: 'manager:m1', why: 'waiting' as const }];
+  const idle = { state: 'idle' as const, turn: [], pending: waiting };
+  expect(readTurn.lines(h.log, h.record(), idle, t0)).toBe(
+    'state: idle\nwaiting for a turn: message 6 from manager m1\n',
+  );
+});
+
+const label = (h: ReturnType<typeof setup>, read: Parameters<typeof readTurn.lastReply>[3]) =>
+  readTurn.lastReply(h.log, 's', none, read).split('\n')[2];
+
+const idle = { state: 'idle' as const, turn: [], pending: [] };
+
+test("while a turn runs the reply is labelled against the turn's first write", () => {
   const h = setup();
   h.log.append('s', { type: 'msg.user', payload: { text: 'build it' } });
   h.log.append('s', { type: 'msg.assistant', payload: { text: 'built it' } });
-  expect(readTurn.lastReply(h.log, 's', none)).toBe(
-    '\n\nlast assistant message (seq 2, in full):\nbuilt it',
+  expect(label(h, idle)).toBe('last assistant message (seq 2, in full):');
+  const on = h.log.append('s', { type: 'msg.user', payload: { text: 'go' } }).seq;
+  const running = { ...idle, state: 'running' as const, turn: [{ seq: on, source: 'operator' }] };
+  expect(label(h, running)).toBe(
+    'last assistant message (seq 2, before the current message seq 3, in full):',
   );
-  // A step the box sent itself, skipped, is no current message; a held write in the range is.
+  // A reply the turn has already given is its own, whatever is queued behind the turn.
+  h.log.append('s', { type: 'msg.assistant', payload: { text: 'going' } });
+  h.log.append('s', { type: 'msg.user', payload: { text: 'queued' } });
+  expect(label(h, running)).toBe('last assistant message (seq 4, in full):');
+  expect(label(h, idle)).toBe(
+    'last assistant message (seq 4, a newer message seq 5 came after it, in full):',
+  );
+});
+
+test('a dropped write, a skipped row and the running step are no newer message', () => {
+  const h = setup();
+  h.log.append('s', { type: 'msg.user', payload: { text: 'build it' } });
+  h.log.append('s', { type: 'msg.assistant', payload: { text: 'built it' } });
+  const kept = h.log.append('s', { type: 'msg.user', payload: { text: 'go' } }).seq;
+  const gone = h.log.append('s', { type: 'msg.user', payload: { text: 'gone' } }).seq;
+  const dropped = { seq: gone, by: 'operator', reason: 'interrupt' };
+  h.log.append('s', { type: 'write.dropped', payload: dropped });
   const step = h.log.append('s', { type: 'msg.user', payload: { text: 'nudge' } }).seq;
-  const inStep = (seq: number): boolean => seq >= step;
-  expect(readTurn.lastReply(h.log, 's', inStep)).toBe(
-    '\n\nlast assistant message (seq 2, in full):\nbuilt it',
+  const onStep = {
+    ...idle,
+    state: 'running' as const,
+    step: { kind: 'notes' as const, seq: step },
+  };
+  expect(label(h, onStep)).toBe(
+    `last assistant message (seq 2, a newer message seq ${String(kept)} came after it, in full):`,
   );
-  h.log.append('s', { type: 'msg.user', payload: { text: 'go', deferred: true } });
-  expect(readTurn.lastReply(h.log, 's', inStep)).toBe(
-    '\n\nlast assistant message (seq 2, before the current message seq 4, in full):\nbuilt it',
+  const skipped = (seq: number): boolean => seq === kept;
+  expect(readTurn.lastReply(h.log, 's', skipped, onStep).split('\n')[2]).toBe(
+    'last assistant message (seq 2, in full):',
   );
 });

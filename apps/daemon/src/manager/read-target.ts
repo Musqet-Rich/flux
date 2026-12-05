@@ -68,7 +68,7 @@ export const readTarget = (
   const skipped = (seq: number): boolean => skips.some(([from, to]) => seq >= from && seq <= to);
   const events = options.log.read(target.session, since, limit).events;
   const lines = events
-    .filter((e) => !skipped(e.seq) || readTurn.heldRow(e))
+    .filter((e) => !skipped(e.seq))
     .map((e) => digestLine(e))
     .filter((line): line is string => line !== null);
   const turn = readTurn.of(options, target);
@@ -76,7 +76,7 @@ export const readTarget = (
     readTurn.lines(options.log, target, turn, Date.now()) +
     sessionContext.line(target) +
     (lines.length === 0 ? readTurn.empty(turn) : lines.join('\n')) +
-    readTurn.lastReply(options.log, target.session, skipped) +
+    readTurn.lastReply(options.log, target.session, skipped, turn) +
     managerAsks.readSection(
       options.asks,
       request.session,

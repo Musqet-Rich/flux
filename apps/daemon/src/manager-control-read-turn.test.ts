@@ -1,197 +1,94 @@
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
-import { createControlHandler } from './create-control-handler.ts';
-import type { EventLog } from './create-event-log.ts';
-import { createEventLog } from './create-event-log.ts';
-import type { HeldStore } from './create-held-store.ts';
-import { createHeldStore } from './create-held-store.ts';
-import { createSessionStore } from './create-session-store.ts';
-import type { InFlight, SessionSupervisor } from './supervisor-types.ts';
+import { readTurnRig, until } from '../test/read-turn-rig.ts';
+import { tempWorktree } from '../test/temp-worktree.ts';
 import { nudgeTexts } from './nudge-texts.ts';
-import { openDatabase } from './open-database.ts';
 
-// A read taken just after a send shows the turn in flight (ADR 0046), through the real control
-// handler. The field report: right after flux_session_send, flux_session_read said "(no recent
+// The field report (ADR 0046): right after flux_session_send, flux_session_read said "(no recent
 // activity)" and showed the previous answer while the worker was on the new message. The send was
-// held while the worker saved its notes and compacted (ADR 0042 § 20); the notes turn's rows filled
-// the digest's 40-row window and are skipped, so the held write fell out of the window behind
-// them, and nothing said the session was running or what it was on.
+// held while the worker saved its notes and compacted (ADR 0042 § 20): the notes turn's rows fill
+// the digest's window and are skipped, so the held write falls out of the window behind them, and
+// the old digest said nothing of the state or the write. Here the real supervisor, sequence and
+// manager read run it end to end, read at each phase: notes step, compaction step, the held
+// write's own turn, and idle.
 
-const start = Date.parse('2026-12-05T10:00:00.000Z');
+const model = 'claude-opus-5';
+const ended = { type: 'turn.ended', payload: {} } as const;
+const reply = (text: string) => ({ type: 'msg.assistant', payload: { text } }) as const;
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(start);
-});
+const tools = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    events: [
+      {
+        type: 'tool.start' as const,
+        payload: { toolId: String(i), name: 'Edit', input: {}, summary: `notes ${String(i)}` },
+      },
+    ],
+  }));
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
-const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;
-
-// The worker is mid-sequence: a manager's write is logged `deferred` and held, as the real
-// supervisor's send does when its nudge sequence holds it.
-const fakeSupervisor = (log: EventLog, held: HeldStore, inFlight: InFlight): SessionSupervisor => ({
-  send: (text, _refs, _ids, _reply, _files, from) => {
-    const { seq } = log.append('s2', { type: 'msg.user', payload: { text, deferred: true } });
-    const sender = { kind: 'manager' as const, manager: (from as { manager: string }).manager };
-    held.hold('s2', { seq, sender, kind: 'write', prompt: text, files: [] });
-    return Promise.resolve(seq);
-  },
-  waiting: () => {},
-  interrupt: () => {},
-  close: () => Promise.resolve(),
-  kill: () => {},
-  state: () => 'running',
-  holds: (seq) => held.held('s2').some((w) => w.seq === seq),
-  holdsOperator: () => false,
-  refusal: () => null,
-  compact: () => Promise.resolve(),
-  resume: () => Promise.resolve(),
-  provenance: () => [],
-  unconsumed: () => false,
-  inFlight: () => inFlight,
-  managerCompact: () => Promise.resolve(0),
-});
-
-const setup = () => {
-  const db = openDatabase(':memory:');
-  const log = createEventLog({ db });
-  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
-  sessions.create({ ...base, session: 'mgr', worktree: '/w/mgr', manager: true });
-  sessions.create({ ...base, session: 's2', worktree: '/w/s2' });
-  const held = createHeldStore(db);
-  const inFlight: InFlight = { turn: [], queued: [] };
-  const supervisor = fakeSupervisor(log, held, inFlight);
-  const handle = createControlHandler({
-    log,
-    sessions,
-    held,
-    asks: createAskRegistry(),
-    attachments: {
-      offer: () => Promise.reject(new Error('unused')),
-      remove: () => Promise.resolve(),
-      markSent: () => {},
-    },
-    supervisor: () => supervisor,
-    emit: () => {},
-    pairingUrl: () => 'u',
-    revokeDevice: () => Promise.resolve(),
-    openSession: () => Promise.reject(new Error('unused')),
-    archiveSession: () => Promise.resolve(),
-    clearSession: () => Promise.resolve({ seq: 0 }),
-    getAgents: () => [],
-  });
-  const say = (type: 'msg.user' | 'msg.assistant', text: string): number =>
-    log.append('s2', { type, payload: { text } }).seq;
-  const read = async () =>
-    (await handle({ type: 'session.read', session: 'mgr', target: 's2' })) as {
-      digest: string;
-      state: string;
-      pending: unknown[];
-    };
-  return { log, sessions, held, inFlight, handle, say, read };
-};
-
-// The notes turn: its nudge, more tool rows than the digest's window, its reply, then the
-// compaction's `/compact`, all one skipped range once the step is recorded.
-const notesTurn = (h: ReturnType<typeof setup>): { from: number; compact: number } => {
-  const from = h.say('msg.user', nudgeTexts.nudge(320_000));
-  for (const n of Array.from({ length: 30 }, (_, i) => i)) {
-    const summary = `write notes ${String(n)}`;
-    h.log.append('s2', {
-      type: 'tool.start',
-      payload: { toolId: String(n), name: 'Edit', input: {}, summary },
-    });
-    h.log.append('s2', { type: 'tool.end', payload: { toolId: String(n), ok: true, summary } });
-  }
-  h.say('msg.assistant', 'notes written');
-  const compact = h.say('msg.user', `/compact ${nudgeTexts.defaultFocus}`);
-  h.held.addSkip('s2', from, compact);
-  return { from, compact };
-};
-
-test('the reported read: a held send, then delivered, shows what the worker is on', async () => {
-  const h = setup();
-  h.say('msg.user', 'build it');
-  h.say('msg.assistant', 'built it');
-  h.sessions.setState('s2', 'running');
-  const sent = await h.handle({ type: 'session.send', session: 'mgr', target: 's2', text: 'go' });
-  const { seq } = sent as { seq: number };
-  const { compact } = notesTurn(h);
-  h.inFlight.turn = [{ seq: compact, source: 'self' }];
-  const held = await h.read();
-  expect(held.digest).not.toContain('no recent activity');
-  expect(held.digest).toMatch(
-    new RegExp(
-      `^state: running, on message ${String(compact)} from flux, delivered 0s ago\\n`,
-      'u',
-    ),
+// A first turn ends over the high threshold, so the next write starts a nudge sequence; returns
+// its reply's seq.
+const firstTurn = async (h: Awaited<ReturnType<typeof readTurnRig>>): Promise<string> => {
+  await h.supervisor.send('build it', [], [], null, [], 'operator');
+  h.print(
+    { events: [], context: { tokens: 20_000, model } },
+    { events: [reply('built it')] },
+    { events: [ended], turnEnded: true },
   );
-  expect(held.digest).toContain(`held while it compacts: message ${String(seq)} from manager mgr`);
-  expect(held.digest).toContain('(no new activity; the session is running)');
-  expect(held.pending).toEqual([{ seq, from: 'manager:mgr', why: 'held' }]);
-  expect(held.state).toBe('running');
+  await until(() => h.supervisor.state() === 'idle');
+  return String(h.log.lastOfType('s1', 'msg.assistant')?.seq);
+};
 
-  // The compaction ends; two minutes on, the held write goes out as the turn's own.
-  vi.setSystemTime(start + 120_000);
-  h.held.unhold('s2', seq);
-  const payload = { provenance: ['manager:mgr'], writes: [seq] };
-  h.log.append('s2', { type: 'turn.started', payload });
-  h.inFlight.turn = [{ seq, source: 'manager:mgr' }];
-  vi.setSystemTime(start + 125_000);
+// The held write's turn ends: the read says idle and the reply is the turn's own, unlabelled.
+const idleAfter = async (h: Awaited<ReturnType<typeof readTurnRig>>): Promise<void> => {
+  h.print({ events: [reply('went on')] }, { events: [ended], turnEnded: true });
+  await until(() => h.supervisor.state() === 'idle');
+  const done = await h.read();
+  expect(done.digest).toMatch(/^state: idle\n/u);
+  expect(done.digest).toContain('assistant: went on');
+  expect(done.digest).toMatch(/last assistant message \(seq \d+, in full\):\nwent on$/u);
+};
+
+test('a read through hold, nudge, compaction and delivery always says what the worker is on', async () => {
+  const h = await readTurnRig(await tempWorktree());
+  const built = await firstTurn(h);
+
+  const { seq } = (await h.send('go on')) as { seq: number };
+  expect(h.sent).toEqual(['build it', nudgeTexts.nudge(20_000)]);
+  const notes = await h.read();
+  expect(notes.digest).toMatch(/^state: running, on flux's notes step\n/u);
+  expect(notes.digest).toContain(
+    `held while it compacts: message ${String(seq)} from manager mgr\n`,
+  );
+  expect(notes.digest).toContain(
+    `last assistant message (seq ${built}, a newer message seq ${String(seq)} came after it, in full):`,
+  );
+  expect(notes.pending).toEqual([{ seq, from: 'manager:mgr', why: 'held' }]);
+
+  // The notes turn runs past the digest's window, then the compaction goes.
+  h.print(...tools(45), { events: [reply('notes written')] }, { events: [ended], turnEnded: true });
+  await until(() => h.sent.length === 3);
+  const compacting = await h.read();
+  expect(compacting.digest).toMatch(/^state: running, on flux's compaction step\n/u);
+  expect(compacting.digest).toContain(`held while it compacts: message ${String(seq)}`);
+  expect(compacting.digest).not.toContain('no recent activity');
+
+  // The compaction lands and ends: the held write goes out as a turn of its own.
+  h.print({ events: [], compacting: true }, { events: [], compacted: { postTokens: 5_000 } });
+  h.print({ events: [ended], turnEnded: true });
+  await until(() => h.sent.length === 4);
   const working = await h.read();
   expect(working.digest).toMatch(
     new RegExp(
-      `^state: running, on message ${String(seq)} from manager mgr, delivered 5s ago\\n`,
+      `^state: running, on message ${String(seq)} from manager mgr, delivered \\d+s ago\\n`,
       'u',
     ),
   );
+  expect(working.digest).toContain('(no new activity; the session is running)');
   expect(working.digest).toContain(
-    `last assistant message (seq 2, before the current message seq ${String(seq)}, in full):\nbuilt it`,
+    `last assistant message (seq ${built}, before the current message seq ${String(seq)}, in full):\nbuilt it`,
   );
   expect(working.pending).toEqual([]);
-});
 
-test('a held write inside a skipped range still shows as its own line; the steps do not', async () => {
-  const h = setup();
-  h.sessions.setState('s2', 'running');
-  const from = h.say('msg.user', nudgeTexts.nudge(320_000));
-  const sent = await h.handle({ type: 'session.send', session: 'mgr', target: 's2', text: 'go' });
-  const to = h.say('msg.assistant', 'notes written');
-  h.held.addSkip('s2', from, to);
-  const { digest } = await h.read();
-  expect(digest).toContain('user: go');
-  expect(digest).not.toContain('notes written');
-  expect(digest).not.toContain('Flux: your context');
-  expect(sent).toMatchObject({ deferred: 'context' });
-});
-
-test('a write queued behind the turn is named with its sender', async () => {
-  const h = setup();
-  h.sessions.setState('s2', 'running');
-  const on = h.say('msg.user', 'first');
-  const next = h.say('msg.user', 'second');
-  h.inFlight.turn = [{ seq: on, source: 'operator' }];
-  h.inFlight.queued = [{ seq: next, source: 'wake' }];
-  const result = await h.read();
-  expect(result.digest).toContain(`on message ${String(on)} from operator, delivered 0s ago\n`);
-  expect(result.digest).toContain(`queued behind the turn: message ${String(next)} from wake\n`);
-  expect(result.pending).toEqual([{ seq: next, from: 'wake', why: 'queued' }]);
-});
-
-test('an idle session with nothing to show says it is idle; an answered message is not labelled', async () => {
-  const h = setup();
-  h.say('msg.user', 'build it');
-  h.say('msg.assistant', 'built it');
-  h.held.addSkip('s2', 1, 2);
-  const { digest } = await h.read();
-  expect(digest).toMatch(/^state: idle\n/u);
-  expect(digest).toContain('(no new activity; the session is idle)');
-  const answered = setup();
-  answered.say('msg.user', 'build it');
-  answered.say('msg.assistant', 'built it');
-  expect((await answered.read()).digest).toContain('last assistant message (seq 2, in full):');
+  await idleAfter(h);
 });

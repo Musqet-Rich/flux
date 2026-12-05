@@ -4,12 +4,12 @@ import { fluxEvent } from '@flux/protocol';
 import type { EventLog } from '../create-event-log.ts';
 import type { Sender } from '../create-held-store.ts';
 import type { SessionRecord } from '../create-session-store.ts';
-import type { WriteRef } from '../supervisor-types.ts';
+import type { StepRef, WriteRef } from '../supervisor-types.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
-// What a target is doing as a manager reads it (ADR 0046): its state, the writes its turn is on,
-// the writes held while it compacts or queued behind the turn, and its last real reply, marked as
-// answering the turn before when a newer message has come since. Without these a read taken just
+// What a target is doing as a manager reads it (ADR 0046): its state, the writes its turn is on
+// or the sequence's step it is on, the writes held while it compacts, queued behind the turn or
+// waiting for one, and its last real reply, marked when a newer message has come since. Without these a read taken just
 // after a send could show nothing new and the previous answer while the worker was already on the
 // new message: a write held through a nudge and compaction (ADR 0042 § 20) falls out of the
 // digest's window behind the skipped rows of those turns, and nothing said the turn was running.
@@ -19,17 +19,20 @@ import type { ManagerControlOptions } from './manager-types.ts';
 // clip cuts it off.
 const lastReplyCap = 20_000;
 
-export interface PendingWrite {
+// A write not yet on a turn: held while the session compacts, queued behind the running turn, or
+// waiting for a turn when none runs (one sent as a turn ended, which the harness may yet run).
+export interface WaitingWrite {
   seq: number;
   // The sender as turn provenance names it: `operator`, `manager:<session>`, `wake` or `self`.
   from: string;
-  why: 'held' | 'queued';
+  why: 'held' | 'queued' | 'waiting';
 }
 
 export interface TurnRead {
   state: SessionState;
   turn: WriteRef[];
-  pending: PendingWrite[];
+  step?: StepRef;
+  pending: WaitingWrite[];
 }
 
 const sourceOf = (sender: Sender): string => {
@@ -43,10 +46,7 @@ const named = (source: string): string => {
   return source === 'self' ? 'flux' : source;
 };
 
-// A held write is logged with `deferred` when it arrives: someone outside the sequence sent it, so
-// a read shows it even when it lands inside a skipped nudge or compact range.
-const heldRow = (event: FluxEvent): boolean =>
-  fluxEvent.isKnown(event) && event.type === 'msg.user' && event.payload.deferred === true;
+const busy = (state: SessionState): boolean => state === 'running' || state === 'waiting_user';
 
 // A supervisor is asked only for a session that may have an agent: an archived or ended one has
 // no turn, and asking would make a fresh supervisor for it. A held write the agent was sent but
@@ -54,16 +54,14 @@ const heldRow = (event: FluxEvent): boolean =>
 const of = (options: ManagerControlOptions, target: SessionRecord): TurnRead => {
   const live = !target.archived && target.state !== 'ended';
   const writes = live ? options.supervisor(target).inFlight() : { turn: [], queued: [] };
+  const why = busy(target.state) ? 'queued' : 'waiting';
   const onTurn = new Set(writes.turn.map((w) => w.seq));
   const held = (options.held?.held(target.session) ?? [])
     .filter((w) => !onTurn.has(w.seq))
-    .map((w): PendingWrite => ({ seq: w.seq, from: sourceOf(w.sender), why: 'held' }));
-  const queued = writes.queued.map((w): PendingWrite => ({
-    seq: w.seq,
-    from: w.source,
-    why: 'queued',
-  }));
-  return { state: target.state, turn: writes.turn, pending: [...held, ...queued] };
+    .map((w): WaitingWrite => ({ seq: w.seq, from: sourceOf(w.sender), why: 'held' }));
+  const queued = writes.queued.map((w): WaitingWrite => ({ seq: w.seq, from: w.source, why }));
+  const step = writes.step === undefined ? {} : { step: writes.step };
+  return { state: target.state, turn: writes.turn, ...step, pending: [...held, ...queued] };
 };
 
 const ago = (ts: string, now: number): string => {
@@ -90,19 +88,30 @@ const onLine = (log: EventLog, session: string, w: WriteRef, now: number): strin
   return `message ${String(w.seq)} from ${named(w.source)}${when}`;
 };
 
-const pendingLine = (w: PendingWrite): string => {
-  const why = w.why === 'held' ? 'held while it compacts' : 'queued behind the turn';
-  return `${why}: message ${String(w.seq)} from ${named(w.from)}`;
+const whyText = {
+  held: 'held while it compacts',
+  queued: 'queued behind the turn',
+  waiting: 'waiting for a turn',
+} as const;
+
+const waitingLine = (w: WaitingWrite): string =>
+  `${whyText[w.why]}: message ${String(w.seq)} from ${named(w.from)}`;
+
+// What the session is on: its turn's writes, else the sequence's step (sent with no write of its
+// own), else a turn the harness started.
+const doing = (log: EventLog, session: string, read: TurnRead, now: number): string => {
+  if (read.turn.length > 0) {
+    return `, on ${read.turn.map((w) => onLine(log, session, w, now)).join('; ')}`;
+  }
+  if (read.step !== undefined) return `, on flux's ${read.step.kind} step`;
+  return busy(read.state) ? ', on a turn no write started' : '';
 };
 
 // The digest's opening lines, each ending in a newline.
 const lines = (log: EventLog, target: SessionRecord, read: TurnRead, now: number): string => {
-  const busy = read.state === 'running' || read.state === 'waiting_user';
-  const on = read.turn.map((w) => onLine(log, target.session, w, now)).join('; ');
-  const doing = read.turn.length > 0 ? `, on ${on}` : busy ? ', on a turn no write started' : '';
   const archived = target.archived ? ' (archived)' : '';
-  const head = `state: ${read.state}${archived}${doing}`;
-  return [head, ...read.pending.map((w) => pendingLine(w))].map((l) => `${l}\n`).join('');
+  const head = `state: ${read.state}${archived}${doing(log, target.session, read, now)}`;
+  return [head, ...read.pending.map((w) => waitingLine(w))].map((l) => `${l}\n`).join('');
 };
 
 // What a digest with no lines left says: the state, not "no recent activity".
@@ -128,19 +137,51 @@ const lastReal = (
   }
 };
 
-// The newest message after `after` that a read shows: one the box sent itself in a skipped turn
-// is not a message the reply could be answering.
+// The newest message after `after` still in play: not dropped unsent, not inside a skipped nudge
+// or compact turn, and not the row of the step running now, whose range is not recorded yet.
 const newerUser = (
   log: EventLog,
   target: string,
   after: number,
   skipped: (seq: number) => boolean,
+  step: number | undefined,
 ): number | null => {
-  const rows = log.typedSince(target, after, ['msg.user']);
-  return rows.findLast((e) => !skipped(e.seq) || heldRow(e))?.seq ?? null;
+  const rows = log.typedSince(target, after, ['msg.user', 'write.dropped']);
+  const dropped = new Set(
+    rows.flatMap((e) =>
+      fluxEvent.isKnown(e) && e.type === 'write.dropped' ? [e.payload.seq] : [],
+    ),
+  );
+  const live = rows.filter(
+    (e) => e.type === 'msg.user' && !skipped(e.seq) && !dropped.has(e.seq) && e.seq !== step,
+  );
+  return live.at(-1)?.seq ?? null;
 };
 
-const lastReply = (log: EventLog, target: string, skipped: (seq: number) => boolean): string => {
+// While a turn runs, the reply is labelled against the turn's first write: a reply after it is the
+// turn's own. Otherwise a newer message still in play only says one came after the reply, since
+// it may be queued, waiting or never taken (a crash), not an answer the reply missed.
+const replyLabel = (
+  log: EventLog,
+  target: string,
+  reply: number,
+  read: TurnRead,
+  skipped: (seq: number) => boolean,
+): string => {
+  const first = read.turn.at(0);
+  if (first !== undefined) {
+    return first.seq > reply ? `, before the current message seq ${String(first.seq)}` : '';
+  }
+  const newer = newerUser(log, target, reply, skipped, read.step?.seq);
+  return newer === null ? '' : `, a newer message seq ${String(newer)} came after it`;
+};
+
+const lastReply = (
+  log: EventLog,
+  target: string,
+  skipped: (seq: number) => boolean,
+  read: TurnRead,
+): string => {
   const event = lastReal(log, target, skipped);
   if (event === null || !fluxEvent.isKnown(event) || event.type !== 'msg.assistant') return '';
   const text = event.payload.text;
@@ -148,15 +189,13 @@ const lastReply = (log: EventLog, target: string, skipped: (seq: number) => bool
     text.length > lastReplyCap
       ? `${text.slice(0, lastReplyCap)}\n… (${String(text.length - lastReplyCap)} more characters)`
       : text;
-  const newer = newerUser(log, target, event.seq, skipped);
-  const before = newer === null ? '' : `, before the current message seq ${String(newer)}`;
-  return `\n\nlast assistant message (seq ${String(event.seq)}${before}, in full):\n${body}`;
+  const label = replyLabel(log, target, event.seq, read, skipped);
+  return `\n\nlast assistant message (seq ${String(event.seq)}${label}, in full):\n${body}`;
 };
 
 export const readTurn: {
   of: typeof of;
   lines: typeof lines;
   empty: typeof empty;
-  heldRow: typeof heldRow;
   lastReply: typeof lastReply;
-} = { of, lines, empty, heldRow, lastReply };
+} = { of, lines, empty, lastReply };
