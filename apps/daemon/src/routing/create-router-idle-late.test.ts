@@ -47,6 +47,15 @@ test('a close by the nearest live manager raises no idle for it; a close by anyo
   expect(kinds(other.t, 'g')).toEqual([doneQueued, ['c', 'idle', 'queued', false, false]]);
 });
 
+// The mark goes when the close finishes, even with no process to end (a `/clear` of an idle one).
+test("a manager's finished close leaves no mark: a later operator interrupt still raises the idle", () => {
+  const { t } = pendingIdle();
+  t.router.closing('c', 'g');
+  t.router.closing('c', null);
+  t.router.exited('c', true);
+  expect(kinds(t, 'g')).toEqual([doneQueued, ['c', 'idle', 'queued', false, false]]);
+});
+
 test("an exit a nudge sequence carries on past leaves none of the old process's tasks open", () => {
   const { t } = pendingIdle();
   t.turn('c', { ...fromG(t), notifies: done, end: 'open' });

@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { pairedStore } from '../../test/paired-store.ts';
 import { settingsFixture } from '../../test/settings-fixture.ts';
 import { until } from '../../test/until.ts';
+import type { Store } from '../store/create-store.ts';
 import AgentsEditor from './AgentsEditor.vue';
 
 test('lists saved agents, adds one, and sends the whole list on save', async () => {
@@ -168,5 +169,38 @@ test('a manager can be made a chain manager behind hello.hierarchy, saved as cha
   expect(box.calls('settings.set')).toEqual([{ agents, chainAgents: ['boss'] }]);
   await flushPromises();
   expect(wrapper.find<HTMLInputElement>('.agent-chain').element.checked).toBe(true);
+  box.store.stop();
+});
+
+// The Flux section saved: the box answers with new settings, the agents and chain list as were.
+const otherSectionSaved = (store: Store): void => {
+  const current = store.state.settings;
+  if (current !== null) store.state.settings = { ...current, flux: { ...current.flux } };
+};
+
+// An unsaved Chain tick is an edit: another section's save does not reseed it away, and the
+// box's list in another order is not a change.
+test('an unsaved chain tick survives another section saving; order alone is not a change', async () => {
+  const agents = [
+    { name: 'a', manager: true },
+    { name: 'b', manager: true },
+  ];
+  const box = await pairedStore([], {
+    'settings.get': () => settingsFixture({ agents, chainAgents: ['b', 'a'] }),
+  });
+  await box.store.refreshSettings();
+  box.store.state.hierarchy = true;
+  const wrapper = mount(AgentsEditor, { props: { store: box.store } });
+  await flushPromises();
+  const submit = () => wrapper.find('button[type=submit]');
+  expect(submit().attributes('disabled')).toBeDefined();
+  await wrapper.findAll<HTMLInputElement>('.agent-chain')[0]?.setValue(false);
+  otherSectionSaved(box.store);
+  await flushPromises();
+  expect(wrapper.findAll<HTMLInputElement>('.agent-chain').map((c) => c.element.checked)).toEqual([
+    false,
+    true,
+  ]);
+  expect(submit().attributes('disabled')).toBeUndefined();
   box.store.stop();
 });

@@ -65,7 +65,8 @@ export interface Router extends RouterOverride {
   // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
   exited: (session: string, caused: boolean) => void;
   // A manager is about to close or `/clear` the session: that close makes no entry for it (§ 19).
-  closing: (session: string, manager: string) => void;
+  // Null when the close has finished.
+  closing: (session: string, manager: string | null) => void;
   // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
   judge: Parts['judge'];
 }

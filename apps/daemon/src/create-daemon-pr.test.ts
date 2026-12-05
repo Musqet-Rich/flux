@@ -14,8 +14,8 @@ import type { Daemon } from './create-daemon.ts';
 import { createDaemon } from './create-daemon.ts';
 
 // `git.pr` from the phone, through the whole daemon against a fake relay and the fake agent (moved
-// out of create-daemon.test.ts for its size). The chain gate is closed, so no tree frame
-// (`session.attention`) rides between the event and the result; attention/ tests those frames.
+// out of create-daemon.test.ts for its size), with the chain gate on as by default: a turn's own
+// events send no tree frame, so none rides between the event and the result.
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
 const fixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
@@ -44,7 +44,6 @@ const setup = async () => {
     opencodeCommand: 'no-such-binary-anywhere',
     claudeDir: join(root, 'claude'),
     home: root,
-    chainGate: false,
   });
   await daemon.start();
   await relay.host();

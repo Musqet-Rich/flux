@@ -13,7 +13,8 @@ import { routingCounts } from './routing-counts.ts';
 
 // The tree rows' data (ADR 0042 § 17): reads every logged event after the other sinks (the router
 // first, so the inbox is current), keeps each session's attention columns (attention-row.ts) and
-// sends `session.attention` when its chip, `status:` line or unread seq changed, and
+// sends `session.attention` when its chip, `status:` line or unread seq changed (only when the
+// row is written, so a turn's own events send none: attention-row.ts), and
 // `session.parent` when an operator tree call moved it (attention-frames.ts). Also keeps the § 6
 // counters (routing-counts.ts). With the chain gate closed it reads and writes nothing, so no
 // summary changes. Later slices call `treeChanged` when they set `down` (§ 10), and feed the
@@ -28,6 +29,8 @@ export interface Attention {
   interrupted: (session: string) => void;
   // The tree may have moved: each session whose parent, chain or down changed gets its frames.
   treeChanged: () => void;
+  // Writes the unread seqs a turn's events kept in memory, before a session list is sent.
+  flush: () => void;
   counts: RoutingCounts;
 }
 
@@ -56,14 +59,30 @@ const observeOne = (p: Parts, frames: AttentionFrames, event: KnownEvent): void 
       .run(event.session);
   }
   const record = sessions.get(event.session);
-  p.row(event, record, runOf(p.runs, event.session));
+  const wrote = p.row.fold(event, record, runOf(p.runs, event.session));
   p.counts.observe(event, record.parent);
+  // A device meets a new session by listing it (the summary carries its row), so only its place
+  // in the tree goes as a frame; its first chip frame waits for a change, as for any session.
+  if (!wrote && !created) return;
   const after = sessions.get(event.session);
-  frames.attention(after);
   if (created && after.parent !== undefined) frames.tree(after);
+  if (!wrote) return;
+  frames.attention(after);
   // A manager's turn end settles its deliveries (§ 7): its children's `with_manager` may clear.
   if (record.chain !== true || event.type !== 'session.state') return;
   for (const s of sessions.list()) if (s.parent === event.session) frames.attention(s);
+};
+
+// Called after the tree change has committed, so it never throws into its caller.
+const treeFrames = (sessions: SessionStore, frames: AttentionFrames): void => {
+  try {
+    for (const s of sessions.list()) {
+      frames.tree(s);
+      frames.attention(s);
+    }
+  } catch (error) {
+    console.error(`flux daemon: tree frames failed: ${String(error)}`);
+  }
 };
 
 // Every session gets its columns. No ask survives a start (settle-orphans.ts aborts any left open,
@@ -105,17 +124,11 @@ export const createAttention = (options: {
       const run = open() ? runOf(parts.runs, session) : null;
       if (run?.inTurn === true) run.interrupted = true;
     },
-    // Called after the tree change has committed, so it never throws into its caller.
     treeChanged: () => {
-      if (!open()) return;
-      try {
-        for (const s of sessions.list()) {
-          frames.tree(s);
-          frames.attention(s);
-        }
-      } catch (error) {
-        console.error(`flux daemon: tree frames failed: ${String(error)}`);
-      }
+      if (open()) treeFrames(sessions, frames);
+    },
+    flush: () => {
+      if (open()) parts.row.flush();
     },
     counts,
   };

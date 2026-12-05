@@ -427,9 +427,8 @@ test('file access stays inside the worktree and out of .git', async () => {
 // What a handler appends reaches every device as an event, and the caller sees the event before
 // its own result: the two are sealed on the caller's channel in that order, so the result may
 // not overtake it (a device refuses a frame numbered below one it has already accepted).
-// The gate closed, so no tree frame rides between the event and the result (attention/ has them).
 test('a comment added by one device is an event on both, before the result', async () => {
-  const { repo } = await setup({ chainGate: false });
+  const { repo } = await setup();
   const first = await device();
   await pair(first);
   const second = await device();

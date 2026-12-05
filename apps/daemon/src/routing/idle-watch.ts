@@ -58,7 +58,9 @@ export interface IdleWatch extends IdleSink {
   exited: (session: string, caused: boolean) => void;
   // A manager is about to close or `/clear` the session (§ 19): if it is the session's nearest
   // live manager, the close that follows writes no late `idle` into that manager's own inbox.
-  closing: (session: string, manager: string) => void;
+  // Null once the close has finished, whether or not a process ended, so the mark never outlives
+  // the close: an interrupt by the operator after it still writes the late `idle`.
+  closing: (session: string, manager: string | null) => void;
   forget: (session: string) => void;
   // After a start: what waited before it is raised for each session now quiet.
   resume: () => void;
@@ -257,7 +259,8 @@ export const idleWatch = (o: IdleWatchOptions): IdleWatch => {
       else m.raise(session, true);
     },
     closing: (session, manager) => {
-      keep.closers.set(session, manager);
+      if (manager === null) keep.closers.delete(session);
+      else keep.closers.set(session, manager);
     },
     ...restarts(o, { pending, carried, keep, m }),
   };

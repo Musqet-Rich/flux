@@ -40,7 +40,7 @@ export interface Parts {
   // The session's process exited, `caused` by an interrupt or a close: its tasks go (§ 4).
   exited: (session: string, caused: boolean) => void;
   // A manager is about to close or `/clear` the session (idle-watch.ts `closing`).
-  closing: (session: string, manager: string) => void;
+  closing: (session: string, manager: string | null) => void;
   // The daemon started: § 6's late completion judges the turns recorded before it (§ 12).
   // `interrupted`: the sessions the restart caught mid-turn.
   started: (interrupted: readonly string[]) => void;

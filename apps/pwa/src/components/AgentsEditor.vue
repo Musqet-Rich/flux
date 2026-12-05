@@ -84,8 +84,11 @@ const cleaned = computed((): AgentSpec[] => rows.value.map((r) => clean(r)));
 const chainList = computed(() =>
   rows.value.filter((r) => r.chain && r.manager).map((r) => r.name.trim()),
 );
+// The same names, in any order (the box keeps its own).
+const sameNames = (a: readonly string[], b: readonly string[]): boolean =>
+  JSON.stringify(a.toSorted()) === JSON.stringify(b.toSorted());
 const chainDirty = computed(
-  () => hierarchy.value && JSON.stringify(chainList.value) !== JSON.stringify(storedChain.value),
+  () => hierarchy.value && !sameNames(chainList.value, storedChain.value),
 );
 const dirty = computed(
   () =>
@@ -95,15 +98,18 @@ const dirty = computed(
 
 // Follow the box only while nothing is being edited: reseed when the current rows still match
 // what the box last sent, so another section's save does not wipe a half-typed list (like
-// HarnessConfigEditor). On the first load `previous` is undefined, so seed unconditionally.
+// HarnessConfigEditor); an unsaved Chain tick counts as an edit too. On the first load
+// `previous` is undefined, so seed unconditionally.
 watch(
-  stored,
-  (next, previous) => {
+  [stored, storedChain],
+  ([next], previous) => {
     if (next === null) return;
+    const [agentsBefore, chainBefore] = previous ?? [undefined, undefined];
     const untouched =
-      previous === undefined ||
-      previous === null ||
-      JSON.stringify(cleaned.value) === JSON.stringify(previous);
+      agentsBefore === undefined ||
+      agentsBefore === null ||
+      (JSON.stringify(cleaned.value) === JSON.stringify(agentsBefore) &&
+        sameNames(chainList.value, chainBefore ?? []));
     if (untouched) rows.value = next.map((a) => toRow(a));
   },
   { immediate: true },

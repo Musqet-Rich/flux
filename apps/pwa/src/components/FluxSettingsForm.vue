@@ -17,14 +17,14 @@ import { settingsIndex } from './settings-index.ts';
 const props = defineProps<{ store: Store; visible: ReadonlySet<string> | null }>();
 
 const show = (id: string): boolean => settingsIndex.isShown(props.visible, id);
-const formShown = computed(() =>
-  ['flux-repos', 'flux-harness', 'flux-notify', 'flux-context', 'flux-routing'].some((id) =>
-    show(id),
-  ),
-);
 // The routing kill switch (ADR 0042 § 15) only from a box that takes the tree calls
 // (`hello.hierarchy`): an older one, or one with its chain gate closed, refuses the key.
 const routing = computed(() => props.store.state.hierarchy);
+const formShown = computed(
+  () =>
+    ['flux-repos', 'flux-harness', 'flux-notify', 'flux-context'].some((id) => show(id)) ||
+    (show('flux-routing') && routing.value),
+);
 // The context thresholds (ADR 0042 § 20) only from a box that takes them (`hello.context`): an
 // older one's patch guard refuses the keys.
 const thresholds = computed(() => props.store.state.contextSettings);

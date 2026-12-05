@@ -11,8 +11,8 @@ import { tempRepo } from '../test/temp-repo.ts';
 import type { Daemon } from './create-daemon.ts';
 import { createDaemon } from './create-daemon.ts';
 
-// The chain gate end to end (ADR 0042 § 1): off by default, so `chainAgents` is refused over the
-// wire, and on through `DaemonConfig.chainGate`, where a `chain` Agent's session lists as `chain`.
+// The chain gate end to end (ADR 0042 § 1): on by default, where a `chain` Agent's session lists
+// as `chain`, and off through `DaemonConfig.chainGate`, where `chainAgents` is refused over the wire.
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
 const fixtures = join(import.meta.dirname, '../test/fixtures/claude');

@@ -272,3 +272,21 @@ test('the routing switch shows only behind hello.hierarchy and saves flux.routin
   expect(box.calls('settings.set')).toEqual([{ flux: { routing: false } }]);
   box.store.stop();
 });
+
+// A search that finds only the routing switch shows no Save from a box that does not offer it.
+test('searching for routing shows no Save while the switch is not offered', async () => {
+  const box = await pairedStore([], { 'settings.get': () => settingsFixture() });
+  const visible = new Set(['flux', 'flux-routing']);
+  const wrapper = mount(FluxSettingsForm, {
+    props: { store: box.store, visible },
+    attachTo: document.body,
+  });
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find('button[type=submit]').isVisible()).toBe(false);
+  box.store.state.hierarchy = true;
+  await flushPromises();
+  expect(wrapper.find('button[type=submit]').isVisible()).toBe(true);
+  wrapper.unmount();
+  box.store.stop();
+});

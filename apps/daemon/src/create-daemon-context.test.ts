@@ -111,6 +111,7 @@ const isIdle = (m: Wire): boolean =>
 
 // ADR 0042 § 13: the notifier stamps the live frame of an event it would push for, whether or
 // not any device subscribed, and the stamp never reaches the log, so replayed history never rings.
+// With the chain gate on, as by default, a flat session pushes as before and lists no tree field.
 test('a live frame worth a push carries the alert stamp, and replay never does', async () => {
   const { repo } = await setup();
   const d = await device();
@@ -124,6 +125,12 @@ test('a live frame worth a push carries the alert stamp, and replay never does',
   await call(d, 'agent.send', { session, text: 'go' });
   expect(await untilEvent(d, 'turn.ended')).not.toHaveProperty('alert');
   expect(await untilMatch(d, isIdle)).toMatchObject({ kind: 'event', alert: true });
+  const [listed] = (await call(d, 'sessions.list', {})) as Record<string, unknown>[];
+  expect([listed?.['parent'], listed?.['chain'], listed?.['down']]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
   const replay = await call(d, 'events.sync', { session, since: 0 });
   expect(JSON.stringify(replay)).not.toContain('"alert"');
 });
