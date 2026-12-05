@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
+import { rowText } from '../../test/row-text.ts';
 import { until } from '../../test/until.ts';
 import Composer from './Composer.vue';
 import SessionView from './SessionView.vue';
@@ -63,7 +64,7 @@ test('raw, rate_limit and files.changed are kept in the log but not shown', asyn
   await until(() => store.state.logs['s1']?.lastSeq === 4);
   await flushPromises();
   expect(store.state.logs['s1']?.events.length).toBe(4);
-  expect(wrapper.findAll('.item').map((i) => i.text())).toEqual(['hi']);
+  expect(wrapper.findAll('.item').map((i) => rowText(i))).toEqual(['hi']);
   expect(wrapper.find('.toolbar button[aria-label="Changes and files, 1 changed"]').exists()).toBe(
     true,
   );

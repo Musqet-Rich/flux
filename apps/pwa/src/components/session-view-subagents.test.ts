@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 
 import type { PairedStore } from '../../test/paired-store.ts';
 import { pairedStore } from '../../test/paired-store.ts';
+import { rowText } from '../../test/row-text.ts';
 import { until } from '../../test/until.ts';
 import SessionView from './SessionView.vue';
 
@@ -56,7 +57,7 @@ const started = (taskId: string, toolUseId: string, description: string): unknow
 
 // A row's first line: the disclosure's summary where there is one, else the whole row.
 const heading = (item: DOMWrapper<Element>): string =>
-  item.find('summary').exists() ? item.find('summary').text() : item.text();
+  item.find('summary').exists() ? item.find('summary').text() : rowText(item);
 
 // A session whose agent has spawned one subagent that has done one thing so far.
 const withSubagent = async (): Promise<{ box: PairedStore; wrapper: VueWrapper }> => {
@@ -94,7 +95,7 @@ test('subagent events live in their own chat, reached from the task note', async
   expect(wrapper.find('.composer').exists()).toBe(true);
   await wrapper.find('.item button.task').trigger('click');
   await flushPromises();
-  expect(wrapper.findAll('.item').map((i) => i.text())).toEqual(['List the files', 'Bash: ls']);
+  expect(wrapper.findAll('.item').map((i) => rowText(i))).toEqual(['List the files', 'Bash: ls']);
   expect(wrapper.find('.composer').exists()).toBe(false);
   expect(wrapper.find('.aside .hint').text()).toBe('Messages go to main');
   expect(wrapper.findAll('.agents .row')[1]?.classes()).toContain('active');

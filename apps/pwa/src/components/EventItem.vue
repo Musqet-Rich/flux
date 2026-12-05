@@ -9,7 +9,7 @@ import { describeEvent } from './describe-event.ts';
 import type { FetchFile } from './event-view.ts';
 import FileOffer from './FileOffer.vue';
 import Icon from './Icon.vue';
-import MessageAttachments from './MessageAttachments.vue';
+import MessageBody from './MessageBody.vue';
 import MessageMenu from './MessageMenu.vue';
 
 // One entry of the session timeline. Every event type renders as one of ten shapes
@@ -26,7 +26,8 @@ import MessageMenu from './MessageMenu.vue';
 // keyed by the file: rows are keyed by `seq`, which is per session, so without it a card switched
 // to another session's row at the same `seq` would keep the first file's bytes. A message the box
 // is holding while the session saves its notes and compacts says so under its text, faded, until
-// it goes; one the box dropped says it was not sent, and the row after it says why.
+// it goes; one the box dropped says it was not sent, and the row after it says why. Each bubble
+// ends with the time the box logged it (MessageBody, which draws the bubble's inside).
 
 const props = withDefaults(
   defineProps<{
@@ -54,10 +55,8 @@ const json = (value: unknown): string => {
 };
 
 const view = computed(() => describeEvent(props.event, props.self));
-// Both sides write Markdown (the operator pastes agent output back and uses tables and code
-// too). A functional component so the VNode tree is built inside its own render, not in the
-// template.
-const Markdown = (): VNode => renderMarkdown(view.value.text);
+// A subagent's report is Markdown like any reply; a functional component so the VNode tree is
+// built inside its own render, not in the template.
 const Report = (): VNode => renderMarkdown(String(view.value.detail));
 const hasDetail = computed(() => view.value.detail !== undefined);
 const detail = computed(() => (expanded.value && hasDetail.value ? json(view.value.detail) : null));
@@ -70,9 +69,6 @@ const offeredThumb = computed(() =>
   offered.value === null ? null : (props.thumbs[offered.value.id] ?? null),
 );
 const offeredName = computed(() => `File offered: ${offered.value?.name ?? ''}`);
-const heldLine = computed(() =>
-  props.held === 'held' ? 'Held while the session compacts' : 'Not delivered',
-);
 // The chip shows the quoted message's first non-blank line only; a source not in the log
 // (an older device's partial sync) still gets a chip that says what the row is.
 const quoteLine = computed(
@@ -96,17 +92,14 @@ const quoteLine = computed(
     >
       <Icon name="reply" /> {{ quoteLine }}
     </button>
-    <template v-if="isMessage">
-      <Markdown />
-      <MessageAttachments
-        v-if="view.attachments !== undefined"
-        :attachments="view.attachments"
-        :thumbs="thumbs"
-      />
-      <span v-if="held !== null" class="held-line"
-        ><Icon :name="held === 'held' ? 'held' : 'warning'" /> {{ heldLine }}</span
-      >
-    </template>
+    <MessageBody
+      v-if="isMessage"
+      :text="view.text"
+      :ts="event.ts"
+      :attachments="view.attachments"
+      :thumbs="thumbs"
+      :held="held"
+    />
     <FileOffer
       v-else-if="offered !== null && fetchFile !== null"
       :key="offered.id"
@@ -220,12 +213,6 @@ const quoteLine = computed(
   opacity: 0.7;
   outline: 1px dashed currentcolor;
   outline-offset: -3px;
-}
-
-.held-line {
-  display: block;
-  margin-top: 0.3rem;
-  font-size: 0.75rem;
 }
 
 /* A file the agent offered sits on the agent's side, as wide as a reply may be. */
