@@ -1,14 +1,18 @@
 import { clipLine } from '../clip-line.ts';
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
+import { supervisorManagerStep } from '../supervisor-manager-step.ts';
+import type { CompactRun } from './create-compact-queue.ts';
 import type { Audit, ManagerControlOptions } from './manager-types.ts';
 
 // A manager's `/compact` (ADR 0042 § 20, "Acted on by a manager"): a send whose text is exactly
 // `/compact`, with an optional focus, is tagged `self`, so it routes nothing and isn't gated. It
-// goes only to a Claude session (the harness with that command) that is idle, or ended and not
-// `down`, with nothing waiting; it is sent as a compaction step, so a write arriving during it is
-// held until it ends, and its failure pushes nothing, since the manager reads `compactedAt`. The
-// operator's `/compact` stays an ordinary send.
+// goes only to a Claude session (the harness with that command) that is not `down`; it runs as a
+// compaction step once the session is idle, or ended, with nothing waiting, so a write arriving
+// during it is held until it ends, and its failure pushes nothing, since the manager reads
+// `compactedAt`. Sent to a busy session it is kept and run at the session's next quiet moment, a
+// later one replacing it (ADR 0056, create-compact-queue.ts). The operator's `/compact` stays an
+// ordinary send.
 
 const isCompact = (text: string): boolean => /^\/compact(?:\s|$)/u.test(text.trim());
 
@@ -17,7 +21,7 @@ const compactTo = async (
   request: { session: string; text: string },
   target: SessionRecord,
   audit: Audit,
-): Promise<{ seq: number }> => {
+): Promise<{ seq: number } | { queued: 'compact' }> => {
   const { session } = target;
   const { text } = request;
   if (target.harness !== 'claude') {
@@ -27,10 +31,39 @@ const compactTo = async (
     );
   }
   if (target.down === true) throw new DaemonError('conflict', `session ${session} is down`);
-  const seq = await options.supervisor(target).managerCompact(text.trim(), request.session);
-  audit(session, 'send', clipLine(text));
-  return { seq };
+  const compact = text.trim();
+  try {
+    const seq = await options.supervisor(target).managerCompact(compact, request.session);
+    options.compacts?.drop(session);
+    audit(session, 'send', clipLine(text));
+    return { seq };
+  } catch (error) {
+    const { compacts } = options;
+    if (compacts === undefined || !supervisorManagerStep.isBusy(error)) throw error;
+    compacts.queue(session, retry(options, session, { compact, manager: request.session }));
+    audit(session, 'send', clipLine(text));
+    return { queued: 'compact' };
+  }
 };
+
+// The kept `/compact` tried again (create-compact-queue.ts): read afresh, as the row may have changed.
+const retry =
+  (
+    options: ManagerControlOptions,
+    session: string,
+    sent: { compact: string; manager: string },
+  ): CompactRun =>
+  async () => {
+    const target = options.sessions.get(session);
+    if (target.archived) throw new DaemonError('conflict', `session ${session} is archived`);
+    try {
+      await options.supervisor(target).managerCompact(sent.compact, sent.manager);
+      return true;
+    } catch (error) {
+      if (supervisorManagerStep.isBusy(error)) return false;
+      throw error;
+    }
+  };
 
 export const compactTarget: { isCompact: typeof isCompact; compactTo: typeof compactTo } = {
   isCompact,

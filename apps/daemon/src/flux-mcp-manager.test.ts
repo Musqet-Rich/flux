@@ -25,9 +25,10 @@ const broadcastReply = {
     { target: 's2', outcome: 'sent', seq: 7 },
     { target: 's4', outcome: 'held', seq: 8, contextTokens: 312_400 },
     { target: 's5', outcome: 'refused', reason: 'session s5 is archived' },
+    { target: 's6', outcome: 'held', queued: true },
   ],
   sent: 1,
-  held: 1,
+  held: 2,
   refused: 1,
 };
 
@@ -74,6 +75,10 @@ beforeEach(async () => {
       if (request.type === 'sessions.list') return Promise.resolve(listReply);
       if (request.type === 'session.open')
         return Promise.resolve({ session: 'new1', title: 'Sub', repo: '/code/app' });
+      // A `/compact` to a busy session is queued (ADR 0056).
+      if (request.type === 'session.send' && request.target === 's6') {
+        return Promise.resolve({ queued: 'compact' });
+      }
       // A send to the big session is held while it compacts (ADR 0042 § 20).
       if (request.type === 'session.send' && request.target === 's4') {
         return Promise.resolve({ seq: 8, deferred: 'context', contextTokens: 312_400 });
@@ -185,6 +190,18 @@ test('a send held while its target compacts says so, and that it need not be res
   });
   expect(text(held)).toBe(
     'Held for s4 (seq 8): the session is saving its notes and compacting first (its context is 312k tokens). Your message is delivered when that is done; you need not resend it.',
+  );
+  server.close();
+});
+
+test('a /compact queued for a busy session says so, and that it need not be resent', async () => {
+  const server = start();
+  const queued = await server.call('tools/call', {
+    name: 'flux_session_send',
+    arguments: { target: 's6', text: '/compact' },
+  });
+  expect(text(queued)).toBe(
+    'Queued for s6: it is busy, so the /compact runs once it is idle with nothing waiting. A later /compact replaces it; you need not resend it.',
   );
   server.close();
 });
@@ -348,7 +365,8 @@ test('flux_session_broadcast forwards targets or children and renders a line per
       's2: sent (seq 7)',
       's4: held (seq 8): saving its notes and compacting first, its context is 312k tokens; delivered when that is done, no need to resend',
       's5: refused: session s5 is archived',
-      'Broadcast to 3 sessions: 1 sent, 1 held, 1 refused.',
+      's6: queued: busy, its /compact runs once it is idle',
+      'Broadcast to 4 sessions: 1 sent, 2 held, 1 refused.',
     ].join('\n'),
   );
   await server.call('tools/call', {

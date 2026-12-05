@@ -5,6 +5,9 @@ import { createControlHandler } from './create-control-handler.ts';
 import { createEventLog } from './create-event-log.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import { createSessionStore } from './create-session-store.ts';
+import { DaemonError } from './daemon-error.ts';
+import { createCompactQueue } from './manager/create-compact-queue.ts';
+import { createSessionWaits } from './manager/create-session-waits.ts';
 import type { SessionSupervisor } from './supervisor-types.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -16,6 +19,8 @@ interface Fake {
   holding: boolean;
   operator: boolean;
   refusal: string | null;
+  // A `/compact` to it meets a busy session (ADR 0056).
+  busy?: boolean;
 }
 
 const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;
@@ -44,7 +49,10 @@ const fakeSupervisor = (
   unconsumed: () => false,
   compacting: () => false,
   inFlight: () => ({ turn: [], queued: [] }),
-  managerCompact: () => Promise.resolve(0),
+  managerCompact: () =>
+    fake.busy === true
+      ? Promise.reject(new DaemonError('conflict', `session ${target} is busy`))
+      : Promise.resolve(0),
 });
 
 // A manager `mgr`, a plain session, and workers: `c1` and `c2` opened by `mgr`, `c3` opened by
@@ -104,6 +112,10 @@ const setup = () => {
       return Promise.resolve({ seq: 99 });
     },
     getAgents: () => [],
+    compacts: createCompactQueue({
+      waits: createSessionWaits(),
+      schedule: () => ({ cancel: () => {} }),
+    }),
   });
   const acted = (): string[] =>
     emitted.filter((e) => e.type === 'manager.acted').map((e) => e.session);
@@ -288,4 +300,25 @@ test('more children than the cap is refused with a pointer to targets', async ()
       'too many targets: 21, at most 20 per broadcast; list up to that many in targets instead',
   });
   expect(h.sends).toEqual([]);
+});
+
+test('a /compact to a busy target is queued and counted as held (ADR 0056)', async () => {
+  const h = setup();
+  h.fake('c2').busy = true;
+  const result = await h.handle({
+    type: 'session.broadcast',
+    session: 'mgr',
+    text: '/compact',
+    targets: ['c1', 'c2'],
+  });
+  expect(result).toEqual({
+    results: [
+      { target: 'c1', outcome: 'sent', seq: 0 },
+      { target: 'c2', outcome: 'held', queued: true },
+    ],
+    sent: 1,
+    held: 1,
+    refused: 0,
+  });
+  expect(h.acted()).toEqual(['c1', 'c2']);
 });

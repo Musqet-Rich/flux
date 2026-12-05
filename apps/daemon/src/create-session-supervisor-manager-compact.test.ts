@@ -66,9 +66,7 @@ test("a manager's /compact is refused while the session is busy, and nothing is 
   const h = await setup({ FLUX_FAKE_HANG_PREFIX: 'go' });
   await h.send('go');
   const rows = h.emitted.length;
-  await expect(h.supervisor.managerCompact('/compact', 'm1')).rejects.toThrow(
-    "session s1 is busy; a manager's /compact goes only to an idle session",
-  );
+  await expect(h.supervisor.managerCompact('/compact', 'm1')).rejects.toThrow('session s1 is busy');
   expect(h.emitted.length).toBe(rows);
   await h.supervisor.close();
 });

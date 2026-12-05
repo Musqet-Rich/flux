@@ -23,6 +23,8 @@ interface Outcome {
   seq?: number;
   contextTokens?: number;
   reason?: string;
+  // A `/compact` kept for a busy session (ADR 0056), counted as held.
+  queued?: true;
 }
 
 // Enough for a manager's own children several times over; a bigger fan-out is a mistake.
@@ -58,9 +60,11 @@ const targetsOf = (sessions: SessionStore, request: Broadcast): string[] => {
   return targets;
 };
 
-// A single send's result read back as an outcome: held when it was deferred behind a compaction.
+// A single send's result read back as an outcome: held when it was deferred behind a compaction,
+// or was a `/compact` queued until the session is idle.
 const outcomeOf = (target: string, result: unknown): Outcome => {
   const record = isRecord(result) ? result : {};
+  if (record['queued'] === 'compact') return { target, outcome: 'held', queued: true };
   const seq = isInteger(record['seq']) ? { seq: record['seq'] } : {};
   if (record['deferred'] !== 'context') return { target, outcome: 'sent', ...seq };
   const tokens = record['contextTokens'];
@@ -136,6 +140,7 @@ const line = (r: Outcome): string => {
   const seq = r.seq === undefined ? '?' : String(r.seq);
   if (r.outcome === 'sent') return `${r.target}: sent (seq ${seq})`;
   if (r.outcome === 'refused') return `${r.target}: refused: ${r.reason ?? 'unknown reason'}`;
+  if (r.queued === true) return `${r.target}: queued: busy, its /compact runs once it is idle`;
   const tokens =
     r.contextTokens === undefined
       ? ''
