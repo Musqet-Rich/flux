@@ -271,3 +271,46 @@ test('a manager whose breaker is tripped shows paused', () => {
     .run();
   expect(t.summary('m').attention).toBe('paused');
 });
+
+test('the operator writing mid-turn clears needs you, but not an open escalated ask (ADR 0057)', () => {
+  const t = attentionHarness();
+  t.state('p', 'running');
+  t.append('p', 'notify', { level: 'blocked', summary: report('stuck', 'a key') });
+  const before = t.frames.length;
+  t.attention.operatorWrote('p');
+  t.state('p', 'idle');
+  expect(t.summary('p').attention).toBe('idle');
+  expect(t.frames.slice(before, before + 1)).toEqual([
+    expect.objectContaining({ type: 'session.attention', session: 'p' }),
+  ]);
+  t.state('c', 'running');
+  t.state('c', 'waiting_user');
+  t.append('c', 'escalated', { reason: 'stuck' });
+  t.attention.operatorWrote('c');
+  t.attention.operatorWrote('unknown');
+  expect(t.summary('c').attention).toBe('needs_you');
+});
+
+test('the field marshal’s info with needs: none clears its needs you; other infos do not', () => {
+  const t = attentionHarness();
+  t.append('m', 'notify', { level: 'done', summary: report('campaign over', 'a merge call') });
+  t.append('m', 'notify', { level: 'info', summary: report('still deciding', 'the call') });
+  t.append('m', 'notify', { level: 'info', summary: 'a plain note' });
+  expect(t.summary('m').attention).toBe('needs_you');
+  t.append('m', 'notify', { level: 'info', summary: report('handled it', 'none') });
+  expect(t.summary('m').attention).toBe('idle');
+  t.state('p', 'running');
+  t.append('p', 'notify', { level: 'blocked', summary: report('stuck', 'a key') });
+  t.append('p', 'notify', { level: 'info', summary: report('waiting', 'none') });
+  t.state('p', 'idle');
+  expect(t.summary('p').attention).toBe('needs_you');
+});
+
+test('with the chain gate closed an operator write changes nothing', () => {
+  const t = attentionHarness(false);
+  t.db.exec("UPDATE sessions SET needs_you = 1 WHERE session = 'p'");
+  t.attention.operatorWrote('p');
+  expect(t.db.prepare("SELECT needs_you FROM sessions WHERE session = 'p'").get()).toEqual({
+    needs_you: 1,
+  });
+});

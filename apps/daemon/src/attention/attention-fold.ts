@@ -6,7 +6,8 @@ import { parseReport } from '../routing/parse-report.ts';
 // Set by what reached the operator: a `blocked` or a crash of a session that is not routed, a
 // field-marshal `done` whose `needs:` is not exactly `none` (unparseable counts: when unsure,
 // wake), and anything escalated to the phone (§ 10). Cleared by the session's next `operator`
-// turn, its next `done` or `blocked`, for a routed one its manager's next send, and for a crash
+// turn or an operator message joining a running one (create-attention.ts, ADR 0057), its next
+// `done` or `blocked`, a field marshal's `info` with `needs: none` (ADR 0057), for a routed one its manager's next send, and for a crash
 // its next `running`, which clears only the "needs you" that crash set. An open ask is not
 // latched: the chip reads it off `waiting_user`, and an escalated one stops needing the operator
 // once answered, so leaving `waiting_user` clears what that escalation set. Anything else that
@@ -41,8 +42,14 @@ const latched = (l: Latches, needsYou: boolean): Latches => ({
   askNeeds: false,
 });
 
+// A field marshal's `info` with `needs: none` says it needs nothing now (ADR 0057), so it clears
+// what its reports set; an escalated ask still open keeps its own.
 const notified = (l: Latches, level: string, summary: string, c: FoldContext): Latches => {
   if (level === 'blocked') return latched(l, !c.routed);
+  if (level === 'info') {
+    const clears = c.marshal && l.needsYou && !l.askNeeds;
+    return clears && parseReport(summary)?.needsNone === true ? latched(l, false) : l;
+  }
   if (level !== 'done') return l;
   return latched(l, c.marshal && parseReport(summary)?.needsNone !== true);
 };
