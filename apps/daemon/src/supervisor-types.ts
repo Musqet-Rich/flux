@@ -112,6 +112,8 @@ export interface WriteRef {
 export interface StepRef {
   kind: 'notes' | 'compaction';
   seq: number;
+  // A manager's `/compact` (ADR 0042 § 20): the manager that sent it, its row the step's own.
+  manager?: string;
 }
 
 // The writes the running turn is on (its own and those folded into it) and those waiting for a

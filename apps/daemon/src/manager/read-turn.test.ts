@@ -70,6 +70,10 @@ test("the sequence's step is named when the box sent it with no write; a write w
   expect(readTurn.lines(h.log, h.record(), { ...compaction, pending: [] }, t0)).toBe(
     "state: running, on flux's compaction step\n",
   );
+  const sent = { ...notes, step: { kind: 'compaction' as const, seq: 2, manager: 'm1' } };
+  expect(readTurn.lines(h.log, h.record(), { ...sent, pending: [] }, t0)).toBe(
+    'state: running, on a compaction step (sent by manager m1)\n',
+  );
   const waiting = [{ seq: 6, from: 'manager:m1', why: 'waiting' as const }];
   const idle = { state: 'idle' as const, turn: [], pending: waiting };
   expect(readTurn.lines(h.log, h.record(), idle, t0)).toBe(

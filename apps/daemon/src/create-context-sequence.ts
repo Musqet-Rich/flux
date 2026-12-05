@@ -208,7 +208,12 @@ const resume = async (s: Seq): Promise<void> => {
 const onStep = (run: Run | null): StepRef | null => {
   if (run === null || run.step === 0 || run.waitTurn || run.from !== run.step) return null;
   if (run.phase === 'nudge') return { kind: 'notes', seq: run.step };
-  return run.phase === 'compact' ? { kind: 'compaction', seq: run.step } : null;
+  if (run.phase !== 'compact') return null;
+  // A manager's `/compact` after rows logged since it starts its range past them, so its own row
+  // is the one the manager's send logged.
+  const sent = run.managerSent;
+  if (sent === null) return { kind: 'compaction', seq: run.step };
+  return { kind: 'compaction', seq: sent.seq, manager: sent.manager };
 };
 
 const line = (run: Run | null, mapped: Mapped, landed: () => void): void => {

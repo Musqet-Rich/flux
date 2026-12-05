@@ -9,10 +9,11 @@ import type { ManagerControlOptions } from './manager-types.ts';
 
 // What a target is doing as a manager reads it (ADR 0046): its state, the writes its turn is on
 // or the sequence's step it is on, the writes held while it compacts, queued behind the turn or
-// waiting for one, and its last real reply, marked when a newer message has come since. Without these a read taken just
-// after a send could show nothing new and the previous answer while the worker was already on the
-// new message: a write held through a nudge and compaction (ADR 0042 § 20) falls out of the
-// digest's window behind the skipped rows of those turns, and nothing said the turn was running.
+// waiting for one, and its last real reply, marked when a newer message has come since. Without
+// these a read taken just after a send could show nothing new and the previous answer while the
+// worker was already on the new message: a write held through a nudge and compaction (ADR 0042
+// § 20) falls out of the digest's window behind the skipped rows of those turns, and nothing said
+// the turn was running.
 
 // The newest assistant message rides along with the digest, unclipped up to this many characters:
 // it is usually the turn's report, the part a manager most needs, and the 120-character line
@@ -102,6 +103,9 @@ const waitingLine = (w: WaitingWrite): string =>
 const doing = (log: EventLog, session: string, read: TurnRead, now: number): string => {
   if (read.turn.length > 0) {
     return `, on ${read.turn.map((w) => onLine(log, session, w, now)).join('; ')}`;
+  }
+  if (read.step?.manager !== undefined) {
+    return `, on a compaction step (sent by manager ${read.step.manager})`;
   }
   if (read.step !== undefined) return `, on flux's ${read.step.kind} step`;
   return busy(read.state) ? ', on a turn no write started' : '';
