@@ -50,8 +50,8 @@ test('a session the operator opens has no opener', async () => {
 // Friction F13: a manager's new branch fetches origin first and, with no base given, starts from
 // the remote's default branch; an explicit base is still fetched for; the operator's keeps HEAD.
 test.each([
-  [{ opener: 'mgr' }, ['fetch'], 'origin/main'],
-  [{ opener: 'mgr', base: 'origin/dev' }, ['fetch'], 'origin/dev'],
+  [{ opener: 'mgr' }, ['fetch feat'], 'origin/main'],
+  [{ opener: 'mgr', base: 'origin/dev' }, ['fetch feat'], 'origin/dev'],
   [{}, [], 'HEAD'],
   [{ base: 'v1' }, [], 'v1'],
 ])('a create with %o fetches %o and reads its base from %s', async (extra, fetched, rev) => {
@@ -60,8 +60,8 @@ test.each([
   const read: string[] = [];
   const git = {
     ...ctx.git,
-    fetchOrigin: () => {
-      calls.push('fetch');
+    fetchOrigin: (_repo: string, branch: string) => {
+      calls.push(`fetch ${branch}`);
       return Promise.resolve('origin/main');
     },
     revParse: (_repo: string, r: string) => {

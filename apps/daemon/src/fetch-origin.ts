@@ -1,23 +1,45 @@
 import type { Runner } from './git-actions.ts';
 
-// A manager's new session starts from the remote's current default branch (friction F13): one
-// opened from a repository whose local `HEAD` had fallen behind, or was only the init commit,
-// began its work on the wrong base. `origin` is fetched first, bounded by the runner, and a
-// failed fetch (offline, no `origin`) is no refusal: the last fetched `origin/HEAD` still serves,
-// and with none the caller keeps its old default. The answer is `origin/HEAD`'s target as a short
-// ref (`origin/main`), or null.
-export const fetchOrigin = async (git: Runner, repo: string): Promise<string | null> => {
+// What a manager's new branch starts from (friction F13): one opened from a repository whose
+// local `HEAD` had fallen behind, or was only the init commit, began its work on the wrong base.
+// `origin` is fetched first, bounded by the runner, and a failed fetch (offline, no `origin`) is
+// no refusal: the last fetched refs still serve, and with none the caller keeps its old default.
+// A branch that is only on `origin` (an open PR's) starts from `origin/<branch>`, so its commits
+// are kept; any other from `origin/HEAD`'s target. The answer is a short ref, or null.
+
+const short = async (git: Runner, repo: string, ref: string): Promise<string | null> => {
+  try {
+    const name = (
+      await git(repo, ['rev-parse', '--verify', '--quiet', '--abbrev-ref', ref])
+    ).trim();
+    return name === '' ? null : name;
+  } catch {
+    return null;
+  }
+};
+
+const defaultBranch = (git: Runner, repo: string): Promise<string | null> =>
+  short(git, repo, 'refs/remotes/origin/HEAD');
+
+export const fetchOrigin = async (
+  git: Runner,
+  repo: string,
+  branch: string,
+): Promise<string | null> => {
   try {
     await git(repo, ['fetch', '--quiet', 'origin']);
   } catch (error) {
     console.error(`flux daemon: fetching origin in ${repo} failed: ${String(error)}`);
   }
+  const remote = await short(git, repo, `refs/remotes/origin/${branch}`);
+  if (remote !== null) return remote;
+  const found = await defaultBranch(git, repo);
+  if (found !== null) return found;
+  // A clone made by `git init` and `remote add` has no `origin/HEAD` before git 2.48; ask it.
   try {
-    const ref = (
-      await git(repo, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
-    ).trim();
-    return ref === '' ? null : ref;
+    await git(repo, ['remote', 'set-head', 'origin', '--auto']);
   } catch {
     return null;
   }
+  return defaultBranch(git, repo);
 };

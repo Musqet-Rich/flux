@@ -40,7 +40,7 @@ const tools = [
         base: {
           type: 'string',
           description:
-            "Base branch or commit the new branch starts from. `origin` is fetched first; with no base, a new branch starts from the remote's default branch (origin/HEAD, e.g. origin/main), or the repository's HEAD when it has none.",
+            "Base branch or commit the new branch starts from. `origin` is fetched first; with no base, a new branch starts from origin/<branch> when origin has it (an open PR's), else from the remote's default branch (origin/HEAD, e.g. origin/main), or the repository's HEAD when it has neither. Give a base as origin/<name>, since a local branch may be stale.",
         },
         title: { type: 'string' },
       },

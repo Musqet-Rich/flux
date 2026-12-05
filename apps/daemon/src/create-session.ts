@@ -43,7 +43,8 @@ const undoStep = async (what: string, step: () => Promise<void>): Promise<void> 
 
 // The rev a new session's base is read from. An existing branch is its own. A manager's new branch
 // (friction F13) fetches `origin` first, so an explicit base like `origin/main` is current too,
-// and with none given starts from the remote's default branch (fetch-origin.ts). The operator's
+// and with none given starts from the branch on `origin` when it is there (an open PR's), else
+// from the remote's default branch (fetch-origin.ts). The operator's
 // keeps the repository's `HEAD`.
 const baseRev = async (
   ctx: HandlerContext,
@@ -51,7 +52,8 @@ const baseRev = async (
   exists: boolean,
 ): Promise<string> => {
   if (exists) return spec.base ?? spec.branch;
-  const fetched = spec.opener === undefined ? null : await ctx.git.fetchOrigin(spec.repo);
+  const fetched =
+    spec.opener === undefined ? null : await ctx.git.fetchOrigin(spec.repo, spec.branch);
   return spec.base ?? fetched ?? 'HEAD';
 };
 
