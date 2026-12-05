@@ -147,8 +147,9 @@ test('a wide screen has the tree in the sidebar, and the drawer hidden', async (
   box.store.stop();
 });
 
-// The status bar gets the open session's account and its account's windows; off a session, the
-// newest live windows and no account.
+// The status bar gets the open session's account and its account's windows; off a session, or
+// from a box that sends no accounts, the newest live windows and no account; on a session without
+// readings from a box that does, no windows rather than another account's.
 test('the status bar shows the open session account and usage', async () => {
   const box = await pairedStore([]);
   const router = createRouter(memoryHistory());
@@ -156,13 +157,20 @@ test('the status bar shows the open session account and usage', async () => {
   const live = [{ name: 'five_hour', utilisation: 0.1, resetsAt: '2026-12-05T01:00:00.000Z' }];
   const usage = [{ name: 'seven_day', utilisation: 0.3, resetsAt: '2026-12-09T00:00:00.000Z' }];
   const account = { kind: 'oauth', email: 'someone@example.com' };
+  const s1 = box.store.state.sessions[0] as object;
   box.store.state.rateWindows = live;
-  Object.assign(box.store.state.sessions[0] as object, { account, usage });
-  await flushPromises();
   const bar = wrapper.findComponent({ name: 'StatusBar' });
-  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([null, live]);
   router.go({ name: 'session', session: 's1' });
   await flushPromises();
+  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([null, live]);
+  Object.assign(s1, { account, usage });
+  await flushPromises();
   expect([bar.props('account'), bar.props('rateWindows')]).toEqual([account, usage]);
+  Reflect.deleteProperty(s1, 'usage');
+  await flushPromises();
+  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([account, []]);
+  router.go({ name: 'sessions' });
+  await flushPromises();
+  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([null, live]);
   box.store.stop();
 });

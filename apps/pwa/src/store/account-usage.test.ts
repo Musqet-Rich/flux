@@ -35,7 +35,7 @@ test('a reading reaches every session on the account, merged by window', () => {
     row('b1', { account: bob, usage: [fiveHour(0.9)] }),
     row('p1', { harness: 'pi' }),
   ];
-  accountUsage(sessions, 'a2', [fiveHour(0.4)]);
+  accountUsage.fold(sessions, 'a2', [fiveHour(0.4)]);
   expect(sessions.map((s) => s.usage)).toEqual([
     [fiveHour(0.4), weekly(0.2)],
     [fiveHour(0.4)],
@@ -46,7 +46,7 @@ test('a reading reaches every session on the account, merged by window', () => {
 
 test('the same email under another organisation is another account', () => {
   const sessions = [row('a1', { account: alice }), row('a2', { account: { ...alice, org: 'X' } })];
-  accountUsage(sessions, 'a1', [weekly(0.3)]);
+  accountUsage.fold(sessions, 'a1', [weekly(0.3)]);
   expect(sessions.map((s) => s.usage)).toEqual([[weekly(0.3)], undefined]);
 });
 
@@ -57,8 +57,8 @@ test('a session with no named account, or an API key, takes the reading alone', 
     row('k1', { account: { kind: 'api_key' } }),
     row('k2', { account: { kind: 'api_key' } }),
   ];
-  accountUsage(sessions, 'n1', [fiveHour(0.5)]);
-  accountUsage(sessions, 'k1', [weekly(0.6)]);
+  accountUsage.fold(sessions, 'n1', [fiveHour(0.5)]);
+  accountUsage.fold(sessions, 'k1', [weekly(0.6)]);
   expect(sessions.map((s) => s.usage)).toEqual([
     [fiveHour(0.5)],
     undefined,
@@ -69,7 +69,24 @@ test('a session with no named account, or an API key, takes the reading alone', 
 
 test('an unknown session or an empty reading changes nothing', () => {
   const sessions = [row('a1', { account: alice })];
-  accountUsage(sessions, 'gone', [fiveHour(0.5)]);
-  accountUsage(sessions, 'a1', []);
+  accountUsage.fold(sessions, 'gone', [fiveHour(0.5)]);
+  accountUsage.fold(sessions, 'a1', []);
   expect(sessions[0]?.usage).toBeUndefined();
+});
+
+test('a session.account frame restates the account and usage whole', () => {
+  const sessions = [row('a1', { account: alice, usage: [weekly(0.2)] }), row('n1')];
+  accountUsage.frame(sessions, {
+    type: 'session.account',
+    session: 'n1',
+    account: bob,
+    usage: [fiveHour(0.3)],
+  });
+  accountUsage.frame(sessions, { type: 'session.account', session: 'a1' });
+  accountUsage.frame(sessions, { type: 'session.account', session: 'gone', account: bob });
+  expect(sessions.map((s) => [s.account, s.usage])).toEqual([
+    [undefined, undefined],
+    [bob, [fiveHour(0.3)]],
+  ]);
+  expect(sessions[0]).not.toHaveProperty('account');
 });

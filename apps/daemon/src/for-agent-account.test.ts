@@ -46,6 +46,7 @@ const setup = async (harness: 'claude' | 'pi', fixture: string) => {
   });
   const usage = createAccountUsage(db);
   const logins = [alice, bob];
+  usage.connect({ read: () => logins.shift() ?? null, emitEphemeral: () => {} });
   const pool = createSupervisorPool({
     log,
     sessions,
@@ -53,9 +54,7 @@ const setup = async (harness: 'claude' | 'pi', fixture: string) => {
     claudeCommand: fakeClaude,
     claudeDir: `${worktree}-claude`,
     pi: { command: fakePi, sessionDir: `${worktree}-pi`, extension: '/ext/flux-pi-extension.ts' },
-    claudeAccount: (session) => {
-      usage.record(session, logins.shift() ?? null);
-    },
+    claudeAccount: usage.spawned,
     emit: () => {},
     emitEphemeral: () => {},
     closeGraceMs: 200,

@@ -11,7 +11,7 @@ import {
   createDaemon,
   defaultRelayUrl,
   detectDistDir,
-  readClaudeAccount,
+  claudeAccountReader,
   runHelp,
 } from './create-daemon.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -208,8 +208,8 @@ const daemon = await createDaemon({
   ...(env['FLUX_CLAUDE'] === undefined ? {} : { claudeCommand: env['FLUX_CLAUDE'] }),
   claudeDir: env['FLUX_CLAUDE_DIR'] ?? env['CLAUDE_CONFIG_DIR'] ?? join(home, '.claude'),
   // Claude inherits this environment, so its login is read from where Claude itself reads it
-  // (read-claude-account.ts), not from FLUX_CLAUDE_DIR; at each spawn.
-  claudeAccount: () => readClaudeAccount(env, home),
+  // (claude-account-reader.ts), not from FLUX_CLAUDE_DIR.
+  claudeAccount: claudeAccountReader(env, home),
   home,
   ...(env['FLUX_PI'] === undefined ? {} : { piCommand: env['FLUX_PI'] }),
   ...(env['FLUX_PI_PROVIDER'] === undefined ? {} : { piProvider: env['FLUX_PI_PROVIDER'] }),

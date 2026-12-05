@@ -1,5 +1,4 @@
-import type { HarnessKind, RateWindow, SessionState, TokenUsage } from './event-payloads.ts';
-import { eventPayloads } from './event-payloads.ts';
+import type { HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import { fluxEvent } from './flux-event.ts';
 import { guards } from './guards.ts';
 import type {
@@ -15,7 +14,7 @@ import type {
   Skill,
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
-import type { SessionAccount } from './summary-extras.ts';
+import { summaryExtras } from './summary-extras.ts';
 import type { TreeChange } from './tree-methods.ts';
 
 // Result guards for every RPC method (protocol.md § 7): the device validates what the box sends
@@ -30,16 +29,6 @@ const sessionStates: readonly SessionState[] = ['idle', 'running', 'waiting_user
 const harnessKinds: readonly HarnessKind[] = ['claude', 'pi', 'opencode'];
 
 const isHarnessKind = (v: unknown): v is HarnessKind => isOneOf(v, harnessKinds);
-
-// The session's Claude account: `kind` loose, the two names optional.
-const isSessionAccount = (v: unknown): v is SessionAccount =>
-  isRecord(v) &&
-  isString(v['kind']) &&
-  isOptional(v['email'], isString) &&
-  isOptional(v['org'], isString);
-
-// The account's usage windows, checked as a `rate_limit` event's are, so the two never drift.
-const isUsage = (v: unknown): v is RateWindow[] => eventPayloads.rate_limit({ windows: v });
 
 const isEmpty = (v: unknown): v is Record<string, never> => isRecord(v);
 
@@ -71,8 +60,7 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['attention'], isString) &&
   isOptional(v['lastStatus'], isString) &&
   isOptional(v['unreadSeq'], isInteger) &&
-  isOptional(v['account'], isSessionAccount) &&
-  isOptional(v['usage'], isUsage);
+  summaryExtras.isExtras(v);
 
 const isTreeChange = (v: unknown): v is TreeChange =>
   isRecord(v) && isArrayOf(v['adopted'], isString) && isArrayOf(v['unassigned'], isString);

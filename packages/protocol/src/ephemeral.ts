@@ -1,4 +1,7 @@
+import type { RateWindow } from './event-payloads.ts';
 import { guards } from './guards.ts';
+import type { SessionAccount } from './summary-extras.ts';
+import { summaryExtras } from './summary-extras.ts';
 
 // Never logged, may be dropped (protocol.md § 6). `device.revoked` is the one message without a
 // session: the box sends it to a device it is about to stop talking to.
@@ -33,6 +36,10 @@ export type Ephemeral =
       unreadSeq?: number;
     }
   | { type: 'session.parent'; session: string; parent?: string; chain?: boolean; down?: boolean }
+  // The session's Claude account changed: read at a spawn, or with a `rate_limit` reading after a
+  // `/login` (summary-extras.ts). Restates the account and its usage whole, an absent field meaning
+  // none. Live only: a device that missed one reads both from its next `SessionSummary`.
+  | { type: 'session.account'; session: string; account?: SessionAccount; usage?: RateWindow[] }
   | { type: 'device.revoked'; deviceId: string }
   // Self-update progress and failure (ADR 0022), session-less like `device.revoked`: the daemon
   // reports each phase as it fetches, verifies, installs and restarts, or the reason it aborted.
@@ -123,6 +130,8 @@ const is = (v: unknown): v is Ephemeral => {
     case 'session.attention':
     case 'session.parent':
       return isTreeFrame(v);
+    case 'session.account':
+      return summaryExtras.isExtras(v);
     default:
       return false;
   }

@@ -27,7 +27,7 @@ export { runHelp } from './help/run-help.ts';
 export { defaultRelayUrl } from './default-relay-url.ts';
 // The account reader (account/create-account-usage.ts) rides the same channel: index.ts hands it
 // the environment the agent inherits, so a test daemon never reads the real home.
-export { readClaudeAccount } from './claude/read-claude-account.ts';
+export { claudeAccountReader } from './claude/claude-account-reader.ts';
 
 // Composition root: wires the stores, the git service, the session supervisors, the device
 // channels and the relay transport together (architecture.md § Daemon).
@@ -61,8 +61,8 @@ export interface DaemonConfig {
   // Whether `chain` managers may be set (ADR 0042 § 1, chain-gate.ts); tests only, the default is
   // the gate constant.
   chainGate?: boolean;
-  // The account Claude Code is logged in as, read at each Claude spawn (read-claude-account.ts);
-  // absent, no account is recorded.
+  // The account Claude Code is logged in as now (claude-account-reader.ts), read at each Claude
+  // spawn and `rate_limit` reading; absent, no account is recorded.
   claudeAccount?: () => SessionAccount | null;
 }
 
@@ -215,9 +215,10 @@ const env = (config: DaemonConfig) => ({
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
 // The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
-// then the attention tracker (§ 17), so it reads an inbox the router has already written; then the
-// account usage, which files a `rate_limit` reading under its account. Transport exists by the
-// time anything emits.
+// then the attention tracker (§ 17), so it reads an inbox the router has already written. The
+// account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
+// finds reaches the devices before the event they fold under that account. Transport exists by
+// the time anything emits.
 const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
@@ -225,13 +226,13 @@ const emitter =
     sinks: Pick<Services, 'router' | 'attention' | 'accountUsage'>,
   ) =>
   (event: FluxEvent): void => {
+    sinks.accountUsage.observe(event);
     // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
     sinks.router.observe(event);
     sinks.attention.observe(event);
-    sinks.accountUsage.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -254,35 +255,29 @@ const signals = (
   attention.connect({ emitEphemeral, ...gate });
   context.auto?.connect(gate);
   context.connect({ emitEphemeral, push: notifier.push, routeHigh: router.contextHigh });
+  const read = config.claudeAccount;
+  if (read !== undefined) services.accountUsage.connect({ read, emitEphemeral });
   return { emit, emitEphemeral, shell };
 };
 
 // The session supervisor pool, with an optional close-grace override folded in (the object spread
-// keeps `exactOptionalPropertyTypes` happy when the config leaves it unset), and the account
-// reader, when the config has one, recording each Claude spawn's account.
+// keeps `exactOptionalPropertyTypes` happy when the config leaves it unset). Each Claude spawn
+// records its account (a no-op until `signals` connects the reader).
 const buildSupervisors = (
   services: Services,
   pool: ReturnType<typeof createAgentCommands>['pool'],
   emit: (event: FluxEvent) => void,
   emitEphemeral: (data: Ephemeral) => void,
-  config: Pick<DaemonConfig, 'closeGraceMs' | 'claudeAccount'>,
-): SupervisorPool => {
-  const { closeGraceMs, claudeAccount } = config;
-  return createSupervisorPool({
+  closeGraceMs: number | undefined,
+): SupervisorPool =>
+  createSupervisorPool({
     ...services,
     ...pool,
     emit,
     emitEphemeral,
+    claudeAccount: services.accountUsage.spawned,
     ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
-    ...(claudeAccount === undefined
-      ? {}
-      : {
-          claudeAccount: (session: string): void => {
-            services.accountUsage.record(session, claudeAccount());
-          },
-        }),
   });
-};
 
 interface ContextExtra {
   notifier: { vapidPublicKey: string };
@@ -330,7 +325,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     ctx: () => ctx,
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
-  const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config);
+  const supervisors = buildSupervisors(services, pool, emit, emitEphemeral, config.closeGraceMs);
   const update = createUpdateService(
     config,
     () => transport,

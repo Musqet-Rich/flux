@@ -94,9 +94,15 @@ const account = computed(() => {
 // which is the one the operator needs to know about.
 const shortNames: Record<string, string> = { five_hour: '5h', seven_day: '7d' };
 
+// A window past its reset is a reading of the window before: it is left out until the next one
+// (an unparseable time is kept, without a renewal).
+const current = computed(() =>
+  props.rateWindows.filter((w) => !(Date.parse(w.resetsAt) <= now.value)),
+);
+
 const windows = computed(() => {
-  const max = Math.max(...props.rateWindows.map((w) => w.utilisation));
-  return props.rateWindows
+  const max = Math.max(...current.value.map((w) => w.utilisation));
+  return current.value
     .filter((w) => Object.hasOwn(shortNames, w.name) || w.utilisation === max)
     .map((w) => ({
       name: w.name,

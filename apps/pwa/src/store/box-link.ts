@@ -233,7 +233,7 @@ const onEvent = (i: StoreInternals, event: FluxEvent, alert: boolean): void => {
   if (i.connection === null) return;
   if (fluxEvent.isKnown(event) && event.type === 'rate_limit') {
     i.state.rateWindows = event.payload.windows;
-    accountUsage(i.state.sessions, event.session, event.payload.windows);
+    accountUsage.fold(i.state.sessions, event.session, event.payload.windows);
   }
   const wasRunning = i.state.sessions.find((s) => s.session === event.session)?.state === 'running';
   deviceChoices.sound.onEvent(i, event, wasRunning, alert);
@@ -374,6 +374,10 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void =
   }
   if (data.type === 'session.attention' || data.type === 'session.parent') {
     onTree(i, data);
+    return;
+  }
+  if (data.type === 'session.account') {
+    accountUsage.frame(i.state.sessions, data);
     return;
   }
   const log = i.logs.get(data.session);

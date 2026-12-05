@@ -40,11 +40,18 @@ const context = computed(() => {
   return reading ?? (tokens === undefined ? null : { tokens, window: null });
 });
 const contextLevel = computed(() => summary.value?.contextLevel ?? null);
-// The open session's Claude account and its account's usage windows (kept current by live
-// `rate_limit` events, store/account-usage.ts); off a session, or on one with no readings, the
-// newest windows any session reported live, as before.
+// The open session's Claude account and its account's usage windows (kept current live,
+// store/account-usage.ts). On a session without readings from a box that sends them, none: another
+// account's windows beside this one's name would mislead. Off a session, or from an older box,
+// the newest windows any session reported live, as before.
 const account = computed(() => summary.value?.account ?? null);
-const rateWindows = computed(() => summary.value?.usage ?? state.rateWindows);
+const accounted = computed(() =>
+  state.sessions.some((s) => s.account !== undefined || s.usage !== undefined),
+);
+const rateWindows = computed(() => {
+  if (summary.value === undefined || !accounted.value) return state.rateWindows;
+  return summary.value.usage ?? [];
+});
 
 const go = (to: Route): void => {
   props.router.go(to);

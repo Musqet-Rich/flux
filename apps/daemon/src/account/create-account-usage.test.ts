@@ -1,4 +1,4 @@
-import type { FluxEvent, RateWindow, SessionAccount } from '@flux/protocol';
+import type { Ephemeral, FluxEvent, RateWindow, SessionAccount } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { createSessionStore } from '../create-session-store.ts';
@@ -115,4 +115,50 @@ test('a stored value that no longer parses reads as none rather than failing the
   t.db.exec("INSERT INTO account_usage VALUES ('s1', 'five_hour', 7, '2026-12-05T03:00:00.000Z')");
   expect(t.summary('s1')).not.toHaveProperty('account');
   expect(t.summary('s1')).not.toHaveProperty('usage');
+});
+
+// Connected, the reader is asked at each spawn and with each reading, since a `/login` takes effect
+// inside a running agent; a change sends `session.account`, after the reading is filed.
+const connected = (sessions: string[], first: SessionAccount | null) => {
+  const t = setup(sessions);
+  const frames: Ephemeral[] = [];
+  const now = { login: first };
+  t.usage.connect({ read: () => now.login, emitEphemeral: (f) => void frames.push(f) });
+  return { ...t, frames, now };
+};
+
+test('a spawn records the login and says so once; an unchanged one says nothing', () => {
+  const t = connected(['s1'], alice);
+  t.usage.spawned('s1');
+  t.usage.spawned('s1');
+  expect(t.summary('s1')?.account).toEqual(alice);
+  expect(t.frames).toEqual([{ type: 'session.account', session: 's1', account: alice }]);
+});
+
+test('a /login seen at a reading files it under the new account and restates the session', () => {
+  const t = connected(['a1', 'a2'], alice);
+  t.usage.spawned('a1');
+  t.usage.spawned('a2');
+  t.usage.observe(rateLimit('a1', [fiveHour(0.91)]));
+  t.now.login = bob;
+  t.usage.observe(rateLimit('a1', [fiveHour(0)]));
+  expect(t.summary('a1')).toMatchObject({ account: bob, usage: [fiveHour(0)] });
+  expect(t.summary('a2')).toMatchObject({ account: alice, usage: [fiveHour(0.91)] });
+  expect(t.frames.at(-1)).toEqual({
+    type: 'session.account',
+    session: 'a1',
+    account: bob,
+    usage: [fiveHour(0)],
+  });
+});
+
+test('a session that read before it had an account drops its own readings for the account', () => {
+  const t = connected(['s1', 'a2'], null);
+  t.usage.observe(rateLimit('s1', [weekly(0.5)]));
+  t.now.login = alice;
+  t.usage.observe(rateLimit('a2', [fiveHour(0.2)]));
+  t.usage.spawned('s1');
+  expect(t.summary('s1')?.usage).toEqual([fiveHour(0.2)]);
+  const own = t.db.prepare("SELECT COUNT(*) AS n FROM account_usage WHERE key = 's1'").get();
+  expect(own).toEqual({ n: 0 });
 });
