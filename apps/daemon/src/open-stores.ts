@@ -55,7 +55,11 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     comments: createCommentStore(db),
     push: createPushStore(db),
     settings,
-    context: createContextTracker({ sessions, settings }),
+    context: createContextTracker({
+      sessions,
+      settings,
+      auto: manager.openAuto(settings),
+    }),
     // Held writes and the nudge sequences' own records (ADR 0042 § 20), report modes (§ 6), and
     // the inboxes with their router (§§ 5, 7), and the tree rows' attention data (§ 17).
     ...manager,

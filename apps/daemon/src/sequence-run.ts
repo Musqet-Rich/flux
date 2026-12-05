@@ -55,6 +55,8 @@ export interface TurnEnd {
   fromSend: boolean;
   unconsumed: boolean;
   errored: boolean;
+  // The turn's provenance was `{self}` alone: it never makes a manager's compaction due (§ 12).
+  self?: boolean;
 }
 
 export type Admission = 'pass' | 'hold' | 'start';
@@ -112,6 +114,9 @@ export interface Run {
   // A manager's `/compact` (ADR 0042 § 20): a compaction step on its own, with no nudge before it, whose end raises no level and pushes nothing, since the manager
   // sent it and reads the outcome. Null for a nudge sequence.
   managerSent: ManagerSent | null;
+  // A `chain` manager's auto-compact (ADR 0042 § 12): the compaction step alone, with no notes
+  // turn, its end feeding the manager's trigger.
+  auto: boolean;
   compacting: boolean;
   reading: boolean;
   limit: boolean;
@@ -140,6 +145,7 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   waitTurn: false,
   resume: false,
   managerSent: null,
+  auto: false,
   compacting: false,
   reading: false,
   limit: false,
@@ -156,6 +162,10 @@ const eligible = (s: Seq): boolean => {
   const record = s.host.record();
   return record.harness === 'claude' && !record.archived && existsSync(s.host.worktree);
 };
+
+// A `chain` manager, with the chain gate open, is never nudged: its auto-compact (ADR 0042 § 12)
+// runs instead.
+const managed = (s: Seq): boolean => s.host.tracker.auto?.chain(s.host.session) === true;
 
 const clear = (run: Run): void => {
   if (run.timer !== null) clearTimeout(run.timer);
@@ -238,6 +248,7 @@ export const sequenceRun: {
   fresh: typeof freshRun;
   levelNow: typeof levelNow;
   eligible: typeof eligible;
+  managed: typeof managed;
   clear: typeof clear;
   arm: typeof arm;
   armStep: typeof armStep;
@@ -252,6 +263,7 @@ export const sequenceRun: {
   fresh: freshRun,
   levelNow,
   eligible,
+  managed,
   clear,
   arm,
   armStep,

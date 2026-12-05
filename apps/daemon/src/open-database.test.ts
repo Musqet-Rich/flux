@@ -22,6 +22,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     .map((row) => row['name']);
   expect(tables).toEqual([
     'attachments',
+    'auto_compact',
     'box_keys',
     'comments',
     'context_sequences',

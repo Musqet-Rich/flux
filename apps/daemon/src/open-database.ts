@@ -174,6 +174,17 @@ const schema = `
     question_pending INTEGER NOT NULL DEFAULT 0,
     done_armed INTEGER NOT NULL DEFAULT 0
   );
+  -- A chain manager's auto-compact (ADR 0042 § 12, auto-compact/create-auto-compact.ts): its
+  -- trigger, whether a failure left it uncapped, its last compaction's size, the due flag and the
+  -- errored attempts in a row.
+  CREATE TABLE IF NOT EXISTS auto_compact (
+    session TEXT PRIMARY KEY,
+    trigger_tokens INTEGER,
+    uncapped INTEGER NOT NULL DEFAULT 0,
+    post_tokens INTEGER,
+    due INTEGER NOT NULL DEFAULT 0,
+    errors INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
