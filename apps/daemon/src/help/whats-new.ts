@@ -1,0 +1,34 @@
+// What's new in each release, for agents and the operator (ADR 0050). The one maintained source:
+// it is BUNDLED INTO THE BINARY like manual.ts (docs/ does not ship), so `flux_help` and the
+// message after a self-update read it, and the release workflow reads it through
+// scripts/whats-new.mjs for the release notes. Newest first.
+//
+// Maintaining it: a PR that changes what an agent or the operator sees adds a bullet under
+// `Unreleased` (add that section at the top if it is not there). Cutting a release renames
+// `Unreleased` to the version being cut, in the same commit as the version bump; the release
+// workflow fails for a version with no section. Bullets are short and plain, British English,
+// no em-dashes: what changed for the reader, not how.
+
+export interface WhatsNewSection {
+  // `X.Y.Z`, or `Unreleased` for changes on main since the last release.
+  version: string;
+  bullets: string[];
+}
+
+export const whatsNew: WhatsNewSection[] = [
+  {
+    version: 'Unreleased',
+    bullets: [
+      'A self-update now warns busy sessions first and waits for them to go idle, at most 10 minutes; Settings shows the wait and offers Update now.',
+      'After an update each session it stopped is told what was stopped (background tasks, subagents, an open question) so it can re-arm them and carry on.',
+      'flux_help has a "what\'s new" topic, and the message after an update lists what is new in the version installed.',
+      "flux_sessions_list shows each session's last report (done, blocked, question, progress), lists your own children by default and takes repo and state filters; `all: true` widens it to the fleet.",
+      "flux_session_read opens with the session's state and the message its turn is working on, including messages held during a compaction or queued behind the turn.",
+      'A progress report with `needs: none` no longer wakes the manager: it rides along with the next delivery.',
+      'Cancelling flux_pr_wait or flux_pr_status ends the wait on the box too. pi sessions now have both PR tools, and captains are told to wait on CI with flux_pr_wait rather than poll gh.',
+      'The PR poller stops watching a PR a session only asked about after 24 hours, and a checks wait ends with no_checks when the head has no CI for 3 minutes.',
+      'Switching daemons in the app lands on the session that was open there, or the first one in the tree.',
+      'The sidebar header is tidier and session titles keep their words before the state chip gives way.',
+    ],
+  },
+];

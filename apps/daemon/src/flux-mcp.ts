@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 
 import { DaemonError } from './daemon-error.ts';
 import { helpLookup } from './help/help-lookup.ts';
-import { manual } from './help/manual.ts';
+import { helpManual } from './help/help-manual.ts';
 import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
 import { prTools } from './pr-tools.ts';
@@ -102,7 +102,7 @@ const floorTools = [
   {
     name: 'flux_help',
     description:
-      'Look something up in the flux operator manual and get back just the relevant slice, so you need not hold the whole manual in context. Answers locally and instantly. Omit the query for an overview and the list of topics.',
+      'Look something up in the flux operator manual and get back just the relevant slice, so you need not hold the whole manual in context. Answers locally and instantly. Omit the query for an overview and the list of topics; ask for "what\'s new" for recent changes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -169,7 +169,7 @@ const callFloorTool = async (
     return prTools.call(control, session)(name, input, signal);
   // Answered locally from the bundled manual: no control-socket round-trip, no daemon needed.
   if (name === 'flux_help') {
-    return helpLookup(manual, isString(input['query']) ? input['query'] : undefined);
+    return helpLookup(helpManual, isString(input['query']) ? input['query'] : undefined);
   }
   throw new DaemonError('bad_params', `unknown tool ${String(name)}`);
 };

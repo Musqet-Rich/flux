@@ -57,7 +57,7 @@ const routedParts = (stopped: StoppedSession): string[] => [
 const idleParts = [`${rearm} Otherwise end your turn.`];
 
 // `routed`: the start left its manager a `restarted` entry for the turn it stopped. `extra`, a
-// section appended after the rest (a "what's new" note for agents, a later slice).
+// section appended after the rest: the "what's new" note (ADR 0050).
 const restarted = (
   versions: { from: string | null; to: string },
   stopped: StoppedSession,
