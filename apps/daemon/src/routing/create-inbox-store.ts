@@ -56,9 +56,16 @@ export interface InboxStore {
   // `from`'s open entries move to `to`'s inbox, `queued` again and coalesced there; one `to`
   // already holds a copy of is dropped. Returns those moved.
   move: (from: string, to: string) => InboxEntry[];
+  // The child has new work (§ 22): its queued late `idle` entries are dropped, and no queued
+  // entry about it says `idle` any more; one in flight does the same if it comes back (`settle`).
+  unidle: (child: string) => void;
 }
 
 const open = `state IN ('queued', 'in_flight')`;
+
+// The idle flag goes (`inbox.idle` bits: 1 the flag, 2 stale in flight, 4 waking only by the
+// flag, decided as entries coalesce, coalesce-entry.ts), and with it a waking the flag alone gave.
+const unflag = `waking = CASE WHEN idle & 4 THEN 0 ELSE waking END, idle = NULL`;
 
 // Back to `queued`, unbound, counting a failure or not.
 const requeued = (db: DatabaseSync, failure: string) =>
@@ -74,9 +81,9 @@ const statements = (db: DatabaseSync) => ({
   ),
   insert: db.prepare(
     `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes,
-      reply_seq, ask_id, operator, also, operator_pushed, stuck_exempt, wake_seq, failures,
+      reply_seq, ask_id, operator, also, idle, operator_pushed, stuck_exempt, wake_seq, failures,
       arrived_at, created_at, updated_at) VALUES ($manager, $id, $child, $kind, $state, $waking,
-      $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $operator_pushed,
+      $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $idle, $operator_pushed,
       $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at)`,
   ),
   supersede: db.prepare(
@@ -85,7 +92,8 @@ const statements = (db: DatabaseSync) => ({
   absorb: db.prepare(
     `UPDATE inbox SET waking = $waking, operator_pushed = $operator_pushed,
       stuck_exempt = $stuck_exempt, history = $history, supersedes = $supersedes,
-      failures = $failures, arrived_at = $arrived_at, updated_at = $updated_at
+      failures = $failures, arrived_at = $arrived_at, updated_at = $updated_at,
+      idle = NULLIF((COALESCE(idle, 0) & ~4) | $woke, 0)
       WHERE manager = $manager AND id = $id`,
   ),
   start: db.prepare(
@@ -135,6 +143,22 @@ const overrideStatements = (db: DatabaseSync) => ({
   dropAll: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND ${open}`,
   ),
+  dropIdle: db.prepare(
+    `UPDATE inbox SET state = 'dropped', updated_at = ?
+      WHERE child = ? AND kind = 'idle' AND state = 'queued'`,
+  ),
+  clearIdle: db.prepare(
+    `UPDATE inbox SET ${unflag}, updated_at = ? WHERE child = ? AND state = 'queued' AND idle & 1`,
+  ),
+  // In flight, it can't be taken back yet: marked stale (`idle` bit 2) for `settle` to.
+  markStale: db.prepare(
+    `UPDATE inbox SET idle = COALESCE(idle, 0) | 2, updated_at = ?
+      WHERE child = ? AND state = 'in_flight' AND (kind = 'idle' OR idle & 1)`,
+  ),
+  unstale: db.prepare(
+    `UPDATE inbox SET state = CASE WHEN kind = 'idle' THEN 'dropped' ELSE state END, ${unflag},
+      updated_at = ? WHERE manager = ? AND id = ? AND state = 'queued' AND idle & 2 RETURNING *`,
+  ),
 });
 
 const flag = (on: boolean): number | null => (on ? 1 : null);
@@ -146,6 +170,7 @@ type Statements = ReturnType<typeof statements> & ReturnType<typeof overrideStat
 // The merged columns, as named parameters.
 const mergedRow = (m: Merged) => ({
   waking: m.waking ? 1 : 0,
+  woke: m.idleWoke ? 4 : 0,
   operator_pushed: flag(m.operatorPushed),
   stuck_exempt: flag(m.stuckExempt),
   history: m.history,
@@ -161,6 +186,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
   const incoming = {
     kind: entry.kind,
     waking: entry.waking,
+    idleWoke: entry.idleWoke === true,
     operatorPushed: entry.operatorPushed === true,
     stuckExempt: entry.stuckExempt === true,
     history: '',
@@ -169,6 +195,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     arrivedAt: at,
     createdAt: at,
   };
+  const { woke, ...merged } = mergedRow(coalesceEntry.merge(incoming, older));
   const row = {
     manager: entry.manager,
     id: entry.id,
@@ -183,7 +210,8 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     wake_seq: null,
     created_at: at,
     updated_at: at,
-    ...mergedRow(coalesceEntry.merge(incoming, older)),
+    ...merged,
+    idle: (entry.idle === true ? 1 : 0) | woke || null,
   };
   st.insert.run(row);
   return inboxRow(row);
@@ -193,27 +221,90 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
 // child still has one queued state entry (§ 7), keeping its failures and arrival for § 10.
 const requeue = (st: Statements, back: InboxEntry, at: string): void => {
   const queued = listed(st.list.all(back.manager, '["queued"]'));
-  const newer = coalesceEntry.replaced(back.child, back.kind, queued).find((e) => e.id !== back.id);
+  const newer = coalesceEntry
+    .replacing(back.child, back.kind, queued)
+    .find((e) => e.id !== back.id);
   if (newer === undefined) return;
   const merged = mergedRow(coalesceEntry.merge(newer, [back]));
   st.absorb.run({ ...merged, manager: back.manager, id: newer.id, updated_at: at });
   st.supersede.run(at, back.manager, back.id);
 };
 
-// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
-// the newest (creation, then row order) survives and absorbs the rest, whichever inbox each came
-// from, so an older `done` already there never hides a newer `blocked`.
-const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
-  const queued = listed(st.list.all(moved.manager, '["queued"]'));
-  const group = coalesceEntry
-    .replaced(moved.child, moved.kind, queued)
-    .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+// The newest of `group` (oldest first) absorbs the older ones it replaces; those it can't (a late
+// `idle` never replaces a report) settle among themselves the same way.
+const absorbNewest = (st: Statements, group: readonly InboxEntry[], at: string): void => {
   const survivor = group.at(-1);
   if (survivor === undefined || group.length < 2) return;
-  const older = group.slice(0, -1);
-  const merged = mergedRow(coalesceEntry.merge(survivor, older));
-  st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
-  for (const e of older) st.supersede.run(at, e.manager, e.id);
+  const rest = group.slice(0, -1);
+  const older = rest.filter((e) => coalesceEntry.replaces(survivor.kind, e.kind));
+  if (older.length > 0) {
+    const merged = mergedRow(coalesceEntry.merge(survivor, older));
+    st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
+    for (const e of older) st.supersede.run(at, e.manager, e.id);
+  }
+  absorbNewest(
+    st,
+    rest.filter((e) => !older.includes(e)),
+    at,
+  );
+};
+
+// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
+// either way, the newest (creation, then row order) survives and absorbs the rest, whichever
+// inbox each came from, so an older `done` already there never hides a newer `blocked`.
+const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
+  const queued = listed(st.list.all(moved.manager, '["queued"]'));
+  const { replaced, replacing } = coalesceEntry;
+  const kin = new Set([
+    ...replaced(moved.child, moved.kind, queued),
+    ...replacing(moved.child, moved.kind, queued),
+  ]);
+  const group = queued.filter((e) => kin.has(e));
+  absorbNewest(
+    st,
+    group.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    at,
+  );
+};
+
+const unidle = (
+  db: DatabaseSync,
+  st: ReturnType<typeof overrideStatements>,
+  at: string,
+  child: string,
+) => {
+  atomically(db, () => {
+    st.dropIdle.run(at, child);
+    st.clearIdle.run(at, child);
+    st.markStale.run(at, child);
+  });
+};
+
+// An entry back in `queued` that went stale in flight (`unidle`): a late `idle` is dropped, any
+// other loses the flag; then it coalesces (`requeue`).
+const back = (
+  st: Statements & ReturnType<typeof overrideStatements>,
+  e: InboxEntry,
+  at: string,
+) => {
+  const [fresh = e] = listed(st.unstale.all(at, e.manager, e.id));
+  if (fresh.state === 'queued') requeue(st, fresh, at);
+};
+
+// § 15's move of `from`'s open inbox to `to`. One gone stale in flight comes back as `settle`
+// brings it back (`back`): a late `idle` dropped, any other unflagged.
+const moveAll = (
+  st: Statements & ReturnType<typeof overrideStatements>,
+  at: string,
+  from: string,
+  to: string,
+) => {
+  const moved = listed(st.move.all(to, at, from));
+  st.dropAll.run(at, from);
+  const kept = moved.map((e) => listed(st.unstale.all(at, e.manager, e.id))[0] ?? e);
+  const queued = kept.filter((e) => e.state === 'queued');
+  for (const e of queued) coalesceMoved(st, e, at);
+  return queued;
 };
 
 // The entries bound to the wake, settled by how its turn ended; those delivered are returned.
@@ -223,7 +314,7 @@ const settle = (
   w: { manager: string; wakeSeq: number; outcome: WakeOutcome },
 ): InboxEntry[] => {
   const settled = listed(st[w.outcome].all(at, w.manager, w.wakeSeq));
-  for (const e of settled) if (e.state === 'queued') requeue(st, e, at);
+  for (const e of settled) if (e.state === 'queued') back(st, e, at);
   return settled.filter((e) => e.state === 'delivered');
 };
 
@@ -265,13 +356,9 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     dropAsk: (askId) => listed(st.dropAsk.all(stamp(), askId)),
     drop: (manager, id) => Number(st.drop.run(stamp(), manager, id).changes) > 0,
     about: (child) => listed(st.about.all(child)),
-    move: (from, to) =>
-      atomically(db, () => {
-        const at = stamp();
-        const moved = listed(st.move.all(to, at, from));
-        st.dropAll.run(at, from);
-        for (const e of moved) coalesceMoved(st, e, at);
-        return moved;
-      }),
+    move: (from, to) => atomically(db, () => moveAll(st, stamp(), from, to)),
+    unidle: (child) => {
+      unidle(db, st, stamp(), child);
+    },
   };
 };

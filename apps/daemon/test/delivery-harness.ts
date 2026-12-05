@@ -18,6 +18,7 @@ import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 export interface DeliveryHarness {
   db: ReturnType<typeof openDatabase>;
   log: EventLog;
+  sessions: ReturnType<typeof createSessionStore>;
   now: () => number;
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
@@ -185,6 +186,7 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   return {
     db,
     log,
+    sessions,
     now,
     delivery,
     manager,

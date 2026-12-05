@@ -29,6 +29,8 @@ export interface StormBreaker {
   // A paced wake is about to go: false, tripping the breaker, when it would be the 25th in 60
   // minutes.
   admit: (manager: string) => boolean;
+  // The admitted wake was refused before it was sent: it is taken off the count.
+  unadmit: (manager: string) => void;
   paused: (manager: string) => boolean;
   // The operator sent to it: a tripped breaker resets, its count with it. True when it was tripped.
   reset: (manager: string) => boolean;
@@ -52,7 +54,9 @@ const nextSlot = (trippedAt: number, now: number): number => {
 const statements = (db: DatabaseSync) => ({
   get: db.prepare('SELECT breaker FROM sessions WHERE session = ?'),
   set: db.prepare('UPDATE sessions SET breaker = ? WHERE session = ?'),
-  tripped: db.prepare('SELECT session, breaker FROM sessions WHERE breaker IS NOT NULL'),
+  tripped: db.prepare(
+    'SELECT session, breaker FROM sessions WHERE breaker IS NOT NULL AND chain = 1 AND archived = 0',
+  ),
 });
 
 interface Core {
@@ -67,14 +71,21 @@ const trippedAt = (c: Core, manager: string): number | null => {
   return typeof value === 'string' ? Date.parse(value) : null;
 };
 
-// The batch at `at`, and each slot an hour on while the breaker stays tripped.
+// The batch at `at`, and each slot after it while the breaker stays tripped (the session store
+// clears it when the manager loses `chain` or is archived, so its timer stops at the next slot).
+// A fault in a batch is logged, never thrown into the timer.
 const arm = (c: Core, manager: string, at: number): void => {
   c.timers.get(manager)?.cancel();
   const fire = (): void => {
     c.timers.delete(manager);
-    if (trippedAt(c, manager) === null) return;
-    arm(c, manager, at + batchEveryMs);
-    c.d.batch(manager);
+    try {
+      const since = trippedAt(c, manager);
+      if (since === null) return;
+      arm(c, manager, nextSlot(since, c.d.now() + 1));
+      c.d.batch(manager);
+    } catch (error) {
+      console.error(`flux daemon: session ${manager}: breaker batch failed: ${String(error)}`);
+    }
   };
   c.timers.set(manager, c.d.schedule(fire, at - c.d.now()));
 };
@@ -97,6 +108,11 @@ const admit = (c: Core, manager: string): boolean => {
   return true;
 };
 
+// A paced wake admitted but refused before it was sent (`conflict`) is not a wake.
+const unadmit = (c: Core, manager: string): void => {
+  c.wakes.set(manager, (c.wakes.get(manager) ?? []).slice(0, -1));
+};
+
 const reset = (c: Core, manager: string): boolean => {
   if (trippedAt(c, manager) === null) return false;
   c.st.set.run(null, manager);
@@ -110,6 +126,9 @@ export const stormBreaker = (d: BreakerDeps): StormBreaker => {
   const c: Core = { d, st: statements(d.db), wakes: new Map(), timers: new Map() };
   return {
     admit: (manager) => admit(c, manager),
+    unadmit: (manager) => {
+      unadmit(c, manager);
+    },
     paused: (manager) => trippedAt(c, manager) !== null,
     reset: (manager) => reset(c, manager),
     resume: () => {

@@ -99,3 +99,21 @@ test('a blocking Stop hook continues the turn: one result per turn, nothing logg
     [true, 'reported'],
   ]);
 });
+
+test("a Stop hook's background_tasks lists only tasks still running, never one that ended", () => {
+  const lines = replay('stop-hook-tasks');
+  // The short backgrounded task (and the foreground Bash call, a task too) ends before the first
+  // turn's end; the long one after it, and its end starts the second turn by itself.
+  const ends = positions(lines, has('turn.ended'));
+  const taskEnds = positions(lines, has('task.ended'));
+  expect(ends).toHaveLength(3);
+  expect(taskEnds.map((at) => at < Number(ends[0]))).toEqual([true, true, false]);
+  expect(taskEnds[2]).toBeLessThan(Number(ends[1]));
+  const inputs = fixture('stop-hook-tasks', 'hook-input.jsonl');
+  const tasks = inputs.map((i) => i['background_tasks'] as Record<string, unknown>[]);
+  expect(tasks.map((list) => list.map((task) => [task['status'], task['command']]))).toEqual([
+    [['running', 'sleep 25; echo slow-done']],
+    [],
+    [],
+  ]);
+});
