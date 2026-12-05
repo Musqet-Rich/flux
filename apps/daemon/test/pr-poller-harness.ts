@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
 import { createEventLog } from '../src/create-event-log.ts';
-import type { PrPoller } from '../src/pr-poller.ts';
+import type { PrPoller, PrPollerOptions } from '../src/pr-poller.ts';
 import { prPoller } from '../src/pr-poller.ts';
 import { prWatchStore } from '../src/pr-watch-store.ts';
 import type { ContextTrackerHarness } from './context-tracker-harness.ts';
@@ -47,7 +47,11 @@ const publisher = (db: DatabaseSync) => (session: string, repo: string, number: 
     payload: publishedPayload(repo, number),
   });
 
-export const prPollerHarness = (existing?: DatabaseSync): PrPollerHarness => {
+// `pinned` stands in for the pending background waits (ADR 0058) the daemon wires from pr_wake.
+type Pin = NonNullable<PrPollerOptions['pinned']>;
+const none: Pin = () => false;
+
+export const prPollerHarness = (existing?: DatabaseSync, pinned: Pin = none): PrPollerHarness => {
   const { db, log, sessions } = contextTrackerHarness(existing);
   const github = fakeGitHub();
   const clock = { ms: start };
@@ -67,6 +71,7 @@ export const prPollerHarness = (existing?: DatabaseSync): PrPollerHarness => {
       };
     },
     now,
+    pinned,
   });
   const published = publisher(db);
   const publish = (session: string, repo: string, number: number): void => {
