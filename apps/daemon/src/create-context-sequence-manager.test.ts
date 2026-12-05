@@ -122,15 +122,30 @@ test('a send that fails after the wait logs the /compact as never sent', async (
 });
 
 // A manager's read names the step by its own row and its manager (ADR 0046), even when a turn the
-// harness started logged rows after it, so the step's range starts past them.
+// harness started logged rows after it, so the step's range starts past them. While that turn runs
+// first, the step is named as queued behind it (#231).
 test("the step it is on is the manager's /compact row, after a harness turn's rows too", async () => {
   const direct = sequenceHarness();
   await compact(direct);
   expect(direct.sequence.step()).toEqual({ kind: 'compaction', seq: 1, manager: 'm1' });
   const h = await waiting();
-  expect(h.sequence.step()).toBeNull();
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq: 1, manager: 'm1', queued: true });
   h.tracker.log.append('s1', { type: 'msg.assistant', payload: { text: 'harness reply' } });
   h.setStarted(false);
   expect(await h.sequence.turnEnded(ended)).toBe(true);
+  expect(h.sequence.step()).toEqual({ kind: 'compaction', seq: 1, manager: 'm1' });
+});
+
+// A `/compact` sent just as the harness started a turn: queued behind it while that turn reads the
+// model, still queued past its end (`waitOn`), and the step once the compaction's own lines show.
+test('a /compact sent behind a harness turn is queued until its compaction shows', async () => {
+  const h = sequenceHarness();
+  await compact(h);
+  const queued = { kind: 'compaction', seq: 1, manager: 'm1', queued: true };
+  h.sequence.line({ events: [], context: { tokens: 200_000, model: 'm' } });
+  expect(h.sequence.step()).toEqual(queued);
+  expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
+  expect(h.sequence.step()).toEqual(queued);
+  h.sequence.line({ events: [], compacting: true });
   expect(h.sequence.step()).toEqual({ kind: 'compaction', seq: 1, manager: 'm1' });
 });
