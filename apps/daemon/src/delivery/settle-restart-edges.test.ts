@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { deliveryHarness } from '../../test/delivery-harness.ts';
 import { restartRig } from '../../test/restart-rig.ts';
+import { adoptedNote } from '../tree/adopted-note.ts';
 import { updateTexts } from '../update/update-texts.ts';
 import { restartPause } from './restart-pause.ts';
 
@@ -124,6 +125,14 @@ test('an update warning folded into an operator turn does not make it routed', (
   after.append('c', 'msg.user', { text: warning });
   after.append('c', 'msg.user', { text: 'go on' });
   expect(settle(after, { selfUpdate: true, interrupted: ['c'] }).restarted).toEqual(['c']);
+});
+
+// #226: the box's adoption note, folded into an operator's turn, is `self` too.
+test('an adoption note folded into an operator turn does not make it routed', () => {
+  const h = midWake();
+  h.append('c', 'turn.started', { provenance: ['operator'] });
+  h.append('c', 'msg.user', { text: adoptedNote.text('You report to manager session m.') });
+  expect(settle(h, { selfUpdate: true, interrupted: ['c'] }).restarted).toEqual([]);
 });
 
 test('a self-update with no chain manager left clears a pause left behind', () => {
