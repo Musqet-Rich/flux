@@ -28,6 +28,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     'comments',
     'context_sequences',
     'context_skips',
+    'deliveries_paused',
     'devices',
     'events',
     'held_writes',

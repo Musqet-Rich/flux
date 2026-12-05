@@ -6,11 +6,15 @@ import { createSessionStore } from '../src/create-session-store.ts';
 import { DaemonError } from '../src/daemon-error.ts';
 import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
 import { createDelivery } from '../src/delivery/create-delivery.ts';
+import { restartPause } from '../src/delivery/restart-pause.ts';
 import { openDatabase } from '../src/open-database.ts';
 import { nudgeSettings } from './nudge-harness.ts';
 import { flushRig } from './flush-rig.ts';
+import type { InboxStore } from '../src/routing/create-inbox-store.ts';
 import { createInboxStore } from '../src/routing/create-inbox-store.ts';
-import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
+
+type InboxEntry = ReturnType<InboxStore['entries']>[number];
+type NewEntry = Parameters<InboxStore['add']>[0];
 
 // Delivery (ADR 0042 § 7) over a real database: a `chain` manager `m` with a child `c`, a clock
 // and timers the test moves (`advance`), and the manager's supervisor faked at its edge: it logs
@@ -51,6 +55,9 @@ export interface DeliveryHarness {
   advance: (ms: number) => void;
   states: () => Record<string, string>;
   entries: () => InboxEntry[];
+  // The daemon restarts (ADR 0042 § 12): this delivery stops, and a new harness opens over the
+  // same database at the same time, its delivery connected and nothing else done.
+  restart: () => DeliveryHarness;
 }
 
 const all = ['queued', 'in_flight', 'delivered', 'escalated', 'superseded', 'dropped'] as const;
@@ -94,13 +101,15 @@ const timers = (clock: { t: number }) => {
   return { schedule, advance, delays };
 };
 
-const stores = (clock: { t: number }) => {
-  const db = openDatabase(':memory:');
+const stores = (clock: { t: number }, reopened?: ReturnType<typeof openDatabase>) => {
+  const db = reopened ?? openDatabase(':memory:');
   const date = (): Date => new Date(clock.t);
   const log = createEventLog({ db, now: date });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now: date });
-  sessions.create(record('m'));
-  sessions.create(record('c', 'm'));
+  if (reopened === undefined) {
+    sessions.create(record('m'));
+    sessions.create(record('c', 'm'));
+  }
   const inbox = createInboxStore(db, date);
   const now = (): number => clock.t;
   return { db, log, sessions, inbox, now, ...flushRig(db, sessions, inbox, now) };
@@ -185,30 +194,51 @@ const holdGate = () => {
   return { held, hold: pass };
 };
 
-export const deliveryHarness = (chainGate = true): DeliveryHarness => {
-  const clock = { t: Date.UTC(2026, 11, 4, 10) };
-  const stored = stores(clock);
-  const { db, log, sessions, inbox, now, flush } = stored;
-  const { schedule, advance, delays } = timers(clock);
+// The operator's settings, which a test may change.
+const settingsOf = () => {
   const routing = { on: true };
   const flux = { ...nudgeSettings };
-  const settings = { get: () => flux, getRouting: () => routing.on };
-  const { held, hold } = holdGate();
-  const options = { db, log, sessions, inbox, settings, flush, now, schedule, hold };
-  const delivery = createDelivery(options);
-  const append = (session: string, type: string, payload: unknown): FluxEvent => {
+  return { routing, flux, settings: { get: () => flux, getRouting: () => routing.on } };
+};
+
+// Appends to a session's log and has delivery read it.
+const appender =
+  (log: EventLog, delivery: Delivery): DeliveryHarness['append'] =>
+  (session, type, payload) => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
     return event;
   };
+
+// The manager's supervisor faked at its edge, its answers and what it was sent.
+const managerOf = (append: DeliveryHarness['append']) => {
   const manager: DeliveryHarness['manager'] = { state: 'idle', unconsumed: false, refuse: null };
   const sent: string[] = [];
-  const target = fakeTarget(manager, sent, append);
-  const emit = (e: FluxEvent): void => {
-    delivery.observe(e);
-  };
+  return { manager, sent, target: fakeTarget(manager, sent, append) };
+};
+
+export const deliveryHarness = (
+  chainGate = true,
+  from?: { db: ReturnType<typeof openDatabase>; t: number },
+): DeliveryHarness => {
+  const clock = { t: from?.t ?? Date.UTC(2026, 11, 4, 10) };
+  const stored = stores(clock, from?.db);
+  const { db, log, sessions, inbox, now, flush } = stored;
+  const { schedule, advance, delays } = timers(clock);
+  const { routing, flux, settings } = settingsOf();
+  const { held, hold } = holdGate();
+  const options = { db, log, sessions, inbox, settings, flush, pause: restartPause(db), hold };
+  const delivery = createDelivery({ ...options, now, schedule });
+  const append = appender(log, delivery);
+  const { manager, sent, target } = managerOf(append);
   const { pushes, treeChanges, push, treeChanged } = phone();
-  delivery.connect({ emit, supervisor: () => target, push, treeChanged, chainGate });
+  delivery.connect({
+    emit: delivery.observe,
+    supervisor: () => target,
+    push,
+    treeChanged,
+    chainGate,
+  });
   const add = adder(log, inbox, delivery);
   const turn = wakeTurn(append);
   const { entries, states } = listing(inbox);
@@ -229,5 +259,9 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
     advance,
     states,
     entries,
+    restart: () => {
+      delivery.stop();
+      return deliveryHarness(chainGate, { db, t: clock.t });
+    },
   };
 };

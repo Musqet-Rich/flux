@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import type { Delivery } from '../delivery/create-delivery.ts';
-import { createDelivery } from '../delivery/create-delivery.ts';
+import type { OpenedDelivery } from '../delivery/open-delivery.ts';
+import { openDelivery } from '../delivery/open-delivery.ts';
 import { createHoldStore } from '../hold/create-hold-store.ts';
 import type { Holds, HoldsOptions } from '../hold/create-holds.ts';
 import { createHolds } from '../hold/create-holds.ts';
@@ -11,8 +11,8 @@ import type { Router, RouterOptions } from './create-router.ts';
 import { createRouter } from './create-router.ts';
 import { createRoutingMarks } from './create-routing-marks.ts';
 import { createPushFold } from './create-push-fold.ts';
-import { treeIndex } from '../tree/tree-index.ts';
 import { digestFlush } from './digest-flush.ts';
+import { treeIndex } from '../tree/tree-index.ts';
 
 // The routing core's stores (ADR 0042 §§ 5, 7, 19), opened together for open-manager-stores.ts:
 // the chain managers' inboxes, the router's marks, the router that fills the inboxes, the
@@ -20,13 +20,17 @@ import { digestFlush } from './digest-flush.ts';
 // the operator holds (§ 5), which the router's quiet test and delivery's gate read. Router and
 // delivery send entries to the phone (§§ 10, 15) through one fold, so escalations from either
 // within a minute go as one follow-up. A hold's end writes its notes through the router, tells the
-// idle lane, and lets delivery try again.
+// idle lane, and lets delivery try again. Delivery is opened with a start's routing work and the
+// deliveries pause it may set (§ 12, open-delivery.ts).
 
 export interface Routing {
   inbox: InboxStore;
   router: Router;
-  delivery: Delivery;
+  delivery: OpenedDelivery['delivery'];
   holds: Holds;
+  // § 12's deliveries pause, for anything else that must wait on it (`paused`).
+  pause: OpenedDelivery['pause'];
+  restart: OpenedDelivery['restart'];
 }
 
 export const openRouting = (
@@ -52,11 +56,12 @@ export const openRouting = (
   const router = createRouter({ ...base, inbox, marks, stormDue, fold, held: holds.held });
   const tree = () => treeIndex(base.sessions);
   const flush = digestFlush({ ...base, inbox, tree, now: Date.now });
-  const delivery = createDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass });
+  const opened = openDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass });
+  const { delivery, pause, restart } = opened;
   after.ended = (session, notes) => {
     router.note(session, notes);
     router.quietChanged(session);
     delivery.holdEnded(session);
   };
-  return { inbox, router, delivery, holds };
+  return { inbox, router, delivery, holds, pause, restart };
 };

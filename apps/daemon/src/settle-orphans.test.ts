@@ -34,14 +34,14 @@ test('an unanswered ask in a waiting session is aborted and the session goes idl
   log.append('s1', { type: 'ask.answered', payload: { askId: 'a1', answer: 'y', by: 'device' } });
   log.append('s1', ask('a2'));
   sessions.setState('s1', 'waiting_user');
-  expect(settleOrphans({ log, sessions })).toEqual({ asks: 1, sessions: 1 });
+  expect(settleOrphans({ log, sessions })).toEqual({ asks: 1, sessions: 1, interrupted: ['s1'] });
   const tail = log.read('s1', 3).events.map((e) => [e.type, e.payload]);
   expect(tail).toEqual([
     ['ask.answered', { askId: 'a2', answer: '', by: 'aborted' }],
     ['session.state', { state: 'idle', reason: 'daemon restarted' }],
   ]);
   expect(sessions.get('s1').state).toBe('idle');
-  expect(settleOrphans({ log, sessions })).toEqual({ asks: 0, sessions: 0 });
+  expect(settleOrphans({ log, sessions })).toEqual({ asks: 0, sessions: 0, interrupted: [] });
 });
 
 test('idle and ended sessions are left alone; a running one is settled across log pages', () => {
@@ -55,7 +55,8 @@ test('idle and ended sessions are left alone; a running one is settled across lo
     log.append('running', { type: 'notify', payload: { level: 'info', summary: `${i}` } });
   log.append('running', ask('late'));
   sessions.setState('running', 'running');
-  expect(settleOrphans({ log, sessions })).toEqual({ asks: 1, sessions: 1 });
+  const settled = { asks: 1, sessions: 1, interrupted: ['running'] };
+  expect(settleOrphans({ log, sessions })).toEqual(settled);
   expect(log.lastSeq('idle')).toBe(1);
   expect(log.lastSeq('ended')).toBe(0);
   expect(log.read('running', 601).events.map((e) => e.type)).toEqual([

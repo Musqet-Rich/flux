@@ -37,6 +37,8 @@ export interface StormEdges {
   // The phone, for § 10's escalations and § 11's storm pushes, all folded; null with nowhere
   // to send.
   phone: EscalationEdges['push'];
+  // § 12's deliveries pause is set: no stuck clock runs.
+  restartPaused: () => boolean;
 }
 
 export interface Storms {
@@ -58,6 +60,8 @@ export interface Storms {
   forget: (child: string) => void;
   // A logged event: an `ask` arms its last call (§ 10).
   observe: (event: FluxEvent) => void;
+  // § 12's deliveries pause lifted: every `chain` manager's stuck clocks start again now.
+  resumed: () => void;
   // The manager's wake turn crashed, nobody causing it: it is `down` (§ 10).
   down: (manager: string) => void;
   stop: () => void;
@@ -78,6 +82,7 @@ const nothing: StormEdges = {
   live: () => false,
   changed: () => {},
   phone: null,
+  restartPaused: () => false,
 };
 
 // A timer's or an event's work, only while live.
@@ -134,7 +139,8 @@ export const createStorms = (options: Options): Storms => {
     connect: (given) => {
       held.edges = given;
       breaker.resume();
-      escalation.connect({ ...given, push: given.phone, paused: breaker.paused });
+      const paused = (manager: string): boolean => breaker.paused(manager) || given.restartPaused();
+      escalation.connect({ ...given, push: given.phone, paused });
     },
     // A fault in the breaker is logged, never thrown into delivery's timer; the wake goes unless
     // the breaker got as far as tripping.
@@ -160,6 +166,9 @@ export const createStorms = (options: Options): Storms => {
     flushDue: child.flushDue,
     forget: child.forget,
     observe: escalation.observe,
+    resumed: () => {
+      for (const s of options.sessions.list()) if (s.chain === true) escalation.reset(s.session);
+    },
     down: escalation.down,
     stop: () => {
       breaker.stop();

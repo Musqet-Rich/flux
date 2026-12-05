@@ -46,8 +46,10 @@ export interface EscalationEdges {
   emit: (event: FluxEvent) => void;
   push: ((message: { session: string; type: string; summary: string }) => Promise<void>) | null;
   live: () => boolean;
-  // The manager's breaker is tripped (§ 11).
+  // The manager's breaker is tripped (§ 11), or § 12's deliveries pause is set.
   paused: (manager: string) => boolean;
+  // § 12's deliveries pause is set: no `rate_limited` push either.
+  restartPaused?: () => boolean;
   // A manager was marked `down` or came back (manager-down.ts), and delivery's look at an inbox.
   changed?: () => void;
   poke?: (manager: string) => void;
@@ -174,7 +176,7 @@ const sweep = (s: State): void => {
   prune(s, t);
   const live = s.o.sessions.list().filter((m) => m.chain === true && m.archived !== true);
   const managers = live.map((m) => m.session);
-  rateLimited(s, edges, managers, t);
+  if (edges.restartPaused?.() !== true) rateLimited(s, edges, managers, t);
   for (const m of managers) sweepManager(s, edges, m, t);
 };
 
