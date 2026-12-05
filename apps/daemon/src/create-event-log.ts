@@ -6,6 +6,7 @@ import { atomically } from './atomically.ts';
 import { DaemonError } from './daemon-error.ts';
 import { eventsReadSql } from './events-read-sql.ts';
 import { laterEvent } from './later-event.ts';
+import { prPollerSql } from './pr-poller-sql.ts';
 
 // Append-only per-session log with a gapless seq (protocol.md § 5, ADR 0006). This is the
 // source of truth for everything the PWA shows; the sync model in architecture.md rests on
@@ -29,6 +30,10 @@ export interface EventLog {
   // The newest event of one type in a session's log, or null when it has none: what a
   // supervisor needs to pick up where the last daemon left off without reading the log.
   lastOfType: (session: string, type: string) => FluxEvent | null;
+  // The `pr.published` and `pr.changed` events of one session, or of every session, in log order
+  // (by session, then seq): what the PR poller (ADR 0045) reads to learn the sessions' PRs and
+  // what it already logged about them, through its partial index (pr-poller-sql.ts).
+  prHistory: (session?: string) => FluxEvent[];
   // The newest top-level events (no subagent's) of the given types, across every session or one,
   // newest first: what a manager's flux_events_read reads (manager-events.ts).
   newest: (filter: EventFilter) => FluxEvent[];
@@ -82,6 +87,19 @@ const newestOfType = (db: DatabaseSync): EventLog['lastOfType'] => {
   };
 };
 
+// Prepared at first use: the queries name the partial index, which openDatabase creates and a
+// bare test schema need not have.
+const prHistory = (db: DatabaseSync): EventLog['prHistory'] => {
+  let fleet: ReturnType<DatabaseSync['prepare']> | null = null;
+  let one: ReturnType<DatabaseSync['prepare']> | null = null;
+  return (session) => {
+    fleet ??= db.prepare(prPollerSql.fleet);
+    one ??= db.prepare(prPollerSql.session);
+    const rows = session === undefined ? fleet.all() : one.all({ session });
+    return rows.map((row) => rowToEvent(String(row['session']), row));
+  };
+};
+
 // One indexed query per type (events-read-sql.ts), each stopping at `limit`, then merged: no
 // session's whole history is read, and no sort runs over every matching row.
 const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
@@ -97,6 +115,16 @@ const newestOfTypes = (db: DatabaseSync): EventLog['newest'] => {
       .toSorted(laterEvent)
       .slice(0, limit);
 };
+
+// The reads past one page: by type, across sessions or within one.
+const readers = (
+  db: DatabaseSync,
+): Pick<EventLog, 'lastOfType' | 'prHistory' | 'newest' | 'typedSince'> => ({
+  lastOfType: newestOfType(db),
+  prHistory: prHistory(db),
+  newest: newestOfTypes(db),
+  typedSince: typedAfter(db),
+});
 
 const typedAfter = (db: DatabaseSync): EventLog['typedSince'] => {
   const typed = db.prepare(
@@ -147,12 +175,5 @@ export const createEventLog = (options: EventLogOptions): EventLog => {
     return { events, complete: rows.length <= limit };
   };
 
-  return {
-    append,
-    read,
-    lastSeq,
-    lastOfType: newestOfType(db),
-    newest: newestOfTypes(db),
-    typedSince: typedAfter(db),
-  };
+  return { append, read, lastSeq, ...readers(db) };
 };

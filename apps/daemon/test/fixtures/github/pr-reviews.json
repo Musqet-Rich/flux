@@ -1,0 +1,261 @@
+{
+  "data": {
+    "rateLimit": { "remaining": 4887, "resetAt": "2026-12-05T09:49:03Z", "cost": 1 },
+    "r0": {
+      "p0": {
+        "number": 153,
+        "url": "https://github.com/Acme-Acme/flux/pull/153",
+        "state": "MERGED",
+        "author": { "login": "Acme-Acme" },
+        "headRefName": "feat/s2-06-turn-provenance",
+        "headRefOid": "c6ee2131556ad94559892ce48d90ec14de03dcb2",
+        "mergeable": "UNKNOWN",
+        "mergeStateStatus": "UNKNOWN",
+        "reviewDecision": null,
+        "labels": { "nodes": [] },
+        "reviews": { "nodes": [] },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "c6ee2131556ad94559892ce48d90ec14de03dcb2",
+                "statusCheckRollup": {
+                  "state": "SUCCESS",
+                  "contexts": {
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "audit (prod deps, fail on high or critical)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "audit (prod deps, fail on high or critical)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "e2e (node 26)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "commits (PR title and every commit are Conventional Commits)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "commits (PR title and every commit are Conventional Commits)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "r1": {
+      "p0": {
+        "number": 15239,
+        "url": "https://github.com/cli/cli/pull/15239",
+        "state": "MERGED",
+        "author": { "login": "BagToad" },
+        "headRefName": "bagtoad/fix-dependabot-alerts",
+        "headRefOid": "5982fc76949a0e88598ba7cc74e32dd0f4fb3f84",
+        "mergeable": "UNKNOWN",
+        "mergeStateStatus": "UNKNOWN",
+        "reviewDecision": "APPROVED",
+        "labels": { "nodes": [] },
+        "reviews": {
+          "nodes": [
+            {
+              "state": "COMMENTED",
+              "submittedAt": "2026-12-04T18:15:37Z",
+              "author": { "login": "copilot-pull-request-reviewer" }
+            },
+            {
+              "state": "APPROVED",
+              "submittedAt": "2026-12-04T18:53:54Z",
+              "author": { "login": "babakks" }
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "5982fc76949a0e88598ba7cc74e32dd0f4fb3f84",
+                "statusCheckRollup": {
+                  "state": "SUCCESS",
+                  "contexts": {
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "CodeQL-Build (go, manual, ./.github/codeql/codeql-config.yml)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "build (ubuntu-latest)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "CodeQL-Build (actions, none, security-and-quality)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "build (windows-latest)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "build (macos-latest)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "integration-tests (ubuntu-latest)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "integration-tests (windows-latest)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "integration-tests (macos-latest)",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "CodeQL",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "p1": {
+        "number": 15237,
+        "url": "https://github.com/cli/cli/pull/15237",
+        "state": "OPEN",
+        "author": { "login": "tidy-dev" },
+        "headRefName": "copilot/task-59704711-212613049-1d4e29d7-2dde-5ed1-a2fe-02a2929cc72e",
+        "headRefOid": "5a09ec256394a3a34f3785ae91e1d29ca547b7fd",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BLOCKED",
+        "reviewDecision": "REVIEW_REQUIRED",
+        "labels": { "nodes": [{ "name": "auto-bugfix-origin" }] },
+        "reviews": {
+          "nodes": [
+            {
+              "state": "COMMENTED",
+              "submittedAt": "2026-12-04T15:41:59Z",
+              "author": { "login": "copilot-pull-request-reviewer" }
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "5a09ec256394a3a34f3785ae91e1d29ca547b7fd",
+                "statusCheckRollup": null
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

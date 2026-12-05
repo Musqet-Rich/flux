@@ -205,7 +205,25 @@ export interface EventPayloads extends RoutingPayloads {
   // (its row is not `deferred`). A device offers the operator's back as a draft, and reverses its
   // `comment.sent`.
   'write.dropped': { seq: number; by: string; manager?: string; reason: string };
+  // A pull request the session watches changed on GitHub (the daemon's PR poller, ADR 0045).
+  // `repo` is `owner/name`; `change` is an open set (`merged`, `closed`, `checks_failed`,
+  // `checks_passed`, `review`, `head` today); `headSha` the PR's head when it was seen. Each
+  // review is told once, as its own `review` carrying its state, author and time; a
+  // `checks_failed` carries the names of the checks that failed.
+  'pr.changed': PrChanged;
   raw: { agent: string; data: unknown };
+}
+
+export interface PrChanged {
+  repo: string;
+  number: number;
+  url: string;
+  change: string;
+  headSha: string;
+  reviewState?: string;
+  reviewer?: string;
+  reviewedAt?: string;
+  failedChecks?: string[];
 }
 
 export type EventType = keyof EventPayloads;
@@ -370,5 +388,16 @@ export const eventPayloads: PayloadGuards = {
     isString(v['by']) &&
     isOptional(v['manager'], isString) &&
     isString(v['reason']),
+  'pr.changed': (v): v is EventPayloads['pr.changed'] =>
+    isRecord(v) &&
+    isFilledString(v['repo']) &&
+    isInteger(v['number'], 1) &&
+    isString(v['url']) &&
+    isFilledString(v['change']) &&
+    isString(v['headSha']) &&
+    isOptional(v['reviewState'], isString) &&
+    isOptional(v['reviewer'], isString) &&
+    isOptional(v['reviewedAt'], isString) &&
+    isOptional(v['failedChecks'], isStrings),
   raw: (v): v is EventPayloads['raw'] => isRecord(v) && isString(v['agent']) && 'data' in v,
 };

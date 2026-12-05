@@ -1,0 +1,156 @@
+import { guards } from '@flux/protocol';
+
+import { DaemonError } from './daemon-error.ts';
+import type { QuerySlot } from './pr-poller-query.ts';
+import { prPollerRef } from './pr-poller-ref.ts';
+
+// Reads one GraphQL response (pr-poller-query.ts) into the cached state of each pull request
+// asked for (ADR 0045 § 2). A PR GitHub answered null for carries an entry in `errors` too (and gh
+// exits 1 over it); it is null here only when that error says it does not exist. Any field of an
+// unexpected shape reads as empty rather than failing the batch.
+
+const { isRecord, isString, isNumber } = guards;
+
+// A check run (`conclusion` null until it completes) or a commit status (`PENDING` and
+// `EXPECTED` read as null, still to come), under one shape.
+export interface PrCheck {
+  name: string;
+  conclusion: string | null;
+}
+
+export interface PrReview {
+  state: string;
+  author: string;
+  submittedAt: string;
+}
+
+export interface PrState {
+  repo: string;
+  number: number;
+  url: string;
+  // `OPEN`, `MERGED` or `CLOSED`.
+  state: string;
+  // The PR author's login; empty when GitHub names none (a deleted account).
+  author: string;
+  headRef: string;
+  headSha: string;
+  mergeable: string;
+  mergeStateStatus: string;
+  reviewDecision: string | null;
+  labels: string[];
+  // Oldest first, the last thirty.
+  reviews: PrReview[];
+  // The rollup over the head commit's checks: `SUCCESS`, `FAILURE`, `ERROR`, `PENDING`,
+  // `EXPECTED`, or null when it has none.
+  checks: { state: string | null; runs: PrCheck[] };
+}
+
+export interface RateLimit {
+  remaining: number;
+  resetAt: string;
+}
+
+export interface PollResult {
+  // Null for a PR GitHub says does not exist; absent for one it could not answer about.
+  prs: Map<string, PrState | null>;
+  rateLimit: RateLimit | null;
+}
+
+const str = (v: unknown): string => (isString(v) ? v : '');
+
+const nodes = (v: unknown): unknown[] =>
+  isRecord(v) && Array.isArray(v['nodes']) ? v['nodes'] : [];
+
+const check = (node: unknown): PrCheck[] => {
+  if (!isRecord(node)) return [];
+  if (node['__typename'] === 'StatusContext') {
+    const state = str(node['state']);
+    const done = state !== 'PENDING' && state !== 'EXPECTED' && state !== '';
+    return [{ name: str(node['context']), conclusion: done ? state : null }];
+  }
+  const conclusion = node['conclusion'];
+  return [{ name: str(node['name']), conclusion: isString(conclusion) ? conclusion : null }];
+};
+
+const review = (node: unknown): PrReview[] => {
+  if (!isRecord(node)) return [];
+  const author = isRecord(node['author']) ? str(node['author']['login']) : '';
+  return [{ state: str(node['state']), author, submittedAt: str(node['submittedAt']) }];
+};
+
+const checksOf = (pr: Record<string, unknown>): PrState['checks'] => {
+  const [head] = nodes(pr['commits']);
+  const commit = isRecord(head) ? head['commit'] : null;
+  const rollup = isRecord(commit) ? commit['statusCheckRollup'] : null;
+  if (!isRecord(rollup)) return { state: null, runs: [] };
+  return {
+    state: str(rollup['state']),
+    runs: nodes(rollup['contexts']).flatMap((node) => check(node)),
+  };
+};
+
+const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
+  repo: prPollerRef.repoOf(slot.ref),
+  number: slot.ref.number,
+  url: str(pr['url']),
+  state: str(pr['state']),
+  author: isRecord(pr['author']) ? str(pr['author']['login']) : '',
+  headRef: str(pr['headRefName']),
+  headSha: str(pr['headRefOid']),
+  mergeable: str(pr['mergeable']),
+  mergeStateStatus: str(pr['mergeStateStatus']),
+  reviewDecision: isString(pr['reviewDecision']) ? pr['reviewDecision'] : null,
+  labels: nodes(pr['labels']).flatMap((l) => (isRecord(l) ? [str(l['name'])] : [])),
+  reviews: nodes(pr['reviews']).flatMap((node) => review(node)),
+  checks: checksOf(pr),
+});
+
+const rateLimitOf = (data: Record<string, unknown>): RateLimit | null => {
+  const limit = data['rateLimit'];
+  return isRecord(limit) &&
+    isNumber(limit['remaining']) &&
+    isString(limit['resetAt']) &&
+    Number.isFinite(Date.parse(limit['resetAt']))
+    ? { remaining: limit['remaining'], resetAt: limit['resetAt'] }
+    : null;
+};
+
+const errorsOf = (root: Record<string, unknown>): Record<string, unknown>[] =>
+  Array.isArray(root['errors']) ? root['errors'].filter((e) => isRecord(e)) : [];
+
+// An answer with no `data` at all is a failure, named by GitHub's own messages: GraphQL's
+// `errors`, or the REST-shaped `message` a secondary rate limit or a bad token answers with.
+// Text that is not JSON throws from the parse.
+const dataOf = (root: unknown): Record<string, unknown> => {
+  if (isRecord(root) && isRecord(root['data'])) return root['data'];
+  const record = isRecord(root) ? root : {};
+  const messages = [record, ...errorsOf(record)].flatMap((e) =>
+    isString(e['message']) ? [e['message']] : [],
+  );
+  throw new DaemonError('gh_error', messages.join('; ') || 'GitHub answered without data');
+};
+
+// The aliases GitHub says do not exist (`NOT_FOUND`, at `r0` or `r0.p1`): only those PRs are gone.
+// A null for any other reason (no access through SSO, a scope, an error deeper in the PR) says
+// nothing about the PR, so it is left out of the result and polled again.
+const notFound = (root: Record<string, unknown>): Set<string> =>
+  new Set(
+    errorsOf(root)
+      .filter((e) => e['type'] === 'NOT_FOUND' && Array.isArray(e['path']))
+      .map((e) => (Array.isArray(e['path']) ? e['path'].join('.') : '')),
+  );
+
+export const prPollerParse = (text: string, slots: QuerySlot[]): PollResult => {
+  const root: unknown = JSON.parse(text);
+  const data = dataOf(root);
+  const gone = notFound(isRecord(root) ? root : {});
+  const prs = new Map<string, PrState | null>();
+  for (const slot of slots) {
+    const repo = data[slot.repo];
+    const pr = isRecord(repo) ? repo[slot.pr] : null;
+    const key = prPollerRef.key(slot.ref);
+    if (isRecord(pr)) prs.set(key, prState(slot, pr));
+    else if (gone.has(slot.repo) || gone.has(`${slot.repo}.${slot.pr}`)) prs.set(key, null);
+  }
+  return { prs, rateLimit: rateLimitOf(data) };
+};

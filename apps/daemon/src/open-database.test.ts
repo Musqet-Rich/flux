@@ -35,6 +35,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     'hold_owed',
     'inbox',
     'operator_holds',
+    'pr_watch',
     'push_subscriptions',
     'report_defaults',
     'report_sends',

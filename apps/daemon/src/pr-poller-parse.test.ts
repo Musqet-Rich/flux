@@ -1,0 +1,125 @@
+import { expect, test } from 'vitest';
+
+import { githubFixture } from '../test/github-fixture.ts';
+import { prPollerParse } from './pr-poller-parse.ts';
+import { prPollerQuery } from './pr-poller-query.ts';
+
+// The poller's parser against GitHub's own answers to the poller's own query (ADR 0045), captured
+// by fixtures/github/capture.ts: five PRs of one repository (a labelled dependabot PR with a failed
+// check, and merged ones), and a batch with a PR that does not exist.
+
+test('the captured query is the one the builder makes today', () => {
+  for (const name of ['pr-batch', 'pr-missing', 'pr-reviews']) {
+    const { capturedQuery, queries } = githubFixture(name);
+    expect(queries).toEqual([capturedQuery]);
+  }
+});
+
+test('reads state, author, head, mergeability, reviews and the check rollup of each PR', () => {
+  const { body, slots } = githubFixture('pr-batch');
+  const { prs, rateLimit } = prPollerParse(body, slots);
+  expect(prs.get('acme-acme/flux#104')).toMatchObject({
+    repo: 'Acme-Acme/flux',
+    number: 104,
+    url: 'https://github.com/Acme-Acme/flux/pull/104',
+    state: 'OPEN',
+    author: 'dependabot',
+    headRef: 'dependabot/github_actions/actions/upload-artifact-7.0.2',
+    headSha: expect.stringMatching(/^504d36c62259/u),
+    mergeable: 'UNKNOWN',
+    mergeStateStatus: 'UNKNOWN',
+    reviewDecision: null,
+    labels: ['dependencies', 'github_actions'],
+    reviews: [],
+    checks: {
+      state: 'FAILURE',
+      runs: expect.arrayContaining([
+        { name: 'audit (prod deps, fail on high or critical)', conclusion: 'FAILURE' },
+        { name: 'check (node 26)', conclusion: 'SUCCESS' },
+      ]),
+    },
+  });
+  expect(prs.get('acme-acme/flux#147')).toMatchObject({
+    state: 'MERGED',
+    checks: { state: 'SUCCESS' },
+  });
+  expect(prs.get('acme-acme/flux#148')).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN' });
+  expect(prs.size).toBe(5);
+  expect(rateLimit).toEqual({ remaining: 4303, resetAt: '2026-12-05T09:42:17Z' });
+});
+
+test('a PR GitHub cannot find is null and the rest of the batch still reads', () => {
+  const { body, slots } = githubFixture('pr-missing');
+  const { prs } = prPollerParse(body, slots);
+  expect(prs.get('acme-acme/flux#99999')).toBeNull();
+  expect(prs.get('acme-acme/flux#104')).toMatchObject({
+    state: 'OPEN',
+    checks: { state: 'FAILURE' },
+  });
+});
+
+test('an answer without data fails with GitHub messages, or says it had none', () => {
+  const limited = '{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}';
+  expect(() => prPollerParse(limited, [])).toThrow('API rate limit exceeded');
+  expect(() => prPollerParse('{}', [])).toThrow('GitHub answered without data');
+  const secondary = '{"message":"You have exceeded a secondary rate limit","status":"403"}';
+  expect(() => prPollerParse(secondary, [])).toThrow('secondary rate limit');
+  expect(() => prPollerParse('not json', [])).toThrow(SyntaxError);
+});
+
+test('a commit status reads as a check, pending until it settles; odd shapes read as empty', () => {
+  const slots = prPollerQuery([{ owner: 'o', name: 'r', number: 1 }]).flatMap((q) => q.slots);
+  const statuses = [
+    { __typename: 'StatusContext', context: 'ci/legacy', state: 'PENDING' },
+    { __typename: 'StatusContext', context: 'ci/other', state: 'FAILURE' },
+    'junk',
+  ];
+  const pr = {
+    state: 'OPEN',
+    reviews: { nodes: [{ state: 'COMMENTED', submittedAt: 'x', author: null }, 3] },
+    labels: { nodes: [{ name: 'bug' }, null] },
+    commits: {
+      nodes: [
+        { commit: { statusCheckRollup: { state: 'FAILURE', contexts: { nodes: statuses } } } },
+      ],
+    },
+  };
+  const { prs, rateLimit } = prPollerParse(JSON.stringify({ data: { r0: { p0: pr } } }), slots);
+  expect(prs.get('o/r#1')).toMatchObject({
+    url: '',
+    labels: ['bug'],
+    reviews: [{ state: 'COMMENTED', author: '', submittedAt: 'x' }],
+    checks: {
+      state: 'FAILURE',
+      runs: [
+        { name: 'ci/legacy', conclusion: null },
+        { name: 'ci/other', conclusion: 'FAILURE' },
+      ],
+    },
+  });
+  expect(rateLimit).toBeNull();
+});
+
+test('a null GitHub says nothing of is left out; an unreadable reset time is no rate limit', () => {
+  const slots = prPollerQuery([{ owner: 'o', name: 'r', number: 1 }]).flatMap((q) => q.slots);
+  const body = {
+    data: { rateLimit: { remaining: 1, resetAt: 'soon' }, r0: { p0: null } },
+    errors: [{ type: 'FORBIDDEN', path: ['r0', 'p0'], message: 'SSO' }],
+  };
+  const { prs, rateLimit } = prPollerParse(JSON.stringify(body), slots);
+  expect(prs.size).toBe(0);
+  expect(rateLimit).toBeNull();
+});
+
+test('a repository GitHub cannot find takes every PR asked of it', () => {
+  const slots = prPollerQuery([
+    { owner: 'o', name: 'gone', number: 1 },
+    { owner: 'o', name: 'gone', number: 2 },
+  ]).flatMap((q) => q.slots);
+  const body = { data: { r0: null }, errors: [{ type: 'NOT_FOUND', path: ['r0'], message: 'x' }] };
+  const { prs } = prPollerParse(JSON.stringify(body), slots);
+  expect([...prs]).toEqual([
+    ['o/gone#1', null],
+    ['o/gone#2', null],
+  ]);
+});

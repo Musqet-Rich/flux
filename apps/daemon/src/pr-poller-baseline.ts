@@ -1,0 +1,63 @@
+import type { PrChanged } from '@flux/protocol';
+
+// What one session has been told about one pull request (ADR 0045 § 5): the head last seen, the
+// checks verdict and the newest review told, and whether the merge or a close was told. The
+// poller diffs each fetch against it and keeps it in `pr_watch`, so a daemon that comes back
+// reports only what the session was not told. A PR newly watched starts from the session's log
+// (`fold` over its `pr.changed` events).
+
+export interface Baseline {
+  headSha: string | null;
+  // `<sha>:passed` or `<sha>:failed`.
+  verdict: string | null;
+  // `submittedAt` of the newest review told, and the author of each told at that instant, so a
+  // second review in the same second is still told and a dismissal (a new state, the same author
+  // and time) is not.
+  reviewedAt: string | null;
+  reviewedKeys: string[];
+  // Merged is the end: never watched again. A closed PR can be reopened, so a close is only
+  // remembered, to be logged once.
+  merged: boolean;
+  closed: boolean;
+  // The next sight only records what it sees and logs nothing: a PR from before this daemon
+  // watched PRs, whose history is not news (ADR 0045 § 6).
+  quiet: boolean;
+}
+
+const empty = (): Baseline => ({
+  headSha: null,
+  verdict: null,
+  reviewedAt: null,
+  reviewedKeys: [],
+  merged: false,
+  closed: false,
+  quiet: false,
+});
+
+const reviewKey = (author: string): string => author;
+
+// The baseline after one more review is logged.
+const reviewed = (base: Baseline, at: string, key: string): Baseline => {
+  if (base.reviewedAt !== null && base.reviewedAt > at) return base;
+  const keys = base.reviewedAt === at ? [...base.reviewedKeys, key] : [key];
+  return { ...base, reviewedAt: at, reviewedKeys: keys };
+};
+
+const step = (base: Baseline, event: PrChanged): Baseline => {
+  const next = { ...base, headSha: event.headSha === '' ? base.headSha : event.headSha };
+  if (event.change === 'checks_passed') return { ...next, verdict: `${event.headSha}:passed` };
+  if (event.change === 'checks_failed') return { ...next, verdict: `${event.headSha}:failed` };
+  if (event.change === 'review') {
+    const key = reviewKey(event.reviewer ?? '');
+    return reviewed(next, event.reviewedAt ?? '', key);
+  }
+  if (event.change === 'merged') return { ...next, merged: true };
+  if (event.change === 'closed') return { ...next, closed: true };
+  return next;
+};
+
+// The session's `pr.changed` payloads for this PR, oldest first.
+const fold = (events: PrChanged[]): Baseline =>
+  events.reduce((base, event) => step(base, event), empty());
+
+export const prPollerBaseline = { empty, fold, after: step, reviewKey };

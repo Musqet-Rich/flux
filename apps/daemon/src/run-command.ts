@@ -12,6 +12,10 @@ export interface RunOptions {
   // Error code for a non-zero exit, a missing binary or a timeout.
   code: RpcErrorCode;
   timeoutMs?: number;
+  // A non-zero exit that still printed a JSON object resolves with it: `gh api graphql` exits 1
+  // when the answer carries `errors` (one PR of a batch not found) beside good `data`. Anything
+  // else fails as usual, with stderr.
+  outputOnFailure?: boolean;
 }
 
 const maxBuffer = 64 * 1024 * 1024;
@@ -74,8 +78,9 @@ export const runCommand = (command: string, args: string[], options: RunOptions)
     });
     child.on('close', (code, signal) => {
       const stdout = Buffer.concat(out).toString('utf8');
+      const kept = options.outputOnFailure === true && stdout.trimStart().startsWith('{');
       if (timedOut) fail(`${command} timed out`);
-      else if (code !== 0)
+      else if (code !== 0 && !kept)
         fail(failure(command, { code, signal }, Buffer.concat(err).toString('utf8'), stdout));
       else if (!settled) {
         settled = true;
