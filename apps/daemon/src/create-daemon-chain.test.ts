@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, test } from 'vitest';
 
 import { daemonDevice } from '../test/daemon-device.ts';
@@ -23,6 +24,7 @@ afterEach(async () => {
   await daemon.stop();
   await relay.close();
   delete process.env['FLUX_FAKE_FIXTURE'];
+  delete process.env['FLUX_FAKE_HANG_PREFIX'];
 });
 
 const setup = async (chainGate?: boolean) => {
@@ -46,7 +48,7 @@ const setup = async (chainGate?: boolean) => {
   await relay.host();
   const d = await device();
   await pair(d);
-  return { d, repo };
+  return { d, repo, root };
 };
 
 const { device, call, pair, untilEvent } = daemonDevice({
@@ -99,4 +101,35 @@ test('with the gate on an operator turn on a routed captain is routed to its man
   expect(routed).toMatchObject({
     event: { session: cap.session, payload: { target: fm.session, kind: 'note', waking: false } },
   });
+});
+
+// The operator hold end to end (ADR 0042 § 5): interrupting a routed captain's running turn holds
+// it, shown as the `held` chip; the operator's next send makes it a send's hold, which shows none.
+test('with the gate on an operator interrupt holds a captain, and their send moves the hold on', async () => {
+  process.env['FLUX_FAKE_FIXTURE'] = join(fixtures, 'session-two-turns.jsonl');
+  process.env['FLUX_FAKE_HANG_PREFIX'] = 'wait';
+  const { d, repo, root } = await setup(true);
+  await call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] });
+  const create = async (branch: string, extra: object) =>
+    (await call(d, 'sessions.create', { repo, branch, harness: 'claude', ...extra })) as {
+      session: string;
+    };
+  const fm = await create('flux/fm', { agent: 'marshal' });
+  const cap = await create('flux/cap', { parent: fm.session });
+  // The hold's row, read beside the daemon.
+  const kind = (): unknown => {
+    const db = new DatabaseSync(join(root, 'data', 'flux.sqlite'), { readOnly: true });
+    const row = db.prepare('SELECT kind FROM operator_holds WHERE session = ?').get(cap.session);
+    db.close();
+    return row?.['kind'];
+  };
+  const chip = async (): Promise<unknown> => {
+    const list = (await call(d, 'sessions.list', {})) as { session: string; attention?: string }[];
+    return list.find((s) => s.session === cap.session)?.attention;
+  };
+  await call(d, 'agent.send', { session: cap.session, text: 'wait for me' });
+  await call(d, 'agent.interrupt', { session: cap.session });
+  expect([await chip(), kind()]).toEqual(['held', 'interrupt']);
+  await call(d, 'agent.send', { session: cap.session, text: 'go' });
+  expect([await chip(), kind()]).toEqual([expect.not.stringMatching(/^held$/u), 'send']);
 });

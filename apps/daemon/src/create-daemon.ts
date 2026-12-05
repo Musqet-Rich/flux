@@ -146,6 +146,7 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
   parts.services.delivery.stop();
+  parts.services.holds.stop();
   parts.shell.stopAll();
   parts.transport.stop();
   parts.services.asks.close();
@@ -216,7 +217,8 @@ const env = (config: DaemonConfig) => ({
 
 // Events go to the notifier, then to every device, the live frame stamped `alert` when the
 // notifier judged it worth a push (ADR 0042 § 13), so a device rings exactly when the box pushes.
-// The router (ADR 0042 § 5) reads them next, and emits its own `routed` events back through here;
+// The operator holds (§ 5) read them next, for the turns that end a hold; then the router
+// (ADR 0042 § 5), which emits its own `routed` events back through here;
 // then the attention tracker (§ 17), so it reads an inbox the router has already written; then
 // delivery (§ 7), which wakes managers from that inbox. The account usage files a `rate_limit`
 // reading first, so a `session.account` frame for a `/login` it finds reaches the devices before
@@ -225,7 +227,7 @@ const emitter =
   (
     notifier: Pick<Notifier, 'notify'>,
     transport: () => HostTransport,
-    sinks: Pick<Services, 'router' | 'attention' | 'accountUsage' | 'delivery'>,
+    sinks: Pick<Services, 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds'>,
   ) =>
   (event: FluxEvent): void => {
     sinks.accountUsage.observe(event);
@@ -233,6 +235,7 @@ const emitter =
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
+    sinks.holds.observe(event);
     sinks.router.observe(event);
     sinks.attention.observe(event);
     sinks.delivery.observe(event);
@@ -245,7 +248,10 @@ const signals = (
   notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
   transport: () => HostTransport,
   config: DaemonConfig,
-  services: Pick<Services, 'context' | 'router' | 'attention' | 'accountUsage' | 'delivery'>,
+  services: Pick<
+    Services,
+    'context' | 'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds'
+  >,
 ) => {
   const { context, router, attention } = services;
   // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
@@ -256,6 +262,7 @@ const signals = (
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
   router.connect({ emit, push: notifier.push, ...gate });
   attention.connect({ emitEphemeral, ...gate });
+  services.holds.connect({ push: notifier.push, changed: attention.treeChanged, ...gate });
   context.auto?.connect(gate);
   context.connect({ emitEphemeral, push: notifier.push, routeHigh: router.contextHigh });
   const read = config.claudeAccount;

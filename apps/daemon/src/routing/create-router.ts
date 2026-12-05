@@ -40,8 +40,10 @@ export interface Router extends RouterOverride {
   closed: (session: string) => void;
   // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts).
   forget: (session: string) => void;
-  // What kept the session active under § 4's quiet test has ended (a hold, S2-14's): a routed
-  // captain now quiet raises its `idle` (§ 22).
+  // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
+  note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
+  // What kept the session active under § 4's quiet test has ended (an operator hold, § 5): a
+  // routed captain now quiet raises its `idle` (§ 22).
   quietChanged: (session: string) => void;
   // The session's process exited, `caused` by an interrupt or a close, or not: only the current
   // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
@@ -57,7 +59,7 @@ export interface RouterOptions extends Pick<
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
-  // § 4's send hold (S2-14); none until then. The clock and timers § 22's late `idle` uses.
+  // § 4's operator hold (hold/create-holds.ts); none when absent. The clock and timers § 22's late `idle` uses.
   held?: PartsInput['held'];
   now?: () => number;
   schedule?: PartsInput['schedule'];
@@ -169,6 +171,12 @@ export const createRouter = (options: RouterOptions): Router => {
     },
     limited: (session, since) => {
       if (open()) parts.limited(session, since);
+    },
+    note: (child, notes) => {
+      if (open())
+        safely(`session ${child}`, () => {
+          parts.write(child, { copies: [], notes });
+        });
     },
     contextHigh: (session, level, tokens) => open() && high(session, level, tokens),
     operatorWrote: (session, seq) => {
