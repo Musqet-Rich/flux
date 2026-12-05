@@ -10,7 +10,7 @@ import { routeMarks } from './route-marks.ts';
 import { routeTurn } from './route-turn.ts';
 import type { PartsOptions } from './turn-sources.ts';
 import { turnSources } from './turn-sources.ts';
-import type { RowOf, TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
+import type { RowOf, TurnEnd, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // The router's moving parts (create-router.ts): a tally per session, each turn routed at its end
@@ -102,12 +102,10 @@ const quietParts = (input: PartsInput, tallies: State['tallies']) => {
   const write = (child: string, drafts: Drafts): void => {
     routeTurn.write(input, child, drafts);
   };
-  // A write the operator or a manager sent that no turn has taken (a nudge sequence's own rows,
-  // which a `{self}` turn leaves in the tally, are not new work).
-  const sent = (s: string, w: TallyWrite): boolean =>
-    w.operator || input.reports.sendOf(s, w.seq) !== undefined;
+  // Between turns every write left is untaken; a nudge sequence's own rows, which a `{self}` turn
+  // leaves in the tally, are not new work.
   const unconsumed = (s: string): boolean =>
-    tallies.get(s)?.writes.some((w) => sent(s, w)) === true;
+    turnSources.anySent(input, s, tallies.get(s)?.writes ?? []);
   const watch = idleWatch({ ...input, probe: quiet, unconsumed, tasks, write });
   return { tasks, quiet, write, watch };
 };
@@ -119,10 +117,14 @@ export const routeParts = (input: PartsInput): Parts => {
   const o: PartsOptions = { ...input, quiet, idle: watch };
   return {
     write,
+    // The idle lane sees every event even when routing one throws (create-router.ts logs it).
     observe: (event) => {
-      tasks.observe(event, input.now());
-      observe(o, st, event);
-      watch.observe(event);
+      try {
+        tasks.observe(event, input.now());
+        observe(o, st, event);
+      } finally {
+        watch.observe(event);
+      }
     },
     quietChanged: (session) => {
       watch.recheck(session);

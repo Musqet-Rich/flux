@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { quietRig } from '../../test/quiet-rig.ts';
 import { routerHarness } from '../../test/router-harness.ts';
@@ -112,4 +112,57 @@ test('an idle pending when routing goes off is never raised, by its timer or a r
   t.router.exited('c', false);
   rig.advance(60 * minute);
   expect(kinds(t, 'g')).toEqual([['c', 'done', 'queued', true, false]]);
+});
+
+const needs = [{ level: 'info' as const, summary: 'status: stuck / needs: a key / next: wait' }];
+
+test('a quiet each turn whose only question is a repeat wakes for idle; new work takes it back', () => {
+  const t = routerHarness(true, quietRig.create().options);
+  t.turn('c', { ...fromG(t), notifies: needs });
+  t.wake('g', ['e1']);
+  quietRig.settleWake(t, 'delivered');
+  t.turn('c', { notifies: needs });
+  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'needs', 'queued', true, true]);
+  t.turn('c', { ...fromG(t), end: 'open' });
+  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'needs', 'queued', false, false]);
+});
+
+// `c`'s late idle went in a wake to `g`, then `c` got new work.
+const staleIdle = () => {
+  const { rig, t } = quietRig.pendingIdle();
+  rig.advance(30 * minute);
+  t.wake('g', ['e2']);
+  t.turn('c', { ...fromG(t), end: 'open' });
+  return t;
+};
+
+test("a stale late idle is dropped by an archive's move and by routing off, never pushed", () => {
+  const moved = staleIdle();
+  moved.sessions.setArchived('g', true);
+  moved.router.archived('g');
+  expect(quietRig.queuedAbout(moved, 'fm', 'c')).toEqual(['done', 'note']);
+  const off = staleIdle();
+  off.settings.setRouting(false);
+  off.router.switched(false);
+  expect(off.pushes.map((p) => p.type)).toEqual(['notify']);
+  expect(kinds(off, 'g').map((e) => e[2])).toEqual(['escalated', 'dropped']);
+});
+
+test('a late idle the phone gets instead pushes under its own toggle, saying so', () => {
+  const { rig, t } = quietRig.pendingIdle();
+  rig.advance(30 * minute);
+  t.settings.setRouting(false);
+  t.router.switched(false);
+  expect(t.pushes.at(-1)).toEqual({ session: 'c', type: 'idle', summary: 'idle, nothing queued' });
+});
+
+test('a fault in a timer, an exit or a hold ending is logged, never thrown', () => {
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { rig, t } = quietRig.pendingIdle();
+  rig.c.broken = true;
+  t.router.quietChanged('c');
+  t.router.exited('c', false);
+  rig.fire();
+  expect(logged).toHaveBeenCalledTimes(3);
+  logged.mockRestore();
 });

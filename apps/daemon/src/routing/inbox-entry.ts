@@ -40,6 +40,8 @@ export interface NewEntry {
   also?: string[];
   // § 22's idle lane: the child was quiet when the turn ended ("idle, nothing queued").
   idle?: boolean;
+  // The flag alone made it waking: a § 19 repeat's entry (route-drafts.ts).
+  idleWoke?: boolean;
 }
 
 export interface InboxEntry {
@@ -54,6 +56,8 @@ export interface InboxEntry {
   operator: string | null;
   also: string[];
   idle: boolean;
+  // The child got new work while it was in flight (create-inbox-store.ts `unidle`).
+  stale: boolean;
   operatorPushed: boolean;
   stuckExempt: boolean;
   state: EntryState;

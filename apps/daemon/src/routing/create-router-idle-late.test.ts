@@ -9,24 +9,10 @@ import { routerHarness } from '../../test/router-harness.ts';
 
 const { minute, done, fromG, withTask, kinds } = quietRig;
 
-// `c` ends a turn from `g` with a task open: a done queued, an idle pending.
-const pendingIdle = () => {
-  const rig = quietRig.create();
-  const t = routerHarness(true, rig.options);
-  withTask(t, 'c');
-  return { rig, t };
-};
-
-// The wake carrying `g`'s in-flight entries fails, so they go back to `queued`.
+const { pendingIdle, queuedAbout } = quietRig;
 const failWake = (t: RouterHarness): void => {
-  for (const e of t.inbox.entries('g', ['in_flight'])) {
-    t.inbox.settle('g', e.wakeSeq ?? 0, 'failed');
-  }
+  quietRig.settleWake(t);
 };
-
-// The kinds of `manager`'s queued entries about `child`.
-const queuedAbout = (t: RouterHarness, manager: string, child: string) =>
-  t.inbox.entries(manager, ['queued']).flatMap((e) => (e.child === child ? [e.kind] : []));
 
 const idleOnly = [['c', 'idle', 'queued', true, false]];
 const doneQueued = ['c', 'done', 'queued', true, false];

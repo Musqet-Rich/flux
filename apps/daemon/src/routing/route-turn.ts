@@ -10,12 +10,12 @@ import { subtreeQuiet } from './subtree-quiet.ts';
 import type { PartsOptions } from './turn-sources.ts';
 import { turnSources } from './turn-sources.ts';
 import { wakeQuestion } from './wake-question.ts';
-import type { TurnEnd, TurnTally } from './turn-tally.ts';
+import type { TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
 
 // A routed turn's end and a raised ask, written to the inboxes (ADR 0042 §§ 5, 19), each entry
 // with its `routed` event in one transaction, emitted after it commits.
 
-const { writesOf, operatorMessage, modeOf, sourcesOf } = turnSources;
+const { writesOf, operatorMessage, modeOf, sourcesOf, anySent } = turnSources;
 
 type Writing = Pick<PartsOptions, 'inbox' | 'log' | 'emit' | 'newId'>;
 
@@ -58,6 +58,11 @@ const managerFacts = (o: PartsOptions, tree: TreeIndex, session: string, sources
       }
     : null;
 
+const untaken = (o: PartsOptions, session: string, t: TurnTally): TallyWrite[] => {
+  const taken = writesOf(o, session, t);
+  return t.writes.filter((w) => !taken.includes(w));
+};
+
 // § 22's idle lane for the turn (idle-lane.ts): whether it left a routed captain quiet.
 const idleOf = (
   o: PartsOptions,
@@ -69,7 +74,7 @@ const idleOf = (
     ...f,
     chain: o.tree().get(session)?.chain === true,
     interrupted: t.interrupted,
-    unconsumed: writesOf(o, session, t).length < t.writes.length,
+    unconsumed: anySent(o, session, untaken(o, session, t)),
     held: o.quiet.held(session),
     tasks: o.quiet.tasks(session),
     batch:

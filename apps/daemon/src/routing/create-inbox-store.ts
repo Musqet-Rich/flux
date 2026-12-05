@@ -54,6 +54,13 @@ export interface InboxStore {
 
 const open = `state IN ('queued', 'in_flight')`;
 
+// The idle flag goes (`inbox.idle` bits: 1 the flag, 2 stale in flight, 4 waking only by the
+// flag), and with it a waking the flag alone gave, unless an entry it superseded was waking.
+const unflag = `waking = CASE WHEN idle & 4 AND NOT EXISTS (SELECT 1 FROM inbox o
+    WHERE o.manager = inbox.manager AND o.waking = 1
+      AND o.id IN (SELECT value FROM json_each(inbox.supersedes))) THEN 0 ELSE waking END,
+  idle = NULL`;
+
 // Back to `queued`, unbound, counting a failure or not.
 const requeued = (db: DatabaseSync, failure: string) =>
   db.prepare(
@@ -125,7 +132,7 @@ const overrideStatements = (db: DatabaseSync) => ({
       WHERE child = ? AND kind = 'idle' AND state = 'queued'`,
   ),
   clearIdle: db.prepare(
-    `UPDATE inbox SET idle = NULL, updated_at = ? WHERE child = ? AND state = 'queued' AND idle & 1`,
+    `UPDATE inbox SET ${unflag}, updated_at = ? WHERE child = ? AND state = 'queued' AND idle & 1`,
   ),
   // In flight, it can't be taken back yet: marked stale (`idle` bit 2) for `settle` to.
   markStale: db.prepare(
@@ -133,7 +140,7 @@ const overrideStatements = (db: DatabaseSync) => ({
       WHERE child = ? AND state = 'in_flight' AND (kind = 'idle' OR idle & 1)`,
   ),
   unstale: db.prepare(
-    `UPDATE inbox SET state = CASE WHEN kind = 'idle' THEN 'dropped' ELSE state END, idle = NULL,
+    `UPDATE inbox SET state = CASE WHEN kind = 'idle' THEN 'dropped' ELSE state END, ${unflag},
       updated_at = ? WHERE manager = ? AND id = ? AND state = 'queued' AND idle & 2 RETURNING *`,
   ),
 });
@@ -181,7 +188,7 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     ask_id: entry.askId ?? null,
     operator: entry.operator ?? null,
     also: entry.also === undefined || entry.also.length === 0 ? null : JSON.stringify(entry.also),
-    idle: flag(entry.idle === true),
+    idle: entry.idle === true ? 1 | (entry.idleWoke === true ? 4 : 0) : null,
     wake_seq: null,
     created_at: at,
     updated_at: at,
@@ -265,6 +272,22 @@ const back = (
   if (fresh.state === 'queued') requeue(st, fresh, at);
 };
 
+// § 15's move of `from`'s open inbox to `to`. One gone stale in flight comes back as `settle`
+// brings it back (`back`): a late `idle` dropped, any other unflagged.
+const moveAll = (
+  st: Statements & ReturnType<typeof overrideStatements>,
+  at: string,
+  from: string,
+  to: string,
+) => {
+  const moved = listed(st.move.all(to, at, from));
+  st.dropAll.run(at, from);
+  const kept = moved.map((e) => listed(st.unstale.all(at, e.manager, e.id))[0] ?? e);
+  const queued = kept.filter((e) => e.state === 'queued');
+  for (const e of queued) coalesceMoved(st, e, at);
+  return queued;
+};
+
 export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore => {
   const st = { ...statements(db), ...overrideStatements(db) };
   const stamp = (): string => now().toISOString();
@@ -300,14 +323,7 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     dropAsk: (askId) => listed(st.dropAsk.all(stamp(), askId)),
     drop: (manager, id) => Number(st.drop.run(stamp(), manager, id).changes) > 0,
     about: (child) => listed(st.about.all(child)),
-    move: (from, to) =>
-      atomically(db, () => {
-        const at = stamp();
-        const moved = listed(st.move.all(to, at, from));
-        st.dropAll.run(at, from);
-        for (const e of moved) coalesceMoved(st, e, at);
-        return moved;
-      }),
+    move: (from, to) => atomically(db, () => moveAll(st, stamp(), from, to)),
     unidle: (child) => {
       unidle(db, st, stamp(), child);
     },

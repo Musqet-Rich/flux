@@ -26,7 +26,7 @@ export interface PartsOptions extends QuietParts {
 
 // A write's sender: its `report_sends` row's manager, or the operator; null for neither (a nudge
 // sequence's own row).
-const senderOf = (o: PartsOptions, session: string, w: TallyWrite): string | null => {
+const senderOf = (o: Pick<PartsOptions, 'reports'>, session: string, w: TallyWrite) => {
   const send = o.reports.sendOf(session, w.seq);
   if (send !== undefined) return `manager:${send.manager}`;
   return w.operator ? 'operator' : null;
@@ -68,10 +68,16 @@ const sourcesOf = (o: PartsOptions, session: string, t: TurnTally): string[] => 
   return [...new Set([...t.provenance, ...writes, ...interrupt])];
 };
 
+// Whether any of `writes` is new work: sent by the operator or a manager, not a nudge sequence's
+// own row (§ 22's "no unconsumed write").
+const anySent = (o: Pick<PartsOptions, 'reports'>, session: string, writes: TallyWrite[]) =>
+  writes.some((w) => senderOf(o, session, w) !== null);
+
 export const turnSources: {
+  anySent: typeof anySent;
   foldsOf: typeof foldsOf;
   writesOf: typeof writesOf;
   operatorMessage: typeof operatorMessage;
   modeOf: typeof modeOf;
   sourcesOf: typeof sourcesOf;
-} = { foldsOf, writesOf, operatorMessage, modeOf, sourcesOf };
+} = { anySent, foldsOf, writesOf, operatorMessage, modeOf, sourcesOf };
