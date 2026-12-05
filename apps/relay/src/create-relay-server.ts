@@ -35,8 +35,11 @@ export interface RelayServer {
 
 // engineering.md § Security. `wss:` for the relay itself; `data:` for QR and icons.
 // `blob:` for the thumbnails of image attachments, which the PWA fetches over the channel and
-// shows from object URLs (ADR 0020).
-const csp = "default-src 'self'; connect-src 'self' wss:; img-src 'self' data: blob:";
+// shows from object URLs (ADR 0020). `frame-src https:` for the Preview tab (ADR 0044), which
+// frames the operator's own https address; the framed page runs on its own origin, and only
+// 'self' scripts still run here.
+const csp =
+  "default-src 'self'; connect-src 'self' wss:; img-src 'self' data: blob:; frame-src https:";
 const roomPath = /^\/ws\/([A-Za-z0-9_-]{22})$/u;
 const closeCodes = { policy: 1008, tooLarge: 1009, protocol: 1002 } as const;
 

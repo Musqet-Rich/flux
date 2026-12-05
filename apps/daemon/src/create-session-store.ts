@@ -5,7 +5,7 @@ import type {
   SessionState,
   SessionSummary,
 } from '@flux/protocol';
-import { settings } from '@flux/protocol';
+import { previewUrl, settings } from '@flux/protocol';
 import { existsSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -117,6 +117,10 @@ export interface SessionStore {
   // The session meter, read by the supervisor at each write; leaves `updated_at` alone, since a
   // toggle is not activity the list should sort by.
   setMeter: (session: string, on: boolean) => void;
+  // The Preview tab's URL (ADR 0044), null clearing it; stamps `updated_at` as a rename does. An
+  // address the device's browser will load, never the box, so anything but an http(s) one that
+  // `previewUrl.is` takes (a `javascript:` URL, say) is `bad_params` before it reaches a device.
+  setPreview: (session: string, url: string | null) => void;
   // The context columns, read and written whole; writing them leaves `updated_at` alone, since a
   // reading on every model call is not activity the list should sort by.
   context: (session: string) => ContextState;
@@ -185,7 +189,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, meter, ${contextColumns}, ${attentionColumns.read}`;
+const readColumns = `${columns}, head, down, meter, preview_url, ${contextColumns}, ${attentionColumns.read}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -246,17 +250,19 @@ const insertParams = (i: NewSession, ts: string): (string | number | null)[] => 
   i.chain === true ? 1 : null,
 ];
 
-// The tree columns (ADR 0042 § 1) and the meter flag, each only when set, so a session outside the
-// tree with no meter reads and lists exactly as it did before them.
+// The tree columns (ADR 0042 § 1), the meter flag and the Preview URL (ADR 0044), each only when
+// set, so a session outside the tree with neither reads and lists exactly as it did before them.
 const treeFields = (
   row: Record<string, unknown>,
-): Pick<SessionSummary, 'parent' | 'chain' | 'down' | 'meter'> => {
+): Pick<SessionSummary, 'parent' | 'chain' | 'down' | 'meter' | 'previewUrl'> => {
   const parent = stringOrUndefined(row['parent']);
+  const preview = stringOrUndefined(row['preview_url']);
   return {
     ...(parent === undefined ? {} : { parent }),
     ...(row['chain'] === 1 ? { chain: true } : {}),
     ...(row['down'] === 1 ? { down: true } : {}),
     ...(row['meter'] === 1 ? { meter: true } : {}),
+    ...(preview === undefined ? {} : { previewUrl: preview }),
   };
 };
 
@@ -307,6 +313,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.chain === true ? { chain: true } : {}),
   ...(record.down === true ? { down: true } : {}),
   ...(record.meter === true ? { meter: true } : {}),
+  ...(record.previewUrl === undefined ? {} : { previewUrl: record.previewUrl }),
   ...attentionColumns.copy(record),
 });
 
@@ -328,6 +335,7 @@ const prepareStatements = (db: DatabaseSync) => {
     archived: update('archived'),
     parent: update('parent'),
     chain: update('chain'),
+    previewUrl: update('preview_url'),
     meter: db.prepare('UPDATE sessions SET meter = ? WHERE session = ?'),
     context: db.prepare(
       `UPDATE sessions SET ${contextColumns
@@ -347,6 +355,13 @@ const setter =
     const changed = statement.run(value, now().toISOString(), session).changes;
     if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
   };
+
+// A Preview URL as `setPreview` takes it (SessionStore): null, or one `previewUrl.is` accepts.
+const checkedPreview = (url: string | null): string | null => {
+  if (url === null || previewUrl.is(url)) return url;
+  const limit = String(previewUrl.maxLength);
+  throw new DaemonError('bad_params', `not an http or https URL of at most ${limit} characters`);
+};
 
 // One column each, in the row of the session named.
 const setters = (
@@ -389,6 +404,9 @@ const setters = (
   setMeter: (session, on) => {
     const changed = st.meter.run(on ? 1 : null, session).changes;
     if (changed === 0) throw new DaemonError('not_found', `no session ${session}`);
+  },
+  setPreview: (session, url) => {
+    set(st.previewUrl, session, checkedPreview(url));
   },
 });
 

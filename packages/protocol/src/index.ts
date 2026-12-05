@@ -44,6 +44,7 @@ export { pairing } from './pairing.ts';
 export type { ProtocolErrorCode } from './protocol-error.ts';
 export { ProtocolError } from './protocol-error.ts';
 export { protocolVersion } from './protocol-version.ts';
+export { previewUrl } from './preview-url.ts';
 export { relayEndpoint } from './relay-endpoint.ts';
 export type { RelayControl, RelayJoin, RelayJoinError, RelayJoinReply } from './relay-message.ts';
 export { relayMessage } from './relay-message.ts';

@@ -85,7 +85,9 @@ test('serves the PWA with security headers and a SPA fallback', async () => {
   const index = await fetch(`http://127.0.0.1:${port}/`);
   expect(index.status).toBe(200);
   expect(await index.text()).toContain('flux');
-  expect(index.headers.get('content-security-policy')).toContain("default-src 'self'");
+  expect(index.headers.get('content-security-policy')).toBe(
+    "default-src 'self'; connect-src 'self' wss:; img-src 'self' data: blob:; frame-src https:",
+  );
   expect(index.headers.get('x-content-type-options')).toBe('nosniff');
   const asset = await fetch(`http://127.0.0.1:${port}/app.js`);
   expect(asset.headers.get('content-type')).toContain('javascript');

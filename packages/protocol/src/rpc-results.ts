@@ -55,6 +55,7 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isOptional(v['chain'], isBoolean) &&
   isOptional(v['down'], isBoolean) &&
   isOptional(v['meter'], isBoolean) &&
+  isOptional(v['previewUrl'], isString) &&
   isOptional(v['attention'], isString) &&
   isOptional(v['lastStatus'], isString) &&
   isOptional(v['unreadSeq'], isInteger);
@@ -128,7 +129,8 @@ export const rpcResults: ResultGuards = {
     isOptional(v['home'], isString) &&
     isOptional(v['context'], isBoolean) &&
     isOptional(v['alerts'], isBoolean) &&
-    isOptional(v['attention'], isBoolean),
+    isOptional(v['attention'], isBoolean) &&
+    isOptional(v['preview'], isBoolean),
   'events.sync': (v): v is RpcMethods['events.sync']['result'] =>
     isRecord(v) && isArrayOf(v['events'], fluxEvent.is) && isBoolean(v['complete']),
   'sessions.list': (v): v is SessionSummary[] => isArrayOf(v, isSessionSummary),
@@ -144,6 +146,7 @@ export const rpcResults: ResultGuards = {
   'sessions.setChain': isTreeChange,
   'sessions.setParent': isTreeChange,
   'sessions.setMeter': isEmpty,
+  'sessions.setPreview': isEmpty,
   'agent.send': (v): v is { seq: number } => isRecord(v) && isInteger(v['seq'], 1),
   'agent.answer': isEmpty,
   'agent.interrupt': isEmpty,

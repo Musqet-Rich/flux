@@ -66,6 +66,10 @@ const lifecycleNote = (event: KnownEvent): EventView | null => {
   }
   if (event.type === 'session.renamed') return note(`Renamed to ${event.payload.title}`);
   if (event.type === 'session.head') return note(`Now on ${event.payload.head}`);
+  if (event.type === 'session.preview') {
+    const { url } = event.payload;
+    return note(url === null ? 'Preview cleared' : `Preview set to ${url}`);
+  }
   if (event.type === 'session.cleared') {
     return { kind: 'divider', text: 'Context cleared', detail: undefined, tone: null };
   }

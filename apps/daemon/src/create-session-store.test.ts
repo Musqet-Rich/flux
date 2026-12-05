@@ -240,6 +240,28 @@ test('a restart sets the model and effort for every later spawn, or clears one t
   }).toThrow('no session nope');
 });
 
+// A Tailscale Serve address on its own port, the main case (ADR 0044).
+const servedUrl = 'https://box.tail1234.ts.net:5173';
+
+test('the Preview URL persists across a restart, lists only when set, and null clears it', () => {
+  const db = openDatabase(':memory:');
+  const store = createSessionStore({ db, lastSeq: () => 0 });
+  store.create(input);
+  expect(store.list()[0]).not.toHaveProperty('previewUrl');
+  store.setPreview('s1', servedUrl);
+  const reopened = createSessionStore({ db, lastSeq: () => 0 });
+  expect(reopened.list()[0]).toMatchObject({ previewUrl: servedUrl });
+  expect(reopened.get('s1').previewUrl).toBe(servedUrl);
+  reopened.setPreview('s1', null);
+  expect(reopened.list()[0]).not.toHaveProperty('previewUrl');
+  expect(() => {
+    reopened.setPreview('nope', servedUrl);
+  }).toThrow('no session nope');
+  expect(() => {
+    reopened.setPreview('s1', 'javascript:alert(1)');
+  }).toThrow(expect.objectContaining({ code: 'bad_params' }));
+});
+
 test('the meter flag persists across a restart, lists only when on, and leaves updatedAt', () => {
   const db = openDatabase(':memory:');
   const store = createSessionStore({ db, lastSeq: () => 0 });

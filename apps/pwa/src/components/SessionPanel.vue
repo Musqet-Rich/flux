@@ -8,12 +8,14 @@ import DiffView from './DiffView.vue';
 import EditView from './EditView.vue';
 import FilesView from './FilesView.vue';
 import Icon from './Icon.vue';
+import PreviewView from './PreviewView.vue';
 
-// The screens of a session other than the chat: changes, the file browser, a diff, the editor,
-// one at a time by the route, under a strip of two tabs, Changes and Files, so one toolbar
-// button reaches both. On a phone this is the whole screen and each view has its Back to the
-// chat; the strip shows over Changes and Files only, since a diff and the editor have their
-// own Back to where they were opened from. On a wide screen (ADR 0033, `paned`) it sits in a
+// The screens of a session other than the chat: changes, the file browser, a diff, the editor
+// and the Preview (ADR 0044), one at a time by the route, under a strip of tabs, Changes, Files
+// and, from a daemon that has it (`hello.preview`), Preview, so one toolbar button reaches them
+// all. On a phone this is the whole screen and each view has its Back to the chat; the strip
+// shows over Changes, Files and Preview only, since a diff and the editor have their own Back to
+// where they were opened from. On a wide screen (ADR 0033, `paned`) it sits in a
 // pane beside the chat, the strip always there and with a close, and the Back to the chat
 // inside a view is hidden since the chat is right there. The tabs are navigation, not an ARIA
 // tablist: each is a route, the lit one `aria-current`. A diff belongs to Changes and the
@@ -21,7 +23,7 @@ import Icon from './Icon.vue';
 // as `go`; the close is its own event so the parent can put the focus somewhere once the
 // button is gone.
 
-type PanelRoute = Extract<Route, { name: 'changes' | 'files' | 'diff' | 'edit' }>;
+type PanelRoute = Extract<Route, { name: 'changes' | 'files' | 'diff' | 'edit' | 'preview' }>;
 
 const props = defineProps<{ store: Store; route: PanelRoute; paned: boolean }>();
 const emit = defineEmits<{ go: [to: Route]; close: [] }>();
@@ -45,6 +47,9 @@ const openEdit = (path: string): void => {
 const openFiles = (): void => {
   go({ name: 'files', session: props.route.session, path: '' });
 };
+const openPreview = (): void => {
+  go({ name: 'preview', session: props.route.session });
+};
 const enterDir = (path: string): void => {
   go({ name: 'files', session: props.route.session, path });
 };
@@ -60,10 +65,11 @@ const backFromEdit = (): void => {
   else openChanges();
 };
 const tabbed = computed(
-  () => props.paned || props.route.name === 'changes' || props.route.name === 'files',
+  () => props.paned || ['changes', 'files', 'preview'].includes(props.route.name),
 );
-const tab = computed((): 'changes' | 'files' => {
+const tab = computed((): 'changes' | 'files' | 'preview' => {
   const r = props.route;
+  if (r.name === 'preview') return 'preview';
   if (r.name === 'files' || (r.name === 'edit' && r.dir !== undefined)) return 'files';
   return 'changes';
 });
@@ -71,7 +77,7 @@ const tab = computed((): 'changes' | 'files' => {
 
 <template>
   <section class="panel" :class="{ paned }">
-    <nav v-if="tabbed" class="tabs" aria-label="Changes and files">
+    <nav v-if="tabbed" class="tabs" aria-label="Session panel">
       <button
         type="button"
         class="tab"
@@ -87,6 +93,15 @@ const tab = computed((): 'changes' | 'files' => {
         @click="openFiles"
       >
         Files
+      </button>
+      <button
+        v-if="store.state.preview"
+        type="button"
+        class="tab"
+        :aria-current="tab === 'preview' ? 'page' : undefined"
+        @click="openPreview"
+      >
+        Preview
       </button>
       <button
         v-if="paned"
@@ -116,6 +131,13 @@ const tab = computed((): 'changes' | 'files' => {
       :paned="paned"
       @enter="enterDir"
       @open="editFromFiles"
+      @back="openSession"
+    />
+    <PreviewView
+      v-else-if="route.name === 'preview'"
+      :store="store"
+      :session="route.session"
+      :paned="paned"
       @back="openSession"
     />
     <EditView
