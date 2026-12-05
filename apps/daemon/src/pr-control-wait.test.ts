@@ -214,13 +214,14 @@ test('a wait the daemon halts under looks once more at what the last poll read',
   });
 });
 
-// A poller whose polls each run `during`, then report, in turn, `outcomes`: true for a poll done,
-// false for one the daemon halted part way through.
+// A poller whose polls each run, in turn, one of `polls`: what happens during it, then true for a
+// poll done or false for one the daemon halted part way through. Past the list, a poll halts.
+type Poll = [during: () => Promise<void>, done: boolean];
+
 const pollsThen = (
   h: ReturnType<typeof setup>['h'],
   options: ReturnType<typeof setup>['options'],
-  during: () => Promise<void>,
-  outcomes: boolean[],
+  polls: Poll[],
 ) => ({
   ...options,
   prPoller: {
@@ -228,8 +229,9 @@ const pollsThen = (
     known: h.poller.known,
     cache: h.poller.cache,
     polled: async (): Promise<boolean> => {
+      const [during, done] = polls.shift() ?? [() => Promise.resolve(), false];
       await during();
-      return outcomes.shift() ?? false;
+      return done;
     },
   },
 });
@@ -242,25 +244,39 @@ test('a halted look counts the read before it: a head moved past the named commi
   h.publish('s1', 'o/r', 7);
   await h.poller.tick();
   h.github.set('o/r#7', { head: 'cccc3', checks: 'PENDING', running: ['test'] });
-  const halting = pollsThen(h, options, () => h.poller.tick(), [true, false]);
+  const tick = (): Promise<void> => h.poller.tick();
+  const halting = pollsThen(h, options, [
+    [tick, true],
+    [tick, false],
+  ]);
   expect(await prControl.wait(halting, wait('checks', { sha: 'bbbb2' }))).toMatchObject({
     outcome: 'moved',
     sighting: { state: { headSha: 'cccc3' } },
   });
 });
 
-// Friction 14: a halted poll that read nothing new judges nothing, so an old read is not answered
-// from by time alone, as the normal path would not: a head with no check, past the grace.
+// Friction 14: a halted poll that read nothing new judges nothing, as the normal path never judges
+// a read it has already looked at, so time alone answers nothing: here a head with no check since
+// the wait began, read again two minutes in and still fresh at the halt, a minute and a half on,
+// when the head is past the grace.
 test('a halted poll that read nothing new answers nothing, past the no-checks grace', async () => {
   const { h, options, clock } = setup();
   h.github.set('o/r#7', {});
   h.publish('s1', 'o/r', 7);
   await h.poller.tick();
+  const read = async (): Promise<void> => {
+    clock.ms += 2 * 60_000;
+    h.clock.ms = clock.ms;
+    await h.poller.tick();
+  };
   const later = (): Promise<void> => {
-    clock.ms += 3 * 60_000;
+    clock.ms += 90_000;
     return Promise.resolve();
   };
-  const halting = pollsThen(h, options, later, [false]);
+  const halting = pollsThen(h, options, [
+    [read, true],
+    [later, false],
+  ]);
   await expect(prControl.wait(halting, wait('checks'))).rejects.toThrow('the daemon is stopping');
 });
 
