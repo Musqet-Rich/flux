@@ -7,6 +7,7 @@ import { helpLookup } from './help/help-lookup.ts';
 import { helpManual } from './help/help-manual.ts';
 import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
+import { mcpProgress } from './mcp-progress.ts';
 import { prTools } from './pr-tools.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
 
@@ -184,6 +185,10 @@ const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<
   ? managerTools.callTool(control, session)
   : callFloorTool;
 
+const writeOut = (line: string): void => {
+  process.stdout.write(line);
+};
+
 const respond = (id: unknown, body: Record<string, unknown>): void => {
   process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id, ...body })}\n`);
 };
@@ -215,6 +220,8 @@ const inflight = new Map<unknown, Inflight>();
 const callAndRespond = async (id: unknown, params: Record<string, unknown>): Promise<void> => {
   const call: Inflight = { abort: new AbortController(), cancelled: false };
   inflight.set(id, call);
+  // A heartbeat while it runs, so the client's idle timeout does not cut it off (mcp-progress.ts).
+  const stop = mcpProgress.start(params, writeOut, call.abort.signal);
   let body: Record<string, unknown>;
   let cutOff = false;
   try {
@@ -224,6 +231,8 @@ const callAndRespond = async (id: unknown, params: Record<string, unknown>): Pro
     const text = error instanceof Error ? error.message : String(error);
     body = { result: { content: [{ type: 'text', text }], isError: true } };
     cutOff = call.abort.signal.aborted && cancelled(error);
+  } finally {
+    stop();
   }
   if (inflight.get(id) === call) inflight.delete(id);
   if (!call.cancelled && !cutOff) respond(id, body);

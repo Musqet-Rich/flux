@@ -32,13 +32,20 @@ test('a PR is its URL or owner/name#number, spaces around it ignored', async () 
   );
 });
 
-test('a wait carries until, a sha and a timeout in whole minutes, capped at an hour', async () => {
+test('a wait carries until, a sha and a timeout in whole minutes, 25 by default', async () => {
   calls.length = 0;
   const call = prTools.call(control({ ...pending, outcome: 'timeout' }), 's1');
   await call('flux_pr_wait', { pr: 'o/r#7', until: 'review', sha: ' ' });
   await call('flux_pr_wait', { pr: 'o/r#7', until: 'clean', sha: ' abcd123 ', timeoutMinutes: 5 });
   expect(calls).toEqual([
-    { type: 'pr.wait', session: 's1', repo: 'o/r', number: 7, until: 'review' },
+    {
+      type: 'pr.wait',
+      session: 's1',
+      repo: 'o/r',
+      number: 7,
+      until: 'review',
+      timeoutMs: 1_500_000,
+    },
     {
       type: 'pr.wait',
       session: 's1',
@@ -59,7 +66,7 @@ test('a wait carries until, a sha and a timeout in whole minutes, capped at an h
   await Promise.all(
     [0, 0.5, '10', -1].map((timeoutMinutes) =>
       expect(call('flux_pr_wait', { ...base, timeoutMinutes })).rejects.toThrow(
-        'timeoutMinutes must be a whole number from 1 to 60',
+        'timeoutMinutes must be a whole number from 1 to 25',
       ),
     ),
   );
@@ -93,7 +100,7 @@ test('an answer not in the daemon’s shape is an error, not a guess', async () 
   await expect(status({ ...pending, outcome: 'later' })).rejects.toThrow('unreadable PR answer');
 });
 
-// ADR 0058: a background wait returns at once, for up to a day; a blocking one keeps its hour.
+// ADR 0058: a background wait returns at once, for up to a day; a blocking one stops at 25 minutes.
 test('a background wait goes to the daemon as such and says what it watches and until when', async () => {
   const sent: Record<string, unknown>[] = [];
   const daemon = (request: Record<string, unknown>) => {
@@ -113,7 +120,7 @@ test('a background wait goes to the daemon as such and says what it watches and 
   ]);
   calls.length = 0;
   const blocking = prTools.call(control({ ...pending, outcome: 'timeout' }), 's1');
-  await blocking('flux_pr_wait', { ...base, background: false, timeoutMinutes: 60 });
+  await blocking('flux_pr_wait', { ...base, background: false, timeoutMinutes: 25 });
   expect(calls).toEqual([
     {
       type: 'pr.wait',
@@ -121,7 +128,7 @@ test('a background wait goes to the daemon as such and says what it watches and 
       repo: 'o/r',
       number: 7,
       until: 'merged',
-      timeoutMs: 3_600_000,
+      timeoutMs: 1_500_000,
     },
   ]);
   await expect(call('flux_pr_wait', { ...base, timeoutMinutes: 1441 })).rejects.toThrow(
@@ -131,9 +138,10 @@ test('a background wait goes to the daemon as such and says what it watches and 
     'background must be true or false',
   );
   await expect(
-    call('flux_pr_wait', { ...base, background: false, timeoutMinutes: 61 }),
+    call('flux_pr_wait', { ...base, background: false, timeoutMinutes: 26 }),
   ).rejects.toThrow(
-    'timeoutMinutes is at most 60 for a wait that blocks your turn; pass `background: true`',
+    'timeoutMinutes is at most 25 for a wait that blocks your turn, since a wait that blocks ' +
+      "your turn longer can be cut off by the agent's MCP client; pass `background: true`",
   );
   expect(sent).toHaveLength(1);
 });
