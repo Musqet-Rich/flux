@@ -29,8 +29,9 @@ export interface AutoCompact {
   // Due, and no compaction's first reading is still pending.
   due: (session: string) => boolean;
   // Whether the daemon may send the due compaction now, rather than before the manager's next
-  // turn-starting write. False while its breaker is tripped (§ 11); S2-14's operator holds and
-  // S2-17's deliveries pause plug in here too. Delivery (S2-12) deliberately stays out of
+  // turn-starting write. False while its breaker is tripped (§ 11), and after an errored attempt,
+  // which is retried at the next paced delivery (§ 12), never as the next turn ends, such as the
+  // held writes' turn; S2-14's operator holds and S2-17's deliveries pause plug in here too. Delivery (S2-12) deliberately stays out of
   // it: a wake is sent only to an idle manager with nothing unconsumed, and a wake that finds the
   // compaction due is held while it runs first (§ 20's hold-and-compact), so the compaction always
   // goes first (§ 7).
@@ -130,7 +131,7 @@ export const createAutoCompact = (options: Options): AutoCompact => {
     },
     due: (session) =>
       governs(session) && get(session).due && sessions.context(session).held === null,
-    sendable: (session) => !paused(session),
+    sendable: (session) => !paused(session) && get(session).errors === 0,
     ran: (session, outcome, auto) => {
       if (!manager(session) || (!auto && outcome === 'errored')) return outcome;
       const c = sessions.context(session);

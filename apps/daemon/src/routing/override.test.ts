@@ -88,6 +88,10 @@ test('a child the heir has no room for goes to Unassigned, its entries dropped',
   expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual(['fm', 'fm', null]);
   expect(rows(t, 'fm').filter(([child]) => child === 'o')).toEqual([['o', 'blocked', 'dropped']]);
   expect(notified(t, 'o')).toBe('high');
+  // Its "was under X" hint (§ 15), the moved ones having none; a parent again clears it.
+  expect(['c', 'o'].map((s) => t.sessions.get(s).wasUnder)).toEqual([undefined, 'g']);
+  t.sessions.setParent('o', 'g2');
+  expect(t.sessions.list().find((s) => s.session === 'o')).not.toHaveProperty('wasUnder');
 });
 
 test('archiving the field marshal escalates its inbox and orphans its generals', () => {

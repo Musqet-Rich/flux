@@ -6,6 +6,7 @@ import type { Store } from '../store/create-store.ts';
 import type { TreeAction } from '../tree/tree-action.ts';
 import { treeAction } from '../tree/tree-action.ts';
 import { treeChip } from '../tree/tree-chip.ts';
+import { treeHint } from '../tree/tree-hint.ts';
 import type { TreeRow } from '../tree/tree-types.ts';
 import { contextMark } from './context-mark.ts';
 import Icon from './Icon.vue';
@@ -13,9 +14,9 @@ import TreeRowMenu from './TreeRowMenu.vue';
 
 // One row of the session tree (ADR 0042 § 17): the role by indentation and an icon, the title,
 // the context mark (§ 20), the unread count, one state chip, and the last report's `status:` on
-// one line. The field marshal's row is Home, with a house for its icon. A general carries the
-// fold caret once it has children, and folded it shows what is beneath as counts in place of its
-// status; a branch held open by a "needs you" says so, its caret staying focusable but marked
+// one line, with an Unassigned row's hint below it ("was under X", tree-hint.ts). The field
+// marshal's row is Home, with a house for its icon. A general carries the fold caret once it has
+// children, and folded it shows what is beneath as counts in place of its status; a branch held open by a "needs you" says so, its caret staying focusable but marked
 // disabled (the host drops the fold on a tap, so the branch stays open once the needs-you clears).
 // A held or paused row offers Release, a manager paused since restart Resume all
 // (tree-action.ts). The row's button is named by its content, so a screen reader hears the chip,
@@ -38,6 +39,9 @@ const branch = computed(() =>
 );
 const line = computed(() =>
   branch.value?.folded === true ? branch.value.summary : props.row.status,
+);
+const hint = computed(() =>
+  treeHint(props.store.state.sessions, props.store.state.leftUnassigned, props.row.session),
 );
 const foldLabel = computed(() => {
   const title = props.row.session.title;
@@ -90,6 +94,7 @@ const foldLabel = computed(() => {
         <span class="chip" :class="row.chip">{{ treeChip.label(row.chip) }}</span>
       </span>
       <span v-if="line !== null && line !== ''" class="line">{{ line }}</span>
+      <span v-if="hint !== null" class="line hint">{{ hint }}</span>
     </button>
     <button v-if="action !== null" type="button" class="act" @click="$emit('act', action)">
       {{ treeAction.label(action) }}
@@ -137,6 +142,10 @@ const foldLabel = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.hint {
+  font-style: italic;
 }
 
 .line {

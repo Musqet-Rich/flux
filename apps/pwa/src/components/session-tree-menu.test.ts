@@ -147,3 +147,31 @@ test('a pick leaves the focus where the operator put it while the call was in fl
   wrapper.unmount();
   box.store.stop();
 });
+
+// A plain 0025 manager (`manager`, no `chain`): its row says what the move makes it.
+test('a plain manager is offered Make a general under…, the field marshal alone', async () => {
+  const { box, wrapper } = await mountTree(true);
+  box.store.state.sessions = fleet({ manager: true });
+  await flushPromises();
+  await wrapper.get('button[aria-label="Menu for T f"]').trigger('click');
+  expect(wrapper.get('[role="menuitem"]').text()).toBe('Make a general under…');
+  await wrapper.get('[role="menuitem"]').trigger('click');
+  expect(wrapper.findAll('[role="menuitem"]').map((b) => b.text())).toEqual(['T m']);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a captain may be unassigned; what a new general could not adopt says so', async () => {
+  const { box, wrapper } = await mountTree(true, fleet());
+  await wrapper.get('button[aria-label="Menu for T c"]').trigger('click');
+  const items = wrapper.findAll('[role="menuitem"]');
+  expect(items.map((b) => b.text())).toEqual(['Report to…', 'Unassign']);
+  await items[1]?.trigger('click');
+  await until(() => box.calls('sessions.setParent').length === 1);
+  expect(box.calls('sessions.setParent')).toEqual([{ session: 'c', parent: null }]);
+  box.store.state.leftUnassigned = { f: 'g' };
+  await flushPromises();
+  expect(wrapper.get('[data-session="f"] .hint').text()).toBe('not adopted by T g');
+  wrapper.unmount();
+  box.store.stop();
+});

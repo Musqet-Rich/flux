@@ -275,6 +275,9 @@ const addedColumns = [
   // When a `chain` manager's breaker tripped (ADR 0042 § 11, delivery/storm-breaker.ts); NULL
   // while it is not tripped.
   { table: 'sessions', column: 'breaker', type: 'TEXT' },
+  // The archived manager that had no room for a session it sent to Unassigned (ADR 0042 § 15's
+  // "was under X"); NULL otherwise, and once the session has a parent again.
+  { table: 'sessions', column: 'was_under', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

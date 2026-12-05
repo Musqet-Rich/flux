@@ -55,8 +55,8 @@ export interface SessionActions extends AttachmentActions {
   // `session.preview`, as a rename does, so no refresh is needed.
   setPreview: (session: string, url: string | null) => Promise<boolean>;
   // Re-parents a session (ADR 0042 § 17), only behind `hierarchy`; a plain manager given a
-  // parent becomes a general. The box sends `session.parent` for what moved; the list is read
-  // again all the same, as for the meter.
+  // parent becomes a general, and the sessions it could not adopt are kept in `leftUnassigned`.
+  // The box sends `session.parent` for what moved; the list is read again all the same.
   setParent: (session: string, parent: string | null) => Promise<boolean>;
   // A tree row's "release" (ADR 0042 § 17): ends the session's operator hold and resets a tripped
   // breaker; with null, "resume all".
@@ -110,7 +110,8 @@ const setParent = async (
   session: string,
   parent: string | null,
 ): Promise<void> => {
-  await boxLink.call(i, 'sessions.setParent', { session, parent });
+  const change = await boxLink.call(i, 'sessions.setParent', { session, parent });
+  for (const left of change.unassigned) i.state.leftUnassigned[left] = session;
   await boxLink.refreshSessions(i);
 };
 

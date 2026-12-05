@@ -199,11 +199,14 @@ export interface StoreState {
   // 0042 § 17), and the session tree reads `attention` alone; false until connected and from a
   // daemon before it, when an open ask reads as "needs you". Hosts pass it to SessionTree.
   attentionCapable: boolean;
-  // The box takes the operator's tree calls (ADR 0042 § 17): `sessions.setParent` and
-  // `sessions.create`'s `parent`, which the PWA offers only while this is true. Read from
-  // `hello.attention`, which the box sets exactly while its chain gate is open, until the flip
-  // (S2-23) ships `hello.hierarchy`; false until connected and from a daemon before them.
+  // The box takes the operator's tree calls (`hello.hierarchy`, ADR 0042 § 17):
+  // `sessions.setParent` and `sessions.create`'s `parent`, which the PWA offers only while this
+  // is true; false until connected and from a daemon whose chain gate is closed or predates it.
   hierarchy: boolean;
+  // Sessions a manager made a general here could not adopt (ADR 0042 § 1: past its child cap, or
+  // a manager to be placed by hand), each to that manager, for its Unassigned row's hint; this
+  // device's own answer to `sessions.setParent`, so kept until the daemon switches.
+  leftUnassigned: Record<string, string>;
   // The box takes `sessions.setPreview` and lists `previewUrl` (`hello.preview`, ADR 0044), so
   // the session panel shows its Preview tab; false until connected and from a daemon before it.
   preview: boolean;
@@ -332,6 +335,7 @@ export const storeState = (): StoreState =>
     alerts: false,
     attentionCapable: false,
     hierarchy: false,
+    leftUnassigned: {},
     preview: false,
     update: { target: null, phase: null, failed: null },
     updateCheck: null,

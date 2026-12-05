@@ -132,6 +132,7 @@ export const rpcResults: ResultGuards = {
     isOptional(v['context'], isBoolean) &&
     isOptional(v['alerts'], isBoolean) &&
     isOptional(v['attention'], isBoolean) &&
+    isOptional(v['hierarchy'], isBoolean) &&
     isOptional(v['preview'], isBoolean),
   'events.sync': (v): v is RpcMethods['events.sync']['result'] =>
     isRecord(v) && isArrayOf(v['events'], fluxEvent.is) && isBoolean(v['complete']),

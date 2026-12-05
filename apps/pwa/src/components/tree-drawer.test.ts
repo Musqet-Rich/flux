@@ -7,7 +7,7 @@ import SessionTree from './SessionTree.vue';
 import TreeDrawer from './TreeDrawer.vue';
 
 // The phone's tree button, title and drawer (ADR 0042 § 17): the badge, the dialog's focus,
-// Escape, backdrop and choices, and the tree kept mounted while the drawer is shut.
+// Back, Escape, backdrop and choices, and the tree kept mounted while the drawer is shut.
 
 const s = (session: string, at: number, extra: Partial<TreeSession> = {}): TreeSession => ({
   session,
@@ -118,6 +118,38 @@ test('a move the drawer did not make shuts it: another session, another screen',
   await trigger(wrapper).trigger('click');
   await wrapper.setProps({ screen: 'settings' });
   expect(shown(wrapper)).toBe(false);
+  done();
+});
+
+// The next Back or pop landing.
+const popped = (): Promise<void> =>
+  new Promise((resolve) => {
+    addEventListener(
+      'popstate',
+      () => {
+        resolve();
+      },
+      { once: true },
+    );
+  });
+
+test('Back shuts it through its own history entry, and a choice pops that entry first', async () => {
+  const { wrapper, done } = await mountDrawer([s('a', 1)]);
+  const before: unknown = history.state;
+  const depth = history.length;
+  await trigger(wrapper).trigger('click');
+  expect([history.length, history.state]).toEqual([depth + 1, { drawer: true }]);
+  const back = popped();
+  history.back();
+  await back;
+  await flushPromises();
+  expect(shown(wrapper)).toBe(false);
+  await trigger(wrapper).trigger('click');
+  const pop = popped();
+  await wrapper.get('[data-session="a"]').trigger('click');
+  // The choice pops the drawer's entry, and the host hears of it.
+  await pop;
+  expect([wrapper.emitted('select'), history.state]).toEqual([[['a']], before]);
   done();
 });
 

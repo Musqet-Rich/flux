@@ -125,3 +125,25 @@ test.each([
   wrapper.unmount();
   box.store.stop();
 });
+
+// Nothing holds Create when no open field marshal is in the way, or the box takes no tree calls.
+test.each([
+  ['a chain Agent, with no field marshal yet', 'general', true, [s('f')]],
+  [
+    'a chain Agent, the field marshal archived',
+    'general',
+    true,
+    [s('m', { chain: true, archived: true })],
+  ],
+  ['a chain Agent, without the tree calls', 'general', false, full],
+  ['a plain manager Agent, the field marshal full', 'boss', true, full],
+  ['no Agent, the field marshal down', '', true, [s('m', { chain: true, down: true })]],
+])('%s may start', async (_, agent, hierarchy, fleet) => {
+  const { box, wrapper } = await mountForm(hierarchy, fleet);
+  await wrapper.get('#new-prompt').setValue('go');
+  await wrapper.get('#new-agent').setValue(agent);
+  expect(wrapper.find('p.error').exists()).toBe(false);
+  expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
+  wrapper.unmount();
+  box.store.stop();
+});

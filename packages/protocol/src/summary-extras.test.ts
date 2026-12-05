@@ -3,8 +3,9 @@ import { expect, test } from 'vitest';
 import type { SessionSummary } from './rpc-methods.ts';
 import { rpcResults } from './rpc-results.ts';
 
-// The session's account and usage on `SessionSummary`, as the device's guard takes them: both
-// optional, `kind` loose so a later kind still passes, the windows checked as `rate_limit`'s are.
+// The session's account and usage, and its manager flag and "was under" hint, on `SessionSummary`,
+// as the device's guard takes them: all optional, `kind` loose so a later kind still passes, the
+// windows checked as `rate_limit`'s are.
 
 const summary = {
   session: 's1',
@@ -19,9 +20,11 @@ const summary = {
 
 const window = { name: 'five_hour', utilisation: 0.42, resetsAt: '2026-01-01T05:00:00.000Z' };
 
-const every: Pick<SessionSummary, 'account' | 'usage'> = {
+const every: Pick<SessionSummary, 'account' | 'usage' | 'manager' | 'wasUnder'> = {
   account: { kind: 'oauth', email: 'someone@example.com', org: 'Example Org' },
   usage: [window, { ...window, name: 'seven_day', utilisation: 0.12 }],
+  manager: true,
+  wasUnder: 'g1',
 };
 
 test.each([
@@ -37,6 +40,8 @@ test.each([
   [{ usage: {} }, false],
   [{ usage: [{ ...window, utilisation: 1.5 }] }, false],
   [{ usage: [{ ...window, resetsAt: 0 }] }, false],
+  [{ manager: 'yes' }, false],
+  [{ wasUnder: 1 }, false],
 ])('a summary with %j accepted=%s', (fields, expected) => {
   expect(rpcResults['sessions.list']([{ ...summary, ...fields }])).toBe(expected);
 });
