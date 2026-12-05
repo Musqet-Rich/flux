@@ -241,6 +241,7 @@ const deliver = (c: Live, manager: string, ids: string[], s: WakeTarget): void =
       console.error(`flux daemon: session ${manager}: wake not sent: ${String(error)}`);
       const refused = isConflict(error);
       if (refused && p.lastBy === binding) p.lastAt = before;
+      if (refused) c.storms.unadmit(manager);
       settle(c, manager, binding, refused ? 'refused' : 'failed');
     });
 };

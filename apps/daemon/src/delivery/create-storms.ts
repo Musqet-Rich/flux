@@ -32,6 +32,8 @@ export interface Storms {
   connect: (edges: StormEdges) => void;
   // A paced wake is about to go: false when the breaker trips instead (§ 11).
   admit: (manager: string) => boolean;
+  // The admitted wake was refused before it was sent (`conflict`): it is not counted.
+  unadmit: (manager: string) => void;
   paused: (manager: string) => boolean;
   // The operator sent to the manager: a tripped breaker resets.
   reset: (manager: string) => void;
@@ -73,7 +75,17 @@ export const createStorms = (options: StormsOptions & Clock): Storms => {
       held.edges = given;
       breaker.resume();
     },
-    admit: breaker.admit,
+    // A fault in the breaker is logged, never thrown into delivery's timer; the wake goes unless
+    // the breaker got as far as tripping.
+    admit: (manager) => {
+      try {
+        return breaker.admit(manager);
+      } catch (error) {
+        console.error(`flux daemon: session ${manager}: breaker failed: ${String(error)}`);
+        return !breaker.paused(manager);
+      }
+    },
+    unadmit: breaker.unadmit,
     paused: breaker.paused,
     reset: (manager) => {
       if (breaker.reset(manager)) held.edges.changed();
