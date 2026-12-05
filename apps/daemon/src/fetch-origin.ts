@@ -5,7 +5,7 @@ import type { Runner } from './git-actions.ts';
 // `origin` is fetched first, bounded by the runner, and a failed fetch (offline, no `origin`) is
 // no refusal: the last fetched refs still serve, and with none the caller keeps its old default.
 // A branch that is only on `origin` (an open PR's) starts from `origin/<branch>`, so its commits
-// are kept; any other from `origin/HEAD`'s target. A `--mirror` clone is not fetched: the caller
+// are kept, unless the default branch merged it; any other from `origin/HEAD`'s target. A `--mirror` clone is not fetched: the caller
 // keeps its old default. The answer is a short ref, or null.
 
 const short = async (git: Runner, repo: string, ref: string): Promise<string | null> => {
@@ -57,9 +57,33 @@ const fetch = async (git: Runner, repo: string): Promise<boolean> => {
   }
 };
 
-// `origin/<branch>` unless origin's default branch already holds all of it (a merged branch origin
-// never deleted, or one with no commits of its own): then the default branch, which is newer and
-// loses nothing.
+// How far back a merge of the branch into the default branch is looked for.
+const mergesLooked = 2000;
+
+// Whether the default branch merged this tip: a merge commit on its first-parent line has the tip
+// as a later parent. Ancestry alone would also match a branch cut from an older commit and not yet
+// worked on (a stacked PR's, a backport's), which must keep its base; a rebase or squash merge is
+// not seen, and its branch keeps `origin/<branch>`, losing nothing either way.
+const mergedInto = async (git: Runner, repo: string, tip: string, into: string) => {
+  const args = ['rev-list', '--merges', '--first-parent', '--parents', `-n${String(mergesLooked)}`];
+  try {
+    const lines = (await git(repo, [...args, into])).split('\n');
+    return lines.some((line) => line.split(' ').slice(2).includes(tip));
+  } catch {
+    return false;
+  }
+};
+
+const sha = async (git: Runner, repo: string, ref: string): Promise<string | null> => {
+  try {
+    return (await git(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).trim();
+  } catch {
+    return null;
+  }
+};
+
+// `origin/<branch>`, unless origin's default branch merged it (a merged PR branch origin never
+// deleted): then the default branch, which holds all of it and is newer.
 const branchOnOrigin = async (
   git: Runner,
   repo: string,
@@ -68,8 +92,18 @@ const branchOnOrigin = async (
 ): Promise<string | null> => {
   const remote = await short(git, repo, `refs/remotes/origin/${branch}`);
   if (remote === null || found === null || remote === found) return remote;
-  const merged = await succeeds(git, repo, ['merge-base', '--is-ancestor', remote, found]);
-  return merged ? found : remote;
+  const tip = await sha(git, repo, remote);
+  return tip !== null && (await mergedInto(git, repo, tip, found)) ? found : remote;
+};
+
+// `origin/HEAD`'s target. A clone made by `git init` and `remote add` has none before git 2.48;
+// origin is asked for it, unless the fetch just failed, so an unreachable origin is not waited on
+// twice.
+const defaultOf = async (git: Runner, repo: string, fetched: boolean) => {
+  const found = await defaultBranch(git, repo);
+  if (found !== null || !fetched) return found;
+  if (!(await succeeds(git, repo, ['remote', 'set-head', 'origin', '--auto']))) return null;
+  return defaultBranch(git, repo);
 };
 
 export const fetchOrigin = async (
@@ -79,13 +113,6 @@ export const fetchOrigin = async (
 ): Promise<string | null> => {
   if (await isMirror(git, repo)) return null;
   const fetched = await fetch(git, repo);
-  const found = await defaultBranch(git, repo);
-  const remote = await branchOnOrigin(git, repo, branch, found);
-  if (remote !== null) return remote;
-  if (found !== null) return found;
-  // A clone made by `git init` and `remote add` has no `origin/HEAD` before git 2.48; ask it,
-  // unless the fetch just failed, so an unreachable origin is not waited on twice.
-  if (!fetched) return null;
-  if (!(await succeeds(git, repo, ['remote', 'set-head', 'origin', '--auto']))) return null;
-  return defaultBranch(git, repo);
+  const found = await defaultOf(git, repo, fetched);
+  return (await branchOnOrigin(git, repo, branch, found)) ?? found;
 };

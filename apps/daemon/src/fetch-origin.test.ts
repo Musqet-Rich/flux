@@ -80,11 +80,14 @@ test('a mirror clone is not fetched: its own branches stay and it gains no origi
   expect(gitIn(mirror, ['branch', '--list', 'pr']).trim()).toBe('');
 });
 
-// A mirror's configured refspec (`+refs/*:refs/*`) would force its `main` back to origin's.
-test("a mirror clone's unpushed commit on a branch origin also has is kept", async () => {
+// A remote added with `--mirror=fetch` is fetched (it has no `remote.origin.mirror`), and its
+// configured refspec (`+refs/*:refs/*`) would force its `main` back to origin's.
+test("a fetch-mirror's unpushed commit on a branch origin also has is kept", async () => {
   const { root, repo: origin } = await tempRepo();
   const mirror = join(root, 'mirror.git');
-  gitIn(root, ['clone', '-q', '--mirror', origin, mirror]);
+  gitIn(root, ['init', '-q', '--bare', mirror]);
+  gitIn(mirror, ['remote', 'add', '--mirror=fetch', 'origin', origin]);
+  gitIn(mirror, ['fetch', '-q', 'origin']);
   const tree = gitIn(mirror, ['rev-parse', 'main^{tree}']).trim();
   const who = ['-c', 'user.email=t@x', '-c', 'user.name=t'];
   const ahead = gitIn(mirror, [...who, 'commit-tree', tree, '-p', 'main', '-m', 'unpushed']).trim();
@@ -97,11 +100,24 @@ test("a mirror clone's unpushed commit on a branch origin also has is kept", asy
 test('a branch origin has merged into its default branch starts from the default branch', async () => {
   const { root, repo: origin } = await tempRepo();
   const clone = join(root, 'clone');
-  gitIn(origin, ['branch', 'old']);
-  commit(origin, 'after the merge');
+  gitIn(origin, ['switch', '-q', '-c', 'old']);
+  commit(origin, 'pr work');
+  gitIn(origin, ['switch', '-q', 'main']);
+  commit(origin, 'meanwhile');
+  const who = ['-c', 'user.email=t@x', '-c', 'user.name=t'];
+  gitIn(origin, [...who, 'merge', '-q', '--no-ff', '-m', 'merge old', 'old']);
   gitIn(root, ['clone', '-q', origin, clone]);
-  const git = createGitService();
-  expect(await git.fetchOrigin(clone, 'old')).toBe('origin/main');
+  expect(await createGitService().fetchOrigin(clone, 'old')).toBe('origin/main');
+});
+
+// One cut from an older commit and not yet worked on (a stacked PR's, a backport's) keeps its base.
+test('a branch under the default branch that it never merged keeps its own base', async () => {
+  const { root, repo: origin } = await tempRepo();
+  const clone = join(root, 'clone');
+  gitIn(origin, ['branch', 'backport']);
+  commit(origin, 'later');
+  gitIn(root, ['clone', '-q', origin, clone]);
+  expect(await createGitService().fetchOrigin(clone, 'backport')).toBe('origin/backport');
 });
 
 // Friction #261 D: offline, the last fetched `origin/<branch>` still serves, its commits kept.
@@ -124,7 +140,7 @@ test('a failed fetch still starts a branch from the origin/<branch> fetched befo
 test('a failed fetch asks origin nothing more', async () => {
   const calls: string[] = [];
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  // Offline: every git call fails, the fetch and the two lookups after it.
+  // Offline: every git call fails, the mirror check, the fetch and the two lookups after it.
   const git = (_repo: string, args: string[]): Promise<string> => {
     calls.push(args.slice(0, 1).join(''));
     return Promise.reject(new Error('offline'));
