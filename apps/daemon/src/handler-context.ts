@@ -72,6 +72,9 @@ export interface HandlerContext {
   git: Services['git'];
   supervisor: (record: SessionRecord) => SessionSupervisor;
   closeSupervisor: (session: string) => Promise<void>;
+  // The running sessions spawned with the reply-is-status line that now have a live parent, each
+  // named once (create-reply-spawns.ts, #226); absent in tests that skip it.
+  replyLapsed?: () => string[];
   // Drops the agent's own state for an archived session (create-agent-commands.ts).
   forgetAgentSession: (session: string) => void;
   // Forgets a device everywhere: trust list, push subscriptions, live channels.

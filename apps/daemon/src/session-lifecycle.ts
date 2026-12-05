@@ -8,6 +8,7 @@ import type { HandlerContext } from './handler-context.ts';
 import { inside } from './inside.ts';
 import { settleAsks } from './settle-asks.ts';
 import { rejoinTree } from './tree/rejoin-tree.ts';
+import { tellAdopted } from './tree/tell-adopted.ts';
 
 // Ending a session and coming back (protocol.md § 7: `sessions.archive`, `sessions.unarchive`,
 // `sessions.clear`, `sessions.restart`), and renaming it. Archiving always closes the agent;
@@ -47,7 +48,9 @@ type Ctx = Pick<
   | 'holds'
   | 'inbox'
   | 'waits'
->;
+  | 'replyLapsed'
+> &
+  Partial<Pick<HandlerContext, 'supervisor'>>;
 
 const exists = (path: string): Promise<boolean> =>
   access(path)
@@ -213,6 +216,8 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   ctx.router?.forget(session);
   ctx.holds?.sweep();
   ctx.attention?.treeChanged();
+  // A manager back from the archive is a live parent again to the children it left (#226).
+  tellAdopted(ctx);
   return {};
 };
 
