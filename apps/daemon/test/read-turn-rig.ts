@@ -107,6 +107,9 @@ export const readTurnRig = async (worktree: string): Promise<ReadTurnRig> => {
     openSession: notUsed,
     archiveSession: notUsed,
     clearSession: notUsed,
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
     held,
   };

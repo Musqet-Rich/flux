@@ -111,3 +111,23 @@ test('a bare repository is opened by its path, as before names were matched', as
   const opened = await ops.openSession({ ...open, repo: 'tools.git' }, 'mgr');
   expect(opened.repo).toBe(join(reposDir, 'tools.git'));
 });
+
+// The rename reaches devices through the emitting log, its `by` the manager, and the manager is
+// told the title as stored.
+test('a manager rename is emitted with its by and returns the trimmed title', () => {
+  const db = openDatabase(':memory:');
+  const log = createEventLog({ db });
+  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
+  const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
+  sessions.create({ ...row, session: 'kid', worktree: '/w/kid', opener: 'mgr' });
+  const ctx = { sessions, log } as unknown as HandlerContext;
+  const emitted: unknown[] = [];
+  const ops = createManagerOps(
+    () => ctx,
+    (event) => {
+      emitted.push([event.session, event.type, event.payload]);
+    },
+  );
+  expect(ops.renameSession('kid', ' Fix login ', 'mgr')).toBe('Fix login');
+  expect(emitted).toEqual([['kid', 'session.renamed', { title: 'Fix login', by: 'mgr' }]]);
+});

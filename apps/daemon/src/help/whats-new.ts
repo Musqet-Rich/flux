@@ -19,6 +19,7 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'flux_session_rename renames a session you opened or that sits directly under you. Its timeline shows who renamed it.',
       'flux_pr_wait takes background: true: it returns at once, waits up to a day and messages the session when it ends. Its quiet turns meanwhile wake no manager, and the tree shows "waiting on PR #<n>".',
       'A blocking flux_pr_wait asking for more than 60 minutes is refused, saying to use background: true.',
       'Pre-release versions order by SemVer: 1.7.0-rc.10 is newer than 1.7.0-rc.9, for self-update and for what is new.',

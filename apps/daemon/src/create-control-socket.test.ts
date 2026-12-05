@@ -133,12 +133,13 @@ test('accepts the manager verbs with valid shapes (ADR 0025)', async () => {
     { type: 'session.open', session: 'm', repo: '/r', branch: 'b', harness: 'opencode' },
     { type: 'session.send', session: 'm', target: 's2', text: 'hi' },
     { type: 'session.close', session: 'm', target: 's2' },
+    { type: 'session.rename', session: 'm', target: 's2', title: 'Fix login' },
     { type: 'session.read', session: 'm', target: 's2', limit: 5 },
     { type: 'session.answer', session: 'm', target: 's2', askId: 'a1', answer: 'yes' },
   ];
   const replies = await roundTrip(requests.map((r) => JSON.stringify(r)));
   expect(replies.map((r) => parse(r))).toEqual(requests.map(() => ({ ok: true, result: {} })));
-  expect(seen).toHaveLength(8);
+  expect(seen).toHaveLength(9);
 });
 
 test('rejects manager verbs with a blank/missing session or target or wrong harness', async () => {
@@ -155,6 +156,8 @@ test('rejects manager verbs with a blank/missing session or target or wrong harn
     JSON.stringify({ type: 'session.send', session: 'm', target: '', text: 'hi' }),
     JSON.stringify({ type: 'session.send', session: 'm', target: 's2' }),
     JSON.stringify({ type: 'session.close', target: 's2' }),
+    JSON.stringify({ type: 'session.rename', session: 'm', target: 's2', title: '' }),
+    JSON.stringify({ type: 'session.rename', session: 'm', title: 'Fix login' }),
     JSON.stringify({ type: 'session.read', session: 'm', target: 's2', limit: 0 }),
     JSON.stringify({ type: 'session.answer', session: 'm', target: 's2', askId: '', answer: 'y' }),
     JSON.stringify({ type: 'session.answer', session: 'm', target: 's2', askId: 'a1', answer: '' }),

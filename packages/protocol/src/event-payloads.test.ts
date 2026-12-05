@@ -50,6 +50,8 @@ const cases: [EventType, unknown, boolean][] = [
   ['session.state', { state: 'idle', reason: null }, false],
   ['session.renamed', { title: 'x' }, true],
   ['session.renamed', {}, false],
+  ['session.renamed', { title: 'x', by: 'mgr' }, true],
+  ['session.renamed', { title: 'x', by: 1 }, false],
   ['session.preview', { url: 'https://box.tail1234.ts.net:5173' }, true],
   ['session.preview', { url: null }, true],
   ['session.preview', {}, false],

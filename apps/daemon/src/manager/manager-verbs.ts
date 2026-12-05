@@ -3,6 +3,7 @@ import { closeTarget } from './close-target.ts';
 import { listFleet } from './list-fleet.ts';
 import { openTarget } from './open-target.ts';
 import { readTarget } from './read-target.ts';
+import { renameTarget } from './rename-target.ts';
 import { sendToTarget } from './send-to-target.ts';
 import { waitTarget } from './wait-target.ts';
 
@@ -12,6 +13,7 @@ export const managerVerbs: {
   open: typeof openTarget;
   send: typeof sendToTarget;
   close: typeof closeTarget;
+  rename: typeof renameTarget;
   read: typeof readTarget;
   wait: typeof waitTarget;
   answer: typeof answerTarget;
@@ -20,6 +22,7 @@ export const managerVerbs: {
   open: openTarget,
   send: sendToTarget,
   close: closeTarget,
+  rename: renameTarget,
   read: readTarget,
   wait: waitTarget,
   answer: answerTarget,

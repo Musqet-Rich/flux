@@ -68,6 +68,9 @@ const read = async (h: Harness): Promise<string> => {
       openSession: unused,
       archiveSession: unused,
       clearSession: unused,
+      renameSession: () => {
+        throw new Error('unused');
+      },
       getAgents: () => [],
       held: h.host.held,
     },

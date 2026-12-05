@@ -44,6 +44,9 @@ const setup = () => {
     openSession: () => Promise.reject(new Error('unused')),
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 0 }),
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
   });
   const read = async (fields: Partial<ControlRequest> = {}): Promise<string> => {

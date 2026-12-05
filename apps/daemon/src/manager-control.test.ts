@@ -115,6 +115,9 @@ const setup = (agents: AgentSpec[] = [], chainOpen?: boolean) => {
       cleared.push(session);
       return Promise.resolve({ seq: 7 });
     },
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => agents,
     ...(chainOpen === undefined ? {} : { chainOpen: () => chainOpen }),
   });

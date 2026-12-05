@@ -111,6 +111,9 @@ const setup = () => {
       cleared.push(session);
       return Promise.resolve({ seq: 99 });
     },
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
     compacts: createCompactQueue({
       waits: createSessionWaits(),

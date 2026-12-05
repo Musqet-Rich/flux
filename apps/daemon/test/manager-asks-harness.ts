@@ -24,6 +24,9 @@ const base = {
 };
 
 const unused = (): Promise<never> => Promise.reject(new Error('unused'));
+const unrenamed = (): string => {
+  throw new Error('unused');
+};
 
 // `holds` makes every send held, as while a session saves its notes and compacts (ADR 0042 § 20).
 const fakeSupervisor =
@@ -70,7 +73,13 @@ interface Harness {
 type Options = Parameters<typeof createControlHandler>[0];
 
 // `operatorHolds`: the operator holds (ADR 0042 § 5) the handler checks, made over its stores.
+// `rename`: the rename op over the harness's stores and emit; absent, a rename is not expected.
 interface HarnessOptions {
+  rename?: (
+    sessions: Options['sessions'],
+    log: Options['log'],
+    emit: Options['emit'],
+  ) => Options['renameSession'];
   holds?: boolean;
   gate?: boolean;
   operatorHolds?: (
@@ -91,6 +100,9 @@ export const managerAsksHarness = (opts: HarnessOptions = {}): Harness => {
   const reports = createReportStore(db);
   const sends: string[] = [];
   const emitted: FluxEvent[] = [];
+  const emit = (event: FluxEvent): void => {
+    emitted.push(event);
+  };
   const handle = createControlHandler({
     log,
     sessions,
@@ -98,14 +110,13 @@ export const managerAsksHarness = (opts: HarnessOptions = {}): Harness => {
     reports,
     attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
     supervisor: fakeSupervisor(sends, opts.holds === true),
-    emit: (event) => {
-      emitted.push(event);
-    },
+    emit,
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
     openSession: unused,
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 1 }),
+    renameSession: opts.rename?.(sessions, log, emit) ?? unrenamed,
     getAgents: () => [],
     chainOpen: () => opts.gate ?? true,
     ...(opts.operatorHolds === undefined ? {} : { holds: opts.operatorHolds(db, sessions) }),

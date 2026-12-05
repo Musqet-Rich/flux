@@ -82,6 +82,9 @@ const setup = (gate = false, askTool?: AskToolSpawns) => {
     openSession: () => Promise.reject(new Error('unused')),
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.reject(new Error('unused')),
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
     chainOpen: () => gate,
     ...(askTool === undefined ? {} : { askWithheld: askTool.withheld }),

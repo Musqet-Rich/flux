@@ -57,6 +57,9 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
     openSession: unused,
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 1 }),
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
   });
   const send = async (text: string): Promise<number> => {

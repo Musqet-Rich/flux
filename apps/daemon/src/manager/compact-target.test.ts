@@ -91,6 +91,9 @@ const setup = (answers: (number | Error)[], queued = true) => {
     openSession: () => Promise.reject(new Error('unused')),
     archiveSession: () => Promise.resolve(),
     clearSession: () => Promise.resolve({ seq: 1 }),
+    renameSession: () => {
+      throw new Error('unused');
+    },
     getAgents: () => [],
     holds: {
       refuse: () => {},
