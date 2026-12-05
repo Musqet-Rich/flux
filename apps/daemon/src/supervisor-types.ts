@@ -53,6 +53,9 @@ export interface Mapped {
   // hook starting), for telling which turn is whose (supervisor-turns.ts, ADR 0042 § 20).
   turnStart?: boolean;
   hookStarted?: boolean;
+  // A write's text echoed back as the harness reads it (Claude's `--replay-user-messages`): read
+  // while a turn runs, a pending write with that text was folded into it (supervisor-turns.ts).
+  echoed?: string;
   // What the agent says it is running, whenever it says so (protocol.md § 5 `agent.spec`); the
   // supervisor logs it when it differs from the last one logged, so the mappers need no memory.
   spec?: RunningSpec;

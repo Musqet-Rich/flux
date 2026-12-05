@@ -110,7 +110,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     if (row !== null) turnStarted(ctx, row);
     supervisorTurns.started(ctx);
   }
-  if (mapped.hookStarted === true) supervisorTurns.stirring(ctx);
+  supervisorTurns.heard(ctx, mapped);
   if (mapped.running === true) setState(ctx, 'running');
   if (mapped.delta !== undefined) {
     const forSeq = ctx.log.lastSeq(ctx.session) + 1;
@@ -198,14 +198,12 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
   return agent;
 };
 
-// One turn's input to the agent, whoever wrote it: a write delivered as it arrived, or a nudge
-// sequence's step or held writes. Synchronous, so a write's log row and its delivery are never
-// separated by another write's. A `/model` naming one may move to a model with another window
-// (ADR 0042 § 20). For turn provenance (turn-provenance.ts): `senders`, every sender a held batch
-// carries (`from` alone otherwise), and `compact`, the agent's own `flux_compact`. A turn started
-// while the session is already reported running (a nudge sequence's next step) crosses no edge,
-// so its `turn.started` is logged here. The agent is spawned first, so a spawn that throws leaves
-// no write waiting for a turn that will never come.
+// One turn's input to the agent: a write as it arrived, or a nudge sequence's step or held writes.
+// Synchronous, so no other write's row comes between a write's row and its delivery. A `/model`
+// may move to another window (ADR 0042 § 20). Provenance (turn-provenance.ts) gets `senders` (a
+// held batch's every sender), `compact` (the agent's own `flux_compact`) and the binder's write id.
+// A turn started while the session already shows running crosses no edge, so its `turn.started`
+// is logged here. The agent is spawned first: a spawn that throws leaves no write.
 const deliver = (
   ctx: Context,
   prompt: string,
@@ -216,8 +214,9 @@ const deliver = (
   extra: { senders?: SendFrom[]; compact?: boolean; seqs?: number[] } = {},
 ): void => {
   const agent = ensureAgent(ctx);
-  markWrite(ctx, from, starts);
-  turnProvenance.wrote(ctx, extra.senders ?? [from], starts, extra.compact, extra.seqs ?? []);
+  const { senders = [from], compact, seqs = [] } = extra;
+  const id = markWrite(ctx, from, starts, prompt);
+  turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
@@ -366,6 +365,7 @@ const initial = (options: SupervisorOptions): Context => {
     queued: [],
     fromSend: false,
     started: false,
+    ownEcho: null,
     settle: null,
     interrupting: false,
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn

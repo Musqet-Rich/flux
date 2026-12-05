@@ -66,6 +66,9 @@ const baseArgs = [
   'stream-json',
   '--verbose',
   '--include-partial-messages',
+  // Each write is echoed on stdout as Claude reads it, so the turn binder sees a write folded into
+  // the running turn at once (supervisor-turns.ts, fixtures/claude/README-routing.md).
+  '--replay-user-messages',
   '--dangerously-skip-permissions',
 ];
 

@@ -145,6 +145,8 @@ test('omits --model and --effort when unset', async () => {
   const args = await argsOf('bare');
   expect(args).not.toContain('--model');
   expect(args).not.toContain('--effort');
+  // Every write is echoed back, for the turn binder (supervisor-turns.ts).
+  expect(args).toContain('--replay-user-messages');
 });
 
 test('compiles a deny tool policy to --disallowedTools', async () => {
