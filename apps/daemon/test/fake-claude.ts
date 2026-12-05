@@ -14,6 +14,9 @@
 // task's notification would; FLUX_FAKE_STEP_FILE names a file whose lines, as a test appends them,
 // play the fixture's first `/compact`-kind turn unprompted: `open` all of it but its `result`,
 // `close` the `result`, so a test controls when a harness-started turn opens and ends.
+// FLUX_FAKE_FOLD_PREFIX stops each turn before its second replayed write (`isReplay`) until an
+// input starting with it comes, then plays the rest, as Claude folds a write sent mid-turn into
+// the running turn (fixture queued-mid-turn).
 // Node 24 runs this .ts directly (type stripping), so it needs no build step.
 import { appendFileSync, existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -56,6 +59,9 @@ const hangPrefixes = process.env['FLUX_FAKE_HANG_PREFIX']?.split('|') ?? [];
 const exitPrefix = process.env['FLUX_FAKE_EXIT_PREFIX'];
 const queuePrefix = process.env['FLUX_FAKE_QUEUE_PREFIX'];
 let queued: string | null = null;
+const foldPrefix = process.env['FLUX_FAKE_FOLD_PREFIX'];
+// The rest of a turn stopped for a fold, played when the folded input comes.
+let folding: string[] | null = null;
 let selfTurns = Number(process.env['FLUX_FAKE_SELF_TURNS'] ?? 0);
 let played = 0;
 let playedCompact = 0;
@@ -110,9 +116,18 @@ input.on('line', (line) => {
     queued = text;
     return;
   }
+  if (folding !== null && foldPrefix !== undefined && text.startsWith(foldPrefix)) {
+    process.stdout.write(`${folding.join('\n')}\n`);
+    folding = null;
+    return;
+  }
   if (queued !== null) process.stdout.write(`${next(queued).join('\n')}\n`);
   queued = null;
-  process.stdout.write(`${next(text).join('\n')}\n`);
+  const turn = next(text);
+  const replays = turn.flatMap((l, i) => (l.includes('"isReplay":true') ? [i] : []));
+  const stop = foldPrefix === undefined ? undefined : replays[1];
+  if (stop !== undefined) folding = turn.slice(stop);
+  process.stdout.write(`${turn.slice(0, stop).join('\n')}\n`);
   played += 1;
   for (; selfTurns > 0; selfTurns -= 1) process.stdout.write(`${next('').join('\n')}\n`);
   if (played >= exitAfter) process.exit(1);

@@ -367,15 +367,24 @@ const rateLimit = (line: Record<string, unknown>): ClaudeLine => {
   return { kind: 'rate_limit', windows };
 };
 
-// A write's echo (`isReplay`, top level): the text Flux sent, a string, or the text block of a
-// write that carried images. A slash command's echo is its output, so it is an echo whose text
-// matches no write.
-const echoText = (line: Record<string, unknown>): string | null => {
+// What Claude replays of its own (a slash command's output, a background task's notification) is
+// no write's echo: it stays `other`, logged raw as before. A compaction's summary is not a replay.
+const harnessOutput = /^<(?:local-command-(?:stdout|stderr)|task-notification)>/u;
+
+// The text of a replayed `user` line: a string, or its one text block.
+const replayText = (line: Record<string, unknown>): string | null => {
   const message = line['message'];
   const content = isRecord(message) ? message['content'] : undefined;
   if (isString(content)) return content;
   const texts = contentOf(line).filter((b) => isTextBlock(b));
   return texts.length === 1 ? (texts[0]?.text ?? null) : null;
+};
+
+// A write's echo (`isReplay`, top level): the text Flux sent, a string, or the text block of a
+// write that carried images.
+const echoText = (line: Record<string, unknown>): string | null => {
+  const text = replayText(line);
+  return text === null || harnessOutput.test(text) ? null : text;
 };
 
 // Any other top-level `user` line with text is nothing Flux sent, so it stays `other`; under a

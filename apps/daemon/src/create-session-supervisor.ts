@@ -200,10 +200,10 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
 
 // One turn's input to the agent: a write as it arrived, or a nudge sequence's step or held writes.
 // Synchronous, so no other write's row comes between a write's row and its delivery. A `/model`
-// may move to another window (ADR 0042 § 20). Provenance (turn-provenance.ts) gets `senders`, a
-// held batch's every sender, `compact` (the agent's own `flux_compact`) and the prompt, to match
-// its echo. A turn started while the session already shows running crosses no edge, so its
-// `turn.started` is logged here. The agent is spawned first: a spawn that throws leaves no write.
+// may move to another window (ADR 0042 § 20). Provenance (turn-provenance.ts) gets `senders` (a
+// held batch's every sender), `compact` (the agent's own `flux_compact`) and the binder's write id.
+// A turn started while the session already shows running crosses no edge, so its `turn.started`
+// is logged here. The agent is spawned first: a spawn that throws leaves no write.
 const deliver = (
   ctx: Context,
   prompt: string,
@@ -215,8 +215,8 @@ const deliver = (
 ): void => {
   const agent = ensureAgent(ctx);
   const { senders = [from], compact, seqs = [] } = extra;
-  markWrite(ctx, from, starts, prompt);
-  turnProvenance.wrote(ctx, senders, starts, compact, seqs, prompt);
+  const id = markWrite(ctx, from, starts, prompt);
+  turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);

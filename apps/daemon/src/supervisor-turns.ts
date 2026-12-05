@@ -76,12 +76,19 @@ const armSettle = (ctx: TurnState): void => {
 const startsTurn = (ctx: TurnState): boolean =>
   ctx.state !== 'running' && ctx.state !== 'waiting_user' && ctx.queued.length === 0;
 
-const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean, text = ''): void => {
+// Every write's id, shared with the provenance (turn-provenance.ts), so an echo the binder matches
+// marks that same write there, not another with the same text.
+let lastWrite = 0;
+
+// A write sent, with its text, to match its echo. Returns the write's id.
+const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean, text: string): number => {
+  lastWrite += 1;
+  const id = lastWrite;
   if (!starts) {
-    ctx.queued.push({ from, text });
+    ctx.queued.push({ from, text, id });
     // Sent between turns: its own turn may be a moment away, so the window starts again.
     if (ctx.settle !== null) armSettle(ctx);
-    return;
+    return id;
   }
   clearSettle(ctx);
   ctx.operatorTurn = from === 'operator';
@@ -89,6 +96,7 @@ const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean, text = ''): 
   ctx.fromSend = true;
   ctx.started = false;
   ctx.ownEcho = text;
+  return id;
 };
 
 // The first line of a turn.
@@ -103,19 +111,20 @@ const started = (ctx: TurnState): void => {
   ctx.fromSend = true;
 };
 
-// A write's echo. Read while a turn runs, and not the turn's own write's, it is a pending write's
-// folded into that turn: no longer pending, and its sender is at the turn. Says whether it was.
-const echoed = (ctx: TurnState, text: string): boolean => {
-  if (!ctx.started) return false;
+// A write's echo. The turn's own write's is used up whenever it comes. Read while a turn runs, any
+// other is a pending write's folded into that turn: no longer pending, and its sender is at the
+// turn. Returns that write's id, or null when it was none.
+const echoed = (ctx: TurnState, text: string): number | null => {
   if (ctx.ownEcho === text) {
     ctx.ownEcho = null;
-    return false;
+    return null;
   }
+  if (!ctx.started) return null;
   const at = ctx.queued.findIndex((w) => w.text === text);
-  if (at === -1) return false;
-  const [write] = ctx.queued.splice(at, 1);
-  if (write?.from === 'operator') ctx.operatorTurn = true;
-  return true;
+  const [write] = at === -1 ? [] : ctx.queued.splice(at, 1);
+  if (write === undefined) return null;
+  if (write.from === 'operator') ctx.operatorTurn = true;
+  return write.id;
 };
 
 // A hook starting between turns: a turn is on its way, so the window starts again.
@@ -138,9 +147,8 @@ const ended = (ctx: TurnState): { fromSend: boolean; unconsumed: boolean } => {
 // folds a pending write into it, for the provenance too, so that turn's end consumes it.
 const heard = (ctx: TurnState, mapped: { hookStarted?: boolean; echoed?: string }): void => {
   if (mapped.hookStarted === true) stirring(ctx);
-  if (mapped.echoed !== undefined && echoed(ctx, mapped.echoed)) {
-    turnProvenance.echoed(ctx, mapped.echoed);
-  }
+  const id = mapped.echoed === undefined ? null : echoed(ctx, mapped.echoed);
+  if (id !== null) turnProvenance.echoed(ctx, id);
 };
 
 // The process is gone: nothing it was sent is pending any more.

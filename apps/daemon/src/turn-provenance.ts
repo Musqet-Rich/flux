@@ -28,13 +28,14 @@ import type { InFlight, SendFrom, WriteRef } from './supervisor-types.ts';
 
 // `folded`: started a turn or joined the running one; `next`: waits for a turn of its own;
 // `compact`: the agent's own `/compact`.
-// `seqs`: its `msg.user` rows, when the send path passed them; `text`: what was sent, to match
-// its echo; `echoed`: its echo was read inside the running turn, so that turn consumes it.
+// `seqs`: its `msg.user` rows, when the send path passed them; `id`: the binder's id for it
+// (supervisor-turns.ts `markWrite`), to mark it when its echo is read; `echoed`: its echo was read
+// inside the running turn, so that turn consumes it.
 interface PendingWrite {
   sources: string[];
   kind: 'folded' | 'next' | 'compact';
   seqs: number[];
-  text: string;
+  id?: number;
   echoed?: true;
 }
 
@@ -107,33 +108,34 @@ const wrote = (
   starts: boolean,
   compact = false,
   seqs: number[] = [],
-  text = '',
+  id?: number,
 ): void => {
   const p = ctx.provenance;
   const sources = froms.map((from) => sourceOf(from));
+  const ref = id === undefined ? {} : { id };
   if (starts) {
     // The binder forgets what was pending (supervisor-turns.ts `markWrite`), and so does this.
     p.turn = new Set(sources);
     unlogged(p);
-    const own: PendingWrite = { sources, kind: 'folded', seqs, text };
+    const own: PendingWrite = { sources, kind: 'folded', seqs, ...ref };
     p.unconsumed = [...p.unconsumed.filter((w) => isCompact(w)), own];
     return;
   }
   if (compact) {
-    p.unconsumed.push({ sources, kind: 'compact', seqs, text });
+    p.unconsumed.push({ sources, kind: 'compact', seqs, ...ref });
     return;
   }
   const joins = p.folds && p.taken;
   for (const source of joins ? sources : []) p.turn.add(source);
-  p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs, text });
+  p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs, ...ref });
 };
 
 // The binder read a pending write's echo inside the running turn (supervisor-turns.ts `echoed`):
 // that write was folded into the turn, which consumes it at its end whatever else is pending.
-const echoed = (ctx: ProvenanceState, text: string): void => {
-  const write = ctx.provenance.unconsumed.find(
-    (w) => !isCompact(w) && w.echoed !== true && w.text === text,
-  );
+// Marked by the binder's id, so it is the very write the binder matched; one already taken or
+// discarded is simply not found.
+const echoed = (ctx: ProvenanceState, id: number): void => {
+  const write = ctx.provenance.unconsumed.find((w) => !isCompact(w) && w.id === id);
   if (write !== undefined) write.echoed = true;
 };
 
