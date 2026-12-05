@@ -10,6 +10,8 @@ import type { ReportStore } from './chain-floor/create-report-store.ts';
 import { createReportStore } from './chain-floor/create-report-store.ts';
 import type { HeldStore } from './create-held-store.ts';
 import { createHeldStore } from './create-held-store.ts';
+import type { CompactQueue } from './manager/create-compact-queue.ts';
+import { createCompactQueue } from './manager/create-compact-queue.ts';
 import { createSessionWaits } from './manager/create-session-waits.ts';
 import type { Routing } from './routing/open-routing.ts';
 import { openRouting } from './routing/open-routing.ts';
@@ -33,6 +35,8 @@ export interface ManagerStores extends Routing {
   lastReports: Attention['lastReports'];
   // The managers' `flux_session_wait`s (ADR 0046 § 1), woken from the event fan-out.
   waits: ReturnType<typeof createSessionWaits>;
+  // The managers' `/compact`s kept for busy sessions (ADR 0056), woken by the waits.
+  compacts: CompactQueue;
 }
 
 export const openManagerStores = (
@@ -42,6 +46,7 @@ export const openManagerStores = (
 ): ManagerStores => {
   const reports = createReportStore(db);
   const attention = createAttention({ db, sessions: base.sessions });
+  const waits = createSessionWaits();
   return {
     held: createHeldStore(db),
     reports,
@@ -50,6 +55,7 @@ export const openManagerStores = (
     lastReports: attention.lastReports,
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
     accountUsage: createAccountUsage(db),
-    waits: createSessionWaits(),
+    waits,
+    compacts: createCompactQueue({ waits }),
   };
 };

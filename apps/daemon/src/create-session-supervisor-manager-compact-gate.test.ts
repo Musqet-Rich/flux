@@ -34,7 +34,7 @@ const setup = async (env: NodeJS.ProcessEnv, fixture = 'compact-manual', settleM
   return { ...h, send };
 };
 
-const busy = "session s1 is busy; a manager's /compact goes only to an idle session";
+const busy = 'session s1 is busy';
 
 test('refused while a write sent during the last turn still waits for a turn of its own', async () => {
   const h = await setup({ FLUX_FAKE_HANG_PREFIX: 'go' }, 'compact-manual', 300);

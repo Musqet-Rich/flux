@@ -66,6 +66,9 @@ export interface HandlerContext {
   holds?: Services['holds'];
   // The managers' session waits (ADR 0046 § 1): an archive, which logs no event, wakes them.
   waits?: Services['waits'];
+  // The managers' `/compact`s kept for busy sessions (ADR 0056): a clear, restart, archive or
+  // operator interrupt drops the session's; absent in tests that skip them.
+  compacts?: Services['compacts'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   asks: Services['asks'];

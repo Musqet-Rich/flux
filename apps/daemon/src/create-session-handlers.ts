@@ -135,8 +135,10 @@ const sendMessage = async (
 // is there to stop, so the turn's end reads as the operator's, never a crash (ADR 0042 § 4).
 const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string, never>> => {
   const supervisor = ctx.supervisor(ctx.sessions.get(session));
-  // Attention marks the interrupt either way (ADR 0042 § 17).
+  // Attention marks the interrupt either way (ADR 0042 § 17); a manager's kept `/compact` (ADR
+  // 0056) is dropped, as the operator stopped the session on purpose.
   ctx.attention?.interrupted(session);
+  ctx.compacts?.drop(session);
   const state = supervisor.state();
   if (state === 'running' || state === 'waiting_user') {
     ctx.router?.interrupted(session);

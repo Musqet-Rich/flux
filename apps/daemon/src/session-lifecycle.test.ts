@@ -364,6 +364,28 @@ test('restart, clear and archive drop the held writes; only the first two skip t
   expect(dropped('s9')).toHaveLength(1);
 });
 
+test("restart, clear and archive drop a manager's kept /compact before the agent closes", async () => {
+  const { worktreesDir, ctx, create, stores } = await setup();
+  const { compacts } = stores;
+  const pendingAtClose: boolean[] = [];
+  const lifecycle = {
+    ...ctx,
+    compacts,
+    closeSupervisor: (session: string) => {
+      pendingAtClose.push(compacts.pending(session));
+      return Promise.resolve();
+    },
+  };
+  const sessions = ['s12', 's13', 's14'];
+  await Promise.all(sessions.map((s) => create(s, join(worktreesDir, s))));
+  for (const s of sessions) compacts.queue(s, () => Promise.resolve(false));
+  await sessionLifecycle.restart(lifecycle, { session: 's12' });
+  await sessionLifecycle.clear(lifecycle, 's13');
+  await sessionLifecycle.archive(lifecycle, { session: 's14' });
+  expect(pendingAtClose).toEqual([false, false, false]);
+  compacts.stop();
+});
+
 // The message that is the clear (ADR 0034): `/clear` alone, whitespace around it forgiven, and
 // nothing else, so a message that starts with the word still reaches the agent.
 test('a bare /clear is the clear command; anything more is a message', () => {

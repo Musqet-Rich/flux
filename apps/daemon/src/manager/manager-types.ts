@@ -59,6 +59,13 @@ export interface ManagerControlOptions {
   // The event fan-out's waits (ADR 0046 § 1), which `flux_session_wait` listens on; absent in
   // tests that do not wait.
   waits?: Pick<SessionWaits, 'watch'>;
+  // A manager's `/compact` kept for a busy session until its next quiet moment (ADR 0056); absent
+  // in tests that do not exercise it, where a busy session refuses the `/compact`. Typed here, not
+  // imported from create-compact-queue.ts, to keep this file's imports few.
+  compacts?: {
+    queue: (session: string, run: () => Promise<boolean>) => void;
+    drop: (session: string) => void;
+  };
 }
 
 export type ManagerRequest = Extract<

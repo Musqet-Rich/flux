@@ -46,7 +46,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it, accepted only while it is idle (any message sent meanwhile waits until the compaction ends). `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting: sent while it is busy, it is queued for then, a later `/compact` replacing it (any message sent during the compaction waits until it ends). `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -175,8 +175,11 @@ const answerAsk = async (
 };
 
 // A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
-// size that caused it: it is delivered after, not now.
+// size that caused it: it is delivered after, not now. A `/compact` queued for a busy session
+// (ADR 0056) says that.
 const sentText = (target: string, result: unknown): string => {
+  if (isRecord(result) && result['queued'] === 'compact')
+    return `Queued for ${target}: it is busy, so the /compact runs once it is idle with nothing waiting. A later /compact replaces it; you need not resend it.`;
   const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
   if (!isRecord(result) || result['deferred'] !== 'context')
     return `Sent to ${target} (seq ${seq})`;
