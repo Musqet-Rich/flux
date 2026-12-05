@@ -25,6 +25,8 @@ On 2026-12-05 the operator updated a box to 1.5.0 from Settings while sessions w
 
 7. **The box's own rows do not make a turn routed.** A `msg.user` row records no sender, so § 12 counts any row after a turn's `turn.started` as a send that makes the turn routed. A warning folded into an operator's running turn would then raise a spurious `restarted`. The box's update rows are known by their text (`updateTexts.isOwn`), and § 12 passes over them.
 
+8. **A swap that fails after the wait is told to the warned.** When the install fails with `disk_error` after the wait, each session the wait warned (`drain.done`) is sent one more `self` write, built by `updateTexts.abandoned`: the update from one version to the other did not happen, Flux will not restart now, its process, tasks, subagents and timers are still running, and to carry on with the task it stood down from, or end its turn if that was done. It is sent like the warning, and `isOwn` knows it. A failure before the wait warned no one and tells no one. Amended 2026-12-05 (#224); this replaces the consequence that left such warnings unanswered.
+
 ## Consequences
 
 - An update can take up to 10 minutes longer. The operator can cut the wait short, and sees why it is waiting.
@@ -32,5 +34,5 @@ On 2026-12-05 the operator updated a box to 1.5.0 from Settings while sessions w
 - Each warned or stopped session spends one turn on the warning and one on the message after the restart, both `self` turns. An idle session with a live process, never warned, spends one.
 - A warning whose send fails leaves its session busy until the cap.
 - Timers and scheduled wake-ups that are not task events are invisible to the box. The message says so, instead of listing them.
-- An update that fails after the wait (`disk_error`) leaves its warnings unanswered: the sessions are not told the update did not happen. Rare enough to leave.
+- An update that fails after the wait (`disk_error`) costs each warned session one more `self` turn, on the note that the update is off (§ 8).
 - A device built before this drops the `draining` frame (its guard refuses the phase), and shows the last phase it saw until the reconnect. A daemon built before this never sends it, and ignores `now`. Both changes are additive, so `protocol` stays 2.

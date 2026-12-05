@@ -1,5 +1,5 @@
 import type { Ephemeral, FluxEvent } from '@flux/protocol';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -105,6 +105,33 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
   expect(r.writes.map((w) => w.session)).toEqual(['busy', 'idle']);
   expect(r.writes[0]?.text).toContain('Your manager has been told you restarted');
   expect(r.writes[1]?.text).toContain('Otherwise end your turn.');
+});
+
+test('a swap that fails after the wait tells each warned session the update is off', async () => {
+  const r = await rig();
+  r.service.observe(state('busy', 'running'));
+  r.service.observe(state('idle', 'idle'));
+  await chmod(r.distDir, 0o555);
+  try {
+    r.service.apply(target);
+    await vi.waitFor(() => {
+      expect(r.writes).toHaveLength(1);
+    });
+    r.service.observe(state('busy', 'idle'));
+    await vi.waitFor(() => {
+      expect(r.writes).toHaveLength(2);
+    });
+  } finally {
+    await chmod(r.distDir, 0o755);
+  }
+  expect(r.writes[1]).toEqual({
+    session: 'busy',
+    text: expect.stringContaining('did not happen') as string,
+  });
+  expect(r.emitted.at(-1)).toEqual({ type: 'update.failed', reason: 'disk_error' });
+  expect(r.stop).not.toHaveBeenCalled();
+  // The run is over: a new update may start.
+  expect(r.service.apply('98.0.0')).toBeNull();
 });
 
 test('the operator’s now ends the wait with the session still busy', async () => {

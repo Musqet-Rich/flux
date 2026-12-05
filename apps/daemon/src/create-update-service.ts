@@ -57,6 +57,8 @@ export type BoxWrite = (session: string, text: string) => Promise<unknown>;
 interface Run {
   target: string;
   drain: Drain | null;
+  // The wait, once over: it tells the sessions it warned if the swap then fails.
+  drained: Drain | null;
   // The operator said now: the wait ends, or is skipped if not reached yet.
   hurried: boolean;
 }
@@ -76,7 +78,7 @@ const warn = (p: Parts, session: string, text: string): void => {
   void Promise.resolve()
     .then(() => p.write(session, text))
     .catch((error: unknown) => {
-      console.error(`flux daemon: session ${session}: update warning not sent: ${String(error)}`);
+      console.error(`flux daemon: session ${session}: update note not sent: ${String(error)}`);
     });
 };
 
@@ -96,6 +98,7 @@ const drainFor = (p: Parts, run: Run) => async (): Promise<void> => {
     },
   });
   await run.drain.done;
+  run.drained = run.drain;
   run.drain = null;
 };
 
@@ -119,6 +122,7 @@ const start = (p: Parts, distDir: string, run: Run): Promise<void> => {
     fetch: fetch ?? realFetch,
     emit: p.emit,
     drain: drainFor(p, run),
+    abandon: () => run.drained?.abandon(),
     stop: stopFor(p, run),
     exit: p.deps.exit ?? ((code) => process.exit(code)),
     distDir,
@@ -139,7 +143,7 @@ const applier = (p: Parts, distDir: string | null): UpdateService['apply'] => {
       }
       return null;
     }
-    const run: Run = { target, drain: null, hurried: now };
+    const run: Run = { target, drain: null, drained: null, hurried: now };
     current = run;
     void start(p, distDir, run).finally(() => {
       current = null;

@@ -96,6 +96,7 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
   expect(idle).not.toContain('carry on');
   expect([updateTexts.isOwn(worker), updateTexts.isOwn(idle)]).toEqual([true, true]);
   expect(updateTexts.isOwn(updateTexts.warning('1.5.0', '1.6.0', 1))).toBe(true);
+  expect(updateTexts.isOwn(updateTexts.abandoned('1.5.0', '1.6.0'))).toBe(true);
   expect(updateTexts.isOwn('Flux: your context is 100k tokens.')).toBe(false);
 });
 
