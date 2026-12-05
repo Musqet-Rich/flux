@@ -59,8 +59,8 @@ const { device, call, pair, untilEvent } = daemonDevice({
 
 const marshal = { name: 'marshal', manager: true };
 
-test('a default daemon refuses chainAgents and lists sessions without tree fields', async () => {
-  const { d, repo } = await setup();
+test('with the gate off a daemon refuses chainAgents and lists sessions without tree fields', async () => {
+  const { d, repo } = await setup(false);
   await expect(
     call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] }),
   ).rejects.toThrow('bad_params');
@@ -70,8 +70,8 @@ test('a default daemon refuses chainAgents and lists sessions without tree field
   for (const key of ['parent', 'chain', 'down']) expect(summary).not.toHaveProperty(key);
 });
 
-test('with the gate on a chain Agent opens a chain session', async () => {
-  const { d, repo } = await setup(true);
+test('a default daemon, its gate on, opens a chain session for a chain Agent', async () => {
+  const { d, repo } = await setup();
   const saved = await call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] });
   expect(saved).toMatchObject({ chainAgents: ['marshal'] });
   const summary = await call(d, 'sessions.create', {

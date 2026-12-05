@@ -85,13 +85,13 @@ const run = (input: string): Promise<{ code: number | null; out: string }> => {
   });
 };
 
-test('the gate covers a chain manager and its captain only, and only with the chain gate on', () => {
+test('the gate covers a chain manager and its captain only, and only with the chain gate on (the default)', () => {
   const sessions = store();
   expect(commandOf(stopHookSettings(socketPath, true)(sessions, 'fm'))).toContain(
     "'--stop-hook' '--session' 'fm' '--socket'",
   );
   expect(stopHookSettings(socketPath, true)(sessions, 'solo')).toBeUndefined();
-  expect(stopHookSettings(socketPath)(sessions, 'cap')).toBeUndefined();
+  expect(commandOf(stopHookSettings(socketPath)(sessions, 'cap'))).toContain("'--session' 'cap'");
   expect(stopHookSettings(socketPath, false)(sessions, 'fm')).toBeUndefined();
 });
 

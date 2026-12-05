@@ -52,11 +52,11 @@ const setup = () => {
 const said = (verdict: GateVerdict): string =>
   ({ block: 'pass', ...verdict }).block.split(':', 1).join('');
 
-test('with the chain gate off, nothing is gated', () => {
+test('with the chain gate off nothing is gated; unset, the gate is on', () => {
   const { turn, unset, off } = setup();
   turn('cap', ['manager:fm'], [reply('working')]);
-  expect(unset({ session: 'cap' })).toBe('pass');
   expect(off({ session: 'cap' })).toBe('pass');
+  expect(unset({ session: 'cap' })).toBe('Before you stop');
 });
 
 test('a captain or manager with no report is blocked; a flat or pi session is not', () => {

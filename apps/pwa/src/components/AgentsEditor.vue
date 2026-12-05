@@ -8,7 +8,8 @@ import Icon from './Icon.vue';
 // Saved Agents as an editable list (ADR 0023 § 2): each a name, an optional harness, free-text
 // model and effort, a role, and a tool policy (§ 4). Save sends the whole list through
 // `settings.set`. Blank/duplicate names and an empty allow/deny list are caught here before the
-// box also rejects them.
+// box also rejects them. A manager may also be a `chain` manager (ADR 0042 § 1), saved as
+// `Settings.chainAgents`, offered only while the box takes the tree calls (`hello.hierarchy`).
 
 interface Row {
   id: number;
@@ -22,6 +23,8 @@ interface Row {
   toolsText: string;
   // Opts this Agent into the manager tools (ADR 0025): list/open/message/read/archive OTHER sessions.
   manager: boolean;
+  // Named in `Settings.chainAgents`: its sessions are `chain` managers (ADR 0042 § 1).
+  chain: boolean;
 }
 
 const toolsModes: ToolsMode[] = ['all', 'allow', 'deny', 'none'];
@@ -50,6 +53,9 @@ const failure = ref<string | null>(null);
 
 const stored = computed<AgentSpec[] | null>(() => props.store.state.settings?.agents ?? null);
 
+const hierarchy = computed(() => props.store.state.hierarchy);
+const storedChain = computed(() => props.store.state.settings?.chainAgents ?? []);
+
 const toRow = (a: AgentSpec): Row => ({
   id: (nextId += 1),
   name: a.name,
@@ -60,6 +66,7 @@ const toRow = (a: AgentSpec): Row => ({
   toolsMode: a.tools?.mode ?? 'all',
   toolsText: a.tools?.list?.join('\n') ?? '',
   manager: a.manager ?? false,
+  chain: storedChain.value.includes(a.name),
 });
 
 const clean = (row: Row): AgentSpec => ({
@@ -73,8 +80,17 @@ const clean = (row: Row): AgentSpec => ({
 });
 
 const cleaned = computed((): AgentSpec[] => rows.value.map((r) => clean(r)));
+// Only a manager can be `chain`; the box drops any other name from the list.
+const chainList = computed(() =>
+  rows.value.filter((r) => r.chain && r.manager).map((r) => r.name.trim()),
+);
+const chainDirty = computed(
+  () => hierarchy.value && JSON.stringify(chainList.value) !== JSON.stringify(storedChain.value),
+);
 const dirty = computed(
-  () => stored.value !== null && JSON.stringify(cleaned.value) !== JSON.stringify(stored.value),
+  () =>
+    stored.value !== null &&
+    (JSON.stringify(cleaned.value) !== JSON.stringify(stored.value) || chainDirty.value),
 );
 
 // Follow the box only while nothing is being edited: reseed when the current rows still match
@@ -119,7 +135,8 @@ const save = async (): Promise<void> => {
   if (!dirty.value || notice.value !== null) return;
   busy.value = true;
   failure.value = null;
-  const ok = await props.store.saveSettings({ agents: cleaned.value });
+  const chain = hierarchy.value ? { chainAgents: chainList.value } : {};
+  const ok = await props.store.saveSettings({ agents: cleaned.value, ...chain });
   if (!ok) failure.value = props.store.state.error?.message ?? null;
   busy.value = false;
 };
@@ -211,6 +228,21 @@ const save = async (): Promise<void> => {
           <p class="tools-note manager-note">
             A manager can open, message, read and archive other sessions.
           </p>
+          <template v-if="hierarchy">
+            <label class="manager-label">
+              <input
+                v-model="row.chain"
+                type="checkbox"
+                class="agent-chain"
+                :disabled="busy || !row.manager"
+              />
+              Chain of command
+            </label>
+            <p class="tools-note manager-note">
+              Its sessions run the tree: the first is the field marshal, later ones generals under
+              it. Its children report to it instead of to you.
+            </p>
+          </template>
           <button
             type="button"
             class="secondary agent-delete"

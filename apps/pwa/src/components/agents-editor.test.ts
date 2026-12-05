@@ -146,3 +146,27 @@ test('deletes an agent and sends the shortened list', async () => {
   expect(box.calls('settings.set')).toEqual([{ agents: [{ name: 'b' }] }]);
   box.store.stop();
 });
+
+// The chain checkbox (ADR 0042 § 1): only while the box takes the tree calls, only on a manager,
+// saved as `chainAgents` beside the list.
+test('a manager can be made a chain manager behind hello.hierarchy, saved as chainAgents', async () => {
+  const agents = [{ name: 'boss', manager: true }, { name: 'worker' }];
+  const box = await pairedStore([], {
+    'settings.get': () => settingsFixture({ agents, chainAgents: [] }),
+    'settings.set': () => settingsFixture({ agents, chainAgents: ['boss'] }),
+  });
+  await box.store.refreshSettings();
+  const wrapper = mount(AgentsEditor, { props: { store: box.store } });
+  expect(wrapper.find('.agent-chain').exists()).toBe(false);
+  box.store.state.hierarchy = true;
+  await flushPromises();
+  const chain = wrapper.findAll<HTMLInputElement>('.agent-chain');
+  expect(chain.map((c) => c.element.disabled)).toEqual([false, true]);
+  await chain[0]?.setValue(true);
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ agents, chainAgents: ['boss'] }]);
+  await flushPromises();
+  expect(wrapper.find<HTMLInputElement>('.agent-chain').element.checked).toBe(true);
+  box.store.stop();
+});

@@ -99,6 +99,11 @@ const entries: readonly SettingsEntry[] = [
     'flux-context',
     'context size marks thresholds amber red above k tokens compact nudge warn window large',
   ),
+  field(
+    'flux',
+    'flux-routing',
+    'route routing chain sessions to their managers instead of telling you inbox wake kill switch flat off',
+  ),
   field('flux', 'flux-versions', 'daemon version app version build release'),
   field(
     'flux',
@@ -112,7 +117,7 @@ const entries: readonly SettingsEntry[] = [
   ),
   section(
     'agents',
-    'agents saved agent add name harness model effort role tools tool names all allow-list allow deny-list deny none manager delete',
+    'agents saved agent add name harness model effort role tools tool names all allow-list allow deny-list deny none manager chain of command tree delete',
   ),
   section('skills', 'skills skill.md add name body slash command instruction file delete'),
   section(

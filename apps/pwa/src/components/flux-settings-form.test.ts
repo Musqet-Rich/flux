@@ -247,3 +247,28 @@ test('thresholds off the thousand are judged as stored, not as shown', async () 
   expect(box.calls('settings.set')).toEqual([{ flux: { reposDir: '/srv/repos' } }]);
   box.store.stop();
 });
+
+// The routing kill switch (ADR 0042 § 15): only from a box that takes the tree calls.
+test('the routing switch shows only behind hello.hierarchy and saves flux.routing', async () => {
+  let current: Settings = settingsFixture({ flux: { ...settingsFixture().flux, routing: true } });
+  const box = await pairedStore([], {
+    'settings.get': () => current,
+    'settings.set': (p) => {
+      current = { ...current, flux: { ...current.flux, ...p.flux } };
+      return current;
+    },
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find('input.routing').exists()).toBe(false);
+  box.store.state.hierarchy = true;
+  await flushPromises();
+  const routing = wrapper.find<HTMLInputElement>('input.routing');
+  expect(routing.element.checked).toBe(true);
+  await routing.setValue(false);
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([{ flux: { routing: false } }]);
+  box.store.stop();
+});
