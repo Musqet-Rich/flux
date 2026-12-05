@@ -23,6 +23,7 @@ afterEach(async () => {
   await daemon.stop();
   await relay.close();
   delete process.env['FLUX_FAKE_FIXTURE'];
+  delete process.env['FLUX_FAKE_HANG_PREFIX'];
 });
 
 const setup = async (chainGate?: boolean) => {
@@ -99,4 +100,28 @@ test('with the gate on an operator turn on a routed captain is routed to its man
   expect(routed).toMatchObject({
     event: { session: cap.session, payload: { target: fm.session, kind: 'note', waking: false } },
   });
+});
+
+// The operator hold end to end (ADR 0042 § 5): interrupting a routed captain's running turn holds
+// it, shown as the `held` chip; the operator's next send makes it a send's hold, which shows none.
+test('with the gate on an operator interrupt holds a captain, and their send moves the hold on', async () => {
+  process.env['FLUX_FAKE_FIXTURE'] = join(fixtures, 'session-two-turns.jsonl');
+  process.env['FLUX_FAKE_HANG_PREFIX'] = 'wait';
+  const { d, repo } = await setup(true);
+  await call(d, 'settings.set', { agents: [marshal], chainAgents: ['marshal'] });
+  const create = async (branch: string, extra: object) =>
+    (await call(d, 'sessions.create', { repo, branch, harness: 'claude', ...extra })) as {
+      session: string;
+    };
+  const fm = await create('flux/fm', { agent: 'marshal' });
+  const cap = await create('flux/cap', { parent: fm.session });
+  const chip = async (): Promise<unknown> => {
+    const list = (await call(d, 'sessions.list', {})) as { session: string; attention?: string }[];
+    return list.find((s) => s.session === cap.session)?.attention;
+  };
+  await call(d, 'agent.send', { session: cap.session, text: 'wait for me' });
+  await call(d, 'agent.interrupt', { session: cap.session });
+  expect(await chip()).toBe('held');
+  await call(d, 'agent.send', { session: cap.session, text: 'go' });
+  expect(await chip()).not.toBe('held');
 });

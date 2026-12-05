@@ -1,68 +1,50 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-import type { PushMessage } from '../create-notifier.ts';
-import type { SessionStore } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
-import type { Draft } from '../routing/route-drafts.ts';
-import { routingGate } from '../routing/routing-gate.ts';
-import type { Hold, HoldKind, HoldStore } from './create-hold-store.ts';
+import type { Hold, HoldKind } from './create-hold-store.ts';
+import type { Core, HoldSinks, HoldsOptions, Timer } from './hold-core.ts';
+import { holdCore } from './hold-core.ts';
 import { holdScope } from './hold-scope.ts';
+import { holdTurns } from './hold-turns.ts';
+
+export type { HoldSinks, HoldsOptions, Timer } from './hold-core.ts';
 
 // The operator hold (ADR 0042 § 5). It starts when the operator sends to, or interrupts, a session
-// that is `chain` or has a live `chain` ancestor. A send's hold ends 2 minutes after the operator's
-// turn there ends: the next turn to end that is not a nudge sequence's `{self}` turn, the one a
-// folded write joined included. An interrupt's hold ends only when the operator sends to the
-// session (it becomes a send's hold, keeping who it owes) or to its parent, or releases it, with
-// one reminder push after 2 hours. While it lasts, any manager's send, close or answer is refused
-// with `operator_active`, and the manager is owed a waking note at its end, as is the manager whose
-// turn the interrupt stopped. A hold is dropped, owing nothing, when the session no longer
-// qualifies or routing is off; with the chain gate closed none starts and every check is false.
-
-export interface Timer {
-  cancel: () => void;
-}
-
-export interface HoldSinks {
-  push: (message: PushMessage) => Promise<void>;
-  // A hold started or ended: the tree rows' chips may have moved (§ 17).
-  changed?: () => void;
-  chainGate?: boolean;
-}
-
-export interface HoldsOptions {
-  store: HoldStore;
-  sessions: SessionStore;
-  settings: { getRouting: () => boolean };
-  // A hold ended (not dropped), with the notes it owes.
-  ended: (session: string, notes: Draft[]) => void;
-  now?: () => number;
-  schedule?: (run: () => void, ms: number) => Timer;
-}
+// that is `chain` or has a live `chain` ancestor. A send's hold lapses 2 minutes after the turn
+// that took the operator's write ends (hold-turns.ts); a write no turn has taken by the end of the
+// turn binder's settle window (folded into a running turn, or a slash command that starts none)
+// lapses 2 minutes from then, unless a nudge sequence holds it for a later batch. An interrupt's
+// hold ends only when the operator sends to the session (it becomes a send's hold, keeping who it
+// owes) or to its parent, or releases it, with one reminder push after 2 hours. While it lasts a
+// manager's send, close or answer is refused with `operator_active`, and the manager is owed a
+// waking note at its end, as is any manager whose turn the interrupt stopped. A hold is dropped,
+// owing nothing, once it no longer stands (hold-scope.ts) or routing goes off (hold-core.ts); with
+// the chain gate closed none starts and every check is false.
 
 export interface Holds {
   connect: (sinks: HoldSinks) => void;
   observe: (event: FluxEvent) => void;
   held: (session: string) => boolean;
   kind: (session: string) => HoldKind | null;
-  sent: (session: string, text: string) => void;
+  // The operator's write at `seq`; `deferred` while a nudge sequence holds it.
+  sent: (session: string, text: string, seq: number, deferred: boolean) => void;
   // The operator interrupted the session's running turn.
   interrupted: (session: string) => void;
   release: (session: string) => void;
   // Throws `operator_active` while the target is held, owing the manager a note.
   refuse: (manager: string, target: string) => void;
+  // The operator switched routing (§ 15): off drops every hold.
+  switched: (on: boolean) => void;
+  // The tree changed (a re-parent, `chain` set or cleared, an archive or unarchive).
+  sweep: () => void;
+  stop: () => void;
 }
 
-const lapseMs = 120_000;
-const reminderMs = 2 * 60 * 60 * 1000;
+// The turn binder's settle window (30 seconds), with a margin.
+const settleMs = 35_000;
 
-interface Core extends Required<Omit<HoldsOptions, 'store'>> {
-  store: HoldStore;
-  sinks: HoldSinks | null;
-  // Each session's turn as the log tells it: open, and its provenance.
-  turns: Map<string, { open: boolean; provenance: readonly string[] }>;
-  timers: Map<string, Timer>;
-}
+const { live, changed, cancel, later, current, end, arm, lapse } = holdCore;
 
 const realSchedule = (run: () => void, ms: number): Timer => {
   const handle = setTimeout(run, Math.max(0, ms));
@@ -74,109 +56,33 @@ const realSchedule = (run: () => void, ms: number): Timer => {
   };
 };
 
-const live = (c: Core): boolean => c.sinks !== null && routingGate.on(c.sinks, c.settings);
-
-const changed = (c: Core): void => {
-  c.sinks?.changed?.();
-};
-
-// The session's hold if one stands; one that no longer qualifies is dropped here.
-const current = (c: Core, session: string): Hold | null => {
-  if (!live(c)) return null;
-  const hold = c.store.get(session);
-  if (hold === null || holdScope.qualifies(c.sessions, session)) return hold;
-  c.timers.get(session)?.cancel();
-  c.store.take(session);
-  changed(c);
-  return null;
-};
-
-// `said`: the operator's message the notes carry, null for "released by operator", undefined for
-// the hold's own last message (a send's hold lapsing). A timer that finds the hold gone does
-// nothing.
-const end = (c: Core, session: string, said?: string | null): void => {
-  c.timers.get(session)?.cancel();
-  c.timers.delete(session);
-  const taken = c.store.take(session);
-  if (taken === null) return;
-  changed(c);
-  if (!live(c) || !holdScope.qualifies(c.sessions, session)) return;
-  const words = said === undefined ? taken.hold.message : said;
-  c.ended(session, holdScope.notes(holdScope.inboxes(c.sessions, session, taken.owed), words));
-};
-
-// Armed only for an interrupt's hold not yet reminded, and cancelled by any change to it.
-const remind = (c: Core, session: string): void => {
-  const h = current(c, session);
-  if (h === null) return;
-  c.store.put({ ...h, reminded: true });
-  const { title } = c.sessions.get(session);
-  const summary = `${title} is still held after 2 hours; release it to let its managers back in`;
-  void c.sinks?.push({ session, type: 'held', summary });
-};
-
-// The hold's one clock: a send's lapse, or an interrupt's reminder.
-const arm = (c: Core, h: Hold): void => {
-  c.timers.get(h.session)?.cancel();
-  c.timers.delete(h.session);
-  const at = h.kind === 'send' ? h.endsAt : h.reminded ? null : h.startedAt + reminderMs;
-  if (at === null) return;
-  const run = h.kind === 'send' ? end : remind;
-  c.timers.set(
-    h.session,
-    c.schedule(() => {
-      run(c, h.session);
-    }, at - c.now()),
-  );
-};
-
-// The operator's turn ended: a send's hold lapses in 2 minutes.
-const turnEnded = (c: Core, session: string): void => {
-  const h = current(c, session);
-  if (h?.kind !== 'send' || h.endsAt !== null) return;
-  const next = { ...h, endsAt: c.now() + lapseMs };
-  c.store.put(next);
-  arm(c, next);
-};
-
 const observe = (c: Core, event: KnownEvent): void => {
-  const { session } = event;
-  if (event.type === 'turn.started') {
-    c.turns.set(session, { open: true, provenance: event.payload.provenance ?? [] });
-  }
-  const turn = c.turns.get(session);
-  if (event.type === 'turn.ended' && turn?.open === true) {
-    c.turns.set(session, { ...turn, open: false });
-    if (turn.provenance.join() !== 'self') turnEnded(c, session);
-  }
-  // The process is gone, so no turn of the operator's will end there.
-  if (event.type === 'session.state' && event.payload.state === 'ended') {
-    c.turns.delete(session);
-    turnEnded(c, session);
-  }
+  if (c.turns.observe(event) !== null && live(c)) lapse(c, event.session);
 };
 
-const sent = (c: Core, session: string, text: string): void => {
+const sent = (c: Core, session: string, text: string, seq: number, deferred: boolean): void => {
   if (!live(c)) return;
   // The operator's message to a manager ends its children's interrupt holds.
   for (const h of c.store.all()) {
     const child = h.kind === 'interrupt' ? c.sessions.get(h.session) : null;
     if (child?.parent === session) end(c, h.session, text);
   }
-  if (!holdScope.qualifies(c.sessions, session)) return;
-  const before = c.store.get(session);
-  const startedAt = before?.startedAt ?? c.now();
+  if (!holdScope.starts(c.sessions, session)) return;
+  const startedAt = c.store.get(session)?.startedAt ?? c.now();
   c.store.put({ session, kind: 'send', startedAt, endsAt: null, message: text, reminded: false });
-  c.timers.get(session)?.cancel();
-  c.timers.delete(session);
+  c.turns.await(session, seq);
+  cancel(c, session);
+  if (!deferred) {
+    later(c, session, c.now() + settleMs, () => {
+      if (!c.turns.taken(session)) lapse(c, session);
+    });
+  }
   changed(c);
 };
 
 const interrupted = (c: Core, session: string): void => {
-  if (!live(c) || !holdScope.qualifies(c.sessions, session)) return;
-  const turn = c.turns.get(session);
-  const sources = turn?.open === true ? turn.provenance : [];
-  for (const s of sources) if (s.startsWith('manager:')) c.store.owe(session, s.slice(8));
+  if (!live(c) || !holdScope.starts(c.sessions, session)) return;
+  for (const m of c.turns.managers(session)) c.store.owe(session, m);
   const message = c.store.get(session)?.message ?? null;
   const hold: Hold = {
     session,
@@ -186,21 +92,45 @@ const interrupted = (c: Core, session: string): void => {
     message,
     reminded: false,
   };
+  c.turns.settled(session);
   c.store.put(hold);
   arm(c, hold);
   changed(c);
 };
 
-// A restart keeps the holds (§ 12): their clocks are armed again, and a send's hold whose turn was
-// running lapses 2 minutes from now, since no turn survives a start.
-const resume = (c: Core): void => {
-  if (!live(c)) return;
-  for (const h of c.store.all()) {
-    const next = h.kind === 'send' && h.endsAt === null ? { ...h, endsAt: c.now() + lapseMs } : h;
-    if (next !== h) c.store.put(next);
-    arm(c, next);
-  }
+// A plain manager has no inbox (only `chain` managers' entries are delivered), so it is not told.
+const refuse = (c: Core, manager: string, target: string): void => {
+  if (current(c, target) === null) return;
+  c.store.owe(target, manager);
+  const chain = c.sessions.get(manager).chain === true;
+  const after = chain ? 'you will get a note when they are done' : 'try again once they are done';
+  throw new DaemonError(
+    'conflict',
+    `operator_active: the operator is working with session ${target}; ${after}`,
+  );
 };
+
+// The operator's release, a manager's refusal, and the daemon's switches.
+const operatorCalls = (
+  c: Core,
+): Pick<Holds, 'release' | 'refuse' | 'switched' | 'sweep' | 'stop'> => ({
+  release: (session) => {
+    if (current(c, session) !== null) end(c, session, null);
+  },
+  refuse: (manager, target) => {
+    refuse(c, manager, target);
+  },
+  switched: (on) => {
+    if (!on && holdCore.gated(c)) holdCore.dropAll(c);
+  },
+  sweep: () => {
+    holdCore.sweep(c);
+  },
+  stop: () => {
+    for (const t of c.timers.values()) t.cancel();
+    c.timers.clear();
+  },
+});
 
 export const createHolds = (options: HoldsOptions): Holds => {
   const c: Core = {
@@ -208,35 +138,33 @@ export const createHolds = (options: HoldsOptions): Holds => {
     now: options.now ?? Date.now,
     schedule: options.schedule ?? realSchedule,
     sinks: null,
-    turns: new Map(),
+    turns: holdTurns(),
     timers: new Map(),
   };
   return {
     connect: (sinks) => {
       c.sinks = sinks;
-      resume(c);
+      holdCore.resume(c);
     },
+    // Turns are followed while the gate is open, routing off included, so an interrupt soon after
+    // routing comes on still knows whose turn it stopped. A fault is logged, never thrown into the
+    // emitter, so the router and the sinks after it still see the event.
     observe: (event) => {
-      if (live(c) && fluxEvent.isKnown(event)) observe(c, event);
+      if (!holdCore.gated(c) || !fluxEvent.isKnown(event)) return;
+      try {
+        observe(c, event);
+      } catch (error) {
+        console.error(`flux daemon: session ${event.session}: hold failed: ${String(error)}`);
+      }
     },
     held: (session) => current(c, session) !== null,
     kind: (session) => current(c, session)?.kind ?? null,
-    sent: (session, text) => {
-      sent(c, session, text);
+    sent: (session, text, seq, deferred) => {
+      sent(c, session, text, seq, deferred);
     },
     interrupted: (session) => {
       interrupted(c, session);
     },
-    release: (session) => {
-      if (current(c, session) !== null) end(c, session, null);
-    },
-    refuse: (manager, target) => {
-      if (current(c, target) === null) return;
-      c.store.owe(target, manager);
-      throw new DaemonError(
-        'conflict',
-        `operator_active: the operator is working with session ${target}; you will get a note when they are done`,
-      );
-    },
+    ...operatorCalls(c),
   };
 };

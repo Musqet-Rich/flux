@@ -7,13 +7,26 @@ import { treeIndex } from '../tree/tree-index.ts';
 // What an operator hold (ADR 0042 § 5) reads of the tree, pure over the stores: where a hold may
 // exist, which managers its end can note, and the end's notes.
 
-// A hold exists only on a non-archived session that is `chain` or has a live `chain` ancestor;
-// one that stops being so (detached, its last `chain` ancestor gone) is dropped.
-const qualifies = (sessions: SessionStore, session: string): boolean => {
+// A hold starts only on a non-archived session that is `chain` or has a live `chain` ancestor.
+const starts = (sessions: SessionStore, session: string): boolean => {
   const tree = treeIndex(sessions);
   const s = tree.get(session);
   if (s === undefined || s.archived === true) return false;
   return s.chain === true || routePlan.nearestLive(tree, session) !== null;
+};
+
+// It stands while the session is not archived and is `chain` or has a non-archived `chain`
+// ancestor: detached, unchained or archived, it is dropped. A `down` ancestor doesn't drop it,
+// since `down` passes (§ 10).
+const stands = (sessions: SessionStore, session: string): boolean => {
+  const tree = treeIndex(sessions);
+  const s = tree.get(session);
+  if (s === undefined || s.archived === true) return false;
+  const chained = (id: string): boolean => {
+    const a = tree.get(id);
+    return a?.chain === true && a.archived !== true;
+  };
+  return s.chain === true || tree.ancestors(session).some((id) => chained(id));
 };
 
 // The managers owed a note that still have an inbox: live `chain` sessions other than the held one.
@@ -40,7 +53,8 @@ const notes = (managers: readonly string[], said: string | null): Draft[] => {
 };
 
 export const holdScope: {
-  qualifies: typeof qualifies;
+  starts: typeof starts;
+  stands: typeof stands;
   inboxes: typeof inboxes;
   notes: typeof notes;
-} = { qualifies, inboxes, notes };
+} = { starts, stands, inboxes, notes };

@@ -21,7 +21,11 @@ export type TreeHandlers = Pick<
 >;
 
 const told = (ctx: HandlerContext, change: Promise<TreeChange>): Promise<TreeChange> =>
-  change.finally(() => ctx.attention?.treeChanged());
+  change.finally(() => {
+    // An operator hold on a session the call detached or unchained goes (ADR 0042 § 5).
+    ctx.holds?.sweep();
+    ctx.attention?.treeChanged();
+  });
 
 export const createTreeHandlers = (ctx: HandlerContext): TreeHandlers => ({
   'sessions.setChain': (p) => told(ctx, setChain(ctx, p)),
