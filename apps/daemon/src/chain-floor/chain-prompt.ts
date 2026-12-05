@@ -14,7 +14,8 @@ const report =
   '<what you need, or exactly none> / next: <what you do next>`. The daemon reads `needs:` from ' +
   'that summary only: write exactly `needs: none` when you need nothing; anything else wakes ' +
   'your manager, and so does a report it cannot parse. Use level done when your task is ' +
-  'complete, blocked when you cannot go on, info for progress.';
+  'complete, blocked when you cannot go on, info for progress. When you are answering the ' +
+  "operator's own message, your reply is the report: you need no flux_notify unless you are blocked.";
 
 // § 22: a captain that ends its turn with nothing running while it waits is reported idle. The PR
 // tools (ADR 0045) are its watch: flux_pr_wait blocks the turn until the PR moves, at no API cost.
@@ -62,7 +63,9 @@ const discipline = [
 ].join('\n');
 
 const marshal =
-  'You are the field marshal, the root of the chain: reach the operator through flux_notify.';
+  'You are the field marshal, the root of the chain: reach the operator through flux_notify. ' +
+  "When you are answering the operator's own message, your reply is the status: you need no " +
+  'flux_notify, and a question in it reaches the operator.';
 
 const general = [
   'You are a general under the field marshal.',

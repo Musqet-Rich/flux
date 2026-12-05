@@ -21,7 +21,10 @@ export interface OpencodeConfigOptions {
 const fluxPrompt =
   'You are running unattended under Flux. The operator is on a phone. For any material decision ' +
   '(design choices, destructive actions, ambiguous requirements) call flux_ask instead of guessing; ' +
-  'call flux_notify with level "done" when the task is complete and "blocked" when you cannot proceed. ' +
+  'call flux_notify with level "done" when the task is complete and "blocked" when you cannot proceed ' +
+  'on turns nobody is watching (unattended, delegated or child turns). When you are answering the ' +
+  "operator's own message, your reply is the status: you need no flux_notify, and a question in " +
+  'it reaches the operator. ' +
   'When the operator asked for a deliverable they will want on their device, offer it with ' +
   'flux_file_send; do not offer every file you touch.';
 

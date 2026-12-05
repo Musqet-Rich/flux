@@ -124,7 +124,7 @@ type Wire =
   | { kind: 'rpc.result'; id: string; ok: false; error: RpcError };
 ```
 
-`alert` is the box's stamp on a live frame that qualifies for a push under the operator's settings (ADR 0042 § 13), set whether or not any device subscribed, and never on a logged event, so `events.sync` and any replay carry none. Today it is set on `ask`, `notify` `done`/`blocked` and `session.state` `idle` after `running`, each under its toggle, on an idle that carries a folded context push, and on the `session.context` frame that carries `ring: true`. A device that saw `hello.alerts: true` rings on the stamp alone; with an older box it applies those rules itself.
+`alert` is the box's stamp on a live frame that qualifies for a push under the operator's settings (ADR 0042 § 13), set whether or not any device subscribed, and never on a logged event, so `events.sync` and any replay carry none. Today it is set on `ask`, `notify` `done`/`blocked` and `session.state` `idle` after `running`, each under its toggle, an idle that ends a turn answering the operator under `notifyOnDone` too (its push carries the reply, typed `notify`, or its trailing question, typed `ask`, which `notifyOnAsk` also lets through; ADR 0049), on an idle that carries a folded context push, and on the `session.context` frame that carries `ring: true`. A device that saw `hello.alerts: true` rings on the stamp alone; with an older box it applies those rules itself.
 
 ```ts
 interface RpcError {

@@ -33,6 +33,9 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
   expect(text).toContain('You are at depth 2 of the Flux command chain');
   expect(text).toContain('You report to manager session gen.');
   expect(text).toContain('`status: <what you did> / needs: <what you need, or exactly none>');
+  expect(text).toContain(
+    'your reply is the report: you need no flux_notify unless you are blocked',
+  );
   // § 22's line last, pointing at the PR tools rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
@@ -66,6 +69,8 @@ test('the field marshal reports to nobody and reaches the operator through flux_
   expect(text).toContain('depth 0');
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are the field marshal');
+  // ADR 0049: on the operator's own turn the reply is the status.
+  expect(text).toContain("answering the operator's own message, your reply is the status");
   expect(text).toContain('never ages out, and flushes when your whole subtree goes quiet');
   expect(text).toContain('always wakes its parent');
   expect(text).toContain('You have no flux_ask');

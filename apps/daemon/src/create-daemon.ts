@@ -214,15 +214,33 @@ const notifyEnabled =
     return kind === 'idle' ? flux.notifyOnIdle : flux.notifyOnDone;
   };
 
+// The running turn's sources, from the session's supervisor (pool built after the notifier, so
+// reached through a getter); none for a session the store no longer has.
+const liveSources =
+  (services: Services, pool: () => SupervisorPool) =>
+  (session: string): string[] => {
+    try {
+      return pool().get(services.sessions.get(session)).provenance();
+    } catch {
+      return [];
+    }
+  };
+
 // The push notifier: the operator's toggles, read per event, the context tracker's line for an
-// idle push (ADR 0042 § 20), and the router's phone rule for a routed box (§ 13).
-const openNotifier = (services: Services, subject: string): Promise<Notifier> =>
+// idle push (ADR 0042 § 20), the router's phone rule for a routed box (§ 13), and each turn's
+// live sources, so an operator turn's reply is its status (ADR 0049).
+const openNotifier = (
+  services: Services,
+  subject: string,
+  pool: () => SupervisorPool,
+): Promise<Notifier> =>
   createNotifier({
     push: services.push,
     subject,
     enabled: notifyEnabled(services),
     idleNote: services.context.idleNote,
     rule: services.router.judge,
+    sources: liveSources(services, pool),
   });
 
 const env = (config: DaemonConfig) => ({
@@ -379,7 +397,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
-  const notifier = await openNotifier(services, subject);
+  const notifier = await openNotifier(services, subject, () => supervisors);
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);

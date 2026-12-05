@@ -125,6 +125,27 @@ test("an operator's done note wakes a manager that asked, once, and a quiet turn
   ]);
 });
 
+// ADR 0049: an operator turn's reply is its status, so one that ends asking nothing, with no
+// `done`, stands for it; one that ends on a question still wakes as a `needs`.
+test("an operator turn's reply with no notify spends the arm as a done would", () => {
+  const t = routerHarness();
+  t.setState('c2', 'running');
+  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'merge?')] });
+  const chat = (reply: string) => ({
+    provenance: ['operator'],
+    writes: [t.op('merged')],
+    replies: [reply],
+  });
+  t.turn('c', chat('Merged it.'));
+  t.turn('c', chat('Rebased too.'));
+  t.turn('c', chat('Shall I deploy?'));
+  expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
+    ['note', true],
+    ['note', false],
+    ['note', true],
+  ]);
+});
+
 test('an operator answer settles the question; a timeout does not', () => {
   const t = routerHarness();
   t.setState('c2', 'running');
