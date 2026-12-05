@@ -51,6 +51,9 @@ type ClaudeLineBody =
   | { kind: 'tool_result'; blocks: ToolResultBlock[]; toolUseResult: unknown }
   // A subagent's prompt: the `user` line with text content that opens its transcript.
   | { kind: 'user_text'; text: string }
+  // A write echoed as Claude reads it (`--replay-user-messages`): its text, the text block's when
+  // images rode along.
+  | { kind: 'echo'; text: string }
   | {
       kind: 'result';
       isError: boolean;
@@ -364,9 +367,22 @@ const rateLimit = (line: Record<string, unknown>): ClaudeLine => {
   return { kind: 'rate_limit', windows };
 };
 
-// A top-level `user` line with text is nothing Flux sent (the operator's own messages are not
-// echoed), so it stays `other`; under a parent it is the subagent's prompt.
+// A write's echo (`isReplay`, top level): the text Flux sent, a string, or the text block of a
+// write that carried images. A slash command's echo is its output, so it is an echo whose text
+// matches no write.
+const echoText = (line: Record<string, unknown>): string | null => {
+  const message = line['message'];
+  const content = isRecord(message) ? message['content'] : undefined;
+  if (isString(content)) return content;
+  const texts = contentOf(line).filter((b) => isTextBlock(b));
+  return texts.length === 1 ? (texts[0]?.text ?? null) : null;
+};
+
+// Any other top-level `user` line with text is nothing Flux sent, so it stays `other`; under a
+// parent it is the subagent's prompt.
 const user = (line: Record<string, unknown>, parent: string | undefined): ClaudeLineBody => {
+  const echo = parent === undefined && line['isReplay'] === true ? echoText(line) : null;
+  if (echo !== null) return { kind: 'echo', text: echo };
   const blocks = contentOf(line);
   if (blocks.length > 0 && isArrayOf(blocks, isToolResultBlock)) {
     return {

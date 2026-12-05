@@ -265,3 +265,13 @@ test('a held batch pairs each row with its sender; a wake riding along has no ro
   edge(rider);
   expect(turnProvenance.inFlight(rider).turn).toEqual([{ seq: 9, source: 'operator' }]);
 });
+
+test('a write whose echo the turn read is consumed at its end, even with another still pending', () => {
+  const s = runningTurn();
+  wrote(s, [m1], false, false, [5], 'A');
+  wrote(s, ['wake'], false, false, [6], 'B');
+  turnProvenance.echoed(s, 'A');
+  // B's echo never came, so the binder still has it pending: it waits; A does not.
+  ended(s, true);
+  expect(turnProvenance.inFlight(s).queued).toEqual([{ seq: 6, source: 'wake' }]);
+});

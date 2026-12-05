@@ -133,6 +133,8 @@ test('passes --model and --effort when set, and omits them when unset', async ()
   const plain = await argsOf(start({ FLUX_FAKE_ARGS_FILE: plainFile }), plainFile);
   expect(plain).not.toContain('--model');
   expect(plain).not.toContain('--effort');
+  // Every write is echoed back, for the turn binder (supervisor-turns.ts).
+  expect(plain).toContain('--replay-user-messages');
 });
 
 test('compiles the tool policy to flags: deny disallows, none is --tools "", all omits', async () => {

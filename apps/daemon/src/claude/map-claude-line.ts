@@ -275,6 +275,8 @@ const mapBody = (line: ClaudeLine, pending: Pending, cwd: string): Mapped => {
     return { events: [{ type: 'msg.assistant', payload: { text: line.text } }] };
   }
   if (line.kind === 'tool_result') return toolResult(line, pending);
+  // Logged already as the write's `msg.user`; the binder takes it (supervisor-turns.ts).
+  if (line.kind === 'echo') return { events: [], echoed: line.text };
   if (line.kind === 'result') return result(line, pending);
   if (line.kind === 'rate_limit') {
     return { events: [{ type: 'rate_limit', payload: { windows: rateWindows(line.windows) } }] };

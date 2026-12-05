@@ -21,18 +21,21 @@ import type { InFlight, SendFrom, WriteRef } from './supervisor-types.ts';
 // line tells whether that turn is the compaction's (`{self}`) or not (what it takes).
 //
 // A write is consumed once a turn took it as its own or, folded into a running turn, once that
-// turn ends with nothing left pending in the binder (supervisor-turns.ts); with something pending
-// it waits, as Claude may yet run it as a turn of its own, until a turn takes it or the binder's
+// turn ends with nothing left pending in the binder (supervisor-turns.ts), or with its own echo
+// read inside the turn (`echoed`, the binder's proof it was folded in); otherwise it waits, as Claude may yet run it as a turn of its own, until a turn takes it or the binder's
 // settle window forgets it. A process exit, a close or an operator interrupt discards whatever is
 // left, since no process remains to take it.
 
 // `folded`: started a turn or joined the running one; `next`: waits for a turn of its own;
 // `compact`: the agent's own `/compact`.
-// `seqs`: its `msg.user` rows, when the send path passed them.
+// `seqs`: its `msg.user` rows, when the send path passed them; `text`: what was sent, to match
+// its echo; `echoed`: its echo was read inside the running turn, so that turn consumes it.
 interface PendingWrite {
   sources: string[];
   kind: 'folded' | 'next' | 'compact';
   seqs: number[];
+  text: string;
+  echoed?: true;
 }
 
 export interface Provenance {
@@ -104,6 +107,7 @@ const wrote = (
   starts: boolean,
   compact = false,
   seqs: number[] = [],
+  text = '',
 ): void => {
   const p = ctx.provenance;
   const sources = froms.map((from) => sourceOf(from));
@@ -111,16 +115,26 @@ const wrote = (
     // The binder forgets what was pending (supervisor-turns.ts `markWrite`), and so does this.
     p.turn = new Set(sources);
     unlogged(p);
-    p.unconsumed = [...p.unconsumed.filter((w) => isCompact(w)), { sources, kind: 'folded', seqs }];
+    const own: PendingWrite = { sources, kind: 'folded', seqs, text };
+    p.unconsumed = [...p.unconsumed.filter((w) => isCompact(w)), own];
     return;
   }
   if (compact) {
-    p.unconsumed.push({ sources, kind: 'compact', seqs });
+    p.unconsumed.push({ sources, kind: 'compact', seqs, text });
     return;
   }
   const joins = p.folds && p.taken;
   for (const source of joins ? sources : []) p.turn.add(source);
-  p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs });
+  p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs, text });
+};
+
+// The binder read a pending write's echo inside the running turn (supervisor-turns.ts `echoed`):
+// that write was folded into the turn, which consumes it at its end whatever else is pending.
+const echoed = (ctx: ProvenanceState, text: string): void => {
+  const write = ctx.provenance.unconsumed.find(
+    (w) => !isCompact(w) && w.echoed !== true && w.text === text,
+  );
+  if (write !== undefined) write.echoed = true;
 };
 
 // The turn takes its writes: its own (the folded ones and the oldest waiting) are consumed, the
@@ -201,14 +215,16 @@ const opened = (ctx: ProvenanceState, compacting: boolean, running: boolean): st
 };
 
 // A `turn.ended`. `pending` when the binder still has a write waiting behind the turn: the writes
-// folded into it then wait too, since the harness may run one as a turn of its own.
+// folded into it then wait too, since the harness may run one as a turn of its own, all but those
+// whose echo the turn read, which it consumes.
 const ended = (ctx: ProvenanceState, pending: boolean): void => {
   const p = ctx.provenance;
   p.turn = new Set();
   unlogged(p);
+  const kept = p.unconsumed.filter((w) => w.echoed !== true);
   p.unconsumed = pending
-    ? p.unconsumed.map((w) => (w.kind === 'folded' ? { ...w, kind: 'next' } : w))
-    : p.unconsumed.filter((w) => w.kind !== 'folded');
+    ? kept.map((w) => (w.kind === 'folded' ? { ...w, kind: 'next' } : w))
+    : kept.filter((w) => w.kind !== 'folded');
 };
 
 // The binder's settle window ran out with no turn: whatever was waiting, the agent's own
@@ -264,6 +280,7 @@ export const turnProvenance: {
   fresh: typeof fresh;
   sourceOf: typeof sourceOf;
   wrote: typeof wrote;
+  echoed: typeof echoed;
   edge: typeof edge;
   sent: typeof sent;
   opened: typeof opened;
@@ -281,6 +298,7 @@ export const turnProvenance: {
   fresh,
   sourceOf,
   wrote,
+  echoed,
   edge,
   sent,
   opened,

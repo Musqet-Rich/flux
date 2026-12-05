@@ -39,14 +39,18 @@ export interface Context extends SupervisorOptions {
   queue: Promise<void>;
   // The turn running now was started by an operator write, or answered by the operator.
   operatorTurn: boolean;
-  // Who wrote each write still pending (supervisor-turns.ts), oldest first: sent while a turn ran,
-  // each may join that turn or start one of its own, so the running turn counts as the operator's
-  // while any of them is, and a turn that starts with no send behind it takes the oldest.
-  queued: SendFrom[];
+  // Who wrote each write still pending (supervisor-turns.ts), oldest first, with the text sent: sent
+  // while a turn ran, each may join that turn or start one of its own, so the running turn counts
+  // as the operator's while any of them is, and a turn that starts with no send behind it takes the
+  // oldest. One whose echo is read while a turn runs was folded into it.
+  queued: { from: SendFrom; text: string }[];
   // The turn running (or about to start) was started by a write, and whether a line has shown it
   // starting: a turn the session started itself is checked as it ends.
   fromSend: boolean;
   started: boolean;
+  // The text of the write the turn took as its own while its echo is still to come, so that echo
+  // is not taken for a pending write's that has the same text.
+  ownEcho: string | null;
   // After a turn ends with writes pending: forgets them if no turn starts in time.
   settle: ReturnType<typeof setTimeout> | null;
   // The operator interrupted: the exit that follows is theirs, not a crash.

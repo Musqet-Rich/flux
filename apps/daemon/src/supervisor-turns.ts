@@ -15,7 +15,10 @@ import { turnProvenance } from './turn-provenance.ts';
 // the settle window (30 seconds), which a hook starting restarts, so the bookkeeping always comes
 // back to a known state. Wrong guesses let a write through unchecked or check a turn as
 // self-started; a nudge can be bound to the wrong turn only if a pending write's turn shows no
-// line at all for the whole window.
+// line at all for the whole window. Claude echoes each write as it reads it (`--replay-user-messages`):
+// a pending write whose echo is read while a turn runs was folded into that turn, so it stops being
+// pending at once and the turn's end leaves nothing waiting, with no window. The settle window is
+// for what no echo settles (a harness that echoes nothing, a write the echo did not match).
 
 const defaultSettleMs = 30_000;
 
@@ -26,6 +29,7 @@ export type TurnState = Pick<
   | 'queued'
   | 'fromSend'
   | 'started'
+  | 'ownEcho'
   | 'operatorTurn'
   | 'settle'
   | 'settleMs'
@@ -72,9 +76,9 @@ const armSettle = (ctx: TurnState): void => {
 const startsTurn = (ctx: TurnState): boolean =>
   ctx.state !== 'running' && ctx.state !== 'waiting_user' && ctx.queued.length === 0;
 
-const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean): void => {
+const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean, text = ''): void => {
   if (!starts) {
-    ctx.queued.push(from);
+    ctx.queued.push({ from, text });
     // Sent between turns: its own turn may be a moment away, so the window starts again.
     if (ctx.settle !== null) armSettle(ctx);
     return;
@@ -84,6 +88,7 @@ const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean): void => {
   ctx.queued = [];
   ctx.fromSend = true;
   ctx.started = false;
+  ctx.ownEcho = text;
 };
 
 // The first line of a turn.
@@ -91,9 +96,26 @@ const started = (ctx: TurnState): void => {
   if (ctx.started) return;
   ctx.started = true;
   clearSettle(ctx);
-  if (ctx.fromSend || ctx.queued.length === 0) return;
-  ctx.operatorTurn = ctx.queued.shift() === 'operator';
+  const own = ctx.fromSend ? undefined : ctx.queued.shift();
+  if (own === undefined) return;
+  ctx.operatorTurn = own.from === 'operator';
+  ctx.ownEcho = own.text;
   ctx.fromSend = true;
+};
+
+// A write's echo. Read while a turn runs, and not the turn's own write's, it is a pending write's
+// folded into that turn: no longer pending, and its sender is at the turn. Says whether it was.
+const echoed = (ctx: TurnState, text: string): boolean => {
+  if (!ctx.started) return false;
+  if (ctx.ownEcho === text) {
+    ctx.ownEcho = null;
+    return false;
+  }
+  const at = ctx.queued.findIndex((w) => w.text === text);
+  if (at === -1) return false;
+  const [write] = ctx.queued.splice(at, 1);
+  if (write?.from === 'operator') ctx.operatorTurn = true;
+  return true;
 };
 
 // A hook starting between turns: a turn is on its way, so the window starts again.
@@ -107,8 +129,18 @@ const ended = (ctx: TurnState): { fromSend: boolean; unconsumed: boolean } => {
   ctx.operatorTurn = false;
   ctx.fromSend = false;
   ctx.started = false;
+  ctx.ownEcho = null;
   if (out.unconsumed) armSettle(ctx);
   return out;
+};
+
+// A line's binder signals: a hook starting, and a write's echo, which read inside the running turn
+// folds a pending write into it, for the provenance too, so that turn's end consumes it.
+const heard = (ctx: TurnState, mapped: { hookStarted?: boolean; echoed?: string }): void => {
+  if (mapped.hookStarted === true) stirring(ctx);
+  if (mapped.echoed !== undefined && echoed(ctx, mapped.echoed)) {
+    turnProvenance.echoed(ctx, mapped.echoed);
+  }
 };
 
 // The process is gone: nothing it was sent is pending any more.
@@ -118,6 +150,7 @@ const reset = (ctx: TurnState): void => {
   ctx.queued = [];
   ctx.fromSend = false;
   ctx.started = false;
+  ctx.ownEcho = null;
 };
 
 // The operator interrupted: whatever was pending will not be run (ADR 0042 § 4). A session already
@@ -136,12 +169,15 @@ const refuseWake = (ctx: Context, from: SendFrom): void => {
   throw new DaemonError('conflict', 'another write reached the session first');
 };
 
-const operatorAt = (ctx: TurnState): boolean => ctx.operatorTurn || ctx.queued.includes('operator');
+const operatorAt = (ctx: TurnState): boolean =>
+  ctx.operatorTurn || ctx.queued.some((w) => w.from === 'operator');
 
 export const supervisorTurns: {
   startsTurn: typeof startsTurn;
   markWrite: typeof markWrite;
   started: typeof started;
+  echoed: typeof echoed;
+  heard: typeof heard;
   stirring: typeof stirring;
   ended: typeof ended;
   reset: typeof reset;
@@ -152,6 +188,8 @@ export const supervisorTurns: {
   startsTurn,
   markWrite,
   started,
+  echoed,
+  heard,
   stirring,
   ended,
   reset,
