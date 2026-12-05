@@ -88,3 +88,9 @@ test('a captain without flux_ask is told to report blocked with the question in 
     gateVerdict(facts({ ask: true, role: 'manager', notifies: [garbled] })).block,
   );
 });
+
+test('a captain without flux_ask that follows its prompt passes the gate', () => {
+  const raised = at(2, 'blocked', report('approve the deploy?'));
+  const tail = 'I need a decision: deploy now or wait for review?';
+  expect(gateVerdict(facts({ ask: false, notifies: [raised], tail }))).toEqual({});
+});

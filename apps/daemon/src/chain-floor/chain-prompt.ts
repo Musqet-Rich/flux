@@ -28,8 +28,9 @@ const watch =
 // The Flux prompt above already gives a chain manager the off decision line (flux-prompt.ts:
 // raise it in the reply, end blocked with needs:), so this keeps only what is a manager's own.
 const noAsk =
-  'You have no flux_ask: a blocked manager would stop its whole subtree. The answer to a ' +
-  'question you raise arrives as an ordinary message from your parent or the operator.';
+  'You have no flux_ask: a manager waiting on an answer would stop its whole subtree. A ' +
+  'question you raise as above is answered by an ordinary message from your parent or the ' +
+  'operator.';
 
 const wakes = [
   'How wakes work: reports from the sessions under you arrive as messages from the daemon, not ' +

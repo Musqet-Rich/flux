@@ -30,7 +30,7 @@ const brief = (h: ReturnType<typeof setup>, session: string, target: string) =>
 test('a chain manager gets no flux_ask: the box refuses it before logging any question', async () => {
   const h = setup();
   await expect(h.handle({ type: 'ask', session: 'fm', question: 'Ship?' })).rejects.toThrow(
-    /no flux_ask: put the question in flux_notify with level blocked/u,
+    /no flux_ask: put the question in your reply, then end the turn with flux_notify level blocked/u,
   );
   expect(h.emitted.filter((e) => e.type === 'ask')).toEqual([]);
 });

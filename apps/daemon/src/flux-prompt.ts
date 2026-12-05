@@ -7,7 +7,10 @@
 // `decisions` is the one piece that raises a decision to the operator, chosen by the builder's
 // `ask` option (default true): `on` sends it through flux_ask; `off` is for a session spawned
 // without flux_ask (the operator's ask-tool switch, ADR 0050, or a `chain` manager, ADR 0042 § 3),
-// and has it raised in the reply, the turn ended blocked with the question in `needs:`. The
+// and has it raised in the reply, the turn ended blocked with the question in `needs:`, naming
+// the report format since the field marshal has no format line. It says the blocked notify holds
+// even on the operator's own turn, where `operatorReply` otherwise needs none (ADR 0049 § 4:
+// `blocked` stays the path for real decisions on any turn). The
 // spawn passes the same decision that gates the tool, so the prompt always agrees with the tool
 // list. `operatorReply` (ADR 0049) is
 // appended only for a session with no live parent (operator-prompt.ts): a flat session or the
@@ -23,7 +26,8 @@ const asked =
 const raised =
   'For any material decision (design choices, destructive actions, ambiguous requirements), ' +
   'do not guess: raise it in your reply with the problem, your recommendation and the options, ' +
-  'then end the turn with flux_notify level "blocked" and the question in needs:.';
+  'then end the turn with flux_notify level "blocked", even when answering the operator\'s own ' +
+  'message, and the question in needs: (status / needs / next).';
 
 const decisions: { on: string; off: string } = { on: asked, off: raised };
 

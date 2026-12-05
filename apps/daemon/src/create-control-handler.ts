@@ -143,7 +143,7 @@ const refuseAsk = (
   if (record.chain === true) {
     throw new DaemonError(
       'bad_params',
-      'a chain manager has no flux_ask: put the question in flux_notify with level blocked and end your turn',
+      'a chain manager has no flux_ask: put the question in your reply, then end the turn with flux_notify level blocked and the question in needs:',
     );
   }
   // The ask-tool switch off. Judged by the agent's spawn, not the current switch, so an agent

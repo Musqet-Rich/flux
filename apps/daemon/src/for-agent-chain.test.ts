@@ -57,8 +57,8 @@ const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
         return `${worktree}-opencode.json`;
       },
     },
-    mcpConfig: (id, manager, chain) => {
-      configs.push(`${id} manager=${String(manager)} chain=${String(chain)}`);
+    mcpConfig: (id, manager, chain, ask) => {
+      configs.push(`${id} manager=${String(manager)} chain=${String(chain)} ask=${String(ask)}`);
       return `${worktree}-mcp.json`;
     },
     emit: () => {},
@@ -82,7 +82,7 @@ test('a captain spawns with the chain lines before its role, and keeps flux_ask'
     /call flux_ask[^]*You report to manager session fm\.[^]*\n\nROLE$/u,
   );
   expect(await prompt()).not.toContain(operatorReply);
-  expect(configs).toEqual(['cap manager=false chain=false']);
+  expect(configs).toEqual(['cap manager=false chain=false ask=true']);
   await pool.closeAll();
 });
 
@@ -94,7 +94,7 @@ test('a chain manager spawns with its servers told it is chain', async () => {
   // It never gets flux_ask, so its prompt has the off decision line (ADR 0050).
   expect(text).toContain('do not guess: raise it in your reply');
   expect(text).not.toContain('call flux_ask');
-  expect(configs).toEqual(['fm manager=true chain=true']);
+  expect(configs).toEqual(['fm manager=true chain=true ask=false']);
   await pool.closeAll();
 });
 

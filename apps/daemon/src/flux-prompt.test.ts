@@ -16,7 +16,20 @@ test('with ask off the prompt never names flux_ask and ends a decision blocked',
   const text = fluxPrompt.system('ROLE', { ask: false });
   expect(text).not.toContain('flux_ask');
   expect(text).toContain(
-    'raise it in your reply with the problem, your recommendation and the options, then end the turn with flux_notify level "blocked" and the question in needs:.',
+    'raise it in your reply with the problem, your recommendation and the options, then end the turn with flux_notify level "blocked"',
   );
   expect(text.endsWith('\n\nROLE')).toBe(true);
+});
+
+// ADR 0049 § 4: `blocked` stays the path for a real decision on any turn, so the off line holds
+// even where the reply-is-status line (appended for a flat session or the field marshal) says no
+// notify is needed.
+test("with ask off, the field marshal's prompt keeps the blocked notify on the operator's turn", () => {
+  const text = fluxPrompt.system(fluxPrompt.operatorReply, { ask: false });
+  const decision = text.indexOf(fluxPrompt.decisions.off);
+  expect(decision).toBeGreaterThan(-1);
+  expect(text.indexOf(fluxPrompt.operatorReply)).toBeGreaterThan(decision);
+  expect(fluxPrompt.decisions.off).toContain(
+    'flux_notify level "blocked", even when answering the operator\'s own message, and the question in needs: (status / needs / next).',
+  );
 });
