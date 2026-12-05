@@ -27,19 +27,23 @@ const tools = (): Record<string, Tool> => {
   return registered;
 };
 
+// One registered tool, failing loudly when it is not.
+const tool = (name: string): Tool =>
+  tools()[name] ?? expect.unreachable(`${name} is not registered`);
+
 // A status of a PR not read yet waits (at most 90 seconds) for the poll that reads it.
 test.each([
   ['flux_pr_wait', 'timeout'],
   ['flux_pr_status', 'pending'],
 ] as const)(
   "aborting pi's turn during %s ends the daemon-side wait, with no waiter or timer left",
-  async (tool, outcome) => {
+  async (name, outcome) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { path, socket, started } = await prCancelRig.daemon();
     process.env['FLUX_CONTROL_SOCKET'] = path;
     process.env['FLUX_SESSION'] = 's1';
     const turn = new AbortController();
-    const call = tools()[tool]?.execute('t', { pr: 'o/r#7', until: 'merged' }, turn.signal);
+    const call = tool(name).execute('t', { pr: 'o/r#7', until: 'merged' }, turn.signal);
     const { answer, signal } = await started;
     // The wait's timeout is the only timer running while it waits on the next poll.
     expect(vi.getTimerCount()).toBe(1);

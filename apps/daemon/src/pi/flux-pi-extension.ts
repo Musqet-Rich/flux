@@ -69,9 +69,11 @@ const exchange = (request: Record<string, unknown>, signal?: AbortSignal): Promi
     const client = connect(socketPath());
     let buffer = '';
     let settled = false;
+    // A settled call stops listening, so calls on one turn's signal do not pile listeners on it.
     const settle = (outcome: () => void): void => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener('abort', hangUp);
       client.end();
       outcome();
     };
@@ -80,18 +82,16 @@ const exchange = (request: Record<string, unknown>, signal?: AbortSignal): Promi
         reject(new FluxPiError(message));
       });
     };
+    // Hanging up is what tells the daemon the call is over (an ask settles as aborted, a PR wait
+    // ends).
+    const hangUp = (): void => {
+      client.destroy();
+      fail('aborted by the operator');
+    };
     client.on('error', (error) => {
       fail(`flux daemon unreachable: ${error.message}`);
     });
-    // Hanging up is what tells the daemon the ask is over (it settles it as aborted).
-    signal?.addEventListener(
-      'abort',
-      () => {
-        client.destroy();
-        fail('aborted by the operator');
-      },
-      { once: true },
-    );
+    signal?.addEventListener('abort', hangUp, { once: true });
     client.on('connect', () => {
       client.write(`${JSON.stringify(request)}\n`);
     });
