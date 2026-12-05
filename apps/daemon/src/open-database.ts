@@ -240,6 +240,12 @@ const addedColumns = [
   // § 22's idle lane, bits: 1 when the child was quiet as its turn ended, 2 when it got new work
   // while the entry was in flight (create-inbox-store.ts `unidle`); NULL for neither.
   { table: 'inbox', column: 'idle', type: 'INTEGER' },
+  // § 6's digest flush (routing/digest-flush.ts): a `batch` digest entry's batch, the sender's
+  // batch the child was tagged with; a general's progress entry, 1 waiting and 2 its flush due.
+  { table: 'inbox', column: 'batch', type: 'INTEGER' },
+  { table: 'inbox', column: 'progress', type: 'INTEGER' },
+  // The batch a `batch` send tagged its child with: the sender's last wake seq (§ 6).
+  { table: 'report_sends', column: 'batch', type: 'INTEGER' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
   // chain gate, first sees the session.
   { table: 'sessions', column: 'needs_you', type: 'INTEGER' },

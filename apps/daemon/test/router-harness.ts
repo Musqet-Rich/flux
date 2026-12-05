@@ -48,6 +48,7 @@ export interface RouterHarness {
   sessions: SessionStore;
   router: Router;
   inbox: ReturnType<typeof openManagerStores>['inbox'];
+  reports: ReturnType<typeof openManagerStores>['reports'];
   settings: SettingsStore;
   emitted: FluxEvent[];
   // What § 15 sent to the phone.
@@ -241,6 +242,7 @@ export const routerHarness = (chainGate = true, quiet: QuietOptions = {}): Route
     router,
     verdicts,
     inbox,
+    reports,
     settings,
     pushes,
     ...inboxMoves(inbox, log),

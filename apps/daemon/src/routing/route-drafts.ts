@@ -105,6 +105,15 @@ const sendsOf = (f: TurnFacts, manager: string): ReportMode[] => {
   return f.batchIdle ? ['batch'] : [];
 };
 
+// § 6's flush for a digest copy (digest-flush.ts): a `batch` send's goes with its batch, a `wake`
+// turn's `done` or passing `info` is a general's progress. Anything else only rides along.
+const flushed = (f: TurnFacts, d: Draft): Draft => {
+  if (d.waking) return d;
+  if (sendsOf(f, d.manager).includes('batch')) return { ...d, digest: 'batch' };
+  const progress = f.provenance.includes('wake') && (d.kind === 'done' || d.kind === 'info');
+  return progress ? { ...d, digest: 'progress' } : d;
+};
+
 const turn = (f: TurnFacts): Drafts => {
   const { plan, tally } = f;
   if (plan.kind === 'self') return none;
@@ -134,7 +143,7 @@ const turn = (f: TurnFacts): Drafts => {
     if (found === null) return [];
     const { kind, waking, text } = tally.limited ? limitedOf(found) : found;
     const draft = { manager, kind, waking, text, ...extra, ...others(plan.targets, manager) };
-    if (!f.idle) return [draft];
+    if (!f.idle) return [flushed(f, draft)];
     // R4: waking from an `each` send, a § 19 repeat's too, since the repeat holds back the question,
     // not the idle news. An ancestor's outcome counts as `each`, but for a `wake` turn's progress.
     const each =
@@ -142,7 +151,7 @@ const turn = (f: TurnFacts): Drafts => {
         ? f.modeOf(manager) === 'each'
         : !f.batchIdle && !f.provenance.includes('wake');
     const woke = each && !waking ? { idleWoke: true } : {};
-    return [{ ...draft, idle: true, waking: waking || each, ...woke }];
+    return [flushed(f, { ...draft, idle: true, waking: waking || each, ...woke })];
   });
   if (base === null) return { copies, notes: [], outcome: raw };
   const words = tally.limited ? `${limitedOf(base).kind}, ${limitWords}` : base.kind;

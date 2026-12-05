@@ -8,6 +8,7 @@ import type { Delivery, WakeTarget } from '../src/delivery/create-delivery.ts';
 import { createDelivery } from '../src/delivery/create-delivery.ts';
 import { openDatabase } from '../src/open-database.ts';
 import { nudgeSettings } from './nudge-harness.ts';
+import { flushRig } from './flush-rig.ts';
 import { createInboxStore } from '../src/routing/create-inbox-store.ts';
 import type { InboxEntry, NewEntry } from '../src/routing/inbox-entry.ts';
 
@@ -21,6 +22,8 @@ export interface DeliveryHarness {
   sessions: ReturnType<typeof createSessionStore>;
   inbox: ReturnType<typeof createInboxStore>;
   now: () => number;
+  // The `report` modes § 6's digest flush reads (routing/digest-flush.ts).
+  reports: ReturnType<typeof flushRig>['reports'];
   delivery: Delivery;
   // The manager's supervisor's answers to the send gate, and how it refuses the wake: with
   // `conflict`, or a failure of its own (a spawn that throws); null to take it.
@@ -95,7 +98,9 @@ const stores = (clock: { t: number }) => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now: date });
   sessions.create(record('m'));
   sessions.create(record('c', 'm'));
-  return { db, log, sessions, inbox: createInboxStore(db, date) };
+  const inbox = createInboxStore(db, date);
+  const now = (): number => clock.t;
+  return { db, log, sessions, inbox, now, ...flushRig(db, sessions, inbox, now) };
 };
 
 // Adds an entry to its manager's inbox (`m` unless given) and emits its `routed` event on its
@@ -159,13 +164,12 @@ const phone = () => {
 export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const clock = { t: Date.UTC(2026, 11, 4, 10) };
   const stored = stores(clock);
-  const { db, log, sessions, inbox } = stored;
+  const { db, log, sessions, inbox, now, flush } = stored;
   const { schedule, advance, delays } = timers(clock);
   const routing = { on: true };
   const flux = { ...nudgeSettings };
   const settings = { get: () => flux, getRouting: () => routing.on };
-  const now = (): number => clock.t;
-  const delivery = createDelivery({ db, log, sessions, inbox, settings, now, schedule });
+  const delivery = createDelivery({ db, log, sessions, inbox, settings, flush, now, schedule });
   const append = (session: string, type: string, payload: unknown): FluxEvent => {
     const event = log.append(session, { type, payload } as never);
     delivery.observe(event);
@@ -188,7 +192,6 @@ export const deliveryHarness = (chainGate = true): DeliveryHarness => {
   const { entries, states } = listing(inbox);
   return {
     ...stored,
-    now,
     delivery,
     manager,
     sent,

@@ -1,0 +1,148 @@
+import type { InboxStore } from './create-inbox-store.ts';
+import type { Timer } from './idle-watch.ts';
+import type { OpenTasks } from './open-tasks.ts';
+import type { ProgressFlush } from './progress-flush.ts';
+import { progressFlush } from './progress-flush.ts';
+import type { DigestFlushOptions } from './digest-flush.ts';
+import { entryText } from './entry-text.ts';
+import type { Draft, Drafts } from './route-drafts.ts';
+import { routePlan } from './route-plan.ts';
+import type { QuietProbe } from './subtree-quiet.ts';
+import { subtreeQuiet } from './subtree-quiet.ts';
+import type { TurnTally } from './turn-tally.ts';
+
+// § 6's late completion (ADR 0042): a `chain` manager whose campaign finishes after its last turn
+// was judged still reports to its parent. The router records, per manager, its last turn that was
+// not `operator`-only or `self` (route-turn.ts): whether a waking entry, or any `stopped`, went
+// for it, and what a late report would say. The test runs when the manager is idle (not active
+// under § 4's test), its subtree quiet and nothing due in its own inbox, digest flushes included
+// (so a breaker-paused or held manager with a due flush waits). It is re-run whenever that may
+// have become true: any session going idle or ending (the manager's own wake turn settles before
+// its idle, so its inbox has drained by then), a hold ending and a process exit. It fires at most
+// once per turn: a `done` that went only as a digest becomes a fresh waking `done`, which
+// supersedes a queued digest copy; a turn with no `done` becomes a waking `stopped` with its reply
+// tail and reports, digest when its question is a § 19 repeat or already waking in the parent's
+// inbox. Never for the field marshal or an orphan, which have no live parent. The records live in
+// memory: after a daemon restart a turn from before it is not re-judged (S2-17's restarts).
+
+export interface TurnRecord {
+  // A waking entry, or a `stopped`, already went for the turn (or late completion fired).
+  woke: boolean;
+  // It ended with a `done`: `text` is that report; otherwise § 19's `stopped` text.
+  done: boolean;
+  text: string;
+  replySeq?: number;
+  // Its question is a § 19 repeat.
+  repeat: boolean;
+}
+
+export interface LateCompletion {
+  // The manager's turn that was not `operator`-only or `self` ended with these drafts.
+  ended: (manager: string, drafts: Drafts, tally: TurnTally) => void;
+  // Re-runs the test on the session and each of its ancestors.
+  recheck: (session: string) => void;
+  forget: (session: string) => void;
+  // § 6's progress flush, which rests on the same turn ends (progress-flush.ts).
+  progress: ProgressFlush;
+}
+
+export interface LateOptions extends DigestFlushOptions {
+  inbox: InboxStore;
+  probe: QuietProbe;
+  write: (child: string, drafts: Drafts) => void;
+  // A manager kept active only by its own open task: a timer looks again once the task stops
+  // counting (§ 4's 30 minutes), as § 22's idle lane does for a captain. The router's timers
+  // run only while the gate is open and routing on, and `forget` cancels one.
+  tasks: Pick<OpenTasks, 'lapsesAt'>;
+  schedule: (run: () => void, ms: number) => Timer;
+}
+
+interface State {
+  records: Map<string, TurnRecord>;
+  // Each armed timer with the lapse it was armed for.
+  timers: Map<string, { at: number; timer: Timer }>;
+}
+
+const recordOf = (drafts: Drafts, t: TurnTally): TurnRecord => {
+  const o = drafts.outcome;
+  const woke = o === undefined || drafts.copies.some((c) => c.waking || c.kind === 'stopped');
+  const done = o?.kind === 'done';
+  const summaries = t.notifies.map((n) => n.summary);
+  const text = done ? (o?.text ?? '') : entryText.stopped(t.reply?.text ?? '', summaries);
+  const reply = o?.replySeq === undefined ? {} : { replySeq: o.replySeq };
+  return { woke, done, text, repeat: o?.asked === 'repeat', ...reply };
+};
+
+// `lapsed`: the manager's own open tasks no longer count, whatever the clock reads.
+const qualifies = (o: LateOptions, manager: string, lapsed: boolean): boolean => {
+  const tree = o.tree();
+  const s = tree.get(manager);
+  const own = (x: string): boolean => !(lapsed && x === manager) && o.probe.tasks(x);
+  const probe = { ...o.probe, tasks: own };
+  if (s?.chain !== true || s.archived === true || subtreeQuiet.active(s, probe)) return false;
+  const quiet = subtreeQuiet.quiet(tree, o.inbox, manager, probe, { flush: o });
+  return quiet && subtreeQuiet.nothingDue(o, manager);
+};
+
+const draftOf = (o: LateOptions, r: TurnRecord, parent: string, manager: string): Draft => {
+  const reply = r.replySeq === undefined ? {} : { replySeq: r.replySeq };
+  const base = { manager: parent, text: r.text, ...reply };
+  if (r.done) return { ...base, kind: 'done', waking: true };
+  const held = o.inbox
+    .entries(parent, ['queued', 'in_flight'])
+    .some((e) => e.child === manager && e.waking);
+  return { ...base, kind: 'stopped', waking: !r.repeat && !held };
+};
+
+const cancel = (st: State, manager: string): void => {
+  st.timers.get(manager)?.timer.cancel();
+  st.timers.delete(manager);
+};
+
+// Not yet: if the manager's own task still counts, look again when it lapses. A lapse that has
+// moved (the session ran again, an operator turn included, which records nothing) replaces the
+// timer, and one that fires before the lapse it finds arms again rather than taking it as lapsed.
+const arm = (o: LateOptions, st: State, manager: string): void => {
+  const at = o.tasks.lapsesAt(manager);
+  if (at === null || st.timers.get(manager)?.at === at) return;
+  cancel(st, manager);
+  const timer = o.schedule(() => {
+    st.timers.delete(manager);
+    const now = o.tasks.lapsesAt(manager);
+    fire(o, st, manager, now !== null && now <= o.now());
+  }, at - o.now());
+  st.timers.set(manager, { at, timer });
+};
+
+const fire = (o: LateOptions, st: State, manager: string, lapsed = false): void => {
+  const r = st.records.get(manager);
+  const parent = routePlan.nearestLive(o.tree(), manager);
+  if (r === undefined || r.woke || parent === null) return;
+  if (!qualifies(o, manager, lapsed)) {
+    if (!lapsed) arm(o, st, manager);
+    return;
+  }
+  cancel(st, manager);
+  r.woke = true;
+  o.write(manager, { copies: [draftOf(o, r, parent, manager)], notes: [] });
+};
+
+export const lateCompletion = (o: LateOptions): LateCompletion => {
+  const st: State = { records: new Map(), timers: new Map() };
+  const progress = progressFlush(o);
+  return {
+    progress,
+    ended: (manager, drafts, tally) => {
+      st.records.set(manager, recordOf(drafts, tally));
+      cancel(st, manager);
+    },
+    recheck: (session) => {
+      for (const m of [session, ...o.tree().ancestors(session)]) fire(o, st, m);
+    },
+    forget: (session) => {
+      st.records.delete(session);
+      cancel(st, session);
+      progress.forget(session);
+    },
+  };
+};

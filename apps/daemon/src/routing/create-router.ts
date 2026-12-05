@@ -50,7 +50,10 @@ export interface Router extends RouterOverride {
   judge: Parts['judge'];
 }
 
-export interface RouterOptions extends Pick<PartsOptions, 'log' | 'inbox' | 'reports' | 'marks'> {
+export interface RouterOptions extends Pick<
+  PartsOptions,
+  'log' | 'inbox' | 'reports' | 'marks' | 'stormDue'
+> {
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
