@@ -25,6 +25,7 @@ export const whatsNew: WhatsNewSection[] = [
       "flux_sessions_list shows a last report for sessions that last reported before 1.6.0, read once from their logs. A general's unknown-repo refusal names only repositories within its reach.",
       'The app shows "Flux has updated" with a Reload button when the daemon is on a newer version than the open app, so an old tab picks up the new app.',
       'The app says "This box runs an older Flux" when the daemon is on an older version than the open app, with Not now to hide it for that version.',
+      'The "older Flux" banner now says "Update it in Settings." and its Update button opens Settings, where the box checks for and installs the release.',
     ],
   },
   {

@@ -6,7 +6,8 @@ import type { SyncStorage } from '../browser-storage.ts';
 import OldBox from './OldBox.vue';
 
 // The banner for a daemon older than the app (ADR 0021 § 7, refs #225): shown when
-// `hello.version` is older than this build, never for a newer, equal or unreadable one; Not now
+// `hello.version` is older than this build, never for a newer, equal or unreadable one; Update
+// asks for Settings, where a released daemon updates itself (§ 6); Not now
 // hides it, across remounts, until the daemon reports a newer version still older than the app.
 
 const memory = (): SyncStorage => {
@@ -27,13 +28,27 @@ const show = async (r: Awaited<ReturnType<typeof rig>>, v: string | null): Promi
 
 const shown = (r: Awaited<ReturnType<typeof rig>>): boolean => r.wrapper.find('.old').exists();
 
-test('a daemon older than the app says to update the box', async () => {
+test('a released daemon older than the app points to Settings, which Update opens', async () => {
   const r = await rig('1.6.0');
   await show(r, '1.5.0');
   expect(r.wrapper.find('.what').text()).toBe(
-    'This box runs an older Flux. Update it from the box.',
+    'This box runs an older Flux. Update it in Settings.',
   );
   expect(r.wrapper.text()).not.toContain('—');
+  await r.wrapper.find('.actions .update').trigger('click');
+  expect(r.wrapper.emitted('update')).toEqual([[]]);
+  r.wrapper.unmount();
+  r.box.store.stop();
+});
+
+// One below 1.0.0, a source-run `0.0.0-dev` among them, has no `daemon.update` to run.
+test.each(['0.0.0-dev', '0.9.0'])('a daemon on %s says to update it from the box', async (v) => {
+  const r = await rig('1.6.0');
+  await show(r, v);
+  expect(r.wrapper.find('.what').text()).toBe(
+    'This box runs an older Flux. Update it from the box.',
+  );
+  expect(r.wrapper.find('.actions .update').exists()).toBe(false);
   r.wrapper.unmount();
   r.box.store.stop();
 });
