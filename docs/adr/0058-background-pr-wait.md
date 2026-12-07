@@ -10,7 +10,7 @@ Status: accepted, 2026-12-05. Amends ADR 0045 (the Flux PR tools) and ADR 0042 Â
 
 1. **`flux_pr_wait` takes `background: true`.** The call returns at once, saying what it watches and until when. The daemon keeps the wait: the same `until` and `sha`, judged by the same rules as a blocking wait (`pr-control.ts`, `pr-wait-met.ts`).
    - In the background, `timeoutMinutes` defaults to 60 and can be up to 1440 (24 hours).
-   - A blocking wait keeps a ceiling, and a blocking call asking for more is refused (`bad_params`). The ceiling was 60 minutes; #270 lowered it to 25, below Claude Code's 30-minute MCP idle cut-off.
+   - A blocking wait keeps a ceiling, and a blocking call asking for more is refused (`bad_params`). The ceiling was 60 minutes; the amendment below lowers it.
    - The session is added as an owner of the PR on the watch list, as for any wait.
    - Amended 2026-12-05 (friction 16): a blocking wait is capped at 25 minutes, below Claude Code's 30-minute MCP idle timeout; the server also sends MCP progress notifications while any call runs.
 2. **One background wait per session and PR; the latest wins.** Asking again for the same PR replaces the pending wait (its `until`, `sha` and deadline). A session can hold up to 10 pending background waits; an eleventh is refused (`conflict`).
