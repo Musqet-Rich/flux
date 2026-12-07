@@ -69,6 +69,8 @@ const once = async (kept: Held, session: string, k: Kept): Promise<boolean> => {
     if (sent && !replaced) drop(kept, session, k);
     return (!sent || replaced) && k.again;
   } catch (error) {
+    // A later `/compact` that replaced this one while it ran is still to be tried.
+    if (k.run !== run) return k.again;
     drop(kept, session, k);
     console.error(`flux daemon: a queued /compact for ${session} was dropped: ${String(error)}`);
     return false;
