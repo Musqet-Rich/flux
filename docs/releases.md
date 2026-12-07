@@ -188,11 +188,9 @@ once, for the release proper. Its draft is marked a prerelease, so self-update a
 --check` (which read `releases/latest`) never offer it, and the relay image is pushed under its
 version tag only, leaving `latest` alone.
 
-Pre-release numbers order as numbers from 1.7.0 on (`rc.10` above `rc.9`); a box running an
-older daemon compares them as text, so it does not see `rc.10` as newer than `rc.2` to `rc.9`.
-Such a box never self-updates to a prerelease anyway, so this only matters when moving it by
-hand: install the rc with `FLUX_VERSION` (§ Install a daemon on a box), or cut no more than
-nine rcs of one version for it.
+Pre-release numbers order as numbers from 1.7.0 on (`rc.10` above `rc.9`). An older daemon
+compared them as text, but only between rcs of one version, and none of those were cut, so no box
+is affected.
 
 `node scripts/whats-new.mjs X.Y.Z` prints the section (`X.Y.Z-rc.N` the one it falls back to);
 the release workflow runs it before it builds anything and **fails** when the version has no

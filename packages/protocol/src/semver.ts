@@ -39,8 +39,8 @@ const numeric = /^\d+$/u;
 
 // One dot-separated pre-release identifier against another (SemVer 2.0.0 § 11, #249): two all-digit
 // ones compare as numbers, so `rc.10` is above `rc.9`; an all-digit one ranks below any other;
-// the rest compare by ASCII. With no leading zeros a longer number is the larger, and two of a
-// length compare as text, so a number past 2^53 keeps its precision.
+// the rest compare by ASCII. `parse` refuses a leading zero, so a longer number is the larger and
+// two of a length compare as text, and a number past 2^53 keeps its precision.
 const compareId = (a: string, b: string): number => {
   const an = numeric.test(a);
   const bn = numeric.test(b);
