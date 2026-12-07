@@ -148,6 +148,13 @@ export const attentionRow = (db: DatabaseSync): AttentionRow => {
     `UPDATE sessions SET needs_you = 0, crashed = CASE WHEN crashed IS NULL THEN NULL ELSE 1 END
       WHERE session = ? AND needs_you = 1`,
   );
-  const operatorWrote = (session: string): boolean => clearNeeds.run(session).changes > 0;
+  // The frame it sends reads the row, so the unread seq a turn kept in memory is written first.
+  const operatorWrote = (session: string): boolean => {
+    if (clearNeeds.run(session).changes === 0) return false;
+    const seq = pending.get(session);
+    if (seq !== undefined) unreadOnly.run(seq, session);
+    pending.delete(session);
+    return true;
+  };
   return { fold, flush, operatorWrote };
 };

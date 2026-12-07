@@ -307,6 +307,19 @@ test('the field marshal’s info with needs: none clears its needs you; other in
   expect(t.summary('p').attention).toBe('needs_you');
 });
 
+// Friction 5(iii): the chip frame the write sends carries the unread seq the turn kept in memory.
+test("the operator write's frame carries the turn's latest unread seq", () => {
+  const t = attentionHarness();
+  t.state('p', 'running');
+  t.append('p', 'notify', { level: 'blocked', summary: report('stuck', 'a key') });
+  const said = t.append('p', 'msg.assistant', { text: 'still here' });
+  const before = t.frames.length;
+  t.attention.operatorWrote('p');
+  expect(t.frames.slice(before)).toEqual([
+    expect.objectContaining({ type: 'session.attention', session: 'p', unreadSeq: said }),
+  ]);
+});
+
 test('with the chain gate closed an operator write changes nothing', () => {
   const t = attentionHarness(false);
   t.db.exec("UPDATE sessions SET needs_you = 1 WHERE session = 'p'");
