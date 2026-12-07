@@ -69,9 +69,13 @@ const once = async (kept: Held, session: string, k: Kept): Promise<boolean> => {
     if (sent && !replaced) drop(kept, session, k);
     return (!sent || replaced) && k.again;
   } catch (error) {
-    drop(kept, session, k);
-    console.error(`flux daemon: a queued /compact for ${session} was dropped: ${String(error)}`);
-    return false;
+    // A later `/compact` that replaced this one while it ran is still to be tried, at once: the
+    // refusal was not busy, so no wake need come first.
+    const replaced = k.run !== run;
+    if (!replaced) drop(kept, session, k);
+    const what = replaced ? 'failed; the one that replaced it is tried' : 'was dropped';
+    console.error(`flux daemon: a queued /compact for ${session} ${what}: ${String(error)}`);
+    return replaced;
   } finally {
     k.trying = false;
   }

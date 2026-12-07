@@ -195,3 +195,25 @@ test('a /compact that replaced one still running is kept when the older one is s
   await t.settle();
   expect([calls, t.queue.pending('s1')]).toEqual([['a', 'b'], false]);
 });
+
+test('a /compact that replaced one still running is kept when the older one fails', async () => {
+  const t = setup();
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const calls: string[] = [];
+  let fail: (error: Error) => void = noop;
+  t.queue.queue('s1', () => {
+    calls.push('a');
+    return new Promise<boolean>((_resolve, reject) => {
+      fail = reject;
+    });
+  });
+  t.waits.observe(state('s1', 'idle'));
+  t.queue.queue('s1', scripted([true], calls, 'b'));
+  fail(new TypeError('session s1 restarted'));
+  await t.settle();
+  expect([calls, t.queue.pending('s1')]).toEqual([['a', 'b'], false]);
+  expect(logged).toHaveBeenCalledWith(
+    'flux daemon: a queued /compact for s1 failed; the one that replaced it is tried: ' +
+      'TypeError: session s1 restarted',
+  );
+});
