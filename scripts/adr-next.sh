@@ -10,6 +10,8 @@ set -eu
 cd "$(dirname "$0")/.."
 git fetch --quiet origin
 main=$(git ls-tree --name-only origin/main docs/adr/ | sed -n 's|^docs/adr/\([0-9]\{4\}\)-.*\.md$|\1|p')
+# `files` lists at most 100 per PR and `--limit` 200 open PRs, so an ADR in a PR touching more
+# files may be missed: claim it in its own small PR, or keep the claiming PR under 100 files.
 claims=$(gh pr list --state open --limit 200 --json number,files \
   --jq '.[] | .number as $n | .files[].path
     | select(test("^docs/adr/[0-9]{4}-.*\\.md$")) | "\(.[9:13]) #\($n) \(.)"')

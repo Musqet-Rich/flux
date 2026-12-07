@@ -3,6 +3,8 @@
 # the ci.yml "hooks" job. POSIX sh only.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
+# Run through `sh`, as `pnpm run check` does, so the exec bit does not matter and each case tests
+# the script's logic.
 check="$here/check-adr-numbers.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -33,14 +35,14 @@ adrs() {
 }
 
 run ok 'each number once, each with its row' \
-  "$check" "$(adrs good 0001-a.md 0002-b.md row:0001 row:0002)"
+  sh "$check" "$(adrs good 0001-a.md 0002-b.md row:0001 row:0002)"
 run bad 'two files share a number' \
-  "$check" "$(adrs twice 0001-a.md 0002-b.md 0002-c.md row:0001 row:0002)"
+  sh "$check" "$(adrs twice 0001-a.md 0002-b.md 0002-c.md row:0001 row:0002)"
 run bad 'the README lists a number twice' \
-  "$check" "$(adrs rows 0001-a.md row:0001 row:0001)"
+  sh "$check" "$(adrs rows 0001-a.md row:0001 row:0001)"
 run bad 'a file with no README row' \
-  "$check" "$(adrs norow 0001-a.md 0002-b.md row:0001)"
+  sh "$check" "$(adrs norow 0001-a.md 0002-b.md row:0001)"
 run ok 'a gap in the numbers is fine' \
-  "$check" "$(adrs gap 0001-a.md 0004-b.md row:0001 row:0004)"
+  sh "$check" "$(adrs gap 0001-a.md 0004-b.md row:0001 row:0004)"
 
 exit $fail
