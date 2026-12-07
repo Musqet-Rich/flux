@@ -8,8 +8,10 @@ import { useLogFold } from './useLogFold.ts';
 
 // A shell's history on the message box: Up recalls the message the operator sent before, Up
 // again the one before that, Down comes back, and Down past the newest restores what was being
-// typed. The history is the session's own log, its top-level `msg.user` rows (one with a
-// `parent` is the agent's prompt to a subagent, not the operator's), so it is the session's,
+// typed. The history is the session's own log, its top-level `msg.user` rows the operator sent
+// (one with a `parent` is the agent's prompt to a subagent; one whose `from` names another sender
+// is a manager's, a script's or the box's, and Up then Enter would send it again as the
+// operator's; a row with no `from` predates the field and is kept), so it is the session's,
 // not this device's, and survives a reload with nothing kept apart; the last hundred, a message
 // the same as the one before it counted once, since a repeat is one thing to recall. A message
 // another device sends while the operator is browsing shifts the count by one, so the next Up
@@ -25,16 +27,23 @@ import { useLogFold } from './useLogFold.ts';
 
 const limit = 100;
 
+// The text of a top-level `msg.user` the operator sent, or null for any other row.
+const operatorText = (event: FluxEvent): string | null => {
+  if (!fluxEvent.isKnown(event) || event.type !== 'msg.user' || event.parent !== undefined) {
+    return null;
+  }
+  const { from, text } = event.payload;
+  return from === undefined || from === 'operator' ? text : null;
+};
+
 // Oldest first, with consecutive repeats dropped before the cap, so a run of the same message
 // does not fill it. Kept up as the log grows (store/log-fold), so an arrow costs the cap's
 // worth of copying, not a pass over the day.
 const historyFold: LogFold<{ texts: string[] }> = {
   init: () => ({ texts: [] }),
   step: (acc, event) => {
-    if (!fluxEvent.isKnown(event) || event.type !== 'msg.user' || event.parent !== undefined) {
-      return acc;
-    }
-    const { text } = event.payload;
+    const text = operatorText(event);
+    if (text === null) return acc;
     if (text === acc.texts.at(-1)) return acc;
     acc.texts.push(text);
     if (acc.texts.length > limit) acc.texts.shift();
