@@ -36,7 +36,10 @@ test("a manager's /compact to an idle session is a self turn, and its success pu
   await h.send('go');
   await until(() => h.supervisor.state() === 'idle');
   const seq = await h.supervisor.managerCompact('/compact keep the plan', 'm1');
-  expect(h.emitted.find((e) => e.seq === seq)?.payload).toEqual({ text: '/compact keep the plan' });
+  expect(h.emitted.find((e) => e.seq === seq)?.payload).toEqual({
+    text: '/compact keep the plan',
+    from: 'manager:m1',
+  });
   await until(() => h.emitted.some((e) => e.type === 'compact.boundary'));
   await until(() => h.supervisor.state() === 'idle');
   expect(started(h.emitted)).toEqual([['operator'], ['self']]);

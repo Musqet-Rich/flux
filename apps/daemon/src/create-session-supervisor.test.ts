@@ -97,6 +97,7 @@ test('a second message reuses the process and refs are rendered from the worktre
     refs: [{ path: 'notes.txt', rev: 'worktree', range: { startLine: 1, endLine: 1 } }],
     commentIds: ['c1'],
     replyTo: 1,
+    from: 'self',
   });
   await untilEvent(emitted, 'turn.ended', seq);
   expect(spawns).toHaveLength(1);
@@ -242,6 +243,7 @@ test('attachments are logged on the message, listed in the prompt and images fla
       { id: 'a1', name: 'red.png', mime: 'image/png', size: 75, image: true },
       { id: 'a2', name: 'notes.txt', mime: 'text/plain', size: 5, image: false },
     ],
+    from: 'self',
   });
   const reply = await untilEvent(emitted, 'msg.assistant');
   expect(reply.payload).toEqual({ text: 'red' });

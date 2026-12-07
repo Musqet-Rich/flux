@@ -152,7 +152,7 @@ test('a bare /clear sent as a message is the clear, answered with the marker', a
   // agent and forgot its id is session-lifecycle.test's).
   expect(events.at(-1)).toMatchObject({ seq: typed.seq, type: 'session.cleared', payload: {} });
   const sent = events.filter((e) => e.type === 'msg.user').map((e) => e.payload);
-  expect(sent).toEqual([{ text: 'go' }]);
+  expect(sent).toEqual([{ text: 'go', from: 'operator' }]);
   expect(events.map((e) => e.type)).not.toContain('comment.sent');
 });
 
@@ -178,7 +178,7 @@ test('an archived session refuses a message, a clear included, until it is reope
   const types = events.map((e) => e.type);
   expect(types).not.toContain('session.cleared');
   expect(events.filter((e) => e.type === 'msg.user').map((e) => e.payload)).toEqual([
-    { text: 'back' },
+    { text: 'back', from: 'operator' },
   ]);
   expect(events.find((e) => e.type === 'msg.user')?.seq).toBe(sent.seq);
 });

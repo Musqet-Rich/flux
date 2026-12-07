@@ -45,6 +45,7 @@ test('an operator write over a threshold waits for a notes turn and a compaction
   expect(h.log.read('s1', seq - 1, 1).events[0]?.payload).toEqual({
     text: 'carry on',
     deferred: true,
+    from: 'operator',
   });
   await until(() => h.idles() === 2);
   // The notes turn, the daemon's own compaction (the notes were not written, so the focus says
@@ -162,7 +163,10 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   expect(h.supervisor.refusal('ask')).toBeNull();
   // "Send my message now, compact later": the operator's next send goes straight through, once.
   const again = await h.supervisor.send('carry on', [], [], null, [], 'operator');
-  expect(h.log.read('s1', again - 1, 1).events[0]?.payload).toEqual({ text: 'carry on' });
+  expect(h.log.read('s1', again - 1, 1).events[0]?.payload).toEqual({
+    text: 'carry on',
+    from: 'operator',
+  });
   expect(h.held.skipNudge('s1')).toBe(false);
   await until(() => h.sent().at(-1) === 'carry on');
   expect(h.sent()).toEqual(['go', nudgeTexts.nudge(19_535), 'carry on']);
