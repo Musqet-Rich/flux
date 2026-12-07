@@ -93,7 +93,7 @@ test("queued entries ride along with the operator's write, in the operator's tur
   const [wake] = w.h.log.read('s1', 0).events;
   expect(rows(w)).toEqual([
     ['wake', { entries: ['e1'], superseded: [], operator: true }],
-    ['msg.user', { text: 'Reply with the single word ok.' }],
+    ['msg.user', { text: 'Reply with the single word ok.', from: 'operator' }],
     ['session.state', { state: 'running' }],
     ['turn.started', { provenance: ['operator', 'wake'], writes: [seq] }],
   ]);
@@ -109,7 +109,7 @@ test('with the chain gate closed the operator write goes alone, as on main', asy
   const seq = await operatorSend(w, 'Reply with the single word ok.');
   await until(() => ends(w.h) === 1);
   expect(rows(w).slice(0, 3)).toEqual([
-    ['msg.user', { text: 'Reply with the single word ok.' }],
+    ['msg.user', { text: 'Reply with the single word ok.', from: 'operator' }],
     ['session.state', { state: 'running' }],
     ['turn.started', { provenance: ['operator'], writes: [seq] }],
   ]);

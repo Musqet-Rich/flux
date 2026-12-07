@@ -72,6 +72,8 @@ const cases: [EventType, unknown, boolean][] = [
   ['msg.user', { text: 'hi', deferred: 'yes' }, false],
   ['msg.user', { text: 'hi', draftOf: 4 }, true],
   ['msg.user', { text: 'hi', draftOf: 0 }, false],
+  ['msg.user', { text: 'hi', from: 'manager:s1' }, true],
+  ['msg.user', { text: 'hi', from: 1 }, false],
   ['msg.user', { text: 'hi', replyTo: '3' }, false],
   ['msg.user', { text: 1 }, false],
   [

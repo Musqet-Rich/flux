@@ -120,6 +120,7 @@ test('upload in chunks, send with a message, read back, delete, archive', async 
   };
   expect(events.find((e) => e.seq === sent.seq)?.payload).toEqual({
     text: 'read it',
+    from: 'operator',
     attachments: [
       {
         id: attachmentId,

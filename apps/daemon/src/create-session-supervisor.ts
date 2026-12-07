@@ -316,7 +316,7 @@ const sequenceOf = (ctx: Context): ContextSequence | null => {
       drops: { log: ctx.log, held, comments: ctx.comments ?? { unmark: () => {} }, emit: ctx.emit },
       record: () => ctx.sessions.get(ctx.session),
       lastSeq: () => ctx.log.lastSeq(ctx.session),
-      logUser: (text) => append(ctx, { type: 'msg.user', payload: { text } }),
+      logUser: (text) => append(ctx, { type: 'msg.user', payload: { text, from: 'self' } }),
       // Nothing is sent, and no agent spawned, if the session closed while the images were read.
       deliver: async (prompt, files, from, starts, senders, seqs) => {
         const { closes } = ctx;

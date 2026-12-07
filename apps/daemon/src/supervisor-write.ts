@@ -62,6 +62,8 @@ export interface Outgoing {
 }
 
 // The write's `msg.user` payload; `deferred` when a nudge sequence holds it (ADR 0042 § 20).
+// `from` names the sender: a manager's `/compact` runs as a `{self}` turn (ADR 0042 § 20) but is
+// the manager's, not the agent's own, which pauses a turn (ADR 0055).
 const payloadOf = (out: Outgoing, deferred: boolean) => ({
   text: out.text,
   ...(out.refs.length === 0 ? {} : { refs: out.refs }),
@@ -70,6 +72,7 @@ const payloadOf = (out: Outgoing, deferred: boolean) => ({
   ...(out.attachments.length === 0 ? {} : { attachments: logged(out.attachments) }),
   ...(deferred ? { deferred: true } : {}),
   ...(out.draftOf === undefined ? {} : { draftOf: out.draftOf }),
+  from: out.step === undefined ? turnProvenance.sourceOf(out.from) : `manager:${out.step.manager}`,
 });
 
 const closedMeanwhile = (): DaemonError =>

@@ -83,7 +83,11 @@ const replyRoundTrip = async (d: Dev, session: string, repo: string): Promise<vo
   const { events } = (await call(d, 'events.sync', { session, since: 0 })) as {
     events: { seq: number; payload: unknown }[];
   };
-  expect(events.find((e) => e.seq === replied.seq)?.payload).toEqual({ text: 'and', replyTo: 2 });
+  expect(events.find((e) => e.seq === replied.seq)?.payload).toEqual({
+    text: 'and',
+    replyTo: 2,
+    from: 'operator',
+  });
 };
 
 const firstHello = {

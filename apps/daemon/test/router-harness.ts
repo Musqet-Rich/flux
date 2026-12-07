@@ -123,23 +123,24 @@ const senders = (
   stores: Wiring['stores'],
   row: (text: string) => object,
 ) => {
-  const logged = (session: string, text: string): number =>
-    append(session, 'msg.user', row(text)).seq;
+  // Each row names its sender (`msg.user.from`), as the supervisor logs it.
+  const logged = (session: string, text: string, by: string): number =>
+    append(session, 'msg.user', { ...row(text), from: by }).seq;
   const op = (text: string): Send =>
     Object.assign(
       (session: string) => {
-        const seq = logged(session, text);
+        const seq = logged(session, text, 'operator');
         router.operatorWrote(session, seq);
         return seq;
       },
       { from: 'operator' as const },
     );
   const self = (text: string): Send =>
-    Object.assign((session: string) => logged(session, text), { from: 'other' as const });
+    Object.assign((session: string) => logged(session, text, 'self'), { from: 'other' as const });
   const from = (manager: string, text: string, report: 'each' | 'batch' = 'each'): Send =>
     Object.assign(
       (session: string) => {
-        const seq = logged(session, text);
+        const seq = logged(session, text, `manager:${manager}`);
         stores.reports.recordSend(session, seq, { manager, report });
         return seq;
       },

@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      "A manager's or the operator's /compact that lands inside a running turn no longer hides that turn's missing report; only the agent's own flux_compact pauses it.",
+    ],
+  },
+  {
     version: '1.7.0',
     bullets: [
       "flux_session_wait waits at most 25 minutes, so the agent's MCP client does not cut it off.",

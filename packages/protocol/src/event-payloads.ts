@@ -99,6 +99,10 @@ export interface EventPayloads extends RoutingPayloads {
     // The `seq` of a dropped write this one resends from its draft, so other devices clear the
     // same offer (ADR 0042 § 20).
     draftOf?: number;
+    // Who sent it, as a `turn.started` provenance names a source: `operator`, `manager:<session>`,
+    // `wake`, `pr`, `script` or `self` (the box's own, the agent's `flux_compact` among them). An
+    // open set; absent on a row logged before 1.7.1, and on one the harness itself reported.
+    from?: string;
   };
   'msg.assistant': { text: string };
   'tool.start': { toolId: string; name: string; input: unknown; summary: string };
@@ -282,7 +286,8 @@ export const eventPayloads: PayloadGuards = {
     isOptional(v['replyTo'], (n): n is number => isInteger(n, 1)) &&
     isOptional(v['attachments'], (a): a is Attachment[] => isArrayOf(a, attachment.is)) &&
     isOptional(v['deferred'], isBoolean) &&
-    isOptional(v['draftOf'], (n): n is number => isInteger(n, 1)),
+    isOptional(v['draftOf'], (n): n is number => isInteger(n, 1)) &&
+    isOptional(v['from'], isString),
   'msg.assistant': (v): v is EventPayloads['msg.assistant'] => isRecord(v) && isString(v['text']),
   'tool.start': (v): v is EventPayloads['tool.start'] =>
     isRecord(v) &&

@@ -104,8 +104,8 @@ test('messages arriving together share the check and keep their order', async ()
     .filter((e) => ['session.head', 'msg.user'].includes(e.type));
   expect(rows.map((e) => [e.type, e.payload])).toEqual([
     ['session.head', { head: 'feat/w' }],
-    ['msg.user', { text: 'two' }],
-    ['msg.user', { text: 'three' }],
+    ['msg.user', { text: 'two', from: 'self' }],
+    ['msg.user', { text: 'three', from: 'self' }],
   ]);
   expect(moves(log)).toEqual([{ head: 'feat/w' }]);
   await supervisor.close();

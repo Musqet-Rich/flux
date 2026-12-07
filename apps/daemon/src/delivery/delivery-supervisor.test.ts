@@ -86,6 +86,6 @@ test('a wake is refused when another write reached the session while it was prep
   await expect(wake).rejects.toMatchObject({ code: 'conflict' });
   await operator;
   const users = h.log.read('s1', 0).events.filter((e) => e.type === 'msg.user');
-  expect(users.map((e) => e.payload)).toEqual([{ text: 'hi' }]);
+  expect(users.map((e) => e.payload)).toEqual([{ text: 'hi', from: 'operator' }]);
   await h.supervisor.close();
 });
