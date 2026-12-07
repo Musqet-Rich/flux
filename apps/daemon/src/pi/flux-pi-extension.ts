@@ -166,7 +166,7 @@ const prLabels: Record<
     promptSnippet: 'Wait until a GitHub pull request finishes its checks, is reviewed or merges',
     promptGuidelines: [
       'Use flux_pr_wait instead of `gh pr checks --watch`, `gh run watch` or a sleep loop when waiting on CI, a review or a merge.',
-      'For a wait that may take long, such as a review or a merge, pass background: true and end your turn: you are sent a message when it ends.',
+      'If you are waiting on CI, a review or a merge, pass background: true and end your turn: you are sent a message when it ends.',
     ],
   },
 };
