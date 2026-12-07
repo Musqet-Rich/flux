@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { createEventLog } from './create-event-log.ts';
 import { createManagerOps } from './create-manager-ops.ts';
@@ -133,17 +133,20 @@ test('a manager rename is emitted with its by and returns the trimmed title', ()
   expect(emitted).toEqual([['kid', 'session.renamed', { title: 'Fix login', by: 'mgr' }]]);
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-// Friction 8(ii): a manager's archive passes who closed it on, and marks the router while it runs.
-test("a manager's archive passes its by to the archive and to the router", async () => {
-  const archived = vi.spyOn(sessionLifecycle, 'archive').mockResolvedValue({});
-  const closing: [string, string | null][] = [];
+// Friction 8(ii): a manager's archive passes who closed it on, and marks the router around it, so
+// the router knows the closer while the archive runs.
+test("a manager's archive passes its by to the archive, with the router told around it", async () => {
+  const calls: unknown[][] = [];
+  const archived = vi.spyOn(sessionLifecycle, 'archive').mockImplementation((_ctx, params, by) => {
+    calls.push(['archive', params.session, by]);
+    return Promise.resolve({});
+  });
+  onTestFinished(() => {
+    archived.mockRestore();
+  });
   const router = {
     closing: (session: string, by: string | null) => {
-      closing.push([session, by]);
+      calls.push(['closing', session, by]);
     },
   };
   const ctx = { router, log: {} } as unknown as HandlerContext;
@@ -151,11 +154,9 @@ test("a manager's archive passes its by to the archive and to the router", async
     () => ctx,
     () => {},
   ).archiveSession('kid', 'mgr');
-  expect(archived.mock.calls.map(([, params, by]) => [params, by])).toEqual([
-    [{ session: 'kid' }, 'mgr'],
-  ]);
-  expect(closing).toEqual([
-    ['kid', 'mgr'],
-    ['kid', null],
+  expect(calls).toEqual([
+    ['closing', 'kid', 'mgr'],
+    ['archive', 'kid', 'mgr'],
+    ['closing', 'kid', null],
   ]);
 });
