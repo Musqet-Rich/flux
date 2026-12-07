@@ -3,7 +3,8 @@
 # the ci.yml "hooks" job. POSIX sh only.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
-# Run through `sh`, as check does, so a lost exec bit fails every case rather than passing the bad ones.
+# Run through `sh`, as `pnpm run check` does, so the exec bit does not matter and each case tests
+# the script's logic.
 check="$here/check-adr-numbers.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
