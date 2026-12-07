@@ -31,6 +31,15 @@ const delegated = (seq: number, text: string): FluxEvent => ({
   parent: 'toolu_1',
 });
 
+// A top-level `msg.user` naming its sender (ADR 0059's script, a manager, the box).
+const from = (seq: number, text: string, sender: string): FluxEvent => ({
+  session: 's1',
+  seq,
+  ts: '2026-01-01T00:00:00Z',
+  type: 'msg.user',
+  payload: { text, from: sender },
+});
+
 // Ups back to back, each read by the composable before the box has rendered the last: the
 // text it reads is the ref's, which is what the composer's v-model would hold.
 const repeat = (el: HTMLTextAreaElement, times: number): void => {
@@ -206,6 +215,27 @@ test('only from the edge of the text, and only a bare arrow', async () => {
   expect(await press(down)).toBe(false);
   expect(await press(up)).toBe(true);
   expect(text.value).toBe('two\nlines');
+  wrapper.unmount();
+});
+
+// Friction 18(i): Up then Enter would resend a manager's, a script's or the box's message as the
+// operator's, so only the operator's own rows are recalled; a row with no sender predates it.
+test("only the operator's messages are recalled, not a manager's, a script's or the box's", async () => {
+  const rows = [
+    ...sent(['old']),
+    from(2, 'mine', 'operator'),
+    from(3, 'from g', 'manager:g'),
+    from(4, 'disk at 91%', 'script'),
+    from(5, '/compact', 'self'),
+  ];
+  const { text, press, wrapper } = setup(rows);
+  await press(up);
+  const newest = text.value;
+  await press(up);
+  const before = text.value;
+  // Nothing older than `old`: Up stays on it.
+  await press(up);
+  expect([newest, before, text.value]).toEqual(['mine', 'old', 'old']);
   wrapper.unmount();
 });
 
