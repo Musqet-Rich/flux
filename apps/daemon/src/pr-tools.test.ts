@@ -141,7 +141,7 @@ test('a background wait goes to the daemon as such and says what it watches and 
     call('flux_pr_wait', { ...base, background: false, timeoutMinutes: 26 }),
   ).rejects.toThrow(
     'timeoutMinutes is at most 25 for a wait that blocks your turn, since a wait that blocks ' +
-      "your turn longer can be cut off by the agent's MCP client; pass `background: true`",
+      "your turn longer can be cut off by the agent's harness; pass `background: true`",
   );
   expect(sent).toHaveLength(1);
 });
