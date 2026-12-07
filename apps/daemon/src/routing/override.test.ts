@@ -219,13 +219,15 @@ test("the field marshal's own captain holding a context-high is re-armed once, n
   expect([notified(t, 'k'), parentOf(t, 'k')]).toEqual(['high', null]);
 });
 
-// Friction Mac 4: the note names who archived it, the manager that closed it as "you" to itself.
+// Friction Mac 4: the note names who archived it, the manager that closed it as "you" to itself,
+// another by its title (not its id, friction 8(i)), and one no longer known by its id.
 test.each([
   ['g', 'archived by you'],
-  ['fm', 'archived by fm'],
+  ['fm', 'archived by Field marshal'],
   ['gone', 'archived by gone'],
 ])("a captain closed by %s leaves the note '%s'", (by, words) => {
   const t = routerHarness();
+  t.sessions.setTitle('fm', 'Field marshal');
   t.sessions.setArchived('c', true);
   t.router.archived('c', by);
   expect(t.entries('g')[0]?.text).toBe(words);

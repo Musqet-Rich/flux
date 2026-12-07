@@ -1,13 +1,14 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 import { createEventLog } from './create-event-log.ts';
 import { createManagerOps } from './create-manager-ops.ts';
 import { createSessionStore } from './create-session-store.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { openDatabase } from './open-database.ts';
+import { sessionLifecycle } from './session-lifecycle.ts';
 
 // The manager's open resolves `repo` by name (resolve-repo-name.ts) against a real directory
 // tree (repo-name-sources.ts): the top level of reposDir, the repositories of existing sessions,
@@ -130,4 +131,32 @@ test('a manager rename is emitted with its by and returns the trimmed title', ()
   );
   expect(ops.renameSession('kid', ' Fix login ', 'mgr')).toBe('Fix login');
   expect(emitted).toEqual([['kid', 'session.renamed', { title: 'Fix login', by: 'mgr' }]]);
+});
+
+// Friction 8(ii): a manager's archive passes who closed it on, and marks the router around it, so
+// the router knows the closer while the archive runs.
+test("a manager's archive passes its by to the archive, with the router told around it", async () => {
+  const calls: unknown[][] = [];
+  const archived = vi.spyOn(sessionLifecycle, 'archive').mockImplementation((_ctx, params, by) => {
+    calls.push(['archive', params.session, by]);
+    return Promise.resolve({});
+  });
+  onTestFinished(() => {
+    archived.mockRestore();
+  });
+  const router = {
+    closing: (session: string, by: string | null) => {
+      calls.push(['closing', session, by]);
+    },
+  };
+  const ctx = { router, log: {} } as unknown as HandlerContext;
+  await createManagerOps(
+    () => ctx,
+    () => {},
+  ).archiveSession('kid', 'mgr');
+  expect(calls).toEqual([
+    ['closing', 'kid', 'mgr'],
+    ['archive', 'kid', 'mgr'],
+    ['closing', 'kid', null],
+  ]);
 });
