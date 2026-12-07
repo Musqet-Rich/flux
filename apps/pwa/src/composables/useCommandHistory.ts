@@ -1,4 +1,4 @@
-import type { Envelope, FluxEvent } from '@flux/protocol';
+import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import type { Ref } from 'vue';
 import { nextTick, onScopeDispose, watch } from 'vue';
@@ -27,20 +27,23 @@ import { useLogFold } from './useLogFold.ts';
 
 const limit = 100;
 
+// The text of a top-level `msg.user` the operator sent, or null for any other row.
+const operatorText = (event: FluxEvent): string | null => {
+  if (!fluxEvent.isKnown(event) || event.type !== 'msg.user' || event.parent !== undefined) {
+    return null;
+  }
+  const { from, text } = event.payload;
+  return from === undefined || from === 'operator' ? text : null;
+};
+
 // Oldest first, with consecutive repeats dropped before the cap, so a run of the same message
 // does not fill it. Kept up as the log grows (store/log-fold), so an arrow costs the cap's
 // worth of copying, not a pass over the day.
-const operatorRow = (event: FluxEvent): event is Envelope<'msg.user'> =>
-  fluxEvent.isKnown(event) &&
-  event.type === 'msg.user' &&
-  event.parent === undefined &&
-  (event.payload.from === undefined || event.payload.from === 'operator');
-
 const historyFold: LogFold<{ texts: string[] }> = {
   init: () => ({ texts: [] }),
   step: (acc, event) => {
-    if (!operatorRow(event)) return acc;
-    const { text } = event.payload;
+    const text = operatorText(event);
+    if (text === null) return acc;
     if (text === acc.texts.at(-1)) return acc;
     acc.texts.push(text);
     if (acc.texts.length > limit) acc.texts.shift();
