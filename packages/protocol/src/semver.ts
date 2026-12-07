@@ -14,7 +14,15 @@ interface SemVer {
   prerelease: string | null;
 }
 
-const pattern = /^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-(?<pre>[0-9A-Za-z.-]+))?$/u;
+// SemVer 2.0.0 § 2 and § 9: no leading zero on a number, and a pre-release is dot-separated
+// identifiers, none empty, an all-digit one with no leading zero.
+const number = String.raw`0|[1-9]\d*`;
+const identifier = String.raw`(?:${number}|\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const pattern = new RegExp(
+  String.raw`^(?<major>${number})\.(?<minor>${number})\.(?<patch>${number})` +
+    String.raw`(?:-(?<pre>${identifier}(?:\.${identifier})*))?$`,
+  'u',
+);
 
 const parse = (value: string): SemVer | null => {
   const groups = pattern.exec(value)?.groups;
@@ -31,11 +39,12 @@ const numeric = /^\d+$/u;
 
 // One dot-separated pre-release identifier against another (SemVer 2.0.0 § 11, #249): two all-digit
 // ones compare as numbers, so `rc.10` is above `rc.9`; an all-digit one ranks below any other;
-// the rest compare by ASCII.
+// the rest compare by ASCII. With no leading zeros a longer number is the larger, and two of a
+// length compare as text, so a number past 2^53 keeps its precision.
 const compareId = (a: string, b: string): number => {
   const an = numeric.test(a);
   const bn = numeric.test(b);
-  if (an && bn) return Math.sign(Number(a) - Number(b));
+  if (an && bn && a.length !== b.length) return a.length < b.length ? -1 : 1;
   if (an !== bn) return an ? -1 : 1;
   if (a === b) return 0;
   return a < b ? -1 : 1;
@@ -56,7 +65,8 @@ const comparePre = (a: string | null, b: string | null): number => {
     const order = compareId(id, other);
     if (order !== 0) return order;
   }
-  return as.length < bs.length ? -1 : 0;
+  // Every identifier `a` has matched and the strings differ, so `a` is a shorter prefix of `b`.
+  return -1;
 };
 
 const rank = (a: SemVer, b: SemVer): number => {
