@@ -104,6 +104,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   });
   expect(registered['flux_pr_status']?.promptGuidelines[0]).toContain('flux_pr_status');
   expect(registered['flux_pr_wait']?.promptGuidelines[0]).toContain('flux_pr_wait');
+  expect(registered['flux_pr_wait']?.promptGuidelines[1]).toContain('background: true');
   expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
 });
 
