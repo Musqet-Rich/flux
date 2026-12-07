@@ -16,6 +16,22 @@ test('isValid accepts X.Y.Z and X.Y.Z-pre, rejects the rest', () => {
   expect(semver.isValid('1.2.3-')).toBe(false);
 });
 
+// SemVer 2.0.0 §§ 2, 9 (friction 12(ii)): no empty identifier, no leading zero on a number.
+test.each([
+  ['1.2.3-rc..1', false],
+  ['1.2.3-rc.', false],
+  ['1.2.3-.rc', false],
+  ['1.2.3-rc.01', false],
+  ['01.2.3', false],
+  ['1.02.3', false],
+  ['1.2.03', false],
+  ['1.2.3-rc.0', true],
+  ['1.2.3-0a', true],
+  ['1.2.3-x-y.0-1', true],
+])('isValid(%s) is %s', (value, valid) => {
+  expect(semver.isValid(value)).toBe(valid);
+});
+
 test('isNewer compares equal versions as not newer', () => {
   expect(semver.isNewer('1.2.3', '1.2.3')).toBe(false);
 });
@@ -58,6 +74,11 @@ test.each([
   ['1.0.0-alpha.1', '1.0.0-beta', false],
   ['1.0.0-alpha.beta', '1.0.0-alpha.1', true],
   ['1.0.0-alpha.1', '1.0.0-alpha.beta', false],
+  ['1.0.0-alpha.10.1', '1.0.0-alpha.2', true],
+  ['1.0.0-alpha.2', '1.0.0-alpha.10.1', false],
+  ['1.0.0-rc.90071992547409930', '1.0.0-rc.90071992547409929', true],
+  ['1.0.0-rc.90071992547409929', '1.0.0-rc.90071992547409930', false],
+  [`1.0.0-rc.${'9'.repeat(400)}`, `1.0.0-rc.${'9'.repeat(399)}`, true],
   ['1.0.0-rc.01', '1.0.0-rc.1', false],
   ['1.0.0-rc.1', '1.0.0-rc.01', false],
 ])('isNewer(%s, %s) is %s', (a, b, newer) => {

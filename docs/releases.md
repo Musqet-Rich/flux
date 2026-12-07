@@ -188,6 +188,10 @@ once, for the release proper. Its draft is marked a prerelease, so self-update a
 --check` (which read `releases/latest`) never offer it, and the relay image is pushed under its
 version tag only, leaving `latest` alone.
 
+Pre-release numbers order as numbers from 1.7.0 on (`rc.10` above `rc.9`). An older daemon
+compared them as text, but only between rcs of one version, and none of those were cut, so no box
+is affected.
+
 `node scripts/whats-new.mjs X.Y.Z` prints the section (`X.Y.Z-rc.N` the one it falls back to);
 the release workflow runs it before it builds anything and **fails** when the version has no
 section, so a release cannot go out without one. If that happens, rename the section, commit,
