@@ -156,7 +156,7 @@ const timeoutOf = (minutes: unknown, background: boolean): { timeoutMs?: number 
     throw new DaemonError(
       'bad_params',
       `timeoutMinutes is at most ${String(maxMinutes)} for a wait that blocks your turn, since ` +
-        "a wait that blocks your turn longer can be cut off by the agent's MCP client; pass " +
+        "a wait that blocks your turn longer can be cut off by the agent's harness; pass " +
         '`background: true` to wait longer (up to 1440) without holding the turn open',
     );
   }
