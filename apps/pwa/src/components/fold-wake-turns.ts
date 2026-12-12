@@ -8,8 +8,9 @@ import { foldToolRuns } from './fold-tool-runs.ts';
 // (ADR 0042 § 7, Rendering), so a manager's wakes don't crowd the operator's chat with it.
 // Folded after foldToolRuns, so a tool run inside the turn stays a fold inside this one; a run
 // never straddles a span's edge, since every row that opens or closes one is not a tool call.
-// The turn's `notify`, `ask` and answer rows stay outside it, after its row, and so does its
-// last reply when it has a notify: what the manager says to the operator is never hidden. Open,
+// The turn's `notify`, `ask`, answer and offered-file rows stay outside it, after its row, and so
+// does its last reply when it has a notify: what the manager says or hands to the operator is
+// never hidden. Open,
 // the row shows every row of the turn in log order. A message the turn did not take as its own
 // is the operator's: it is never folded, and the span ends at it, whatever the store said.
 // `keepFrom` is the caller's hold, as foldToolRuns': a span with a row from that seq on stays
@@ -29,7 +30,7 @@ export interface WakeFold {
   text: string;
 }
 
-const outside = new Set(['notify', 'ask', 'ask.answered', 'manager.answered']);
+const outside = new Set(['notify', 'ask', 'ask.answered', 'manager.answered', 'file.offered']);
 
 const firstSeq = (entry: TimelineEntry): number =>
   entry.kind === 'fold' ? (entry.rows[0]?.seq ?? entry.seq) : entry.seq;
