@@ -32,6 +32,8 @@ export type ControlRequest =
       level: 'info' | 'done' | 'blocked';
       // ADR 0060 § 4: kept only on `blocked`.
       urgent?: boolean;
+      // ADR 0061 § 1: push this notify to the phone, on any level.
+      push?: boolean;
     }
   | { type: 'compact'; session: string; focus?: string }
   // `path` is the agent's, absolute or relative to the session's worktree.
@@ -205,7 +207,8 @@ const isNotify = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&
   isString(v['summary']) &&
   isOneOf(v['level'], ['info', 'done', 'blocked']) &&
-  isOptional(v['urgent'], isBoolean);
+  isOptional(v['urgent'], isBoolean) &&
+  isOptional(v['push'], isBoolean);
 
 // A local script's verbs (ADR 0059): a send, and the read-only wait and list.
 const isScript = (v: Record<string, unknown>): boolean => {

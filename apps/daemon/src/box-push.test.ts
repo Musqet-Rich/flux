@@ -26,16 +26,17 @@ test('a late idle is progress, anything else "needs you", keyed by the box push 
   ]);
 });
 
-// The real schedule and pending store, the operator active, the tick called by hand.
+// The real schedule and pending store under a mute for the first two hours, the tick called by
+// hand.
 const held = () => {
   const db = openDatabase(':memory:');
   const settings = createSettingsStore({ db, reposDir: '/r' });
+  settings.set({ mutedUntil: new Date(120 * minute).toISOString() });
   const clock = { now: 0 };
   const sent: string[] = [];
   const schedule = createPushSchedule({
     pending: pushPendingStore(db),
     settings: settings.get,
-    foregroundAt: () => null,
     send: (message) => {
       sent.push(message.summary);
       return Promise.resolve();
@@ -43,7 +44,6 @@ const held = () => {
     now: () => clock.now,
     every: () => () => {},
   });
-  schedule.wrote('elsewhere');
   const at = async (ms: number) => {
     clock.now = ms;
     await schedule.tick();
@@ -51,7 +51,8 @@ const held = () => {
   return { schedule, sent, at, push: boxPush(schedule.offer) };
 };
 
-test("a box push never replaces an event's held push; a second box push replaces the first", async () => {
+// A session holds one push at most (ADR 0061): the latest, box push or not.
+test('a held box push replaces the session’s held push, and a later one replaces it', async () => {
   const { schedule, sent, at, push } = held();
   await schedule.offer({
     session: 's1',
@@ -62,17 +63,21 @@ test("a box push never replaces an event's held push; a second box push replaces
   await push({ session: 's1', type: 'restarted', summary: 'first notice' });
   await push({ session: 's1', type: 'held', summary: 'still held' });
   await at(15 * minute);
-  expect(sent.toSorted()).toEqual(['still held', 'which schema?']);
+  expect(sent).toEqual([]);
+  await at(120 * minute);
+  expect(sent).toEqual(['still held']);
 });
 
-test('a box push gets no reminder', async () => {
+// ADR 0061 § 2.2: the box's own notices still push themselves, at once outside a mute, and are
+// never reminded.
+test('a box push goes once, held by a mute, at once after it, never reminded', async () => {
   const { sent, at, push } = held();
   await push({ session: 's1', type: 'storm', summary: 'storm' });
-  await at(15 * minute);
+  await at(120 * minute);
   await at(300 * minute);
   expect(sent).toEqual(['storm']);
-  // Nor when it goes at once, the operator being inactive by then.
   await push({ session: 's1', type: 'storm', summary: 'again' });
+  expect(sent).toEqual(['storm', 'again']);
   await at(600 * minute);
   expect(sent).toEqual(['storm', 'again']);
 });

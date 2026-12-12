@@ -65,6 +65,9 @@ export interface Router extends RouterOverride {
   closing: (session: string, manager: string | null) => void;
   // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
   judge: Parts['judge'];
+  // Whether the session, routing being on, has a live `chain` ancestor (§ 22): its agent's push
+  // goes to its manager, never the phone (ADR 0061).
+  routedChild: (session: string) => boolean;
 }
 
 export interface RouterOptions extends Pick<
@@ -224,5 +227,6 @@ export const createRouter = (options: RouterOptions): Router => {
       if (open()) parts.operatorWrote(session, seq);
     },
     judge: phone(parts.judge, open),
+    routedChild: (session) => open() && parts.routedChild(session),
   };
 };

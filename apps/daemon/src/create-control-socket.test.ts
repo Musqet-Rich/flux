@@ -86,6 +86,27 @@ test('rejects malformed lines without dropping the connection', async () => {
   expect(seen).toHaveLength(1);
 });
 
+// ADR 0060 § 4 and ADR 0061 § 1: a notify's `urgent` and `push` are booleans or absent.
+test("a notify's urgent and push pass as booleans and nothing else does", async () => {
+  const notify = { type: 'notify', session: 's', summary: 'x', level: 'blocked' };
+  const good = [
+    { ...notify, push: true },
+    { ...notify, push: false, urgent: true },
+  ];
+  const bad = [
+    { ...notify, push: 'yes' },
+    { ...notify, push: 1 },
+    { ...notify, urgent: 'yes' },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(rejected.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});
+
 test('accepts valid compact requests, with and without focus', async () => {
   const replies = await roundTrip([
     JSON.stringify({ type: 'compact', session: 's' }),

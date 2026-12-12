@@ -1,15 +1,15 @@
 import { expect, test } from 'vitest';
 
-import { urgentSlots } from './urgent-slots.ts';
+import { pushSlots } from './push-slots.ts';
 
 const minute = 60_000;
 
-const takes = (slots: ReturnType<typeof urgentSlots>, ...sessions: string[]): boolean[] =>
+const takes = (slots: ReturnType<typeof pushSlots>, ...sessions: string[]): boolean[] =>
   sessions.map((session) => slots.take(session) !== null);
 
 test('one slot per session per 10 minutes', () => {
   const clock = { now: 0 };
-  const slots = urgentSlots(() => clock.now);
+  const slots = pushSlots(() => clock.now, 10 * minute);
   expect(takes(slots, 's1', 's2')).toEqual([true, true]);
   clock.now = 10 * minute - 1;
   expect(takes(slots, 's1', 's2')).toEqual([false, false]);
@@ -19,7 +19,7 @@ test('one slot per session per 10 minutes', () => {
 
 test('slots past the gap are pruned at the next take, whichever session takes it', () => {
   const clock = { now: 0 };
-  const slots = urgentSlots(() => clock.now);
+  const slots = pushSlots(() => clock.now, 10 * minute);
   slots.take('s1');
   slots.take('s2');
   expect(slots.held()).toBe(2);
@@ -30,7 +30,7 @@ test('slots past the gap are pruned at the next take, whichever session takes it
 
 test('a slot given back is free again; an old give-back frees no later slot', () => {
   const clock = { now: 0 };
-  const slots = urgentSlots(() => clock.now);
+  const slots = pushSlots(() => clock.now, 10 * minute);
   const back = slots.take('s1');
   back?.();
   clock.now = minute;

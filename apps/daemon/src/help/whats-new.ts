@@ -19,10 +19,13 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
-      'While you are using Flux, a push for something that needs you is held, and sent only if you have not seen it 15 minutes later. One reminder follows an hour after it arrived.',
+      'The agent now chooses when your phone rings: flux_notify takes push: true, at most once every 5 minutes per session; a further one goes to the feed marked as not pushed.',
+      'Turning off the question setting stops pushes an agent asks for, never urgent ones.',
+      "Questions, blocked reports and reports that need something are no longer pushed by themselves; they show in the feed and the app highlights them. The box's own notices (escalations, restarts, loops, usage limits) still push.",
+      'There is no longer a 15-minute hold while you are using Flux, and no hour reminder.',
       'Pushes for finished work and idle sessions are now off by default. Quiet hours or a mute hold back every push except urgent ones.',
       'An agent can mark a blocked report as urgent, for something that cannot wait such as a production outage: it is pushed at once, even in quiet hours, at most once every 10 minutes per session.',
-      'A second urgent report from a session within 10 minutes is handled as a plain blocked report.',
+      'A second urgent report from a session within 10 minutes is handled as a plain push.',
       "Pushes for escalated reports and crashes now follow the 'the agent asks a question' setting rather than the finished or idle ones, as do pushes for restarts, loops and usage limits, which any setting let through before.",
       "Context size warnings, failed compactions and context escalations are no longer pushed to the phone. The session's context mark still shows them, and a session's manager is still told.",
       'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after a minute or more.',

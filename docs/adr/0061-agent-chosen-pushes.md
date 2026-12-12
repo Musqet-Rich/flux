@@ -1,6 +1,6 @@
 # 0061: The agent chooses when the phone rings
 
-Status: accepted, 2026-12-12. Amends ADR 0060 §§ 1.2, 2, 3.3 and 5. Asked for by the operator, who accepted the draft as written: a limit of one plain push per 5 minutes per session (§ 1.4), and the box's own notices still push themselves, because a crashed or stuck agent cannot choose (§ 2.2).
+Status: accepted, 2026-12-12. Amends ADR 0060 §§ 1.2, 2, 3.3 and 5. Asked for by the operator, who accepted the draft as written: a limit of one plain push per 5 minutes per session (§ 1.4), and the box's own notices still push themselves, because a crashed or stuck agent cannot choose (§ 2.2). § 2.2 was extended during the build, at the operator's request, to count two of the field marshal's wake-turn notices as box notices: "everything has stopped", and a waking turn that ends with no report and no question.
 
 ## Context
 
@@ -23,7 +23,7 @@ The agent that needs the answer is better placed to judge. It knows whether the 
 ### 2. What the box no longer pushes by itself
 
 1. An `ask`, a `blocked` notify, a `done` or `info` whose `needs:` is not `none`, and an ADR 0049 reply ending on a question are still classed "needs you" (ADR 0060 § 1.2): the feed and the app highlight them, and the cancel paths still clear "needs you". They are no longer pushed unless the notify carries `push: true`.
-2. The box's own notices (ADR 0042's escalations, the restart notice, the storm and rate-limit notices) have no agent to choose. They keep pushing at once, under `notifyOnAsk`, quiet hours and a mute, with no reminder. This is the one place the box still decides, because these are what the box sends when the agent itself is not answering.
+2. The box's own notices (ADR 0042's escalations, the restart notice, the storm and rate-limit notices, the field marshal's "everything has stopped" when a wake turn leaves the whole tree quiet, and its reply tail when a wake turn on a waking entry ends with no report and no question and was not paused to compact) have no agent to choose. They keep pushing at once, under `notifyOnAsk`, quiet hours and a mute, with no reminder. This is the one place the box still decides, because these are what the box sends when the agent itself is not answering. The two field marshal notices mark a turn's end, so when the agent already pushed in that turn (`push: true` or urgent) they go to the feed only and do not ring.
 
 ### 3. The 15-minute wait and the hour reminder are removed
 
@@ -45,6 +45,7 @@ The Flux prompt (`flux-prompt.ts`) tells each agent: a blocked report goes to th
 
 - The phone rings when an agent says it must, not when the box guesses the operator is away. An open tab no longer silences it.
 - **A first blocked report no longer rings.** An agent that forgets `push: true` leaves the operator to find it in the feed. The prompt text is the guard; misuse shows up in the feed.
+- **Quiet hours and the limit:** a `push: true` inside quiet hours or a mute, within 5 minutes of the session's last ring, goes to the feed only and does not ring later, when they end.
 - **Older agents:** a harness or prompt that does not know `push` never pushes a blocked report. On an upgraded box that is the intended default.
 - **Less code:** the activity tracking, the hold, the reminder step and the presence `visible` handling go. The scheduler keeps only the quiet-hours and mute deferral.
 - **Mixed versions:** an older box ignores `push` (its guard accepts extra fields) and keeps ADR 0060's timing; an older PWA's `visible` and window settings are accepted and ignored.

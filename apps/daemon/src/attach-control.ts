@@ -40,12 +40,10 @@ export interface AttachControlOptions extends Omit<
   ctx: () => HandlerContext;
   prPoller: PrControlOptions['prPoller'];
   prWakes: Pick<PrWakes, 'start'>;
-  // The push schedule hears of each script verb (ADR 0060 § 2.1).
-  scripted?: () => void;
 }
 
 export const attachControl = (options: AttachControlOptions): AttachedControl => {
-  const { dataDir, ctx, prPoller, prWakes, scripted, ...handler } = options;
+  const { dataDir, ctx, prPoller, prWakes, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
   const managed = { ...handler, ...managerOps };
@@ -63,8 +61,6 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
           ? prWakes.start(request)
           : prControl.wait(prs, request, signal);
       }
-      // A local script is the operator at the box (ADR 0060 § 2.1).
-      if (request.type.startsWith('script.')) scripted?.();
       if (request.type === 'script.send') return scriptSend.send(options, request);
       if (request.type === 'script.wait') return scriptWait.wait(managed, request, signal);
       if (request.type === 'script.sessions') return scriptSessions.list(options, request);

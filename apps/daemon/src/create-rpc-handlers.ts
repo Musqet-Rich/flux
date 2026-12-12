@@ -30,5 +30,5 @@ export const createRpcHandlers = (
     ...createShellHandlers(shared),
   };
   const { pushes } = ctx;
-  return pushes === undefined ? handlers : deviceWrites(handlers, pushes.wrote);
+  return pushes === undefined ? handlers : deviceWrites(handlers, pushes.cancel);
 };

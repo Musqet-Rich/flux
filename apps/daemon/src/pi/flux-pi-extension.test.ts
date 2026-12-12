@@ -89,6 +89,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   });
   expect(registered['flux_notify']?.parameters).toMatchObject({
     type: 'object',
+    properties: { push: { type: 'boolean' }, urgent: { type: 'boolean' } },
     required: ['summary', 'level'],
   });
   expect(registered['flux_ask']?.promptGuidelines[0]).toContain('flux_ask');
@@ -134,10 +135,12 @@ test('flux_ask blocks on the daemon and returns the answer; flux_notify returns 
   expect(notify).toEqual({ content: [{ type: 'text', text: 'noted' }], details: {} });
   const loose = await registered['flux_notify']?.execute('t3', { summary: 'hm', level: 'loud' });
   expect(loose).toEqual({ content: [{ type: 'text', text: 'noted' }], details: {} });
+  await registered['flux_notify']?.execute('t4', { summary: 'stuck', level: 'info', push: true });
   expect(seen).toEqual([
     { type: 'ask', session: 's1', question: 'Red or blue?', options: ['red', 'blue'] },
     { type: 'notify', session: 's1', summary: 'done', level: 'done' },
     { type: 'notify', session: 's1', summary: 'hm', level: 'info' },
+    { type: 'notify', session: 's1', summary: 'stuck', level: 'info', push: true },
   ]);
 });
 

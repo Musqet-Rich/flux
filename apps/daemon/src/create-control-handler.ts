@@ -33,6 +33,9 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
   // Takes the session's urgent push slot (ADR 0060 § 4, create-push-schedule.ts) and returns what
   // gives it back, or null when it had one; absent, every urgent notify is urgent.
   urgentSlot?: (session: string) => (() => void) | null;
+  // The same for a plain push (ADR 0061 § 1.4), one per 5 minutes; null too when the push could
+  // not go at all (`notifyOnAsk` off, a routed child). Absent, every push request pushes.
+  pushSlot?: (session: string) => (() => void) | null;
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;
@@ -160,19 +163,29 @@ const refuseAsk = (
 type NotifyRequest = Extract<ControlRequest, { type: 'notify' }>;
 
 // Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped. One past its
-// session's limit is logged as a plain `blocked`, marked `demoted` so the feed can say so. A slot
-// taken for a notify that then fails to log is given back, since nothing rang.
+// session's limit is logged marked `demoted`. Urgent implies push (ADR 0061 § 1.2), so a dropped
+// or demoted urgent is a push request: logged `push` when it will go (within the session's plain
+// limit, `notifyOnAsk` on and no routed child), else `notPushed`, so the feed can say which. A
+// slot taken for a notify that then fails to log is given back, since nothing rang.
 const notify = (options: ControlHandlerOptions, session: string, r: NotifyRequest): void => {
   const { level, summary } = r;
   const urgent = level === 'blocked' && r.urgent === true;
   const back = urgent ? options.urgentSlot?.(session) : undefined;
-  const mark = back === null ? { demoted: true as const } : { urgent: true as const };
-  const payload = urgent ? { level, summary, ...mark } : { level, summary };
+  const rings = urgent && back !== null;
+  const asked = !rings && (r.push === true || r.urgent === true);
+  const plain = asked ? options.pushSlot?.(session) : undefined;
+  const payload = {
+    level,
+    summary,
+    ...(urgent ? (rings ? { urgent: true } : { demoted: true }) : {}),
+    ...(asked ? (plain === null ? { notPushed: true } : { push: true }) : {}),
+  };
   let event: FluxEvent;
   try {
     event = options.log.append(session, { type: 'notify', payload });
   } catch (error) {
     back?.();
+    plain?.();
     throw error;
   }
   options.emit(event);

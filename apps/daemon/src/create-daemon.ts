@@ -402,7 +402,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);
-  const sinks = { ...services, update, scripted: pushes.scripted, urgentSlot: pushes.urgentSlot };
+  const sinks = { ...services, update, urgentSlot: pushes.urgentSlot, pushSlot: pushes.pushSlot };
   const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({
     ...sinks,

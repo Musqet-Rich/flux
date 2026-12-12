@@ -72,15 +72,16 @@ test("with notifyOnDone off, the idle push is today's, under notifyOnIdle", asyn
   expect(await pushes({ muted: ['done'] }, turn(op, [said('Merged.')]))).toBe(1);
 });
 
-test('a done pushes once; a question after it is raised once more, at the idle', async () => {
+// ADR 0061 § 2.1: a reply ending on a question is "needs you", no longer pushed by itself.
+test('a done pushes once; a question after it is not raised again at the idle', async () => {
   expect(await pushes(noIdle, turn(op, [done, said('Done.')]))).toBe(1);
-  expect(await pushes(noIdle, turn(op, [done, said('Done. Deploy too?')]))).toBe(2);
+  expect(await pushes(noIdle, turn(op, [done, said('Done. Deploy too?')]))).toBe(1);
 });
 
-test('a reply ending on a question is raised exactly once, under notifyOnAsk too', async () => {
+test('a reply ending on a question is not pushed; its idle is judged as today', async () => {
   const asking = [said('Two options.\nMerge now or wait for Ben?')];
-  expect(await pushes(noIdle, turn(op, asking))).toBe(1);
-  expect(await pushes({ muted: ['idle', 'done'] }, turn(op, asking))).toBe(1);
+  expect(await pushes(noIdle, turn(op, asking))).toBe(0);
+  expect(await pushes({ muted: ['done'] }, turn(op, asking))).toBe(1);
 });
 
 test('a wake, manager or self-started turn gets no reply push', async () => {

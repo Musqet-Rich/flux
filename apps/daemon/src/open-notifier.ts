@@ -41,13 +41,13 @@ export const openNotifier = async (
   every?: PushEvery,
 ): Promise<{ notifier: Notifier; presence: Presence; pushes: PushSchedule }> => {
   const presence = createPresence(Date.now, (session) => {
-    pushes.seen(session);
+    pushes.cancel(session);
   });
   const pushes = createPushSchedule({
     pending: services.push.pending,
     settings: services.settings.get,
-    foregroundAt: presence.foregroundAt,
     send: (message) => sender.push(message),
+    routedChild: services.router.routedChild,
     ...(every === undefined ? {} : { every }),
   });
   const sender = await createNotifier({
