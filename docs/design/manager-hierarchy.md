@@ -216,7 +216,7 @@ Three constraints govern every choice:
 11. **Storms and runaway cost.**
     - **Per child.** A child is looping or flailing if, within a rolling 60 minutes, either:
       - more than 20 waking entries from it are delivered, asks included; or
-      - 3 consecutive entries from it are identical.
+      - 3 consecutive waking entries from it are identical. Quiet entries bound for the digest (an `info` with `needs: none`, such as a monitor's same "no change" note each tick) are not counted: they cost the manager nothing. Amended 2026-12-12.
 
       A busy captain on 5-minute tasks stays under 20. For the rest of the window:
       - its asks go straight to the phone;

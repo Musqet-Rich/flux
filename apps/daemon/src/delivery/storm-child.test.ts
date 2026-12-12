@@ -43,6 +43,25 @@ test('entries that differ, or notes between them, do not trip it', () => {
   expect(h.pushes).toEqual([]);
 });
 
+test('a monitor’s same quiet info each tick, bound for the digest, does not trip it', () => {
+  const h = deliveryHarness();
+  for (const id of ['q1', 'q2', 'q3', 'q4']) {
+    h.add({
+      id,
+      kind: 'info',
+      text: 'status: no change / needs: none / next: next tick',
+      waking: false,
+    });
+  }
+  // Waking ones after them are counted from the first.
+  h.add({ id: 'e1', kind: 'blocked', text: 'same thing' });
+  h.add({ id: 'e2', kind: 'blocked', text: 'same thing' });
+  expect(h.pushes).toEqual([]);
+  expect(notes(h)).toEqual([]);
+  h.add({ id: 'e3', kind: 'blocked', text: 'same thing' });
+  expect(h.pushes).toMatchObject([{ session: 'c', type: 'storm' }]);
+});
+
 test('in a storm the child’s asks go straight to the phone and its reports stay digest', () => {
   const h = looping();
   h.add({ id: 'a1', kind: 'ask', askId: 'ask1', text: 'which way?' });
