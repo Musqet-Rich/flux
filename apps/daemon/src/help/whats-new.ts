@@ -17,7 +17,7 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
-    version: 'Unreleased',
+    version: '1.8.0',
     bullets: [
       'The agent now chooses when your phone rings: flux_notify takes push: true, at most once every 5 minutes per session; a further one goes to the feed marked as not pushed.',
       'Turning off the question setting stops pushes an agent asks for, never urgent ones.',
@@ -31,6 +31,7 @@ export const whatsNew: WhatsNewSection[] = [
       'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after a minute or more.',
       'flux send --wait waits until the session is done, prints its last reply, and exits 0 (done), 2 (asks or blocked) or 1 (ended, timed out or failed). flux sessions lists the sessions to send to.',
       'flux_pr_wait no longer answers a checks or clean wait from the CI run before, when CI was re-armed by removing and re-adding the same label: it waits until the new run has completed.',
+      "An interrupt sent just after a message always stops that message's turn, rather than racing it; a second interrupt stops at once. An agent that ignores the stop is killed.",
     ],
   },
   {
