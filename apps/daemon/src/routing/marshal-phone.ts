@@ -19,9 +19,11 @@ import { wakeQuestion } from './wake-question.ts';
 // - a notify on any other turn pushes nothing by itself; a wake turn's is held for the turn's end;
 // - a wake turn that carried a waking entry and leaves the whole tree quiet pushes "everything
 //   has stopped" (`always`), a notice of the box's own (ADR 0061 § 2.2), under `notifyOnAsk`;
-// - a relay (relay-marks.ts) is judged as today over its notifies, else as an idle; any other
-//   wake turn's end and idle push nothing. A wake turn the operator joined is judged as today,
-//   over the notifies it held back.
+// - a relay (relay-marks.ts) is judged as today over its notifies, else as an idle;
+// - any other waking turn that ends with no report and no question, and was not paused to compact
+//   (ADR 0055), pushes its reply tail (`always`), a notice of the box's own too;
+// - any other wake turn's end, and every wake turn's idle, push nothing. A wake turn the operator
+//   joined is judged as today, over the notifies it held back.
 
 // What § 6's digest flush reads too: a flush due below keeps the tree from being quiet.
 export interface MarshalOptions extends DigestFlushOptions {
@@ -59,10 +61,15 @@ const idle = (sources: readonly string[]): PhoneVerdict => {
   return selfOnly(sources) || sources.includes('wake') ? mute : flat;
 };
 
-// Today's rule over these notifies as one push: the last plain `done` (progress, ADR 0060 § 1);
-// null for none. A `blocked` or a report with a `needs:` is the agent's to push.
+// A notify the agent pushed itself (`push: true` or urgent, judged by the notifier when it came):
+// a turn's end never pushes it again.
+const chosen = (n: Notify): boolean => n.push === true || n.urgent === true;
+
+// Today's rule over these notifies as one push: the last plain `done` (progress, ADR 0060 § 1)
+// the agent did not push itself; null for none. A `blocked` or a report with a `needs:` is the
+// agent's to push.
 const today = (items: readonly Held[]) => {
-  const told = items.findLast((h) => h.n.level === 'done' && needsNone(h.n));
+  const told = items.findLast((h) => h.n.level === 'done' && needsNone(h.n) && !chosen(h.n));
   if (told === undefined) return null;
   return { ...push(['done'], 'notify', told.n.summary), progress: true as const };
 };
@@ -77,7 +84,8 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
   const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
   const relay = relayMarks.carried(o.marks, tree, session, carried);
-  const text = turn.outcome()?.text ?? '';
+  const outcome = turn.outcome();
+  const text = outcome?.text ?? '';
   if (
     carried.some((e) => e.waking) &&
     subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o })
@@ -85,9 +93,17 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
     const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
     return push('always', 'notify', stopped);
   }
-  if (!relay) return mute;
-  const items = turn.notifies.map((n) => ({ n }));
-  return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
+  if (relay) {
+    const items = turn.notifies.map((n) => ({ n }));
+    return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
+  }
+  // A waking turn that ended with no report and no question: the agent said nothing it could
+  // push, so the box tells the operator, with the reply tail (ADR 0061 § 2.2). A turn paused to
+  // compact (ADR 0055) is not waking: its missing report is no prompt.
+  if (outcome?.waking === true && !outcome.reported && outcome.asked === null) {
+    return push('always', 'notify', text);
+  }
+  return mute;
 };
 
 // The frame that ends the turn: a wake turn's stamp; any other turn's end is judged as today. A

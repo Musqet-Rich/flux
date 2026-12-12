@@ -276,3 +276,28 @@ test("a turn starting while a wake turn is still open carries that turn's stamp"
     progress: true,
   });
 });
+
+// A plain done the agent pushed itself (ADR 0061), or marked urgent: rung once, when it came.
+const pushedDone = { ...note('done'), push: true } as Notify;
+const urgentDone = { ...note('done'), urgent: true } as Notify;
+
+test('a join never pushes again a held done the agent pushed itself', () => {
+  expect(joinedWith([pushedDone], [note('info')])[0]).toEqual({ kind: 'flat' });
+  expect(joinedWith([urgentDone], [note('info')])[0]).toEqual({ kind: 'flat' });
+});
+
+test("a joined wake turn's end never pushes again a held done the agent pushed itself", () => {
+  const t = routerHarness();
+  t.turn('fm', { provenance: ['wake'], notifies: [pushedDone], end: 'open' });
+  t.op('fine')('fm');
+  t.finish('fm');
+  expect(last(t, 'fm', 'turn.ended')).toEqual({ kind: 'flat' });
+});
+
+test("a relay's end never pushes again a done the agent pushed itself", () => {
+  const t = routerHarness();
+  t.setState('c2', 'running');
+  relayed(t);
+  woken(t, { notifies: [pushedDone] });
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(['idle'], 'session.state', 'Agent finished'));
+});

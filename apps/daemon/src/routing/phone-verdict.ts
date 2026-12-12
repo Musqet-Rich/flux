@@ -6,7 +6,8 @@ import type { TurnOutcome } from './turn-outcome.ts';
 // `flat`: today's rule decides. `mute`: the event never qualifies by itself (a routed session's
 // own events, § 22, marked `child`, which not even the agent's `push: true` overrides, ADR 0061; a
 // field marshal wake turn's notify, whose stamp waits for the turn's end). `push`: it
-// qualifies when any of `on`'s triggers is enabled (`always`: whatever the toggles say), and
+// qualifies when any of `on`'s triggers is enabled (`always`: a notice of the box's own, ADR 0061
+// § 2.2, under `notifyOnAsk` alone), and
 // pushes `message`.
 
 export type PhoneVerdict =
