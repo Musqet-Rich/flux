@@ -67,6 +67,11 @@ const floorTools = [
       properties: {
         summary: { type: 'string', description: 'One or two sentences.' },
         level: { type: 'string', enum: ['info', 'done', 'blocked'] },
+        urgent: {
+          type: 'boolean',
+          description:
+            'Only with blocked, for something that cannot wait, such as a production outage: pushes even in quiet hours. Never for routine blocks.',
+        },
       },
       required: ['summary', 'level'],
     },
@@ -155,7 +160,8 @@ const callFloorTool = async (
   }
   if (name === 'flux_notify' && isString(input['summary'])) {
     const level = isOneOf(input['level'], ['info', 'done', 'blocked']) ? input['level'] : 'info';
-    await control({ type: 'notify', session, summary: input['summary'], level });
+    const urgent = input['urgent'] === true ? { urgent: true } : {};
+    await control({ type: 'notify', session, summary: input['summary'], level, ...urgent });
     return 'noted';
   }
   if (name === 'flux_compact') {

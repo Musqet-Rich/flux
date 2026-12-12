@@ -297,6 +297,10 @@ test('settings: runtime values persist, env is read-only, harness config files a
       contextRedTokens: 300_000,
       routing: true,
       askTool: true,
+      quietHours: null,
+      mutedUntil: null,
+      activeWindowMinutes: 10,
+      pushDelayMinutes: 15,
     },
     env: {
       relayUrl: relay.url,

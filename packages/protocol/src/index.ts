@@ -74,6 +74,7 @@ export type {
   EnvSettings,
   FluxSettings,
   HarnessConfig,
+  QuietHours,
   Settings,
   SettingsPatch,
   ToolsMode,

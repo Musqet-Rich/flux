@@ -15,6 +15,8 @@ const params: [keyof BoxMethods, unknown, boolean][] = [
   ['presence.set', { session: null }, true],
   ['presence.set', {}, false],
   ['presence.set', { session: 1 }, false],
+  ['presence.set', { session: null, visible: true }, true],
+  ['presence.set', { session: 's1', visible: 'yes' }, false],
   ['devices.list', {}, true],
   ['devices.list', { x: 1 }, false],
   ['devices.remove', { deviceId: 'd' }, true],

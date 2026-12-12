@@ -25,7 +25,14 @@ import { prControl } from './pr-control.ts';
 // acted-on session.
 export type ControlRequest =
   | { type: 'ask'; session: string; question: string; options?: string[]; timeoutMs?: number }
-  | { type: 'notify'; session: string; summary: string; level: 'info' | 'done' | 'blocked' }
+  | {
+      type: 'notify';
+      session: string;
+      summary: string;
+      level: 'info' | 'done' | 'blocked';
+      // ADR 0060 § 4: kept only on `blocked`.
+      urgent?: boolean;
+    }
   | { type: 'compact'; session: string; focus?: string }
   // `path` is the agent's, absolute or relative to the session's worktree.
   | { type: 'offer'; session: string; path: string; note?: string }
@@ -197,7 +204,8 @@ const isWait = (v: Record<string, unknown>): boolean =>
 const isNotify = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&
   isString(v['summary']) &&
-  isOneOf(v['level'], ['info', 'done', 'blocked']);
+  isOneOf(v['level'], ['info', 'done', 'blocked']) &&
+  isOptional(v['urgent'], isBoolean);
 
 // A local script's verbs (ADR 0059): a send, and the read-only wait and list.
 const isScript = (v: Record<string, unknown>): boolean => {

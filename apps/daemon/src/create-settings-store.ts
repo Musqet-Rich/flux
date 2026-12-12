@@ -65,6 +65,14 @@ const seededKey = 'defaults_seeded';
 const chainAgentsKey = 'chain_agents';
 const routingKey = 'routing';
 const askToolKey = 'ask_tool';
+// The quiet-push settings (ADR 0060 § 3), their own row for the same reason as the thresholds.
+const quietKey = 'quiet_pushes';
+const quietDefaults = {
+  quietHours: null,
+  mutedUntil: null,
+  activeWindowMinutes: 10,
+  pushDelayMinutes: 15,
+} satisfies Partial<FluxSettings>;
 
 const defaults = (reposDir: string): FluxSettings => ({
   reposDir,
@@ -74,6 +82,7 @@ const defaults = (reposDir: string): FluxSettings => ({
   notifyOnDone: true,
   contextHighTokens: contextLevel.defaults.high,
   contextRedTokens: contextLevel.defaults.red,
+  ...quietDefaults,
 });
 
 const parse = (value: unknown): Partial<FluxSettings> => {
@@ -96,12 +105,25 @@ const parseThresholds = (value: unknown): Partial<FluxSettings> => {
   };
 };
 
-// The `flux` row in exactly the shape every daemon reads; the thresholds go in their own row.
-const split = (next: FluxSettings): { flux: string; thresholds: string } => {
-  const { contextHighTokens, contextRedTokens, ...flux } = next;
+const parseQuiet = (value: unknown): Partial<FluxSettings> => {
+  const { quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes } = parse(value);
+  return {
+    ...(quietHours === undefined ? {} : { quietHours }),
+    ...(mutedUntil === undefined ? {} : { mutedUntil }),
+    ...(activeWindowMinutes === undefined ? {} : { activeWindowMinutes }),
+    ...(pushDelayMinutes === undefined ? {} : { pushDelayMinutes }),
+  };
+};
+
+// The `flux` row in exactly the shape every daemon reads; the thresholds and the quiet-push
+// settings go in rows of their own.
+const split = (next: FluxSettings): { flux: string; thresholds: string; quiet: string } => {
+  const { contextHighTokens, contextRedTokens, ...rest } = next;
+  const { quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes, ...flux } = rest;
   return {
     flux: JSON.stringify(flux),
     thresholds: JSON.stringify({ contextHighTokens, contextRedTokens }),
+    quiet: JSON.stringify({ quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes }),
   };
 };
 
@@ -137,6 +159,13 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
   contextHighTokens:
     patch.contextHighTokens ?? base.contextHighTokens ?? contextLevel.defaults.high,
   contextRedTokens: patch.contextRedTokens ?? base.contextRedTokens ?? contextLevel.defaults.red,
+  // null is a value here (no quiet hours, not muted), so only an absent key keeps the base.
+  quietHours: patch.quietHours === undefined ? (base.quietHours ?? null) : patch.quietHours,
+  mutedUntil: patch.mutedUntil === undefined ? (base.mutedUntil ?? null) : patch.mutedUntil,
+  activeWindowMinutes:
+    patch.activeWindowMinutes ?? base.activeWindowMinutes ?? quietDefaults.activeWindowMinutes,
+  pushDelayMinutes:
+    patch.pushDelayMinutes ?? base.pushDelayMinutes ?? quietDefaults.pushDelayMinutes,
 });
 
 // The floors keep both levels meaningful: high at least 50k, red above high and at least 120k
@@ -199,15 +228,21 @@ const askToolRow = (
   },
 });
 
+// A `flux` row holding thresholds (an unreleased build of that change) still reads; the
+// thresholds row wins over it.
+const read = (base: FluxSettings, value: (row: string) => unknown): FluxSettings =>
+  merge(base, {
+    ...parse(value(key)),
+    ...parseThresholds(value(thresholdsKey)),
+    ...parseQuiet(value(quietKey)),
+  });
+
 export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
   const base = defaults(options.reposDir);
   const value = (row: string): unknown => select.get(row)?.['value'];
-  // A `flux` row holding thresholds (an unreleased build of this change) still reads; the
-  // thresholds row wins over it.
-  const get = (): FluxSettings =>
-    merge(base, { ...parse(value(key)), ...parseThresholds(value(thresholdsKey)) });
+  const get = (): FluxSettings => read(base, value);
   const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
   return {
     get,
@@ -221,6 +256,7 @@ export const createSettingsStore = (options: SettingsStoreOptions): SettingsStor
       const rows = split(next);
       upsert.run(key, rows.flux);
       upsert.run(thresholdsKey, rows.thresholds);
+      upsert.run(quietKey, rows.quiet);
       return next;
     },
     getAgents,

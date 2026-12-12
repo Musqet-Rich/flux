@@ -26,8 +26,12 @@ export interface Skill {
 export interface BoxMethods {
   'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
   'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
-  // The session this connection shows the operator, or null (ADR 0049).
-  'presence.set': { params: { session: string | null }; result: Record<string, never> };
+  // The session this connection shows the operator, or null (ADR 0049); `visible` says whether
+  // the app is in the foreground, which counts as the operator being active (ADR 0060 § 5).
+  'presence.set': {
+    params: { session: string | null; visible?: boolean };
+    result: Record<string, never>;
+  };
   'devices.list': { params: Record<string, never>; result: Device[] };
   'devices.remove': { params: { deviceId: string }; result: Record<string, never> };
   // Box-side skills under the flux user's `~/.claude/skills` (§ skills). `list` reads every
@@ -40,7 +44,7 @@ export interface BoxMethods {
   'skills.delete': { params: { name: string }; result: Record<string, never> };
 }
 
-const { isString, isRecord } = guards;
+const { isString, isRecord, isBoolean, isOptional } = guards;
 
 const isEmpty = (v: unknown): v is Record<string, never> =>
   isRecord(v) && Object.keys(v).length === 0;
@@ -54,7 +58,9 @@ const params: Params = {
   'push.subscribe': (v): v is BoxMethods['push.subscribe']['params'] =>
     isRecord(v) && isRecord(v['subscription']),
   'presence.set': (v): v is BoxMethods['presence.set']['params'] =>
-    isRecord(v) && (v['session'] === null || isString(v['session'])),
+    isRecord(v) &&
+    (v['session'] === null || isString(v['session'])) &&
+    isOptional(v['visible'], isBoolean),
   'devices.list': isEmpty,
   'devices.remove': (v): v is BoxMethods['devices.remove']['params'] =>
     isRecord(v) && isString(v['deviceId']),

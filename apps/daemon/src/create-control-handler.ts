@@ -158,6 +158,21 @@ const refuseAsk = (
   }
 };
 
+// Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped.
+const notifyPayload = ({
+  level,
+  summary,
+  urgent,
+}: {
+  level: 'info' | 'done' | 'blocked';
+  summary: string;
+  urgent?: boolean;
+}): { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true } => ({
+  level,
+  summary,
+  ...(level === 'blocked' && urgent === true ? { urgent: true as const } : {}),
+});
+
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
@@ -197,8 +212,7 @@ export const createControlHandler = (
     const refused = supervisor.refusal(request.type);
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
-      const { level, summary } = request;
-      append(record.session, { type: 'notify', payload: { level, summary } });
+      append(record.session, { type: 'notify', payload: notifyPayload(request) });
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);
