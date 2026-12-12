@@ -242,6 +242,13 @@ test('a join judges the held notifies with its own: a held question wins, else t
   });
 });
 
+test('a join pushes a held report that needs the operator over a later plain done', () => {
+  const plain = { level: 'done' as const, summary: 'shipped' };
+  expect(joinedWith([note('done', 'review the diff')], [plain])[0]).toEqual(
+    push(['done'], 'notify', report('review the diff')),
+  );
+});
+
 test('a held notify outlives an ask opened mid wake turn', () => {
   const t = routerHarness();
   t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
