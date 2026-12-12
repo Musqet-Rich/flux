@@ -136,3 +136,16 @@ test('a crash while a stop waits for its echo is a crash', async () => {
   await until(() => rig.supervisor.state() === 'ended');
   expect([s.stops, rig.exits]).toEqual([0, [false]]);
 });
+
+test('a second interrupt while the stop waits for its echo, the turn open, stops at once', async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, 'go');
+  s.say(lines.init);
+  s.say(lines.requesting);
+  await flushed(rig, s);
+  rig.supervisor.interrupt();
+  expect(s.stops).toBe(0);
+  rig.supervisor.interrupt();
+  expect(s.stops).toBe(1);
+});
