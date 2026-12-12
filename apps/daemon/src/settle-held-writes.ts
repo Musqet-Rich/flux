@@ -12,7 +12,7 @@ import { dropHeldWrites } from './drop-held-writes.ts';
 // delivered once settling is done, so the sessions to resume are returned. After any other start
 // (the operator stopping the daemon, a crash, a reboot) nothing is delivered, the operator's
 // writes included, since a restarted box resumes only on a message sent after it: each is dropped
-// with a `write.dropped`, and one `restarted` push names them, unless every notify toggle is off
+// with a `write.dropped`, and one `restarted` push names them, "needs you" under `notifyOnAsk` (ADR 0060 § 1)
 // (a background PR wait's news and a local script's message are dropped too, but logged on the
 // console, not pushed).
 
@@ -58,9 +58,6 @@ const unsent = (session: string): void => {
   );
 };
 
-const anyToggle = (flux: FluxSettings): boolean =>
-  flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
-
 // After a self-update with the chain gate open (`routed`), a held `wake` (ADR 0042 § 7) is
 // dropped, not delivered: the start sends its entries back to `queued` and wakes the manager
 // afresh (delivery/settle-restart.ts), so its old text would carry them twice. With the gate
@@ -89,7 +86,7 @@ const settle = (options: SettleHeldOptions, selfUpdate: boolean): string[] => {
     const senders = [...new Set(resendable.map((w) => whose(options.sessions, w)))];
     lines.push(`${senders.join(' and ')} to ${titleOf(options.sessions, session)}`);
   }
-  if (first !== null && anyToggle(options.settings.get())) {
+  if (first !== null && options.settings.get().notifyOnAsk) {
     void options.push({ session: first, type: 'restarted', summary: summary(lines) });
   }
   return [];

@@ -14,12 +14,13 @@ import { settleOrphans } from './settle-orphans.ts';
 // self-update they are kept for the supervisors to deliver; after any other start each is dropped
 // and one `restarted` push names them.
 
+// The push is "needs you" (ADR 0060 § 1): only `notifyOnAsk` gates it.
 const toggles = (on: boolean): FluxSettings => ({
   reposDir: '/r',
   defaultHarness: 'claude',
   notifyOnAsk: on,
-  notifyOnIdle: on,
-  notifyOnDone: on,
+  notifyOnIdle: true,
+  notifyOnDone: true,
 });
 
 const now = new Date('2026-11-30T10:00:00Z');
@@ -111,7 +112,7 @@ test("a PR wait's news and a script's message held are dropped and logged, never
   ]);
 });
 
-test('with every notify toggle off nothing is pushed, and a box with nothing held is silent', () => {
+test('with notifyOnAsk off nothing is pushed, and a box with nothing held is silent', () => {
   const h = setup(false);
   h.settle();
   expect(h.pushes).toEqual([]);

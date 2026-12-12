@@ -90,9 +90,8 @@ const rateLimited = (
     edges.emit(o.log.append(session, { type: 'escalated', payload }));
   }
   const [first] = held;
-  const flux = o.settings.get();
-  const any = flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
-  if (first === undefined || !any) return;
+  // "Needs you" (ADR 0060 § 1), so under its toggle.
+  if (first === undefined || !o.settings.get().notifyOnAsk) return;
   const titles = held.map((h) => `"${titleOf(o, h.session)}"`).join(', ');
   const waiting = held.reduce((sum, h) => sum + h.waiting, 0);
   send({

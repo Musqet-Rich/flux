@@ -13,7 +13,7 @@ import { routePlan } from '../routing/route-plan.ts';
 // What § 11's storms and breaker do to the outside (ADR 0042, create-storms.ts): an entry leaving
 // the inbox for the phone (an `escalated` row with reason `storm` on the child's log, then a push
 // under the operator's notify toggles unless the phone already has it, as § 10's escalation), the
-// parent's note, and the `storm` pushes, sent unless all three notify toggles are off.
+// parent's note, and the `storm` pushes, sent under `notifyOnAsk`.
 
 export interface SidesOptions {
   log: EventLog;
@@ -48,8 +48,8 @@ export interface StormSides {
 }
 
 const storm = (o: SidesOptions, session: string, summary: string): void => {
-  const flux = o.settings.get();
-  if (!flux.notifyOnAsk && !flux.notifyOnIdle && !flux.notifyOnDone) return;
+  // "Needs you" (ADR 0060 § 1), so under its toggle.
+  if (!o.settings.get().notifyOnAsk) return;
   o.push({ session, type: 'storm', summary: clipLine(summary) });
 };
 
