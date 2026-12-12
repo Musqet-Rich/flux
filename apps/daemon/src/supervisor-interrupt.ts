@@ -9,24 +9,45 @@ import type { Context } from './supervisor-context.ts';
 // interrupt stops at once. A harness that aborts in place (pi) takes a stop that lands before its
 // run streams as a no-op and then runs the turn anyway, so a stop sent early is sent again when
 // the turn opens.
+//
+// Claude says when it has read a write: it echoes it (`--replay-user-messages`). There the stop
+// waits for that echo instead, so it belongs to the write, not to whichever turn opens or ends
+// next: a turn Claude started itself may open again or end while the write is still unread, and a
+// write sent in that gap does not take the stop with it. A write folded into the running turn is
+// echoed inside it, and the stop then ends that turn, which carries it. A harness with no echo
+// (pi, opencode) is released by the turn's opening line, and its turn ending, or a write starting
+// another, drops the stop.
 
 const defaultGraceMs = 10_000;
 
 type InterruptState = Pick<
   Context,
-  'agent' | 'fromSend' | 'started' | 'deferredStop' | 'stopOnOpen' | 'interruptGraceMs'
+  | 'agent'
+  | 'record'
+  | 'fromSend'
+  | 'started'
+  | 'ownEcho'
+  | 'interrupting'
+  | 'deferredStop'
+  | 'stopOnOpen'
+  | 'heldFor'
+  | 'interruptGraceMs'
 >;
+
+const echoes = (ctx: InterruptState): boolean => ctx.record.harness === 'claude';
+
+const held = (ctx: InterruptState): boolean => ctx.deferredStop !== null || ctx.stopOnOpen;
 
 const clearWait = (ctx: InterruptState): void => {
   if (ctx.deferredStop !== null) clearTimeout(ctx.deferredStop);
   ctx.deferredStop = null;
 };
 
-// The process is gone, the turn ended, or a write starts another: a held stop was for the turn
-// it was sent to, so nothing waits any more.
+// The process is gone: nothing waits any more.
 const forget = (ctx: InterruptState): void => {
   clearWait(ctx);
   ctx.stopOnOpen = false;
+  ctx.heldFor = null;
 };
 
 const stopNow = (ctx: InterruptState): void => {
@@ -41,16 +62,8 @@ const stopEarly = (ctx: InterruptState): void => {
   ctx.agent?.interrupt();
 };
 
-// After the supervisor's own bookkeeping for the interrupt.
-const stop = (ctx: InterruptState): void => {
-  if (!ctx.fromSend || ctx.started) {
-    stopNow(ctx);
-    return;
-  }
-  if (ctx.deferredStop !== null || ctx.stopOnOpen) {
-    stopEarly(ctx);
-    return;
-  }
+const hold = (ctx: InterruptState, write: string | null): void => {
+  ctx.heldFor = write;
   const timer = setTimeout(() => {
     if (ctx.deferredStop === timer) stopEarly(ctx);
   }, ctx.interruptGraceMs ?? defaultGraceMs);
@@ -58,13 +71,39 @@ const stop = (ctx: InterruptState): void => {
   ctx.deferredStop = timer;
 };
 
-// The turn's first line: a stop that waited for it, or was sent before it, goes now.
+// After the supervisor's own bookkeeping for the interrupt. Claude's stop waits while the write
+// the turn is for is still unread; another harness's while the turn has not opened.
+const stop = (ctx: InterruptState): void => {
+  const waits = echoes(ctx) ? ctx.ownEcho !== null : ctx.fromSend && !ctx.started;
+  if (held(ctx) && (waits || echoes(ctx))) stopEarly(ctx);
+  else if (waits) hold(ctx, ctx.ownEcho);
+  else stopNow(ctx);
+};
+
+// The turn's first line: a stop that waited for it, or was sent before it, goes now. Not Claude's,
+// which waits for its write's echo.
 const opened = (ctx: InterruptState): void => {
-  if (ctx.deferredStop !== null || ctx.stopOnOpen) stopNow(ctx);
+  if (!echoes(ctx) && held(ctx)) stopNow(ctx);
+};
+
+// A write's echo: the stop held for that write goes now.
+const read = (ctx: InterruptState, text: string): void => {
+  if (ctx.heldFor !== null && ctx.heldFor === text) stopNow(ctx);
+};
+
+// A turn ended, or a write starts another: a harness with no echo drops the stop it held for the
+// turn, and a stop never sent leaves no interrupt behind to class the next exit as one. Claude's
+// stays with its unread write.
+const dropped = (ctx: InterruptState): void => {
+  if (echoes(ctx) || !held(ctx)) return;
+  if (ctx.deferredStop !== null) ctx.interrupting = false;
+  forget(ctx);
 };
 
 export const supervisorInterrupt: {
   stop: typeof stop;
   opened: typeof opened;
+  read: typeof read;
+  dropped: typeof dropped;
   forget: typeof forget;
-} = { stop, opened, forget };
+} = { stop, opened, read, dropped, forget };

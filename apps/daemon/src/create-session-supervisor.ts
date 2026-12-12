@@ -82,10 +82,8 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // `status: requesting`, so the session never showed it running). A nudge sequence may keep the
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
-  // A stop held for a write whose turn ended unopened is not the next turn's. Claude echoes a
-  // write as it reads it: unread, the turn that ended was another (one it started itself), and the
-  // write's own turn, still to come, is the one the stop is for. Other harnesses echo nothing.
-  if (ctx.ownEcho === null || ctx.record.harness !== 'claude') interruption.forget(ctx);
+  // A stop held for a turn that ended unopened is not the next turn's (supervisor-interrupt.ts).
+  interruption.dropped(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
   turnProvenance.ended(ctx, unconsumed);
@@ -122,6 +120,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     opening(ctx, mapped.compacting === true);
   }
   supervisorTurns.heard(ctx, mapped);
+  if (mapped.echoed !== undefined) interruption.read(ctx, mapped.echoed);
   if (mapped.running === true) setState(ctx, 'running');
   if (mapped.delta !== undefined) {
     const forSeq = ctx.log.lastSeq(ctx.session) + 1;
@@ -218,9 +217,8 @@ const deliver = (
   const agent = ensureAgent(ctx);
   const { senders = [from], compact, seqs = [] } = extra;
   const id = markWrite(ctx, from, starts, prompt);
-  // A write that starts a turn starts it clear of any stop held for an earlier one: a Claude
-  // write never read, whose turn ended unopened, keeps its stop until here (turnEnded).
-  if (starts) interruption.forget(ctx);
+  // A write that starts a turn starts it clear of any stop held for an earlier one.
+  if (starts) interruption.dropped(ctx);
   turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
@@ -374,6 +372,7 @@ const initial = (options: SupervisorOptions): Context => {
     interrupting: false,
     deferredStop: null,
     stopOnOpen: false,
+    heldFor: null,
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.

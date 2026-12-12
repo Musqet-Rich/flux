@@ -23,6 +23,8 @@ export interface StubRig {
   spawns: SpawnRequest[];
   // The session's stored agent session id, which a turn's first line sets.
   agentSessionId: () => string | null;
+  // Each exit as the router heard it: whether someone caused it (an interrupt or a close).
+  exits: boolean[];
 }
 
 export const stubAgentRig = async (
@@ -48,6 +50,12 @@ export const stubAgentRig = async (
   });
   const emitted: FluxEvent[] = [];
   const spawns: SpawnRequest[] = [];
+  const exits: boolean[] = [];
+  const router = {
+    closed: (): void => {},
+    limited: (): void => {},
+    exited: (_session: string, caused: boolean): void => void exits.push(caused),
+  };
   const supervisor = createSessionSupervisor({
     record,
     log,
@@ -60,8 +68,9 @@ export const stubAgentRig = async (
     },
     emit: (event) => void emitted.push(event),
     emitEphemeral: () => {},
+    router,
     ...(interruptGraceMs === undefined ? {} : { interruptGraceMs }),
   });
   const agentSessionId = (): string | null => sessions.get('s1').agentSessionId;
-  return { supervisor, emitted, spawns, agentSessionId };
+  return { supervisor, emitted, spawns, agentSessionId, exits };
 };

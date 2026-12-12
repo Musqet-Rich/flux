@@ -58,6 +58,8 @@ export interface Context extends SupervisorOptions {
   deferredStop: ReturnType<typeof setTimeout> | null;
   // A stop went before the turn opened, so it goes again when it does (supervisor-interrupt.ts).
   stopOnOpen: boolean;
+  // Claude's: the unread write a held stop waits to see echoed (supervisor-interrupt.ts).
+  heldFor: string | null;
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;
