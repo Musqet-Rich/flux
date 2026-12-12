@@ -69,7 +69,11 @@ test('a running flat session placed under a manager is told the line no longer h
   });
   const text = sent.map((s) => s.text).join('');
   expect(text).toMatch(/^Flux: you have been placed under a manager\./u);
-  expect(text).toContain('That no longer applies.');
+  expect(text).toContain('That no longer applies');
+  // ADR 0061 § 5: a child's push: true is never sent, so the note withdraws the push line too.
+  expect(text).toContain(
+    'nor does deciding when the phone rings: your manager decides, so your push: true is not sent, only urgent is.',
+  );
   expect(text).toContain('You report to manager session fm.');
   expect(text).toContain('Report through flux_notify on every turn');
   expect(text).toContain('This message needs no reply and no report of its own.');

@@ -67,7 +67,7 @@ test('a text reply becomes one msg.assistant and one turn.ended with usage and c
   expect(turnsEnded).toBe(1);
   // The message's input side is that call's prompt: the context in use, keyed by the model
   // pi reports on the message, which is also the running spec (pi names no thinking level).
-  expect(contexts).toEqual([{ tokens: 3220, model: 'gemma4:latest' }]);
+  expect(contexts).toEqual([{ tokens: 3231, model: 'gemma4:latest' }]);
   expect(specs).toEqual([{ model: 'gemma4:latest' }]);
   expect(events).toEqual([
     { type: 'msg.assistant', payload: { text: 'pong' } },
@@ -77,7 +77,7 @@ test('a text reply becomes one msg.assistant and one turn.ended with usage and c
         costUsd: expect.any(Number),
         numTurns: 1,
         stopReason: 'stop',
-        usage: { input: 3220, output: 2, cacheRead: 0, cacheWrite: 0 },
+        usage: { input: 3231, output: 2, cacheRead: 0, cacheWrite: 0 },
       },
     },
   ]);
@@ -96,14 +96,14 @@ test('tools become tool.start / tool.end pairs with summaries, and bash flags a 
     'turn.ended',
   ]);
   expect(events[0]?.payload).toEqual({
-    toolId: 'call_4ejbgfob',
+    toolId: 'call_mqzffkon',
     name: 'read',
     input: { path: 'notes.txt' },
     summary: 'read notes.txt',
   });
   expect(events[1]?.payload).toMatchObject({ name: 'bash', summary: 'bash: ls' });
   expect(events[2]?.payload).toEqual({
-    toolId: 'call_4ejbgfob',
+    toolId: 'call_mqzffkon',
     ok: true,
     summary: 'read ok, 1 line',
     output: 'The secret word is marmalade.\n',
@@ -121,8 +121,8 @@ test('tools become tool.start / tool.end pairs with summaries, and bash flags a 
 test('every model call in a run reports its own context, the later one larger', () => {
   const { contexts } = run('tools');
   expect(contexts).toEqual([
-    { tokens: 3252, model: 'gemma4:latest' },
-    { tokens: 3434, model: 'gemma4:latest' },
+    { tokens: 3263, model: 'gemma4:latest' },
+    { tokens: 3406, model: 'gemma4:latest' },
   ]);
 });
 

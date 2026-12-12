@@ -43,11 +43,11 @@ test('a text reply: start, delta, assistant text with usage, settled', () => {
       stopReason: 'stop',
       model: 'gemma4:latest',
       usage: {
-        input: 3220,
+        input: 3231,
         output: 2,
         cacheRead: 0,
         cacheWrite: 0,
-        costUsd: expect.closeTo(0.00323, 6),
+        costUsd: expect.closeTo(0.003241, 6),
       },
     },
   });
@@ -60,13 +60,13 @@ test('a run with tools: read and bash start and end with their ids, names, args 
   expect(starts).toEqual([
     {
       kind: 'tool_start',
-      toolId: 'call_4ejbgfob',
+      toolId: 'call_mqzffkon',
       name: 'read',
       args: { path: 'notes.txt' },
     },
     {
       kind: 'tool_start',
-      toolId: 'call_wydd8e2c',
+      toolId: 'call_5f3j29ai',
       name: 'bash',
       args: { command: 'ls' },
     },
@@ -74,14 +74,14 @@ test('a run with tools: read and bash start and end with their ids, names, args 
   expect(ends).toEqual([
     {
       kind: 'tool_end',
-      toolId: 'call_4ejbgfob',
+      toolId: 'call_mqzffkon',
       name: 'read',
       result: { content: [{ type: 'text', text: 'The secret word is marmalade.\n' }] },
       isError: false,
     },
     {
       kind: 'tool_end',
-      toolId: 'call_wydd8e2c',
+      toolId: 'call_5f3j29ai',
       name: 'bash',
       result: { content: [{ type: 'text', text: 'notes.txt\n' }] },
       isError: false,
@@ -96,7 +96,7 @@ test('a run with tools: read and bash start and end with their ids, names, args 
       blocks: [
         {
           type: 'text',
-          text: 'The file `notes.txt` was found, and its contents reveal that the secret word is "marmalade."',
+          text: 'The file `notes.txt` was read successfully, revealing that the secret word is marmalade, and `ls` confirmed its presence in the current directory.',
         },
       ],
       stopReason: 'stop',

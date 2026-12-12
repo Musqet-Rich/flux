@@ -90,7 +90,8 @@ test('the field marshal reports to nobody and notifies only on the turns nobody 
 // marshal, an orphaned general) pushes what needs the operator; a routed general and a captain,
 // whose pushes are never sent, are told nothing of the kind.
 const ring =
-  'Send a blocked notify, and any notify whose `needs:` is not exactly `none`, with push: true.';
+  'Unlike other sessions, send every blocked notify, and any notify whose `needs:` is not ' +
+  'exactly `none`, with push: true, not only a showstopper.';
 
 test.each(['fm', 'orph'])(
   'top-level manager %s sends blocked and needs notifies with push',
