@@ -6,6 +6,7 @@ import { entryText } from '../routing/entry-text.ts';
 import type { InboxEntry } from '../routing/inbox-entry.ts';
 import { overrideParts } from '../routing/override-parts.ts';
 import { phoneEntry } from '../routing/phone-entry.ts';
+import { unrouteContext } from '../routing/unroute-context.ts';
 import type { PushFold } from '../routing/create-push-fold.ts';
 import type { EscalationEdges, EscalationOptions } from './create-escalation.ts';
 
@@ -21,6 +22,9 @@ export interface EscalationSides {
   // One entry alone to the phone, with no copies and no note (§ 10's `parent_down` for a down
   // manager, as § 15's does): `escalated` on the child's log, pushed unless the phone has it.
   alone: (entry: InboxEntry, reason: string) => void;
+  // A `context-high` entry whose wakes keep failing (stuck-clock.ts `spent`): dropped, with its
+  // child re-armed so a later reading routes again, as for a down manager's (manager-down.ts).
+  spent: (entry: InboxEntry) => void;
   // A harness held by a rate limit for over 10 minutes: its managers with waking entries queued.
   rateLimited: (held: readonly { session: string; waiting: number }[]) => void;
 }
@@ -113,6 +117,11 @@ export const escalationSides = (
   };
   const once = onceOf(o, state, send);
   return {
+    spent: (entry) => {
+      if (!o.inbox.drop(entry.manager, entry.id)) return;
+      unrouteContext.unrouted(o.sessions, entry.child);
+      console.error(`flux daemon: context-high for ${entry.child} dropped: its wakes kept failing`);
+    },
     escalate: (entry, reason) => {
       // On the box's UTC clock, as coalescing's history is.
       const at = new Date(o.now()).toISOString().slice(11, 16);

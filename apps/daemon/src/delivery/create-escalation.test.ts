@@ -76,6 +76,27 @@ test('an entry whose wake failed 3 times goes to the phone', () => {
   expect(h.states()['e1']).toBe('escalated');
 });
 
+test('a context-high entry whose wake failed 3 times is dropped and re-armed, never pushed', () => {
+  const h = deliveryHarness();
+  h.sessions.setContext('c', { ...h.sessions.context('c'), notified: 'red' });
+  h.add({ id: 'n1', kind: 'context-high', waking: true });
+  h.advance(5000);
+  h.turn({ error: true });
+  h.advance(2 * minute);
+  h.turn({ error: true });
+  h.advance(2 * minute);
+  h.turn({ error: true });
+  expect(h.entries()).toMatchObject([{ state: 'queued', failures: 3 }]);
+  h.advance(30_000);
+  expect(h.states()['n1']).toBe('dropped');
+  expect(h.sessions.context('c').notified).toBe('high');
+  expect([escalations(h), h.pushes]).toEqual([[], []]);
+  // No further wake for it.
+  const sent = h.sent.length;
+  h.advance(30 * minute);
+  expect(h.sent).toHaveLength(sent);
+});
+
 test('a paced wake in flight 15 minutes goes, and stays escalated when its turn ends', () => {
   const h = deliveryHarness();
   h.add({ id: 'e1' });

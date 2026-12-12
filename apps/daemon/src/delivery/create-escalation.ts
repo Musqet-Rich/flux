@@ -127,6 +127,7 @@ const sweepManager = (s: State, edges: EscalationEdges, manager: string, t: numb
     const wake = e.state === 'in_flight' ? wakeOf(s.o.log, manager, e) : null;
     const call = e.askId === null ? undefined : s.lastCalls.get(e.askId)?.call;
     if (call !== undefined && t >= call) sides.escalate(e, 'last_call');
+    else if (stuckClock.spent(e)) sides.spent(e);
     else if (!paused && stuckClock.stuck(e, { now: t, holds, wake, floor })) {
       sides.escalate(e, 'stuck');
     }
