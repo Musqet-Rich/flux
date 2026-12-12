@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after a minute or more.',
+      'flux send --wait waits until the session is done, prints its last reply, and exits 0 (done), 2 (asks or blocked) or 1 (ended, timed out or failed). flux sessions lists the sessions to send to.',
     ],
   },
   {

@@ -12,7 +12,8 @@ import { createAskRegistry } from './create-ask-registry.ts';
 import { DaemonError } from './daemon-error.ts';
 
 // The control socket as the daemon wires it: the PR tools' verbs reach the PR poller (ADR 0045),
-// a background wait the daemon's kept waits (ADR 0058), a script's send script-send.ts (ADR 0059),
+// a background wait the daemon's kept waits (ADR 0058), a script's verbs script-send.ts,
+// script-wait.ts and script-sessions.ts (ADR 0059),
 // every other verb the control handler.
 
 let control: AttachedControl | null = null;
@@ -116,4 +117,25 @@ test("the socket is the daemon user's alone, and a script's send goes to the ses
     error: expect.stringContaining('ghost'),
   });
   expect(await send(path, { ...request, text: '' })).toEqual({ ok: false, error: 'bad request' });
+});
+
+test("a script's wait and list go to script-wait.ts and script-sessions.ts", async () => {
+  const { path } = await attach();
+  const listed = await send(path, { type: 'script.sessions' });
+  expect(listed).toMatchObject({
+    ok: true,
+    result: { sessions: expect.arrayContaining([expect.objectContaining({ session: 's1' })]) },
+  });
+  expect(await send(path, { type: 'script.wait', target: 'ghost', after: 0 })).toEqual({
+    ok: false,
+    error: expect.stringContaining('ghost'),
+  });
+  expect(await send(path, { type: 'script.wait', target: 's1', after: -1 })).toEqual({
+    ok: false,
+    error: 'bad request',
+  });
+  expect(await send(path, { type: 'script.sessions', archived: 'yes' })).toEqual({
+    ok: false,
+    error: 'bad request',
+  });
 });

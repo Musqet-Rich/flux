@@ -1,8 +1,6 @@
 #!/usr/bin/env node
-import type { RpcErrorCode } from '@flux/protocol';
 import { ProtocolError, guards } from '@flux/protocol';
 import { existsSync } from 'node:fs';
-import { connect } from 'node:net';
 import { hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,8 +12,9 @@ import {
   claudeAccountReader,
   runHelp,
 } from './create-daemon.ts';
+import { controlClient } from './control-client.ts';
 import { DaemonError } from './daemon-error.ts';
-import { pairingQr } from './qr/pairing-qr.ts';
+import { scriptCli } from './script-cli.ts';
 import { runServiceCli } from './service/run-service-cli.ts';
 import { runUpdateCheck } from './update/run-update-check.ts';
 
@@ -33,7 +32,8 @@ import { runUpdateCheck } from './update/run-update-check.ts';
 //   FLUX_OPENCODE    the opencode binary, default `opencode` on PATH (ADR 0027)
 //   FLUX_PUSH_SUBJECT VAPID contact (mailto: or https: URL) shown to push services
 //   FLUX_QR_INVERT   set to 1 on a light terminal; the pairing QR is drawn for a dark one
-// `flux send <session> [text]` hands a local script's message to a session over the socket.
+// `flux send [--wait] <session> [text]` hands a local script's message to a session over the
+// socket, and `flux sessions` lists the sessions.
 // `flux help [term]` prints the bundled operator manual (help/manual.ts) — the topic overview with
 // no term, or the section matching the term — needing no relay URL, daemon or socket. `flux pair`
 // asks a running daemon for a fresh pairing URL over its control socket. `flux
@@ -42,66 +42,17 @@ import { runUpdateCheck } from './update/run-update-check.ts';
 // no daemon is running. The PWA's settings screen does the same over the wire; repos dir and
 // notification triggers are changed there, the environment only sets their starting values.
 
-const { isRecord, isString } = guards;
+const { isString } = guards;
 const env = process.env;
 const home = env['HOME'] ?? '/';
 const dataDir = env['FLUX_DATA_DIR'] ?? join(home, '.flux');
 const command = process.argv[2] ?? 'daemon';
 
-// One request to the running daemon; the socket is the daemon's only local interface. One line
-// back, so the reply is accumulated by hand: readline would re-emit the socket's errors on an
-// Interface nobody listens to, and would say nothing if the daemon closed without replying.
-// Resolves with the reply's `result`; `agent_unavailable` means no daemon answered at all.
-const controlRequest = (request: Record<string, unknown>): Promise<Record<string, unknown>> =>
-  new Promise((resolve, reject) => {
-    const client = connect(join(dataDir, 'control.sock'));
-    let buffer = '';
-    let settled = false;
-    const settle = (outcome: () => void): void => {
-      if (settled) return;
-      settled = true;
-      client.end();
-      outcome();
-    };
-    const fail = (code: RpcErrorCode, message: string): void => {
-      settle(() => {
-        reject(new DaemonError(code, message));
-      });
-    };
-    client.on('error', (error) => {
-      fail('agent_unavailable', `no running daemon (is \`flux daemon\` up?): ${error.message}`);
-    });
-    client.on('connect', () => {
-      client.write(`${JSON.stringify(request)}\n`);
-    });
-    client.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString();
-      const end = buffer.indexOf('\n');
-      if (end === -1) return;
-      let reply: unknown;
-      try {
-        reply = JSON.parse(buffer.slice(0, end));
-      } catch {
-        fail('internal', 'daemon sent an unreadable reply');
-        return;
-      }
-      const result = isRecord(reply) ? reply['result'] : null;
-      const refusal = isRecord(reply) && isString(reply['error']) ? reply['error'] : 'refused';
-      if (isRecord(result)) {
-        settle(() => {
-          resolve(result);
-        });
-      } else fail('internal', `daemon: ${refusal}`);
-    });
-    client.on('close', () => {
-      fail('internal', 'daemon closed without replying');
-    });
-  });
+const controlRequest = (sent: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  controlClient.request(dataDir, sent);
 
-// The QR is for a person at a terminal; a pipe or journald gets the URL only.
 const printPairing = (url: string): void => {
-  if (process.stdout.isTTY) console.log(pairingQr(url, env['FLUX_QR_INVERT'] === '1'));
-  console.log(`pair a device within 10 minutes: ${url}`);
+  controlClient.printPairing(url, env['FLUX_QR_INVERT'] === '1');
 };
 
 const pairViaSocket = async (): Promise<string> => {
@@ -136,8 +87,10 @@ if (command === 'pair') {
 }
 
 // `flux send <session> [text…]` (ADR 0059): a local script's message to a session, the text its
-// arguments joined, or stdin with none. The daemon labels it as data from a local script, with no
-// authority, before the agent sees it. Like `flux pair`, it needs only the running daemon.
+// arguments joined, or stdin with none; `--wait` blocks until the session is done with it and
+// exits 0, 1 or 2 on how it went. `flux sessions` lists the sessions to send to (script-cli.ts).
+// The daemon labels a message as data from a local script, with no authority, before the agent
+// sees it. Like `flux pair`, both need only the running daemon.
 const readStdin = async (): Promise<string> => {
   process.stdin.setEncoding('utf8');
   let text = '';
@@ -145,22 +98,24 @@ const readStdin = async (): Promise<string> => {
   return text.replace(/\r?\n$/u, '');
 };
 
-if (command === 'send') {
-  const [target, ...words] = process.argv.slice(3);
+if (command === 'send' || command === 'sessions') {
+  const io = {
+    request: controlRequest,
+    out: (text: string) => {
+      console.log(text);
+    },
+    err: (text: string) => {
+      console.error(text);
+    },
+    stdin: () => (process.stdin.isTTY ? null : readStdin()),
+  };
+  const run = command === 'send' ? scriptCli.send : scriptCli.sessions;
   try {
-    const usage = 'use: flux send <session> [text…] (no text: stdin, not a terminal)';
-    const noStdin = words.length === 0 && process.stdin.isTTY;
-    if (target === undefined || target === '' || noStdin)
-      throw new DaemonError('bad_params', usage);
-    const text = words.length > 0 ? words.join(' ') : await readStdin();
-    if (text.trim() === '') throw new DaemonError('bad_params', `nothing to send; ${usage}`);
-    const sent = await controlRequest({ type: 'script.send', target, text });
-    console.log(sent['deferred'] === true ? 'held: delivered once the session compacts' : 'sent');
+    process.exit(await run(process.argv.slice(3), io));
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(1);
   }
-  process.exit(0);
 }
 
 // `flux service install|uninstall|status` writes the host's supervisor manifest (ADR 0022 § 6).
@@ -329,7 +284,7 @@ if (command === 'daemon') {
   await daemon.stop();
 } else {
   console.error(
-    `unknown command ${command}; use: flux daemon | flux pair | flux send <session> [text] | flux help [term] | flux update --check | flux devices ls | flux devices rm <id> | flux service install|uninstall|status`,
+    `unknown command ${command}; use: flux daemon | flux pair | flux send [--wait] <session> [text] | flux sessions | flux help [term] | flux update --check | flux devices ls | flux devices rm <id> | flux service install|uninstall|status`,
   );
   await daemon.stop();
   process.exit(2);

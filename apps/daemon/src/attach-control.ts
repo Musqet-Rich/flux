@@ -10,13 +10,17 @@ import type { PrControlOptions } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { scriptSend } from './script-send.ts';
+import { scriptSessions } from './script-sessions.ts';
+import { scriptWait } from './script-wait.ts';
 
 // Wires the control socket (ADR 0008) to its handler at `<dataDir>/control.sock`. The manager ops
 // (ADR 0025) are built here from a lazy `ctx` getter, so the composition root can wire the socket
 // before the handler context exists (create-daemon.ts). The PR tools' verbs (`pr.status`,
 // `pr.wait`, ADR 0045) go straight to pr-control.ts: they read only the PR poller and the log. A
 // background `pr.wait` (ADR 0058) goes to the daemon's kept waits (create-pr-wakes.ts) instead.
-// A local script's `script.send` (ADR 0059) goes to script-send.ts.
+// A local script's `script.send` (ADR 0059) goes to script-send.ts, and its read-only
+// `script.wait` and `script.sessions` (`flux send --wait`, `flux sessions`) to script-wait.ts and
+// script-sessions.ts.
 
 export interface AttachedControl extends ControlSocket {
   path: string;
@@ -42,7 +46,8 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
   const { dataDir, ctx, prPoller, prWakes, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
-  const handle = createControlHandler({ ...handler, ...managerOps });
+  const managed = { ...handler, ...managerOps };
+  const handle = createControlHandler(managed);
   const prs = { prPoller, log: options.log, booted: Date.now() };
   const socket = createControlSocket({
     path,
@@ -57,6 +62,8 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
           : prControl.wait(prs, request, signal);
       }
       if (request.type === 'script.send') return scriptSend.send(options, request);
+      if (request.type === 'script.wait') return scriptWait.wait(managed, request, signal);
+      if (request.type === 'script.sessions') return scriptSessions.list(options, request);
       return handle(request, signal);
     },
   });

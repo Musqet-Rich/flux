@@ -174,12 +174,14 @@ export const createControlHandler = (
     if (managerControl.is(request)) return managerControl.handle(options, request, signal);
     // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
     if (request.type === 'stop.check') return stopCheck(options, request);
-    // attach-control.ts sends the PR tools' verbs to pr-control.ts, and a script's send to
-    // script-send.ts, instead.
+    // attach-control.ts sends the PR tools' verbs to pr-control.ts, and a script's verbs to
+    // script-send.ts, script-wait.ts and script-sessions.ts, instead.
     if (
       request.type === 'pr.status' ||
       request.type === 'pr.wait' ||
-      request.type === 'script.send'
+      request.type === 'script.send' ||
+      request.type === 'script.wait' ||
+      request.type === 'script.sessions'
     ) {
       throw new DaemonError('bad_params', `${request.type} is not handled here`);
     }

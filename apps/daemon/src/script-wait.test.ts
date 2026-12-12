@@ -1,0 +1,74 @@
+import { expect, test } from 'vitest';
+
+import { sessionWaitRig } from '../test/session-wait-rig.ts';
+import { scriptWait } from './script-wait.ts';
+
+// `flux send --wait` (script-wait.ts): the managers' own wait on the target, then what the turns
+// after the send logged, over the real stores and waits registry.
+
+const { setup, notify, settle } = sessionWaitRig;
+
+type Rig = ReturnType<typeof setup>;
+
+const say = (rig: Rig, text: string): void => {
+  rig.emit(rig.log.append('kid', { type: 'msg.assistant', payload: { text } }));
+};
+
+const ended = (rig: Rig, error?: true): void => {
+  const payload = error === undefined ? {} : { error };
+  rig.emit(rig.log.append('kid', { type: 'turn.ended', payload }));
+};
+
+// A wait from the send's seq (the log's last, as the script's write was just logged).
+const waitFrom = (rig: Rig, timeoutMs?: number) => {
+  const after = rig.log.lastSeq('kid');
+  const timeout = timeoutMs === undefined ? {} : { timeoutMs };
+  return scriptWait.wait(rig.options, { type: 'script.wait', target: 'kid', after, ...timeout });
+};
+
+test('waits for the turn to end, then gives its last reply and report', async () => {
+  const rig = setup();
+  say(rig, 'an older reply, before the send');
+  const answer = waitFrom(rig);
+  say(rig, 'looking');
+  say(rig, 'done: the disk is cleared');
+  await notify(rig, 'done', 'status: cleared / needs: none / next: nothing');
+  ended(rig);
+  await settle();
+  rig.state('kid', 'idle');
+  expect(await answer).toEqual({
+    outcome: 'met',
+    state: 'idle',
+    reply: 'done: the disk is cleared',
+    report: { level: 'done', summary: 'status: cleared / needs: none / next: nothing' },
+    asks: [],
+    error: false,
+  });
+});
+
+test('a turn that ended on an error says so; nothing logged before the send counts', async () => {
+  const rig = setup();
+  await notify(rig, 'blocked', 'an old report');
+  const answer = waitFrom(rig);
+  ended(rig, true);
+  rig.state('kid', 'idle');
+  expect(await answer).toMatchObject({ outcome: 'met', reply: null, report: null, error: true });
+});
+
+test('a question ends the wait with the question', async () => {
+  const rig = setup();
+  const answer = waitFrom(rig);
+  void rig.handle({ type: 'ask', session: 'kid', question: 'delete the logs?', timeoutMs: 60_000 });
+  expect(await answer).toMatchObject({ outcome: 'asked', asks: ['delete the logs?'] });
+  rig.asks.close();
+});
+
+test('an archived or unknown target ends or is refused', async () => {
+  const rig = setup();
+  const answer = waitFrom(rig);
+  await rig.options.archiveSession('kid');
+  expect(await answer).toMatchObject({ outcome: 'archived' });
+  await expect(
+    scriptWait.wait(rig.options, { type: 'script.wait', target: 'nobody', after: 0 }),
+  ).rejects.toThrow(/nobody/u);
+});
