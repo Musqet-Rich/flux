@@ -82,8 +82,6 @@ export interface NotifierOptions {
   viewing?: (session: string) => boolean;
   timing?: PushTiming;
   fetch?: typeof fetch;
-  // The clock for the per-session urgent limit (ADR 0060 § 4); `Date.now` when absent.
-  now?: () => number;
 }
 
 // `type` is an event type, or a push type of its own (`context-red`); an older service worker
@@ -214,8 +212,6 @@ interface Judges {
   rule: PhoneRule;
   enabled: (kind: NotifyKind) => boolean;
   idleNote: (session: string) => IdleNote | null;
-  // Whether the session may ring urgent now, counting it when it may (`urgentLimit`).
-  urgentAllowed: (session: string) => boolean;
 }
 
 // The idle's note, taken once however many judges ask for it.
@@ -236,34 +232,18 @@ const urgentOf = (event: FluxEvent): Pushed | null => {
   return { message: { session: event.session, type: 'notify', summary }, cls: 'urgent' };
 };
 
-const urgentGapMs = 10 * 60_000;
-
-// One urgent push per session per 10 minutes (ADR 0060 § 4), kept in memory: whether the session
-// may ring urgent at this moment, counting it when it may. Entries older than the gap are pruned
-// at each check, so the map holds only the sessions that rang in the last 10 minutes.
-const urgentLimit = (now: () => number): ((session: string) => boolean) => {
-  const rang = new Map<string, number>();
-  return (session) => {
-    const at = now();
-    for (const [key, when] of rang) if (at - when >= urgentGapMs) rang.delete(key);
-    if (rang.has(session)) return false;
-    rang.set(session, at);
-    return true;
-  };
-};
-
-// The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` within the
-// session's limit goes first, whatever the verdict: urgent overrides even a routed child's mute
-// (ADR 0042 § 22). Past the limit it is judged exactly as a plain `blocked`, through the phone
-// rule's verdict, so a routed child's is muted (the feed's marker that it was demoted comes in a
-// later slice). An operator turn's reply at its idle (`reply`, judged eligible at the turn's end)
-// goes next, whatever the idle's own verdict: the `{self}` turns that may run before it mute their
-// idle for the field marshal. When its toggles keep it back, the idle is judged as without it: the
-// phone rule's, or today's when the rule leaves it flat.
+// The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` goes first,
+// whatever the verdict: urgent overrides even a routed child's mute (ADR 0042 § 22). One past the
+// session's limit was logged as a plain `blocked` marked `demoted` (create-control-handler.ts), so
+// it is judged as one, through the phone rule's verdict: a routed child's is muted. An operator
+// turn's reply at its idle (`reply`, judged eligible at the turn's end) goes next, whatever the
+// idle's own verdict: the `{self}` turns that may run before it mute their idle for the field
+// marshal. When its toggles keep it back, the idle is judged as without it: the phone rule's, or
+// today's when the rule leaves it flat.
 const pushFor = (event: FluxEvent, was: boolean, j: Judges, reply: ReplyPush | null) => {
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
   const urgent = urgentOf(event);
-  if (urgent !== null && j.urgentAllowed(event.session)) return { pushed: urgent, verdict };
+  if (urgent !== null) return { pushed: urgent, verdict };
   const idleNote = takenOnce(j.idleNote);
   const told =
     reply === null || !was
@@ -344,7 +324,6 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
     rule,
     enabled,
     idleNote,
-    urgentAllowed: urgentLimit(options.now ?? Date.now),
   };
   return {
     vapidPublicKey: base64url.encode(vapid.publicKey),

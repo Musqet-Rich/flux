@@ -30,6 +30,9 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
   // create-ask-tool-spawns.ts); absent in tests that skip it, where every agent but a chain
   // manager has it.
   askWithheld?: (session: string) => boolean;
+  // Takes the session's urgent push slot (ADR 0060 § 4, create-push-schedule.ts); absent, every
+  // urgent notify is urgent.
+  urgentSlot?: (session: string) => boolean;
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;
@@ -158,20 +161,24 @@ const refuseAsk = (
   }
 };
 
-// Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped.
-const notifyPayload = ({
-  level,
-  summary,
-  urgent,
-}: {
-  level: 'info' | 'done' | 'blocked';
-  summary: string;
-  urgent?: boolean;
-}): { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true } => ({
-  level,
-  summary,
-  ...(level === 'blocked' && urgent === true ? { urgent: true as const } : {}),
-});
+type NotifyLevel = 'info' | 'done' | 'blocked';
+
+// Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped. One past its
+// session's limit is logged as a plain `blocked`, marked `demoted` so the feed can say so.
+const notifyPayload = (
+  options: Pick<ControlHandlerOptions, 'urgentSlot'>,
+  {
+    session,
+    level,
+    summary,
+    urgent,
+  }: { session: string; level: NotifyLevel; summary: string; urgent?: boolean },
+): { level: NotifyLevel; summary: string; urgent?: true; demoted?: true } => {
+  if (level !== 'blocked' || urgent !== true) return { level, summary };
+  return options.urgentSlot?.(session) === false
+    ? { level, summary, demoted: true }
+    : { level, summary, urgent: true };
+};
 
 export const createControlHandler = (
   options: ControlHandlerOptions,
@@ -212,7 +219,7 @@ export const createControlHandler = (
     const refused = supervisor.refusal(request.type);
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
-      append(record.session, { type: 'notify', payload: notifyPayload(request) });
+      append(record.session, { type: 'notify', payload: notifyPayload(options, request) });
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);

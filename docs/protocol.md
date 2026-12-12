@@ -219,7 +219,10 @@ type FluxEvent =
         manager?: string; // the manager session that answered with flux_session_answer; `by` is 'device' then
       }
     > // aborted: the agent gave up waiting (operator interrupt), answer is ''
-  | Envelope<'notify', { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: boolean }> // `urgent` only on `blocked` (ADR 0060 § 4): the box writes only `true` and drops it on any other level; `false` reads as absent
+  | Envelope<
+      'notify',
+      { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: boolean; demoted?: boolean }
+    > // `urgent` only on `blocked` (ADR 0060 § 4): the box writes only `true` and drops it on any other level; `false` reads as absent. `demoted: true` (never with `urgent`) marks a `blocked` the agent sent as urgent that the box logged and pushed as a plain one, its session having had an urgent push in the last 10 minutes; a device may show that it was demoted
   | Envelope<'file.offered', { attachment: Attachment; note?: string }> // the agent offered a file to download (flux_file_send, ADR 0036)
 
   // code
@@ -747,7 +750,7 @@ The manager tree's state (ADR 0042 § 1, build step 2) is additive in the same w
 
 The operator's tree calls (ADR 0042 § 1) are additive too: `sessions.setChain` and `sessions.setParent` are new methods, and `sessions.create`'s `parent` a new optional param, so `protocol` stays 2. Both methods answer `TreeChange`: the sessions the call put under the named one, and those it left Unassigned (children of a session losing `chain`, or sessions it opened that could not be placed: past the child cap, or a manager that must be placed by hand), the named session never among them. A daemon that predates them answers `not_found` for the methods and ignores `parent`, so a device offers them only behind `hello.hierarchy`. Until the chain gate flips, a daemon that has them refuses all three as `bad_params`.
 
-Quiet pushes (ADR 0060) are additive in the same way: the four `FluxSettings` fields, `presence.set`'s `visible` and `notify`'s `urgent` are optional, so `protocol` stays 2. An older device reads an urgent notify as a plain `blocked` and never sends `visible`; an older box ignores `visible` and its guard refuses a patch with the new settings, so a device offers them only when the box sends them.
+Quiet pushes (ADR 0060) are additive in the same way: the four `FluxSettings` fields, `presence.set`'s `visible` and `notify`'s `urgent` and `demoted` are optional, so `protocol` stays 2. An older device reads an urgent notify as a plain `blocked` and never sends `visible`; an older box ignores `visible` and its guard refuses a patch with the new settings, so a device offers them only when the box sends them.
 
 The ask-tool switch is additive in the same way: `FluxSettings.askTool` is a new optional field, so `protocol` stays 2. A cached device ignores it and never patches it; a newer device shows the switch only when the box sends the field.
 

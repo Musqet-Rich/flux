@@ -51,6 +51,13 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
 
 const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;
 
+const attachments = {
+  offer: () => Promise.reject(new Error('unused')),
+  remove: () => Promise.resolve(),
+  markSent: () => {},
+};
+
+// `urgentSlot`: one urgent push per session (ADR 0060 § 4), so a second urgent notify is demoted.
 const setup = () => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
@@ -71,16 +78,14 @@ const setup = () => {
     return made;
   };
   const cleared: string[] = [];
+  const slots = new Set<string>();
   const handle = createControlHandler({
+    urgentSlot: (session) => !slots.has(session) && Boolean(slots.add(session)),
     log,
     sessions,
     held,
     asks: createAskRegistry(),
-    attachments: {
-      offer: () => Promise.reject(new Error('unused')),
-      remove: () => Promise.resolve(),
-      markSent: () => {},
-    },
+    attachments,
     supervisor: (record: SessionRecord) => fakeSupervisor(fake(record.session)),
     emit: () => {},
     pairingUrl: () => 'u',
@@ -203,7 +208,7 @@ test('a read shows each dropped write and who sent it, so a manager knows to sen
 });
 
 // ADR 0060 § 4: `urgent` is logged on a `blocked` notify only; on any other level it is dropped.
-test('a notify keeps urgent only on blocked', async () => {
+test('a notify keeps urgent only on blocked, and only within its session’s limit', async () => {
   const h = setup();
   await h.handle({
     type: 'notify',
@@ -213,8 +218,14 @@ test('a notify keeps urgent only on blocked', async () => {
     urgent: true,
   });
   await h.handle({ type: 'notify', session: 's2', summary: 'ok', level: 'done', urgent: true });
+  // A second inside its session's limit is logged as a plain blocked, marked demoted.
+  const again = { type: 'notify', session: 's2', summary: 'still down', level: 'blocked' } as const;
+  await h.handle({ ...again, urgent: true });
+  await h.handle(again);
   expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
     { level: 'blocked', summary: 'prod down', urgent: true },
     { level: 'done', summary: 'ok' },
+    { level: 'blocked', summary: 'still down', demoted: true },
+    { level: 'blocked', summary: 'still down' },
   ]);
 });

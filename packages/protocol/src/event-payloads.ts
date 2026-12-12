@@ -148,8 +148,15 @@ export interface EventPayloads extends RoutingPayloads {
   };
   // `urgent` (ADR 0060 § 4) rides only on `blocked`: pushed even in quiet hours or a mute. A
   // reader that predates it sees a plain `blocked`. The box writes only `true`; `false` reads as
-  // absent, so a stray boolean never turns a valid notify into an unknown event.
-  notify: { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: boolean };
+  // absent, so a stray boolean never turns a valid notify into an unknown event. `demoted` marks a
+  // `blocked` the agent sent as urgent that the box took as a plain one, since its session already
+  // had an urgent push in the last 10 minutes; the box writes only `true`.
+  notify: {
+    level: 'info' | 'done' | 'blocked';
+    summary: string;
+    urgent?: boolean;
+    demoted?: boolean;
+  };
   // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
   // at the call, stored with the session's attachments and read back with `attach.read`; `note`
   // is the agent's line about it, when it gave one.
@@ -334,7 +341,8 @@ export const eventPayloads: PayloadGuards = {
     isRecord(v) &&
     isOneOf(v['level'], ['info', 'done', 'blocked']) &&
     isString(v['summary']) &&
-    isOptional(v['urgent'], isBoolean),
+    isOptional(v['urgent'], isBoolean) &&
+    isOptional(v['demoted'], isBoolean),
   'file.offered': (v): v is EventPayloads['file.offered'] =>
     isRecord(v) && attachment.is(v['attachment']) && isOptional(v['note'], isString),
   'files.changed': (v): v is EventPayloads['files.changed'] =>

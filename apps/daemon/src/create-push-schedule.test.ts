@@ -55,7 +55,7 @@ const push = (cls: PushClass, summary: string, session = 's1', seq = 1) => ({
 // Quiet hours around noon, so the start is inside them.
 const quietNoon = { quietHours: { from: '11:00', to: '13:00' } };
 
-// The per-session urgent limit is the notifier's (create-notifier-classes.test.ts).
+// The per-session urgent limit is taken at log time (urgent-slots.test.ts).
 test('urgent goes at once, every time, even in quiet hours or a mute', async () => {
   const quiet = setup(quietNoon);
   await quiet.schedule.offer(push('urgent', 'u1'));
