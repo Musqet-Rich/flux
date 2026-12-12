@@ -1,6 +1,6 @@
 # 0060: Quiet pushes
 
-Status: accepted, 2026-12-12. Amends ADR 0042 § 13 (the single judge), §§ 10–11 (escalation pushes), § 20 (the context-red push), § 22 (a routed child's pushes are muted: a first urgent from a routed child still rings, § 4), ADR 0049 (the reply as an idle push) and `architecture.md` § Notifications. Asked for by the operator: too many pushes reach the phone. The operator settled the draft's two open questions: a "needs you" item that arrives while the operator is not active is pushed at once (§ 2.2), and context housekeeping is never pushed (§ 1).
+Status: accepted, 2026-12-12; §§ 1.2, 2, 3.3 and 5 amended by ADR 0061 (the agent chooses when the phone rings). Amends ADR 0042 § 13 (the single judge), §§ 10–11 (escalation pushes), § 20 (the context-red push), § 22 (a routed child's pushes are muted: a first urgent from a routed child still rings, § 4), ADR 0049 (the reply as an idle push) and `architecture.md` § Notifications. Asked for by the operator: too many pushes reach the phone. The operator settled the draft's two open questions: a "needs you" item that arrives while the operator is not active is pushed at once (§ 2.2), and context housekeeping is never pushed (§ 1).
 
 ## Context
 
