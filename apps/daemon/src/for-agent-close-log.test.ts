@@ -46,7 +46,11 @@ test('an interrupt logs as interrupting the agent, a close as closing it', async
   await vi.waitFor(() => {
     expect(supervisor.state()).toBe('ended');
   });
+  // The fresh agent's turn ends before the close, so it leaves at the EOF stage.
   await supervisor.send('again');
+  await vi.waitFor(() => {
+    expect(supervisor.state()).toBe('idle');
+  });
   await pool.closeAll();
   const lines = logged.mock.calls.map(([line]) => String(line));
   expect(lines).toContain('flux daemon: session s: interrupting agent, SIGTERM');

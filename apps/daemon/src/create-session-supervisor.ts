@@ -82,8 +82,10 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // `status: requesting`, so the session never showed it running). A nudge sequence may keep the
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
-  // A stop held for this turn (one that ended before it opened) is not the next turn's.
-  interruption.forget(ctx);
+  // A stop held for a write whose turn ended unopened is not the next turn's. Claude echoes a
+  // write as it reads it: unread, the turn that ended was another (one it started itself), and the
+  // write's own turn, still to come, is the one the stop is for. Other harnesses echo nothing.
+  if (ctx.ownEcho === null || ctx.record.harness !== 'claude') interruption.forget(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
   turnProvenance.ended(ctx, unconsumed);
@@ -216,7 +218,8 @@ const deliver = (
   const agent = ensureAgent(ctx);
   const { senders = [from], compact, seqs = [] } = extra;
   const id = markWrite(ctx, from, starts, prompt);
-  // A write that starts a turn starts it clear of any stop held for an earlier one.
+  // A write that starts a turn starts it clear of any stop held for an earlier one: a Claude
+  // write never read, whose turn ended unopened, keeps its stop until here (turnEnded).
   if (starts) interruption.forget(ctx);
   turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));

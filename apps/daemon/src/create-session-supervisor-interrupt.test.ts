@@ -20,6 +20,16 @@ const captured = readFileSync(fixture, 'utf8').split('\n');
 const init = captured.find((line) => line.includes('"subtype":"init"')) ?? '';
 // What Claude says as a model call starts, which shows a turn it started itself running.
 const requesting = captured.find((line) => line.includes('"status":"requesting"')) ?? '';
+// Another capture's lines: Claude's echo of a write as it reads it (`--replay-user-messages`), that
+// write's text, and an `init` naming that capture's own session.
+const other = readFileSync(
+  fileURLToPath(new URL('../test/fixtures/claude/queued-mid-turn.jsonl', import.meta.url)),
+  'utf8',
+).split('\n');
+const echo = other.find((line) => line.includes('"isReplay":true')) ?? '';
+const echoed = 'Use the Bash tool to run `sleep 6`, then reply with the single word first.';
+const otherInit = other.find((line) => line.includes('"subtype":"init"')) ?? '';
+const otherSession = '5415f2d9-c6a5-4411-977d-0d6820cc3cb0';
 const result = captured.find((line) => line.includes('"type":"result"')) ?? '';
 
 // Long enough that a test waiting out the grace by mistake fails on its own timeout, never on
@@ -37,6 +47,8 @@ interface Stub {
   begin: () => void;
   // The harness ends the turn (its `result`), whether or not it opened.
   finish: () => void;
+  // Any captured line, as the harness writes it.
+  say: (line: string) => void;
   // The process leaves on its own (a crash).
   exit: () => void;
 }
@@ -69,6 +81,9 @@ const stub = (inPlace = false): Stub => {
     finish: () => {
       open = false;
       for (const listener of lines) listener(result);
+    },
+    say: (line) => {
+      for (const listener of lines) listener(line);
     },
     exit: leave,
     agent: {
@@ -252,15 +267,38 @@ test('an early in-place stop on a turn that ends unopened does not stop the next
   expect(s.stops).toBe(1);
 });
 
-// No write between: the turn the harness starts itself (a hook's, say) is not the one stopped.
-test('a stop held over a turn that ends unopened does not stop a turn the harness starts', async () => {
+// No write between: the turn the harness starts itself (a hook's, say) is not the one stopped,
+// since the turn that ended had read the write the stop was for.
+test('a stop for a write Claude read is dropped as its turn ends, before a turn the harness starts', async () => {
   const s = stub(true);
   const rig = await rigWith([s]);
-  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  await rig.supervisor.send(echoed, [], [], null, [], 'operator');
   rig.supervisor.interrupt();
   rig.supervisor.interrupt();
+  s.say(echo);
   s.finish();
   await until(() => idles(rig) === 1);
   await runs(rig, s);
   expect(s.stops).toBe(1);
+});
+
+// A turn Claude started itself is open, the session still idle, when the operator writes and
+// interrupts. That turn ends without reading the write: the stop is for the write's turn, next.
+test("a stop for a write Claude has not read outlives another turn's end, and stops its own", async () => {
+  const s = stub(true);
+  const rig = await rigWith([s]);
+  await rig.supervisor.send('warm', [], [], null, [], 'operator');
+  await runs(rig, s);
+  // The self-started turn's first line, handled once its session id is stored.
+  s.say(otherInit);
+  await until(() => rig.agentSessionId() === otherSession);
+  expect(rig.supervisor.state()).toBe('idle');
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  rig.supervisor.interrupt();
+  s.finish();
+  await until(() => idles(rig) === 2);
+  expect(s.stops).toBe(0);
+  await runs(rig, s);
+  expect(s.stops).toBe(1);
+  expect(s.taken).toEqual(['warm', 'go']);
 });
