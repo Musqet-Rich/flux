@@ -74,7 +74,7 @@ test('while off nothing is routed; back on, only new events are', () => {
 
 test('a phone push honours the notify toggles', () => {
   const t = routerHarness();
-  t.settings.set({ notifyOnDone: false });
+  t.settings.set({ notifyOnAsk: false });
   t.turn('c', { notifies: [blocked] });
   switchTo(t, false);
   expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'blocked', true, 'escalated']], []]);

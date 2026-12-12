@@ -1,4 +1,5 @@
 import { answersOperator } from './answers-operator.ts';
+import { boxPush } from './box-push.ts';
 import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
 import type { Presence } from './create-presence.ts';
@@ -32,6 +33,7 @@ const notifyEnabled =
 // § 20), the router's phone rule for a routed box (§ 13), and whether each turn answers the
 // operator and whether a device shows its session, so an operator turn's reply is its status
 // (ADR 0049). The supervisor pool is built after the notifier, so it is reached through a getter.
+// The box's own pushes (`notifier.push`) go through the schedule too (box-push.ts).
 export const openNotifier = async (
   services: Services,
   subject: string,
@@ -45,10 +47,10 @@ export const openNotifier = async (
     pending: services.push.pending,
     settings: services.settings.get,
     foregroundAt: presence.foregroundAt,
-    send: (message) => notifier.push(message),
+    send: (message) => sender.push(message),
     ...(every === undefined ? {} : { every }),
   });
-  const notifier = await createNotifier({
+  const sender = await createNotifier({
     push: services.push,
     subject,
     enabled: notifyEnabled(services),
@@ -58,5 +60,6 @@ export const openNotifier = async (
     viewing: presence.viewing,
     timing: pushes,
   });
+  const notifier: Notifier = { ...sender, push: boxPush(services.log.lastSeq, pushes.offer) };
   return { notifier, presence, pushes };
 };

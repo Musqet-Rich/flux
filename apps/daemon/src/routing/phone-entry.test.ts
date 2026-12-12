@@ -31,13 +31,23 @@ test('with no push sink an allowed entry is not counted as pushed', () => {
   ]).toEqual([false, true]);
 });
 
-test('an escalated crash pushes under notifyOnIdle, which a flat crash never did (§ 10)', () => {
+// An escalation is "needs you" (ADR 0060 § 1): a crash (§ 10: a flat crash pushes nothing) and a
+// report go under notifyOnAsk; a late idle is progress, under notifyOnIdle.
+test('an escalated crash or report pushes under notifyOnAsk, a late idle under notifyOnIdle', () => {
   const settings = createSettingsStore({ db: openDatabase(':memory:'), reposDir: '/r' });
   const crashed = { ...entry, kind: 'crashed', text: 'crashed' };
+  const report = { ...entry, kind: 'report', text: 'status: x / needs: y / next: z' };
+  const idle = { ...entry, kind: 'idle', text: '' };
   const types: string[] = [];
   const phone = phoneEntry(settings, (m) => types.push(m.type) > 0);
-  settings.set({ notifyOnIdle: false, notifyOnDone: true });
-  const off = phone(crashed);
-  settings.set({ notifyOnIdle: true, notifyOnDone: false });
-  expect([off, phone(crashed), types]).toEqual([false, true, ['notify']]);
+  settings.set({ notifyOnAsk: false, notifyOnIdle: true, notifyOnDone: true });
+  const off = [phone(crashed), phone(report)];
+  settings.set({ notifyOnAsk: true, notifyOnIdle: false });
+  expect([off, phone(crashed), phone(report), phone(idle), types]).toEqual([
+    [false, false],
+    true,
+    true,
+    false,
+    ['notify', 'notify'],
+  ]);
 });
