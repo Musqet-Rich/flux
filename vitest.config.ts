@@ -35,6 +35,7 @@ const pwaDom = [
   'src/composables/usePresence.test.ts',
   'src/composables/useToday.test.ts',
   'src/composables/useWide.test.ts',
+  'src/store/wake-on-return.test.ts',
 ];
 
 export default defineConfig({

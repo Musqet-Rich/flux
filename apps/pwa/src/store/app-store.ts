@@ -7,6 +7,7 @@ import { subscribePush } from '../push/subscribe-push.ts';
 import { createSoundPlayer } from '../sound/create-sound-player.ts';
 import type { Store } from './create-store.ts';
 import { createStore } from './create-store.ts';
+import { wakeOnReturn } from './wake-on-return.ts';
 
 // The browser's store: IndexedDB, the native WebSocket, the service worker's push manager and
 // the Web Audio player. Components import this; tests build their own with createStore. Where
@@ -33,3 +34,7 @@ const prime = (): void => {
 };
 document.addEventListener('pointerup', prime, { capture: true, passive: true });
 document.addEventListener('keydown', prime, { capture: true, passive: true });
+
+// A phone that slept may hold a socket whose link is gone with no close event; coming back to
+// the page checks it at once rather than on the next keepalive (client/wake.ts).
+wakeOnReturn(appStore.wake);

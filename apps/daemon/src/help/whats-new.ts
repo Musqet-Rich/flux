@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after up to a minute.',
+    ],
+  },
+  {
     version: '1.7.1',
     bullets: [
       'The note after a compaction tells an agent whose task was done and reported not to report it again.',
