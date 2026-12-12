@@ -10,6 +10,10 @@ export interface CloseChildOptions {
   graceMs?: number;
   // Called with the name of each stage taken, for the daemon's stderr.
   log?: (stage: string) => void;
+  // False for an interrupt: the EOF stage would let the turn run on to its end, so it starts at
+  // SIGTERM. SIGTERM alone left an agent blocked inside a flux_ask running (architecture.md §
+  // Harness traps), so the SIGKILL stage still follows.
+  eof?: boolean;
 }
 
 const defaultGraceMs = 1500;
@@ -56,9 +60,11 @@ export const closeChild = async (
     act();
     await exitedWithin(exited, graceMs);
   };
-  await stage('stdin closed', () => {
-    child.stdin?.end();
-  });
+  if (options.eof !== false) {
+    await stage('stdin closed', () => {
+      child.stdin?.end();
+    });
+  }
   await stage('SIGTERM', () => {
     signal(child, 'SIGTERM', false);
   });

@@ -14,12 +14,16 @@ import { spawnPi } from './spawn-pi.ts';
 
 const fake = fileURLToPath(new URL('../../test/fake-pi.ts', import.meta.url));
 
-const start = (extra: NodeJS.ProcessEnv = {}, fixtures = ['text-reply']): AgentProcess =>
+const start = (
+  extra: NodeJS.ProcessEnv = {},
+  fixtures = ['text-reply'],
+  command = fake,
+): AgentProcess =>
   spawnPi({
     cwd: process.cwd(),
     session: 'sess-1',
     sessionDir: '/data/pi-sessions',
-    command: fake,
+    command,
     extension: '/ext/flux-pi-extension.ts',
     provider: 'anthropic',
     model: 'claude-haiku-4-5',
@@ -211,4 +215,16 @@ test('images go on the prompt as pi expects them', async () => {
     images: [{ type: 'image', data: 'AA==', mimeType: 'image/png' }],
   });
   await agent.close();
+});
+
+// A binary that is missing emits `error` and never `exit`: unreported, the session stayed
+// `running` for good (architecture.md § Harness traps). It is an exit with no code, never started.
+test('reports a pi that never started as an exit with no code', async () => {
+  const agent = start({}, ['text-reply'], '/nonexistent/pi');
+  const code = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
+  });
+  agent.send('hi');
+  expect(await code).toBeNull();
+  expect(agent.started?.()).toBe(false);
 });

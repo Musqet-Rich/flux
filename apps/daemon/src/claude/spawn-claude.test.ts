@@ -108,6 +108,18 @@ test('close ends an agent that ignores EOF and SIGTERM', async () => {
   expect(await exit).toBeNull();
 });
 
+// The operator's interrupt of an agent blocked in a flux_ask: SIGTERM alone left it running and the
+// ask open (architecture.md § Harness traps), so it goes on to SIGKILL of the group after the grace.
+test('interrupt ends an agent that ignores SIGTERM', async () => {
+  const agent = start({}, stubborn, escalate);
+  const exit = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
+  });
+  expect(await ready(agent)).toBe('ready');
+  agent.interrupt();
+  expect(await exit).toBeNull();
+});
+
 // Args are recorded by the fake at startup; drive one turn so the process is up and has written
 // them before reading, then close it. One spawn per test: each child costs a Node start, and
 // three in a row overran the test timeout on a loaded box (#223).
@@ -181,6 +193,20 @@ test('appends role after the flux prompt in --append-system-prompt, never replac
 test('with no role, the append-system-prompt is the flux prompt alone', async () => {
   const args = await argsOf('norole', { mcpConfig: '/tmp/flux-mcp.json' });
   expect(args[args.indexOf('--append-system-prompt') + 1]).not.toMatch(/terse/u);
+});
+
+// JSON leaves U+2028 and U+2029 raw inside a string, and `node:readline` splits lines on them: a
+// line carrying one arrived as fragments no parser took, so its event was lost (architecture.md §
+// Harness traps). Only a newline ends a line.
+test('a line with a raw U+2028 or U+2029 arrives whole', async () => {
+  const agent = start({}, echo);
+  const line = new Promise<string>((resolve) => {
+    agent.onLine(resolve);
+  });
+  agent.send('one\u2028two\u2029three');
+  const sent = JSON.parse(await line) as { message: { content: string } };
+  await agent.close();
+  expect(sent.message.content).toBe('one\u2028two\u2029three');
 });
 
 // The message with an image block is written exactly as the capture that produced

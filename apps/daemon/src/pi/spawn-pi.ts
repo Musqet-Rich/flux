@@ -1,13 +1,14 @@
 import { guards } from '@flux/protocol';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { spawn } from 'node:child_process';
-import { StringDecoder } from 'node:string_decoder';
 
+import { childExit } from '../child-exit.ts';
 import type { AgentProcess } from '../claude/spawn-claude.ts';
 import type { CloseChildOptions } from '../close-child.ts';
 import { closeChild } from '../close-child.ts';
 import { fluxPrompt } from '../flux-prompt.ts';
 import { killChildGroup } from '../kill-child-group.ts';
+import { splitLines } from '../split-lines.ts';
 
 const { isRecord, isString, isOneOf } = guards;
 
@@ -67,23 +68,6 @@ const piArgs = (options: SpawnPiOptions): string[] => [
       ]),
 ];
 
-// pi's RPC framing is LF-only JSONL; `node:readline` also splits on U+2028/U+2029, which are
-// legal inside JSON strings, so lines are split by hand (pi's rpc.md says the same).
-const splitLines = (onLine: (line: string) => void): ((chunk: Buffer) => void) => {
-  const decoder = new StringDecoder('utf8');
-  let buffer = '';
-  return (chunk) => {
-    buffer += decoder.write(chunk);
-    let end = buffer.indexOf('\n');
-    while (end !== -1) {
-      const line = buffer.slice(0, end).replace(/\r$/u, '');
-      buffer = buffer.slice(end + 1);
-      if (line.trim() !== '') onLine(line);
-      end = buffer.indexOf('\n');
-    }
-  };
-};
-
 // Should a dialog request slip through anyway (a context-file hook, a future pi), it is
 // cancelled at once rather than left blocking the run; the operator sees it as a `raw` notice.
 const dialogMethods = ['select', 'confirm', 'input', 'editor'];
@@ -121,15 +105,9 @@ interface Wired {
 const wire = (child: ChildProcessWithoutNullStreams, command: Command): Wired => {
   const lineListeners: Wired['lineListeners'] = [];
   const exitListeners: Wired['exitListeners'] = [];
-  const exited = new Promise<number | null>((resolve) => {
-    child.once('exit', (code) => {
-      for (const listener of exitListeners) listener(code);
-      resolve(code);
-    });
-  });
+  const exited = childExit(child, exitListeners);
   // An EPIPE on stdin after pi died is reported through `exit`, not as a crash here.
   child.stdin.on('error', () => {});
-  child.on('error', () => {});
   child.stdout.on(
     'data',
     splitLines((line) => {
@@ -183,5 +161,6 @@ export const spawnPi = (options: SpawnPiOptions): AgentProcess => {
       killChildGroup(child);
     },
     stderr: stderr.text,
+    started: () => child.pid !== undefined,
   };
 };

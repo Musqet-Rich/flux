@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // A stand-in agent that writes every stdin line back to stdout unchanged, so a test can see
-// exactly what the daemon sends an agent (the shape of a message with image blocks, say).
+// exactly what the daemon sends an agent (the shape of a message with image blocks, say). Lines
+// end at a newline only (split-lines.ts), so a raw U+2028 inside one comes back in it.
 // Flags are accepted and ignored; end of stdin ends the process.
-import { createInterface } from 'node:readline';
+import { splitLines } from '../src/split-lines.ts';
 
-const input = createInterface({ input: process.stdin });
-input.on('line', (line) => {
-  if (line.trim() !== '') process.stdout.write(`${line}\n`);
-});
-input.on('close', () => {
+process.stdin.on(
+  'data',
+  splitLines((line) => {
+    process.stdout.write(`${line}\n`);
+  }),
+);
+process.stdin.on('end', () => {
   process.exit(0);
 });

@@ -255,20 +255,18 @@ test('close ends the current run and fires onExit', async () => {
   expect(children[0]?.killed).toBe(true);
 });
 
-test('interrupt kills the current run but keeps the wrapper for the next turn', async () => {
+// No line ends an interrupted run's turn, so its exit is the supervisor's only word of it.
+test('interrupt kills the current run and fires onExit', async () => {
   const { children, spawn } = rig();
   const agent = spawnOpencode({ cwd: '/w', spawn, close: { graceMs: 5 } });
-  let exited = false;
-  agent.onExit(() => {
-    exited = true;
+  const code = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
   });
   agent.send('go');
   agent.interrupt();
   await exitOf(children[0] as FakeChild);
   expect(children[0]?.killed).toBe(true);
-  expect(exited).toBe(false);
-  agent.send('again');
-  expect(children).toHaveLength(2);
+  expect(await code).toBeNull();
 });
 
 test('kill with no active run fires onExit at once', () => {
@@ -283,4 +281,16 @@ test('kill with no active run fires onExit at once', () => {
   agent.kill();
   expect(fired).toBe(true);
   expect(code).toBeNull();
+});
+
+// A missing binary emits `error` and never `exit`: unreported, the session stayed `running` for
+// good (architecture.md § Harness traps). The real spawn is safe here: nothing starts.
+test('reports a run that never started as an exit with no code', async () => {
+  const agent = spawnOpencode({ cwd: '/w', command: '/nonexistent/opencode' });
+  const code = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
+  });
+  agent.send('go');
+  expect(await code).toBeNull();
+  expect(agent.started?.()).toBe(false);
 });

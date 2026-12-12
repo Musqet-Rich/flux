@@ -1,11 +1,12 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { spawn as nodeSpawn } from 'node:child_process';
-import { StringDecoder } from 'node:string_decoder';
 
+import { childExit } from '../child-exit.ts';
 import type { AgentProcess } from '../claude/spawn-claude.ts';
 import type { CloseChildOptions } from '../close-child.ts';
 import { closeChild } from '../close-child.ts';
 import { killChildGroup } from '../kill-child-group.ts';
+import { splitLines } from '../split-lines.ts';
 import { parseOpencodeLine } from './parse-opencode-line.ts';
 
 // Write side of the opencode adapter (ADR 0027 § 3): PROCESS-PER-TURN. opencode `run` is invoked
@@ -16,10 +17,10 @@ import { parseOpencodeLine } from './parse-opencode-line.ts';
 // turn-end from the mapped `turn.ended`), so its exit is SWALLOWED. A run that exits WITHOUT
 // reaching that stop step — a provider 5xx, an OOM, a segfault mid-turn — is a crash and fires
 // `onExit` with the code so the supervisor can end the session; otherwise it would wedge in
-// `running` forever. `onExit` also fires on `close`/`kill`. Only one run is ever live at a time:
-// a `send` while a run is active is QUEUED behind it (never spawned concurrently against the same
-// `--session`), and the per-run interrupt/stop flags live on the run, not the wrapper, so an
-// interrupt can never be mis-attributed to a different child's exit.
+// `running` forever. `onExit` also fires on `interrupt`/`close`/`kill`. Only one run is ever live
+// at a time: a `send` while a run is active is QUEUED behind it (never spawned concurrently against
+// the same `--session`), and the per-run interrupt/stop flags live on the run, not the wrapper, so
+// an interrupt can never be mis-attributed to a different child's exit.
 
 type OpencodeSpawn = (command: string, args: string[], options: SpawnOptions) => ChildProcess;
 
@@ -57,23 +58,6 @@ const runArgs = (
   text,
 ];
 
-// opencode's stdout is LF-delimited JSON; split by hand (as spawn-pi.ts does) so a U+2028/U+2029
-// inside a JSON string never splits a line.
-const splitLines = (onLine: (line: string) => void): ((chunk: Buffer) => void) => {
-  const decoder = new StringDecoder('utf8');
-  let buffer = '';
-  return (chunk) => {
-    buffer += decoder.write(chunk);
-    let end = buffer.indexOf('\n');
-    while (end !== -1) {
-      const line = buffer.slice(0, end).replace(/\r$/u, '');
-      buffer = buffer.slice(end + 1);
-      if (line.trim() !== '') onLine(line);
-      end = buffer.indexOf('\n');
-    }
-  };
-};
-
 // The tail of a run's stderr, kept for the session-end reason a crash surfaces.
 const stderrTail = (): { push: (chunk: Buffer) => void; text: () => string } => {
   const max = 2000;
@@ -110,6 +94,8 @@ interface Ctx {
   pending: string[];
   closed: boolean;
   exitFired: boolean;
+  // A run's binary was missing, so nothing it was sent reached an agent.
+  unstarted: boolean;
 }
 
 const fireExit = (ctx: Ctx, code: number | null): void => {
@@ -118,21 +104,15 @@ const fireExit = (ctx: Ctx, code: number | null): void => {
   for (const listener of ctx.exitListeners) listener(code);
 };
 
-// Classify a run's exit, returning whether the wrapper should now start the next queued turn. An
-// interrupted or closed run is expected (no queue drain); a run that never reached its terminal
-// stop step crashed and is surfaced via `onExit`; a clean turn end is swallowed and the queue
-// drains. `code`/`sawStop`/`interrupting` are all read off the run that just exited.
+// Classify a run's exit, returning whether the wrapper should now start the next queued turn. Only
+// a run that reached its terminal stop step is swallowed, and the queue drains. Any other exit is
+// surfaced via `onExit`: a run that crashed, a closed one, and an interrupted one, which no line
+// will ever end, so swallowing it left the session `running` for good (architecture.md § Harness
+// traps). `code`/`sawStop` are read off the run that just exited.
 const onRunExit = (ctx: Ctx, run: Run, code: number | null): boolean => {
-  if (run.interrupting) return false;
-  if (ctx.closed) {
-    fireExit(ctx, code);
-    return false;
-  }
-  if (!run.sawStop) {
-    fireExit(ctx, code);
-    return false;
-  }
-  return true;
+  if (run.sawStop && !run.interrupting && !ctx.closed) return true;
+  fireExit(ctx, code);
+  return false;
 };
 
 const startRun = (ctx: Ctx, text: string): void => {
@@ -154,15 +134,16 @@ const startRun = (ctx: Ctx, text: string): void => {
     }),
   );
   child.stderr?.on('data', ctx.stderr.push);
-  child.on('error', () => {});
-  run.exited = new Promise<number | null>((resolve) => {
-    child.once('exit', (code) => {
+  child.on('error', () => {
+    if (child.pid === undefined) ctx.unstarted = true;
+  });
+  run.exited = childExit(child, [
+    (code) => {
       if (ctx.run === run) ctx.run = null;
-      resolve(code);
       const next = onRunExit(ctx, run, code) ? ctx.pending.shift() : undefined;
       if (next !== undefined) startRun(ctx, next);
-    });
-  });
+    },
+  ]);
   ctx.run = run;
 };
 
@@ -191,6 +172,7 @@ export const spawnOpencode = (options: SpawnOpencodeOptions): AgentProcess => {
     pending: [],
     closed: false,
     exitFired: false,
+    unstarted: false,
   };
   return {
     // opencode `run` takes the message as an argv positional; a fresh run per turn (ADR 0027). A
@@ -201,13 +183,14 @@ export const spawnOpencode = (options: SpawnOpencodeOptions): AgentProcess => {
       if (ctx.run === null) startRun(ctx, text);
       else ctx.pending.push(text);
     },
-    // Ends the CURRENT run (SIGTERM→SIGKILL of its group, close-child.ts) and drops any queued
-    // turns, without ending the wrapper: the swallowed exit keeps it alive for the next `send`.
+    // Ends the CURRENT run (SIGTERM→SIGKILL of its group, close-child.ts with no EOF stage) and
+    // drops any queued turns. Its exit fires `onExit`, as Claude's does: the session ends, and the
+    // next `send` spawns a wrapper that resumes the stored `ses_…` id.
     interrupt: () => {
       ctx.pending = [];
       if (ctx.run === null) return;
       ctx.run.interrupting = true;
-      void closeChild(ctx.run.child, ctx.run.exited, options.close);
+      void closeChild(ctx.run.child, ctx.run.exited, { ...options.close, eof: false });
     },
     onLine: (listener) => {
       ctx.lineListeners.push(listener);
@@ -223,5 +206,6 @@ export const spawnOpencode = (options: SpawnOpencodeOptions): AgentProcess => {
       else killChildGroup(ctx.run.child);
     },
     stderr: ctx.stderr.text,
+    started: () => !ctx.unstarted,
   };
 };
