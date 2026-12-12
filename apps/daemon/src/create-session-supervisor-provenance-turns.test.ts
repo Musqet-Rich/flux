@@ -36,6 +36,16 @@ const started = (emitted: FluxEvent[]): string[][] =>
     fluxEvent.isKnown(e) && e.type === 'turn.started' ? [e.payload.provenance ?? []] : [],
   );
 
+const taken = (emitted: FluxEvent[]): number[][] =>
+  emitted.flatMap((e) =>
+    fluxEvent.isKnown(e) && e.type === 'turn.started' ? [e.payload.writes ?? []] : [],
+  );
+
+const seqOf = (emitted: FluxEvent[], text: string): number[] =>
+  emitted.flatMap((e) =>
+    fluxEvent.isKnown(e) && e.type === 'msg.user' && e.payload.text === text ? [e.seq] : [],
+  );
+
 const ends = (emitted: FluxEvent[]): number =>
   emitted.filter((e) => e.type === 'turn.ended' && e.parent === undefined).length;
 
@@ -250,6 +260,8 @@ test("a write sent while the compaction's own turn runs starts no turn there and
     ['self'],
     ['manager:m1', 'operator'],
   ]);
+  // Each write is taken once: the manager's by the third turn, `later` by the fourth.
+  expect(taken(h.emitted).slice(2)).toEqual([seqOf(h.emitted, 'M'), seqOf(h.emitted, 'later')]);
   await h.supervisor.close();
 });
 
@@ -257,5 +269,9 @@ test("a wake sent while the compaction's own turn runs is not refused; it waits 
   const h = await compactingWrite('wake');
   expect(started(h.emitted)).toEqual([['operator'], ['self']]);
   expect(h.supervisor.unconsumed()).toBe(true);
+  // The turn after the compaction carries the wake, which settles its delivery.
+  await h.supervisor.send('later', [], [], null, [], 'operator');
+  await until(() => ends(h.emitted) === 4);
+  expect(started(h.emitted)[2]).toContain('wake');
   await h.supervisor.close();
 });
