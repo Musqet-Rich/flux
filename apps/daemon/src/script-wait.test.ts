@@ -127,6 +127,7 @@ test("the send's drop counts though a restart's skip range covers it", async () 
   const after = rig.log.lastSeq('kid');
   const answer = waitFrom(rig);
   dropAt(rig, after);
+  // The turn end only beats the "no turn ended" fallback, so the drop alone must say dropped.
   rig.held.addSkip('kid', after + 1, rig.log.lastSeq('kid'));
   ended(rig);
   rig.state('kid', 'idle');

@@ -27,7 +27,7 @@ export interface ScriptWaitAnswer {
   asks: string[];
   // A turn after the send ended on an error the harness flagged (an API error, a usage limit).
   error: boolean;
-  // The send never ran: its held write was dropped, or no turn ended after it.
+  // The send was dropped while held, or never taken (no turn ended after it).
   dropped: boolean;
 }
 
