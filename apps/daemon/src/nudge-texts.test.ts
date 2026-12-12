@@ -36,3 +36,9 @@ test('the estimate is four characters a token, and an image as the largest', () 
   const pdf = { mime: 'application/pdf', size: 10 };
   expect(nudgeTexts.estimate('abcdefghi', [image, pdf])).toBe(3 + 1600);
 });
+
+test('the note after a compaction tells a finished agent not to report again', () => {
+  expect(nudgeTexts.resume.startsWith('Flux: you have compacted.')).toBe(true);
+  expect(nudgeTexts.resume).toContain('done and reported before you compacted');
+  expect(nudgeTexts.resume).toContain('without reporting it again');
+});

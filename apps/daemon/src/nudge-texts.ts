@@ -11,9 +11,10 @@ const nudge = (tokens: number): string =>
 const defaultFocus = 'read .flux/state.md first';
 
 // Sent after a compaction the session's own turn set off, when nothing is held to start the next
-// turn: without it the session would sit idle mid-task (#135).
+// turn: without it the session would sit idle mid-task (#135). An agent that compacted after its
+// last report is told not to send it again, which would reach its manager twice.
 const resume =
-  'Flux: you have compacted. Read .flux/state.md and carry on with the task you were on. If you were waiting on an answer from the operator or a manager, end your turn without acting.';
+  'Flux: you have compacted. Read .flux/state.md and carry on with the task you were on. If you were waiting on an answer from the operator or a manager, or the task was done and reported before you compacted, end your turn without acting and without reporting it again.';
 
 // The focus when the notes were not written in the nudge turn, so notes left by an earlier
 // sequence are never read back as current.

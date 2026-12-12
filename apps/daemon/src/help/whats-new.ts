@@ -19,6 +19,7 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'The note after a compaction tells an agent whose task was done and reported not to report it again.',
       "A manager's or the operator's /compact that lands inside a running turn no longer hides that turn's missing report; only the agent's own flux_compact pauses it.",
       "Up in the app's message box recalls only the operator's own messages, not a manager's, a script's or Flux's, so Enter cannot resend one as the operator's.",
     ],
