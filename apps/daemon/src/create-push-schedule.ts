@@ -96,12 +96,15 @@ const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<v
   const at = s.now();
   const delay = (settings.pushDelayMinutes ?? 0) * minute;
   const hold = delay > 0 && active(s, settings, at);
-  const item: PendingPush = { ...push, arrived: at, due: hold ? at + delay : at, step: 'push' };
-  if (hold || quietHours(settings, at)) {
-    s.o.pending.put(item);
+  const quiet = quietHours(settings, at);
+  if (hold || quiet) {
+    // Due now but in quiet hours: held from the start, so its reminder counts from when it goes.
+    // One delayed by `pushDelayMinutes` is marked held only if its due tick is still quiet.
+    const step = hold ? 'push' : 'held';
+    s.o.pending.put({ ...push, arrived: at, due: hold ? at + delay : at, step });
     return Promise.resolve();
   }
-  s.o.pending.put({ ...item, step: 'reminder', due: at + reminderMs });
+  s.o.pending.put({ ...push, arrived: at, step: 'reminder', due: at + reminderMs });
   return send(s, push.message);
 };
 

@@ -1,6 +1,6 @@
 # 0060: Quiet pushes
 
-Status: accepted, 2026-12-12. Amends ADR 0042 § 13 (the single judge), §§ 10–11 (escalation pushes), § 20 (the context-red push), ADR 0049 (the reply as an idle push) and `architecture.md` § Notifications. Asked for by the operator: too many pushes reach the phone. The operator settled the draft's two open questions: a "needs you" item that arrives while the operator is not active is pushed at once (§ 2.2), and context housekeeping is never pushed (§ 1).
+Status: accepted, 2026-12-12. Amends ADR 0042 § 13 (the single judge), §§ 10–11 (escalation pushes), § 20 (the context-red push), § 22 (a routed child's pushes are muted: a first urgent from a routed child still rings, § 4), ADR 0049 (the reply as an idle push) and `architecture.md` § Notifications. Asked for by the operator: too many pushes reach the phone. The operator settled the draft's two open questions: a "needs you" item that arrives while the operator is not active is pushed at once (§ 2.2), and context housekeeping is never pushed (§ 1).
 
 ## Context
 
@@ -35,7 +35,7 @@ The live frame's `alert` stamp (ADR 0042 § 13) keeps marking classes 2 and 3, s
    - the item is seen: a device shows that session (`presence.set`) after the item arrived;
    - the session is archived.
 
-The pending items are kept in a table (`push_pending`: session, item seq, class, due time, step), so a restart neither loses nor repeats a push. A push that falls due while the daemon is down goes out once at start.
+The pending items are kept in a table (`push_pending`: session, item seq, class, due time, step), so a restart neither loses nor repeats a push. A push that falls due while the daemon is down goes out once at start, and its reminder, if still owed, follows an hour later.
 
 ### 3. Settings
 
@@ -50,7 +50,7 @@ These are new fields in the box's settings (ADR 0015). Every one is optional on 
 
 The `notify` payload gains `urgent?: true`. It is meaningful only with `level: 'blocked'`; on any other level the box drops it before logging. `flux_notify` gains an optional `urgent: boolean` parameter, described as "for something that cannot wait, such as a production outage: pushes even in quiet hours; never for routine blocks". This is not a new level: `isNotify` checks only `level` and `summary`, so an older PWA or daemon reads an urgent notify as a plain `blocked`, and a newer PWA reads an older box's `blocked` as not urgent.
 
-To limit abuse, each session gets one urgent push per 10 minutes. Any further urgent push in that time is handled as "needs you", and the feed shows that it was demoted.
+To limit abuse, each session gets one urgent push per 10 minutes. Any further urgent push in that time is handled as "needs you", and the feed shows that it was demoted. A first urgent from a routed child bypasses ADR 0042 § 22's mute and rings the phone; a demoted one is muted like any routed `blocked`.
 
 ### 5. Foreground presence
 
