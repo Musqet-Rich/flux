@@ -86,12 +86,21 @@ test('the field marshal reports to nobody and notifies only on the turns nobody 
   expect(text).toContain('You have no flux_ask');
 });
 
-// ADR 0061 § 5, as the operator confirmed it: a manager, the field marshal included, pushes what
-// needs the operator; a captain is told nothing of the kind (its manager decides for it).
-test.each(['fm', 'gen', 'orph'])('manager %s sends blocked and needs notifies with push', (s) => {
-  expect(prompt(s)).toContain(
-    'Send a blocked notify, and any notify whose `needs:` is not exactly `none`, with push: true.',
-  );
+// ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field
+// marshal, an orphaned general) pushes what needs the operator; a routed general and a captain,
+// whose pushes are never sent, are told nothing of the kind.
+const ring =
+  'Send a blocked notify, and any notify whose `needs:` is not exactly `none`, with push: true.';
+
+test.each(['fm', 'orph'])(
+  'top-level manager %s sends blocked and needs notifies with push',
+  (s) => {
+    expect(prompt(s)).toContain(ring);
+  },
+);
+
+test.each(['gen', 'cap'])('routed session %s is not told to push', (s) => {
+  expect(prompt(s)).not.toContain('push: true');
 });
 
 test('an orphaned general keeps the manager lines but reports to no archived marshal', () => {
