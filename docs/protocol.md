@@ -219,7 +219,7 @@ type FluxEvent =
         manager?: string; // the manager session that answered with flux_session_answer; `by` is 'device' then
       }
     > // aborted: the agent gave up waiting (operator interrupt), answer is ''
-  | Envelope<'notify', { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true }> // `urgent` only on `blocked` (ADR 0060 § 4): the box drops it on any other level
+  | Envelope<'notify', { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: boolean }> // `urgent` only on `blocked` (ADR 0060 § 4): the box writes only `true` and drops it on any other level; `false` reads as absent
   | Envelope<'file.offered', { attachment: Attachment; note?: string }> // the agent offered a file to download (flux_file_send, ADR 0036)
 
   // code
@@ -651,8 +651,8 @@ interface FluxSettings {
   contextHighTokens?: number; // a session is `high` (amber) above this many tokens of context; default 150000, at least 50000 (ADR 0042 § 20)
   contextRedTokens?: number; // and `red` above this; default 300000, at least 120000 and above contextHighTokens, judged against the stored value of whichever a patch leaves out (`bad_params` otherwise). Both optional so a device's guard passes against a daemon from before them; the daemon that has them always sends both. Changing either re-levels every session at once, silently
   routing?: boolean; // the routing kill switch (ADR 0042 § 15), default true; sent, and accepted in a patch, only while the box's chain gate is open (`bad_params` otherwise). Setting it false sends every open ask and waking inbox entry to the phone now (an `escalated` row with reason `routing_off`), drops queued digest entries and returns the box to flat notifications; setting it true again routes only new events
-  quietHours?: { from: string; to: string } | null; // ADR 0060 § 3: `HH:MM` to `HH:MM` in the box's time zone, inside which only an urgent push goes out; default null (none); null in a patch clears it
-  mutedUntil?: string | null; // an ISO time until which only an urgent push goes out (the device's "Mute 2h"); default null; null in a patch clears it
+  quietHours?: { from: string; to: string } | null; // ADR 0060 § 3: `HH:MM` to `HH:MM` (never equal) in the box's time zone, inside which only an urgent push goes out; default null (none); null in a patch clears it
+  mutedUntil?: string | null; // an ISO date-time with a zone (`Z` or an offset) until which only an urgent push goes out (the device's "Mute 2h"); default null; null in a patch clears it
   activeWindowMinutes?: number; // how recent a write, foreground report or control-socket use must be for the operator to count as active; whole minutes 0 to 120, default 10
   pushDelayMinutes?: number; // how long a "needs you" push waits while the operator is active; whole minutes 0 to 120, default 15. The four quiet-push fields are optional so a device's guard passes against a daemon from before them; the daemon that has them always sends them, and stores them in a row of their own so an older daemon still reads its `flux` row
   askTool?: boolean; // whether new sessions get the `flux_ask` tool, default true; sent always, chain gate or not. Off drops `flux_ask` from the Flux tools of every session spawned after the change (created, respawned or resumed); a running session keeps the tools it was spawned with, and the box refuses its `flux_ask` once it was spawned without one. Optional so a device's guard passes against a daemon from before it; a device offers the switch only when the box sends it, since an older daemon's patch guard refuses the key

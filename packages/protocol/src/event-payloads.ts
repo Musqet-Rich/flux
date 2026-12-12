@@ -147,8 +147,9 @@ export interface EventPayloads extends RoutingPayloads {
     manager?: string;
   };
   // `urgent` (ADR 0060 § 4) rides only on `blocked`: pushed even in quiet hours or a mute. A
-  // reader that predates it sees a plain `blocked`.
-  notify: { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true };
+  // reader that predates it sees a plain `blocked`. The box writes only `true`; `false` reads as
+  // absent, so a stray boolean never turns a valid notify into an unknown event.
+  notify: { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: boolean };
   // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
   // at the call, stored with the session's attachments and read back with `attach.read`; `note`
   // is the agent's line about it, when it gave one.
@@ -333,7 +334,7 @@ export const eventPayloads: PayloadGuards = {
     isRecord(v) &&
     isOneOf(v['level'], ['info', 'done', 'blocked']) &&
     isString(v['summary']) &&
-    isOptional(v['urgent'], (u) => u === true),
+    isOptional(v['urgent'], isBoolean),
   'file.offered': (v): v is EventPayloads['file.offered'] =>
     isRecord(v) && attachment.is(v['attachment']) && isOptional(v['note'], isString),
   'files.changed': (v): v is EventPayloads['files.changed'] =>

@@ -130,6 +130,7 @@ const cases: [EventType, unknown, boolean][] = [
   ['notify', { level: 'done', summary: 's' }, true],
   ['notify', { level: 'urgent', summary: 's' }, false],
   ['notify', { level: 'blocked', summary: 's', urgent: true }, true],
+  ['notify', { level: 'blocked', summary: 's', urgent: false }, true],
   ['notify', { level: 'blocked', summary: 's', urgent: 'yes' }, false],
   ['file.offered', { attachment: offered }, true],
   ['file.offered', { attachment: offered, note: 'The report you asked for' }, true],

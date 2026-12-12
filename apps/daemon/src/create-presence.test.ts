@@ -40,6 +40,8 @@ test('the last foreground report is kept, whichever session it shows', () => {
   presence.set(tab, 's1');
   expect(presence.foregroundAt()).toBeNull();
   presence.set(tab, null, true);
+  clock.now = 8;
+  presence.set(tab, 's1');
   clock.now = 9;
   presence.set(tab, null, false);
   expect(presence.foregroundAt()).toBe(5);

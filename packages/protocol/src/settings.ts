@@ -117,12 +117,20 @@ const isWindow = (v: unknown): v is number => isInteger(v, 0) && v <= 120;
 
 const isClock = (v: unknown): v is string => isString(v) && /^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(v);
 
+// `from` equal to `to` would be ambiguous (never quiet, or always), so it is refused.
 const isQuietHours = (v: unknown): v is QuietHours | null =>
   v === null ||
-  (isRecord(v) && onlyKeys(v, ['from', 'to']) && isClock(v['from']) && isClock(v['to']));
+  (isRecord(v) &&
+    onlyKeys(v, ['from', 'to']) &&
+    isClock(v['from']) &&
+    isClock(v['to']) &&
+    v['from'] !== v['to']);
+
+// A full ISO date-time with a zone; `Date.parse` alone takes "2026" or "Dec 12".
+const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
 
 const isInstant = (v: unknown): v is string | null =>
-  v === null || (isString(v) && !Number.isNaN(Date.parse(v)));
+  v === null || (isString(v) && isoInstant.test(v) && !Number.isNaN(Date.parse(v)));
 
 // The quiet-push fields (ADR 0060 § 3), the same in a full read and a patch.
 const isQuiet = (v: Record<string, unknown>): boolean =>
