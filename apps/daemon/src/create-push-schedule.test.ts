@@ -55,7 +55,7 @@ const push = (cls: PushClass, summary: string, session = 's1', seq = 1) => ({
 // Quiet hours around noon, so the start is inside them.
 const quietNoon = { quietHours: { from: '11:00', to: '13:00' } };
 
-// The per-session urgent limit is the notifier's (create-notifier-classes.test.ts).
+// The per-session urgent limit is taken at log time (urgent-slots.test.ts).
 test('urgent goes at once, every time, even in quiet hours or a mute', async () => {
   const quiet = setup(quietNoon);
   await quiet.schedule.offer(push('urgent', 'u1'));
@@ -151,6 +151,20 @@ test('short quiet hours: the reminder counts an hour from the held push, not fro
   await at(schedule, 30 * minute);
   expect(sent).toEqual(['n1']);
   await at(schedule, 60 * minute);
+  await at(schedule, 90 * minute - 1);
+  expect(sent).toEqual(['n1']);
+  await at(schedule, 90 * minute);
+  expect(sent).toEqual(['n1', 'n1']);
+});
+
+test('held by pushDelayMinutes into quiet hours: the reminder counts from the push', async () => {
+  const { schedule, sent, at } = setup({ quietHours: { from: '12:10', to: '12:30' } });
+  schedule.wrote('s2');
+  await schedule.offer(push('needs', 'n1'));
+  await at(schedule, 15 * minute);
+  expect(sent).toEqual([]);
+  await at(schedule, 30 * minute);
+  expect(sent).toEqual(['n1']);
   await at(schedule, 90 * minute - 1);
   expect(sent).toEqual(['n1']);
   await at(schedule, 90 * minute);

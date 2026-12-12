@@ -21,9 +21,6 @@ export interface AutoCompact {
   chain: (session: string) => boolean;
   // Auto-compact is on for the session: a `chain` manager on Claude, not switched off.
   governs: (session: string) => boolean;
-  // Its red crossing is held back, since its due compaction will run first: governed, with a
-  // trigger below red (a failure's uncapped trigger may sit above it).
-  quiet: (session: string) => boolean;
   // A turn other than a `self` one ended; true when the compaction is due now.
   turnEnded: (session: string) => boolean;
   // Due, and no compaction's first reading is still pending.
@@ -124,8 +121,6 @@ export const createAutoCompact = (options: Options): AutoCompact => {
     },
     chain,
     governs,
-    quiet: (session) =>
-      governs(session) && autoCompactRules.trigger(get(session), red(session)) < red(session),
     turnEnded: (session) => {
       const c = sessions.context(session);
       if (!governs(session) || c.held !== null || c.tokens === null) return false;

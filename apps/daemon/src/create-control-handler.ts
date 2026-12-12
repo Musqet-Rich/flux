@@ -30,6 +30,9 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
   // create-ask-tool-spawns.ts); absent in tests that skip it, where every agent but a chain
   // manager has it.
   askWithheld?: (session: string) => boolean;
+  // Takes the session's urgent push slot (ADR 0060 § 4, create-push-schedule.ts) and returns what
+  // gives it back, or null when it had one; absent, every urgent notify is urgent.
+  urgentSlot?: (session: string) => (() => void) | null;
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;
@@ -99,11 +102,7 @@ const ask = async (
   supervisor.waiting(true);
   const open = { askId, session, question, ...choices };
   const answer = await options.asks.ask(open, timeoutMs, signal);
-  // The operator's own answer puts them at the session (ADR 0042 § 20); a manager's does not.
-  supervisor.waiting(
-    false,
-    answer.by === 'device' && answer.manager === undefined ? 'operator' : 'other',
-  );
+  supervisor.waiting(false);
   append({ type: 'ask.answered', payload: { askId, ...answer } });
   // A manager's answer (ADR 0042 § 9) is audited after the answer itself, on the asking
   // session's log, so the timeline reads the answer and then who gave it.
@@ -158,27 +157,30 @@ const refuseAsk = (
   }
 };
 
-// Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped.
-const notifyPayload = ({
-  level,
-  summary,
-  urgent,
-}: {
-  level: 'info' | 'done' | 'blocked';
-  summary: string;
-  urgent?: boolean;
-}): { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true } => ({
-  level,
-  summary,
-  ...(level === 'blocked' && urgent === true ? { urgent: true as const } : {}),
-});
+type NotifyRequest = Extract<ControlRequest, { type: 'notify' }>;
+
+// Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped. One past its
+// session's limit is logged as a plain `blocked`, marked `demoted` so the feed can say so. A slot
+// taken for a notify that then fails to log is given back, since nothing rang.
+const notify = (options: ControlHandlerOptions, session: string, r: NotifyRequest): void => {
+  const { level, summary } = r;
+  const urgent = level === 'blocked' && r.urgent === true;
+  const back = urgent ? options.urgentSlot?.(session) : undefined;
+  const mark = back === null ? { demoted: true as const } : { urgent: true as const };
+  const payload = urgent ? { level, summary, ...mark } : { level, summary };
+  let event: FluxEvent;
+  try {
+    event = options.log.append(session, { type: 'notify', payload });
+  } catch (error) {
+    back?.();
+    throw error;
+  }
+  options.emit(event);
+};
 
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
-  const append = (session: string, input: EventInput): void => {
-    options.emit(options.log.append(session, input));
-  };
   return async (request, signal) => {
     if (request.type === 'pair') return { url: options.pairingUrl() };
     if (request.type === 'devices.rm') {
@@ -212,7 +214,7 @@ export const createControlHandler = (
     const refused = supervisor.refusal(request.type);
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
-      append(record.session, { type: 'notify', payload: notifyPayload(request) });
+      notify(options, record.session, request);
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);

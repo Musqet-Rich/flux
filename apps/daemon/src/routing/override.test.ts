@@ -145,13 +145,6 @@ test('a detach drops the entries about it; a re-parent drops only its context-hi
   expect(notified(t, 'c2')).toBe('high');
 });
 
-test('the phone has already heard: contextNotified never drops below contextPushed', () => {
-  const t = routerHarness();
-  t.sessions.setContext('c', { ...t.sessions.context('c'), notified: 'red', pushed: 'red' });
-  t.router.detaching('c', null);
-  expect(notified(t, 'c')).toBe('red');
-});
-
 test('with the chain gate closed nothing moves', () => {
   const t = routerHarness(false);
   archive(t, 'g');

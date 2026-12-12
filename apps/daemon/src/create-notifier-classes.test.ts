@@ -24,14 +24,12 @@ const setup = async (muted: NotifyKind[] = [], rule?: PhoneRule, answering = fal
   await createDeviceStore({ db }).identity();
   const offered: ScheduledPush[] = [];
   const cancelled: string[] = [];
-  const clock = { now: 0 };
   const notifier = await createNotifier({
     push: createPushStore(db),
     subject: 'mailto:ops@example.com',
     enabled: (kind) => !muted.includes(kind),
     ...(rule === undefined ? {} : { rule }),
     answering: () => answering,
-    now: () => clock.now,
     timing: {
       offer: (push) => {
         offered.push(push);
@@ -50,7 +48,7 @@ const setup = async (muted: NotifyKind[] = [], rule?: PhoneRule, answering = fal
     expect(alert).toBe(push !== undefined);
     return push?.cls ?? null;
   };
-  return { judge, offered, cancelled, clock };
+  return { judge, offered, cancelled };
 };
 
 const notify = (level: string, summary: string, extra: object = {}) =>
@@ -80,34 +78,25 @@ test('urgent counts only when exactly true; a plain blocked is "needs you"', asy
   expect(judge(notify('done', 'shipped', { urgent: true }))).toBe('progress');
 });
 
-const minute = 60_000;
 const ringing = (seq: number) =>
   event('notify', { level: 'blocked', summary: 'prod is down', urgent: true }, seq);
+// A second urgent within the session's 10 minutes, as the control handler logs it (urgent-slots.ts).
+const demoted = (seq: number) =>
+  event('notify', { level: 'blocked', summary: 'prod is down', demoted: true }, seq);
 
-test('a second urgent within 10 minutes is judged as a plain blocked: "needs you" when flat', async () => {
-  const { judge, clock } = await setup();
-  expect(judge(ringing(1))).toBe('urgent');
-  clock.now = 10 * minute - 1;
-  expect(judge(ringing(2))).toBe('needs');
-  clock.now = 10 * minute;
-  expect(judge(ringing(3))).toBe('urgent');
-  const off = await setup(['ask']);
-  expect(off.judge(ringing(1))).toBe('urgent');
-  expect(off.judge(ringing(2))).toBeNull();
-});
-
-test("a routed child's second urgent within 10 minutes is muted like its plain blocked", async () => {
-  const { judge, clock } = await setup([], () => ({ kind: 'mute' }));
-  expect(judge(ringing(1))).toBe('urgent');
-  clock.now = 9 * minute;
-  expect(judge(ringing(2))).toBeNull();
-  expect(judge(notify('blocked', 'stuck'))).toBeNull();
-});
-
-test('the urgent limit is per session', async () => {
+test('a demoted urgent is judged as a plain blocked: "needs you" when flat', async () => {
   const { judge } = await setup();
+  expect([judge(ringing(1)), judge(demoted(2))]).toEqual(['urgent', 'needs']);
+  const off = await setup(['ask']);
+  expect([off.judge(ringing(1)), off.judge(demoted(2))]).toEqual(['urgent', null]);
+});
+
+// Urgent overrides ADR 0042 § 22's mute of a routed child; a demoted one does not.
+test("a routed child's demoted urgent is muted like its plain blocked", async () => {
+  const { judge } = await setup([], () => ({ kind: 'mute' }));
   expect(judge(ringing(1))).toBe('urgent');
-  expect(judge({ ...ringing(2), session: 's2' })).toBe('urgent');
+  expect(judge(demoted(2))).toBeNull();
+  expect(judge(notify('blocked', 'stuck'))).toBeNull();
 });
 
 test('asks, blocks and reports that need something are "needs you", under notifyOnAsk', async () => {

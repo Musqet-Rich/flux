@@ -144,9 +144,8 @@ export interface SessionSupervisor {
     draftOf?: number,
     ride?: () => RideAlong | null,
   ) => Promise<number>;
-  // A flux_ask in flight: waiting_user while true, back to running when answered. `from` is who
-  // answered: the operator's answer marks the turn as theirs, as their write would.
-  waiting: (on: boolean, from?: SendFrom) => void;
+  // A flux_ask in flight: waiting_user while true, back to running when answered.
+  waiting: (on: boolean) => void;
   interrupt: () => void;
   close: () => Promise<void>;
   // The agent's group is SIGKILLed now, nothing awaited (a shutdown that cannot wait).

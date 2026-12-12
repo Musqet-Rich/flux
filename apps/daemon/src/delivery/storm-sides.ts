@@ -13,7 +13,7 @@ import { routePlan } from '../routing/route-plan.ts';
 // What § 11's storms and breaker do to the outside (ADR 0042, create-storms.ts): an entry leaving
 // the inbox for the phone (an `escalated` row with reason `storm` on the child's log, then a push
 // under the operator's notify toggles unless the phone already has it, as § 10's escalation), the
-// parent's note, and the `storm` pushes, sent unless all three notify toggles are off.
+// parent's note, and the `storm` pushes, sent under `notifyOnAsk`.
 
 export interface SidesOptions {
   log: EventLog;
@@ -48,8 +48,8 @@ export interface StormSides {
 }
 
 const storm = (o: SidesOptions, session: string, summary: string): void => {
-  const flux = o.settings.get();
-  if (!flux.notifyOnAsk && !flux.notifyOnIdle && !flux.notifyOnDone) return;
+  // "Needs you" (ADR 0060 § 1), so under its toggle.
+  if (!o.settings.get().notifyOnAsk) return;
   o.push({ session, type: 'storm', summary: clipLine(summary) });
 };
 
@@ -105,7 +105,11 @@ export const stormSides = (o: SidesOptions): StormSides => {
       storm(o, manager, `"${title}" is paused: over 24 wakes in an hour. Send to it to resume.`);
     },
     batch: (manager) => {
-      const waking = o.inbox.entries(manager, ['queued']).filter((e) => e.waking);
+      // A `context-high` entry stays: it is never pushed (ADR 0060 § 1), so it waits for the
+      // manager's next wake.
+      const waking = o.inbox
+        .entries(manager, ['queued'])
+        .filter((e) => e.waking && e.kind !== 'context-high');
       const told = waking.filter((e) => escalate(o, e) && allowed(e));
       if (told.length === 0) return;
       const lines = told.map((e) => `${titleOf(o.sessions, e.child)} ${e.kind}`).join('; ');

@@ -12,19 +12,17 @@ import { openDatabase } from './open-database.ts';
 // The handler behind the control socket, with a recording supervisor: an ask parks the session
 // in waiting_user and an interrupted agent (its socket gone) releases it as aborted.
 
-// A supervisor that records what it is sent and every waiting change, with who answered.
+// A supervisor that records what it is sent and every waiting change.
 const recording = () => {
   const waiting: boolean[] = [];
-  const answeredBy: unknown[] = [];
   const sends: string[] = [];
   const supervisor: SessionSupervisor = {
     send: (text) => {
       sends.push(text);
       return Promise.resolve(1);
     },
-    waiting: (on, from) => {
+    waiting: (on) => {
       waiting.push(on);
-      if (!on) answeredBy.push(from);
     },
     interrupt: () => {},
     close: () => Promise.resolve(),
@@ -45,7 +43,7 @@ const recording = () => {
     inFlight: () => ({ turn: [], queued: [] }),
     managerCompact: () => Promise.resolve(0),
   };
-  return { supervisor, waiting, answeredBy, sends };
+  return { supervisor, waiting, sends };
 };
 
 // `gate` is the chain gate the handler's `chainOpen` reports (ADR 0042 § 1).
@@ -62,7 +60,7 @@ const setup = (gate = false, askTool?: AskToolSpawns) => {
     base: 'HEAD',
     harness: 'pi',
   });
-  const { supervisor, waiting, answeredBy, sends } = recording();
+  const { supervisor, waiting, sends } = recording();
   const asks = createAskRegistry();
   const handle = createControlHandler({
     log,
@@ -89,7 +87,7 @@ const setup = (gate = false, askTool?: AskToolSpawns) => {
     chainOpen: () => gate,
     ...(askTool === undefined ? {} : { askWithheld: askTool.withheld }),
   });
-  return { handle, log, sessions, waiting, answeredBy, asks, sends };
+  return { handle, log, sessions, waiting, asks, sends };
 };
 
 test('an ask whose connection drops is answered as aborted and the session stops waiting', async () => {
@@ -144,18 +142,6 @@ test('flux_ask is refused for an agent spawned without it, judged by its spawn',
   spawns.spawned('s1', false);
   spawns.forget('s1');
   expect(spawns.withheld('s1')).toBe(false);
-});
-
-// ADR 0042 § 20: the operator's own answer puts them at the session; a manager's does not.
-test("the operator's answer marks the turn as theirs, a manager's does not", async () => {
-  const { handle, answeredBy, asks } = setup();
-  const byDevice = handle({ type: 'ask', session: 's1', question: 'go on?' });
-  asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes');
-  await byDevice;
-  const byManager = handle({ type: 'ask', session: 's1', question: 'and now?' });
-  asks.answer(String(asks.openFor('s1')[0]?.askId), 'yes', 'mgr');
-  await byManager;
-  expect(answeredBy).toEqual(['operator', 'other']);
 });
 
 // ADR 0042 § 19: the report gate's check follows the chain gate through `chainOpen`, and only reads.

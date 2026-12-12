@@ -17,7 +17,7 @@ import type { RestartPause } from './restart-pause.ts';
 //    set stays set, since only the operator lifts it, unless no `chain` manager is left. After any other start the deliveries pause
 //    is set if a `chain` manager exists, and cleared if none does (restart-pause.ts), and one
 //    `restarted` push names the interrupted managers, the held writes dropped (§ 20) and the
-//    waking entries now held back, if one of those exists and a notify toggle is on. A start that
+//    waking entries now held back, if one of those exists and `notifyOnAsk` is on. A start that
 //    finds the pause already set (a crash loop) pushes only for held writes or interrupted turns.
 // 4. Settled inbox entries older than a day are pruned (slice gap G3).
 // 5. § 6's late completion judges each manager's last turn from before the stop (`recheck`),
@@ -71,9 +71,6 @@ const summary = (o: RestartOptions, held: readonly PushMessage[], named: string[
   return words.join(' ');
 };
 
-const anyToggle = (flux: FluxSettings): boolean =>
-  flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
-
 const notice = (o: RestartOptions, f: RestartFacts, named: string[], push: Push): void => {
   const managers = o.sessions.list().filter((s) => s.chain === true && s.archived !== true);
   const already = o.pause.paused();
@@ -84,7 +81,8 @@ const notice = (o: RestartOptions, f: RestartFacts, named: string[], push: Push)
   const news = f.held.length > 0 || named.length > 0;
   const session = f.held[0]?.session ?? named[0] ?? managers[0]?.session;
   if (session === undefined || !(news || (n > 0 && !already))) return;
-  if (!anyToggle(o.settings.get())) return;
+  // "Needs you" (ADR 0060 § 1), so under its toggle.
+  if (!o.settings.get().notifyOnAsk) return;
   void push({ session, type: 'restarted', summary: summary(o, f.held, named, n) });
 };
 

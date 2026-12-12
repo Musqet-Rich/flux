@@ -60,13 +60,13 @@ test('an interrupt that dropped a write skips the due compaction once, and it st
   expect(h.sequence.admit('carry on', 'operator', true)).toBe('start');
 });
 
-test('a crash during it is a failure: the trigger moves and the idle push says so', async () => {
+test('a crash during it is a failure: the trigger moves and the router hears', async () => {
   const h = manager();
   h.read(320_000);
   await h.sequence.turnEnded(ended);
   expect(await h.sequence.exited('other')).toBe(false);
   expect(row(h)).toMatchObject({ due: 0, uncapped: 1, trigger_tokens: 370_000 });
-  expect(h.tracker.tracker.idleNote('s1')?.text).toContain('the agent crashed');
+  expect(h.tracker.failures()).toEqual([['s1', 'red', 320_000, true]]);
 });
 
 test('after a self-update it runs again while due, and delivers directly once not', async () => {

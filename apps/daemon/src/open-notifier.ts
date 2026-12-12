@@ -1,4 +1,5 @@
 import { answersOperator } from './answers-operator.ts';
+import { boxPush } from './box-push.ts';
 import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
 import type { Presence } from './create-presence.ts';
@@ -28,10 +29,11 @@ const notifyEnabled =
     return kind === 'idle' ? flux.notifyOnIdle : flux.notifyOnDone;
   };
 
-// The operator's toggles, read per event, the context tracker's line for an idle push (ADR 0042
-// § 20), the router's phone rule for a routed box (§ 13), and whether each turn answers the
+// The operator's toggles, read per event, the router's phone rule for a routed box (ADR 0042
+// § 13), and whether each turn answers the
 // operator and whether a device shows its session, so an operator turn's reply is its status
 // (ADR 0049). The supervisor pool is built after the notifier, so it is reached through a getter.
+// The box's own pushes (`notifier.push`) go through the schedule too (box-push.ts).
 export const openNotifier = async (
   services: Services,
   subject: string,
@@ -45,18 +47,18 @@ export const openNotifier = async (
     pending: services.push.pending,
     settings: services.settings.get,
     foregroundAt: presence.foregroundAt,
-    send: (message) => notifier.push(message),
+    send: (message) => sender.push(message),
     ...(every === undefined ? {} : { every }),
   });
-  const notifier = await createNotifier({
+  const sender = await createNotifier({
     push: services.push,
     subject,
     enabled: notifyEnabled(services),
-    idleNote: services.context.idleNote,
     rule: services.router.judge,
     answering: answersOperator(pool),
     viewing: presence.viewing,
     timing: pushes,
   });
+  const notifier: Notifier = { ...sender, push: boxPush(pushes.offer) };
   return { notifier, presence, pushes };
 };

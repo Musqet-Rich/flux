@@ -80,7 +80,7 @@ const setup = async (replies: Mapped[], settings: FluxSettings = flux) => {
       settings: { get: () => settings },
       now: () => new Date(clock.now),
     });
-    built.connect({ emitEphemeral: () => {}, push: () => Promise.resolve() });
+    built.connect({ emitEphemeral: () => {} });
     return built;
   };
   const h = await sessionHarness({}, adapter, echo, tracker, () => ({

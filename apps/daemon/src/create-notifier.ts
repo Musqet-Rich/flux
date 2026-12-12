@@ -1,7 +1,6 @@
-import type { Ephemeral, FluxEvent, Wire } from '@flux/protocol';
+import type { FluxEvent } from '@flux/protocol';
 import { base64url, fluxEvent } from '@flux/protocol';
 
-import type { IdleNote } from './context-pushes.ts';
 import type { PushStore } from './create-push-store.ts';
 import type { ReplyPush } from './operator-reply.ts';
 import { operatorReply } from './operator-reply.ts';
@@ -32,12 +31,9 @@ export interface Judgement {
 export interface Notifier {
   // Judges at once, before the caller broadcasts the event; the push itself completes later.
   notify: (event: FluxEvent) => Judgement;
-  // A push that is not an event's, such as `context-red` (create-context-tracker.ts), sent as
-  // given; the caller has already applied its own rule for whether to send.
+  // A push that is not an event's, sent as given; the caller has already applied its own rule for
+  // whether to send. open-notifier.ts puts the box's own pushes through the schedule here.
   push: (message: PushMessage) => Promise<void>;
-  // An ephemeral's live frame: a `session.context` frame the tracker marked `ring: true` (it
-  // pushed for it, ADR 0042 § 20) carries the same `alert` stamp as an event worth a push.
-  ephemeralFrame: (data: Ephemeral) => Wire;
   // base64url of the raw VAPID public key, handed to devices in `hello`.
   vapidPublicKey: string;
 }
@@ -69,10 +65,6 @@ export interface NotifierOptions {
   push: PushStore;
   subject: string;
   enabled?: (kind: NotifyKind) => boolean;
-  // A line added to a session's idle push, once, such as the context size of a red crossing in
-  // the turn (create-context-tracker.ts). A forced one is sent even with idle pushes off: it
-  // carries a push folded into this one (ADR 0042 § 20).
-  idleNote?: (session: string) => IdleNote | null;
   // ADR 0042 § 13's rules for a routed box; flat for every event when absent.
   rule?: PhoneRule;
   // Whether the session's running turn answers the operator's own message, read at its
@@ -82,11 +74,9 @@ export interface NotifierOptions {
   viewing?: (session: string) => boolean;
   timing?: PushTiming;
   fetch?: typeof fetch;
-  // The clock for the per-session urgent limit (ADR 0060 § 4); `Date.now` when absent.
-  now?: () => number;
 }
 
-// `type` is an event type, or a push type of its own (`context-red`); an older service worker
+// `type` is an event type, or a push type of its own (`held`, `storm`); an older service worker
 // shows an unknown one under its default title.
 export interface PushMessage {
   session: string;
@@ -110,16 +100,14 @@ const asksFor = (summary: string): boolean => {
 
 // An operator turn's reply at its idle (ADR 0049): a question, as an ask, is "needs you" under
 // `notifyOnAsk`; any other reply is progress under `notifyOnDone`, as the `done` it stands for;
-// null when its toggle is off, leaving the idle to today's rule. Its idle's note rides on it.
+// null when its toggle is off, leaving the idle to today's rule.
 const replyMessage = (
   session: string,
   reply: ReplyPush,
-  note: IdleNote | null,
   enabled: (kind: NotifyKind) => boolean,
 ): Pushed | null => {
   if (!enabled(reply.question ? 'ask' : 'done')) return null;
-  const summary = note === null ? reply.summary : `${reply.summary} ${note.text}`;
-  const message = { session, type: reply.question ? 'ask' : 'notify', summary };
+  const message = { session, type: reply.question ? 'ask' : 'notify', summary: reply.summary };
   return { message, cls: reply.question ? 'needs' : 'progress' };
 };
 
@@ -142,7 +130,6 @@ const messageFor = (
   event: FluxEvent,
   wasRunning: (session: string) => boolean,
   enabled: (kind: NotifyKind) => boolean,
-  idleNote: (session: string) => IdleNote | null,
 ): Pushed | null => {
   if (!fluxEvent.isKnown(event)) return null;
   const base = { session: event.session, type: event.type };
@@ -157,11 +144,8 @@ const messageFor = (
     event.payload.state === 'idle' &&
     wasRunning(event.session)
   ) {
-    // Taken whether or not the push is sent, so a note never rides a later turn's idle push.
-    const note = idleNote(event.session);
-    if (!enabled('idle') && note?.force !== true) return null;
-    const summary = note === null ? 'Agent finished' : `Agent finished. ${note.text}`;
-    return { message: { ...base, summary }, cls: 'progress' };
+    if (!enabled('idle')) return null;
+    return { message: { ...base, summary: 'Agent finished' }, cls: 'progress' };
   }
   return null;
 };
@@ -182,50 +166,21 @@ const ruledOn = (verdict: RuledPush, enabled: (kind: NotifyKind) => boolean): bo
   return ruledClass(verdict) === 'needs' ? enabled('ask') : on.some((kind) => enabled(kind));
 };
 
-// The message for an event the phone rule judged, under the same toggles. A muted idle still
-// takes its note, and a forced one is still sent: it carries a push folded into it (§ 20). A
-// push of the idle's kind carries the note itself.
+// The message for an event the phone rule judged, under the same toggles; a mute pushes nothing.
 const ruledFor = (
-  event: FluxEvent,
+  session: string,
   verdict: Exclude<PhoneVerdict, { kind: 'flat' }>,
-  wasRunning: boolean,
   enabled: (kind: NotifyKind) => boolean,
-  idleNote: (session: string) => IdleNote | null,
 ): Pushed | null => {
-  const { session } = event;
-  if (verdict.kind === 'push') {
-    const { message } = verdict;
-    // A push standing in for the idle's (a relay's end) takes the idle's note now, so the idle
-    // after it never sends a forced one again.
-    const note = message.type === 'session.state' ? idleNote(session) : null;
-    if (!ruledOn(verdict, enabled) && note?.force !== true) return null;
-    const summary = note === null ? message.summary : `${message.summary}. ${note.text}`;
-    return { message: { session, type: message.type, summary }, cls: ruledClass(verdict) };
-  }
-  const idle = fluxEvent.isKnown(event) && event.type === 'session.state';
-  if (!idle || event.payload.state !== 'idle' || !wasRunning) return null;
-  const note = idleNote(session);
-  if (note?.force !== true) return null;
-  const summary = `Agent finished. ${note.text}`;
-  return { message: { session, type: event.type, summary }, cls: 'progress' };
+  if (verdict.kind !== 'push' || !ruledOn(verdict, enabled)) return null;
+  const { type, summary } = verdict.message;
+  return { message: { session, type, summary }, cls: ruledClass(verdict) };
 };
 
 interface Judges {
   rule: PhoneRule;
   enabled: (kind: NotifyKind) => boolean;
-  idleNote: (session: string) => IdleNote | null;
-  // Whether the session may ring urgent now, counting it when it may (`urgentLimit`).
-  urgentAllowed: (session: string) => boolean;
 }
-
-// The idle's note, taken once however many judges ask for it.
-const takenOnce = (idleNote: Judges['idleNote']): Judges['idleNote'] => {
-  let taken: { note: IdleNote | null } | null = null;
-  return (session) => {
-    taken ??= { note: idleNote(session) };
-    return taken.note;
-  };
-};
 
 // An urgent `blocked` (ADR 0060 § 4) is pushed whatever the toggles or the phone rule say; its
 // flag counts only when it is exactly `true`.
@@ -236,44 +191,24 @@ const urgentOf = (event: FluxEvent): Pushed | null => {
   return { message: { session: event.session, type: 'notify', summary }, cls: 'urgent' };
 };
 
-const urgentGapMs = 10 * 60_000;
-
-// One urgent push per session per 10 minutes (ADR 0060 § 4), kept in memory: whether the session
-// may ring urgent at this moment, counting it when it may. Entries older than the gap are pruned
-// at each check, so the map holds only the sessions that rang in the last 10 minutes.
-const urgentLimit = (now: () => number): ((session: string) => boolean) => {
-  const rang = new Map<string, number>();
-  return (session) => {
-    const at = now();
-    for (const [key, when] of rang) if (at - when >= urgentGapMs) rang.delete(key);
-    if (rang.has(session)) return false;
-    rang.set(session, at);
-    return true;
-  };
-};
-
-// The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` within the
-// session's limit goes first, whatever the verdict: urgent overrides even a routed child's mute
-// (ADR 0042 § 22). Past the limit it is judged exactly as a plain `blocked`, through the phone
-// rule's verdict, so a routed child's is muted (the feed's marker that it was demoted comes in a
-// later slice). An operator turn's reply at its idle (`reply`, judged eligible at the turn's end)
-// goes next, whatever the idle's own verdict: the `{self}` turns that may run before it mute their
-// idle for the field marshal. When its toggles keep it back, the idle is judged as without it: the
-// phone rule's, or today's when the rule leaves it flat.
+// The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` goes first,
+// whatever the verdict: urgent overrides even a routed child's mute (ADR 0042 § 22). One past the
+// session's limit was logged as a plain `blocked` marked `demoted` (create-control-handler.ts), so
+// it is judged as one, through the phone rule's verdict: a routed child's is muted. An operator
+// turn's reply at its idle (`reply`, judged eligible at the turn's end) goes next, whatever the
+// idle's own verdict: the `{self}` turns that may run before it mute their idle for the field
+// marshal. When its toggles keep it back, the idle is judged as without it: the phone rule's, or
+// today's when the rule leaves it flat.
 const pushFor = (event: FluxEvent, was: boolean, j: Judges, reply: ReplyPush | null) => {
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
   const urgent = urgentOf(event);
-  if (urgent !== null && j.urgentAllowed(event.session)) return { pushed: urgent, verdict };
-  const idleNote = takenOnce(j.idleNote);
-  const told =
-    reply === null || !was
-      ? null
-      : replyMessage(event.session, reply, idleNote(event.session), j.enabled);
+  if (urgent !== null) return { pushed: urgent, verdict };
+  const told = reply === null || !was ? null : replyMessage(event.session, reply, j.enabled);
   if (told !== null) return { pushed: told, verdict };
   const pushed =
     verdict.kind === 'flat'
-      ? messageFor(event, () => was, j.enabled, idleNote)
-      : ruledFor(event, verdict, was, j.enabled, idleNote);
+      ? messageFor(event, () => was, j.enabled)
+      : ruledFor(event.session, verdict, j.enabled);
   return { pushed, verdict };
 };
 
@@ -287,12 +222,6 @@ const isIdle = (event: FluxEvent): boolean =>
 const failed = (error: unknown): void => {
   console.error(`flux daemon: notifier: ${String(error)}`);
 };
-
-// A context frame the tracker marked `ring: true` carries the stamp; no other ephemeral does.
-const ephemeralFrame = (data: Ephemeral): Wire =>
-  data.type === 'session.context' && data.ring === true
-    ? { kind: 'ephemeral', data, alert: true }
-    : { kind: 'ephemeral', data };
 
 // Whether each session was running before this event, keeping track as events come.
 const runningTracker = (): ((event: FluxEvent) => boolean) => {
@@ -330,7 +259,6 @@ const sender = (options: NotifierOptions, vapid: VapidKeys) => {
 export const createNotifier = async (options: NotifierOptions): Promise<Notifier> => {
   const vapid: VapidKeys = await options.push.vapid();
   const enabled = options.enabled ?? ((): boolean => true);
-  const idleNote = options.idleNote ?? ((): null => null);
   const rule = options.rule ?? ((): PhoneVerdict => ({ kind: 'flat' }));
   const replies = operatorReply(options.answering ?? ((): boolean => false));
   const viewing = options.viewing ?? ((): boolean => false);
@@ -340,12 +268,6 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
     cancel: () => {},
   };
   const track = runningTracker();
-  const judges: Judges = {
-    rule,
-    enabled,
-    idleNote,
-    urgentAllowed: urgentLimit(options.now ?? Date.now),
-  };
   return {
     vapidPublicKey: base64url.encode(vapid.publicKey),
     // A failure to judge or to send is logged, never thrown into the event path: the event is
@@ -357,7 +279,7 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
         const taken = isIdle(event) ? replies.take(event.session) : null;
         const reply = taken !== null && viewing(event.session) ? null : taken;
         if (isAnswered(event)) timing.cancel(event.session);
-        const { pushed, verdict } = pushFor(event, was, judges, reply);
+        const { pushed, verdict } = pushFor(event, was, { rule, enabled }, reply);
         const judged = { alerted: pushed !== null, muted: verdict.kind === 'mute' };
         if (fluxEvent.isKnown(event)) replies.observe(event, judged);
         if (pushed === null) return { alert: false, sent: Promise.resolve() };
@@ -369,6 +291,5 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
       }
     },
     push: send,
-    ephemeralFrame,
   };
 };

@@ -3,36 +3,21 @@ import { expect, test } from 'vitest';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
 
-// ADR 0042 § 20: a nudge sequence's failure or still-red push gives a routed session's manager a
-// waking `context-high` entry: `operatorPushed` when pushed, held not deliverable when folded into
-// the exchange's idle push until that push goes or is dropped, both clocks starting then.
+// ADR 0042 § 20: a nudge sequence's failure gives a routed session's manager a waking
+// `context-high` entry; nothing is pushed (ADR 0060 § 1), so none is marked pushed or held, and it
+// is never escalated. A held entry (`stuckExempt`, left by an older build) still waits for its
+// release, both clocks starting then.
 
 const flags = (t: ReturnType<typeof routerHarness>) =>
   t.entries('g').map((e) => [e.waking, e.operatorPushed, e.stuckExempt, e.state]);
 
-test('a failure push makes the entry waking, marked by how the push went', () => {
+test('a failure makes the entry waking; a plain rise is digest', () => {
   const t = routerHarness();
-  expect(t.router.contextHigh('c', 'red', 310_000, 'pushed')).toBe(true);
-  t.router.contextHigh('c2', 'high', 200_000, 'none');
+  expect(t.router.contextHigh('c', 'red', 310_000, true)).toBe(true);
+  t.router.contextHigh('c2', 'high', 200_000);
   expect(flags(t)).toEqual([
-    [true, true, false, 'queued'],
     [true, false, false, 'queued'],
-  ]);
-});
-
-test('a folded push holds the entry until its idle push goes, then marks it pushed', () => {
-  const t = routerHarness();
-  t.router.contextHigh('c', 'red', 310_000, 'folded');
-  t.router.contextHigh('c2', 'red', 310_000, 'folded');
-  expect(flags(t)).toEqual([
-    [true, false, true, 'queued'],
-    [true, false, true, 'queued'],
-  ]);
-  t.router.contextReleased('c', true);
-  t.router.contextReleased('c2', false);
-  expect(flags(t)).toEqual([
-    [true, true, false, 'queued'],
-    [true, false, false, 'queued'],
+    [false, false, false, 'queued'],
   ]);
 });
 
@@ -50,11 +35,28 @@ test('delivery neither wakes for a held entry nor times it, until it is released
 test('a released entry escalates after its 10 minutes, and an already pushed one is not pushed', () => {
   const h = deliveryHarness();
   h.manager.state = 'running';
-  h.add({ id: 'h1', kind: 'context-high', stuckExempt: true });
+  h.add({ id: 'h1', stuckExempt: true });
   h.advance(30 * 60_000);
   h.inbox.release('c', true);
   h.advance(9 * 60_000);
   expect(h.states()['h1']).toBe('queued');
   h.advance(60_000);
   expect([h.states()['h1'], h.pushes]).toEqual(['escalated', []]);
+});
+
+// ADR 0060 § 1: escalating it would take it from the manager's inbox to nowhere, so it stays.
+test('a waking context-high entry is never escalated as stuck: it waits for the manager', () => {
+  const h = deliveryHarness();
+  h.manager.state = 'running';
+  h.add({ id: 'h1', kind: 'context-high' });
+  h.advance(60 * 60_000);
+  expect([h.states()['h1'], h.pushes, h.log.read('c', 0).events.map((e) => e.type)]).toEqual([
+    'queued',
+    [],
+    ['routed'],
+  ]);
+  h.manager.state = 'idle';
+  h.append('m', 'session.state', { state: 'idle' });
+  h.advance(5000);
+  expect(h.sent).toHaveLength(1);
 });

@@ -15,16 +15,16 @@ import { sessionHarness } from './session-harness.ts';
 // The session harness with the nudge sequence wired (ADR 0042 § 20): the real supervisor, Claude
 // adapter, tracker and held-write store, against the fake agent replaying a real capture by kind
 // (its `/compact` turns for `/compact` inputs, its other turns for the rest), with every input the
-// agent read and every push the tracker sent collected. `times` shortens the sequence's step and
-// command limits and the settle window. The stores are stateless over the one database, so the ones returned are the
-// supervisor's in all but identity.
-
-type Push = Parameters<Parameters<ContextTracker['connect']>[0]['push']>[0];
+// agent read and every rise the tracker offered the router collected (it pushes nothing, ADR
+// 0060 § 1). `times` shortens the sequence's step and command limits and the settle window. The
+// stores are stateless over the one database, so the ones returned are the supervisor's in all
+// but identity.
 
 export interface NudgeHarness extends SessionHarness {
   held: ReturnType<typeof createHeldStore>;
   comments: ReturnType<typeof createCommentStore>;
-  pushes: Push[];
+  // Each `routeHigh` call: session, level, tokens, and whether it was a sequence's failure.
+  routed: [string, string, number, boolean][];
   sent: () => unknown[];
   tracker: () => ContextTracker | null;
 }
@@ -55,15 +55,15 @@ export const nudgeHarness = async (
   times: { limits?: SequenceLimits; settleMs?: number } = {},
 ): Promise<NudgeHarness> => {
   const inputs = join(mkdtempSync(join(tmpdir(), 'flux-nudge-')), 'inputs.jsonl');
-  const pushes: Push[] = [];
+  const routed: NudgeHarness['routed'] = [];
   let tracker: ContextTracker | null = null;
   const build = (sessions: Parameters<typeof createContextTracker>[0]['sessions']) => {
     tracker = createContextTracker({ sessions, settings: { get: () => settings } });
     tracker.connect({
       emitEphemeral: () => {},
-      push: (message) => {
-        pushes.push(message);
-        return Promise.resolve();
+      routeHigh: (session, level, tokens, failed = false) => {
+        routed.push([session, level, tokens, failed]);
+        return false;
       },
     });
     return tracker;
@@ -86,7 +86,7 @@ export const nudgeHarness = async (
     ...h,
     held: createHeldStore(h.db),
     comments: createCommentStore(h.db),
-    pushes,
+    routed,
     // What the agent has read so far, in order.
     sent: (): unknown[] => lines(inputs),
     tracker: (): ContextTracker | null => tracker,

@@ -29,7 +29,6 @@ const fresh = (): TurnState => ({
   fromSend: false,
   started: false,
   ownEcho: null,
-  operatorTurn: false,
   settle: null,
   queue: Promise.resolve(),
   provenance: turnProvenance.fresh(true),

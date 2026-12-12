@@ -80,3 +80,13 @@ test('no rate_limited push while § 12’s deliveries pause is set', () => {
   expect(escalations(h, 'm')).toEqual([]);
   expect(h.pushes).toEqual([]);
 });
+
+// A `rate_limited` push is "needs you" (ADR 0060 § 1), so only `notifyOnAsk` lets it through.
+test('with notifyOnAsk off a long hold logs its row but pushes nothing', () => {
+  const h = deliveryHarness();
+  Object.assign(h.flux, { notifyOnAsk: false, notifyOnIdle: true, notifyOnDone: true });
+  h.add({ id: 'e1' });
+  limited(h, 1, 70);
+  h.advance(11 * minute);
+  expect([escalations(h, 'm'), h.pushes]).toEqual([[{ reason: 'rate_limited', target: 'm' }], []]);
+});

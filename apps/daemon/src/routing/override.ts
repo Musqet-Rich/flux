@@ -10,7 +10,6 @@ import { overrideParts } from './override-parts.ts';
 import { relayMarks } from './relay-marks.ts';
 import { releasedAsks } from './released-asks.ts';
 import { routePlan } from './route-plan.ts';
-import { unrouteContext } from './unroute-context.ts';
 
 // The operator's override (ADR 0042 § 15) as it reaches the inboxes and the tree: an archive, and
 // a detach or re-parent. Only with the chain gate open (the router's check): with it closed no
@@ -162,11 +161,8 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): voi
   for (const manager of change.unchained) {
     for (const entry of o.inbox.entries(manager, open)) {
       if (entry.askId !== null) told.add(entry.askId);
-      if (!(entry.kind === 'ask' || entry.waking)) o.inbox.drop(manager, entry.id);
-      else if (escalate(o, entry, 'unchained') && entry.kind === 'context-high') {
-        // Counted as told, as `routing: off` counts it (routing-off.ts).
-        unrouteContext.pushed(o.sessions, entry.child);
-      }
+      if (entry.kind === 'ask' || entry.waking) escalate(o, entry, 'unchained');
+      else o.inbox.drop(manager, entry.id);
     }
   }
   for (const session of [...change.unchained, ...change.unassigned]) {

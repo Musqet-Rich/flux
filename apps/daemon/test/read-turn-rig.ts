@@ -78,7 +78,7 @@ const stores = async (worktree: string) => {
   const settings = { reposDir: '/r', defaultHarness: 'claude' as const, contextHighTokens: 15_000 };
   const flux = { ...settings, notifyOnAsk: true, notifyOnIdle: true, notifyOnDone: true };
   const tracker = createContextTracker({ sessions, settings: { get: () => flux } });
-  tracker.connect({ emitEphemeral: ignore, push: () => Promise.resolve() });
+  tracker.connect({ emitEphemeral: ignore });
   return { log, sessions, held: createHeldStore(db), record, tracker };
 };
 

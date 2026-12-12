@@ -100,9 +100,10 @@ test('over 20 waking entries delivered in an hour is a storm too', () => {
   expect(h.entries().find((e) => e.id === 'next')?.waking).toBe(false);
 });
 
-test('with every notify toggle off, no storm push is sent', () => {
+// A storm push is "needs you" (ADR 0060 § 1), so only `notifyOnAsk` lets it through.
+test('with notifyOnAsk off, no storm push is sent, whatever the other toggles', () => {
   const h = deliveryHarness();
-  Object.assign(h.flux, { notifyOnAsk: false, notifyOnIdle: false, notifyOnDone: false });
+  Object.assign(h.flux, { notifyOnAsk: false, notifyOnIdle: true, notifyOnDone: true });
   for (const id of ['e1', 'e2', 'e3']) h.add({ id, kind: 'blocked', text: 'same thing' });
   expect(notes(h)).toHaveLength(1);
   expect(h.pushes).toEqual([]);

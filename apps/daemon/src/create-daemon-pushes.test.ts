@@ -1,88 +1,14 @@
-import { connect } from 'node:net';
-import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
-import { daemonDevice } from '../test/daemon-device.ts';
-import type { FakeRelay } from '../test/fake-relay.ts';
-import { startFakeRelay } from '../test/fake-relay.ts';
-import type { FrameRouter } from '../test/frame-router.ts';
-import { frameRouter } from '../test/frame-router.ts';
-import { tempRepo } from '../test/temp-repo.ts';
-import type { Daemon } from './create-daemon.ts';
-import { createDaemon } from './create-daemon.ts';
-import { openDatabase } from './open-database.ts';
-import type { PendingPush } from './push-pending-store.ts';
-import { pushPendingStore } from './push-pending-store.ts';
+import { pushDaemonRig } from '../test/push-daemon-rig.ts';
 
 // The push schedule (ADR 0060 § 2) as the daemon wires it: a device's write and a device showing
 // the session drop its waiting pushes, a local script makes the operator active, and the tick
 // runs from the start, sending what fell due while the daemon was down, until the stop.
 
-const fake = join(import.meta.dirname, '../test/fake-claude.ts');
-const fixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
-let relay: FakeRelay;
-let frames: FrameRouter;
-let daemon: Daemon;
+const { setup, control, stop, close, device, call, untilEvent, pair } = pushDaemonRig();
 
-afterEach(async () => {
-  await daemon.stop();
-  await relay.close();
-  delete process.env['FLUX_FAKE_FIXTURE'];
-});
-
-// `seed` runs against the daemon's database after it is opened and before the daemon starts.
-const setup = async (seed: (pending: ReturnType<typeof pushPendingStore>) => void = () => {}) => {
-  const { root, repos, repo } = await tempRepo();
-  process.env['FLUX_FAKE_FIXTURE'] = fixture;
-  relay = await startFakeRelay();
-  frames = frameRouter(relay.nextFrame);
-  const timer = { started: 0, stopped: 0 };
-  const dataDir = join(root, 'data');
-  daemon = await createDaemon({
-    dataDir,
-    relayUrl: relay.url,
-    reposDir: repos,
-    daemonName: 'flux@test',
-    pushSubject: 'mailto:ops@example.com',
-    claudeCommand: fake,
-    piCommand: 'no-such-binary-anywhere',
-    opencodeCommand: 'no-such-binary-anywhere',
-    claudeDir: join(root, 'claude'),
-    home: root,
-    pushEvery: () => {
-      timer.started += 1;
-      return () => {
-        timer.stopped += 1;
-      };
-    },
-  });
-  const pending = pushPendingStore(openDatabase(join(dataDir, 'flux.sqlite')));
-  seed(pending);
-  await daemon.start();
-  await relay.host();
-  // Every row, whenever it is due.
-  const rows = (): PendingPush[] => pending.due(Number.MAX_SAFE_INTEGER);
-  return { repo, rows, timer };
-};
-
-const { device, call, untilEvent, pair } = daemonDevice({
-  daemon: () => daemon,
-  relay: () => relay,
-  frames: () => frames,
-});
-
-// One request on the control socket and its one-line reply, as a local script or an agent's
-// tool sends it.
-const control = (request: object): Promise<unknown> =>
-  new Promise((resolve) => {
-    const client = connect(daemon.controlSocket, () => {
-      client.write(`${JSON.stringify(request)}\n`);
-    });
-    client.once('data', (chunk: Buffer) => {
-      client.end();
-      resolve(JSON.parse(chunk.toString()));
-    });
-  });
+afterEach(close);
 
 // A paired device and a session with a "needs you" push from its agent: the operator being
 // inactive, the push went at once and its reminder waits.
@@ -127,8 +53,8 @@ test('a local script makes the operator active, so a "needs you" push is held', 
 });
 
 test('a push due while the daemon was down goes at start; the stop stops the tick', async () => {
-  const { rows, timer } = await setup((pending) => {
-    pending.put({
+  const { rows, timer } = await setup(({ push }) => {
+    push.pending.put({
       session: 's1',
       seq: 4,
       cls: 'needs',
@@ -142,6 +68,44 @@ test('a push due while the daemon was down goes at start; the stop stops the tic
   expect(rows().map((r) => r.step)).toEqual(['reminder']);
   expect(timer).toEqual({ started: 1, stopped: 0 });
   // Stopping is idempotent, so the stop after the test is harmless.
-  await daemon.stop();
+  await stop();
   expect(timer).toEqual({ started: 1, stopped: 1 });
+});
+
+// ADR 0060 § 4: the daemon wires the schedule's urgent slot into the control socket, so a second
+// urgent notify within 10 minutes is logged demoted and judged "needs you": the operator being
+// inactive, it goes at once and its reminder waits, where an urgent one leaves no row.
+test("a session's second urgent notify within its limit is demoted to needs you", async () => {
+  const t = await setup();
+  const d = await device();
+  await pair(d);
+  await call(d, 'hello', { protocol: 2 });
+  const { session } = (await call(d, 'sessions.create', {
+    repo: t.repo,
+    branch: 'flux/urgent',
+    harness: 'claude',
+  })) as { session: string };
+  const urgent = { type: 'notify', session, level: 'blocked', urgent: true } as const;
+  await control({ ...urgent, summary: 'prod down' });
+  expect(t.rows()).toEqual([]);
+  await control({ ...urgent, summary: 'still down' });
+  expect(t.rows().map((r) => [r.message.summary, r.step])).toEqual([['still down', 'reminder']]);
+});
+
+// The box's own pushes go through the schedule too (box-push.ts): a start's `restarted` push for a
+// write the last daemon held, under a mute, waits for the mute to end, keyed as a box push.
+test("the box's own push waits out a mute like any other", async () => {
+  const { rows } = await setup(({ settings, held }) => {
+    settings.set({ mutedUntil: '2999-01-01T00:00:00.000Z' });
+    held.hold('s1', {
+      seq: 1,
+      sender: { kind: 'operator' },
+      kind: 'write',
+      prompt: 'x',
+      files: [],
+    });
+  });
+  expect(rows().map((r) => [r.session, r.seq, r.message.type, r.step])).toEqual([
+    ['s1', -1, 'restarted', 'held'],
+  ]);
 });

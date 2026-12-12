@@ -1,6 +1,8 @@
 import { guards } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { boxPushSeq } from './box-push-seq.ts';
+
 // The "needs you" pushes waiting on the operator (ADR 0060 § 2), in `push_pending`: one row per
 // session and item seq. `step` is where the item is: its first push waits (`push`), its first push
 // fell due inside quiet hours or a mute and waits for them to end (`held`, so its reminder counts
@@ -60,7 +62,7 @@ const messageOf = (text: string): PushMessage | null => {
 // never pushes.
 const rowOf = (row: Record<string, unknown>): PendingPush | null => {
   const { session, seq, class: cls, arrived, due, step, message } = row;
-  if (!isString(session) || !isInteger(seq) || !isOneOf(cls, classes)) return null;
+  if (!isString(session) || !isInteger(seq, boxPushSeq) || !isOneOf(cls, classes)) return null;
   if (!isInteger(arrived) || !isInteger(due) || !isOneOf(step, steps)) return null;
   const parsed = isString(message) ? messageOf(message) : null;
   return parsed === null ? null : { session, seq, cls, arrived, due, step, message: parsed };

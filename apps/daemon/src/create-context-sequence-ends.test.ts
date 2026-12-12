@@ -224,9 +224,7 @@ test('a nudge sent to an agent that never started: the write never sent stays he
   expect(await h.sequence.exited('unstarted')).toBe(true);
   expect(h.emitted).toEqual([]);
   expect(h.delivered.at(-1)?.prompt).toBe('carry on');
-  expect(h.tracker.tracker.idleNote('s1')?.text).toBe(
-    'Compaction failed (the agent could not be started). Context is 200k tokens.',
-  );
+  expect(h.tracker.failures()).toEqual([['s1', 'high', 200_000, true]]);
   expect(h.sequence.holds(seq)).toBe(true);
 });
 

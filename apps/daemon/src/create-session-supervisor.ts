@@ -49,7 +49,7 @@ const {
 } = supervisorContext;
 const turnProvenance = supervisorContext.provenance;
 
-const { markWrite, operatorAt, startsTurn } = supervisorTurns;
+const { markWrite, startsTurn } = supervisorTurns;
 const { closedMeanwhile, fileContent, payloadOf, rideOf, senderOf } = supervisorWrite;
 const { stepper, stepped } = supervisorContext.managerStep;
 
@@ -66,7 +66,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
     });
     const inSequence = ctx.sequence?.inSequence() ?? false;
     const { tokens } = mapped.context;
-    const level = ctx.context?.reading(ctx.session, tokens, window, operatorAt(ctx), inSequence);
+    const level = ctx.context?.reading(ctx.session, tokens, window, inSequence);
     meter.reading(ctx, tokens);
     if (level !== undefined) ctx.sequence?.seen(level);
   }
@@ -144,22 +144,13 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
 
 type ExitCause = 'close' | 'interrupt' | 'unstarted' | 'other';
 
-// An end someone caused (an interrupt, restart, clear, archive or close) drops a folded push with
-// the idle push it rode on; a crash or any exit nobody caused pushes it on its own (§ 20).
-const exitEnd = (carriesOn: boolean, cause: ExitCause) => {
-  if (carriesOn) return 'carries' as const;
-  return cause === 'interrupt' || cause === 'close' ? ('caused' as const) : ('crash' as const);
-};
-
 const exitReason = (code: number | null, cause: ExitCause): string => {
   if (cause === 'unstarted') return 'agent could not be started';
   return code === null ? 'agent killed' : `agent exited with ${code}`;
 };
 
 // A nudge sequence may carry on past the exit (a crash nobody caused, a step's time limit),
-// keeping the session reported running; any other exit ends it. The tracker hears after the
-// sequence, so a failure the sequence folded into the idle push is kept for it when the sequence
-// carries on, dropped after an end someone caused, and otherwise pushed on its own.
+// keeping the session reported running; any other exit ends it.
 const handleExit = async (
   ctx: Context,
   code: number | null,
@@ -175,7 +166,6 @@ const handleExit = async (
   ctx.interrupting = false;
   ctx.router?.exited(ctx.session, cause === 'interrupt' || cause === 'close');
   const carriesOn = (await ctx.sequence?.exited(cause)) ?? false;
-  ctx.context?.exited(ctx.session, exitEnd(carriesOn, cause));
   if (!ctx.closing && !carriesOn) {
     const why = exitReason(code, cause);
     setState(ctx, 'ended', stderr === '' ? why : `${why}: ${stderr}`);
@@ -362,7 +352,6 @@ const initial = (options: SupervisorOptions): Context => {
     closing: false,
     closes: 0,
     queue: Promise.resolve(),
-    operatorTurn: false,
     queued: [],
     fromSend: false,
     started: false,
@@ -421,9 +410,8 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       }),
     // An answer that lands after close (the ask's connection dropping with the agent) must not
     // put a closed session back to running.
-    waiting: (on, from = 'other') => {
+    waiting: (on) => {
       if (ctx.closing) return;
-      if (!on && from === 'operator') ctx.operatorTurn = true;
       setState(ctx, on ? 'waiting_user' : 'running');
     },
     interrupt: () => {

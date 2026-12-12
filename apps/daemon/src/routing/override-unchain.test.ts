@@ -90,12 +90,13 @@ test('unchaining with no note leaves the live parent nothing', () => {
   expect(rows(t, 'fm')).toEqual([]);
 });
 
-test('a waking context-high pushed on unchain counts as told', () => {
+// ADR 0060 § 1: never pushed, so the session is re-armed below what it was told.
+test('a waking context-high escalated on unchain is not pushed, and is re-armed', () => {
   const t = routerHarness();
   put(t, 'h1', 'context-high');
   red(t, 'c2');
   unchainOf(t, 'g', true);
-  expect([t.pushes.map((p) => p.type), notified(t, 'c2')]).toEqual([['context-red'], 'red']);
+  expect([t.pushes, notified(t, 'c2')]).toEqual([[], 'high']);
 });
 
 test('an entry the phone already has, or a sequence will carry, is escalated but not pushed', () => {

@@ -86,3 +86,11 @@ test('a box with nothing in flight restarts silently', () => {
   expect(run.pushes).toEqual([]);
   expect(paused(h)).toBe(true);
 });
+
+// The `restarted` push is "needs you" (ADR 0060 § 1), so only `notifyOnAsk` lets it through.
+test('with notifyOnAsk off the pause is set but nothing is pushed, whatever the other toggles', () => {
+  const h = midWake();
+  Object.assign(h.flux, { notifyOnAsk: false, notifyOnIdle: true, notifyOnDone: true });
+  const run = settle(h, { interrupted: ['c'], held: [heldPush] });
+  expect([paused(h), run.pushes]).toEqual([true, []]);
+});

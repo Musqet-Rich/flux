@@ -32,7 +32,6 @@ export type TurnState = Pick<
   | 'fromSend'
   | 'started'
   | 'ownEcho'
-  | 'operatorTurn'
   | 'settle'
   | 'settleMs'
   | 'queue'
@@ -97,7 +96,6 @@ const markWrite = (ctx: TurnState, from: SendFrom, starts: boolean, text: string
     return id;
   }
   clearSettle(ctx);
-  ctx.operatorTurn = from === 'operator';
   ctx.queued = [];
   ctx.fromSend = true;
   ctx.started = false;
@@ -112,14 +110,13 @@ const started = (ctx: TurnState): void => {
   clearSettle(ctx);
   const own = ctx.fromSend ? undefined : ctx.queued.shift();
   if (own === undefined) return;
-  ctx.operatorTurn = own.from === 'operator';
   ctx.ownEcho = own.text;
   ctx.fromSend = true;
 };
 
 // A write's echo. The turn's own write's is used up whenever it comes. Read while a turn runs, any
-// other is a pending write's folded into that turn: no longer pending, and its sender is at the
-// turn. Returns that write's id, or null when it was none.
+// other is a pending write's folded into that turn: no longer pending. Returns that write's id,
+// or null when it was none.
 const echoed = (ctx: TurnState, text: string): number | null => {
   if (ctx.ownEcho === text) {
     ctx.ownEcho = null;
@@ -130,7 +127,6 @@ const echoed = (ctx: TurnState, text: string): number | null => {
   const at = ctx.queued.findIndex((w) => w.text === text);
   const [write] = at === -1 ? [] : ctx.queued.splice(at, 1);
   if (write === undefined) return null;
-  if (write.from === 'operator') ctx.operatorTurn = true;
   return write.id;
 };
 
@@ -142,7 +138,6 @@ const stirring = (ctx: TurnState): void => {
 // A turn ended: whether a write started it, and whether one is still pending behind it.
 const ended = (ctx: TurnState): { fromSend: boolean; unconsumed: boolean } => {
   const out = { fromSend: ctx.fromSend, unconsumed: ctx.queued.length > 0 };
-  ctx.operatorTurn = false;
   ctx.fromSend = false;
   ctx.started = false;
   ctx.ownEcho = null;
@@ -161,7 +156,6 @@ const heard = (ctx: TurnState, mapped: { hookStarted?: boolean; echoed?: string 
 // The process is gone: nothing it was sent is pending any more.
 const reset = (ctx: TurnState): void => {
   clearSettle(ctx);
-  ctx.operatorTurn = false;
   ctx.queued = [];
   ctx.fromSend = false;
   ctx.started = false;
@@ -186,9 +180,6 @@ const refuseWake = (ctx: Context, from: SendFrom): void => {
   throw new DaemonError('conflict', 'another write reached the session first');
 };
 
-const operatorAt = (ctx: TurnState): boolean =>
-  ctx.operatorTurn || ctx.queued.some((w) => w.from === 'operator');
-
 export const supervisorTurns: {
   startsTurn: typeof startsTurn;
   markWrite: typeof markWrite;
@@ -199,7 +190,6 @@ export const supervisorTurns: {
   ended: typeof ended;
   reset: typeof reset;
   interrupted: typeof interrupted;
-  operatorAt: typeof operatorAt;
   refuseWake: typeof refuseWake;
 } = {
   startsTurn,
@@ -211,6 +201,5 @@ export const supervisorTurns: {
   ended,
   reset,
   interrupted,
-  operatorAt,
   refuseWake,
 };

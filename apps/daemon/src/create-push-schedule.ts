@@ -3,15 +3,18 @@ import type { FluxSettings } from '@flux/protocol';
 import type { PushMessage, PushTiming, ScheduledPush } from './create-notifier.ts';
 import type { PendingPush, PushPendingStore } from './push-pending-store.ts';
 import { quietHours } from './quiet-hours.ts';
+import type { GiveBack } from './urgent-slots.ts';
+import { urgentSlots } from './urgent-slots.ts';
 
-// When a push the notifier judged goes out (ADR 0060 § 2). Urgent goes at once, always (the
-// notifier keeps its per-session limit, so one past it arrives here as "needs you"). Progress
-// goes at once, or is dropped in quiet hours or a mute. A "needs you" item goes at once while the
-// operator is inactive; while they are active it waits `pushDelayMinutes` from its arrival.
-// Either way a reminder follows an hour after it arrived, or an hour after its push when that
-// hour has already passed. A push due in quiet hours or a mute waits for them to end and then
-// goes once, its reminder counted from then. An item still waiting when the operator answers the
-// ask, writes to its session, shows it on a device or archives it is dropped.
+// When a push the notifier judged goes out (ADR 0060 § 2). Urgent goes at once, always. Its limit,
+// one per session per 10 minutes, is taken when the notify is logged (`urgentSlot`), so a further
+// one is logged `demoted` as a plain `blocked` and judged as one. Progress goes at once, or is
+// dropped in quiet hours or a mute. A "needs you" item goes at once while the operator is
+// inactive; while they are active it waits `pushDelayMinutes` from its arrival. Either way a
+// reminder follows an hour after it arrived, or an hour after its push when that hour has already
+// passed. A push due in quiet hours or a mute waits for them to end and then goes once, its
+// reminder counted from then. An item still waiting when the operator answers the ask, writes to
+// its session, shows it on a device or archives it is dropped.
 //
 // The operator is active when, within `activeWindowMinutes`, a device wrote, a device had the app
 // in the foreground, or a local script used the control socket. That is kept in memory only, so
@@ -31,6 +34,9 @@ export interface PushActivity {
 }
 
 export interface PushSchedule extends PushTiming, PushActivity {
+  // Takes the session's urgent slot and returns what gives it back; null when it had one in the
+  // last 10 minutes.
+  urgentSlot: (session: string) => GiveBack | null;
   // Sends every waiting push that is due now.
   tick: () => Promise<void>;
   // Ticks once at once, then periodically until `stop`.
@@ -68,9 +74,10 @@ const failed = (error: unknown): void => {
 // The item after its push at `at`: its reminder an hour after it arrived, or an hour after this
 // push when that is no longer in the future (a push held past it by `pushDelayMinutes` above 60,
 // or due while the daemon was down) or when quiet hours held it (ADR 0060 § 3.1); none after a
-// reminder, so a reminder reached late at start still goes, once.
+// reminder, so a reminder reached late at start still goes, once. A box push (a negative seq,
+// box-push.ts) gets no reminder: it is a notice, not an item waiting on the operator.
 const afterPush = (item: PendingPush, at: number): PendingPush | null => {
-  if (item.step === 'reminder') return null;
+  if (item.step === 'reminder' || item.seq < 0) return null;
   const fromArrival = item.arrived + reminderMs;
   const due = item.step === 'held' || fromArrival <= at ? at + reminderMs : fromArrival;
   return { ...item, step: 'reminder', due };
@@ -104,7 +111,8 @@ const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<v
     s.o.pending.put({ ...push, arrived: at, due: hold ? at + delay : at, step });
     return Promise.resolve();
   }
-  s.o.pending.put({ ...push, arrived: at, step: 'reminder', due: at + reminderMs });
+  const next = afterPush({ ...push, arrived: at, due: at, step: 'push' }, at);
+  if (next !== null) s.o.pending.put(next);
   return send(s, push.message);
 };
 
@@ -141,12 +149,14 @@ const run = (s: State): void => {
 
 export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
   const s: State = { o, now: o.now ?? Date.now, acted: null };
+  const slots = urgentSlots(s.now);
   const cancel = (session: string): void => {
     o.pending.dropSession(session);
   };
   let stop: (() => void) | null = null;
   return {
     offer: (push) => offer(s, push),
+    urgentSlot: slots.take,
     cancel,
     wrote: (session) => {
       s.acted = s.now();

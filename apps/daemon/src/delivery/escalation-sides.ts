@@ -22,6 +22,9 @@ export interface EscalationSides {
   // One entry alone to the phone, with no copies and no note (§ 10's `parent_down` for a down
   // manager, as § 15's does): `escalated` on the child's log, pushed unless the phone has it.
   alone: (entry: InboxEntry, reason: string) => void;
+  // A `context-high` entry whose wakes keep failing (stuck-clock.ts `spent`): dropped, with its
+  // child re-armed so a later reading routes again, as for a down manager's (manager-down.ts).
+  spent: (entry: InboxEntry) => void;
   // A harness held by a rate limit for over 10 minutes: its managers with waking entries queued.
   rateLimited: (held: readonly { session: string; waiting: number }[]) => void;
 }
@@ -76,8 +79,6 @@ const onceOf = (o: Options, state: SidesState, send: Send) => {
     if (e.askId !== null && state.asks.has(e.askId)) return true;
     const sent = phone(e);
     if (sent && e.askId !== null) state.asks.add(e.askId);
-    // A `context-high` entry pushed counts as heard at its level (§ 20's `contextPushed`).
-    if (sent && e.kind === 'context-high') unrouteContext.pushed(o.sessions, e.child);
     return sent;
   };
 };
@@ -93,9 +94,8 @@ const rateLimited = (
     edges.emit(o.log.append(session, { type: 'escalated', payload }));
   }
   const [first] = held;
-  const flux = o.settings.get();
-  const any = flux.notifyOnAsk || flux.notifyOnIdle || flux.notifyOnDone;
-  if (first === undefined || !any) return;
+  // "Needs you" (ADR 0060 § 1), so under its toggle.
+  if (first === undefined || !o.settings.get().notifyOnAsk) return;
   const titles = held.map((h) => `"${titleOf(o, h.session)}"`).join(', ');
   const waiting = held.reduce((sum, h) => sum + h.waiting, 0);
   send({
@@ -117,6 +117,11 @@ export const escalationSides = (
   };
   const once = onceOf(o, state, send);
   return {
+    spent: (entry) => {
+      if (!o.inbox.drop(entry.manager, entry.id)) return;
+      unrouteContext.unrouted(o.sessions, entry.child);
+      console.error(`flux daemon: context-high for ${entry.child} dropped: its wakes kept failing`);
+    },
     escalate: (entry, reason) => {
       // On the box's UTC clock, as coalescing's history is.
       const at = new Date(o.now()).toISOString().slice(11, 16);

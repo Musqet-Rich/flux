@@ -113,7 +113,7 @@ export const sequenceHarness = (
     close: () => void (flags.closes += 1),
     deferSerial: () => void (flags.defer = true),
     read: (tokens) => {
-      t.tracker.reading('s1', tokens, undefined, false);
+      t.tracker.reading('s1', tokens);
     },
     tracker: t,
   };

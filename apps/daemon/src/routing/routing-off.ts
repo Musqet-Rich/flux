@@ -5,7 +5,7 @@ import { unrouteContext } from './unroute-context.ts';
 
 // `routing: off` (ADR 0042 § 15), box-wide, at the moment it is set. Every open ask and waking
 // entry goes to the phone now (an `escalated` row with reason `routing_off`; a waking
-// `context-high` entry as `context-red`, counted in `contextPushed` once actually pushed). Digest
+// `context-high` entry gets the row but no push, ADR 0060 § 1). Digest
 // entries, queued or `in_flight`, are dropped with a log line, so neither a failed wake turn nor an
 // archive's move can bring one back. Every session routed until then has `contextNotified`
 // re-armed (§ 20). From then the router routes nothing and delivery starts no wake
@@ -18,8 +18,7 @@ export const routingOff = (o: OverrideOptions): void => {
   for (const manager of all.filter((s) => s.chain === true)) {
     for (const entry of o.inbox.entries(manager.session, ['queued', 'in_flight'])) {
       if (entry.kind === 'ask' || entry.waking) {
-        const sent = overrideParts.escalate(o, entry, 'routing_off');
-        if (sent && entry.kind === 'context-high') unrouteContext.pushed(o.sessions, entry.child);
+        overrideParts.escalate(o, entry, 'routing_off');
       } else if (o.inbox.drop(entry.manager, entry.id)) {
         console.error(
           `flux daemon: routing off: dropped ${entry.kind} entry ${entry.id} about ${entry.child} for ${entry.manager}`,

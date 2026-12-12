@@ -52,8 +52,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isWorkerScope = (v: unknown): v is WorkerScope =>
   isRecord(v) && 'registration' in v && 'clients' in v;
 
-// The daemon's own push types sit beside the event types (ADR 0042 § 20): `context-red` when a
-// session's context crosses into red or its compaction fails, `restarted` when a daemon start
+// The daemon's own push types sit beside the event types (ADR 0042 § 20): `context-red`, from a
+// box older than ADR 0060, when a session's context crossed into red or its compaction failed (a
+// current box never pushes context housekeeping), `restarted` when a daemon start
 // dropped held messages, `storm` when a manager's breaker trips or a child loops (§ 11), `held`
 // when an operator hold has stood unreleased for 2 hours (§ 5). A type this build does not know
 // shows under the default title.
