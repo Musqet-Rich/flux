@@ -20,8 +20,9 @@ const from = ref('22:00');
 const to = ref('07:00');
 
 const problem = computed(() => quietHoursProblem(on.value, from.value, to.value));
-// The box's value changing under an untouched field (another device saved) shows here; an edit
-// the box would refuse is kept, so the operator does not lose it mid-typing.
+// The box's value changing under an untouched field (another device saved) shows here. While an
+// edit the box would refuse is held, the on/off state is held with the times, so the operator
+// does not lose it mid-typing.
 watch(
   () => props.quietHours,
   (hours) => {

@@ -69,7 +69,7 @@ const toggle = (): void => {
 // not promise the phone rang yet.
 const pushTitle = computed(() =>
   view.value.pushed === true
-    ? 'Pushed to your phone, or held until quiet hours or a mute end'
+    ? 'Pushed to your phone, or held until quiet hours or a mute ends'
     : 'The agent asked for a push, but none was sent to your phone',
 );
 const isMessage = computed(() => view.value.kind === 'user' || view.value.kind === 'assistant');
