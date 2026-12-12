@@ -42,16 +42,25 @@ export interface Step {
 
 type Change = (c: string) => PrChanged;
 
-// The verdict told, keyed by head and by how many checks ran (were not skipped): CI a label arms
-// after an ungated check passed alone runs more checks on the same head, and that pass is news;
-// a re-run of the same checks, or a run that is skipped again, is not. A verdict folded from the
-// log (pr-poller-baseline.ts) has no count, and matches any.
-const toldAlready = (base: Baseline, key: string, ran: number): boolean =>
-  base.verdict === key || base.verdict === `${key}:${String(ran)}`;
+// The verdict told, keyed by head and by how many distinct checks ran (were not skipped): CI a
+// label arms after an ungated check passed alone runs more checks on the same head, and that
+// verdict is news. A re-run of the same checks, a label run that skips them all again, or the
+// window of 50 listed shifting is not: the rollup lists each run's jobs, so names repeat, and only
+// a count above the one told counts. A verdict folded from the log (pr-poller-baseline.ts) has no
+// count and matches any.
+const toldAlready = (base: Baseline, key: string, ran: number): boolean => {
+  if (base.verdict === key) return true;
+  if (base.verdict?.startsWith(`${key}:`) !== true) return false;
+  return ran <= Number(base.verdict.slice(key.length + 1));
+};
+
+const ranCount = (state: PrState): number =>
+  new Set(state.checks.runs.filter((run) => run.conclusion !== 'SKIPPED').map((run) => run.name))
+    .size;
 
 const checks = (state: PrState, base: Baseline, change: Change): Step => {
   const verdict = verdictOf(state);
-  const ran = state.checks.runs.filter((run) => run.conclusion !== 'SKIPPED').length;
+  const ran = ranCount(state);
   const key = `${state.headSha}:${verdict ?? ''}`;
   if (verdict === null || toldAlready(base, key, ran)) return { changes: [], next: base };
   const next = { ...base, verdict: `${key}:${String(ran)}` };

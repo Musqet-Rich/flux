@@ -237,6 +237,14 @@ test('a pass on more checks than the one told is news; the same checks passing a
   const all = armed.map((r) => ({ name: r.name, conclusion: 'SUCCESS' }));
   const done = prPollerDiff(mid.next, state({ checks: { state: 'SUCCESS', runs: all } }));
   expect(done.changes).toEqual([changed('checks_passed')]);
+  // Another label run lists every job again, skipped, and the ungated one passing twice: no news.
+  const relabelled = [...all, notes, ...gated];
+  const again = prPollerDiff(done.next, state({ checks: { state: 'SUCCESS', runs: relabelled } }));
+  expect(again.changes).toEqual([]);
+  // Fewer listed (the window of 50 shifting) is no news either.
+  expect(
+    prPollerDiff(done.next, state({ checks: { state: 'SUCCESS', runs: early } })).changes,
+  ).toEqual([]);
   // A re-run of the same checks passing again, or a pass folded from the log, is not told again.
   expect(
     prPollerDiff(done.next, state({ checks: { state: 'SUCCESS', runs: all } })).changes,
