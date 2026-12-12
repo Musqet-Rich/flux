@@ -3,29 +3,31 @@ import type { FluxSettings } from '@flux/protocol';
 import type { PushMessage, PushTiming, ScheduledPush } from './create-notifier.ts';
 import type { PushPendingStore } from './push-pending-store.ts';
 import { quietHours } from './quiet-hours.ts';
-import type { GiveBack } from './urgent-slots.ts';
-import { urgentSlots } from './urgent-slots.ts';
+import type { GiveBack } from './push-slots.ts';
+import { pushSlots } from './push-slots.ts';
 
 // When a push the notifier judged goes out (ADR 0060 § 2 as ADR 0061 amends it). Urgent goes at
 // once, always. Its limit, one per session per 10 minutes, is taken when the notify is logged
 // (`urgentSlot`), so a further one is logged `demoted` and judged as a plain push. A plain push
-// (an agent's `push: true`, ADR 0061 § 1.4) is limited to one per session per 5 minutes the same
-// way (`pushSlot`), a further one logged `notPushed`. Progress goes at once, or is dropped in
-// quiet hours or a mute. A "needs you" push (an agent's `push: true`, or one of the box's own
-// notices) goes at once; one due in quiet hours or a mute waits for them to end and then goes
-// once. An item still waiting when the operator answers the ask, writes to its session, shows it
-// on a device or archives it is dropped. No push is reminded (ADR 0061 § 3.2).
+// (an agent's `push: true`, ADR 0061 § 1.4) is taken the same way (`pushSlot`): one per session
+// per 5 minutes, only while `notifyOnAsk` is on and the session is no routed child (ADR 0042
+// § 22), so a notify logged `push` is one that will go, at once or when quiet hours or a mute
+// end; any other is logged `notPushed`. Both limits are kept in memory, so a restart resets them.
+// Progress goes at once, or is dropped in quiet hours or a mute. A "needs you" push (an agent's
+// `push: true`, or one of the box's own notices) goes at once; one due in quiet hours or a mute
+// is held and goes once they end. A session holds at most one: a later one replaces it, so an
+// agent looping through the night rings once in the morning. A held push is dropped when the
+// operator answers the ask, writes to its session, shows it on a device or archives it. No push
+// is reminded (ADR 0061 § 3.2).
 //
-// Waiting items are kept in `push_pending`, and one periodic tick sends the due ones, so an item
-// due while the daemon was down goes out once at start. A `reminder` row left by an older build
-// is dropped unsent.
+// Held pushes are kept in `push_pending`, and one periodic tick sends the due ones, so a push held
+// while the daemon was down goes out once at start. A `push` or `reminder` row left by an older
+// build, which no agent chose, is dropped unsent.
 
 export interface PushActivity {
-  // A device wrote to the session (`agent.send` and the other session-acting RPCs).
-  wrote: (session: string) => void;
-  // A device shows the session (`presence.set`).
-  seen: (session: string) => void;
-  // An ask was answered, or the session was archived.
+  // The session's held push is dropped: an ask was answered, a device wrote to the session
+  // (`agent.send` and the other session-acting RPCs) or shows it (`presence.set`), or the session
+  // was archived.
   cancel: (session: string) => void;
 }
 
@@ -33,7 +35,8 @@ export interface PushSchedule extends PushTiming, PushActivity {
   // Takes the session's urgent slot and returns what gives it back; null when it had one in the
   // last 10 minutes.
   urgentSlot: (session: string) => GiveBack | null;
-  // The same for a plain push, one per 5 minutes.
+  // The same for a plain push, one per 5 minutes; null too while `notifyOnAsk` is off or the
+  // session is a routed child, when no slot is taken.
   pushSlot: (session: string) => GiveBack | null;
   // Sends every waiting push that is due now.
   tick: () => Promise<void>;
@@ -46,6 +49,9 @@ export interface PushScheduleOptions {
   pending: PushPendingStore;
   settings: () => FluxSettings;
   send: (message: PushMessage) => Promise<void>;
+  // Whether the session has a live `chain` ancestor with routing on (create-router.ts); none when
+  // absent.
+  routedChild?: (session: string) => boolean;
   now?: () => number;
   // Calls `tick` periodically and returns what stops it; a test passes its own.
   every?: (tick: () => void) => () => void;
@@ -75,11 +81,12 @@ interface State {
 
 const send = (s: State, message: PushMessage): Promise<void> => s.o.send(message).catch(failed);
 
-// A "needs you" push goes at once; in quiet hours or a mute it is written held, due now, and the
-// first tick after they end sends it.
+// A "needs you" push goes at once; in quiet hours or a mute it is written held, due now, in place
+// of any the session held, and the first tick after they end sends it.
 const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<void> => {
   const at = s.now();
   if (!quietHours(settings, at)) return send(s, push.message);
+  s.o.pending.dropSession(push.session);
   s.o.pending.put({ ...push, arrived: at, due: at, step: 'held' });
   return Promise.resolve();
 };
@@ -92,14 +99,14 @@ const offer = (s: State, push: ScheduledPush): Promise<void> => {
 };
 
 // Outside quiet hours and a mute each due item is dropped, then sent, so a restart never sends it
-// twice; an older build's reminder is dropped unsent.
+// twice; an older build's `push` or `reminder` row is dropped unsent.
 const tick = async (s: State): Promise<void> => {
   const at = s.now();
   if (quietHours(s.o.settings(), at)) return;
   const sends: Promise<void>[] = [];
   for (const item of s.o.pending.due(at)) {
     s.o.pending.drop(item.session, item.seq);
-    if (item.step !== 'reminder') sends.push(send(s, item.message));
+    if (item.step === 'held') sends.push(send(s, item.message));
   }
   await Promise.all(sends);
 };
@@ -111,8 +118,8 @@ const run = (s: State): void => {
 
 export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
   const s: State = { o, now: o.now ?? Date.now };
-  const urgent = urgentSlots(s.now, urgentGapMs);
-  const plain = urgentSlots(s.now, pushGapMs);
+  const urgent = pushSlots(s.now, urgentGapMs);
+  const plain = pushSlots(s.now, pushGapMs);
   const cancel = (session: string): void => {
     o.pending.dropSession(session);
   };
@@ -120,10 +127,11 @@ export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
   return {
     offer: (push) => offer(s, push),
     urgentSlot: urgent.take,
-    pushSlot: plain.take,
+    pushSlot: (session) => {
+      if (!o.settings().notifyOnAsk || o.routedChild?.(session) === true) return null;
+      return plain.take(session);
+    },
     cancel,
-    wrote: cancel,
-    seen: cancel,
     tick: () => tick(s),
     start: () => {
       run(s);

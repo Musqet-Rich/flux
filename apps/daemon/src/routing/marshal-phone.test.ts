@@ -22,7 +22,6 @@ const push = (on: readonly string[] | 'always', type: string, summary: string) =
 const mute = { kind: 'mute' };
 
 type Notify = ReturnType<typeof note>;
-const asking = ['ask', 'done'];
 
 // The verdict on the `type` event of `session` judged last.
 const last = (t: RouterHarness, session: string, type: string) =>
@@ -72,12 +71,13 @@ test('a digest flush due below keeps "everything has stopped" back (§ 6)', () =
   expect(last(t, 'fm', 'turn.ended')).not.toEqual(stopped);
 });
 
-test("a relay pushes the field marshal's new question", () => {
+// ADR 0061: a relay's question is the agent's to push; with no plain done it goes as an idle.
+test('a relay with no plain done is judged as an idle', () => {
   const t = routerHarness();
   t.setState('c2', 'running');
   relayed(t);
   woken(t, { notifies: [note('info', 'merge?')] });
-  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', report('merge?')));
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(['idle'], 'session.state', 'Agent finished'));
 });
 
 test('a wake turn the operator joined is judged as today over the notifies it held back', () => {
@@ -85,38 +85,34 @@ test('a wake turn the operator joined is judged as today over the notifies it he
   t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
   t.op('fine')('fm');
   t.finish('fm');
-  expect(last(t, 'fm', 'notify')).toEqual(mute);
-  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', report('which?')));
+  const blocked = [last(t, 'fm', 'notify'), last(t, 'fm', 'turn.ended')];
+  t.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
+  t.op('fine')('fm');
+  t.finish('fm');
+  expect(blocked).toEqual([mute, { kind: 'flat' }]);
+  expect(last(t, 'fm', 'turn.ended')).toEqual({
+    ...push(['done'], 'notify', report('none')),
+    progress: true,
+  });
   expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
 });
 
 test("a crashed wake turn's stamp rides its ended frame", () => {
   const t = routerHarness();
-  t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which key?')] });
-  woken(t, { notifies: [note('blocked', 'which key?')], end: 'crash' });
-  expect(last(t, 'fm', 'session.state')).toEqual(push(asking, 'notify', report('which key?')));
+  t.setState('c2', 'running');
+  relayed(t);
+  woken(t, { notifies: [note('done')], end: 'crash' });
+  expect(last(t, 'fm', 'session.state')).toEqual({
+    ...push(['done'], 'notify', report('none')),
+    progress: true,
+  });
 });
 
-test("a question restated beside a child's new one, carried by the wake, is not a repeat", () => {
-  const t = routerHarness();
-  t.turn('fm', { notifies: [note('blocked', 'pick A?')] });
-  t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which key?')] });
-  woken(t, { notifies: [note('blocked', 'pick A, and which key?')] });
-  const summary = report('pick A, and which key?');
-  expect(last(t, 'fm', 'turn.ended')).toEqual(push(asking, 'notify', summary));
-});
-
-test("on the operator's turn a question qualifies under either trigger, once", () => {
+test("on the operator's turn every notify is judged flat", () => {
   const t = routerHarness();
   const told = [note('info', 'pick?'), note('blocked', 'still?'), note('done', 'x')];
   t.turn('fm', { provenance: ['operator'], writes: [t.op('go')], notifies: told });
-  expect(notifies(t, 'fm')).toEqual([
-    push(asking, 'notify', report('pick?')),
-    mute,
-    { kind: 'flat' },
-  ]);
+  expect(notifies(t, 'fm')).toEqual([{ kind: 'flat' }, { kind: 'flat' }, { kind: 'flat' }]);
 });
 
 test('a session outside the tree sent work by the field marshal is routed, not pushed', () => {
@@ -144,17 +140,16 @@ test("a turn's idle verdict does not outlive a crash", () => {
 
 test("the first notify after the operator joins a wake turn carries what it held; later ones don't", () => {
   const t = routerHarness();
-  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
   t.op('fine')('fm');
   t.append('fm', 'notify', note('info'));
+  t.append('fm', 'notify', note('info'));
   t.finish('fm');
-  const carried = [last(t, 'fm', 'notify'), last(t, 'fm', 'turn.ended')];
-  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
-  t.op('fine')('fm');
-  t.append('fm', 'notify', note('info', 'and the region?'));
-  t.finish('fm');
-  expect(carried).toEqual([push(asking, 'notify', report('which?')), { kind: 'flat' }]);
-  expect(last(t, 'fm', 'notify')).toEqual(push(asking, 'notify', report('and the region?')));
+  expect(notifies(t, 'fm')).toEqual([
+    mute,
+    { ...push(['done'], 'notify', report('none')), progress: true },
+    { kind: 'flat' },
+  ]);
   expect(last(t, 'fm', 'turn.ended')).toEqual({ kind: 'flat' });
 });
 
@@ -222,41 +217,40 @@ const joinedWith = (held: Notify[], after: Notify[]) => {
   return [...notifies(t, 'fm').slice(held.length), last(t, 'fm', 'turn.ended')];
 };
 
-test('after a join that pushed a held question, every later question is a repeat', () => {
-  const after = [note('info'), note('blocked', 'and now?'), note('info', 'and then?')];
-  expect(joinedWith([note('blocked', 'which?')], after)).toEqual([
-    push(asking, 'notify', report('which?')),
-    mute,
-    mute,
-    { kind: 'flat' },
-  ]);
-});
-
-test('a join judges the held notifies with its own: a held question wins, else the newest done', () => {
+test('a join judges the held notifies with its own: the newest plain done', () => {
   const done = { level: 'done' as const, summary: 'shipped' };
+  const shipped = { ...push(['done'], 'notify', 'shipped'), progress: true };
   const held = [note('blocked', 'which?'), { ...done, summary: 'old' }];
-  expect(joinedWith(held, [done])[0]).toEqual(push(asking, 'notify', report('which?')));
-  expect(joinedWith([{ ...done, summary: 'old' }], [done])[0]).toEqual({
-    ...push(['done'], 'notify', 'shipped'),
+  expect(joinedWith(held, [done])[0]).toEqual(shipped);
+  expect(joinedWith([{ ...done, summary: 'old' }], [note('info')])[0]).toEqual({
+    ...push(['done'], 'notify', 'old'),
     progress: true,
   });
 });
 
-test('a join pushes a held report that needs the operator over a later plain done', () => {
+// ADR 0061: a report with a needs: is the agent's to push; a join pushes only the plain done.
+test('a join passes over a held report that needs the operator for a later plain done', () => {
   const plain = { level: 'done' as const, summary: 'shipped' };
-  expect(joinedWith([note('done', 'review the diff')], [plain])[0]).toEqual(
-    push(['done'], 'notify', report('review the diff')),
-  );
+  expect(joinedWith([note('done', 'review the diff')], [plain])[0]).toEqual({
+    ...push(['done'], 'notify', 'shipped'),
+    progress: true,
+  });
+  expect(joinedWith([note('done', 'review the diff')], [note('info')])[0]).toEqual({
+    kind: 'flat',
+  });
 });
 
 test('a held notify outlives an ask opened mid wake turn', () => {
   const t = routerHarness();
-  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
   t.setState('fm', 'waiting_user');
   t.setState('fm', 'running');
   t.op('fine')('fm');
   t.append('fm', 'notify', note('info'));
-  expect(last(t, 'fm', 'notify')).toEqual(push(asking, 'notify', report('which?')));
+  expect(last(t, 'fm', 'notify')).toEqual({
+    ...push(['done'], 'notify', report('none')),
+    progress: true,
+  });
 });
 
 test('a question a wake turn held as a repeat is never pushed once the operator answers', () => {
@@ -271,8 +265,14 @@ test('a question a wake turn held as a repeat is never pushed once the operator 
 
 test("a turn starting while a wake turn is still open carries that turn's stamp", () => {
   const t = routerHarness();
-  t.setState('c', 'running');
-  t.turn('fm', { provenance: ['wake'], notifies: [note('blocked', 'which?')], end: 'open' });
+  t.setState('c2', 'running');
+  relayed(t);
+  const ids = t.inbox.entries('fm', ['queued']).map((e) => e.id);
+  t.wake('fm', ids);
+  t.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
   t.append('fm', 'turn.started', { provenance: ['self'] });
-  expect(last(t, 'fm', 'turn.started')).toEqual(push(asking, 'notify', report('which?')));
+  expect(last(t, 'fm', 'turn.started')).toEqual({
+    ...push(['done'], 'notify', report('none')),
+    progress: true,
+  });
 });

@@ -51,7 +51,8 @@ const held = () => {
   return { schedule, sent, at, push: boxPush(schedule.offer) };
 };
 
-test("a box push never replaces an event's held push; a second box push replaces the first", async () => {
+// A session holds one push at most (ADR 0061): the latest, box push or not.
+test('a held box push replaces the session’s held push, and a later one replaces it', async () => {
   const { schedule, sent, at, push } = held();
   await schedule.offer({
     session: 's1',
@@ -64,7 +65,7 @@ test("a box push never replaces an event's held push; a second box push replaces
   await at(15 * minute);
   expect(sent).toEqual([]);
   await at(120 * minute);
-  expect(sent.toSorted()).toEqual(['still held', 'which schema?']);
+  expect(sent).toEqual(['still held']);
 });
 
 // ADR 0061 § 2.2: the box's own notices still push themselves, at once outside a mute, and are

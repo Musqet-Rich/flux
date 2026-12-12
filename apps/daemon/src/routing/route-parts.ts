@@ -47,6 +47,7 @@ export interface Parts {
   // The daemon is stopping: § 22's waiting late `idle` survives the closes (idle-watch.ts).
   stopping: () => void;
   judge: PhoneParts['judge'];
+  routedChild: PhoneParts['routedChild'];
 }
 
 // A top-level `msg.user` row read back from the log by its seq.
@@ -67,8 +68,8 @@ interface State {
   phone: PhoneParts;
 }
 
-// An answer reached the session (§ 19); the operator's reaches its ancestors' questions too, and
-// the phone rule's `asked`. A timeout, an abort, or a manager whose scope no longer covers the
+// An answer reached the session (§ 19); the operator's reaches its ancestors' questions too. A
+// timeout, an abort, or a manager whose scope no longer covers the
 // session reaches nobody.
 const answered = (
   o: PartsOptions,
@@ -79,7 +80,6 @@ const answered = (
   if (p.by !== 'device') return;
   if (p.manager !== undefined && !o.covers(p.manager, session)) return;
   routeMarks.reached(o.marks, o.tree(), session, p.manager === undefined);
-  if (p.manager === undefined) st.phone.reached(session);
 };
 
 const route = (o: PartsOptions, st: State, at: { session: string; seq: number }, end: TurnEnd) => {
@@ -219,6 +219,7 @@ export const routeParts = (input: PartsInput): Parts => {
   return {
     write,
     judge: phone.judge,
+    routedChild: phone.routedChild,
     observe: (event) => {
       seen(
         event,
@@ -242,7 +243,6 @@ export const routeParts = (input: PartsInput): Parts => {
     },
     operatorWrote: (session, seq) => {
       routeMarks.reached(o.marks, o.tree(), session, true);
-      phone.reached(session);
       const found = tallies.get(session)?.writes.find((w) => w.seq === seq);
       if (found !== undefined) found.operator = true;
     },

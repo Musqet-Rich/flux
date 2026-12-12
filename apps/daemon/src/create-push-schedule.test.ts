@@ -55,7 +55,7 @@ const push = (cls: PushClass, summary: string, session = 's1', seq = 1) => ({
 // Quiet hours around noon, so the start is inside them.
 const quietNoon = { quietHours: { from: '11:00', to: '13:00' } };
 
-// The per-session urgent limit is taken at log time (urgent-slots.test.ts).
+// The per-session urgent limit is taken at log time (push-slots.test.ts).
 test('urgent goes at once, every time, even in quiet hours or a mute', async () => {
   const quiet = setup(quietNoon);
   await quiet.schedule.offer(push('urgent', 'u1'));
@@ -81,7 +81,7 @@ test('progress goes at once, and is dropped, not delayed, in quiet hours or a mu
 // ADR 0061 § 3: no hold while the operator is active, and no reminder.
 test('"needs you" goes at once, once, however recently the operator wrote', async () => {
   const { schedule, sent, at } = setup();
-  schedule.wrote('s2');
+  schedule.cancel('s2');
   await schedule.offer(push('needs', 'n1'));
   expect(sent).toEqual(['n1']);
   await at(schedule, 60 * minute);
@@ -115,10 +115,7 @@ test('an answer, a write, a device showing the session or an archive drops a hel
   const { schedule, sent, at } = setup(quietNoon);
   const sessions = ['answered', 'written', 'shown', 'archived', 'kept'];
   await Promise.all(sessions.map((session) => schedule.offer(push('needs', session, session))));
-  schedule.cancel('answered');
-  schedule.wrote('written');
-  schedule.seen('shown');
-  schedule.cancel('archived');
+  for (const gone of ['answered', 'written', 'shown', 'archived']) schedule.cancel(gone);
   await at(schedule, 60 * minute);
   expect(sent).toEqual(['kept']);
 });
@@ -138,17 +135,28 @@ test('a restart neither loses nor repeats a held push', async () => {
   expect(timer).toEqual({ started: 1, stopped: 1 });
 });
 
-// An older build's rows: a push held while the operator was active goes when due; a reminder is
-// dropped unsent (ADR 0061 § 3.2).
-test("an older build's due push goes once and its reminder is dropped unsent", async () => {
+// An older build's rows, which no agent chose: a push held while the operator was active and a
+// reminder are both dropped unsent (ADR 0061 § 3).
+test("an older build's push and reminder rows are dropped unsent", async () => {
   const { schedule, sent, pending } = setup();
   const row = { arrived: noon, due: noon, message: { session: 's1', type: 'ask', summary: 'old' } };
   pending.put({ ...row, session: 's1', seq: 1, cls: 'needs', step: 'push' });
   pending.put({ ...row, session: 's2', seq: 1, cls: 'needs', step: 'reminder' });
   await schedule.tick();
   await schedule.tick();
-  expect(sent).toEqual(['old']);
+  expect(sent).toEqual([]);
   expect(pending.due(noon)).toEqual([]);
+});
+
+// A looping agent in quiet hours: the session holds one push, its latest, so the morning rings
+// once per session.
+test('a session holds at most one push: a later one replaces it', async () => {
+  const { schedule, sent, at } = setup(quietNoon);
+  await schedule.offer(push('needs', 'first'));
+  await schedule.offer(push('needs', 'second', 's1', 2));
+  await schedule.offer(push('needs', 'other', 's2', 3));
+  await at(schedule, 60 * minute);
+  expect(sent.toSorted()).toEqual(['other', 'second']);
 });
 
 // ADR 0061 § 1.4: the plain limit is its own, apart from urgent's.
@@ -163,5 +171,24 @@ test('one plain push slot per session per 5 minutes, apart from the urgent slot'
   expect([schedule.pushSlot('s1'), schedule.urgentSlot('s1')].map((s) => s !== null)).toEqual([
     true,
     false,
+  ]);
+});
+
+// ADR 0061 § 1.5 and ADR 0042 § 22: no plain slot, and none taken, while notifyOnAsk is off or for
+// a routed child, so its notify is logged notPushed.
+test('no plain push slot while notifyOnAsk is off or for a routed child', () => {
+  const off = setup({ notifyOnAsk: false });
+  expect(off.schedule.pushSlot('s1')).toBeNull();
+  const db = openDatabase(':memory:');
+  const routed = createPushSchedule({
+    pending: pushPendingStore(db),
+    settings: createSettingsStore({ db, reposDir: '/r' }).get,
+    send: () => Promise.resolve(),
+    routedChild: (session) => session === 'child',
+    now: () => noon,
+  });
+  expect([routed.pushSlot('child'), routed.pushSlot('top')].map((s) => s !== null)).toEqual([
+    false,
+    true,
   ]);
 });

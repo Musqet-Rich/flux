@@ -22,27 +22,27 @@ export interface PhoneOptions extends MarshalOptions {
 }
 
 // Per session, what a turn leaves for a later frame: the verdict for the idle after its
-// `turn.ended`, whose turn is gone by then; a wake turn's notifies held back for its end; whether
-// the operator has joined that wake turn, which judges the held ones at once; and whether a
-// question was pushed since the operator's last write reached the session (§ 19's repeat).
+// `turn.ended`, whose turn is gone by then; a wake turn's notifies held back for its end; and
+// whether the operator has joined that wake turn, which judges the held ones at once.
 interface Kept {
   idles: Map<string, PhoneVerdict>;
   held: Map<string, Held[]>;
   joined: Set<string>;
-  asked: Set<string>;
 }
 
 // The rule; `forget`: a session's kept state goes (its agent closed, routing switched), so
-// nothing kept while the rule saw only part of a turn is read later; `reached`: the operator's
-// write or answer reached the session, so its next question is no repeat (route-parts.ts).
+// nothing kept while the rule saw only part of a turn is read later; `routedChild`: whether the
+// session has a live `chain` ancestor, so never pushes itself, not even when its agent asks
+// (ADR 0061: its manager decides).
 export interface PhoneJudge {
   judge: PhoneRule;
   forget: (session: string) => void;
-  reached: (session: string) => void;
+  routedChild: (session: string) => boolean;
 }
 
 const flat: PhoneVerdict = { kind: 'flat' };
 const mute: PhoneVerdict = { kind: 'mute' };
+const child: PhoneVerdict = { kind: 'mute', child: true };
 const judged = new Set(['ask', 'notify', 'session.state', 'turn.started', 'turn.ended']);
 
 const ends = (event: KnownEvent): boolean =>
@@ -52,12 +52,8 @@ const ends = (event: KnownEvent): boolean =>
 const isIdle = (event: KnownEvent): boolean =>
   event.type === 'session.state' && event.payload.state === 'idle';
 
-// What a turn's end reads: the notifies it held, and whether a question was asked since the
-// operator's last write or answer.
-const kept = (k: Kept, session: string) => ({
-  held: k.held.get(session) ?? [],
-  asked: k.asked.has(session),
-});
+// What a turn's end reads: the notifies it held.
+const kept = (k: Kept, session: string): Held[] => k.held.get(session) ?? [];
 
 const taken = (k: Kept, session: string): PhoneVerdict => {
   const verdict = k.idles.get(session) ?? flat;
@@ -70,7 +66,6 @@ const forget = (k: Kept, session: string): void => {
   k.idles.delete(session);
   k.held.delete(session);
   k.joined.delete(session);
-  k.asked.delete(session);
 };
 
 // A new turn, or the process gone: nothing kept from before applies. A state the turn passes
@@ -90,22 +85,17 @@ const join = (k: Kept, session: string, verdict: PhoneVerdict, n: EventPayloads[
   return marshalPhone.joined(verdict, held, n);
 };
 
-// A notify of a top manager's turn. Muted on a wake turn, it is held for the turn's end, with
-// whether it was a repeat then. A question it pushes makes later ones repeats.
+// A notify of a top manager's turn. Muted on a wake turn, it is held for the turn's end.
 const notified = (o: PhoneOptions, k: Kept, event: KnownEvent & { type: 'notify' }) => {
   const { session, payload } = event;
   const turn = o.peek(session);
-  const asked = k.asked.has(session);
-  const verdict = marshalPhone.notify(o, session, payload, turn, asked);
+  const verdict = marshalPhone.notify(turn);
   const wake = turn?.sources.includes('wake') === true;
   if (wake && !turn.sources.includes('operator')) {
-    const repeat = marshalPhone.heldRepeat(o, session, payload, asked);
-    k.held.set(session, [...(k.held.get(session) ?? []), { n: payload, repeat }]);
+    k.held.set(session, [...(k.held.get(session) ?? []), { n: payload }]);
     return verdict;
   }
-  const out = wake ? join(k, session, verdict, payload) : verdict;
-  if (marshalPhone.asks(out)) k.asked.add(session);
-  return out;
+  return wake ? join(k, session, verdict, payload) : verdict;
 };
 
 const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): PhoneVerdict => {
@@ -113,12 +103,8 @@ const marshal = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent): 
   if (isIdle(event)) return taken(k, session);
   if (event.type === 'notify') return notified(o, k, event);
   const turn = o.peek(session);
-  // An ask is a question too (§ 19), and pushes at once, flat, on any turn: a later notify asking
-  // again, held or not, is a repeat until the operator writes or answers.
-  if (event.type === 'ask') {
-    k.asked.add(session);
-    return flat;
-  }
+  // An ask is judged flat on any turn: since ADR 0061 it pushes nothing by itself.
+  if (event.type === 'ask') return flat;
   // A turn that starts with a wake turn still open (a nudge sequence carried on past its end):
   // that turn's stamp rides this frame, before the reset.
   if (event.type === 'turn.started' && turn !== null) {
@@ -140,10 +126,10 @@ const unrouted = (o: PhoneOptions, k: Kept, tree: TreeIndex, event: KnownEvent):
 };
 
 export const phoneRule = (o: PhoneOptions): PhoneJudge => {
-  const k: Kept = { idles: new Map(), held: new Map(), joined: new Set(), asked: new Set() };
+  const k: Kept = { idles: new Map(), held: new Map(), joined: new Set() };
   const judge = (event: KnownEvent): PhoneVerdict => {
     const tree = o.tree();
-    if (routePlan.nearestLive(tree, event.session) !== null) return mute;
+    if (routePlan.nearestLive(tree, event.session) !== null) return child;
     if (event.parent !== undefined) return flat;
     const top = relayMarks.top(tree, event.session);
     return top ? marshal(o, k, tree, event) : unrouted(o, k, tree, event);
@@ -161,8 +147,6 @@ export const phoneRule = (o: PhoneOptions): PhoneJudge => {
     forget: (session) => {
       forget(k, session);
     },
-    reached: (session) => {
-      k.asked.delete(session);
-    },
+    routedChild: (session) => routePlan.nearestLive(o.tree(), session) !== null,
   };
 };

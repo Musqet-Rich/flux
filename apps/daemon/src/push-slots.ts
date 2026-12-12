@@ -6,13 +6,13 @@
 
 export type GiveBack = () => void;
 
-export interface UrgentSlots {
+export interface PushSlots {
   take: (session: string) => GiveBack | null;
   // How many sessions hold a slot now.
   held: () => number;
 }
 
-export const urgentSlots = (now: () => number, gapMs: number): UrgentSlots => {
+export const pushSlots = (now: () => number, gapMs: number): PushSlots => {
   const rang = new Map<string, number>();
   return {
     take: (session) => {

@@ -114,7 +114,8 @@ test('judges each event at once, subscribed or not', async () => {
 });
 
 // ADR 0042 § 13: with routing on the router's rule overrules the flat one, per event. Since ADR
-// 0061 a "needs you" verdict (`always` included) pushes nothing by itself; progress still does.
+// 0061 a "needs you" verdict pushes nothing by itself; progress still does, and so does
+// "everything has stopped" (`always`), a notice of the box's own, under notifyOnAsk.
 const verdicts: Record<string, PhoneVerdict> = {
   ask: { kind: 'mute' },
   notify: { kind: 'push', on: ['ask', 'done'], message: { type: 'notify', summary: 'merge?' } },
@@ -129,7 +130,7 @@ const verdicts: Record<string, PhoneVerdict> = {
 
 const rule: PhoneRule = (e) => verdicts[e.type] ?? { kind: 'flat' };
 
-test("a phone rule's verdict decides: mute, progress under its triggers, else flat", async () => {
+test("a phone rule's verdict decides: mute, progress or always under their triggers, else flat", async () => {
   const { posted, notifier } = await setup(() => 201, ['idle'], rule);
   const judged = [
     event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }),
@@ -139,11 +140,12 @@ test("a phone rule's verdict decides: mute, progress under its triggers, else fl
     event('session.state', { state: 'running' }),
     event('session.state', { state: 'idle' }),
   ].map((e) => notifier.notify(e));
-  expect(judged.map((j) => j.alert)).toEqual([false, false, false, true, false, false]);
+  expect(judged.map((j) => j.alert)).toEqual([false, false, true, true, false, false]);
   await Promise.all(judged.map(async (j) => j.sent));
-  expect(posted).toHaveLength(2);
-  const off = await setup(() => 201, ['done'], rule);
+  expect(posted).toHaveLength(4);
+  const off = await setup(() => 201, ['done', 'ask'], rule);
   expect(off.notifier.notify(event('turn.started', {})).alert).toBe(false);
+  expect(off.notifier.notify(event('turn.ended', {})).alert).toBe(false);
 });
 
 const all = (): never => {

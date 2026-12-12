@@ -8,7 +8,7 @@ import { createHeldStore } from './create-held-store.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import { createSessionStore } from './create-session-store.ts';
 import type { SessionSupervisor } from './supervisor-types.ts';
-import { urgentSlots } from './urgent-slots.ts';
+import { pushSlots } from './push-slots.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -99,8 +99,8 @@ const setup = () => {
   const cleared: string[] = [];
   const { fail, logged } = failing(log);
   const handle = createControlHandler({
-    urgentSlot: urgentSlots(() => clock.now, 10 * 60_000).take,
-    pushSlot: urgentSlots(() => clock.now, 5 * 60_000).take,
+    urgentSlot: pushSlots(() => clock.now, 10 * 60_000).take,
+    pushSlot: pushSlots(() => clock.now, 5 * 60_000).take,
     log: logged,
     sessions,
     held,
