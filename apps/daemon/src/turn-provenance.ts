@@ -61,6 +61,11 @@ export interface Provenance {
   // The agent called `flux_compact` in the turn (ADR 0055), whether its `/compact` was sent or a
   // nudge sequence took it; reset when the turn ends or a write starts the next.
   paused: boolean;
+  // The running turn is a compaction's own (`opened` with its lines while the agent's `/compact`
+  // waited). It begins with the session idle and Claude folds nothing into it: a write sent
+  // meanwhile is read after it, as a turn of its own, so it neither starts a turn here nor joins
+  // this one.
+  compaction: boolean;
 }
 
 interface ProvenanceState {
@@ -77,6 +82,7 @@ const fresh = (folds: boolean): Provenance => ({
   own: [],
   stopped: false,
   paused: false,
+  compaction: false,
 });
 
 // A turn ends, or a write starts the next: nothing is taken or logged for it yet.
@@ -87,6 +93,7 @@ const unlogged = (p: Provenance): void => {
   p.own = [];
   p.stopped = false;
   p.paused = false;
+  p.compaction = false;
 };
 
 const sourceOf = (from: SendFrom): string => {
@@ -132,7 +139,7 @@ const wrote = (
     p.unconsumed.push({ sources, kind: 'compact', seqs, ...ref });
     return;
   }
-  const joins = p.folds && p.taken;
+  const joins = p.folds && p.taken && !p.compaction;
   for (const source of joins ? sources : []) p.turn.add(source);
   p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs, ...ref });
 };
@@ -206,6 +213,7 @@ const opened = (ctx: ProvenanceState, compacting: boolean, running: boolean): st
   const at = p.unconsumed.findIndex((w) => isCompact(w));
   if (compacting && at !== -1) {
     p.unconsumed.splice(at, 1);
+    p.compaction = true;
     if (p.logged) return null;
     p.turn = new Set(['self']);
     p.taken = true;
@@ -244,6 +252,7 @@ const settled = (ctx: ProvenanceState): void => {
 
 // The operator stopped the turn: it counts as theirs, and nothing sent is taken now.
 const interrupted = (ctx: ProvenanceState): void => {
+  ctx.provenance.compaction = false;
   if (ctx.provenance.taken) {
     ctx.provenance.turn.add('operator');
     ctx.provenance.stopped = true;
@@ -273,6 +282,9 @@ const selfOnly = (ctx: ProvenanceState): boolean => {
   const turn = current(ctx);
   return turn.length > 0 && turn.every((source) => source === 'self');
 };
+
+// Whether the running turn is a compaction's own, which takes no write sent meanwhile.
+const inCompaction = (ctx: ProvenanceState): boolean => ctx.provenance.compaction;
 
 // Whether the operator interrupted the running turn.
 const stopped = (ctx: ProvenanceState): boolean => ctx.provenance.stopped;
@@ -310,6 +322,7 @@ export const turnProvenance: {
   paused: typeof paused;
   current: typeof current;
   selfOnly: typeof selfOnly;
+  inCompaction: typeof inCompaction;
   own: typeof own;
   inFlight: typeof inFlight;
   stopped: typeof stopped;
@@ -330,6 +343,7 @@ export const turnProvenance: {
   paused,
   current,
   selfOnly,
+  inCompaction,
   own,
   inFlight,
   stopped,

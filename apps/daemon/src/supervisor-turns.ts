@@ -75,8 +75,12 @@ const armSettle = (ctx: TurnState): void => {
 };
 
 // No turn is running or waiting on an answer, and no write is pending.
-const startsTurn = (ctx: TurnState): boolean =>
+const idle = (ctx: TurnState): boolean =>
   ctx.state !== 'running' && ctx.state !== 'waiting_user' && ctx.queued.length === 0;
+
+// Idle, and no compaction's own turn runs: that turn began with the session idle, but a write sent
+// during it is read after it, as the next turn.
+const startsTurn = (ctx: TurnState): boolean => idle(ctx) && !turnProvenance.inCompaction(ctx);
 
 // Every write's id, shared with the provenance (turn-provenance.ts), so an echo the binder matches
 // marks that same write there, not another with the same text.
@@ -121,7 +125,8 @@ const echoed = (ctx: TurnState, text: string): number | null => {
     ctx.ownEcho = null;
     return null;
   }
-  if (!ctx.started) return null;
+  // A compaction's own turn folds nothing in: an echo read in it is the next turn's write's.
+  if (!ctx.started || turnProvenance.inCompaction(ctx)) return null;
   const at = ctx.queued.findIndex((w) => w.text === text);
   const [write] = at === -1 ? [] : ctx.queued.splice(at, 1);
   if (write === undefined) return null;
@@ -175,7 +180,9 @@ const interrupted = (ctx: TurnState): void => {
 // A wake is a daemon-originated send (ADR 0042 § 4): it must start a turn of its own, so it is
 // refused when a write got in while it was prepared, never folded into that write's turn.
 const refuseWake = (ctx: Context, from: SendFrom): void => {
-  if (from !== 'wake' || (startsTurn(ctx) && !turnProvenance.hasUnconsumed(ctx))) return;
+  // Not refused during a compaction's own turn: the wake waits for the turn after it, its own, and
+  // a refusal there would only be retried until the compaction ends.
+  if (from !== 'wake' || (idle(ctx) && !turnProvenance.hasUnconsumed(ctx))) return;
   throw new DaemonError('conflict', 'another write reached the session first');
 };
 
