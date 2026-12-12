@@ -2,6 +2,7 @@ import type { FluxEvent, SessionState } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { createAskRegistry } from '../src/create-ask-registry.ts';
+import type { ControlHandlerOptions } from '../src/create-control-handler.ts';
 import { createControlHandler } from '../src/create-control-handler.ts';
 import type { SessionRecord } from '../src/create-session-store.ts';
 import type { SessionSupervisor } from '../src/create-session-supervisor.ts';
@@ -78,7 +79,7 @@ const setup = () => {
       stop();
     };
   };
-  const handle = createControlHandler({
+  const options: ControlHandlerOptions = {
     ...s,
     asks,
     waits: { watch },
@@ -89,7 +90,7 @@ const setup = () => {
     revokeDevice: () => Promise.resolve(),
     openSession: unused,
     // In the archive op's order (session-lifecycle.ts): muted, archived, then told.
-    archiveSession: (session) => {
+    archiveSession: (session: string) => {
       waits.archiving(session);
       s.sessions.setArchived(session, true);
       waits.archived(session);
@@ -100,8 +101,9 @@ const setup = () => {
       throw new Error('unused');
     },
     getAgents: () => [],
-  });
-  return { ...s, asks, waits, queued, emitted, watching, emit, state, handle };
+  };
+  const handle = createControlHandler(options);
+  return { ...s, asks, waits, queued, emitted, watching, emit, state, handle, options };
 };
 
 type Rig = ReturnType<typeof setup>;
