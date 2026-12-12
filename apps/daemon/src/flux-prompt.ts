@@ -35,14 +35,16 @@ const reports =
   'Call flux_notify with level "done" when the task is complete and "blocked" when you cannot ' +
   'proceed.';
 
-// ADR 0061 § 5: the agent, not the box, decides when the phone rings. A routed child's push: true
-// is never sent (its manager decides for it; only urgent rings), and the line says so, so it holds
-// for a child and a session with no manager alike.
+// ADR 0061 § 5: the agent, not the box, decides when the phone rings. While a manager above a
+// child is live, the child's push: true is dropped and only an urgent blocked notify rings
+// (create-control-handler.ts); with none live, its push is sent (routing/phone-rule.ts). An agent
+// cannot tell which holds, so the line states the condition, not the agent's place in the tree.
 const pushes =
   'A blocked report goes to the feed only. When it is a showstopper and nobody has responded, ' +
   "notify again with push: true to ring the operator's phone. Keep urgent: true for what cannot " +
-  'wait for quiet hours to end, such as a production outage. If you report to a manager, it ' +
-  'decides: your push: true is not sent, only urgent is. With no manager, you decide.';
+  'wait for quiet hours to end, such as a production outage. While a manager above you is ' +
+  'running, it decides: your push: true is not sent and only an urgent blocked notify rings. ' +
+  'Otherwise, you decide.';
 
 const files =
   'When the operator asked for a deliverable they will want on their device, offer it with ' +

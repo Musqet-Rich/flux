@@ -38,7 +38,9 @@ const noAsk =
 
 // ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field
 // marshal, an orphaned general) decides when the phone rings, so what needs the operator from it
-// always asks to push. A routed general's push is never sent, so it is not told to push.
+// always asks to push. The line is chosen at spawn and a prompt is never rewritten: a general
+// spawned under a live manager does not get it, and keeps only the Flux prompt's push line even
+// if every manager above it later goes down and it decides for itself.
 const ring =
   "You decide when the operator's phone rings, for yourself and the sessions under you. Unlike " +
   'other sessions, send every blocked notify, and any notify whose `needs:` is not exactly ' +

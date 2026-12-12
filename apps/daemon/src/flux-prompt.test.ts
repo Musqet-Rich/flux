@@ -42,6 +42,6 @@ test.each([true, false])('with ask %s the prompt carries the push guidance', (as
   expect(fluxPrompt.pushes).toContain('notify again with push: true');
   expect(fluxPrompt.pushes).toContain('such as a production outage');
   expect(fluxPrompt.pushes).toContain(
-    'If you report to a manager, it decides: your push: true is not sent, only urgent is. With no manager, you decide.',
+    'While a manager above you is running, it decides: your push: true is not sent and only an urgent blocked notify rings. Otherwise, you decide.',
   );
 });
