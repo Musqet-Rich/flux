@@ -160,7 +160,9 @@ const headAge = (options: PrControlOptions, seen: PrSighting, started: number): 
 // Whether a `checks` or `clean` verdict may stand on this read (pr-wait-met.ts): GitHub was
 // asked after the wait began, so what the agent did just before waiting (a label that arms CI, a
 // re-run, a push) is in it; and it is not the first read to show a new label set, as CI a label
-// starts may take GitHub a moment to list. A read with no poll start known counts from its time.
+// starts may take GitHub a moment to list (a labelling whose run has not completed yet, the same
+// label set re-armed, is judged in pr-wait-met.ts). A read with no poll start known counts from
+// its time.
 const firm = (seen: PrSighting, started: number): boolean =>
   Date.parse(seen.asked ?? seen.at) >= started && seen.relabelled !== true;
 
@@ -254,6 +256,7 @@ const judge = (options: PrControlOptions, w: Waiting, seen: PrSighting, states: 
     ...states,
     headAgeMs: headAge(options, seen, w.started),
     firm: firm(seen, w.started),
+    nowMs: Date.parse(seen.asked ?? seen.at),
     ...prior,
     ...(sha === undefined ? {} : { sha }),
   };

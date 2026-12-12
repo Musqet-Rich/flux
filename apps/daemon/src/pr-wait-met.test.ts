@@ -200,3 +200,20 @@ test('checks: every listed check skipped while the rollup is pending is a check 
   const capped = pr({ checks: { state: 'PENDING', runs: skipped.runs } });
   expect(look(capped, noChecksGraceMs)).toBeNull();
 });
+
+test('CI a labelling armed holds no_checks and a clean verdict, but not a branch behind', () => {
+  const labelled = '2026-12-04T20:00:04Z';
+  const running = {
+    labellings: [labelled],
+    runs: [{ at: '2026-12-04T20:00:07Z', done: false }],
+    checks: { state: null, runs: [] },
+  };
+  const nowMs = Date.parse(labelled) + 10 * 60_000;
+  const judged = (now: PrState, until: 'checks' | 'clean') =>
+    prWaitMet({ until, from: pr(), now, headAgeMs: 10 * 60_000, nowMs });
+  expect(judged(pr(running), 'checks')).toBeNull();
+  const done = { ...running, runs: [{ at: '2026-12-04T20:00:07Z', done: true }] };
+  expect(judged(pr(done), 'checks')).toBe('no_checks');
+  expect(judged(pr({ ...running, mergeStateStatus: 'CLEAN' }), 'clean')).toBeNull();
+  expect(judged(pr({ ...running, mergeStateStatus: 'BEHIND' }), 'clean')).toBe('stuck');
+});

@@ -24,6 +24,11 @@ export interface FakePr {
   reviews?: { state: string; author: string; submittedAt: string }[];
   // The PR author's login; `agent` when not set.
   author?: string;
+  // When labels were added (ISO times, oldest first), and the head's check suites: when each was
+  // made, whether it has completed (not when unset), and whether another app's, with no workflow
+  // run (a workflow run's when unset).
+  labellings?: string[];
+  suites?: { at: string; done?: boolean; app?: boolean }[];
 }
 
 export interface FakeGitHub {
@@ -45,6 +50,12 @@ const run = (name: string, conclusion: string | null): unknown => ({
   conclusion,
 });
 
+const checkSuite = (suite: { at: string; done?: boolean; app?: boolean }): unknown => ({
+  createdAt: suite.at,
+  status: suite.done === true ? 'COMPLETED' : 'QUEUED',
+  workflowRun: suite.app === true ? null : { databaseId: 1 },
+});
+
 const node = (owner: string, name: string, number: number, pr: FakePr): unknown => ({
   number,
   url: `https://github.com/${owner}/${name}/pull/${number}`,
@@ -63,12 +74,16 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
       author: { login: r.author },
     })),
   },
+  timelineItems: { nodes: (pr.labellings ?? []).map((createdAt) => ({ createdAt })) },
   statusCheckRollup:
     pr.checks === undefined
       ? null
       : {
           state: pr.checks,
-          commit: { oid: pr.rollupFor ?? pr.head ?? 'sha1' },
+          commit: {
+            oid: pr.rollupFor ?? pr.head ?? 'sha1',
+            checkSuites: { nodes: (pr.suites ?? []).map((suite) => checkSuite(suite)) },
+          },
           contexts: {
             nodes: [
               ...(pr.failed ?? []).map((n) => run(n, 'FAILURE')),
