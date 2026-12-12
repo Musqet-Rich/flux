@@ -15,6 +15,7 @@ import { createRpcClient } from './create-rpc-client.ts';
 import type { DeviceHandshake } from './device-handshake.ts';
 import { deviceHandshake } from './device-handshake.ts';
 import type { Socket, SocketFactory } from './socket.ts';
+import { wake } from './wake.ts';
 
 // The device's link to its box through the relay (protocol.md § 2–4): join the room as guest,
 // handshake when a host is present, then encrypted wire messages both ways. Reconnects with
@@ -29,6 +30,9 @@ export interface Connection {
   status: () => ConnectionStatus;
   // Resolves when the channel is (next) up; rejects if stopped first.
   connected: () => Promise<void>;
+  // The page came back to view or the network came back (wake.ts): check the link now rather
+  // than on the next keepalive or backoff tick.
+  wake: () => void;
 }
 
 export interface ConnectionOptions {
@@ -50,6 +54,8 @@ export interface ConnectionOptions {
   // How long a box that is present may leave this device's handshake unanswered before the
   // connection says so (`unanswered`, below).
   handshakeTimeoutMs?: number;
+  // How long a wake's `hello` may go unanswered before the socket is counted dead (wake.ts).
+  probeMs?: number;
 }
 
 interface State {
@@ -67,6 +73,14 @@ interface State {
   keepalive: ReturnType<typeof setInterval> | null;
   // Running while a handshake waits for the box's answer.
   unanswered: ReturnType<typeof setTimeout> | null;
+  // When the last socket was opened.
+  openedAt: number;
+  // When a wake last opened one early (wake.ts).
+  wokeAt: number;
+  // When the open socket's handshake was sent; 0 before it is.
+  handshakeAt: number;
+  // The socket a wake's `hello` is checking, while it is out.
+  probing: Socket | null;
   waiters: { resolve: () => void; reject: (e: ClientError) => void }[];
   rpc: ReturnType<typeof createRpcClient>;
 }
@@ -143,13 +157,12 @@ const sendHello = async (state: State): Promise<void> => {
   state.handshake = hs;
   socket.send(hs.frame);
   stopWaiting(state);
+  const sentAt = Date.now();
+  state.handshakeAt = sentAt;
+  const timeoutMs = options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs;
   state.unanswered = setTimeout(() => {
-    state.unanswered = null;
-    if (state.socket !== socket || state.channel !== null) return;
-    options.onError?.(new ClientError('unanswered', 'The daemon did not answer this device.'));
-    state.backoffMs = options.maxBackoffMs ?? 30_000;
-    socket.close();
-  }, options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs);
+    unanswered(state, socket, Date.now() - sentAt >= 2 * timeoutMs);
+  }, timeoutMs);
 };
 
 const onText = (state: State, text: string): void => {
@@ -223,6 +236,25 @@ const scheduleReconnect = (state: State): void => {
   state.backoffMs = Math.min(state.options.maxBackoffMs ?? 30_000, state.backoffMs * 2);
 };
 
+// The handshake went unanswered for its timeout. A timer that fires twice its time late was held
+// back while the page slept, or by a hidden tab's timer throttling: the link most likely died,
+// so the socket is let go at once with no error and the backoff kept, as a wake would (wake.ts).
+// A revoked device in a throttled tab is reported at its first handshake once the tab is seen.
+const unanswered = (state: State, socket: Socket, late: boolean): void => {
+  state.unanswered = null;
+  if (state.socket !== socket || state.channel !== null) return;
+  if (late) {
+    state.socket = null;
+    dropChannel(state, 'handshake timer held back');
+    socket.close();
+    scheduleReconnect(state);
+    return;
+  }
+  state.options.onError?.(new ClientError('unanswered', 'The daemon did not answer this device.'));
+  state.backoffMs = state.options.maxBackoffMs ?? 30_000;
+  socket.close();
+};
+
 // A handshake the box answered but that cannot complete (its protocol version is not ours)
 // is not transient: report it, back off fully and reconnect, in case the box gets updated.
 const failHandshake = (state: State, socket: Socket, error: unknown): void => {
@@ -236,6 +268,8 @@ const failHandshake = (state: State, socket: Socket, error: unknown): void => {
 const open = (state: State): void => {
   setStatus(state, 'connecting');
   state.joined = false;
+  state.openedAt = Date.now();
+  state.handshakeAt = 0;
   const socket = state.options.socket(state.url);
   state.socket = socket;
   socket.on({
@@ -309,6 +343,11 @@ const endpoint = (relayUrl: string, roomId: string): string => {
   }
 };
 
+const wakeUp = (state: State): void => {
+  const handshakeTimeoutMs = state.options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs;
+  wake(state, { open, dropChannel, handshakeTimeoutMs });
+};
+
 export const createConnection = async (options: ConnectionOptions): Promise<Connection> => {
   const roomId = await room.id(options.boxPub);
   const state: State = {
@@ -324,6 +363,10 @@ export const createConnection = async (options: ConnectionOptions): Promise<Conn
     timer: null,
     keepalive: null,
     unanswered: null,
+    openedAt: 0,
+    handshakeAt: 0,
+    wokeAt: 0,
+    probing: null,
     waiters: [],
     rpc: createRpcClient({
       send: (message) => {
@@ -347,5 +390,8 @@ export const createConnection = async (options: ConnectionOptions): Promise<Conn
     },
     status: () => state.status,
     connected: () => connected(state),
+    wake: () => {
+      wakeUp(state);
+    },
   };
 };

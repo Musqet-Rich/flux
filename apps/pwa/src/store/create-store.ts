@@ -84,6 +84,8 @@ export interface Store extends SettingsActions, SessionActions {
   // The status bar's close button on the shown error.
   dismissError: () => void;
   stop: () => void;
+  // The page came back to view or online (wake-on-return.ts): check the open daemon's link now.
+  wake: () => void;
 }
 
 const saveFile = async (
@@ -175,7 +177,7 @@ const enablePush = async (i: StoreInternals): Promise<boolean> => {
   }
 };
 
-const controls = (i: StoreInternals): Pick<Store, 'dismissError' | 'stop'> => ({
+const controls = (i: StoreInternals): Pick<Store, 'dismissError' | 'stop' | 'wake'> => ({
   dismissError: () => {
     boxLink.clearError(i);
   },
@@ -187,6 +189,9 @@ const controls = (i: StoreInternals): Pick<Store, 'dismissError' | 'stop'> => ({
     i.soundHush = null;
     sessionLogs.stop(i);
     i.connection?.stop();
+  },
+  wake: () => {
+    i.connection?.wake();
   },
 });
 

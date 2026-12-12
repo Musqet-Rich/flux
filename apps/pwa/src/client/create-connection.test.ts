@@ -1,11 +1,10 @@
-import type { Ephemeral, FluxEvent, KeyPair } from '@flux/protocol';
+import type { FluxEvent, KeyPair } from '@flux/protocol';
 import { handshake, protocolVersion } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
+import { createConnectionSignals } from '../../test/connection-signals.ts';
 import type { FakeRelay } from '../../test/fake-relay.ts';
 import { createFakeRelay } from '../../test/fake-relay.ts';
-import type { ClientError } from './client-error.ts';
-import type { ConnectionStatus } from './create-connection.ts';
 import { createConnection } from './create-connection.ts';
 
 const summary = {
@@ -18,47 +17,6 @@ const summary = {
   lastSeq: 0,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
-};
-
-// Everything the connection reports, plus promises that resolve on the next occurrence.
-const createSignals = () => {
-  const events: FluxEvent[] = [];
-  const ephemerals: Ephemeral[] = [];
-  const statuses: ConnectionStatus[] = [];
-  const errors: ClientError[] = [];
-  const waiting: { status: ConnectionStatus; resolve: () => void }[] = [];
-  let onEphemeral: (() => void) | null = null;
-  return {
-    events,
-    ephemerals,
-    statuses,
-    errors,
-    onEvent: (e: FluxEvent) => {
-      events.push(e);
-    },
-    onError: (e: ClientError) => {
-      errors.push(e);
-    },
-    onEphemeral: (d: Ephemeral) => {
-      ephemerals.push(d);
-      onEphemeral?.();
-    },
-    onStatus: (s: ConnectionStatus) => {
-      statuses.push(s);
-      for (const w of waiting.splice(0)) {
-        if (w.status === s) w.resolve();
-        else waiting.push(w);
-      }
-    },
-    nextEphemeral: (): Promise<void> =>
-      new Promise((resolve) => {
-        onEphemeral = resolve;
-      }),
-    status: (status: ConnectionStatus): Promise<void> =>
-      new Promise((resolve) => {
-        waiting.push({ status, resolve });
-      }),
-  };
 };
 
 const createRelay = () =>
@@ -76,7 +34,7 @@ const setup = async (
   rpcTimeoutMs?: number,
 ) => {
   relay ??= await createRelay();
-  const signals = createSignals();
+  const signals = createConnectionSignals();
   const connection = await createConnection({
     relayUrl,
     keys: keys ?? (await handshake.generateKeyPair()),
@@ -163,7 +121,7 @@ test('reconnects after the socket drops and fails the calls in flight', async ()
 test('a box that never answers the handshake is reported, and retried until it does', async () => {
   const relay = await createRelay();
   relay.ignoreHandshakes(true);
-  const signals = createSignals();
+  const signals = createConnectionSignals();
   const connection = await createConnection({
     relayUrl: 'https://relay.example',
     keys: await handshake.generateKeyPair(),
