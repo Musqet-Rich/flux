@@ -12,7 +12,7 @@ import { stubAgentRig } from './stub-agent-rig.ts';
 // it reads its writes only when the test says, opening the turn with a captured `init` and
 // `requesting`, and ends it with a captured `result`. Every stub speaks Claude's lines, read by
 // the Claude adapter; the session's harness is what changes. A `claude` stub echoes each write it
-// reads, as Claude does, and a stop ends its process. A `pi` stub stands for a harness with no
+// reads, as Claude does (a slash command excepted), and a stop ends its process. A `pi` stub stands for a harness with no
 // echo that aborts in place: a stop before its run streams does nothing and the run goes on.
 
 const lines = (name: string): string[] =>
@@ -35,14 +35,20 @@ const sessions = {
   first: '86845ede-f4a6-4fc1-a5fb-b6aa1705796b',
   other: '5415f2d9-c6a5-4411-977d-0d6820cc3cb0',
 };
-// Claude's echo of a write as it reads it (`--replay-user-messages`): the captured line, carrying
-// the text of the write it stands for.
-const parsed: unknown = JSON.parse(find(queued, '"isReplay":true'));
-const echoShape = typeof parsed === 'object' && parsed !== null ? parsed : {};
+// Claude's echo of a write as it reads it (`--replay-user-messages`): the captured echo line with
+// only its text swapped for the write's, every other field as Claude wrote it. The text is the one
+// thing the supervisor matches, and the capture's own write was plain text just like these.
+const captured = find(queued, '"isReplay":true');
+const capturedText = 'Use the Bash tool to run `sleep 6`, then reply with the single word first.';
 const echoOf = (text: string): string =>
-  JSON.stringify({ ...echoShape, message: { role: 'user', content: text } });
+  captured.replace(JSON.stringify(capturedText), JSON.stringify(text));
 
 type Kind = 'claude' | 'pi';
+
+// What the harness echoes of the writes it reads: Claude all but a slash command
+// (fixtures/claude/compact-manual), pi nothing.
+const echoed = (kind: Kind, read: string[]): string[] =>
+  kind === 'claude' ? read.filter((text) => !text.startsWith('/')) : [];
 
 interface Stub {
   kind: Kind;
@@ -87,7 +93,7 @@ const stub = (kind: Kind = 'claude'): Stub => {
       s.taken.push(...read);
       say(init);
       say(requesting);
-      if (kind === 'claude') for (const text of read) say(echoOf(text));
+      for (const text of echoed(kind, read)) say(echoOf(text));
     },
     finish: () => {
       open = false;

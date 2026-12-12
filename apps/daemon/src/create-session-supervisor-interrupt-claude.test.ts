@@ -63,3 +63,76 @@ test('a write sent before the held write is read leaves its stop in place', asyn
   await runs(rig, s);
   expect([s.stops, s.taken]).toEqual([1, ['warm', 'go', 'again']]);
 });
+
+// The write's own turn may open before its echo: a turn opening does not show the write read, so
+// the stop still waits for the echo rather than risk stopping a turn of Claude's own with it unread.
+test('a stop sent once the turn opens but before the echo waits for the echo', async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, 'go');
+  s.say(lines.init);
+  s.say(lines.requesting);
+  await flushed(rig, s);
+  rig.supervisor.interrupt();
+  expect(s.stops).toBe(0);
+  s.say(echoOf('go'));
+  await until(() => s.stops === 1);
+});
+
+test("another write's echo does not release the stop", async () => {
+  const { s, rig } = await heldOverOwnTurn();
+  s.say(echoOf('something else'));
+  await flushed(rig, s);
+  expect(s.stops).toBe(0);
+  s.say(echoOf('go'));
+  await until(() => s.stops === 1);
+});
+
+// Claude echoes no slash command: its turn opening is what releases the stop, as for a harness
+// with no echo, and once open it stops at once.
+test('a slash command held before its turn opens is stopped as it opens', async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, '/compact');
+  rig.supervisor.interrupt();
+  expect(s.stops).toBe(0);
+  await runs(rig, s);
+  expect(s.stops).toBe(1);
+});
+
+test("a slash command's open turn is stopped at once", async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, '/compact');
+  s.begin();
+  await flushed(rig, s);
+  rig.supervisor.interrupt();
+  expect(s.stops).toBe(1);
+});
+
+// Its turn ends unopened: the stop was for that turn, so the next write starts clear of it (a
+// stale hold would make this interrupt a second one, sent at once).
+test("a slash command's stop is dropped when its turn ends unopened", async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, '/model opus');
+  rig.supervisor.interrupt();
+  s.finish();
+  await until(() => idles(rig) === 1);
+  await send(rig, 'next');
+  rig.supervisor.interrupt();
+  expect(s.stops).toBe(0);
+  await runs(rig, s);
+  expect(s.stops).toBe(1);
+});
+
+// The stop was never sent, so the process ending is a crash, not the operator's interrupt.
+test('a crash while a stop waits for its echo is a crash', async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, 'go');
+  rig.supervisor.interrupt();
+  s.exit();
+  await until(() => rig.supervisor.state() === 'ended');
+  expect([s.stops, rig.exits]).toEqual([0, [false]]);
+});

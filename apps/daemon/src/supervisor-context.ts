@@ -60,6 +60,8 @@ export interface Context extends SupervisorOptions {
   stopOnOpen: boolean;
   // Claude's: the unread write a held stop waits to see echoed (supervisor-interrupt.ts).
   heldFor: string | null;
+  // The text of the latest write that started a turn, if Claude will echo it; null otherwise.
+  echoable: string | null;
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;

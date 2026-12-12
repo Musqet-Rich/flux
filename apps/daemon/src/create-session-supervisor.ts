@@ -83,7 +83,7 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   // A stop held for a turn that ended unopened is not the next turn's (supervisor-interrupt.ts).
-  interruption.dropped(ctx);
+  interruption.ended(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
   turnProvenance.ended(ctx, unconsumed);
@@ -167,7 +167,7 @@ const handleExit = async (
   unstarted: boolean,
 ): Promise<void> => {
   ctx.agent = null;
-  interruption.forget(ctx);
+  interruption.exited(ctx);
   supervisorTurns.reset(ctx);
   turnProvenance.discard(ctx);
   ctx.adapter.reset();
@@ -217,8 +217,8 @@ const deliver = (
   const agent = ensureAgent(ctx);
   const { senders = [from], compact, seqs = [] } = extra;
   const id = markWrite(ctx, from, starts, prompt);
-  // A write that starts a turn starts it clear of any stop held for an earlier one.
-  if (starts) interruption.dropped(ctx);
+  // A write that starts a turn starts it clear of any stop held for an earlier one's opening.
+  if (starts) interruption.wrote(ctx, prompt, images.length > 0);
   turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
@@ -373,6 +373,7 @@ const initial = (options: SupervisorOptions): Context => {
     deferredStop: null,
     stopOnOpen: false,
     heldFor: null,
+    echoable: null,
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.
