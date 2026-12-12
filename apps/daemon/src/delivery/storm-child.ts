@@ -5,8 +5,10 @@ import type { Seen } from './storm-rebuild.ts';
 import { stormRebuild } from './storm-rebuild.ts';
 
 // A child looping or flailing (ADR 0042 § 11): within a rolling 60 minutes, more than 20 waking
-// entries from it delivered (asks included), or 3 consecutive entries from it identical (same
-// kind and line; notes, which the daemon writes, are not the child's and are skipped). For the
+// entries from it delivered (asks included), or 3 consecutive waking entries from it identical
+// (same kind and line; notes, which the daemon writes, are not the child's and are skipped, and so
+// are quiet entries bound for the digest, such as a monitor's same "no change" info each tick,
+// which cost its manager nothing). For the
 // 60 minutes after the trip its asks go straight to the phone, its other waking entries drop to
 // digest (again whenever a wake turn sends one back to `queued`), its parent gets one note and the
 // phone one `storm` push (create-storms.ts). When the window ends, the entries it demoted flush:
@@ -120,6 +122,7 @@ const routed = (s: State, child: string, entry: InboxEntry): void => {
     act(s.d, child, c);
     return;
   }
+  if (!entry.waking) return;
   const seen = { id: entry.id, key: `${entry.kind}\n${entry.text}`, at: s.d.now() };
   c.recent = counted(c.recent, seen).slice(-identical);
   if (sameKey(c.recent)) trip(s, child, c, `${String(identical)} identical entries in a row`);
