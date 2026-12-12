@@ -157,6 +157,20 @@ test('short quiet hours: the reminder counts an hour from the held push, not fro
   expect(sent).toEqual(['n1', 'n1']);
 });
 
+test('held by pushDelayMinutes into quiet hours: the reminder counts from the push', async () => {
+  const { schedule, sent, at } = setup({ quietHours: { from: '12:10', to: '12:30' } });
+  schedule.wrote('s2');
+  await schedule.offer(push('needs', 'n1'));
+  await at(schedule, 15 * minute);
+  expect(sent).toEqual([]);
+  await at(schedule, 30 * minute);
+  expect(sent).toEqual(['n1']);
+  await at(schedule, 90 * minute - 1);
+  expect(sent).toEqual(['n1']);
+  await at(schedule, 90 * minute);
+  expect(sent).toEqual(['n1', 'n1']);
+});
+
 test('under a mute it waits for the mute to end, then goes once', async () => {
   const { schedule, sent, at } = setup({ mutedUntil: new Date(noon + 120 * minute).toISOString() });
   await schedule.offer(push('needs', 'n1'));
