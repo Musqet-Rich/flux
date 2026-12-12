@@ -27,31 +27,41 @@ export interface ScriptWaitAnswer {
   asks: string[];
   // A turn after the send ended on an error the harness flagged (an API error, a usage limit).
   error: boolean;
+  // The send never ran: its held write was dropped, or no turn ended after it.
+  dropped: boolean;
 }
 
+type Seen = Pick<ScriptWaitAnswer, 'reply' | 'report' | 'error' | 'dropped'>;
+
+// The turns a nudge sequence runs to save notes and compact (create-held-store.ts) are skipped,
+// as `flux_session_read` skips them, so their replies and errors are not the script's.
 const read = (
   options: ManagerControlOptions,
   session: string,
   after: number,
-): Pick<ScriptWaitAnswer, 'reply' | 'report' | 'error'> => {
-  const seen: Pick<ScriptWaitAnswer, 'reply' | 'report' | 'error'> = {
-    reply: null,
-    report: null,
-    error: false,
-  };
+): Seen & { ended: boolean } => {
+  const skips = options.held?.skips(session) ?? [];
+  const skipped = (seq: number): boolean => skips.some(([from, to]) => seq >= from && seq <= to);
+  const seen: Seen = { reply: null, report: null, error: false, dropped: false };
+  let ended = false;
   for (const event of options.log.typedSince(session, after, [
     'msg.assistant',
     'notify',
     'turn.ended',
+    'write.dropped',
   ])) {
-    if (!fluxEvent.isKnown(event)) continue;
+    if (!fluxEvent.isKnown(event) || skipped(event.seq)) continue;
     if (event.type === 'msg.assistant' && event.payload.text.trim() !== '') {
       seen.reply = event.payload.text;
     }
     if (event.type === 'notify') seen.report = event.payload;
-    if (event.type === 'turn.ended' && event.payload.error === true) seen.error = true;
+    if (event.type === 'turn.ended') {
+      ended = true;
+      if (event.payload.error === true) seen.error = true;
+    }
+    if (event.type === 'write.dropped' && event.payload.seq === after) seen.dropped = true;
   }
-  return seen;
+  return { ...seen, ended };
 };
 
 const wait = async (
@@ -74,7 +84,10 @@ const wait = async (
   );
   const { state } = options.sessions.get(target.session);
   const asks = options.asks.openFor(target.session).map((ask) => ask.question);
-  return { outcome, state, asks, ...read(options, target.session, request.after) };
+  const { ended, ...seen } = read(options, target.session, request.after);
+  // Idle with nothing pending, yet no turn ended after the send: it was folded away unrun.
+  const dropped = seen.dropped || (outcome === 'met' && !ended);
+  return { outcome, state, asks, ...seen, dropped };
 };
 
 export const scriptWait: { wait: typeof wait } = { wait };

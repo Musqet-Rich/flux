@@ -192,9 +192,10 @@ export const manual: ManualSection[] = [
       'Up to 16,000 characters; a blank message or an archived session is refused. With `--wait`',
       '(`flux send --wait <session> <text>`) it blocks until the session is done with it, prints its',
       'last reply, and exits 0 when it finished, 2 when it asks a question or reports blocked, and 1',
-      'when it ended, was archived, timed out or hit an error; `--timeout <minutes>` (default 10, at',
-      'most 60) and `--json` go with it. `flux sessions` lists the session ids to send to (`--all`',
-      'adds archived ones).',
+      'when it ended, was archived, timed out, hit an error or the message never ran (dropped by an',
+      'interrupt). A question already open counts at once. Flags go before the session:',
+      '`--timeout <minutes>` (default 10, at most 60) and `--json` (which adds the send’s `seq`) go',
+      'with it. `flux sessions` lists the session ids to send to (`--all` adds archived ones).',
     ].join(' '),
   },
   {

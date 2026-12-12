@@ -98,6 +98,14 @@ const readStdin = async (): Promise<string> => {
   return text.replace(/\r?\n$/u, '');
 };
 
+// A pipe is written asynchronously on macOS, so a long reply is flushed before the exit.
+const flushed = (stream: NodeJS.WriteStream) =>
+  new Promise<void>((resolve) => {
+    stream.write('', () => {
+      resolve();
+    });
+  });
+
 if (command === 'send' || command === 'sessions') {
   const io = {
     request: controlRequest,
@@ -110,12 +118,14 @@ if (command === 'send' || command === 'sessions') {
     stdin: () => (process.stdin.isTTY ? null : readStdin()),
   };
   const run = command === 'send' ? scriptCli.send : scriptCli.sessions;
+  let code = 1;
   try {
-    process.exit(await run(process.argv.slice(3), io));
+    code = await run(process.argv.slice(3), io);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
   }
+  await Promise.all([flushed(process.stdout), flushed(process.stderr)]);
+  process.exit(code);
 }
 
 // `flux service install|uninstall|status` writes the host's supervisor manifest (ADR 0022 § 6).

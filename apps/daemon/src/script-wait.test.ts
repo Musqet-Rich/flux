@@ -43,6 +43,7 @@ test('waits for the turn to end, then gives its last reply and report', async ()
     report: { level: 'done', summary: 'status: cleared / needs: none / next: nothing' },
     asks: [],
     error: false,
+    dropped: false,
   });
 });
 
@@ -71,4 +72,34 @@ test('an archived or unknown target ends or is refused', async () => {
   await expect(
     scriptWait.wait(rig.options, { type: 'script.wait', target: 'nobody', after: 0 }),
   ).rejects.toThrow(/nobody/u);
+});
+
+test('a send whose write was dropped, or after which no turn ended, never ran', async () => {
+  const rig = setup();
+  say(rig, 'the send stands at the next seq');
+  const after = rig.log.lastSeq('kid');
+  const answer = waitFrom(rig);
+  const payload = { seq: after, by: 'operator', reason: 'interrupt' };
+  rig.emit(rig.log.append('kid', { type: 'write.dropped', payload }));
+  ended(rig);
+  rig.state('kid', 'idle');
+  expect(await answer).toMatchObject({ outcome: 'met', dropped: true });
+  const unrun = setup();
+  const quiet = waitFrom(unrun);
+  unrun.state('kid', 'idle');
+  expect(await quiet).toMatchObject({ outcome: 'met', reply: null, dropped: true });
+});
+
+test("a nudge's own turns are skipped: their reply and error are not the script's", async () => {
+  const rig = setup();
+  const answer = waitFrom(rig);
+  const from = rig.log.lastSeq('kid') + 1;
+  say(rig, 'notes saved');
+  ended(rig, true);
+  rig.held.addSkip('kid', from, rig.log.lastSeq('kid'));
+  say(rig, 'the real reply');
+  say(rig, '  ');
+  ended(rig);
+  rig.state('kid', 'idle');
+  expect(await answer).toMatchObject({ reply: 'the real reply', error: false, dropped: false });
 });

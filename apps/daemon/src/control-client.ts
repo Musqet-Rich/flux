@@ -21,6 +21,8 @@ const request = (
 ): Promise<Record<string, unknown>> =>
   new Promise((resolve, reject) => {
     const client = connect(join(dataDir, 'control.sock'));
+    // Decoded as a stream, so a character split across chunks of a long reply stays whole.
+    client.setEncoding('utf8');
     let buffer = '';
     let settled = false;
     const settle = (outcome: () => void): void => {
@@ -40,8 +42,8 @@ const request = (
     client.on('connect', () => {
       client.write(`${JSON.stringify(sent)}\n`);
     });
-    client.on('data', (chunk: Buffer) => {
-      buffer += chunk.toString();
+    client.on('data', (chunk: string) => {
+      buffer += chunk;
       const end = buffer.indexOf('\n');
       if (end === -1) return;
       let reply: unknown;

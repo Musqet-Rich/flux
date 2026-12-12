@@ -27,7 +27,8 @@ const isAnswer = (v: unknown): v is ScriptWaitAnswer =>
   (v['reply'] === null || isString(v['reply'])) &&
   (v['report'] === null || (isRecord(v['report']) && isString(v['report']['summary']))) &&
   isArrayOf(v['asks'], isString) &&
-  isBoolean(v['error']);
+  isBoolean(v['error']) &&
+  isBoolean(v['dropped']);
 
 export interface ScriptCliIo {
   request: (request: Record<string, unknown>) => Promise<Record<string, unknown>>;
@@ -80,11 +81,15 @@ const parseSend = (args: readonly string[]): SendArgs => {
 const exitCode = (answer: ScriptWaitAnswer): number => {
   if (answer.outcome === 'asked' || answer.asks.length > 0) return 2;
   if (answer.report?.level === 'blocked') return 2;
-  return answer.outcome === 'met' && !answer.error ? 0 : 1;
+  return answer.outcome === 'met' && !answer.error && !answer.dropped ? 0 : 1;
 };
 
 const how = (answer: ScriptWaitAnswer): string[] => [
-  `${answer.outcome}: ${answer.state}${answer.error ? ', a turn ended on an error' : ''}`,
+  [
+    `${answer.outcome}: ${answer.state}`,
+    ...(answer.error ? ['a turn ended on an error'] : []),
+    ...(answer.dropped ? ['the message never ran'] : []),
+  ].join(', '),
   ...(answer.report === null ? [] : [`report (${answer.report.level}): ${answer.report.summary}`]),
   ...answer.asks.map((ask) => `asks: ${ask}`),
 ];
@@ -108,7 +113,7 @@ const waitFor = async (args: SendArgs, io: ScriptCliIo, seq: unknown): Promise<n
   });
   if (!isAnswer(result)) throw new DaemonError('internal', 'daemon sent an unreadable answer');
   const answer = result;
-  if (args.json) io.out(JSON.stringify(answer));
+  if (args.json) io.out(JSON.stringify({ ...answer, seq }));
   else {
     if (answer.reply !== null) io.out(answer.reply);
     for (const line of how(answer)) io.err(line);
@@ -133,7 +138,7 @@ const row = (summary: Record<string, unknown>): string =>
   ['session', 'state', 'harness', 'repo', 'title']
     .map((key) => {
       const value = summary[key];
-      return isString(value) ? value.replaceAll(/[\t\n]/gu, ' ') : '';
+      return isString(value) ? value.replaceAll(/\p{Cc}/gu, ' ') : '';
     })
     .join('\t');
 

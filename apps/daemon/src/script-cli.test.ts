@@ -14,6 +14,7 @@ const finished: ScriptWaitAnswer = {
   report: { level: 'done', summary: 'status: cleared / needs: none / next: nothing' },
   asks: [],
   error: false,
+  dropped: false,
 };
 
 const rig = (
@@ -68,6 +69,8 @@ test.each([
   ['a timeout', { outcome: 'timeout', state: 'running' }, 1],
   ['a question', { outcome: 'asked', state: 'waiting_user', asks: ['delete?'] }, 2],
   ['a blocked report', { report: { level: 'blocked', summary: 'needs: a key' } }, 2],
+  ['a question still open when it went idle', { asks: ['delete?'] }, 2],
+  ['a message that never ran', { dropped: true, reply: null }, 1],
 ] as const)('%s exits %i', async (_, change, code) => {
   const r = rig({ 'script.wait': { ...finished, ...change } });
   expect(await scriptCli.send(['--wait', 's1', 'go'], r.io)).toBe(code);
@@ -76,8 +79,15 @@ test.each([
 test('--json prints the whole answer and nothing on stderr', async () => {
   const r = rig({ 'script.wait': { ...finished, asks: ['delete?'], outcome: 'asked' } });
   expect(await scriptCli.send(['--wait', '--json', 's1', 'go'], r.io)).toBe(2);
-  expect(JSON.parse(r.out.join(''))).toMatchObject({ outcome: 'asked', asks: ['delete?'] });
+  expect(JSON.parse(r.out.join(''))).toMatchObject({ outcome: 'asked', asks: ['delete?'], seq: 9 });
   expect(r.err).toEqual([]);
+});
+
+test('a message that never ran says so on stderr', async () => {
+  const r = rig({ 'script.wait': { ...finished, reply: null, report: null, dropped: true } });
+  await scriptCli.send(['--wait', 's1', 'go'], r.io);
+  expect(r.out).toEqual([]);
+  expect(r.err).toEqual(['met: idle, the message never ran']);
 });
 
 test('a send held for a compaction still waits, and says it was held', async () => {
@@ -108,12 +118,18 @@ test('an answer the CLI cannot read is an error, not a guess', async () => {
 
 test('sessions lists one tab-separated row each; --all asks for archived ones too', async () => {
   const sessions = [
-    { session: 's1', state: 'idle', harness: 'claude', repo: '/r/flux', title: 'fix\tthe\nbug' },
+    {
+      session: 's1',
+      state: 'idle',
+      harness: 'claude',
+      repo: '/r/flux',
+      title: 'fix\tthe\r\nbug\u001B',
+    },
     { session: 's2', state: 'running', harness: 'pi', repo: '/r/x', title: 't' },
   ];
   const r = rig({ 'script.sessions': { sessions } });
   expect(await scriptCli.sessions([], r.io)).toBe(0);
-  expect(r.out).toEqual(['s1\tidle\tclaude\t/r/flux\tfix the bug', 's2\trunning\tpi\t/r/x\tt']);
+  expect(r.out).toEqual(['s1\tidle\tclaude\t/r/flux\tfix the  bug ', 's2\trunning\tpi\t/r/x\tt']);
   await scriptCli.sessions(['--all', '--json'], r.io);
   expect(r.sent.at(-1)).toEqual({ type: 'script.sessions', archived: true });
   expect(JSON.parse(String(r.out[2]))).toEqual(sessions);
