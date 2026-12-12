@@ -1,6 +1,6 @@
 # 0016: pi adapter: RPC mode, session id shared with Flux, Flux tools as a pi extension
 
-Status: accepted, 2026-08-29. Extended 2026-11-01: the extension also registers `flux_file_send` (ADR 0036). Extended 2026-12-05: it also registers `flux_pr_status` and `flux_pr_wait` (ADR 0045) from `pr-tools.ts`, bundled in.
+Status: accepted, 2026-08-29. Extended 2026-11-01: the extension also registers `flux_file_send` (ADR 0036). Extended 2026-12-05: it also registers `flux_pr_status` and `flux_pr_wait` (ADR 0045) from `pr-tools.ts`, bundled in. Amended 2026-12-12: Claude's interrupt in § 5 goes on to SIGKILL of the process group (ADR 0062).
 
 ## Context
 

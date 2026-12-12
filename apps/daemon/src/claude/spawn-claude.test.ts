@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
+import type { CloseChildOptions } from '../close-child.ts';
 import type { AgentProcess, SpawnClaudeOptions } from './spawn-claude.ts';
 import { spawnClaude } from './spawn-claude.ts';
 import { exitGrace } from '../../test/exit-grace.ts';
@@ -19,6 +20,7 @@ const fixture = fileURLToPath(
 
 const stubborn = fileURLToPath(new URL('../../test/stubborn-agent.ts', import.meta.url));
 const echo = fileURLToPath(new URL('../../test/echo-agent.ts', import.meta.url));
+const unterminated = fileURLToPath(new URL('../../test/unterminated-agent.ts', import.meta.url));
 const png = fileURLToPath(new URL('../../test/red.png', import.meta.url));
 const imageMeta = fileURLToPath(
   new URL('../../test/fixtures/claude/session-image-block.meta.json', import.meta.url),
@@ -31,7 +33,7 @@ const escalate = { graceMs: 100 };
 const start = (
   extra: NodeJS.ProcessEnv = {},
   command = fake,
-  close: { graceMs: number } = exitGrace,
+  close: CloseChildOptions = exitGrace,
 ): AgentProcess =>
   spawnClaude({
     cwd: process.cwd(),
@@ -106,6 +108,22 @@ test('close ends an agent that ignores EOF and SIGTERM', async () => {
   expect(await ready(agent)).toBe('ready');
   expect(await agent.close()).toBeNull();
   expect(await exit).toBeNull();
+});
+
+// The operator's interrupt of an agent blocked in a flux_ask: SIGTERM alone left it running and the
+// ask open (architecture.md § Harness traps), so it goes on to SIGKILL of the group after the grace.
+// No EOF stage: the end of stdin would let the turn run on to its end.
+test('interrupt ends an agent that ignores SIGTERM, starting at SIGTERM', async () => {
+  const stages: string[] = [];
+  const log = (stage: string): void => void stages.push(stage);
+  const agent = start({}, stubborn, { ...escalate, log });
+  const exit = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
+  });
+  expect(await ready(agent)).toBe('ready');
+  agent.interrupt();
+  expect(await exit).toBeNull();
+  expect(stages).toEqual(['SIGTERM', 'SIGKILL']);
 });
 
 // Args are recorded by the fake at startup; drive one turn so the process is up and has written
@@ -183,6 +201,20 @@ test('with no role, the append-system-prompt is the flux prompt alone', async ()
   expect(args[args.indexOf('--append-system-prompt') + 1]).not.toMatch(/terse/u);
 });
 
+// JSON leaves U+2028 and U+2029 raw inside a string, and `node:readline` splits lines on them: a
+// line carrying one arrived as fragments no parser took, so its event was lost (architecture.md §
+// Harness traps). Only a newline ends a line.
+test('a line with a raw U+2028 or U+2029 arrives whole', async () => {
+  const agent = start({}, echo);
+  const line = new Promise<string>((resolve) => {
+    agent.onLine(resolve);
+  });
+  agent.send('one\u2028two\u2029three');
+  const sent = JSON.parse(await line) as { message: { content: string } };
+  await agent.close();
+  expect(sent.message.content).toBe('one\u2028two\u2029three');
+});
+
 // The message with an image block is written exactly as the capture that produced
 // fixtures/claude/session-image-block was fed (its meta.json records the input; the real
 // binary answered from the image), so the shape the daemon sends is the one verified to work.
@@ -211,4 +243,16 @@ test('images go with the text as content blocks, in the shape the real binary ac
   expect(sent.message.content.map((b) => b.type)).toEqual(
     meta.input.message.content.map((b) => b.type),
   );
+});
+
+// A last line with no newline after it is handed on when stdout ends (split-lines.ts).
+test('a last line with no newline arrives when the agent leaves', async () => {
+  const agent = start({}, unterminated);
+  const line = new Promise<string>((resolve) => {
+    agent.onLine(resolve);
+  });
+  // `exit` may come before stdout has drained, so the line is awaited, not the close.
+  const closed = agent.close();
+  expect(await line).toBe('{"last":true}');
+  expect(await closed).toBe(0);
 });

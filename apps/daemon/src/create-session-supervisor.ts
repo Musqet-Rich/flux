@@ -52,6 +52,7 @@ const turnProvenance = supervisorContext.provenance;
 const { markWrite, startsTurn } = supervisorTurns;
 const { closedMeanwhile, fileContent, payloadOf, rideOf, senderOf } = supervisorWrite;
 const { stepper, stepped } = supervisorContext.managerStep;
+const interruption = supervisorContext.interrupt;
 
 // A main-agent model call's prompt size goes to the devices as `agent.context` and to the
 // tracker as a reading; a main-agent compaction to the tracker (ADR 0042 § 20).
@@ -81,6 +82,8 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // `status: requesting`, so the session never showed it running). A nudge sequence may keep the
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
+  // A stop held for a turn that ended unopened is not the next turn's (supervisor-interrupt.ts).
+  interruption.ended(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
   turnProvenance.ended(ctx, unconsumed);
@@ -89,6 +92,16 @@ const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   const errored = mapped.turnError === true;
   const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored, self })) ?? false;
   if (!keep) setState(ctx, 'idle');
+};
+
+// A turn's first line logs its `turn.started` when its edge could not (ADR 0042 § 4), and lets go
+// an interrupt that waited for the turn to open (supervisor-interrupt.ts).
+const opening = (ctx: Context, compacting: boolean): void => {
+  const running = ctx.state === 'running' || ctx.state === 'waiting_user';
+  const row = ctx.started ? null : turnProvenance.opened(ctx, compacting, running);
+  if (row !== null) turnStarted(ctx, row);
+  supervisorTurns.started(ctx);
+  interruption.opened(ctx);
 };
 
 const handleLine = async (ctx: Context, line: string): Promise<void> => {
@@ -104,14 +117,10 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     mapped.context !== undefined ||
     mapped.compacting === true
   ) {
-    // A turn's first line logs its `turn.started` when its edge could not (ADR 0042 § 4).
-    const running = ctx.state === 'running' || ctx.state === 'waiting_user';
-    const compacting = mapped.compacting === true;
-    const row = ctx.started ? null : turnProvenance.opened(ctx, compacting, running);
-    if (row !== null) turnStarted(ctx, row);
-    supervisorTurns.started(ctx);
+    opening(ctx, mapped.compacting === true);
   }
   supervisorTurns.heard(ctx, mapped);
+  if (mapped.echoed !== undefined) interruption.read(ctx, mapped.echoed);
   if (mapped.running === true) setState(ctx, 'running');
   if (mapped.delta !== undefined) {
     const forSeq = ctx.log.lastSeq(ctx.session) + 1;
@@ -158,6 +167,7 @@ const handleExit = async (
   unstarted: boolean,
 ): Promise<void> => {
   ctx.agent = null;
+  interruption.exited(ctx);
   supervisorTurns.reset(ctx);
   turnProvenance.discard(ctx);
   ctx.adapter.reset();
@@ -207,6 +217,8 @@ const deliver = (
   const agent = ensureAgent(ctx);
   const { senders = [from], compact, seqs = [] } = extra;
   const id = markWrite(ctx, from, starts, prompt);
+  // A write that starts a turn starts it clear of any stop held for an earlier one's opening.
+  if (starts) interruption.wrote(ctx, prompt, images.length > 0);
   turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
@@ -358,6 +370,10 @@ const initial = (options: SupervisorOptions): Context => {
     ownEcho: null,
     settle: null,
     interrupting: false,
+    deferredStop: null,
+    stopOnOpen: false,
+    heldFor: null,
+    echoable: null,
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.
@@ -420,7 +436,8 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
       // pi aborts in place, its process kept, so the binder forgets what was pending as well.
       supervisorTurns.interrupted(ctx);
       turnProvenance.interrupted(ctx);
-      ctx.agent.interrupt();
+      // Sent before its turn opened, the stop waits for it (supervisor-interrupt.ts).
+      interruption.stop(ctx);
     },
     close: () => close(ctx),
     kill: () => {

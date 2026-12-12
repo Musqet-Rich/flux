@@ -4,6 +4,7 @@ import { fluxEvent } from '@flux/protocol';
 import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { ContextSequence } from './create-context-sequence.ts';
 import type { EventInput, EventLog } from './create-event-log.ts';
+import { supervisorInterrupt } from './supervisor-interrupt.ts';
 import { supervisorManagerStep } from './supervisor-manager-step.ts';
 import { supervisorMeter } from './supervisor-meter.ts';
 import type { RunningSpec, SendFrom, SupervisorOptions } from './supervisor-types.ts';
@@ -53,6 +54,14 @@ export interface Context extends SupervisorOptions {
   settle: ReturnType<typeof setTimeout> | null;
   // The operator interrupted: the exit that follows is theirs, not a crash.
   interrupting: boolean;
+  // An interrupt waiting for the turn it stops to open (supervisor-interrupt.ts).
+  deferredStop: ReturnType<typeof setTimeout> | null;
+  // A stop went before the turn opened, so it goes again when it does (supervisor-interrupt.ts).
+  stopOnOpen: boolean;
+  // Claude's: the unread write a held stop waits to see echoed (supervisor-interrupt.ts).
+  heldFor: string | null;
+  // The text of the latest write that started a turn, if Claude will echo it; null otherwise.
+  echoable: string | null;
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;
@@ -142,6 +151,7 @@ export const supervisorContext: {
   provenance: typeof turnProvenance;
   meter: typeof supervisorMeter;
   managerStep: typeof supervisorManagerStep;
+  interrupt: typeof supervisorInterrupt;
 } = {
   changedFile,
   restates,
@@ -154,4 +164,5 @@ export const supervisorContext: {
   provenance: turnProvenance,
   meter: supervisorMeter,
   managerStep: supervisorManagerStep,
+  interrupt: supervisorInterrupt,
 };

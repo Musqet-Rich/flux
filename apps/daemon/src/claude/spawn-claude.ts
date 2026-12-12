@@ -1,13 +1,13 @@
 import type { AgentTools } from '@flux/protocol';
-import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
-import { createInterface } from 'node:readline';
 
 import type { ImageBlock } from '../attachment-images.ts';
+import { childExit } from '../child-exit.ts';
 import type { CloseChildOptions } from '../close-child.ts';
 import { closeChild } from '../close-child.ts';
 import { fluxPrompt } from '../flux-prompt.ts';
 import { killChildGroup } from '../kill-child-group.ts';
+import { splitLines } from '../split-lines.ts';
 import { compileClaudeTools } from './compile-claude-tools.ts';
 
 // Write side of the Claude adapter, StreamJsonInput (ADR 0007): one long-lived headless process
@@ -18,7 +18,8 @@ export interface AgentProcess {
   // `images` go with the text as content blocks (ADR 0020); without any, the message is the
   // plain string it always was.
   send: (text: string, images?: ImageBlock[]) => void;
-  // Stops the current run. Claude has no in-band abort, so this ends the process; pi keeps it.
+  // Stops the current run. Claude has no in-band abort, so this ends the process (SIGTERM, then
+  // SIGKILL of its group, close-child.ts); pi keeps it.
   interrupt: () => void;
   onLine: (listener: (line: string) => void) => void;
   onExit: (listener: (code: number | null) => void) => void;
@@ -106,26 +107,6 @@ const content = (text: string, images: ImageBlock[]): unknown =>
         })),
       ];
 
-// A process that never started (its binary missing) emits `error` and never `exit`: it is reported
-// as an exit with no code, so whatever waits on it (a turn, a nudge sequence) ends.
-const exitOf = (
-  child: ChildProcess,
-  listeners: ((code: number | null) => void)[],
-): Promise<number | null> =>
-  new Promise((resolve) => {
-    let done = false;
-    const end = (code: number | null): void => {
-      if (done) return;
-      done = true;
-      for (const listener of listeners) listener(code);
-      resolve(code);
-    };
-    child.once('exit', end);
-    child.on('error', () => {
-      if (child.pid === undefined) end(null);
-    });
-  });
-
 export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
   const child = spawn(options.command ?? 'claude', claudeArgs(options), {
     cwd: options.cwd,
@@ -136,14 +117,14 @@ export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
   });
   const lineListeners: ((line: string) => void)[] = [];
   const exitListeners: ((code: number | null) => void)[] = [];
-  const exited = exitOf(child, exitListeners);
+  const exited = childExit(child, exitListeners);
   // An EPIPE on stdin after the agent died is reported through `exit`, not as a crash here.
   child.stdin.on('error', () => {});
-  const lines = createInterface({ input: child.stdout });
-  lines.on('line', (line) => {
-    if (line.trim() === '') return;
+  const lines = splitLines((line) => {
     for (const listener of lineListeners) listener(line);
   });
+  child.stdout.on('data', lines.write);
+  child.stdout.on('end', lines.end);
 
   return {
     send: (text, images = []) => {
@@ -151,7 +132,7 @@ export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
       child.stdin.write(`${JSON.stringify(message)}\n`);
     },
     interrupt: () => {
-      child.kill('SIGTERM');
+      void closeChild(child, exited, { ...options.close, eof: false });
     },
     onLine: (listener) => {
       lineListeners.push(listener);

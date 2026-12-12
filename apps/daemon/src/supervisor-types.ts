@@ -193,6 +193,8 @@ export interface SupervisorOptions {
   // still start its own turn (supervisor-turns.ts); the defaults unless a test shortens them.
   sequenceLimits?: SequenceLimits;
   settleMs?: number;
+  // How long an interrupt sent before its turn opened waits for it (supervisor-interrupt.ts).
+  interruptGraceMs?: number;
   // The box's settings, for the amber threshold the session meter reads against (its defaults
   // when absent), and the meter's clock (supervisor-meter.ts); a test sets both.
   settings?: { get: () => FluxSettings };

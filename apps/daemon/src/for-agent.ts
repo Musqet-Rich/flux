@@ -56,8 +56,9 @@ const hasAsk = (options: SpawnOptions, session: string): boolean =>
 
 const closing = (options: SupervisorPoolOptions, session: string) => ({
   ...(options.closeGraceMs === undefined ? {} : { graceMs: options.closeGraceMs }),
-  log: (stage: string): void => {
-    console.error(`flux daemon: session ${session}: closing agent, ${stage}`);
+  log: (stage: string, interrupt: boolean): void => {
+    const what = interrupt ? 'interrupting agent' : 'closing agent';
+    console.error(`flux daemon: session ${session}: ${what}, ${stage}`);
   },
 });
 

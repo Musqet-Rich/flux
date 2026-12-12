@@ -106,8 +106,17 @@ test("the agent's own /compact adds nothing to the turn it is sent in, and its o
   await h.supervisor.close();
 });
 
+// The hung turn never opens, so the stop waits out a short grace for it.
+const grace = () => ({ interruptGraceMs: 50 });
+
 test('an operator interrupt makes the turn theirs and discards what was sent', async () => {
-  const h = await sessionHarness({ FLUX_FAKE_HANG_PREFIX: 'go' });
+  const h = await sessionHarness(
+    { FLUX_FAKE_HANG_PREFIX: 'go' },
+    undefined,
+    undefined,
+    undefined,
+    grace,
+  );
   await h.supervisor.send('go', [], [], null, [], { manager: 'm1' });
   await h.supervisor.send('go on', [], [], null, [], { manager: 'm2' });
   h.supervisor.interrupt();

@@ -74,3 +74,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0059 | A local script sends a session a message, which the agent reads as data                            | accepted         |
 | 0060 | Quiet pushes: progress stays in the feed, "needs you" waits while the operator is active           | accepted         |
 | 0061 | The agent chooses when the phone rings; no presence gating                                         | accepted         |
+| 0062 | An interrupt always stops the turn it was sent to                                                  | accepted         |

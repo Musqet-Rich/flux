@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -70,4 +71,36 @@ test('closing an agent that has already exited takes no stage', async () => {
   await exited;
   expect(await closeChild(child, exited, { graceMs: 100, log })).toBe(0);
   expect(stages).toEqual([]);
+});
+
+// A child that records what it was told, in order, and leaves at the first signal: the order is
+// the point, so no process is needed.
+const recording = () => {
+  const calls: string[] = [];
+  const { promise: exited, resolve: leave } = Promise.withResolvers<number | null>();
+  const fakeChild = {
+    pid: undefined,
+    stdin: { end: () => void calls.push('stdin end') },
+    kill: (name: string) => {
+      calls.push(name);
+      leave(null);
+      return true;
+    },
+  };
+  return { child: fakeChild as unknown as ChildProcess, exited, calls };
+};
+
+test('an interrupt (eof false) starts at SIGTERM and never closes stdin first', async () => {
+  const { child, exited, calls } = recording();
+  const stages: [string, boolean][] = [];
+  const log = (stage: string, interrupt: boolean): void => void stages.push([stage, interrupt]);
+  await closeChild(child, exited, { graceMs: 10, eof: false, log });
+  expect(calls).toEqual(['SIGTERM']);
+  expect(stages).toEqual([['SIGTERM', true]]);
+});
+
+test('a close (eof true) closes stdin before SIGTERM', async () => {
+  const { child, exited, calls } = recording();
+  await closeChild(child, exited, { graceMs: 10, eof: true });
+  expect(calls).toEqual(['stdin end', 'SIGTERM']);
 });

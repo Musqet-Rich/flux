@@ -8,8 +8,13 @@ import type { ChildProcess } from 'node:child_process';
 
 export interface CloseChildOptions {
   graceMs?: number;
-  // Called with the name of each stage taken, for the daemon's stderr.
-  log?: (stage: string) => void;
+  // Called with the name of each stage taken, and whether the close is an interrupt (`eof`
+  // false), for the daemon's stderr.
+  log?: (stage: string, interrupt: boolean) => void;
+  // False for an interrupt: the EOF stage would let the turn run on to its end, so it starts at
+  // SIGTERM. SIGTERM alone left an agent blocked inside a flux_ask running (architecture.md §
+  // Harness traps), so the SIGKILL stage still follows.
+  eof?: boolean;
 }
 
 const defaultGraceMs = 1500;
@@ -52,13 +57,15 @@ export const closeChild = async (
   await Promise.resolve();
   const stage = async (name: string, act: () => void): Promise<void> => {
     if (gone) return;
-    log(name);
+    log(name, options.eof === false);
     act();
     await exitedWithin(exited, graceMs);
   };
-  await stage('stdin closed', () => {
-    child.stdin?.end();
-  });
+  if (options.eof !== false) {
+    await stage('stdin closed', () => {
+      child.stdin?.end();
+    });
+  }
   await stage('SIGTERM', () => {
     signal(child, 'SIGTERM', false);
   });

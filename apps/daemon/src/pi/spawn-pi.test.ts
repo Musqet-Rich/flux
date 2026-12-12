@@ -13,13 +13,18 @@ import { spawnPi } from './spawn-pi.ts';
 // the arguments, the JSONL splitter and the stdin commands on this side are real.
 
 const fake = fileURLToPath(new URL('../../test/fake-pi.ts', import.meta.url));
+const unterminated = fileURLToPath(new URL('../../test/unterminated-agent.ts', import.meta.url));
 
-const start = (extra: NodeJS.ProcessEnv = {}, fixtures = ['text-reply']): AgentProcess =>
+const start = (
+  extra: NodeJS.ProcessEnv = {},
+  fixtures = ['text-reply'],
+  command = fake,
+): AgentProcess =>
   spawnPi({
     cwd: process.cwd(),
     session: 'sess-1',
     sessionDir: '/data/pi-sessions',
-    command: fake,
+    command,
     extension: '/ext/flux-pi-extension.ts',
     provider: 'anthropic',
     model: 'claude-haiku-4-5',
@@ -211,4 +216,28 @@ test('images go on the prompt as pi expects them', async () => {
     images: [{ type: 'image', data: 'AA==', mimeType: 'image/png' }],
   });
   await agent.close();
+});
+
+// A binary that is missing emits `error` and never `exit`: unreported, the session stayed
+// `running` for good (architecture.md § Harness traps). It is an exit with no code, never started.
+test('reports a pi that never started as an exit with no code', async () => {
+  const agent = start({}, ['text-reply'], '/nonexistent/pi');
+  const code = new Promise<number | null>((resolve) => {
+    agent.onExit(resolve);
+  });
+  agent.send('hi');
+  expect(await code).toBeNull();
+  expect(agent.started?.()).toBe(false);
+});
+
+// A last line with no newline after it is handed on when stdout ends (split-lines.ts).
+test('a last line with no newline arrives when pi leaves', async () => {
+  const agent = start({}, ['text-reply'], unterminated);
+  const line = new Promise<string>((resolve) => {
+    agent.onLine(resolve);
+  });
+  // `exit` may come before stdout has drained, so the line is awaited, not the close.
+  const closed = agent.close();
+  expect(await line).toBe('{"last":true}');
+  expect(await closed).toBe(0);
 });
