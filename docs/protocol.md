@@ -124,7 +124,7 @@ type Wire =
   | { kind: 'rpc.result'; id: string; ok: false; error: RpcError };
 ```
 
-`alert` is the box's stamp on a live frame that qualifies for a push under the operator's settings (ADR 0042 § 13), set whether or not any device subscribed, and never on a logged event, so `events.sync` and any replay carry none. Today it is set on `ask`, `notify` `done`/`blocked` and `session.state` `idle` after `running`, each under its toggle, an idle that ends a turn answering the operator under `notifyOnDone` too (its push carries the reply, typed `notify`, or its trailing question, typed `ask`, which `notifyOnAsk` also lets through; never while a connection's `presence.set` shows that session; ADR 0049), on an idle that carries a folded context push, and on the `session.context` frame that carries `ring: true`. A device that saw `hello.alerts: true` rings on the stamp alone; with an older box it applies those rules itself.
+`alert` is the box's stamp on a live frame that qualifies for a push under the operator's settings (ADR 0042 § 13), set whether or not any device subscribed, and never on a logged event, so `events.sync` and any replay carry none. Today it is set on `ask`, on `notify` `blocked` and `done`, on an `info` whose `needs:` is not `none`, and on `session.state` `idle` after `running`, each under its toggle (ADR 0060 § 1; an urgent `blocked` under none), an idle that ends a turn answering the operator (its push carries the reply, typed `notify`, under `notifyOnDone`, or its trailing question, typed `ask`, under `notifyOnAsk`; never while a connection's `presence.set` shows that session; ADR 0049), on an idle that carries a folded context push, and on the `session.context` frame that carries `ring: true`. A device that saw `hello.alerts: true` rings on the stamp alone; with an older box it applies those rules itself.
 
 ```ts
 interface RpcError {
@@ -645,9 +645,9 @@ interface AgentTools {
 interface FluxSettings {
   reposDir: string; // absolute; where `repos.list` and `sessions.create` look (direct children only; a symlink to a repo elsewhere counts, under the link's name)
   defaultHarness: 'claude' | 'pi' | 'opencode'; // must be in hello.agents; settings.set answers agent_unavailable otherwise
-  notifyOnAsk: boolean; // push on `ask`
-  notifyOnIdle: boolean; // push on running → idle
-  notifyOnDone: boolean; // push on `notify` done | blocked
+  notifyOnAsk: boolean; // push on `ask`, `blocked` and anything else that needs the operator (ADR 0060 § 1); default true
+  notifyOnIdle: boolean; // push on running → idle; default false (ADR 0060: progress is not pushed unless turned on)
+  notifyOnDone: boolean; // push on a `notify` done with no `needs:`, and an operator reply that is not a question; default false
   contextHighTokens?: number; // a session is `high` (amber) above this many tokens of context; default 150000, at least 50000 (ADR 0042 § 20)
   contextRedTokens?: number; // and `red` above this; default 300000, at least 120000 and above contextHighTokens, judged against the stored value of whichever a patch leaves out (`bad_params` otherwise). Both optional so a device's guard passes against a daemon from before them; the daemon that has them always sends both. Changing either re-levels every session at once, silently
   routing?: boolean; // the routing kill switch (ADR 0042 § 15), default true; sent, and accepted in a patch, only while the box's chain gate is open (`bad_params` otherwise). Setting it false sends every open ask and waking inbox entry to the phone now (an `escalated` row with reason `routing_off`), drops queued digest entries and returns the box to flat notifications; setting it true again routes only new events

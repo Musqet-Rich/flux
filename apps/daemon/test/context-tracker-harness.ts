@@ -48,6 +48,8 @@ export const contextTrackerHarness = (existing?: DatabaseSync): ContextTrackerHa
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const settings = createSettingsStore({ db, reposDir: '/r' });
+  // The rules here predate ADR 0060's progress defaults, so progress pushes are on.
+  settings.set({ notifyOnIdle: true, notifyOnDone: true });
   if (existing === undefined) createSessions(sessions);
   const frames: Ephemeral[] = [];
   const pushes: PushMessage[] = [];

@@ -10,7 +10,7 @@ import { createUpdateService } from './create-update-service.ts';
 import type { PairingGate } from './create-pairing-gate.ts';
 import { createPairingGate } from './create-pairing-gate.ts';
 import { createRpcHandlers } from './create-rpc-handlers.ts';
-import type { Notifier, Presence } from './open-notifier.ts';
+import type { Notifier, Presence, PushSchedule } from './open-notifier.ts';
 import { openNotifier } from './open-notifier.ts';
 import type { SupervisorPool } from './create-supervisor-pool.ts';
 import { createSupervisorPool } from './create-supervisor-pool.ts';
@@ -101,6 +101,8 @@ interface Parts {
   push: Notifier['push'];
   // Tells each session a self-update stopped, after its start (ADR 0048).
   update: Pick<DaemonUpdate, 'tell'>;
+  // The push schedule's tick (ADR 0060 § 2), run from the start until the stop.
+  pushes: Pick<PushSchedule, 'start' | 'stop'>;
 }
 
 // Store first so a device that is already gone from trust cannot re-handshake while its channel
@@ -140,6 +142,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     parts.services.prPoller.start();
     // The background PR waits the last daemon kept, once the poller runs (ADR 0058 § 4).
     parts.services.prWakes.resume();
+    // The pushes the last daemon left waiting; any due while it was down go now, once.
+    parts.pushes.start();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
     if (settled.updated !== undefined) {
       void parts.update.tell(settled.updated, settled.restarted ?? []);
@@ -161,6 +165,7 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   state.stopped = true;
   // The background PR waits let go first, their rows kept, so the halt ends none (ADR 0058 § 4).
   parts.services.prWakes.stop();
+  parts.pushes.stop();
   // Halted, not stopped: a PR published while the agents wind down is still watched, and
   // `services.close` stops it before the database closes.
   parts.services.prPoller.halt();
@@ -323,6 +328,7 @@ const buildSupervisors = (
 interface ContextExtra {
   notifier: { vapidPublicKey: string };
   presence: Presence;
+  pushes: PushSchedule;
   agents: HarnessKind[];
   supervisors: SupervisorPool;
   forget: (session: string) => void;
@@ -339,6 +345,7 @@ const daemonContext = (services: Services, config: DaemonConfig, extra: ContextE
   home: config.home,
   vapidPublicKey: extra.notifier.vapidPublicKey,
   presence: extra.presence,
+  pushes: extra.pushes,
   env: env(config),
   agents: extra.agents,
   supervisor: extra.supervisors.get,
@@ -389,14 +396,15 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
-  const { notifier, presence } = await openNotifier(services, subject, () => supervisors);
+  const opened = await openNotifier(services, subject, () => supervisors);
+  const { notifier, presence, pushes } = opened;
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);
-  const sinks = { ...services, update };
+  const sinks = { ...services, update, scripted: pushes.scripted };
   const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({
-    ...services,
+    ...sinks,
     dataDir,
     supervisor: (record) => supervisors.get(record),
     askWithheld: (session) => supervisors.askWithheld(session),
@@ -411,8 +419,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
   connectPrWakes(services, () => supervisors);
   const ctx = daemonContext(services, config, {
-    notifier,
-    presence,
+    ...opened,
     agents,
     supervisors,
     forget,
@@ -430,7 +437,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     onDeviceGone: shell.disconnect,
     onChannelGone: presence.gone,
   });
-  const parts = { services, supervisors, transport, control, gate, agents, shell, update };
+  const parts = { services, supervisors, transport, control, gate, agents, shell, update, pushes };
   const daemon = assemble({ ...parts, push: notifier.push });
   return daemon;
 };

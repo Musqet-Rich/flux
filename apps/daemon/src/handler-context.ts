@@ -1,6 +1,7 @@
 import type { EnvSettings, HarnessKind, RpcMethods } from '@flux/protocol';
 
 import type { Presence } from './create-presence.ts';
+import type { PushActivity } from './create-push-schedule.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import type { SessionSupervisor } from './create-session-supervisor.ts';
 import type { ShellRunner } from './create-shell-runner.ts';
@@ -9,6 +10,8 @@ import type { Services } from './open-services.ts';
 // Re-exported so the handler composition root (create-rpc-handlers.ts) reaches the handler-map
 // type through the context module it already imports, keeping it within its dependency budget.
 export type { RpcHandlers } from './create-rpc-router.ts';
+// The wrapper that tells the push schedule of a device's writes (ADR 0060) rides the same channel.
+export { deviceWrites } from './device-writes.ts';
 
 // What the `daemon.update` / `daemon.checkUpdate` handlers need (ADR 0021/0022): the running
 // version and the shared semver decide whether a target is installable; `distDir` is null on a
@@ -46,6 +49,9 @@ export interface HandlerContext {
   push: Services['push'];
   // The sessions the operator's devices show (ADR 0049); absent in tests that skip it.
   presence?: Presence;
+  // The push schedule (ADR 0060 § 2): told of the operator's writes, archives and local scripts;
+  // absent in tests that skip it.
+  pushes?: PushActivity;
   settings: Services['settings'];
   // Context size and levels (ADR 0042 § 20): re-levelled on a threshold change, a clear or a
   // restart that changes the model.

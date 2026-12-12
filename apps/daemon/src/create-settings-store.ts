@@ -78,8 +78,9 @@ const defaults = (reposDir: string): FluxSettings => ({
   reposDir,
   defaultHarness: 'claude',
   notifyOnAsk: true,
-  notifyOnIdle: true,
-  notifyOnDone: true,
+  // Progress is not pushed unless the operator asks for it (ADR 0060 § 3.4).
+  notifyOnIdle: false,
+  notifyOnDone: false,
   contextHighTokens: contextLevel.defaults.high,
   contextRedTokens: contextLevel.defaults.red,
   ...quietDefaults,

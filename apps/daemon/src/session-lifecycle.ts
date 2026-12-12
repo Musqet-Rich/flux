@@ -50,6 +50,7 @@ type Ctx = Pick<
   | 'waits'
   | 'compacts'
   | 'replyLapsed'
+  | 'pushes'
 > &
   Partial<Pick<HandlerContext, 'supervisor'>>;
 
@@ -199,6 +200,8 @@ const archiveNow = async (
   const already = ctx.sessions.get(record.session).archived;
   ctx.sessions.setArchived(record.session, true);
   told.archived = true;
+  // Its waiting pushes go (ADR 0060 § 2.5).
+  ctx.pushes?.cancel(record.session);
   // Its inbox, its children and the entries about it (ADR 0042 § 15), once: archiving an archived
   // session (to remove its worktree) moves nothing. The router logs its own faults.
   if (!already) {

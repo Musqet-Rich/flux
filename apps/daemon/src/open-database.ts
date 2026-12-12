@@ -227,6 +227,19 @@ const schema = `
     deadline INTEGER NOT NULL,
     PRIMARY KEY (session, pr)
   );
+  -- The "needs you" pushes waiting on the operator (ADR 0060 § 2, push-pending-store.ts): one row
+  -- per session and item seq, with its class, arrival, due time (epoch ms), step and the push
+  -- itself as JSON, so a restart neither loses nor repeats one.
+  CREATE TABLE IF NOT EXISTS push_pending (
+    session TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    class TEXT NOT NULL,
+    arrived INTEGER NOT NULL,
+    due INTEGER NOT NULL,
+    step TEXT NOT NULL,
+    message TEXT NOT NULL,
+    PRIMARY KEY (session, seq)
+  );
   -- Each Claude account's latest usage windows (account/create-account-usage.ts), keyed by the
   -- account a session runs on, or by the session while it has none.
   CREATE TABLE IF NOT EXISTS account_usage (

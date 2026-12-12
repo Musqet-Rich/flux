@@ -3,10 +3,13 @@ import { guards } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { DaemonError } from './daemon-error.ts';
+import type { PushPendingStore } from './push-pending-store.ts';
+import { pushPendingStore } from './push-pending-store.ts';
 import type { VapidKeys } from './web-push/vapid-token.ts';
 
 // Web Push subscriptions, one row per endpoint, and the box's VAPID signing key (architecture.md
-// § Notifications). The box holds them because it is the one that sends pushes (ADR 0013).
+// § Notifications). The box holds them because it is the one that sends pushes (ADR 0013). The
+// pushes waiting on the operator (ADR 0060 § 2) are kept beside them.
 
 export interface PushSubscription {
   endpoint: string;
@@ -21,6 +24,7 @@ export interface PushStore {
   removeDevice: (deviceId: string) => void;
   // The VAPID P-256 key, generated on first use and kept in box_keys next to the identity.
   vapid: () => Promise<VapidKeys>;
+  pending: PushPendingStore;
 }
 
 const ecdsa = { name: 'ECDSA', namedCurve: 'P-256' };
@@ -92,5 +96,6 @@ export const createPushStore = (db: DatabaseSync): PushStore => {
       delDevice.run(deviceId);
     },
     vapid: () => loadOrCreateVapid(db),
+    pending: pushPendingStore(db),
   };
 };

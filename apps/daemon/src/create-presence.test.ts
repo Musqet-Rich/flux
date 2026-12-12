@@ -46,3 +46,17 @@ test('the last foreground report is kept, whichever session it shows', () => {
   presence.set(tab, null, false);
   expect(presence.foregroundAt()).toBe(5);
 });
+
+test('each session a device names is seen, so its waiting pushes go (ADR 0060 § 2.5)', () => {
+  const seen: string[] = [];
+  const presence = createPresence(
+    () => 0,
+    (session) => {
+      seen.push(session);
+    },
+  );
+  presence.set({}, 's1', true);
+  presence.set({}, null, false);
+  presence.set({}, 's2');
+  expect(seen).toEqual(['s1', 's2']);
+});
