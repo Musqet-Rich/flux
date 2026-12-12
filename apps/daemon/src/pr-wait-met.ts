@@ -1,3 +1,4 @@
+import { prChecksSkipped } from './pr-checks-skipped.ts';
 import type { PrState } from './pr-poller-parse.ts';
 
 // Whether a flux_pr_wait is answered (pr-control.ts), from the state when the wait began (or the
@@ -5,8 +6,10 @@ import type { PrState } from './pr-poller-parse.ts';
 // else; `stuck`, for `clean`, one that cannot become clean without the agent (a conflict, a draft,
 // a branch behind its base, or failed checks on the head it waits for); `moved`, for a `checks` or
 // `clean` wait on a named commit, a head that moved past it; `no_checks`, for `checks`, a head
-// that has shown no check at all for `noChecksGraceMs` (from its first read, or the wait's start
-// if later); null is keep waiting.
+// that has shown no check at all, or only skipped ones, for `noChecksGraceMs` (from its first
+// read, or the wait's start if later); null is keep waiting. A `checks` or `clean` verdict is
+// taken only from a firm read (pr-control.ts): one asked for after the wait began, and not the
+// first to show a new label set, whose CI may not be listed yet.
 
 export type PrUntil = 'checks' | 'review' | 'clean' | 'merged' | 'change';
 
@@ -20,12 +23,14 @@ const unfinished = new Set(['PENDING', 'EXPECTED', '']);
 const mergeNow = new Set(['CLEAN', 'HAS_HOOKS']);
 const needsAgent = new Set(['DIRTY', 'DRAFT', 'BEHIND']);
 
-// Every check on the head has finished: none still to run, and at least one ran.
+// Every check on the head has finished: none still to run, at least one ran, and not every one
+// was skipped.
 const finished = (checks: PrState['checks']): boolean =>
   checks.state !== null &&
   !unfinished.has(checks.state) &&
   checks.runs.length > 0 &&
-  checks.runs.every((run) => run.conclusion !== null);
+  checks.runs.every((run) => run.conclusion !== null) &&
+  !prChecksSkipped(checks);
 
 const failed = (checks: PrState['checks']): boolean =>
   finished(checks) && checks.state !== 'SUCCESS';
@@ -75,12 +80,14 @@ const moved = (w: Look): boolean =>
   w.now.headSha !== w.from.headSha &&
   w.prior?.headSha === w.now.headSha;
 
-const open = (until: PrUntil, from: PrState, now: PrState, sha?: string): boolean | 'stuck' => {
-  if (until === 'checks') return onHead(now, sha) && finished(now.checks);
+const open = (w: Look): boolean | 'stuck' => {
+  const { until, from, now, sha } = w;
+  const firm = w.firm ?? true;
+  if (until === 'checks') return firm && onHead(now, sha) && finished(now.checks);
   if (until === 'review') return newReview(from, now);
   if (until === 'change') return reshaped(from, now);
   if (until === 'merged') return false;
-  if (!onHead(now, sha)) return false;
+  if (!firm || !onHead(now, sha)) return false;
   if (mergeNow.has(now.mergeStateStatus)) return true;
   return needsAgent.has(now.mergeStateStatus) || failed(now.checks) ? 'stuck' : false;
 };
@@ -96,18 +103,23 @@ export interface Look {
   // How long the head now has been watched for checks: since its first read, or since the wait
   // began if later (pr-control.ts); unknown counts as just now.
   headAgeMs?: number;
+  // Whether a `checks` or `clean` verdict may stand on the read now (pr-control.ts); unknown
+  // counts as firm.
+  firm?: boolean;
 }
 
-// No check at all on the head waited for, for the grace: a repository without CI on it.
+// No check at all on the head waited for, or only skipped ones, for the grace: a repository
+// without CI on it, or CI waiting on something nobody did (the arming label never added).
 const noChecks = (w: Look): boolean =>
   w.until === 'checks' &&
+  (w.firm ?? true) &&
   onHead(w.now, w.sha) &&
-  w.now.checks.state === null &&
-  w.now.checks.runs.length === 0 &&
+  ((w.now.checks.state === null && w.now.checks.runs.length === 0) ||
+    prChecksSkipped(w.now.checks)) &&
   (w.headAgeMs ?? 0) >= noChecksGraceMs;
 
 export const prWaitMet = (w: Look): 'met' | 'ended' | 'stuck' | 'moved' | 'no_checks' | null => {
-  const { until, from, now, sha } = w;
+  const { until, from, now } = w;
   if (now.state !== 'OPEN') {
     // A change from an end already there when the wait began is no change.
     const changed = until === 'change' && from.state === 'OPEN';
@@ -115,7 +127,7 @@ export const prWaitMet = (w: Look): 'met' | 'ended' | 'stuck' | 'moved' | 'no_ch
   }
   if (moved(w)) return 'moved';
   if (noChecks(w)) return 'no_checks';
-  const met = open(until, from, now, sha);
+  const met = open(w);
   if (met === 'stuck') return met;
   return met ? 'met' : null;
 };

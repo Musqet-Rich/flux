@@ -1,5 +1,6 @@
 import type { PrChanged } from '@flux/protocol';
 
+import { prChecksSkipped } from './pr-checks-skipped.ts';
 import type { Baseline } from './pr-poller-baseline.ts';
 import { prPollerBaseline } from './pr-poller-baseline.ts';
 import type { PrReview, PrState } from './pr-poller-parse.ts';
@@ -19,9 +20,11 @@ const failing = new Set([
   'STARTUP_FAILURE',
 ]);
 
-// A failure is told once every check has finished, so `failedChecks` names them all.
+// A failure is told once every check has finished, so `failedChecks` names them all. Every
+// check skipped is no pass: CI waiting on a condition (an arming label) that has not run.
 const verdictOf = (state: PrState): 'passed' | 'failed' | null => {
   const { checks } = state;
+  if (prChecksSkipped(checks)) return null;
   if (checks.state === 'SUCCESS') return 'passed';
   const done = checks.runs.every((run) => run.conclusion !== null);
   return done && (checks.state === 'FAILURE' || checks.state === 'ERROR') ? 'failed' : null;
@@ -39,8 +42,16 @@ export interface Step {
 
 type Change = (c: string) => PrChanged;
 
+// Checks running again on a head already given a verdict: a re-run, or CI a label started.
+const rerunning = (state: PrState, base: Baseline): boolean =>
+  base.verdict?.startsWith(`${state.headSha}:`) === true &&
+  state.checks.runs.some((run) => run.conclusion === null);
+
 const checks = (state: PrState, base: Baseline, change: Change): Step => {
   const verdict = verdictOf(state);
+  // Its verdict is forgotten, so the one the new runs reach is told too.
+  if (verdict === null && rerunning(state, base))
+    return { changes: [], next: { ...base, verdict: null } };
   const key = `${state.headSha}:${verdict ?? ''}`;
   if (verdict === null || key === base.verdict) return { changes: [], next: base };
   const next = { ...base, verdict: key };

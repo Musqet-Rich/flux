@@ -20,6 +20,8 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       "A manager's or the operator's /compact that lands inside a running turn no longer hides that turn's missing report; only the agent's own flux_compact pauses it.",
+      'flux_pr_wait until checks or clean waits for a read taken after the call, and not the first read after a label change, so arming CI with a label just before waiting no longer reads as done.',
+      'A head whose every check was skipped is not finished: a checks wait ends after three minutes saying none ran, and no "checks passed" is logged. Checks run again on a head are told again when they finish.',
       "Up in the app's message box recalls only the operator's own messages, not a manager's, a script's or Flux's, so Enter cannot resend one as the operator's.",
     ],
   },

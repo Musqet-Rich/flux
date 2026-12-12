@@ -157,6 +157,13 @@ const fresh = (options: PrControlOptions, seen?: PrSighting): PrSighting | undef
 const headAge = (options: PrControlOptions, seen: PrSighting, started: number): number =>
   clock(options)() - Math.max(Date.parse(seen.headSince ?? seen.at), started);
 
+// Whether a `checks` or `clean` verdict may stand on this read (pr-wait-met.ts): GitHub was
+// asked after the wait began, so what the agent did just before waiting (a label that arms CI, a
+// re-run, a push) is in it; and it is not the first read to show a new label set, as CI a label
+// starts may take GitHub a moment to list. A read with no poll start known counts from its time.
+const firm = (seen: PrSighting, started: number): boolean =>
+  Date.parse(seen.asked ?? seen.at) >= started && seen.relabelled !== true;
+
 // Settled: nothing more will happen to it, or GitHub says it does not exist. Asking about such a PR does
 // not watch it, so it costs no query and logs no history into the asking session.
 // A refusal is not settled: the asker is watched, so it keeps being asked about whatever happens
@@ -246,6 +253,7 @@ const judge = (options: PrControlOptions, w: Waiting, seen: PrSighting, states: 
     until,
     ...states,
     headAgeMs: headAge(options, seen, w.started),
+    firm: firm(seen, w.started),
     ...prior,
     ...(sha === undefined ? {} : { sha }),
   };

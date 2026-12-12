@@ -202,27 +202,34 @@ const guarded = (store: PrWatchStore, stopped: () => boolean): Parameters<typeof
 
 // The cache the fetcher applies an answer to, every state it puts (or a PR GitHub says is gone)
 // noted in `known` first, so the tools can read it even after the PR leaves the list; and where
-// it reports a PR GitHub refused to answer about.
+// it reports a PR GitHub refused to answer about. `begin` marks a poll's start, which each state
+// it reads is noted with.
 const sighted = (
   cache: PrCache,
   known: PrKnown,
   now: () => string,
-): Pick<PrPollerFetchOptions, 'cache' | 'refused'> => ({
-  cache: {
-    ...cache,
-    put: (ref, state) => {
-      known.see(ref, state, now());
-      cache.put(ref, state);
+): Pick<PrPollerFetchOptions, 'cache' | 'refused'> & { begin: () => void } => {
+  let asked = now();
+  return {
+    begin: () => {
+      asked = now();
     },
-    forget: (ref) => {
-      known.see(ref, null, now());
-      cache.forget(ref);
+    cache: {
+      ...cache,
+      put: (ref, state) => {
+        known.see(ref, state, now(), { asked });
+        cache.put(ref, state);
+      },
+      forget: (ref) => {
+        known.see(ref, null, now());
+        cache.forget(ref);
+      },
     },
-  },
-  refused: (ref, why) => {
-    known.see(ref, null, now(), why);
-  },
-});
+    refused: (ref, why) => {
+      known.see(ref, null, now(), { refused: why });
+    },
+  };
+};
 
 // Adds one owner to the watch list, its baseline seeded from what its log already says: one that
 // published the PR at `since`, or one that asked about it at `asked`. An owner already there
@@ -269,6 +276,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
   const polls = loop(
     options.schedule,
     async () => {
+      tools.begin();
       cache.prune(live);
       cache.expire(new Date(Date.parse(stamp()) - askedExpiryMs).toISOString(), options.pinned);
       return fetcher.poll();

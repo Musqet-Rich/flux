@@ -164,3 +164,34 @@ test('checks: a head with no check at all past the grace has no CI; pending is n
   // No age given counts as just read.
   expect(met('checks', pr(), none)).toBeNull();
 });
+
+const skipped: PrState['checks'] = {
+  state: 'SUCCESS',
+  runs: [
+    { name: 'lint', conclusion: 'SKIPPED' },
+    { name: 'test', conclusion: 'SKIPPED' },
+  ],
+};
+
+test('checks: every check skipped is not finished, and past the grace ends as no CI run', () => {
+  const all = pr({ checks: skipped });
+  expect(met('checks', pr(), all)).toBeNull();
+  expect(look(all, noChecksGraceMs - 1)).toBeNull();
+  expect(look(all, noChecksGraceMs)).toBe('no_checks');
+  // One check that ran (a label check, release notes) is a finished set; skipped ones count too.
+  const one = pr({
+    checks: { state: 'SUCCESS', runs: [...skipped.runs, { name: 'notes', conclusion: 'SUCCESS' }] },
+  });
+  expect(met('checks', pr(), one)).toBe('met');
+});
+
+test('checks and clean: a read that is not firm gives no verdict; other waits do not care', () => {
+  const loose = (until: Parameters<typeof prWaitMet>[0]['until'], now: PrState) =>
+    prWaitMet({ until, from: pr(), now, firm: false, headAgeMs: noChecksGraceMs });
+  expect(loose('checks', pr({ checks: passed }))).toBeNull();
+  expect(loose('checks', pr({ checks: { state: null, runs: [] } }))).toBeNull();
+  expect(loose('clean', pr({ checks: passed, mergeStateStatus: 'CLEAN' }))).toBeNull();
+  expect(loose('clean', pr({ mergeStateStatus: 'DIRTY' }))).toBeNull();
+  expect(loose('change', pr({ checks: passed }))).toBe('met');
+  expect(loose('checks', pr({ state: 'MERGED' }))).toBe('ended');
+});

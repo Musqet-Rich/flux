@@ -205,3 +205,27 @@ test('a first sight of real PRs tells failed checks by name, every review, and t
     { change: 'review', reviewer: 'copilot-pull-request-reviewer', reviewState: 'COMMENTED' },
   ]);
 });
+
+test('every check skipped is told as nothing; a pass after one is', () => {
+  const skipped = [
+    { name: 'lint', conclusion: 'SKIPPED' },
+    { name: 'test', conclusion: 'SKIPPED' },
+  ];
+  const quiet = prPollerDiff(fresh, state({ checks: { state: 'SUCCESS', runs: skipped } }));
+  expect(quiet.changes).toEqual([]);
+  const runs = skipped.map((r) => ({ name: r.name, conclusion: 'SUCCESS' }));
+  const done = prPollerDiff(quiet.next, state({ checks: { state: 'SUCCESS', runs } }));
+  expect(done.changes).toEqual([changed('checks_passed')]);
+});
+
+test('checks running again on a head already told are told again when they finish', () => {
+  const ran = [{ name: 'test', conclusion: 'SUCCESS' }];
+  const first = prPollerDiff(fresh, state({ checks: { state: 'SUCCESS', runs: ran } }));
+  expect(first.changes).toEqual([changed('checks_passed')]);
+  // A label arms the rest of CI, or a re-run: the verdict told no longer stands.
+  const rerun = [{ name: 'test', conclusion: null }];
+  const running = prPollerDiff(first.next, state({ checks: { state: 'PENDING', runs: rerun } }));
+  expect(running).toEqual({ changes: [], next: { ...first.next, verdict: null } });
+  const again = prPollerDiff(running.next, state({ checks: { state: 'SUCCESS', runs: ran } }));
+  expect(again.changes).toEqual([changed('checks_passed')]);
+});
