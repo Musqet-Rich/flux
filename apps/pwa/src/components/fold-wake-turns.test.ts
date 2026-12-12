@@ -24,6 +24,10 @@ const notify = (seq: number): FluxEvent =>
   ev(seq, 'notify', { level: 'blocked', summary: 'which way?' });
 const answered = (seq: number): FluxEvent =>
   ev(seq, 'ask.answered', { askId: 'a', answer: 'yes', by: 'device' });
+const offered = (seq: number): FluxEvent =>
+  ev(seq, 'file.offered', {
+    attachment: { id: `f${seq}`, name: 'shot.png', mime: 'image/png', size: 1, image: true },
+  });
 const start = (seq: number): FluxEvent =>
   ev(seq, 'tool.start', { toolId: `t${seq}`, name: 'Bash', input: {}, summary: 'Bash: ls' });
 const end = (seq: number): FluxEvent =>
@@ -83,5 +87,12 @@ test('a window starting past earlier turns skips them, and a cut turn keeps what
   const turns = [span({ seq: 50, until: 4 }), span({ seq: 100, from: 10, writes: [] })];
   expect(shape([say(12), notify(13)], turns)).toEqual([
     'Woke for 3 reports [12:msg.assistant 13:notify] kept [13:notify]',
+  ]);
+});
+
+test('a file the manager offered in a wake turn stays out, so the operator sees it', () => {
+  const rows = [wake(1), user(2), offered(3), offered(4), say(5), notify(6)];
+  expect(shape(rows, [span({ notified: true, entries: 4 })])).toEqual([
+    'Woke for 4 reports [1:wake 2:msg.user 3:file.offered 4:file.offered 5:msg.assistant 6:notify] kept [3:file.offered 4:file.offered 5:msg.assistant 6:notify]',
   ]);
 });
