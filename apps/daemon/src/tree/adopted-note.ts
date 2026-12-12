@@ -6,7 +6,7 @@ const head = 'Flux: you have been placed under a manager.';
 
 // It may fold into a turn already running, so it never says to end the turn outright.
 const text = (lines: string): string =>
-  `${head} Your instructions said that when you answer the operator's own message your reply is the status and you need no flux_notify. That no longer applies, and nor does deciding when the phone rings: your manager decides, so your push: true is not sent, only urgent is. From now on:\n\n${lines}\n\nThis message needs no reply and no report of its own. If you were idle before it, end your turn.`;
+  `${head} Your instructions said that when you answer the operator's own message your reply is the status and you need no flux_notify. That no longer applies, and nor does deciding when the phone rings: while your manager is running it decides, so your push: true is not sent and only an urgent blocked notify rings. From now on:\n\n${lines}\n\nThis message needs no reply and no report of its own. If you were idle before it, end your turn.`;
 
 const isOwn = (row: string): boolean => row.startsWith(head);
 
