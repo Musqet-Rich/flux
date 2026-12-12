@@ -73,3 +73,21 @@ test('a chosen mark other than true reads as not chosen; dropChosen leaves those
   expect([store.dropChosen('s1'), store.dropChosen('s1')]).toEqual([true, false]);
   expect(store.due(1).map((p) => p.seq)).toEqual([2, 3, -1]);
 });
+
+test('dropChosen skips a row whose message is not JSON rather than failing', () => {
+  const db = openDatabase(':memory:');
+  const store = pushPendingStore(db);
+  const raw = db.prepare(
+    `INSERT INTO push_pending (session, seq, class, arrived, due, step, message)
+      VALUES ('s1', ?, 'needs', 1, 1, 'held', ?)`,
+  );
+  raw.run(1, message(1, true));
+  raw.run(2, 'not json');
+  expect(store.dropChosen('s1')).toBe(true);
+  expect(
+    db
+      .prepare('SELECT seq FROM push_pending')
+      .all()
+      .map((r) => r['seq']),
+  ).toEqual([2]);
+});

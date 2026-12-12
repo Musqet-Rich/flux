@@ -83,9 +83,11 @@ export const pushPendingStore = (db: DatabaseSync): PushPendingStore => {
   );
   const drop = db.prepare('DELETE FROM push_pending WHERE session = ? AND seq = ?');
   const dropSession = db.prepare('DELETE FROM push_pending WHERE session = ?');
-  // Chosen only when the mark is JSON `true`, as `messageOf` reads it.
+  // Chosen only when the mark is JSON `true`, as `messageOf` reads it. CASE keeps a malformed
+  // message, which `json_type` would throw on, from failing the delete.
   const dropChosen = db.prepare(
-    `DELETE FROM push_pending WHERE session = ? AND json_type(message, '$.chosen') = 'true'`,
+    `DELETE FROM push_pending WHERE session = ?
+       AND CASE WHEN json_valid(message) THEN json_type(message, '$.chosen') END = 'true'`,
   );
   const due = db.prepare('SELECT * FROM push_pending WHERE due <= ? ORDER BY due, rowid');
   return {
