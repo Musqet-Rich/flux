@@ -108,14 +108,13 @@ const wire = (child: ChildProcessWithoutNullStreams, command: Command): Wired =>
   const exited = childExit(child, exitListeners);
   // An EPIPE on stdin after pi died is reported through `exit`, not as a crash here.
   child.stdin.on('error', () => {});
-  child.stdout.on(
-    'data',
-    splitLines((line) => {
-      const id = dialogId(line);
-      if (id !== null) command({ type: 'extension_ui_response', id, cancelled: true });
-      for (const listener of lineListeners) listener(line);
-    }),
-  );
+  const lines = splitLines((line) => {
+    const id = dialogId(line);
+    if (id !== null) command({ type: 'extension_ui_response', id, cancelled: true });
+    for (const listener of lineListeners) listener(line);
+  });
+  child.stdout.on('data', lines.write);
+  child.stdout.on('end', lines.end);
   return { lineListeners, exitListeners, exited };
 };
 

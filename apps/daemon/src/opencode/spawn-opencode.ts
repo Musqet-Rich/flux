@@ -124,15 +124,14 @@ const startRun = (ctx: Ctx, text: string): void => {
     detached: true,
   });
   const run: Run = { child, exited: Promise.resolve(null), sawStop: false, interrupting: false };
-  child.stdout?.on(
-    'data',
-    splitLines((line) => {
-      const parsed = parseOpencodeLine(line);
-      if (parsed?.kind === 'step_start' && ctx.sessionId === null) ctx.sessionId = parsed.sessionId;
-      if (parsed?.kind === 'step_finish' && parsed.reason === 'stop') run.sawStop = true;
-      for (const listener of ctx.lineListeners) listener(line);
-    }),
-  );
+  const lines = splitLines((line) => {
+    const parsed = parseOpencodeLine(line);
+    if (parsed?.kind === 'step_start' && ctx.sessionId === null) ctx.sessionId = parsed.sessionId;
+    if (parsed?.kind === 'step_finish' && parsed.reason === 'stop') run.sawStop = true;
+    for (const listener of ctx.lineListeners) listener(line);
+  });
+  child.stdout?.on('data', lines.write);
+  child.stdout?.on('end', lines.end);
   child.stderr?.on('data', ctx.stderr.push);
   child.on('error', () => {
     if (child.pid === undefined) ctx.unstarted = true;

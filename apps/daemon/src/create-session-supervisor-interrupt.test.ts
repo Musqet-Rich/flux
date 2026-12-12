@@ -19,34 +19,52 @@ const init =
     .split('\n')
     .find((line) => line.includes('"subtype":"init"')) ?? '';
 
+// Long enough that a test waiting out the grace by mistake fails on its own timeout, never on
+// an assertion it happened to pass in the meantime.
+const longGrace = 60_000;
+
 interface Stub {
   agent: AgentProcess;
   // Every write the harness read, so its history holds it.
   taken: string[];
+  // Every stop sent, and those that landed on an opened turn and so ended it.
   stops: number;
-  // The harness reads what it was sent and opens the turn, unless it was already stopped.
+  stoppedOpen: number;
+  // The harness reads what it was sent and opens the turn, unless its process was stopped.
   begin: () => void;
+  // The process leaves on its own (a crash).
+  exit: () => void;
 }
 
-const stub = (): Stub => {
+// `inPlace`: the harness aborts in place, as pi does, so a stop before its run streams does
+// nothing and the run goes on; otherwise a stop ends the process, as Claude's does.
+const stub = (inPlace = false): Stub => {
   const lines: ((line: string) => void)[] = [];
   const exits: ((code: number | null) => void)[] = [];
   const sent: string[] = [];
+  let open = false;
+  const leave = (): void => {
+    queueMicrotask(() => {
+      for (const listener of exits) listener(null);
+    });
+  };
   const s: Stub = {
     taken: [],
     stops: 0,
+    stoppedOpen: 0,
     begin: () => {
-      if (s.stops > 0) return;
+      if (!inPlace && s.stops > 0) return;
+      open = true;
       s.taken.push(...sent.splice(0));
       for (const listener of lines) listener(init);
     },
+    exit: leave,
     agent: {
       send: (text) => void sent.push(text),
       interrupt: () => {
         s.stops += 1;
-        queueMicrotask(() => {
-          for (const listener of exits) listener(null);
-        });
+        if (open) s.stoppedOpen += 1;
+        if (open || !inPlace) leave();
       },
       onLine: (listener) => void lines.push(listener),
       onExit: (listener) => void exits.push(listener),
@@ -67,29 +85,42 @@ const until = (check: () => boolean): Promise<void> =>
     poll();
   });
 
-const rigWith = async (s: Stub, graceMs?: number) =>
-  stubAgentRig(
+// Each spawn takes the next stub.
+const rigWith = async (stubs: Stub[], graceMs = longGrace) => {
+  let next = 0;
+  return stubAgentRig(
     'claude',
     (cwd) => claudeAdapter(cwd, { configDir: `${cwd}-claude` }),
-    () => s.agent,
+    () => {
+      const s = stubs[next];
+      next += 1;
+      if (s === undefined) throw new Error('no stub left to spawn');
+      return s.agent;
+    },
     graceMs,
   );
+};
+
+// The turn's first line has been handled once its agent session id is stored.
+const opened = async (rig: Awaited<ReturnType<typeof rigWith>>, s: Stub): Promise<void> => {
+  s.begin();
+  await until(() => rig.agentSessionId() !== null);
+};
 
 test('an interrupt before the turn opens waits for it, so the write is in the history', async () => {
   const s = stub();
-  const rig = await rigWith(s);
+  const rig = await rigWith([s]);
   await rig.supervisor.send('go', [], [], null, [], 'operator');
   rig.supervisor.interrupt();
   expect(s.stops).toBe(0);
-  s.begin();
+  await opened(rig, s);
+  expect([s.stops, s.taken.length]).toEqual([1, 1]);
   await until(() => rig.supervisor.state() === 'ended');
-  expect(s.taken).toHaveLength(1);
-  expect(s.stops).toBe(1);
 });
 
 test('a turn that never opens is stopped once the grace runs out', async () => {
   const s = stub();
-  const rig = await rigWith(s, 20);
+  const rig = await rigWith([s], 20);
   await rig.supervisor.send('go', [], [], null, [], 'operator');
   rig.supervisor.interrupt();
   await until(() => rig.supervisor.state() === 'ended');
@@ -98,7 +129,7 @@ test('a turn that never opens is stopped once the grace runs out', async () => {
 
 test('a second interrupt stops at once', async () => {
   const s = stub();
-  const rig = await rigWith(s);
+  const rig = await rigWith([s]);
   await rig.supervisor.send('go', [], [], null, [], 'operator');
   rig.supervisor.interrupt();
   rig.supervisor.interrupt();
@@ -108,11 +139,63 @@ test('a second interrupt stops at once', async () => {
 
 test('an interrupt once the turn has opened stops at once', async () => {
   const s = stub();
-  const rig = await rigWith(s);
+  const rig = await rigWith([s]);
   await rig.supervisor.send('go', [], [], null, [], 'operator');
-  s.begin();
-  await until(() => rig.agentSessionId() !== null);
+  await opened(rig, s);
   rig.supervisor.interrupt();
   expect(s.stops).toBe(1);
   await until(() => rig.supervisor.state() === 'ended');
+});
+
+test('a second interrupt that lands before an in-place run streams stops it as it opens', async () => {
+  const s = stub(true);
+  const rig = await rigWith([s]);
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  rig.supervisor.interrupt();
+  rig.supervisor.interrupt();
+  expect([s.stops, s.stoppedOpen]).toEqual([1, 0]);
+  await opened(rig, s);
+  expect([s.stops, s.stoppedOpen]).toEqual([2, 1]);
+  await until(() => rig.supervisor.state() === 'ended');
+});
+
+test('a grace that runs out before an in-place run streams stops it as it opens', async () => {
+  const s = stub(true);
+  const rig = await rigWith([s], 20);
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  rig.supervisor.interrupt();
+  await until(() => s.stops === 1);
+  expect(s.stoppedOpen).toBe(0);
+  await opened(rig, s);
+  expect([s.stops, s.stoppedOpen]).toEqual([2, 1]);
+  await until(() => rig.supervisor.state() === 'ended');
+});
+
+// A held stop belongs to the process it was for: the next agent's turn is not stopped by it.
+const respawned = async (first: Stub, hold: (rig: Awaited<ReturnType<typeof rigWith>>) => void) => {
+  const second = stub();
+  const rig = await rigWith([first, second]);
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  hold(rig);
+  first.exit();
+  await until(() => rig.supervisor.state() === 'ended');
+  await rig.supervisor.send('again', [], [], null, [], 'operator');
+  expect(rig.spawns).toHaveLength(2);
+  await opened(rig, second);
+  return second;
+};
+
+test('a stop waiting for a turn is dropped when the agent exits first', async () => {
+  const second = await respawned(stub(), (rig) => {
+    rig.supervisor.interrupt();
+  });
+  expect(second.stops).toBe(0);
+});
+
+test('a stop to repeat on open is dropped when the agent exits first', async () => {
+  const second = await respawned(stub(true), (rig) => {
+    rig.supervisor.interrupt();
+    rig.supervisor.interrupt();
+  });
+  expect(second.stops).toBe(0);
 });

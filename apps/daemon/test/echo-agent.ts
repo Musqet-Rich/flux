@@ -5,12 +5,11 @@
 // Flags are accepted and ignored; end of stdin ends the process.
 import { splitLines } from '../src/split-lines.ts';
 
-process.stdin.on(
-  'data',
-  splitLines((line) => {
-    process.stdout.write(`${line}\n`);
-  }),
-);
+const lines = splitLines((line) => {
+  process.stdout.write(`${line}\n`);
+});
+process.stdin.on('data', lines.write);
 process.stdin.on('end', () => {
+  lines.end();
   process.exit(0);
 });

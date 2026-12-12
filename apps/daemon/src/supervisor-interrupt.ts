@@ -6,19 +6,26 @@ import type { Context } from './supervisor-context.ts';
 // operator could not tell which they got. So a stop that comes there waits for the turn to open
 // (the line that tells supervisor-turns.ts it started), and the write is always in the history of
 // the turn it stopped. A turn that never opens is stopped once the grace runs out, and a second
-// interrupt stops at once.
+// interrupt stops at once. A harness that aborts in place (pi) takes a stop that lands before its
+// run streams as a no-op and then runs the turn anyway, so a stop sent early is sent again when
+// the turn opens.
 
 const defaultGraceMs = 10_000;
 
 type InterruptState = Pick<
   Context,
-  'agent' | 'fromSend' | 'started' | 'deferredStop' | 'interruptGraceMs'
+  'agent' | 'fromSend' | 'started' | 'deferredStop' | 'stopOnOpen' | 'interruptGraceMs'
 >;
 
-// The process is gone, or the stop goes now: nothing waits for a turn any more.
-const forget = (ctx: InterruptState): void => {
+const clearWait = (ctx: InterruptState): void => {
   if (ctx.deferredStop !== null) clearTimeout(ctx.deferredStop);
   ctx.deferredStop = null;
+};
+
+// The process is gone: nothing waits for a turn any more.
+const forget = (ctx: InterruptState): void => {
+  clearWait(ctx);
+  ctx.stopOnOpen = false;
 };
 
 const stopNow = (ctx: InterruptState): void => {
@@ -26,22 +33,33 @@ const stopNow = (ctx: InterruptState): void => {
   ctx.agent?.interrupt();
 };
 
+// Stopped before the turn opened: now, and again once it does.
+const stopEarly = (ctx: InterruptState): void => {
+  clearWait(ctx);
+  ctx.stopOnOpen = true;
+  ctx.agent?.interrupt();
+};
+
 // After the supervisor's own bookkeeping for the interrupt.
 const stop = (ctx: InterruptState): void => {
-  if (!ctx.fromSend || ctx.started || ctx.deferredStop !== null) {
+  if (!ctx.fromSend || ctx.started) {
     stopNow(ctx);
     return;
   }
+  if (ctx.deferredStop !== null || ctx.stopOnOpen) {
+    stopEarly(ctx);
+    return;
+  }
   const timer = setTimeout(() => {
-    if (ctx.deferredStop === timer) stopNow(ctx);
+    if (ctx.deferredStop === timer) stopEarly(ctx);
   }, ctx.interruptGraceMs ?? defaultGraceMs);
   timer.unref();
   ctx.deferredStop = timer;
 };
 
-// The turn's first line: a stop that waited for it goes now.
+// The turn's first line: a stop that waited for it, or was sent before it, goes now.
 const opened = (ctx: InterruptState): void => {
-  if (ctx.deferredStop !== null) stopNow(ctx);
+  if (ctx.deferredStop !== null || ctx.stopOnOpen) stopNow(ctx);
 };
 
 export const supervisorInterrupt: {

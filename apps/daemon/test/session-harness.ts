@@ -67,7 +67,14 @@ export type NudgeParts = (
   db: ReturnType<typeof openDatabase>,
 ) => Pick<
   SupervisorOptions,
-  'held' | 'comments' | 'sequenceLimits' | 'settleMs' | 'settings' | 'now' | 'waits'
+  | 'held'
+  | 'comments'
+  | 'sequenceLimits'
+  | 'settleMs'
+  | 'settings'
+  | 'now'
+  | 'waits'
+  | 'interruptGraceMs'
 >;
 
 // On the worktree's own branch, as a created session is, so the supervisor's check of HEAD
@@ -96,8 +103,9 @@ const fanOut =
 // is built over the harness's own session store, for the context tests (ADR 0042 § 20); `nudge`
 // hands the supervisor the held-write store too, so a session over a threshold is nudged;
 // `observe` is handed each event the supervisor emits, as the daemon's fan-out would be.
-// The fake leaves a hung turn without a line, so an interrupt of it waits out a short grace for
-// the turn to open (supervisor-interrupt.ts) before it stops the agent.
+// The fake hangs a turn before its first line, so a test interrupting one hands a short
+// `interruptGraceMs` through `nudge`: the stop waits that long for the turn to open
+// (supervisor-interrupt.ts). An opened turn is stopped at once either way.
 export const sessionHarness = async (
   extraEnv: NodeJS.ProcessEnv = {},
   adapter?: AgentAdapter,
@@ -119,7 +127,7 @@ export const sessionHarness = async (
   const spawns: SpawnRequest[] = [];
   const agents: AgentProcess[] = [];
   const tracker = context?.(sessions);
-  const parts = { interruptGraceMs: 50, ...nudge?.(db) };
+  const parts = nudge?.(db) ?? {};
   const build = (r: typeof record): SessionSupervisor =>
     createSessionSupervisor({
       record: r,

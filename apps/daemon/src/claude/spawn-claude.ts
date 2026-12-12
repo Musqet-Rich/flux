@@ -120,12 +120,11 @@ export const spawnClaude = (options: SpawnClaudeOptions): AgentProcess => {
   const exited = childExit(child, exitListeners);
   // An EPIPE on stdin after the agent died is reported through `exit`, not as a crash here.
   child.stdin.on('error', () => {});
-  child.stdout.on(
-    'data',
-    splitLines((line) => {
-      for (const listener of lineListeners) listener(line);
-    }),
-  );
+  const lines = splitLines((line) => {
+    for (const listener of lineListeners) listener(line);
+  });
+  child.stdout.on('data', lines.write);
+  child.stdout.on('end', lines.end);
 
   return {
     send: (text, images = []) => {

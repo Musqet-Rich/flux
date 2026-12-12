@@ -366,6 +366,7 @@ const initial = (options: SupervisorOptions): Context => {
     settle: null,
     interrupting: false,
     deferredStop: null,
+    stopOnOpen: false,
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.

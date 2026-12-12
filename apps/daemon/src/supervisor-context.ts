@@ -56,6 +56,8 @@ export interface Context extends SupervisorOptions {
   interrupting: boolean;
   // An interrupt waiting for the turn it stops to open (supervisor-interrupt.ts).
   deferredStop: ReturnType<typeof setTimeout> | null;
+  // A stop went before the turn opened, so it goes again when it does (supervisor-interrupt.ts).
+  stopOnOpen: boolean;
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;
