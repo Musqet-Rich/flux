@@ -24,6 +24,14 @@ export interface PrReview {
   submittedAt: string;
 }
 
+// A workflow run's check suite on the head: when GitHub made it (as the run was queued, before any
+// job in it ran) and whether the run has completed. Suites of other apps are left out: some stay
+// queued for good.
+export interface PrRun {
+  at: string;
+  done: boolean;
+}
+
 export interface PrState {
   repo: string;
   number: number;
@@ -44,12 +52,11 @@ export interface PrState {
   // `EXPECTED`, or null when it has none. `PENDING` with no runs when GitHub's rollup was for
   // another commit than the head (checksOf).
   checks: { state: string | null; runs: PrCheck[] };
-  // When a label was last added to the PR, and when the newest check suite on the head was
-  // created (each workflow run is a suite, made as the run is queued), as GitHub dates them:
-  // a labelling no suite has followed may have armed CI GitHub has not listed yet
-  // (pr-arming.ts). Absent when GitHub names none.
-  labelledAt?: string;
-  suiteAt?: string;
+  // When labels were last added to the PR (its last 5 labellings, oldest first), and the workflow
+  // runs on the head, as GitHub dates them: a labelling no run has answered yet may have armed CI
+  // GitHub has not listed yet (pr-arming.ts). Absent when GitHub names none.
+  labellings?: string[];
+  runs?: PrRun[];
 }
 
 export interface RateLimit {
@@ -103,22 +110,26 @@ const checksOf = (pr: Record<string, unknown>): PrState['checks'] => {
   };
 };
 
-// The newest of the head's last check suites, read only from a rollup for the head itself.
-const suiteOf = (pr: Record<string, unknown>): { suiteAt?: string } => {
+const dated = (at: string): boolean => Number.isFinite(Date.parse(at));
+
+// The workflow runs among the head's last check suites, read only from a rollup for the head.
+const runsOf = (pr: Record<string, unknown>): { runs?: PrRun[] } => {
   const rollup = pr['statusCheckRollup'];
   const commit = isRecord(rollup) ? rollup['commit'] : null;
   if (!isRecord(commit) || str(commit['oid']) !== str(pr['headRefOid'])) return {};
-  const times = nodes(commit['checkSuites'])
-    .map((node) => (isRecord(node) ? str(node['createdAt']) : ''))
-    .filter((at) => Number.isFinite(Date.parse(at)));
-  const newest = times.toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
-  return newest === undefined ? {} : { suiteAt: newest };
+  const runs = nodes(commit['checkSuites']).flatMap((node) =>
+    isRecord(node) && isRecord(node['workflowRun']) && dated(str(node['createdAt']))
+      ? [{ at: str(node['createdAt']), done: str(node['status']) === 'COMPLETED' }]
+      : [],
+  );
+  return runs.length === 0 ? {} : { runs };
 };
 
-const labelledOf = (pr: Record<string, unknown>): { labelledAt?: string } => {
-  const [event] = nodes(pr['timelineItems']);
-  const at = isRecord(event) ? str(event['createdAt']) : '';
-  return Number.isFinite(Date.parse(at)) ? { labelledAt: at } : {};
+const labellingsOf = (pr: Record<string, unknown>): { labellings?: string[] } => {
+  const times = nodes(pr['timelineItems'])
+    .map((event) => (isRecord(event) ? str(event['createdAt']) : ''))
+    .filter((at) => dated(at));
+  return times.length === 0 ? {} : { labellings: times };
 };
 
 const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
@@ -135,8 +146,8 @@ const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
   labels: nodes(pr['labels']).flatMap((l) => (isRecord(l) ? [str(l['name'])] : [])),
   reviews: nodes(pr['reviews']).flatMap((node) => review(node)),
   checks: checksOf(pr),
-  ...labelledOf(pr),
-  ...suiteOf(pr),
+  ...labellingsOf(pr),
+  ...runsOf(pr),
 });
 
 const rateLimitOf = (data: Record<string, unknown>): RateLimit | null => {

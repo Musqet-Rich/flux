@@ -107,12 +107,12 @@ export interface Look {
   // Whether a `checks` or `clean` verdict may stand on the read now (pr-control.ts); unknown
   // counts as firm.
   firm?: boolean;
-  // The box's clock at this look, for a labelling no workflow run has answered yet
+  // The box's clock at this look, for a labelling whose workflow run has not completed
   // (pr-arming.ts); unknown, no labelling holds a verdict.
   nowMs?: number;
 }
 
-// A firm read whose last labelling, if any, a workflow run has answered (or whose grace is over).
+// A firm read no labelling holds: its workflow runs have completed (pr-arming.ts).
 const steady = (w: Look): boolean =>
   (w.firm ?? true) && !(w.nowMs !== undefined && prArming.unanswered(w.now, w.nowMs));
 

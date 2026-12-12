@@ -45,7 +45,7 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
   });
   expect(prs.get('acme-acme/flux#148')).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN' });
   expect(prs.size).toBe(6);
-  expect(rateLimit).toEqual({ remaining: 4804, resetAt: '2026-12-12T09:48:39Z' });
+  expect(rateLimit).toEqual({ remaining: 4122, resetAt: '2026-12-12T10:07:56Z' });
 });
 
 test('a PR GitHub cannot find is null and the rest of the batch still reads', () => {
@@ -102,16 +102,20 @@ test('a head with no rollup has no checks', () => {
   const pr = prPollerParse(body, slots).prs.get('cli/cli#15237');
   expect(pr).toMatchObject({ state: 'CLOSED', checks: { state: null, runs: [] } });
   // Labelled once, but with no rollup no check suite is read.
-  expect(pr).toMatchObject({ labelledAt: '2026-12-04T16:17:09Z' });
-  expect(pr?.suiteAt).toBeUndefined();
+  expect(pr).toMatchObject({ labellings: ['2026-12-04T16:17:09Z'] });
+  expect(pr?.runs).toBeUndefined();
 });
 
-test('reads when a label was last added and when the newest check suite on the head was made', () => {
+test('reads when labels were added and the workflow runs on the head, not other apps’ suites', () => {
   const { body, slots } = githubFixture('pr-batch');
-  // The labelling queued the workflow runs two seconds later.
+  // Dependabot labelled it twice; the second labelling queued a run two seconds later. A third
+  // suite at push time, another app's, is still queued and has no workflow run.
   expect(prPollerParse(body, slots).prs.get('acme-acme/flux#104')).toMatchObject({
-    labelledAt: '2026-10-10T20:08:39Z',
-    suiteAt: '2026-10-10T20:08:41Z',
+    labellings: ['2026-10-10T20:08:38Z', '2026-10-10T20:08:39Z'],
+    runs: [
+      { at: '2026-10-10T20:08:37Z', done: true },
+      { at: '2026-10-10T20:08:41Z', done: true },
+    ],
   });
 });
 
@@ -122,14 +126,21 @@ const rollup = (commit: unknown) => ({
   contexts: { nodes: [{ __typename: 'CheckRun', name: 'ci', conclusion: 'SUCCESS' }] },
 });
 
-test('a rollup for another commit than the head, or naming none, reads as pending', () => {
+test('a rollup for another commit than the head, or naming none, reads as pending, with no runs', () => {
   const slots = prPollerQuery([
     { owner: 'o', name: 'r', number: 1 },
     { owner: 'o', name: 'r', number: 2 },
   ]).flatMap((q) => q.slots);
   const data = {
     r0: {
-      p0: { headRefOid: 'new', statusCheckRollup: rollup({ oid: 'old' }) },
+      // The old commit's finished run is not the head's.
+      p0: {
+        headRefOid: 'new',
+        statusCheckRollup: rollup({
+          oid: 'old',
+          checkSuites: { nodes: [{ createdAt: '2026-12-04T20:00:00Z', workflowRun: {} }] },
+        }),
+      },
       p1: { headRefOid: 'new', statusCheckRollup: rollup(null) },
     },
   };
@@ -138,6 +149,7 @@ test('a rollup for another commit than the head, or naming none, reads as pendin
     { state: 'PENDING', runs: [] },
     { state: 'PENDING', runs: [] },
   ]);
+  expect([...prs.values()].map((pr) => pr?.runs)).toEqual([undefined, undefined]);
 });
 
 test('a null GitHub says nothing of is left out; an unreadable reset time is no rate limit', () => {

@@ -8,17 +8,19 @@ import { prPollerRef } from './pr-poller-ref.ts';
 // characters GitHub allows in them.
 
 // What one PR costs in nodes: itself, up to 20 labels, the last 30 reviews (a PR author's thread
-// replies count among them), its last labelling, the check rollup of its head with the commit it
-// is for and that commit's last 5 check suites, and up to 50 checks in it. 25 PRs stay far below GitHub's 500,000-node limit and cost the one point a query
-// is charged at minimum; past that the poller splits into more queries.
+// replies count among them), its last 5 labellings, the check rollup of its head with the commit
+// it is for, that commit's last 10 check suites with their workflow runs, and up to 50 checks in
+// it. 25 PRs stay far below GitHub's 500,000-node limit and cost the one point a query is charged
+// at minimum; past that the poller splits into more queries.
 const maxPerQuery = 25;
 
 const fields = `fragment PrFields on PullRequest {
   number url state author { login } headRefName headRefOid mergeable mergeStateStatus reviewDecision
   labels(first: 20) { nodes { name } }
   reviews(last: 30) { nodes { state submittedAt author { login } } }
-  timelineItems(last: 1, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt } } }
-  statusCheckRollup { state commit { oid checkSuites(last: 5) { nodes { createdAt } } }
+  timelineItems(last: 5, itemTypes: [LABELED_EVENT]) { nodes { ... on LabeledEvent { createdAt } } }
+  statusCheckRollup { state
+    commit { oid checkSuites(last: 10) { nodes { createdAt status workflowRun { databaseId } } } }
     contexts(first: 50) { nodes { __typename
       ... on CheckRun { name status conclusion }
       ... on StatusContext { context state } } } }

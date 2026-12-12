@@ -1,6 +1,6 @@
 {
   "data": {
-    "rateLimit": { "remaining": 4807, "resetAt": "2026-12-12T09:48:39Z", "cost": 1 },
+    "rateLimit": { "remaining": 4121, "resetAt": "2026-12-12T10:07:56Z", "cost": 1 },
     "r0": {
       "p0": null,
       "p1": {
@@ -15,16 +15,29 @@
         "reviewDecision": null,
         "labels": { "nodes": [{ "name": "dependencies" }, { "name": "github_actions" }] },
         "reviews": { "nodes": [] },
-        "timelineItems": { "nodes": [{ "createdAt": "2026-10-10T20:08:39Z" }] },
+        "timelineItems": {
+          "nodes": [
+            { "createdAt": "2026-10-10T20:08:38Z" },
+            { "createdAt": "2026-10-10T20:08:39Z" }
+          ]
+        },
         "statusCheckRollup": {
           "state": "FAILURE",
           "commit": {
             "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
             "checkSuites": {
               "nodes": [
-                { "createdAt": "2026-10-10T20:08:37Z" },
-                { "createdAt": "2026-10-10T20:08:37Z" },
-                { "createdAt": "2026-10-10T20:08:41Z" }
+                { "createdAt": "2026-10-10T20:08:37Z", "status": "QUEUED", "workflowRun": null },
+                {
+                  "createdAt": "2026-10-10T20:08:37Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 38082573987 }
+                },
+                {
+                  "createdAt": "2026-10-10T20:08:41Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 38082577680 }
+                }
               ]
             }
           },
