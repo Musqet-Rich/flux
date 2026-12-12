@@ -1,6 +1,6 @@
 # 0027: opencode as a third harness — an NDJSON, process-per-turn adapter
 
-Status: accepted, 2026-08-31.
+Status: accepted, 2026-08-31. § 3 amended 2026-12-12 by ADR 0062: an interrupt ends the wrapper and fires `onExit`, and its signals are SIGTERM then SIGKILL of the group.
 
 ## Context
 
