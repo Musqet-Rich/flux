@@ -65,6 +65,25 @@ test('a routed session never pushes itself, whatever its turn; a flat one is unt
   expect(new Set(kinds(t, 'f'))).toEqual(new Set(['flat']));
 });
 
+// ADR 0061: a routed child's mute is marked, so not even its agent's push rings; the router says
+// so at log time, only while routing is on.
+test('a routed child is muted as one, and the router knows it only with routing on', () => {
+  const t = routerHarness();
+  t.turn('c', { provenance: ['operator'], writes: [t.op('hi')], notifies: [note('done')] });
+  t.turn('fm', { provenance: ['self'], notifies: [note('done')] });
+  expect(ruled(t, 'c')).toContainEqual(['notify', { kind: 'mute', child: true }]);
+  expect(ruled(t, 'fm')).toContainEqual(['notify', mute]);
+  expect(['c', 'g', 'fm', 'f'].map((s) => t.router.routedChild(s))).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+  t.settings.setRouting(false);
+  t.router.switched(false);
+  expect(t.router.routedChild('c')).toBe(false);
+});
+
 // A captain's ask and a field marshal wake turn's question, and every verdict on them.
 const both = (t: RouterHarness) => {
   ask(t, 'c');
