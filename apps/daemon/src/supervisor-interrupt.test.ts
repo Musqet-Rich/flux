@@ -21,6 +21,7 @@ const state = (harness: SessionRecord['harness']) => {
     stopOnOpen: false,
     heldFor: null,
     echoable: null,
+    sentSince: [],
     interruptGraceMs: 60_000,
   };
   return { ctx, stops };
@@ -52,4 +53,14 @@ test('Claude echoes no slash command and Flux matches no write with images', () 
   expect(ctx.echoable).toBeNull();
   supervisorInterrupt.wrote(ctx, 'look', false);
   expect(ctx.echoable).toBe('look');
+});
+
+test("a turn's end or the agent's exit forgets whether its write is echoed", () => {
+  const { ctx } = state('claude');
+  supervisorInterrupt.wrote(ctx, 'go', false);
+  supervisorInterrupt.ended(ctx);
+  expect(ctx.echoable).toBeNull();
+  supervisorInterrupt.wrote(ctx, 'go', false);
+  supervisorInterrupt.exited(ctx);
+  expect(ctx.echoable).toBeNull();
 });

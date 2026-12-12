@@ -219,6 +219,7 @@ const deliver = (
   const id = markWrite(ctx, from, starts, prompt);
   // A write that starts a turn starts it clear of any stop held for an earlier one's opening.
   if (starts) interruption.wrote(ctx, prompt, images.length > 0);
+  interruption.sent(ctx, prompt);
   turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
@@ -374,6 +375,7 @@ const initial = (options: SupervisorOptions): Context => {
     stopOnOpen: false,
     heldFor: null,
     echoable: null,
+    sentSince: [],
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.

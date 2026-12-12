@@ -79,8 +79,10 @@ test('a stop sent once the turn opens but before the echo waits for the echo', a
   await until(() => s.stops === 1);
 });
 
-test("another write's echo does not release the stop", async () => {
+// Neither a write sent before the held one nor one never sent shows the held write read.
+test("an earlier or unknown write's echo does not release the stop", async () => {
   const { s, rig } = await heldOverOwnTurn();
+  s.say(echoOf('warm'));
   s.say(echoOf('something else'));
   await flushed(rig, s);
   expect(s.stops).toBe(0);
@@ -147,5 +149,16 @@ test('a second interrupt while the stop waits for its echo, the turn open, stops
   rig.supervisor.interrupt();
   expect(s.stops).toBe(0);
   rig.supervisor.interrupt();
+  expect(s.stops).toBe(1);
+});
+
+// Claude reads its writes in order: the echo of one sent after the held write shows the held one
+// read, even if its own echo never came, so the stop goes then rather than at the grace's end,
+// where it would stop whatever turn runs by that time.
+test("a later write's echo releases a stop whose own echo never came", async () => {
+  const { s, rig } = await heldOverOwnTurn();
+  await send(rig, 'then');
+  s.say(echoOf('then'));
+  await flushed(rig, s);
   expect(s.stops).toBe(1);
 });
