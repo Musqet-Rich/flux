@@ -54,6 +54,9 @@ export interface ScheduledPush {
   seq: number;
   cls: PushClass;
   message: PushMessage;
+  // The agent chose it (`push: true` or urgent, ADR 0061): it counts towards the session's
+  // 5-minute plain limit when it rings late, and a live one supersedes a held one.
+  chosen?: true;
 }
 
 // When a push goes out (create-push-schedule.ts); absent, every push goes at once.
@@ -90,6 +93,7 @@ export interface PushMessage {
 interface Pushed {
   message: PushMessage;
   cls: PushClass;
+  chosen?: true;
 }
 
 const text = new TextEncoder();
@@ -102,7 +106,8 @@ const asksFor = (summary: string): boolean => {
 
 // An operator turn's reply at its idle (ADR 0049): one that is not a question is progress under
 // `notifyOnDone`, as the `done` it stands for. A question is "needs you", no longer pushed by
-// itself (ADR 0061 § 2.1); null for it, or when the toggle is off, leaves the idle to today's rule.
+// itself (ADR 0061 § 2.1); null for it, or when the toggle is off, leaves the idle to today's
+// rule.
 const replyMessage = (
   session: string,
   reply: ReplyPush,
@@ -173,9 +178,10 @@ const chosenOf = (event: FluxEvent, verdict: PhoneVerdict, j: Judges): Pushed | 
   if (!fluxEvent.isKnown(event) || event.type !== 'notify') return null;
   const { level, summary, urgent, push } = event.payload;
   const message = { session: event.session, type: 'notify', summary };
-  if (level === 'blocked' && urgent === true) return { message, cls: 'urgent' };
+  if (level === 'blocked' && urgent === true) return { message, cls: 'urgent', chosen: true };
   const child = verdict.kind === 'mute' && verdict.child === true;
-  return push === true && !child && j.enabled('ask') ? { message, cls: 'needs' } : null;
+  if (push !== true || child || !j.enabled('ask')) return null;
+  return { message, cls: 'needs', chosen: true };
 };
 
 // The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` goes first,

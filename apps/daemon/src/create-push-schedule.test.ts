@@ -246,19 +246,52 @@ test('a push rung before a mute still holds the slot inside it', () => {
   expect(schedule.pushSlot('s1')).not.toBeNull();
 });
 
-// A held push that rings when quiet hours end counts as the session's ring: a push 30 seconds
-// later is the feed only. A box notice (a negative seq) stamps nothing.
-test('a held push that rings when quiet hours end holds the slot; a box notice does not', async () => {
-  const { schedule, clock, at } = setup(quietNoon);
+// A held push the agent chose that rings when quiet hours end counts as the session's ring: a
+// push 30 seconds later is the feed only. A tick inside them stamps nothing. A box notice stamps
+// nothing either, whether keyed by the box's seq or, as "everything has stopped" is, by its
+// turn's.
+test('a chosen held push that rings when quiet hours end holds the slot; a box notice does not', async () => {
+  const { schedule, clock, sent, at } = setup(quietNoon);
   expect(schedule.pushSlot('s1')).not.toBeNull();
-  await schedule.offer(push('needs', 'overnight'));
+  await schedule.offer({ ...push('needs', 'overnight'), chosen: true });
   await schedule.offer(push('needs', 'notice', 's2', -1));
-  await at(schedule, 60 * minute);
-  clock.now = noon + 60 * minute + 30_000;
-  expect([schedule.pushSlot('s1'), schedule.pushSlot('s2')].map((slot) => slot !== null)).toEqual([
-    false,
-    true,
+  await schedule.offer(push('needs', 'Everything has stopped', 's3', 9));
+  await at(schedule, 30 * minute);
+  expect([sent, ['s1', 's2', 's3'].map((x) => schedule.pushSlot(x) !== null)]).toEqual([
+    [],
+    [true, true, true],
   ]);
+  await at(schedule, 60 * minute);
+  expect(sent.toSorted()).toEqual(['Everything has stopped', 'notice', 'overnight']);
+  clock.now = noon + 60 * minute + 30_000;
+  expect(['s1', 's2', 's3'].map((x) => schedule.pushSlot(x) !== null)).toEqual([false, true, true]);
   clock.now = noon + 65 * minute;
   expect(schedule.pushSlot('s1')).not.toBeNull();
+});
+
+// A live agent push supersedes the session's held one, which the next tick would otherwise send
+// after it, older text last.
+test('a live chosen push drops the held one, so the tick sends nothing older after it', async () => {
+  const { schedule, clock, sent, at } = setup({
+    mutedUntil: new Date(noon + minute).toISOString(),
+  });
+  await schedule.offer({ ...push('needs', 'P1'), chosen: true });
+  clock.now = noon + minute + 5_000;
+  await schedule.offer({ ...push('needs', 'P2', 's1', 2), chosen: true });
+  await at(schedule, minute + 20_000);
+  expect(sent).toEqual(['P2']);
+});
+
+const message = (session: string) => ({ session, type: 'notify', summary: 'x' });
+
+// The chosen mark survives the store; an older build's row, without it, reads as not chosen.
+test('the store keeps the chosen mark, and a row without it is not chosen', () => {
+  const { pending } = setup();
+  const row = { cls: 'needs' as const, arrived: noon, due: noon, step: 'held' as const };
+  pending.put({ ...row, session: 'a', seq: 1, message: message('a'), chosen: true });
+  pending.put({ ...row, session: 'b', seq: 1, message: message('b') });
+  expect(pending.due(noon).map((p) => [p.session, p.chosen, p.message])).toEqual([
+    ['a', true, message('a')],
+    ['b', undefined, message('b')],
+  ]);
 });

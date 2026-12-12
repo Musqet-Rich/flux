@@ -14,8 +14,8 @@ import { pushSlots } from './push-slots.ts';
 // § 22), so a notify logged `push` is one that will go, at once or when quiet hours or a mute
 // end; any other is logged `notPushed`. Inside quiet hours or a mute no plain slot is taken, as
 // the session's held push is replaced by the next, unless the session rang in the last 5 minutes
-// (then `notPushed`); the held push stamps the slot when it goes. Both limits are kept in memory, so a restart
-// resets them.
+// (then `notPushed`); a held agent push stamps the slot when it goes. Both limits are kept in
+// memory, so a restart resets them.
 // Progress goes at once, or is dropped in quiet hours or a mute. A "needs you" push (an agent's
 // `push: true`, or one of the box's own notices) goes at once; one due in quiet hours or a mute
 // is held and goes once they end. A session holds at most one: a later one replaces it, so an
@@ -89,7 +89,11 @@ const send = (s: State, message: PushMessage): Promise<void> => s.o.send(message
 // of any the session held, and the first tick after they end sends it.
 const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<void> => {
   const at = s.now();
-  if (!quietHours(settings, at)) return send(s, push.message);
+  if (!quietHours(settings, at)) {
+    // A live agent push supersedes a held one the next tick would send after it.
+    if (push.chosen === true) s.o.pending.dropSession(push.session);
+    return send(s, push.message);
+  }
   s.o.pending.dropSession(push.session);
   s.o.pending.put({ ...push, arrived: at, due: at, step: 'held' });
   return Promise.resolve();
@@ -108,9 +112,10 @@ const later = (a: PendingPush, b: PendingPush): boolean =>
 
 // Outside quiet hours and a mute each due item is dropped, then sent, so a restart never sends it
 // twice. One `held` row per session goes, its latest by arrival, since an older build kept one
-// per item; the rest, and an older build's `push` or `reminder` row, are dropped unsent. An
-// agent's push sent so (not a box notice, whose seq is negative) stamps the session's plain slot,
-// so it counts towards the 5-minute limit like one that went at once.
+// per item; the rest, and an older build's `push` or `reminder` row, are dropped unsent. A push
+// the agent chose (`chosen`), sent so, stamps the session's plain slot, so it counts towards the
+// 5-minute limit like one that went at once; a box notice ("everything has stopped" included,
+// though it carries its turn's seq) stamps nothing.
 const tick = async (s: State, plain: PushSlots): Promise<void> => {
   const at = s.now();
   if (quietHours(s.o.settings(), at)) return;
@@ -123,7 +128,7 @@ const tick = async (s: State, plain: PushSlots): Promise<void> => {
     }
   }
   const sends = [...latest.values()].map((item) => {
-    if (item.seq >= 0) plain.stamp(item.session);
+    if (item.chosen === true) plain.stamp(item.session);
     return send(s, item.message);
   });
   await Promise.all(sends);

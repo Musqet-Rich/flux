@@ -45,6 +45,7 @@ The Flux prompt (`flux-prompt.ts`) tells each agent: a blocked report goes to th
 
 - The phone rings when an agent says it must, not when the box guesses the operator is away. An open tab no longer silences it.
 - **A first blocked report no longer rings.** An agent that forgets `push: true` leaves the operator to find it in the feed. The prompt text is the guard; misuse shows up in the feed.
+- **Quiet hours and the limit:** a `push: true` inside quiet hours or a mute, within 5 minutes of the session's last ring, goes to the feed only and does not ring later, when they end.
 - **Older agents:** a harness or prompt that does not know `push` never pushes a blocked report. On an upgraded box that is the intended default.
 - **Less code:** the activity tracking, the hold, the reminder step and the presence `visible` handling go. The scheduler keeps only the quiet-hours and mute deferral.
 - **Mixed versions:** an older box ignores `push` (its guard accepts extra fields) and keeps ADR 0060's timing; an older PWA's `visible` and window settings are accepted and ignored.

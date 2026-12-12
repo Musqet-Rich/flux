@@ -29,6 +29,9 @@ export interface PendingPush {
   due: number;
   step: PendingStep;
   message: PushMessage;
+  // The agent chose it (create-notifier.ts `ScheduledPush`). Kept in the message's JSON, so the
+  // table needs no new column; a row from an older build has none, so counts as not chosen.
+  chosen?: true;
 }
 
 export interface PushPendingStore {
@@ -46,13 +49,13 @@ const { isInteger, isOneOf, isRecord, isString } = guards;
 const classes: readonly PushClass[] = ['urgent', 'needs', 'progress'];
 const steps: readonly PendingStep[] = ['push', 'held', 'reminder'];
 
-const messageOf = (text: string): PushMessage | null => {
+const messageOf = (text: string): { message: PushMessage; chosen: boolean } | null => {
   try {
     const v: unknown = JSON.parse(text);
     if (!isRecord(v)) return null;
-    const { session, type, summary } = v;
+    const { session, type, summary, chosen } = v;
     return isString(session) && isString(type) && isString(summary)
-      ? { session, type, summary }
+      ? { message: { session, type, summary }, chosen: chosen === true }
       : null;
   } catch {
     return null;
@@ -66,7 +69,9 @@ const rowOf = (row: Record<string, unknown>): PendingPush | null => {
   if (!isString(session) || !isInteger(seq, boxPushSeq) || !isOneOf(cls, classes)) return null;
   if (!isInteger(arrived) || !isInteger(due) || !isOneOf(step, steps)) return null;
   const parsed = isString(message) ? messageOf(message) : null;
-  return parsed === null ? null : { session, seq, cls, arrived, due, step, message: parsed };
+  if (parsed === null) return null;
+  const item = { session, seq, cls, arrived, due, step, message: parsed.message };
+  return parsed.chosen ? { ...item, chosen: true } : item;
 };
 
 export const pushPendingStore = (db: DatabaseSync): PushPendingStore => {
@@ -79,7 +84,10 @@ export const pushPendingStore = (db: DatabaseSync): PushPendingStore => {
   const due = db.prepare('SELECT * FROM push_pending WHERE due <= ? ORDER BY due, rowid');
   return {
     put: (p) => {
-      put.run(p.session, p.seq, p.cls, p.arrived, p.due, p.step, JSON.stringify(p.message));
+      const message = JSON.stringify(
+        p.chosen === true ? { ...p.message, chosen: true } : p.message,
+      );
+      put.run(p.session, p.seq, p.cls, p.arrived, p.due, p.step, message);
     },
     drop: (session, seq) => {
       drop.run(session, seq);

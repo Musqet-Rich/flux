@@ -66,6 +66,7 @@ test('an urgent blocked is urgent whatever the toggles or the phone rule say', a
     seq: 7,
     cls: 'urgent',
     message: { session: 's1', type: 'notify', summary: 'prod is down' },
+    chosen: true,
   });
 });
 
@@ -86,6 +87,11 @@ test('a push: true notify is "needs you" on any level, gated by notifyOnAsk, nev
   expect(on.judge(notify('info', 'look', { push: true }))).toBe('needs');
   expect(on.judge(notify('done', quiet, { push: true }))).toBe('needs');
   expect(on.judge(notify('blocked', 'stuck', { push: true }))).toBe('needs');
+  // Marked chosen, so a late ring counts towards the session's limit; a box notice is not.
+  expect(on.offered.map((p) => p.chosen)).toEqual([true, true, true]);
+  const notice = await setup([], verdict('always'));
+  notice.judge(notify('done', 'x'));
+  expect(notice.offered.map((p) => p.chosen)).toEqual([undefined]);
   const off = await setup(['ask']);
   expect(off.judge(notify('blocked', 'stuck', { push: true }))).toBeNull();
   expect(off.judge(notify('info', 'look', { push: true }))).toBeNull();
