@@ -167,6 +167,17 @@ test('an edit the box would refuse is kept when the box changes underneath', asy
   expect(wrapper.find('.quiet .problem').text()).toBe(
     'Quiet hours must start and end at different times.',
   );
+  // The form's copy took the box's new value, so it matches what is stored: Save is off for the
+  // held problem, not for a difference.
+  const submit = wrapper.get('button[type=submit]');
+  expect(submit.text()).toBe('Saved');
+  expect(submit.attributes('disabled')).toBeDefined();
+  // Typing the box's new value back leaves nothing to save.
+  await wrapper.find('#flux-quiet-from').setValue('02:00');
+  await wrapper.find('#flux-quiet-to').setValue('05:00');
+  expect(wrapper.find('.quiet .problem').exists()).toBe(false);
+  expect(submit.text()).toBe('Saved');
+  expect(submit.attributes('disabled')).toBeDefined();
   box.store.stop();
 });
 
