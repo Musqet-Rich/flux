@@ -50,7 +50,11 @@ const read = (
     'turn.ended',
     'write.dropped',
   ])) {
-    if (!fluxEvent.isKnown(event) || skipped(event.seq)) continue;
+    if (!fluxEvent.isKnown(event)) continue;
+    // A drop is logged before a restart's or archive's skip range is recorded over it, so it is
+    // read whether skipped or not, as read-turn.ts reads drops.
+    if (event.type === 'write.dropped' && event.payload.seq === after) seen.dropped = true;
+    if (skipped(event.seq)) continue;
     if (event.type === 'msg.assistant' && event.payload.text.trim() !== '') {
       seen.reply = event.payload.text;
     }
@@ -59,7 +63,6 @@ const read = (
       ended = true;
       if (event.payload.error === true) seen.error = true;
     }
-    if (event.type === 'write.dropped' && event.payload.seq === after) seen.dropped = true;
   }
   return { ...seen, ended };
 };
@@ -85,7 +88,9 @@ const wait = async (
   const { state } = options.sessions.get(target.session);
   const asks = options.asks.openFor(target.session).map((ask) => ask.question);
   const { ended, ...seen } = read(options, target.session, request.after);
-  // Idle with nothing pending, yet no turn ended after the send: it was folded away unrun.
+  // Idle with nothing pending, yet no turn ended after the send: it never ran. A write the box's
+  // settle window takes as folded into a running turn (supervisor-turns.ts) counts as answered by
+  // that turn, as the box itself counts it.
   const dropped = seen.dropped || (outcome === 'met' && !ended);
   return { outcome, state, asks, ...seen, dropped };
 };

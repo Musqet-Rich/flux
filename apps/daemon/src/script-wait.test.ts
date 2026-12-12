@@ -103,3 +103,38 @@ test("a nudge's own turns are skipped: their reply and error are not the script'
   rig.state('kid', 'idle');
   expect(await answer).toMatchObject({ reply: 'the real reply', error: false, dropped: false });
 });
+
+const dropAt = (rig: Rig, seq: number): void => {
+  const payload = { seq, by: 'operator', reason: 'interrupt' };
+  rig.emit(rig.log.append('kid', { type: 'write.dropped', payload }));
+};
+
+test("another write's drop is not the send's", async () => {
+  const rig = setup();
+  say(rig, 'an earlier write stands here');
+  say(rig, 'the send stands at the next seq');
+  const after = rig.log.lastSeq('kid');
+  const answer = waitFrom(rig);
+  dropAt(rig, after - 1);
+  ended(rig);
+  rig.state('kid', 'idle');
+  expect(await answer).toMatchObject({ dropped: false });
+});
+
+test("the send's drop counts though a restart's skip range covers it", async () => {
+  const rig = setup();
+  say(rig, 'the send stands at the next seq');
+  const after = rig.log.lastSeq('kid');
+  const answer = waitFrom(rig);
+  dropAt(rig, after);
+  rig.held.addSkip('kid', after + 1, rig.log.lastSeq('kid'));
+  ended(rig);
+  rig.state('kid', 'idle');
+  expect(await answer).toMatchObject({ dropped: true });
+});
+
+test('a wait that times out before any turn ended does not say the message never ran', async () => {
+  const rig = setup();
+  rig.state('kid', 'running');
+  expect(await waitFrom(rig, 1)).toMatchObject({ outcome: 'timeout', dropped: false });
+});
