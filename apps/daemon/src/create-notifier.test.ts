@@ -124,7 +124,6 @@ const verdicts: Record<string, PhoneVerdict> = {
     kind: 'push',
     on: ['done'],
     message: { type: 'notify', summary: 'shipped' },
-    progress: true,
   },
 };
 

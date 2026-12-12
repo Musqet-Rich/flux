@@ -220,7 +220,7 @@ test("a relay: the operator's send comes back as today, once, from the sent sess
   const next = woken(t, { notifies: [note('done', 'none')] });
   expect(ruled(t, 'fm', relay)[1]).toEqual([
     'turn.ended',
-    { ...push(['done'], 'notify', report('none')), progress: true },
+    push(['done'], 'notify', report('none')),
   ]);
   expect(ruled(t, 'fm', next)[1]).toEqual(['turn.ended', mute]);
 });

@@ -173,7 +173,6 @@ test('a routed plain report is progress under notifyOnDone, never "needs you"', 
     kind: 'push',
     on: ['done'],
     message: { type: 'notify', summary: quiet },
-    progress: true,
   });
   expect((await setup(['done'], plain)).judge(notify('done', quiet))).toBeNull();
   expect((await setup([], plain)).judge(notify('done', quiet))).toBe('progress');

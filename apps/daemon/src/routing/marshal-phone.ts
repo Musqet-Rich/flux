@@ -72,7 +72,7 @@ const chosen = (n: Notify): boolean => n.push === true || n.urgent === true;
 const today = (items: readonly Held[]) => {
   const told = items.findLast((h) => h.n.level === 'done' && needsNone(h.n) && !chosen(h.n));
   if (told === undefined) return null;
-  return { ...push(['done'], 'notify', told.n.summary), progress: true as const };
+  return push(['done'], 'notify', told.n.summary);
 };
 
 // The first notify after the operator joined a wake turn (`n`, judged `verdict`): today's rule

@@ -1,9 +1,9 @@
 import type { FluxSettings } from '@flux/protocol';
 
 import type { PushMessage, PushTiming, ScheduledPush } from './create-notifier.ts';
-import type { PushPendingStore } from './push-pending-store.ts';
+import type { PendingPush, PushPendingStore } from './push-pending-store.ts';
 import { quietHours } from './quiet-hours.ts';
-import type { GiveBack } from './push-slots.ts';
+import type { GiveBack, PushSlots } from './push-slots.ts';
 import { pushSlots } from './push-slots.ts';
 
 // When a push the notifier judged goes out (ADR 0060 § 2 as ADR 0061 amends it). Urgent goes at
@@ -13,7 +13,8 @@ import { pushSlots } from './push-slots.ts';
 // per 5 minutes, only while `notifyOnAsk` is on and the session is no routed child (ADR 0042
 // § 22), so a notify logged `push` is one that will go, at once or when quiet hours or a mute
 // end; any other is logged `notPushed`. Inside quiet hours or a mute no plain slot is taken, as
-// the session's held push is replaced by the next. Both limits are kept in memory, so a restart
+// the session's held push is replaced by the next, unless the session rang in the last 5 minutes
+// (then `notPushed`); the held push stamps the slot when it goes. Both limits are kept in memory, so a restart
 // resets them.
 // Progress goes at once, or is dropped in quiet hours or a mute. A "needs you" push (an agent's
 // `push: true`, or one of the box's own notices) goes at once; one due in quiet hours or a mute
@@ -101,24 +102,36 @@ const offer = (s: State, push: ScheduledPush): Promise<void> => {
   return quietHours(settings, s.now()) ? Promise.resolve() : send(s, push.message);
 };
 
+// The later of two held rows of a session: the later arrival, then the higher seq.
+const later = (a: PendingPush, b: PendingPush): boolean =>
+  a.arrived > b.arrived || (a.arrived === b.arrived && a.seq > b.seq);
+
 // Outside quiet hours and a mute each due item is dropped, then sent, so a restart never sends it
-// twice. One `held` row per session goes, its latest (`due` lists the earliest first), since an
-// older build kept one per item; the rest, and an older build's `push` or `reminder` row, are
-// dropped unsent.
-const tick = async (s: State): Promise<void> => {
+// twice. One `held` row per session goes, its latest by arrival, since an older build kept one
+// per item; the rest, and an older build's `push` or `reminder` row, are dropped unsent. An
+// agent's push sent so (not a box notice, whose seq is negative) stamps the session's plain slot,
+// so it counts towards the 5-minute limit like one that went at once.
+const tick = async (s: State, plain: PushSlots): Promise<void> => {
   const at = s.now();
   if (quietHours(s.o.settings(), at)) return;
-  const latest = new Map<string, PushMessage>();
+  const latest = new Map<string, PendingPush>();
   for (const item of s.o.pending.due(at)) {
     s.o.pending.drop(item.session, item.seq);
-    if (item.step === 'held') latest.set(item.session, item.message);
+    const kept = latest.get(item.session);
+    if (item.step === 'held' && (kept === undefined || later(item, kept))) {
+      latest.set(item.session, item);
+    }
   }
-  await Promise.all([...latest.values()].map((message) => send(s, message)));
+  const sends = [...latest.values()].map((item) => {
+    if (item.seq >= 0) plain.stamp(item.session);
+    return send(s, item.message);
+  });
+  await Promise.all(sends);
 };
 
 // A periodic tick's failure is logged; the next tick tries again.
-const run = (s: State): void => {
-  tick(s).catch(failed);
+const run = (s: State, plain: PushSlots): void => {
+  tick(s, plain).catch(failed);
 };
 
 export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
@@ -136,15 +149,17 @@ export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
       const settings = o.settings();
       if (!settings.notifyOnAsk || o.routedChild?.(session) === true) return null;
       // A push held by quiet hours or a mute takes no slot: a later one replaces it, so the ring
-      // when they end carries the newest text.
-      return quietHours(settings, s.now()) ? () => {} : plain.take(session);
+      // when they end carries the newest text, and stamps the slot then. One that would ring
+      // within 5 minutes of the last goes to the feed only.
+      if (!quietHours(settings, s.now())) return plain.take(session);
+      return plain.holds(session) ? null : () => {};
     },
     cancel,
-    tick: () => tick(s),
+    tick: () => tick(s, plain),
     start: () => {
-      run(s);
+      run(s, plain);
       stop ??= (o.every ?? interval)(() => {
-        run(s);
+        run(s, plain);
       });
     },
     stop: () => {

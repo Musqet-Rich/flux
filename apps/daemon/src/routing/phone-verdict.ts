@@ -17,9 +17,6 @@ export type PhoneVerdict =
       kind: 'push';
       on: readonly ('idle' | 'done')[] | 'always';
       message: { type: string; summary: string };
-      // A plain report (a `done` whose `needs:` is `none` or absent): progress, not "needs you"
-      // (ADR 0060 § 1), whatever `on` says.
-      progress?: true;
     };
 
 export type PhoneRule = (event: KnownEvent) => PhoneVerdict;

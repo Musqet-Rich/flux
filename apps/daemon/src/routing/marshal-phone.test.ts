@@ -90,10 +90,7 @@ test('a wake turn the operator joined is judged as today over the notifies it he
   t.op('fine')('fm');
   t.finish('fm');
   expect(blocked).toEqual([mute, { kind: 'flat' }]);
-  expect(last(t, 'fm', 'turn.ended')).toEqual({
-    ...push(['done'], 'notify', report('none')),
-    progress: true,
-  });
+  expect(last(t, 'fm', 'turn.ended')).toEqual(push(['done'], 'notify', report('none')));
   expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
 });
 
@@ -102,10 +99,7 @@ test("a crashed wake turn's stamp rides its ended frame", () => {
   t.setState('c2', 'running');
   relayed(t);
   woken(t, { notifies: [note('done')], end: 'crash' });
-  expect(last(t, 'fm', 'session.state')).toEqual({
-    ...push(['done'], 'notify', report('none')),
-    progress: true,
-  });
+  expect(last(t, 'fm', 'session.state')).toEqual(push(['done'], 'notify', report('none')));
 });
 
 test("on the operator's turn every notify is judged flat", () => {
@@ -147,7 +141,7 @@ test("the first notify after the operator joins a wake turn carries what it held
   t.finish('fm');
   expect(notifies(t, 'fm')).toEqual([
     mute,
-    { ...push(['done'], 'notify', report('none')), progress: true },
+    push(['done'], 'notify', report('none')),
     { kind: 'flat' },
   ]);
   expect(last(t, 'fm', 'turn.ended')).toEqual({ kind: 'flat' });
@@ -182,7 +176,7 @@ test("a relay mark survives a move within the relaying manager's subtree, not a 
     notifies: [note('done')],
   });
   woken(t, { notifies: [note('done')] });
-  expect(kept).toEqual({ ...push(['done'], 'notify', report('none')), progress: true });
+  expect(kept).toEqual(push(['done'], 'notify', report('none')));
   expect(last(t, 'fm', 'turn.ended')).toEqual(mute);
 });
 
@@ -219,22 +213,20 @@ const joinedWith = (held: Notify[], after: Notify[]) => {
 
 test('a join judges the held notifies with its own: the newest plain done', () => {
   const done = { level: 'done' as const, summary: 'shipped' };
-  const shipped = { ...push(['done'], 'notify', 'shipped'), progress: true };
+  const shipped = push(['done'], 'notify', 'shipped');
   const held = [note('blocked', 'which?'), { ...done, summary: 'old' }];
   expect(joinedWith(held, [done])[0]).toEqual(shipped);
-  expect(joinedWith([{ ...done, summary: 'old' }], [note('info')])[0]).toEqual({
-    ...push(['done'], 'notify', 'old'),
-    progress: true,
-  });
+  expect(joinedWith([{ ...done, summary: 'old' }], [note('info')])[0]).toEqual(
+    push(['done'], 'notify', 'old'),
+  );
 });
 
 // ADR 0061: a report with a needs: is the agent's to push; a join pushes only the plain done.
 test('a join passes over a held report that needs the operator for a later plain done', () => {
   const plain = { level: 'done' as const, summary: 'shipped' };
-  expect(joinedWith([note('done', 'review the diff')], [plain])[0]).toEqual({
-    ...push(['done'], 'notify', 'shipped'),
-    progress: true,
-  });
+  expect(joinedWith([note('done', 'review the diff')], [plain])[0]).toEqual(
+    push(['done'], 'notify', 'shipped'),
+  );
   expect(joinedWith([note('done', 'review the diff')], [note('info')])[0]).toEqual({
     kind: 'flat',
   });
@@ -247,10 +239,7 @@ test('a held notify outlives an ask opened mid wake turn', () => {
   t.setState('fm', 'running');
   t.op('fine')('fm');
   t.append('fm', 'notify', note('info'));
-  expect(last(t, 'fm', 'notify')).toEqual({
-    ...push(['done'], 'notify', report('none')),
-    progress: true,
-  });
+  expect(last(t, 'fm', 'notify')).toEqual(push(['done'], 'notify', report('none')));
 });
 
 test('a question a wake turn held as a repeat is never pushed once the operator answers', () => {
@@ -271,10 +260,7 @@ test("a turn starting while a wake turn is still open carries that turn's stamp"
   t.wake('fm', ids);
   t.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
   t.append('fm', 'turn.started', { provenance: ['self'] });
-  expect(last(t, 'fm', 'turn.started')).toEqual({
-    ...push(['done'], 'notify', report('none')),
-    progress: true,
-  });
+  expect(last(t, 'fm', 'turn.started')).toEqual(push(['done'], 'notify', report('none')));
 });
 
 // A plain done the agent pushed itself (ADR 0061), or marked urgent: rung once, when it came.

@@ -42,7 +42,7 @@ const setup = (patch: Partial<FluxSettings> = {}, now = noon) => {
     await schedule.tick();
   };
   const pending = pushPendingStore(db);
-  return { db, clock, sent, timer, make, at, pending, schedule: make() };
+  return { db, clock, sent, timer, make, at, pending, settings, schedule: make() };
 };
 
 const push = (cls: PushClass, summary: string, session = 's1', seq = 1) => ({
@@ -195,25 +195,28 @@ test('no plain push slot while notifyOnAsk is off or for a routed child', () => 
 
 // An older build kept one held row per item: after an upgrade a session still rings once, with
 // its latest, and the rest are dropped unsent.
-test("an older build's held rows ring once per session, the latest", async () => {
+test("an older build's held rows ring once per session, the latest by arrival", async () => {
   const { schedule, sent, pending } = setup();
-  const held = (session: string, seq: number, summary: string): void => {
+  const held = (session: string, seq: number, summary: string, arrived: number, due: number) => {
     pending.put({
       session,
       seq,
       cls: 'needs',
-      arrived: noon,
-      due: noon - 10 + seq,
+      arrived,
+      due,
       step: 'held',
       message: { session, type: 'notify', summary },
     });
   };
-  held('s1', 1, 'first');
-  held('s2', 2, 'other');
-  held('s1', 3, 'latest');
+  // Due order differs from arrival order, and a tie in arrival is listed lower seq first: the
+  // pick must follow neither.
+  held('s1', 1, 'latest', noon - 10, noon - 9);
+  held('s1', 3, 'first', noon - 30, noon - 1);
+  held('s2', 2, 'tie, lower seq', noon - 20, noon - 8);
+  held('s2', 4, 'tie, higher seq', noon - 20, noon - 7);
   await schedule.tick();
   await schedule.tick();
-  expect(sent.toSorted()).toEqual(['latest', 'other']);
+  expect(sent.toSorted()).toEqual(['latest', 'tie, higher seq']);
   expect(pending.due(noon)).toEqual([]);
 });
 
@@ -226,4 +229,36 @@ test('inside quiet hours or a mute a push takes no plain slot', () => {
   quiet.clock.now = noon + 120 * 60_000;
   const after = [quiet.schedule.pushSlot('s1'), quiet.schedule.pushSlot('s1')];
   expect(after.map((slot) => slot !== null)).toEqual([true, false]);
+});
+
+// ADR 0061 § 1.4 around a mute: a slot taken before it still counts inside it, so a push there
+// within 5 minutes is the feed only.
+test('a push rung before a mute still holds the slot inside it', () => {
+  const { schedule, clock, settings } = setup();
+  expect(schedule.pushSlot('s1')).not.toBeNull();
+  clock.now = noon + minute;
+  settings.set({ mutedUntil: new Date(noon + 2 * minute).toISOString() });
+  expect([schedule.pushSlot('s1'), schedule.pushSlot('s2')].map((slot) => slot !== null)).toEqual([
+    false,
+    true,
+  ]);
+  clock.now = noon + 5 * minute;
+  expect(schedule.pushSlot('s1')).not.toBeNull();
+});
+
+// A held push that rings when quiet hours end counts as the session's ring: a push 30 seconds
+// later is the feed only. A box notice (a negative seq) stamps nothing.
+test('a held push that rings when quiet hours end holds the slot; a box notice does not', async () => {
+  const { schedule, clock, at } = setup(quietNoon);
+  expect(schedule.pushSlot('s1')).not.toBeNull();
+  await schedule.offer(push('needs', 'overnight'));
+  await schedule.offer(push('needs', 'notice', 's2', -1));
+  await at(schedule, 60 * minute);
+  clock.now = noon + 60 * minute + 30_000;
+  expect([schedule.pushSlot('s1'), schedule.pushSlot('s2')].map((slot) => slot !== null)).toEqual([
+    false,
+    true,
+  ]);
+  clock.now = noon + 65 * minute;
+  expect(schedule.pushSlot('s1')).not.toBeNull();
 });
