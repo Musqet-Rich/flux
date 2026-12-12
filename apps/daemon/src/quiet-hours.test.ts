@@ -35,3 +35,12 @@ test('a mute holds until its instant; none, or a malformed clock, is never quiet
     false,
   );
 });
+
+test('quiet hours whose `from` equals `to` are never quiet', () => {
+  const settings = { quietHours: { from: '09:00', to: '09:00' }, mutedUntil: null };
+  expect([at(8, 59), at(9), at(21)].map((t) => quietHours(settings, t))).toEqual([
+    false,
+    false,
+    false,
+  ]);
+});

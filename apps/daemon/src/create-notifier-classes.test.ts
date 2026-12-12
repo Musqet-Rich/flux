@@ -24,12 +24,14 @@ const setup = async (muted: NotifyKind[] = [], rule?: PhoneRule, answering = fal
   await createDeviceStore({ db }).identity();
   const offered: ScheduledPush[] = [];
   const cancelled: string[] = [];
+  const clock = { now: 0 };
   const notifier = await createNotifier({
     push: createPushStore(db),
     subject: 'mailto:ops@example.com',
     enabled: (kind) => !muted.includes(kind),
     ...(rule === undefined ? {} : { rule }),
     answering: () => answering,
+    now: () => clock.now,
     timing: {
       offer: (push) => {
         offered.push(push);
@@ -48,7 +50,7 @@ const setup = async (muted: NotifyKind[] = [], rule?: PhoneRule, answering = fal
     expect(alert).toBe(push !== undefined);
     return push?.cls ?? null;
   };
-  return { judge, offered, cancelled };
+  return { judge, offered, cancelled, clock };
 };
 
 const notify = (level: string, summary: string, extra: object = {}) =>
@@ -71,9 +73,41 @@ test('an urgent blocked is urgent whatever the toggles or the phone rule say', a
 test('urgent counts only when exactly true; a plain blocked is "needs you"', async () => {
   const { judge } = await setup();
   expect(judge(notify('blocked', 'stuck', { urgent: false }))).toBe('needs');
+  // A truthy value that is not `true`, as a writer past the protocol guard could log.
+  expect(judge(notify('blocked', 'stuck', { urgent: 'yes' }))).toBe('needs');
   expect(judge(notify('blocked', 'stuck'))).toBe('needs');
   // On another level the flag means nothing.
   expect(judge(notify('done', 'shipped', { urgent: true }))).toBe('progress');
+});
+
+const minute = 60_000;
+const ringing = (seq: number) =>
+  event('notify', { level: 'blocked', summary: 'prod is down', urgent: true }, seq);
+
+test('a second urgent within 10 minutes is judged as a plain blocked: "needs you" when flat', async () => {
+  const { judge, clock } = await setup();
+  expect(judge(ringing(1))).toBe('urgent');
+  clock.now = 10 * minute - 1;
+  expect(judge(ringing(2))).toBe('needs');
+  clock.now = 10 * minute;
+  expect(judge(ringing(3))).toBe('urgent');
+  const off = await setup(['ask']);
+  expect(off.judge(ringing(1))).toBe('urgent');
+  expect(off.judge(ringing(2))).toBeNull();
+});
+
+test("a routed child's second urgent within 10 minutes is muted like its plain blocked", async () => {
+  const { judge, clock } = await setup([], () => ({ kind: 'mute' }));
+  expect(judge(ringing(1))).toBe('urgent');
+  clock.now = 9 * minute;
+  expect(judge(ringing(2))).toBeNull();
+  expect(judge(notify('blocked', 'stuck'))).toBeNull();
+});
+
+test('the urgent limit is per session', async () => {
+  const { judge } = await setup();
+  expect(judge(ringing(1))).toBe('urgent');
+  expect(judge({ ...ringing(2), session: 's2' })).toBe('urgent');
 });
 
 test('asks, blocks and reports that need something are "needs you", under notifyOnAsk', async () => {

@@ -55,27 +55,14 @@ const push = (cls: PushClass, summary: string, session = 's1', seq = 1) => ({
 // Quiet hours around noon, so the start is inside them.
 const quietNoon = { quietHours: { from: '11:00', to: '13:00' } };
 
-test('urgent goes at once even in quiet hours, one per session per 10 minutes', async () => {
-  const { schedule, sent, clock, at } = setup(quietNoon);
-  await schedule.offer(push('urgent', 'u1'));
-  await schedule.offer(push('urgent', 'other', 's2', 1));
-  clock.now = noon + 9 * minute;
-  // A second inside the 10 minutes is "needs you": it waits out the quiet hours.
-  await schedule.offer(push('urgent', 'u2', 's1', 2));
-  expect(sent).toEqual(['u1', 'other']);
-  clock.now = noon + 10 * minute;
-  await schedule.offer(push('urgent', 'u3', 's1', 3));
-  expect(sent).toEqual(['u1', 'other', 'u3']);
-  await at(schedule, 60 * minute);
-  expect(sent).toEqual(['u1', 'other', 'u3', 'u2']);
-});
-
-test('a demoted urgent is "needs you", so it is dropped with notifyOnAsk off', async () => {
-  const { schedule, sent, at } = setup({ notifyOnAsk: false });
-  await schedule.offer(push('urgent', 'u1'));
-  await schedule.offer(push('urgent', 'u2', 's1', 2));
-  await at(schedule, 120 * minute);
-  expect(sent).toEqual(['u1']);
+// The per-session urgent limit is the notifier's (create-notifier-classes.test.ts).
+test('urgent goes at once, every time, even in quiet hours or a mute', async () => {
+  const quiet = setup(quietNoon);
+  await quiet.schedule.offer(push('urgent', 'u1'));
+  await quiet.schedule.offer(push('urgent', 'u2', 's1', 2));
+  const muted = setup({ mutedUntil: new Date(noon + minute).toISOString() });
+  await muted.schedule.offer(push('urgent', 'u3'));
+  expect([quiet.sent, muted.sent]).toEqual([['u1', 'u2'], ['u3']]);
 });
 
 test('progress goes at once, and is dropped, not delayed, in quiet hours or a mute', async () => {
@@ -210,7 +197,7 @@ test('a restart neither loses nor repeats a push, and forgets the operator’s a
 });
 
 test('an item whose push and reminder both fell due while the daemon was down goes once', async () => {
-  const { schedule, sent, make, clock } = setup();
+  const { schedule, sent, make, clock, at } = setup();
   schedule.wrote('s0');
   await schedule.offer(push('needs', 'n1'));
   clock.now = noon + 180 * minute;
@@ -218,4 +205,56 @@ test('an item whose push and reminder both fell due while the daemon was down go
   await next.tick();
   await next.tick();
   expect(sent).toEqual(['n1']);
+  // Its reminder is counted from that push, an hour on.
+  await at(next, 240 * minute - 1);
+  expect(sent).toEqual(['n1']);
+  await at(next, 240 * minute);
+  expect(sent).toEqual(['n1', 'n1']);
+});
+
+test('quiet hours that end while the daemon is down: its reminder counts from the push at start', async () => {
+  const { schedule, sent, make, clock, at } = setup(quietNoon);
+  await schedule.offer(push('needs', 'n1'));
+  schedule.stop();
+  clock.now = noon + 150 * minute;
+  const next = make();
+  await next.tick();
+  expect(sent).toEqual(['n1']);
+  await at(next, 210 * minute - 1);
+  expect(sent).toEqual(['n1']);
+  await at(next, 210 * minute);
+  expect(sent).toEqual(['n1', 'n1']);
+});
+
+test('a reminder overdue at start still goes, once', async () => {
+  const { schedule, sent, make, clock } = setup();
+  await schedule.offer(push('needs', 'n1'));
+  clock.now = noon + 180 * minute;
+  const next = make();
+  await next.tick();
+  await next.tick();
+  expect(sent).toEqual(['n1', 'n1']);
+});
+
+test('pushDelayMinutes above 60: the reminder follows an hour after the push', async () => {
+  const { schedule, sent, at } = setup({ pushDelayMinutes: 90 });
+  schedule.wrote('s0');
+  await schedule.offer(push('needs', 'n1'));
+  await at(schedule, 90 * minute);
+  expect(sent).toEqual(['n1']);
+  await at(schedule, 150 * minute - 1);
+  expect(sent).toEqual(['n1']);
+  await at(schedule, 150 * minute);
+  expect(sent).toEqual(['n1', 'n1']);
+});
+
+test('a reminder that would fall due exactly at its push goes an hour after it instead', async () => {
+  const { schedule, sent, at } = setup({ pushDelayMinutes: 60 });
+  schedule.wrote('s0');
+  await schedule.offer(push('needs', 'n1'));
+  await at(schedule, 60 * minute);
+  await at(schedule, 60 * minute);
+  expect(sent).toEqual(['n1']);
+  await at(schedule, 120 * minute);
+  expect(sent).toEqual(['n1', 'n1']);
 });

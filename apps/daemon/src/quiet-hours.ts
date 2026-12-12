@@ -3,6 +3,8 @@ import type { FluxSettings } from '@flux/protocol';
 // Whether only an urgent push may go out at `at` (ADR 0060 § 3): inside the operator's quiet
 // hours, read in the box's local time zone and wrapping midnight when `from` is after `to`, or
 // before `mutedUntil`. A malformed value reads as not quiet, as the settings guard refuses one.
+// `from` equal to `to` is an empty span, never quiet, not a whole day; the protocol's settings
+// patch refuses it, so only a stored row written past the guard could hold it.
 
 const minutesOf = (clock: string): number | null => {
   const match = /^(\d{2}):(\d{2})$/u.exec(clock);
