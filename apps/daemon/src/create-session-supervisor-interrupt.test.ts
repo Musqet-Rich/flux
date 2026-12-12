@@ -1,3 +1,4 @@
+import { fluxEvent } from '@flux/protocol';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
@@ -9,15 +10,17 @@ import type { AgentProcess } from './claude/spawn-claude.ts';
 // The operator's interrupt between a write and the harness opening its turn (architecture.md §
 // Harness traps). Stopped there, a harness that has not read the write yet loses it, while one
 // stopped a moment later keeps it in its history: which one the operator got was a race. The
-// stub harness reads its writes only when the test says, opening the turn with a captured `init`.
+// stub harness reads its writes only when the test says, opening the turn with a captured `init`
+// and `requesting`, and ends it with a captured `result`.
 
 const fixture = fileURLToPath(
   new URL('../test/fixtures/claude/session-two-turns.jsonl', import.meta.url),
 );
-const init =
-  readFileSync(fixture, 'utf8')
-    .split('\n')
-    .find((line) => line.includes('"subtype":"init"')) ?? '';
+const captured = readFileSync(fixture, 'utf8').split('\n');
+const init = captured.find((line) => line.includes('"subtype":"init"')) ?? '';
+// What Claude says as a model call starts, which shows a turn it started itself running.
+const requesting = captured.find((line) => line.includes('"status":"requesting"')) ?? '';
+const result = captured.find((line) => line.includes('"type":"result"')) ?? '';
 
 // Long enough that a test waiting out the grace by mistake fails on its own timeout, never on
 // an assertion it happened to pass in the meantime.
@@ -32,6 +35,8 @@ interface Stub {
   stoppedOpen: number;
   // The harness reads what it was sent and opens the turn, unless its process was stopped.
   begin: () => void;
+  // The harness ends the turn (its `result`), whether or not it opened.
+  finish: () => void;
   // The process leaves on its own (a crash).
   exit: () => void;
 }
@@ -56,7 +61,14 @@ const stub = (inPlace = false): Stub => {
       if (!inPlace && s.stops > 0) return;
       open = true;
       s.taken.push(...sent.splice(0));
-      for (const listener of lines) listener(init);
+      for (const listener of lines) {
+        listener(init);
+        listener(requesting);
+      }
+    },
+    finish: () => {
+      open = false;
+      for (const listener of lines) listener(result);
     },
     exit: leave,
     agent: {
@@ -198,4 +210,57 @@ test('a stop to repeat on open is dropped when the agent exits first', async () 
     rig.supervisor.interrupt();
   });
   expect(second.stops).toBe(0);
+});
+
+// Turns ended so far: the supervisor has handled every line up to the latest `result`.
+const idles = (rig: Awaited<ReturnType<typeof rigWith>>): number =>
+  rig.emitted.filter(
+    (e) => fluxEvent.isKnown(e) && e.type === 'session.state' && e.payload.state === 'idle',
+  ).length;
+
+// The next turn runs to its end; a stop on its open would have counted.
+const runs = async (rig: Awaited<ReturnType<typeof rigWith>>, s: Stub): Promise<void> => {
+  const before = idles(rig);
+  s.begin();
+  s.finish();
+  await until(() => idles(rig) === before + 1);
+};
+
+// A held stop belongs to the turn it was sent to: that turn ending before it opened drops it.
+test('a stop waiting for a turn that ends unopened does not stop the next write', async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  rig.supervisor.interrupt();
+  s.finish();
+  await until(() => idles(rig) === 1);
+  await rig.supervisor.send('again', [], [], null, [], 'operator');
+  await runs(rig, s);
+  expect(s.stops).toBe(0);
+});
+
+test('an early in-place stop on a turn that ends unopened does not stop the next write', async () => {
+  const s = stub(true);
+  const rig = await rigWith([s], 20);
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  rig.supervisor.interrupt();
+  await until(() => s.stops === 1);
+  s.finish();
+  await until(() => idles(rig) === 1);
+  await rig.supervisor.send('again', [], [], null, [], 'operator');
+  await runs(rig, s);
+  expect(s.stops).toBe(1);
+});
+
+// No write between: the turn the harness starts itself (a hook's, say) is not the one stopped.
+test('a stop held over a turn that ends unopened does not stop a turn the harness starts', async () => {
+  const s = stub(true);
+  const rig = await rigWith([s]);
+  await rig.supervisor.send('go', [], [], null, [], 'operator');
+  rig.supervisor.interrupt();
+  rig.supervisor.interrupt();
+  s.finish();
+  await until(() => idles(rig) === 1);
+  await runs(rig, s);
+  expect(s.stops).toBe(1);
 });

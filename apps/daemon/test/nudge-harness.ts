@@ -16,9 +16,9 @@ import { sessionHarness } from './session-harness.ts';
 // adapter, tracker and held-write store, against the fake agent replaying a real capture by kind
 // (its `/compact` turns for `/compact` inputs, its other turns for the rest), with every input the
 // agent read and every rise the tracker offered the router collected (it pushes nothing, ADR
-// 0060 § 1). `times` shortens the sequence's step and command limits and the settle window. The
-// stores are stateless over the one database, so the ones returned are the supervisor's in all
-// but identity.
+// 0060 § 1). `times` shortens the sequence's step and command limits, the settle window and the
+// interrupt grace. The stores are stateless over the one database, so the ones returned are the
+// supervisor's in all but identity.
 
 export interface NudgeHarness extends SessionHarness {
   held: ReturnType<typeof createHeldStore>;
@@ -52,7 +52,7 @@ export const nudgeHarness = async (
   name: string,
   env: NodeJS.ProcessEnv = {},
   settings = nudgeSettings,
-  times: { limits?: SequenceLimits; settleMs?: number } = {},
+  times: { limits?: SequenceLimits; settleMs?: number; interruptGraceMs?: number } = {},
 ): Promise<NudgeHarness> => {
   const inputs = join(mkdtempSync(join(tmpdir(), 'flux-nudge-')), 'inputs.jsonl');
   const routed: NudgeHarness['routed'] = [];
@@ -80,6 +80,7 @@ export const nudgeHarness = async (
       settings: { get: () => settings },
       ...(times.limits === undefined ? {} : { sequenceLimits: times.limits }),
       ...(times.settleMs === undefined ? {} : { settleMs: times.settleMs }),
+      ...(times.interruptGraceMs === undefined ? {} : { interruptGraceMs: times.interruptGraceMs }),
     }),
   );
   return {

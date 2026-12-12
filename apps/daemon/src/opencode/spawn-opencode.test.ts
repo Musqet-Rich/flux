@@ -11,16 +11,25 @@ import { spawnOpencode } from './spawn-opencode.ts';
 type DataListener = (chunk: Buffer) => void;
 
 const stream = (): {
-  on: (event: 'data', cb: DataListener) => void;
+  on: (event: 'data' | 'end', cb: DataListener) => void;
   emit: (chunk: Buffer) => void;
+  end: () => void;
 } => {
   const listeners: DataListener[] = [];
+  const ends: (() => void)[] = [];
   return {
-    on: (_event, cb) => {
-      listeners.push(cb);
+    on: (event, cb) => {
+      if (event === 'end') {
+        ends.push(() => {
+          cb(Buffer.alloc(0));
+        });
+      } else listeners.push(cb);
     },
     emit: (chunk) => {
       for (const cb of listeners) cb(chunk);
+    },
+    end: () => {
+      for (const cb of ends) cb();
     },
   };
 };
@@ -256,9 +265,12 @@ test('close ends the current run and fires onExit', async () => {
 });
 
 // No line ends an interrupted run's turn, so its exit is the supervisor's only word of it.
+// No EOF stage either: the run's stage log starts at SIGTERM.
 test('interrupt kills the current run and fires onExit', async () => {
   const { children, spawn } = rig();
-  const agent = spawnOpencode({ cwd: '/w', spawn, close: { graceMs: 5 } });
+  const stages: [string, boolean][] = [];
+  const log = (stage: string, interrupt: boolean): void => void stages.push([stage, interrupt]);
+  const agent = spawnOpencode({ cwd: '/w', spawn, close: { graceMs: 5, log } });
   const code = new Promise<number | null>((resolve) => {
     agent.onExit(resolve);
   });
@@ -267,6 +279,7 @@ test('interrupt kills the current run and fires onExit', async () => {
   await exitOf(children[0] as FakeChild);
   expect(children[0]?.killed).toBe(true);
   expect(await code).toBeNull();
+  expect(stages).toEqual([['SIGTERM', true]]);
 });
 
 test('kill with no active run fires onExit at once', () => {
@@ -293,4 +306,17 @@ test('reports a run that never started as an exit with no code', async () => {
   agent.send('go');
   expect(await code).toBeNull();
   expect(agent.started?.()).toBe(false);
+});
+
+// A last line with no newline after it is handed on when stdout ends (split-lines.ts).
+test("a run's last line with no newline arrives when its stdout ends", () => {
+  const { children, spawn } = rig();
+  const agent = spawnOpencode({ cwd: '/w', spawn });
+  const lines: string[] = [];
+  agent.onLine((line) => void lines.push(line));
+  agent.send('go');
+  children[0]?.stdout.emit(Buffer.from(stepStart('ses_1')));
+  expect(lines).toEqual([]);
+  children[0]?.stdout.end();
+  expect(lines).toEqual([stepStart('ses_1')]);
 });

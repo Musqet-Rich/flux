@@ -28,8 +28,10 @@ const states = (emitted: FluxEvent[]): string[] =>
 const ofType = (emitted: FluxEvent[], type: string): FluxEvent[] =>
   emitted.filter((e) => e.type === type);
 
-const setup = async (name: string, env: NodeJS.ProcessEnv = {}) => {
-  const h = await nudgeHarness(name, env);
+// `interruptGraceMs`: how long an interrupt of a turn the fake hangs before its first line waits.
+const setup = async (name: string, env: NodeJS.ProcessEnv = {}, interruptGraceMs?: number) => {
+  const times = interruptGraceMs === undefined ? {} : { interruptGraceMs };
+  const h = await nudgeHarness(name, env, undefined, times);
   const idles = (): number => states(h.emitted).filter((s) => s === 'idle').length;
   return { ...h, idles };
 };
@@ -139,7 +141,7 @@ test("with the operator's write held, a failed compaction pushes nothing and goe
 });
 
 test('an interrupt drops the held writes, takes back their comments and skips the next nudge', async () => {
-  const h = await setup('compact-manual', { FLUX_FAKE_HANG_PREFIX: 'Flux:' });
+  const h = await setup('compact-manual', { FLUX_FAKE_HANG_PREFIX: 'Flux:' }, 50);
   await h.supervisor.send('go', [], [], null, [], 'operator');
   await until(() => h.idles() === 1);
   const ref = { path: 'notes.txt', rev: 'worktree' };

@@ -22,7 +22,8 @@ const clearWait = (ctx: InterruptState): void => {
   ctx.deferredStop = null;
 };
 
-// The process is gone: nothing waits for a turn any more.
+// The process is gone, the turn ended, or a write starts another: a held stop was for the turn
+// it was sent to, so nothing waits any more.
 const forget = (ctx: InterruptState): void => {
   clearWait(ctx);
   ctx.stopOnOpen = false;

@@ -23,9 +23,11 @@ const states = (emitted: FluxEvent[]): string[] =>
     fluxEvent.isKnown(e) && e.type === 'session.state' ? [e.payload.state] : [],
   );
 
+// The batch turn the fake hangs never opens, so an interrupt of it waits a short grace for it.
 const setup = async (env: NodeJS.ProcessEnv) => {
   const limits = { stepMs: 1000, commandMs: 30_000 };
-  const h = await nudgeHarness('compact-manual', env, nudgeSettings, { limits });
+  const times = { limits, interruptGraceMs: 50 };
+  const h = await nudgeHarness('compact-manual', env, nudgeSettings, times);
   const idles = (): number => states(h.emitted).filter((s) => s === 'idle').length;
   const send = (text: string) => h.supervisor.send(text, [], [], null, [], 'operator');
   return { ...h, idles, send };

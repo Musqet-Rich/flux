@@ -82,6 +82,8 @@ const observeContext = (ctx: Context, mapped: Mapped): void => {
 // `status: requesting`, so the session never showed it running). A nudge sequence may keep the
 // session reported running, sending its next step.
 const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
+  // A stop held for this turn (one that ended before it opened) is not the next turn's.
+  interruption.forget(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
   turnProvenance.ended(ctx, unconsumed);
@@ -214,6 +216,8 @@ const deliver = (
   const agent = ensureAgent(ctx);
   const { senders = [from], compact, seqs = [] } = extra;
   const id = markWrite(ctx, from, starts, prompt);
+  // A write that starts a turn starts it clear of any stop held for an earlier one.
+  if (starts) interruption.forget(ctx);
   turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));

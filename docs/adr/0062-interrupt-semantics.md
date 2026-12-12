@@ -16,10 +16,10 @@ An audit of how each harness handles the operator's interrupt found three gaps.
    1. The hold lasts at most 10 seconds. If the turn has not opened by then, the stop goes anyway.
    2. A second interrupt during the hold sends the stop at once.
    3. A stop sent early, by the second interrupt or the timeout, is sent again when the turn opens. A harness that ignores a stop before it starts streaming (pi's `abort`) would otherwise run the turn unstopped.
-   4. The held stop is dropped if the agent exits first, so it can never reach the agent spawned for the next message.
+   4. The held stop belongs to the turn it was sent to. It is dropped if the agent exits first, if that turn ends without opening, or when a write starts a new turn, so it can never stop the next message's turn or reach the agent spawned for it.
 2. **Claude: SIGTERM, then SIGKILL of the process group.** An interrupt starts at SIGTERM (no stdin EOF stage, which would let the turn run on to its end) and, if the agent is still alive after the close grace (1.5 s, ADR 0017), sends SIGKILL to its process group. This supersedes "SIGTERM for Claude" in ADR 0016 § 5. The session resumes from Claude's own session file on the next message, as after any exit.
 3. **opencode: an interrupt ends the wrapper.** Interrupting kills the current run with SIGTERM, then SIGKILL of its group (no SIGINT stage), drops any queued turns and fires `onExit`. The next message spawns a new wrapper that continues the stored `ses_…` id. This supersedes ADR 0027 § 3's "`onExit` fires only on `close()`" and its SIGINT→SIGTERM→SIGKILL wording. A run that completes still does not fire `onExit`.
-4. **pi is unchanged.** Its interrupt stays the in-band `abort` (ADR 0016 § 5); the process stays for the next prompt.
+4. **pi's mechanism is unchanged.** Its interrupt stays the in-band `abort` (ADR 0016 § 5), and the process stays for the next prompt. § 1 governs when that `abort` is sent, as for every harness.
 
 ## Consequences
 
