@@ -164,17 +164,20 @@ const messageFor = (
   return null;
 };
 
-// A routed push's class: an escalation is "needs you" under `notifyOnAsk` (`always`: whatever the
-// toggles say), unless it stands only for an idle, which is progress under `notifyOnIdle`.
-const ruledClass = (on: Extract<PhoneVerdict, { kind: 'push' }>['on']): PushClass =>
-  on !== 'always' && on.every((kind) => kind === 'idle') ? 'progress' : 'needs';
+type RuledPush = Extract<PhoneVerdict, { kind: 'push' }>;
 
-const ruledOn = (
-  on: Extract<PhoneVerdict, { kind: 'push' }>['on'],
-  enabled: (kind: NotifyKind) => boolean,
-): boolean => {
+// A routed push's class: an escalation is "needs you" under `notifyOnAsk` (`always`: whatever the
+// toggles say), unless it stands for an idle or a plain report, which is progress under
+// `notifyOnIdle` or `notifyOnDone`: a plain `done` reaches the feed only by default.
+const ruledClass = ({ on, progress }: RuledPush): PushClass =>
+  on !== 'always' && (progress === true || on.every((kind) => kind === 'idle'))
+    ? 'progress'
+    : 'needs';
+
+const ruledOn = (verdict: RuledPush, enabled: (kind: NotifyKind) => boolean): boolean => {
+  const { on } = verdict;
   if (on === 'always') return true;
-  return ruledClass(on) === 'needs' ? enabled('ask') : enabled('idle');
+  return ruledClass(verdict) === 'needs' ? enabled('ask') : on.some((kind) => enabled(kind));
 };
 
 // The message for an event the phone rule judged, under the same toggles. A muted idle still
@@ -189,13 +192,13 @@ const ruledFor = (
 ): Pushed | null => {
   const { session } = event;
   if (verdict.kind === 'push') {
-    const { on, message } = verdict;
+    const { message } = verdict;
     // A push standing in for the idle's (a relay's end) takes the idle's note now, so the idle
     // after it never sends a forced one again.
     const note = message.type === 'session.state' ? idleNote(session) : null;
-    if (!ruledOn(on, enabled) && note?.force !== true) return null;
+    if (!ruledOn(verdict, enabled) && note?.force !== true) return null;
     const summary = note === null ? message.summary : `${message.summary}. ${note.text}`;
-    return { message: { session, type: message.type, summary }, cls: ruledClass(on) };
+    return { message: { session, type: message.type, summary }, cls: ruledClass(verdict) };
   }
   const idle = fluxEvent.isKnown(event) && event.type === 'session.state';
   if (!idle || event.payload.state !== 'idle' || !wasRunning) return null;

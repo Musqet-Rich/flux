@@ -187,7 +187,7 @@ test("a relay mark survives a move within the relaying manager's subtree, not a 
     notifies: [note('done')],
   });
   woken(t, { notifies: [note('done')] });
-  expect(kept).toEqual(push(['done'], 'notify', report('none')));
+  expect(kept).toEqual({ ...push(['done'], 'notify', report('none')), progress: true });
   expect(last(t, 'fm', 'turn.ended')).toEqual(mute);
 });
 
@@ -236,9 +236,10 @@ test('a join judges the held notifies with its own: a held question wins, else t
   const done = { level: 'done' as const, summary: 'shipped' };
   const held = [note('blocked', 'which?'), { ...done, summary: 'old' }];
   expect(joinedWith(held, [done])[0]).toEqual(push(asking, 'notify', report('which?')));
-  expect(joinedWith([{ ...done, summary: 'old' }], [done])[0]).toEqual(
-    push(['done'], 'notify', 'shipped'),
-  );
+  expect(joinedWith([{ ...done, summary: 'old' }], [done])[0]).toEqual({
+    ...push(['done'], 'notify', 'shipped'),
+    progress: true,
+  });
 });
 
 test('a held notify outlives an ask opened mid wake turn', () => {

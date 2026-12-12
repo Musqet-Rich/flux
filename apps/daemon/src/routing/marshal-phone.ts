@@ -109,7 +109,11 @@ const today = (items: readonly Held[]) => {
   const told = items.findLast(
     (h) => h.n.level === 'done' || (h.n.level === 'blocked' && !h.repeat),
   );
-  return told === undefined ? null : push(['done'], 'notify', told.n.summary);
+  if (told === undefined) return null;
+  const pushed = push(['done'], 'notify', told.n.summary);
+  return told.n.level === 'done' && !needs(told.n)
+    ? { ...pushed, progress: true as const }
+    : pushed;
 };
 
 // The first notify after the operator joined a wake turn (`n`, judged `verdict`): its own push,

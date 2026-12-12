@@ -113,6 +113,20 @@ test('a routed push is "needs you" under notifyOnAsk, unless it stands only for 
   expect((await setup(['idle'], verdict(['idle']))).judge(notify('done', 'x'))).toBeNull();
 });
 
+// A plain report the phone rule pushes (a top manager's `done` with no `needs:`) is progress:
+// the feed only, unless the operator turns `notifyOnDone` on.
+test('a routed plain report is progress under notifyOnDone, never "needs you"', async () => {
+  const plain: PhoneRule = () => ({
+    kind: 'push',
+    on: ['done'],
+    message: { type: 'notify', summary: quiet },
+    progress: true,
+  });
+  expect((await setup(['done'], plain)).judge(notify('done', quiet))).toBeNull();
+  expect((await setup([], plain)).judge(notify('done', quiet))).toBe('progress');
+  expect((await setup(['done', 'idle'], plain)).judge(notify('done', quiet))).toBeNull();
+});
+
 test('an answered ask cancels the session’s waiting pushes', async () => {
   const { judge, cancelled } = await setup();
   expect(judge(event('ask.answered', { askId: 'a', answer: 'yes' }))).toBeNull();
