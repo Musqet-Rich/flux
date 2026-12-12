@@ -192,3 +192,38 @@ test('no plain push slot while notifyOnAsk is off or for a routed child', () => 
     true,
   ]);
 });
+
+// An older build kept one held row per item: after an upgrade a session still rings once, with
+// its latest, and the rest are dropped unsent.
+test("an older build's held rows ring once per session, the latest", async () => {
+  const { schedule, sent, pending } = setup();
+  const held = (session: string, seq: number, summary: string): void => {
+    pending.put({
+      session,
+      seq,
+      cls: 'needs',
+      arrived: noon,
+      due: noon - 10 + seq,
+      step: 'held',
+      message: { session, type: 'notify', summary },
+    });
+  };
+  held('s1', 1, 'first');
+  held('s2', 2, 'other');
+  held('s1', 3, 'latest');
+  await schedule.tick();
+  await schedule.tick();
+  expect(sent.toSorted()).toEqual(['latest', 'other']);
+  expect(pending.due(noon)).toEqual([]);
+});
+
+// ADR 0061 § 1.4: a push held by quiet hours takes no plain slot, so the next replaces it; out of
+// them the limit holds again.
+test('inside quiet hours or a mute a push takes no plain slot', () => {
+  const quiet = setup(quietNoon);
+  const taken = [quiet.schedule.pushSlot('s1'), quiet.schedule.pushSlot('s1')];
+  expect(taken.map((slot) => slot !== null)).toEqual([true, true]);
+  quiet.clock.now = noon + 120 * 60_000;
+  const after = [quiet.schedule.pushSlot('s1'), quiet.schedule.pushSlot('s1')];
+  expect(after.map((slot) => slot !== null)).toEqual([true, false]);
+});

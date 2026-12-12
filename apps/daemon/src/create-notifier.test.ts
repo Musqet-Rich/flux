@@ -118,7 +118,7 @@ test('judges each event at once, subscribed or not', async () => {
 // "everything has stopped" (`always`), a notice of the box's own, under notifyOnAsk.
 const verdicts: Record<string, PhoneVerdict> = {
   ask: { kind: 'mute' },
-  notify: { kind: 'push', on: ['ask', 'done'], message: { type: 'notify', summary: 'merge?' } },
+  notify: { kind: 'mute' },
   'turn.ended': { kind: 'push', on: 'always', message: { type: 'notify', summary: 'all stopped' } },
   'turn.started': {
     kind: 'push',

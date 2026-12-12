@@ -153,12 +153,13 @@ test('a done with no needs and an idle are progress under their toggles; an info
 });
 
 const verdict =
-  (on: readonly ('ask' | 'idle' | 'done')[] | 'always'): PhoneRule =>
+  (on: readonly ('idle' | 'done')[] | 'always'): PhoneRule =>
   () => ({ kind: 'push', on, message: { type: 'notify', summary: 'escalated' } });
 
 // "Everything has stopped" (`always`) is a notice of the box's own (ADR 0061 § 2.2).
-test('a routed "needs you" push is not pushed; always is under notifyOnAsk; an idle is progress', async () => {
-  expect((await setup([], verdict(['done']))).judge(notify('done', 'x'))).toBeNull();
+test('a routed push is progress under its triggers; always is a notice under notifyOnAsk', async () => {
+  expect((await setup([], verdict(['done']))).judge(notify('done', 'x'))).toBe('progress');
+  expect((await setup(['done'], verdict(['done']))).judge(notify('done', 'x'))).toBeNull();
   expect((await setup([], verdict('always'))).judge(notify('done', 'x'))).toBe('needs');
   expect((await setup(['ask'], verdict('always'))).judge(notify('done', 'x'))).toBeNull();
   expect((await setup([], verdict(['idle']))).judge(notify('done', 'x'))).toBe('progress');

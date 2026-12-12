@@ -234,7 +234,7 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
         push: {
           type: 'boolean',
           description:
-            "Push this to the operator's phone now; without it, it goes to the feed only. For a showstopper that has had no response. At most one push per 5 minutes; a further one goes to the feed only.",
+            "Push this to the operator's phone; without it, it goes to the feed only. For a showstopper that has had no response. Held in quiet hours or a mute; never sent from a session with a manager. At most one per 5 minutes.",
         },
         urgent: {
           type: 'boolean',

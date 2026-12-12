@@ -19,6 +19,7 @@ import { wakeQuestion } from './wake-question.ts';
 // - a notify on any other turn pushes nothing by itself; a wake turn's is held for the turn's end;
 // - a wake turn that carried a waking entry and leaves the whole tree quiet pushes "everything
 //   has stopped" (`always`), a notice of the box's own (ADR 0061 § 2.2), under `notifyOnAsk`;
+// - neither box notice rings for a turn in which the agent pushed itself (`push: true` or urgent);
 // - a relay (relay-marks.ts) is judged as today over its notifies, else as an idle;
 // - any other waking turn that ends with no report and no question, and was not paused to compact
 //   (ADR 0055), pushes its reply tail (`always`), a notice of the box's own too;
@@ -36,7 +37,7 @@ export interface MarshalOptions extends DigestFlushOptions {
 const flat: PhoneVerdict = { kind: 'flat' };
 const mute: PhoneVerdict = { kind: 'mute' };
 
-const push = (on: readonly ('ask' | 'idle' | 'done')[] | 'always', type: string, summary: string) =>
+const push = (on: readonly ('idle' | 'done')[] | 'always', type: string, summary: string) =>
   ({ kind: 'push', on, message: { type, summary } }) as const;
 
 type Notify = EventPayloads['notify'];
@@ -86,12 +87,15 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
   const relay = relayMarks.carried(o.marks, tree, session, carried);
   const outcome = turn.outcome();
   const text = outcome?.text ?? '';
+  // The agent pushed in this turn itself: the box's own notice for its end would ring twice, so
+  // it goes to the feed only (ADR 0061 § 2.2).
+  const pushed = turn.notifies.some(chosen);
   if (
     carried.some((e) => e.waking) &&
     subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o })
   ) {
     const stopped = text === '' ? 'Everything has stopped' : `Everything has stopped. ${text}`;
-    return push('always', 'notify', stopped);
+    return pushed ? mute : push('always', 'notify', stopped);
   }
   if (relay) {
     const items = turn.notifies.map((n) => ({ n }));
@@ -100,7 +104,7 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
   // A waking turn that ended with no report and no question: the agent said nothing it could
   // push, so the box tells the operator, with the reply tail (ADR 0061 § 2.2). A turn paused to
   // compact (ADR 0055) is not waking: its missing report is no prompt.
-  if (outcome?.waking === true && !outcome.reported && outcome.asked === null) {
+  if (outcome?.waking === true && !outcome.reported && outcome.asked === null && !pushed) {
     return push('always', 'notify', text);
   }
   return mute;

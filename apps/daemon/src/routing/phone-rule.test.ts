@@ -175,6 +175,28 @@ test("a waking turn's report, or its trailing question, keeps the silence notice
   ]);
 });
 
+// ADR 0061 § 2.2: a turn in which the agent pushed itself gets no box notice at its end.
+const pushedInfo = { level: 'info', summary: 'stuck on CI', push: true } as ReturnType<typeof note>;
+
+test('a silent waking turn whose agent pushed itself gets no silence notice', () => {
+  const t = routerHarness();
+  t.setState('c', 'running');
+  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
+  const from = woken(t, { notifies: [pushedInfo], replies: ['All waiting on CI.'] });
+  expect(ruled(t, 'fm', from).filter(([type]) => type === 'turn.ended')).toEqual([
+    ['turn.ended', mute],
+  ]);
+});
+
+test('a wake turn that leaves the tree quiet after its agent pushed rings no everything stopped', () => {
+  const t = routerHarness();
+  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
+  const from = woken(t, { notifies: [pushedInfo], replies: ['All done here.'] });
+  expect(ruled(t, 'fm', from).filter(([type]) => type === 'turn.ended')).toEqual([
+    ['turn.ended', mute],
+  ]);
+});
+
 // The tree quiet too: "everything has stopped" is the one push, never doubled with the silence.
 test('a silent wake turn that leaves the whole tree quiet pushes everything has stopped, once', () => {
   const t = routerHarness();

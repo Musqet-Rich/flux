@@ -51,12 +51,13 @@ test('a device showing the session drops its waiting push; another session keeps
   expect(rows()).toEqual([]);
 });
 
-// ADR 0061 § 1.4: the daemon wires the schedule's plain slot into the control socket.
-test('a second push within 5 minutes is the feed only; a local script changes nothing', async () => {
+// ADR 0061 § 1.4: under a mute a push takes no plain slot, so a later one within 5 minutes
+// replaces the held one and the ring when the mute ends carries the newest text.
+test('under a mute a second push replaces the held one; a local script changes nothing', async () => {
   const { rows, blocked } = await withNeeds();
   await control({ type: 'script.sessions' });
   await control({ ...blocked, summary: 'and the index?', push: true });
-  expect(rows().map((r) => r.message.summary)).toEqual(['which schema?']);
+  expect(rows().map((r) => r.message.summary)).toEqual(['and the index?']);
 });
 
 test('a push due while the daemon was down goes at start; the stop stops the tick', async () => {

@@ -12,7 +12,9 @@ import { pushSlots } from './push-slots.ts';
 // (an agent's `push: true`, ADR 0061 § 1.4) is taken the same way (`pushSlot`): one per session
 // per 5 minutes, only while `notifyOnAsk` is on and the session is no routed child (ADR 0042
 // § 22), so a notify logged `push` is one that will go, at once or when quiet hours or a mute
-// end; any other is logged `notPushed`. Both limits are kept in memory, so a restart resets them.
+// end; any other is logged `notPushed`. Inside quiet hours or a mute no plain slot is taken, as
+// the session's held push is replaced by the next. Both limits are kept in memory, so a restart
+// resets them.
 // Progress goes at once, or is dropped in quiet hours or a mute. A "needs you" push (an agent's
 // `push: true`, or one of the box's own notices) goes at once; one due in quiet hours or a mute
 // is held and goes once they end. A session holds at most one: a later one replaces it, so an
@@ -22,7 +24,8 @@ import { pushSlots } from './push-slots.ts';
 //
 // Held pushes are kept in `push_pending`, and one periodic tick sends the due ones, so a push held
 // while the daemon was down goes out once at start. A `push` or `reminder` row left by an older
-// build, which no agent chose, is dropped unsent.
+// build, which no agent chose, is dropped unsent, and of its `held` rows only a session's latest
+// goes.
 
 export interface PushActivity {
   // The session's held push is dropped: an ask was answered, a device wrote to the session
@@ -99,16 +102,18 @@ const offer = (s: State, push: ScheduledPush): Promise<void> => {
 };
 
 // Outside quiet hours and a mute each due item is dropped, then sent, so a restart never sends it
-// twice; an older build's `push` or `reminder` row is dropped unsent.
+// twice. One `held` row per session goes, its latest (`due` lists the earliest first), since an
+// older build kept one per item; the rest, and an older build's `push` or `reminder` row, are
+// dropped unsent.
 const tick = async (s: State): Promise<void> => {
   const at = s.now();
   if (quietHours(s.o.settings(), at)) return;
-  const sends: Promise<void>[] = [];
+  const latest = new Map<string, PushMessage>();
   for (const item of s.o.pending.due(at)) {
     s.o.pending.drop(item.session, item.seq);
-    if (item.step === 'held') sends.push(send(s, item.message));
+    if (item.step === 'held') latest.set(item.session, item.message);
   }
-  await Promise.all(sends);
+  await Promise.all([...latest.values()].map((message) => send(s, message)));
 };
 
 // A periodic tick's failure is logged; the next tick tries again.
@@ -128,8 +133,11 @@ export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
     offer: (push) => offer(s, push),
     urgentSlot: urgent.take,
     pushSlot: (session) => {
-      if (!o.settings().notifyOnAsk || o.routedChild?.(session) === true) return null;
-      return plain.take(session);
+      const settings = o.settings();
+      if (!settings.notifyOnAsk || o.routedChild?.(session) === true) return null;
+      // A push held by quiet hours or a mute takes no slot: a later one replaces it, so the ring
+      // when they end carries the newest text.
+      return quietHours(settings, s.now()) ? () => {} : plain.take(session);
     },
     cancel,
     tick: () => tick(s),

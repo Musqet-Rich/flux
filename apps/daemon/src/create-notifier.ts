@@ -155,10 +155,9 @@ const ruledFor = (
 ): Pushed | null => {
   if (verdict.kind !== 'push') return null;
   const message = { session, ...verdict.message };
-  const { on, progress } = verdict;
+  const { on } = verdict;
   if (on === 'always') return enabled('ask') ? { message, cls: 'needs' } : null;
-  const plain = progress === true || on.every((kind) => kind === 'idle');
-  return plain && on.some((kind) => enabled(kind)) ? { message, cls: 'progress' } : null;
+  return on.some((kind) => enabled(kind)) ? { message, cls: 'progress' } : null;
 };
 
 interface Judges {
