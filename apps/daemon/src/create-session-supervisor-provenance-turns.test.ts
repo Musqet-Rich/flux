@@ -9,6 +9,7 @@ import { expect, test } from 'vitest';
 import { nudgeHarness } from '../test/nudge-harness.ts';
 import { piHarness } from '../test/pi-harness.ts';
 import { sessionHarness } from '../test/session-harness.ts';
+import type { SendFrom } from './supervisor-types.ts';
 
 // Turn provenance (ADR 0042 § 4) through the real supervisor and adapters, the fake agents
 // replaying real captures: every case so far, each turn logging exactly one `turn.started`, before
@@ -216,12 +217,13 @@ test.each(scenarios)('%s: one turn.started per turn, with its sources', async (_
 });
 
 // The agent's own `/compact` (flux_compact) at the end of its turn; a manager writes while the
-// compaction's own turn runs, which shows the session idle. Claude reads that write after the
+// compaction's own turn runs, which began with the session idle. Claude reads that write after the
 // compaction, as a turn of its own, so the compaction's end is not the manager's turn ending.
-test("a write sent while the compaction's own turn runs starts no turn there and waits", async () => {
+const compactingWrite = async (from: SendFrom) => {
   const steps = join(mkdtempSync(join(tmpdir(), 'flux-steps-')), 'steps');
   const env = byKind('compact-manual', {
-    FLUX_FAKE_HANG_PREFIX: 'M|/compact',
+    FLUX_FAKE_HANG_PREFIX: '/compact',
+    FLUX_FAKE_QUEUE_PREFIX: 'M',
     FLUX_FAKE_STEP_FILE: steps,
   });
   const h = await sessionHarness(env);
@@ -230,11 +232,30 @@ test("a write sent while the compaction's own turn runs starts no turn there and
   await h.supervisor.compact();
   appendFileSync(steps, 'open\n');
   await until(() => started(h.emitted).length === 2);
-  await h.supervisor.send('M', [], [], null, [], m1);
+  await h.supervisor.send('M', [], [], null, [], from);
   appendFileSync(steps, 'close\n');
   await until(() => ends(h.emitted) === 2);
+  return h;
+};
+
+test("a write sent while the compaction's own turn runs starts no turn there and gets the next", async () => {
+  const h = await compactingWrite(m1);
   expect(started(h.emitted)).toEqual([['operator'], ['self']]);
-  expect(turnRows(h.emitted)).toEqual(['turn.started', 'turn.ended', 'turn.started', 'turn.ended']);
+  expect(h.supervisor.unconsumed()).toBe(true);
+  // The next input lets Claude run the write queued behind the compaction, then its own.
+  await h.supervisor.send('later', [], [], null, [], 'operator');
+  await until(() => ends(h.emitted) === 4);
+  expect(started(h.emitted).slice(0, 3)).toEqual([
+    ['operator'],
+    ['self'],
+    ['manager:m1', 'operator'],
+  ]);
+  await h.supervisor.close();
+});
+
+test("a wake sent while the compaction's own turn runs is not refused; it waits too", async () => {
+  const h = await compactingWrite('wake');
+  expect(started(h.emitted)).toEqual([['operator'], ['self']]);
   expect(h.supervisor.unconsumed()).toBe(true);
   await h.supervisor.close();
 });

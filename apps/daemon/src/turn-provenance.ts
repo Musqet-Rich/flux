@@ -62,7 +62,7 @@ export interface Provenance {
   // nudge sequence took it; reset when the turn ends or a write starts the next.
   paused: boolean;
   // The running turn is a compaction's own (`opened` with its lines while the agent's `/compact`
-  // waited). It never shows the session running and Claude folds nothing into it: a write sent
+  // waited). It begins with the session idle and Claude folds nothing into it: a write sent
   // meanwhile is read after it, as a turn of its own, so it neither starts a turn here nor joins
   // this one.
   compaction: boolean;
@@ -252,6 +252,7 @@ const settled = (ctx: ProvenanceState): void => {
 
 // The operator stopped the turn: it counts as theirs, and nothing sent is taken now.
 const interrupted = (ctx: ProvenanceState): void => {
+  ctx.provenance.compaction = false;
   if (ctx.provenance.taken) {
     ctx.provenance.turn.add('operator');
     ctx.provenance.stopped = true;
