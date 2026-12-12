@@ -64,10 +64,12 @@ const detail = computed(() => (expanded.value && hasDetail.value ? json(view.val
 const toggle = (): void => {
   expanded.value = !expanded.value;
 };
-// The push mark's longer reading, for a pointer that hovers it (ADR 0061 § 1).
+// The push mark's longer reading, for a pointer that hovers it (ADR 0061 § 1). A push logged in
+// quiet hours or a mute is held until they end, and a later one can replace it, so "pushed" does
+// not promise the phone rang yet.
 const pushTitle = computed(() =>
   view.value.pushed === true
-    ? 'Sent to your phone'
+    ? 'Pushed to your phone, or held until quiet hours or a mute end'
     : 'The agent asked for a push, but none was sent to your phone',
 );
 const isMessage = computed(() => view.value.kind === 'user' || view.value.kind === 'assistant');

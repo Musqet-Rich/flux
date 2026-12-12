@@ -51,7 +51,13 @@ const toggle = (): Promise<void> =>
     <span class="muted" aria-live="polite">{{
       until === null ? '' : `Pushes muted until ${untilLabel}, except urgent ones`
     }}</span>
-    <button type="button" class="secondary mute-toggle" :disabled="busy" @click="toggle">
+    <button
+      type="button"
+      class="secondary mute-toggle"
+      :aria-label="until === null ? 'Mute 2h: mute pushes for two hours' : 'Unmute pushes'"
+      :disabled="busy"
+      @click="toggle"
+    >
       {{ until === null ? 'Mute 2h' : 'Unmute' }}
     </button>
   </div>

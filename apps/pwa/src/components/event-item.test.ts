@@ -377,7 +377,9 @@ test('a notify is marked pushed or not pushed, and a plain one is not marked', (
   const pushed = row({ push: true });
   expect(text(pushed)).toBe('ok · pushed');
   expect(pushed.find('.pushed [data-icon="bell"]').exists()).toBe(true);
-  expect(pushed.find('.pushed').attributes('title')).toBe('Sent to your phone');
+  expect(pushed.find('.pushed').attributes('title')).toBe(
+    'Pushed to your phone, or held until quiet hours or a mute end',
+  );
   const not = row({ notPushed: true });
   expect(text(not)).toBe('ok · not pushed');
   expect(not.find('.pushed [data-icon]').exists()).toBe(false);

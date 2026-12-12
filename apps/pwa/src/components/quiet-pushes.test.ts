@@ -49,6 +49,7 @@ test('an older box shows no quiet pushes, no mute and the old labels, and never 
   expect(wrapper.find('[data-setting="flux-quiet"]').exists()).toBe(false);
   expect(wrapper.find('.mute-toggle').exists()).toBe(false);
   expect(wrapper.find('.progress legend').exists()).toBe(false);
+  expect(wrapper.find('#flux-ask-hint').exists()).toBe(false);
   expect(wrapper.findAll('.trigger span').map((t) => t.text())).toEqual([
     'the agent asks a question',
     'the agent goes idle',
@@ -66,8 +67,8 @@ test('a box with quiet pushes labels idle and done as progress pushes', async ()
   expect(wrapper.find('.progress legend').text()).toBe('Progress pushes (off by default)');
   expect(wrapper.findAll('.trigger span').map((t) => t.text())).toEqual([
     'an agent decides it needs me',
-    'the agent goes idle',
-    'the agent reports done',
+    'an agent goes idle',
+    'an agent reports done',
   ]);
   box.store.stop();
 });
@@ -150,6 +151,36 @@ test('a cleared time keeps Save off and marks both times', async () => {
   box.store.stop();
 });
 
+// An invalid edit is the operator's, mid-typing: the box saving elsewhere must not overwrite it.
+// Never sent, it leaves the form's copy untouched, so the form follows the box underneath.
+test('an edit the box would refuse is kept when the box changes underneath', async () => {
+  const { box, wrapper, serve } = await setup({
+    ...quiet,
+    quietHours: { from: '01:00', to: '06:00' },
+  });
+  await wrapper.find('#flux-quiet-from').setValue('06:00');
+  serve({ quietHours: { from: '02:00', to: '05:00' } });
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.get<HTMLInputElement>('#flux-quiet-from').element.value).toBe('06:00');
+  expect(wrapper.get<HTMLInputElement>('#flux-quiet-to').element.value).toBe('06:00');
+  expect(wrapper.find('.quiet .problem').text()).toBe(
+    'Quiet hours must start and end at different times.',
+  );
+  box.store.stop();
+});
+
+test('the ask toggle says that off also stops the box notices', async () => {
+  const { box, wrapper } = await setup();
+  const hint = wrapper.get('#flux-ask-hint');
+  expect(hint.text()).toBe(
+    "Off also stops the box's own notices, such as a restart, a storm or an escalation. Urgent pushes still ring.",
+  );
+  const toggle = wrapper.findAll('.trigger input')[0];
+  expect(toggle?.attributes('aria-describedby')).toBe('flux-ask-hint');
+  box.store.stop();
+});
+
 test('Mute 2h saves at once, shows until when, and the same button unmutes', async () => {
   // Only the clock is faked, and from the start, so the link never sees it jump; the relay's own
   // timers stay real.
@@ -158,6 +189,7 @@ test('Mute 2h saves at once, shows until when, and the same button unmutes', asy
   const { box, wrapper } = await setup();
   const button = wrapper.find('.mute-toggle');
   expect(button.text()).toBe('Mute 2h');
+  expect(button.attributes('aria-label')).toBe('Mute 2h: mute pushes for two hours');
   expect(wrapper.find('.muted').attributes('aria-live')).toBe('polite');
   await button.trigger('click');
   await until(() => typeof box.store.state.settings?.flux.mutedUntil === 'string');
@@ -165,6 +197,7 @@ test('Mute 2h saves at once, shows until when, and the same button unmutes', asy
   expect(box.calls('settings.set')).toEqual([{ flux: { mutedUntil: '2026-12-12T12:00:00.000Z' } }]);
   expect(wrapper.find('.muted').text()).toMatch(/^Pushes muted until .+, except urgent ones$/u);
   expect(button.text()).toBe('Unmute');
+  expect(button.attributes('aria-label')).toBe('Unmute pushes');
   // The form has nothing unsaved: the mute is not one of its fields.
   expect(wrapper.find('button[type=submit]').text()).toBe('Saved');
   await button.trigger('click');

@@ -241,6 +241,8 @@ test('a search for quiet hours or the mute finds them only from a box that sends
   const current = await open();
   await current.wrapper.find('input[type="search"]').setValue('box time');
   expect(shown(current.wrapper).settings).toEqual(['flux', 'flux-quiet']);
+  // Save belongs to the quiet hours it would send.
+  expect(current.wrapper.get('button[type=submit]').isVisible()).toBe(true);
   await current.wrapper.find('input[type="search"]').setValue('mute 2h');
   expect(shown(current.wrapper).settings).toEqual(['flux', 'flux-mute']);
   current.stop();

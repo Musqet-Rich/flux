@@ -204,17 +204,18 @@ const harnessLabel = (kind: HarnessKind): string =>
   kind === 'claude' ? 'Claude Code' : kind === 'pi' ? 'Pi' : 'opencode';
 // From a box with quiet pushes the ask toggle gates every push an agent chooses to send, and the
 // box's own notices (ADR 0061 § 1.5), and idle and done are progress pushes, off by default; an
-// older box keeps the old meanings, so the old words.
+// older box keeps the old meanings, so the old words. Each label says "an agent" with the new
+// meanings, as any session may be the one pushing.
 const askText = computed(() =>
   quiet.value ? 'an agent decides it needs me' : 'the agent asks a question',
 );
 const progress = computed(
   () =>
     [
-      { field: 'notifyOnIdle', text: 'the agent goes idle' },
+      { field: 'notifyOnIdle', text: quiet.value ? 'an agent goes idle' : 'the agent goes idle' },
       {
         field: 'notifyOnDone',
-        text: quiet.value ? 'the agent reports done' : 'the agent reports done or blocked',
+        text: quiet.value ? 'an agent reports done' : 'the agent reports done or blocked',
       },
     ] as const,
 );
@@ -251,9 +252,18 @@ const save = async (): Promise<void> => {
       <fieldset v-show="show('flux-notify')" data-setting="flux-notify" class="notify">
         <legend>Notify me when</legend>
         <label class="trigger">
-          <input v-model="form.notifyOnAsk" type="checkbox" :disabled="busy" />
+          <input
+            v-model="form.notifyOnAsk"
+            type="checkbox"
+            :aria-describedby="quiet ? 'flux-ask-hint' : undefined"
+            :disabled="busy"
+          />
           <span>{{ askText }}</span>
         </label>
+        <p v-if="quiet" id="flux-ask-hint" class="hint ask-hint">
+          Off also stops the box's own notices, such as a restart, a storm or an escalation. Urgent
+          pushes still ring.
+        </p>
         <component :is="quiet ? 'fieldset' : 'div'" class="progress">
           <legend v-if="quiet">Progress pushes (off by default)</legend>
           <label v-for="t in progress" :key="t.field" class="trigger">
@@ -415,6 +425,11 @@ h2 {
   display: flex;
   gap: 0.4rem;
   align-items: center;
+}
+
+.ask-hint {
+  margin: 0 0 0 1.4rem;
+  font-size: 0.85rem;
 }
 
 .ask-tool-hint {
