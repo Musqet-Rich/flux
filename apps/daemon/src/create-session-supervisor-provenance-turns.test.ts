@@ -214,3 +214,27 @@ test.each(scenarios)('%s: one turn.started per turn, with its sources', async (_
   expect(started(emitted)).toEqual(rows);
   expect(turnRows(emitted)).toEqual(rows.flatMap(() => ['turn.started', 'turn.ended']));
 });
+
+// The agent's own `/compact` (flux_compact) at the end of its turn; a manager writes while the
+// compaction's own turn runs, which shows the session idle. Claude reads that write after the
+// compaction, as a turn of its own, so the compaction's end is not the manager's turn ending.
+test("a write sent while the compaction's own turn runs starts no turn there and waits", async () => {
+  const steps = join(mkdtempSync(join(tmpdir(), 'flux-steps-')), 'steps');
+  const env = byKind('compact-manual', {
+    FLUX_FAKE_HANG_PREFIX: 'M|/compact',
+    FLUX_FAKE_STEP_FILE: steps,
+  });
+  const h = await sessionHarness(env);
+  await h.supervisor.send('go', [], [], null, [], 'operator');
+  await until(() => ends(h.emitted) === 1);
+  await h.supervisor.compact();
+  appendFileSync(steps, 'open\n');
+  await until(() => started(h.emitted).length === 2);
+  await h.supervisor.send('M', [], [], null, [], m1);
+  appendFileSync(steps, 'close\n');
+  await until(() => ends(h.emitted) === 2);
+  expect(started(h.emitted)).toEqual([['operator'], ['self']]);
+  expect(turnRows(h.emitted)).toEqual(['turn.started', 'turn.ended', 'turn.started', 'turn.ended']);
+  expect(h.supervisor.unconsumed()).toBe(true);
+  await h.supervisor.close();
+});

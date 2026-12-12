@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       'The note after a compaction tells an agent whose task was done and reported not to report it again.',
+      "A write sent while a session compacts itself waits for the turn after the compaction, so the compaction's end no longer reads as that turn stopping without a report.",
       "A manager's or the operator's /compact that lands inside a running turn no longer hides that turn's missing report; only the agent's own flux_compact pauses it.",
       'flux_pr_wait until checks or clean waits for a read taken after the call, and not the first read after a label change, so arming CI with a label just before waiting no longer reads as done.',
       'A head whose every check was skipped is not finished: a checks wait ends after three minutes saying none ran, and no "checks passed" is logged. A pass on more checks than one already told is told again.',

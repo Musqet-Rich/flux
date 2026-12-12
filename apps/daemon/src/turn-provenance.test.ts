@@ -157,6 +157,24 @@ test('a write crossing an edge behind the /compact: the compaction logs self, th
   expect(hasUnconsumed(s)).toBe(false);
 });
 
+test("a write sent while the compaction's own turn runs waits for the next turn, not joining it", () => {
+  const s = runningTurn();
+  // The agent's own flux_compact, then its turn ends; the compaction opens as the box's own.
+  wrote(s, ['other'], false, true);
+  ended(s, false);
+  expect(opened(s, true, false)).toEqual(['self']);
+  expect(turnProvenance.inCompaction(s)).toBe(true);
+  // A manager writes while it compacts: the compaction stays the box's own.
+  wrote(s, [m1], false);
+  expect(turnProvenance.current(s)).toEqual(['self']);
+  ended(s, true);
+  expect(turnProvenance.inCompaction(s)).toBe(false);
+  // The next turn's first line takes it, and its edge logs it as the manager's.
+  expect(opened(s, false, false)).toBeNull();
+  expect(edge(s)).toEqual(['manager:m1']);
+  expect(hasUnconsumed(s)).toBe(false);
+});
+
 test('a /compact first in line that opens with no compaction lines did nothing: it takes nothing else', () => {
   const s = runningTurn();
   wrote(s, ['other'], false, true);

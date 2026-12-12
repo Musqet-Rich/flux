@@ -75,8 +75,12 @@ const armSettle = (ctx: TurnState): void => {
 };
 
 // No turn is running or waiting on an answer, and no write is pending.
+// A compaction's own turn shows the session idle, but a write sent during it waits for the next.
 const startsTurn = (ctx: TurnState): boolean =>
-  ctx.state !== 'running' && ctx.state !== 'waiting_user' && ctx.queued.length === 0;
+  ctx.state !== 'running' &&
+  ctx.state !== 'waiting_user' &&
+  ctx.queued.length === 0 &&
+  !turnProvenance.inCompaction(ctx);
 
 // Every write's id, shared with the provenance (turn-provenance.ts), so an echo the binder matches
 // marks that same write there, not another with the same text.
