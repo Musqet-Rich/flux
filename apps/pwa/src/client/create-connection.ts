@@ -77,6 +77,8 @@ interface State {
   openedAt: number;
   // When a wake last opened one early (wake.ts).
   wokeAt: number;
+  // When the open socket's handshake was sent; 0 before it is.
+  handshakeAt: number;
   // The socket a wake's `hello` is checking, while it is out.
   probing: Socket | null;
   waiters: { resolve: () => void; reject: (e: ClientError) => void }[];
@@ -146,7 +148,9 @@ const dropChannel = (state: State, reason: string): void => {
 // only the relay holding the box's socket, with no heartbeat, so a box whose network dropped
 // without closing it looks the same for a while. A handshake left unanswered this long is
 // reported as `unanswered` (ADR 0037: the box may be away, or may have forgotten this device),
-// and the socket is closed to try again at the full backoff.
+// and the socket is closed to try again at the full backoff. A timer that fires far past its time
+// was held back while the page slept: the link most likely died in the sleep, so the socket is
+// closed with no error and the backoff kept, as a wake would (wake.ts).
 const sendHello = async (state: State): Promise<void> => {
   const { options, socket } = state;
   const hs = await deviceHandshake({ keys: options.keys, boxPub: options.boxPub });
@@ -155,13 +159,18 @@ const sendHello = async (state: State): Promise<void> => {
   state.handshake = hs;
   socket.send(hs.frame);
   stopWaiting(state);
+  const sentAt = Date.now();
+  state.handshakeAt = sentAt;
+  const timeoutMs = options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs;
   state.unanswered = setTimeout(() => {
     state.unanswered = null;
     if (state.socket !== socket || state.channel !== null) return;
-    options.onError?.(new ClientError('unanswered', 'The daemon did not answer this device.'));
-    state.backoffMs = options.maxBackoffMs ?? 30_000;
+    if (Date.now() - sentAt < 2 * timeoutMs) {
+      options.onError?.(new ClientError('unanswered', 'The daemon did not answer this device.'));
+      state.backoffMs = options.maxBackoffMs ?? 30_000;
+    }
     socket.close();
-  }, options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs);
+  }, timeoutMs);
 };
 
 const onText = (state: State, text: string): void => {
@@ -249,6 +258,7 @@ const open = (state: State): void => {
   setStatus(state, 'connecting');
   state.joined = false;
   state.openedAt = Date.now();
+  state.handshakeAt = 0;
   const socket = state.options.socket(state.url);
   state.socket = socket;
   socket.on({
@@ -322,6 +332,11 @@ const endpoint = (relayUrl: string, roomId: string): string => {
   }
 };
 
+const wakeUp = (state: State): void => {
+  const handshakeTimeoutMs = state.options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs;
+  wake(state, { open, dropChannel, handshakeTimeoutMs });
+};
+
 export const createConnection = async (options: ConnectionOptions): Promise<Connection> => {
   const roomId = await room.id(options.boxPub);
   const state: State = {
@@ -338,6 +353,7 @@ export const createConnection = async (options: ConnectionOptions): Promise<Conn
     keepalive: null,
     unanswered: null,
     openedAt: 0,
+    handshakeAt: 0,
     wokeAt: 0,
     probing: null,
     waiters: [],
@@ -364,11 +380,7 @@ export const createConnection = async (options: ConnectionOptions): Promise<Conn
     status: () => state.status,
     connected: () => connected(state),
     wake: () => {
-      wake(state, {
-        open,
-        dropChannel,
-        handshakeTimeoutMs: options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs,
-      });
+      wakeUp(state);
     },
   };
 };
