@@ -10,7 +10,7 @@ import { createUpdateService } from './create-update-service.ts';
 import type { PairingGate } from './create-pairing-gate.ts';
 import { createPairingGate } from './create-pairing-gate.ts';
 import { createRpcHandlers } from './create-rpc-handlers.ts';
-import type { Notifier, Presence, PushSchedule } from './open-notifier.ts';
+import type { Notifier, Presence, PushEvery, PushSchedule } from './open-notifier.ts';
 import { openNotifier } from './open-notifier.ts';
 import type { SupervisorPool } from './create-supervisor-pool.ts';
 import { createSupervisorPool } from './create-supervisor-pool.ts';
@@ -67,6 +67,9 @@ export interface DaemonConfig {
   claudeAccount?: () => SessionAccount | null;
   // Tests only: the self-update's fetch, keys, exit and wait clock (create-update-service.ts).
   update?: UpdateDeps;
+  // Tests only: what runs the push schedule's periodic tick (create-push-schedule.ts `every`);
+  // absent, every 30 seconds.
+  pushEvery?: PushEvery;
 }
 
 export interface Daemon {
@@ -396,7 +399,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const services = openServices(servicesOptions(config));
   const identity = await services.devices.identity();
   const gate = createPairingGate({ relayUrl, boxPub: identity.publicKey, ...services });
-  const opened = await openNotifier(services, subject, () => supervisors);
+  const opened = await openNotifier(services, subject, () => supervisors, config.pushEvery);
   const { notifier, presence, pushes } = opened;
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();

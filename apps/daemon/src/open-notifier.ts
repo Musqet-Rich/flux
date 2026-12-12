@@ -3,7 +3,7 @@ import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
 import type { Presence } from './create-presence.ts';
 import { createPresence } from './create-presence.ts';
-import type { PushSchedule } from './create-push-schedule.ts';
+import type { PushSchedule, PushScheduleOptions } from './create-push-schedule.ts';
 import { createPushSchedule } from './create-push-schedule.ts';
 import type { SupervisorPool } from './create-supervisor-pool.ts';
 import type { Services } from './open-services.ts';
@@ -15,6 +15,9 @@ import type { Services } from './open-services.ts';
 export type { Notifier } from './create-notifier.ts';
 export type { Presence } from './create-presence.ts';
 export type { PushSchedule } from './create-push-schedule.ts';
+
+// What runs the schedule's periodic tick; a test passes its own.
+export type PushEvery = NonNullable<PushScheduleOptions['every']>;
 
 // Which push triggers the operator has left on; read per event so a change applies at once.
 const notifyEnabled =
@@ -33,6 +36,7 @@ export const openNotifier = async (
   services: Services,
   subject: string,
   pool: () => SupervisorPool,
+  every?: PushEvery,
 ): Promise<{ notifier: Notifier; presence: Presence; pushes: PushSchedule }> => {
   const presence = createPresence(Date.now, (session) => {
     pushes.seen(session);
@@ -42,6 +46,7 @@ export const openNotifier = async (
     settings: services.settings.get,
     foregroundAt: presence.foregroundAt,
     send: (message) => notifier.push(message),
+    ...(every === undefined ? {} : { every }),
   });
   const notifier = await createNotifier({
     push: services.push,
