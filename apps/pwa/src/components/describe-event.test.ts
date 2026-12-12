@@ -45,6 +45,31 @@ test('messages and tools keep their text, detail and tone', () => {
   });
 });
 
+// ADR 0061 § 1: whether a notify rang the phone. An urgent one did, `push: true` did on any level,
+// `notPushed` asked and did not, and a notify that asked nothing carries no mark at all.
+const notifyView = (payload: Record<string, unknown>) =>
+  describeEvent(ev('notify', { level: 'info', summary: 'x', ...payload }));
+test('a notify says whether it was pushed', () => {
+  expect(notifyView({ push: true }).pushed).toBe(true);
+  expect(notifyView({ notPushed: true }).pushed).toBe(false);
+  expect(notifyView({})).not.toHaveProperty('pushed');
+  expect(notifyView({ level: 'blocked', urgent: true }).pushed).toBe(true);
+  expect(notifyView({ level: 'blocked', demoted: true, push: true })).toEqual({
+    kind: 'note',
+    text: 'x (demoted from urgent)',
+    detail: undefined,
+    tone: 'error',
+    pushed: true,
+  });
+  expect(notifyView({ level: 'done', notPushed: true })).toEqual({
+    kind: 'note',
+    text: 'x',
+    detail: undefined,
+    tone: 'ok',
+    pushed: false,
+  });
+});
+
 test('raw and unknown types show their name with the payload behind a tap', () => {
   expect(describeEvent(ev('raw', { agent: 'claude', data: { type: 'system' } }))).toEqual({
     kind: 'tool',
@@ -120,6 +145,27 @@ test('a PR, a failed hook and a compaction are marked rows too', () => {
     text: 'Compaction failed',
     tone: 'warn',
     icon: 'warning',
+  });
+});
+
+// ADR 0060 § 4: an urgent blocked carries a mark the operator cannot miss (and rang the phone),
+// and one the box took as plain says it was demoted.
+test('an urgent notify is marked, and a demoted one says so', () => {
+  const urgent = ev('notify', { level: 'blocked', summary: 'down', urgent: true });
+  expect(describeEvent(urgent)).toEqual({
+    kind: 'note',
+    text: 'Urgent: down',
+    detail: undefined,
+    tone: 'error',
+    icon: 'warning',
+    pushed: true,
+  });
+  const demoted = ev('notify', { level: 'blocked', summary: 'stuck', demoted: true });
+  expect(describeEvent(demoted)).toEqual({
+    kind: 'note',
+    text: 'stuck (demoted from urgent)',
+    detail: undefined,
+    tone: 'error',
   });
 });
 

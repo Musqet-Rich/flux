@@ -34,4 +34,7 @@ export interface EventView {
   file?: Attachment;
   // A signal row's mark, before its text.
   icon?: IconName;
+  // A notify's push mark, after its text (ADR 0061 § 1): true when it rang the phone, false when
+  // the agent asked and the box did not ring; absent when no push was asked for.
+  pushed?: boolean;
 }

@@ -58,6 +58,24 @@ const droppedNote = (payload: WriteDropped): EventView => {
   return note(`${whose} was not delivered: ${dropReason(reason)}`, 'warn');
 };
 
+// A notify; an urgent `blocked` (ADR 0060 § 4) is marked so, and one the box took as a plain
+// `blocked` because the session had just had an urgent push says it was demoted. Whether it rang
+// the phone (ADR 0061 § 1) rides along as `pushed`: true for an urgent or `push: true`, false for
+// `notPushed` (the agent asked and the box did not ring), absent when nobody asked.
+type Notify = Extract<KnownEvent, { type: 'notify' }>['payload'];
+const pushMark = ({ urgent, push, notPushed }: Notify): Pick<EventView, 'pushed'> => {
+  if (urgent === true || push === true) return { pushed: true };
+  return notPushed === true ? { pushed: false } : {};
+};
+const notifyNote = (payload: Notify): EventView => {
+  const { level, summary, urgent, demoted } = payload;
+  const mark = pushMark(payload);
+  if (level !== 'blocked') return { ...note(summary, 'ok'), ...mark };
+  if (urgent === true) return { ...note(`Urgent: ${summary}`, 'error'), icon: 'warning', ...mark };
+  const text = demoted === true ? `${summary} (demoted from urgent)` : summary;
+  return { ...note(text, 'error'), ...mark };
+};
+
 // The session's own lifecycle.
 const lifecycleNote = (event: KnownEvent): EventView | null => {
   if (event.type === 'session.created') return note(`Session started on ${event.payload.branch}`);
@@ -91,9 +109,7 @@ const lifecycleNote = (event: KnownEvent): EventView | null => {
 const interactionNote = (event: KnownEvent): EventView | null => {
   if (event.type === 'ask') return note(`Asked: ${event.payload.question}`, 'warn');
   if (event.type === 'ask.answered') return note(`Answered: ${event.payload.answer}`);
-  if (event.type === 'notify') {
-    return note(event.payload.summary, event.payload.level === 'blocked' ? 'error' : 'ok');
-  }
+  if (event.type === 'notify') return notifyNote(event.payload);
   if (event.type === 'files.changed') return note(`${event.payload.files.length} file(s) changed`);
   if (event.type === 'comment.added') {
     return note(`Comment on ${event.payload.ref.path}: ${event.payload.text}`);

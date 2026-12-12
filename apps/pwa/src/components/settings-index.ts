@@ -92,7 +92,13 @@ const entries: readonly SettingsEntry[] = [
   field(
     'flux',
     'flux-notify',
-    'notify me when push notifications the agent asks a question goes idle reports done or blocked',
+    'notify me when push notifications an agent decides it needs me the agent asks a question goes idle reports done blocked progress pushes (off by default)',
+  ),
+  field('flux', 'flux-mute', 'mute 2h two hours unmute muted until silence quiet pushes urgent'),
+  field(
+    'flux',
+    'flux-quiet',
+    'quiet pushes hours: hours only urgent from to box time zone night sleep',
   ),
   field(
     'flux',
