@@ -73,8 +73,9 @@ interface State {
   keepalive: ReturnType<typeof setInterval> | null;
   // Running while a handshake waits for the box's answer.
   unanswered: ReturnType<typeof setTimeout> | null;
-  // When the last socket was opened, and when a wake last opened one early (wake.ts).
+  // When the last socket was opened.
   openedAt: number;
+  // When a wake last opened one early (wake.ts).
   wokeAt: number;
   // The socket a wake's `hello` is checking, while it is out.
   probing: Socket | null;
@@ -363,7 +364,11 @@ export const createConnection = async (options: ConnectionOptions): Promise<Conn
     status: () => state.status,
     connected: () => connected(state),
     wake: () => {
-      wake(state, { open, dropChannel });
+      wake(state, {
+        open,
+        dropChannel,
+        handshakeTimeoutMs: options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs,
+      });
     },
   };
 };

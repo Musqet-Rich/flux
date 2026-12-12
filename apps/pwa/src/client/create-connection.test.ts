@@ -1,12 +1,13 @@
 import type { Ephemeral, FluxEvent, KeyPair } from '@flux/protocol';
 import { handshake, protocolVersion } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { FakeRelay } from '../../test/fake-relay.ts';
 import { createFakeRelay } from '../../test/fake-relay.ts';
 import type { ClientError } from './client-error.ts';
 import type { ConnectionStatus } from './create-connection.ts';
 import { createConnection } from './create-connection.ts';
+import type { SocketFactory } from './socket.ts';
 
 const summary = {
   session: 's1',
@@ -316,21 +317,52 @@ test('a connected tab keeps saying hello so the box knows it is alive', async ()
 });
 
 // A wake (client/wake.ts) with the keepalive and the call timeout far off, so only the wake can
-// be what acts, and a count of the sockets the connection opened.
+// be what acts; a count of the sockets the connection opened and of the closes they delivered;
+// and a switch that holds back the join, as a relay link that died before its reply would.
+interface Count {
+  sockets: number;
+  closes: number;
+  holdJoins: boolean;
+}
+
+const counted =
+  (relay: FakeRelay, count: Count): SocketFactory =>
+  (url) => {
+    count.sockets += 1;
+    const inner = relay.socket(url);
+    return {
+      send: (data) => {
+        if (typeof data !== 'string' || !count.holdJoins) inner.send(data);
+      },
+      close: inner.close,
+      on: (handlers) => {
+        inner.on({
+          ...handlers,
+          close: () => {
+            count.closes += 1;
+            handlers.close();
+          },
+        });
+      },
+    };
+  };
+
 const sleepy = async (
   relay: FakeRelay,
-  extra: { minBackoffMs?: number; maxBackoffMs?: number; probeMs?: number },
+  extra: {
+    minBackoffMs?: number;
+    maxBackoffMs?: number;
+    probeMs?: number;
+    handshakeTimeoutMs?: number;
+  },
 ) => {
   const signals = createSignals();
-  let sockets = 0;
+  const count: Count = { sockets: 0, closes: 0, holdJoins: false };
   const connection = await createConnection({
     relayUrl: 'https://relay.example',
     keys: await handshake.generateKeyPair(),
     boxPub: relay.boxPub,
-    socket: (url) => {
-      sockets += 1;
-      return relay.socket(url);
-    },
+    socket: counted(relay, count),
     onEvent: signals.onEvent,
     onEphemeral: signals.onEphemeral,
     onStatus: signals.onStatus,
@@ -340,9 +372,16 @@ const sleepy = async (
     keepaliveMs: 600_000,
     rpcTimeoutMs: 600_000,
     probeMs: 600_000,
+    handshakeTimeoutMs: 600_000,
     ...extra,
   });
-  return { signals, connection, sockets: () => sockets };
+  return {
+    signals,
+    connection,
+    count,
+    sockets: () => count.sockets,
+    closes: () => count.closes,
+  };
 };
 
 const hellos = (relay: FakeRelay): number => relay.calls.filter((c) => c.method === 'hello').length;
@@ -401,17 +440,39 @@ test('a wake while the box is away opens a fresh socket to hear it come back', a
   connection.stop();
 });
 
-// A box that ignores this device leaves the handshake unanswered; its own timeout is far off
-// here, as it is in effect for a socket opened just before the phone slept. A wake replaces a
-// socket that has been opening for `probeMs` (here at once), and blames nobody.
-test('a wake replaces a socket that has been opening too long', async () => {
+// A relay link that died before the join reply leaves the socket opening with nothing to time
+// it out. A wake replaces a socket that has been opening for `probeMs` (here at once).
+test('a wake replaces a socket still waiting for its join', async () => {
+  const relay = await createRelay();
+  const { signals, connection, count, sockets } = await sleepy(relay, { probeMs: 0 });
+  count.holdJoins = true;
+  connection.start();
+  connection.wake();
+  expect(sockets()).toBe(2);
+  count.holdJoins = false;
+  await connection.connected();
+  expect(sockets()).toBe(2);
+  expect(signals.errors).toEqual([]);
+  connection.stop();
+});
+
+// A box that ignores this device leaves the handshake unanswered. A wake leaves a handshake
+// younger than its timeout to finish, a slow link being no reason to cut it short; once the
+// timeout is overdue (held back while the page slept) a wake replaces the socket before that
+// timeout can blame the box.
+test('a wake replaces a handshake only once its timeout is overdue', async () => {
   const relay = await createRelay();
   relay.ignoreHandshakes(true);
   const { signals, connection, sockets } = await sleepy(relay, { probeMs: 0 });
   connection.start();
   await expect.poll(() => relay.guests()).toBe(1);
-  relay.ignoreHandshakes(false);
   connection.wake();
+  expect(sockets()).toBe(1);
+  relay.ignoreHandshakes(false);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(vi.getRealSystemTime() + 600_000);
+  connection.wake();
+  vi.useRealTimers();
   expect(sockets()).toBe(2);
   await connection.connected();
   expect(signals.errors).toEqual([]);
@@ -423,15 +484,14 @@ test('a wake replaces a socket that has been opening too long', async () => {
 test('a wake while waiting to reconnect skips the wait, once per backoff', async () => {
   const relay = await createRelay();
   relay.refuseJoins('room_full');
-  const { connection, sockets } = await sleepy(relay, { maxBackoffMs: 60_000 });
+  const { connection, sockets, closes } = await sleepy(relay, { maxBackoffMs: 60_000 });
   connection.wake();
   expect(sockets()).toBe(0);
   connection.start();
-  await expect.poll(() => relay.guests()).toBe(0);
-  await expect.poll(() => connection.status()).toBe('connecting');
+  await expect.poll(closes).toBe(1);
   connection.wake();
   expect(sockets()).toBe(2);
-  await expect.poll(() => relay.guests()).toBe(0);
+  await expect.poll(closes).toBe(2);
   connection.wake();
   connection.wake();
   expect(sockets()).toBe(2);

@@ -17,16 +17,21 @@ import type { Socket } from './socket.ts';
 // - No host: the socket is replaced. The device only learns of the box through the relay's
 //   `host_joined`, which a socket that died in its sleep would never carry.
 // - Waiting to reconnect: the wait is skipped and a socket opens now.
-// - Opening a socket or handshaking for `probeMs` or longer: the socket is replaced. Before the
-//   relay's join reply nothing times out, and the handshake's own timeout (`unanswered`) would
-//   blame the box and back off fully for a link that died in the sleep.
+// - Opening a socket, before the relay's join reply, for `probeMs` or longer: the socket is
+//   replaced, since nothing else times out there.
+// - Handshaking for the handshake timeout or longer: the socket is replaced. That timeout
+//   (`unanswered`) is overdue, held back while the page slept, and would blame the box and back
+//   off fully for a link that died in the sleep. A handshake that is merely slow, on a poor
+//   cellular link, is not cut short, and an unanswered one still reports its error.
 // - Opening or handshaking for less: left alone.
 //
-// Every case but the probe opens a socket early, and a wake may open one at most once per the
-// current backoff (`wokeAt`). The backoff itself is left as it is, so a box that refuses this
-// device (another protocol version, a refused join, an unanswered handshake) keeps its long
-// interval: an `online` event or app switch repeated every second buys one early attempt per
-// interval, not one a second.
+// Every case but the probe opens a socket early, and a wake may open one at most once per
+// `backoffMs` (`wokeAt`). While a reconnect timer is armed that is the backoff the next failure
+// would wait, twice the wait in progress. The backoff itself is left as it is, so a box that
+// refuses this device (another protocol version, a refused join, an unanswered handshake) keeps
+// its long interval: an `online` event or app switch repeated every second buys one early
+// attempt per interval, not one a second. A probe's replace also sets `wokeAt`; it follows a
+// connect, when the backoff is at its minimum, so that costs nothing.
 
 export interface WakeState {
   options: { probeMs?: number };
@@ -35,6 +40,8 @@ export interface WakeState {
   call: RpcCall | null;
   timer: ReturnType<typeof setTimeout> | null;
   backoffMs: number;
+  // Whether the relay accepted the open socket's join, so its handshake is under way.
+  joined: boolean;
   openedAt: number;
   // When a wake last opened a socket early.
   wokeAt: number;
@@ -44,6 +51,7 @@ export interface WakeState {
 export interface WakeSteps<S extends WakeState> {
   open: (state: S) => void;
   dropChannel: (state: S, reason: string) => void;
+  handshakeTimeoutMs: number;
 }
 
 const defaultProbeMs = 5000;
@@ -93,7 +101,10 @@ export const wake = <S extends WakeState>(state: S, steps: WakeSteps<S>): void =
   if (state.status === 'no_host') replace(state, steps, 'no host after wake');
   else if (state.socket === null) {
     if (state.timer !== null) replace(state, steps, 'wake');
-  } else if (now - state.openedAt >= (state.options.probeMs ?? defaultProbeMs)) {
-    replace(state, steps, 'still opening after wake');
+  } else {
+    const limit = state.joined
+      ? steps.handshakeTimeoutMs
+      : (state.options.probeMs ?? defaultProbeMs);
+    if (now - state.openedAt >= limit) replace(state, steps, 'still opening after wake');
   }
 };
