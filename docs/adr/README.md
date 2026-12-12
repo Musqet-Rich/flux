@@ -73,3 +73,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0058 | A background PR wait wakes the session itself, which waits on the PR meanwhile                     | accepted         |
 | 0059 | A local script sends a session a message, which the agent reads as data                            | accepted         |
 | 0060 | Quiet pushes: progress stays in the feed, "needs you" waits while the operator is active           | accepted         |
+| 0061 | The agent chooses when the phone rings; no presence gating                                         | accepted         |
