@@ -1,0 +1,92 @@
+import { guards } from '@flux/protocol';
+import type { DatabaseSync } from 'node:sqlite';
+
+// The "needs you" pushes waiting on the operator (ADR 0060 § 2), in `push_pending`: one row per
+// session and item seq. `step` is where the item is: its first push waits (`push`), its first push
+// fell due inside quiet hours or a mute and waits for them to end (`held`, so its reminder counts
+// from the push), or its first push went and its reminder waits (`reminder`). The row is written
+// before a push is sent, so a restart never sends one twice.
+
+export type PendingStep = 'push' | 'held' | 'reminder';
+
+// create-notifier.ts's push and class, spelled out here so the stores need nothing of it.
+type PushClass = 'urgent' | 'needs' | 'progress';
+interface PushMessage {
+  session: string;
+  type: string;
+  summary: string;
+}
+
+export interface PendingPush {
+  session: string;
+  seq: number;
+  cls: PushClass;
+  // Epoch ms.
+  arrived: number;
+  due: number;
+  step: PendingStep;
+  message: PushMessage;
+}
+
+export interface PushPendingStore {
+  // Adds the item, or moves it on to its next step.
+  put: (item: PendingPush) => void;
+  drop: (session: string, seq: number) => void;
+  // Every pending item of the session goes; true when there was one.
+  dropSession: (session: string) => boolean;
+  // The items due at `at`, the earliest first.
+  due: (at: number) => PendingPush[];
+}
+
+const { isInteger, isOneOf, isRecord, isString } = guards;
+
+const classes: readonly PushClass[] = ['urgent', 'needs', 'progress'];
+const steps: readonly PendingStep[] = ['push', 'held', 'reminder'];
+
+const messageOf = (text: string): PushMessage | null => {
+  try {
+    const v: unknown = JSON.parse(text);
+    if (!isRecord(v)) return null;
+    const { session, type, summary } = v;
+    return isString(session) && isString(type) && isString(summary)
+      ? { session, type, summary }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+// A row this build cannot read (hand-edited, or from a later shape) is none: it is dropped, so it
+// never pushes.
+const rowOf = (row: Record<string, unknown>): PendingPush | null => {
+  const { session, seq, class: cls, arrived, due, step, message } = row;
+  if (!isString(session) || !isInteger(seq) || !isOneOf(cls, classes)) return null;
+  if (!isInteger(arrived) || !isInteger(due) || !isOneOf(step, steps)) return null;
+  const parsed = isString(message) ? messageOf(message) : null;
+  return parsed === null ? null : { session, seq, cls, arrived, due, step, message: parsed };
+};
+
+export const pushPendingStore = (db: DatabaseSync): PushPendingStore => {
+  const put = db.prepare(
+    `INSERT OR REPLACE INTO push_pending (session, seq, class, arrived, due, step, message)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const drop = db.prepare('DELETE FROM push_pending WHERE session = ? AND seq = ?');
+  const dropSession = db.prepare('DELETE FROM push_pending WHERE session = ?');
+  const due = db.prepare('SELECT * FROM push_pending WHERE due <= ? ORDER BY due, rowid');
+  return {
+    put: (p) => {
+      put.run(p.session, p.seq, p.cls, p.arrived, p.due, p.step, JSON.stringify(p.message));
+    },
+    drop: (session, seq) => {
+      drop.run(session, seq);
+    },
+    dropSession: (session) => dropSession.run(session).changes > 0,
+    due: (at) =>
+      due.all(at).flatMap((row) => {
+        const item = rowOf(row);
+        if (item === null) drop.run(String(row['session']), Number(row['seq']));
+        return item === null ? [] : [item];
+      }),
+  };
+};

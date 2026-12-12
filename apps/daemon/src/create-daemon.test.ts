@@ -291,8 +291,8 @@ test('settings: runtime values persist, env is read-only, harness config files a
       reposDir: repos,
       defaultHarness: 'claude',
       notifyOnAsk: true,
-      notifyOnIdle: true,
-      notifyOnDone: true,
+      notifyOnIdle: false,
+      notifyOnDone: false,
       contextHighTokens: 150_000,
       contextRedTokens: 300_000,
       routing: true,
@@ -314,11 +314,11 @@ test('settings: runtime values persist, env is read-only, harness config files a
     chainAgents: [],
   });
   const updated = await call(d, 'settings.set', {
-    flux: { notifyOnIdle: false, defaultHarness: 'pi' },
+    flux: { notifyOnIdle: true, defaultHarness: 'pi' },
     harnessConfig: { claudeMd: '# Be terse\n', settingsJson: '{"model":"opus"}' },
   });
   expect(updated).toMatchObject({
-    flux: { notifyOnIdle: false, defaultHarness: 'pi', reposDir: repos },
+    flux: { notifyOnIdle: true, defaultHarness: 'pi', reposDir: repos },
     harnessConfig: { claudeMd: '# Be terse\n', settingsJson: '{"model":"opus"}' },
   });
   expect(await readFile(join(claudeDir, 'CLAUDE.md'), 'utf8')).toBe('# Be terse\n');

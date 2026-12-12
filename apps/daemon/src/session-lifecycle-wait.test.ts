@@ -31,8 +31,16 @@ const setup = async () => {
   stores.sessions.create({ ...row, harness: 'claude' });
   stores.sessions.setState('s1', 'running');
   const closes = { count: 0 };
+  const cancelled: string[] = [];
   const ctx = {
     ...stores,
+    // The push schedule (ADR 0060 § 2.5): an archive drops the session's waiting pushes.
+    pushes: {
+      wrote: () => {},
+      seen: () => {},
+      scripted: () => {},
+      cancel: (s: string) => cancelled.push(s),
+    },
     git,
     asks,
     worktreesDir,
@@ -54,11 +62,11 @@ const setup = async () => {
     settled = true;
     return settled;
   });
-  return { ctx, worktree, waiting, closes, settled: () => settled };
+  return { ctx, worktree, waiting, closes, cancelled, settled: () => settled };
 };
 
 test('a refused archive leaves the wait running; a successful one ends it as archived', async () => {
-  const { ctx, worktree, waiting, closes, settled } = await setup();
+  const { ctx, worktree, waiting, closes, cancelled, settled } = await setup();
   await writeFile(`${worktree}/dirty.txt`, 'not committed\n');
   await expect(
     sessionLifecycle.archive(ctx, { session: 's1', removeWorktree: true }),
@@ -67,7 +75,9 @@ test('a refused archive leaves the wait running; a successful one ends it as arc
   expect(ctx.sessions.get('s1').state).toBe('running');
   expect(closes.count).toBe(0);
   expect(settled()).toBe(false);
+  expect(cancelled).toEqual([]);
   await sessionLifecycle.archive(ctx, { session: 's1' });
+  expect(cancelled).toEqual(['s1']);
   const { outcome, text } = await waiting;
   expect(outcome).toBe('archived');
   expect(text.split('\n').slice(0, 2)).toEqual([

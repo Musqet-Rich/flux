@@ -3,13 +3,21 @@ import type { Notifier, NotifierOptions } from './create-notifier.ts';
 import { createNotifier } from './create-notifier.ts';
 import type { Presence } from './create-presence.ts';
 import { createPresence } from './create-presence.ts';
+import type { PushSchedule, PushScheduleOptions } from './create-push-schedule.ts';
+import { createPushSchedule } from './create-push-schedule.ts';
 import type { SupervisorPool } from './create-supervisor-pool.ts';
 import type { Services } from './open-services.ts';
 
 // The daemon's push notifier as the composition root opens it (create-daemon.ts), with the
-// presence it reads (ADR 0049), which the RPC handlers and the device channels feed.
+// presence it reads (ADR 0049), which the RPC handlers and the device channels feed, and the push
+// schedule that times its pushes (ADR 0060 § 2), which a device naming a session in `presence.set`
+// tells that the session was seen.
 export type { Notifier } from './create-notifier.ts';
 export type { Presence } from './create-presence.ts';
+export type { PushSchedule } from './create-push-schedule.ts';
+
+// What runs the schedule's periodic tick; a test passes its own.
+export type PushEvery = NonNullable<PushScheduleOptions['every']>;
 
 // Which push triggers the operator has left on; read per event so a change applies at once.
 const notifyEnabled =
@@ -28,8 +36,18 @@ export const openNotifier = async (
   services: Services,
   subject: string,
   pool: () => SupervisorPool,
-): Promise<{ notifier: Notifier; presence: Presence }> => {
-  const presence = createPresence();
+  every?: PushEvery,
+): Promise<{ notifier: Notifier; presence: Presence; pushes: PushSchedule }> => {
+  const presence = createPresence(Date.now, (session) => {
+    pushes.seen(session);
+  });
+  const pushes = createPushSchedule({
+    pending: services.push.pending,
+    settings: services.settings.get,
+    foregroundAt: presence.foregroundAt,
+    send: (message) => notifier.push(message),
+    ...(every === undefined ? {} : { every }),
+  });
   const notifier = await createNotifier({
     push: services.push,
     subject,
@@ -38,6 +56,7 @@ export const openNotifier = async (
     rule: services.router.judge,
     answering: answersOperator(pool),
     viewing: presence.viewing,
+    timing: pushes,
   });
-  return { notifier, presence };
+  return { notifier, presence, pushes };
 };

@@ -235,6 +235,13 @@ const routerOf = (
   return createRouter({ log, sessions, settings, inbox, reports, marks, newId, ...quiet });
 };
 
+// The rules here predate ADR 0060's progress defaults, so progress pushes are on.
+const progressOn = (db: ReturnType<typeof openDatabase>): SettingsStore => {
+  const settings = createSettingsStore({ db, reposDir: '/r' });
+  settings.set({ notifyOnIdle: true, notifyOnDone: true });
+  return settings;
+};
+
 // `own`: the router openManagerStores wires, as the daemon runs it, rather than one built here.
 export const routerHarness = (
   chainGate = true,
@@ -248,7 +255,7 @@ export const routerHarness = (
   const now = (): Date => new Date(Date.UTC(2026, 11, 4, 9) + (clock.t += 1000));
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq, now });
   seed(sessions);
-  const settings = createSettingsStore({ db, reposDir: '/r' });
+  const settings = progressOn(db);
   const stores = openManagerStores(db, { log, sessions, settings });
   const emitted: FluxEvent[] = [];
   const { inbox, reports } = stores;

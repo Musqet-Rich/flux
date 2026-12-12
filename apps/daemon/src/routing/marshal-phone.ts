@@ -100,16 +100,22 @@ const idle = (sources: readonly string[]): PhoneVerdict => {
   return selfOnly(sources) || sources.includes('wake') ? mute : flat;
 };
 
+// A held item that needs the operator (ADR 0060 § 1): a report whose `needs:` is not `none`, or
+// a `blocked` that is no repeat.
+const needsOperator = (h: Held): boolean =>
+  (h.n.level === 'done' && needs(h.n)) || (h.n.level === 'blocked' && !h.repeat);
+
 // Today's rule over these notifies, with § 19's question rule, as one push: the last question
-// that is no repeat, else the last `done` or `blocked` (a repeat `blocked` left out); null for
-// none.
+// that is no repeat, else the last item that needs the operator ("needs you"), else the last
+// plain `done` (progress); null for none.
 const today = (items: readonly Held[]) => {
   const asked = items.findLast((h) => !h.repeat && question(h.n));
   if (asked !== undefined) return push(asking, 'notify', asked.n.summary);
-  const told = items.findLast(
-    (h) => h.n.level === 'done' || (h.n.level === 'blocked' && !h.repeat),
-  );
-  return told === undefined ? null : push(['done'], 'notify', told.n.summary);
+  const told =
+    items.findLast((h) => needsOperator(h)) ?? items.findLast((h) => h.n.level === 'done');
+  if (told === undefined) return null;
+  const pushed = push(['done'], 'notify', told.n.summary);
+  return needsOperator(told) ? pushed : { ...pushed, progress: true as const };
 };
 
 // The first notify after the operator joined a wake turn (`n`, judged `verdict`): its own push,

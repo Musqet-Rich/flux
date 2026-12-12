@@ -11,8 +11,9 @@ const defaults = {
   reposDir: '/home/flux/repos',
   defaultHarness: 'claude' as const,
   notifyOnAsk: true,
-  notifyOnIdle: true,
-  notifyOnDone: true,
+  // Progress is not pushed by default (ADR 0060 § 3.4).
+  notifyOnIdle: false,
+  notifyOnDone: false,
   contextHighTokens: 150_000,
   contextRedTokens: 300_000,
   quietHours: null,
@@ -26,13 +27,13 @@ test('returns the defaults until something is set, then the stored values surviv
   const db = openDatabase(':memory:');
   const store = createSettingsStore({ db, reposDir: defaults.reposDir });
   expect(store.get()).toEqual(defaults);
-  expect(store.set({ notifyOnIdle: false, reposDir: dir })).toEqual({
+  expect(store.set({ notifyOnIdle: true, reposDir: dir })).toEqual({
     ...defaults,
-    notifyOnIdle: false,
+    notifyOnIdle: true,
     reposDir: dir,
   });
   const reopened = createSettingsStore({ db, reposDir: '/elsewhere' });
-  expect(reopened.get()).toEqual({ ...defaults, notifyOnIdle: false, reposDir: dir });
+  expect(reopened.get()).toEqual({ ...defaults, notifyOnIdle: true, reposDir: dir });
   expect(reopened.set({}).defaultHarness).toBe('claude');
 });
 
@@ -79,11 +80,14 @@ test('a row an older daemon wrote still loads, and saving thresholds leaves it i
     '{"reposDir":"/old","defaultHarness":"pi","notifyOnAsk":false,"notifyOnIdle":true,"notifyOnDone":true}';
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('flux', ?)").run(older);
   const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  // Its saved `true` progress toggles are kept over the new defaults (ADR 0060, Consequences).
   expect(store.get()).toEqual({
     ...defaults,
     reposDir: '/old',
     defaultHarness: 'pi',
     notifyOnAsk: false,
+    notifyOnIdle: true,
+    notifyOnDone: true,
   });
   store.set({ contextHighTokens: 100_000, contextRedTokens: 200_000, notifyOnDone: false });
   const row = (key: string): unknown =>

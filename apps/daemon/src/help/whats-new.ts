@@ -19,6 +19,9 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'While you are using Flux, a push for something that needs you is held, and sent only if you have not seen it 15 minutes later. One reminder follows an hour after it arrived.',
+      'Pushes for finished work and idle sessions are now off by default. Quiet hours or a mute hold back every push except urgent ones.',
+      'An agent can mark a blocked report as urgent, for something that cannot wait such as a production outage: it is pushed at once, even in quiet hours, at most once every 10 minutes per session.',
       'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after a minute or more.',
       'flux send --wait waits until the session is done, prints its last reply, and exits 0 (done), 2 (asks or blocked) or 1 (ended, timed out or failed). flux sessions lists the sessions to send to.',
       'flux_pr_wait no longer answers a checks or clean wait from the CI run before, when CI was re-armed by removing and re-adding the same label: it waits until the new run has completed.',

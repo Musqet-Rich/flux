@@ -117,6 +117,8 @@ test('a live frame worth a push carries the alert stamp, and replay never does',
   const d = await device();
   await pair(d);
   expect(await call(d, 'hello', { protocol: 2 })).toMatchObject({ alerts: true });
+  // An idle is progress, pushed only once the operator turns it on (ADR 0060 § 3.4).
+  await call(d, 'settings.set', { flux: { notifyOnIdle: true } });
   const { session } = (await call(d, 'sessions.create', {
     repo,
     branch: 'flux/alerts',

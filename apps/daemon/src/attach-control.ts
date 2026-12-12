@@ -20,7 +20,7 @@ import { scriptWait } from './script-wait.ts';
 // background `pr.wait` (ADR 0058) goes to the daemon's kept waits (create-pr-wakes.ts) instead.
 // A local script's `script.send` (ADR 0059) goes to script-send.ts, and its read-only
 // `script.wait` and `script.sessions` (`flux send --wait`, `flux sessions`) to script-wait.ts and
-// script-sessions.ts.
+// script-sessions.ts. Each counts as the operator being active (ADR 0060 § 2.1).
 
 export interface AttachedControl extends ControlSocket {
   path: string;
@@ -40,10 +40,12 @@ export interface AttachControlOptions extends Omit<
   ctx: () => HandlerContext;
   prPoller: PrControlOptions['prPoller'];
   prWakes: Pick<PrWakes, 'start'>;
+  // The push schedule hears of each script verb (ADR 0060 § 2.1).
+  scripted?: () => void;
 }
 
 export const attachControl = (options: AttachControlOptions): AttachedControl => {
-  const { dataDir, ctx, prPoller, prWakes, ...handler } = options;
+  const { dataDir, ctx, prPoller, prWakes, scripted, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
   const managed = { ...handler, ...managerOps };
@@ -61,6 +63,8 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
           ? prWakes.start(request)
           : prControl.wait(prs, request, signal);
       }
+      // A local script is the operator at the box (ADR 0060 § 2.1).
+      if (request.type.startsWith('script.')) scripted?.();
       if (request.type === 'script.send') return scriptSend.send(options, request);
       if (request.type === 'script.wait') return scriptWait.wait(managed, request, signal);
       if (request.type === 'script.sessions') return scriptSessions.list(options, request);

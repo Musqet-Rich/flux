@@ -30,6 +30,7 @@ const unused = (): never => {
 const attach = async () => {
   const h = prPollerHarness();
   const { wakes: prWakes, sent } = prWakesRig(h);
+  const scripts = { count: 0 };
   control = attachControl({
     dataDir: await mkdtemp(join(tmpdir(), 'flux-attach-')),
     log: h.log,
@@ -43,9 +44,12 @@ const attach = async () => {
     ctx: unused,
     prPoller: h.poller,
     prWakes,
+    scripted: () => {
+      scripts.count += 1;
+    },
   });
   await control.listen();
-  return { h, path: control.path, sent };
+  return { h, path: control.path, sent, scripts };
 };
 
 const send = (path: string, request: unknown): Promise<unknown> =>
@@ -120,7 +124,7 @@ test("the socket is the daemon user's alone, and a script's send goes to the ses
 });
 
 test("a script's wait and list go to script-wait.ts and script-sessions.ts", async () => {
-  const { path } = await attach();
+  const { path, scripts } = await attach();
   const listed = await send(path, { type: 'script.sessions' });
   expect(listed).toMatchObject({
     ok: true,
@@ -138,4 +142,6 @@ test("a script's wait and list go to script-wait.ts and script-sessions.ts", asy
     ok: false,
     error: 'bad request',
   });
+  // Each verb that reached the box counts as the operator being active (ADR 0060 § 2.1).
+  expect(scripts.count).toBe(2);
 });
