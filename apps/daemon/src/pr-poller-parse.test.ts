@@ -22,12 +22,12 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
     repo: 'Acme-Acme/flux',
     number: 104,
     url: 'https://github.com/Acme-Acme/flux/pull/104',
-    state: 'OPEN',
+    state: 'CLOSED',
     author: 'dependabot',
     headRef: 'dependabot/github_actions/actions/upload-artifact-7.0.2',
     headSha: expect.stringMatching(/^504d36c62259/u),
     mergeable: 'MERGEABLE',
-    mergeStateStatus: 'BEHIND',
+    mergeStateStatus: 'BLOCKED',
     reviewDecision: null,
     labels: ['dependencies', 'github_actions'],
     reviews: [],
@@ -44,8 +44,8 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
     checks: { state: 'SUCCESS' },
   });
   expect(prs.get('acme-acme/flux#148')).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN' });
-  expect(prs.size).toBe(5);
-  expect(rateLimit).toEqual({ remaining: 4360, resetAt: '2026-12-05T11:43:28Z' });
+  expect(prs.size).toBe(6);
+  expect(rateLimit).toEqual({ remaining: 4122, resetAt: '2026-12-12T10:07:56Z' });
 });
 
 test('a PR GitHub cannot find is null and the rest of the batch still reads', () => {
@@ -53,7 +53,7 @@ test('a PR GitHub cannot find is null and the rest of the batch still reads', ()
   const { prs } = prPollerParse(body, slots);
   expect(prs.get('acme-acme/flux#99999')).toBeNull();
   expect(prs.get('acme-acme/flux#104')).toMatchObject({
-    state: 'OPEN',
+    state: 'CLOSED',
     checks: { state: 'FAILURE' },
   });
 });
@@ -99,9 +99,41 @@ test('a commit status reads as a check, pending until it settles; odd shapes rea
 
 test('a head with no rollup has no checks', () => {
   const { body, slots } = githubFixture('pr-reviews');
-  expect(prPollerParse(body, slots).prs.get('cli/cli#15237')).toMatchObject({
-    state: 'OPEN',
-    checks: { state: null, runs: [] },
+  const pr = prPollerParse(body, slots).prs.get('cli/cli#15237');
+  expect(pr).toMatchObject({ state: 'CLOSED', checks: { state: null, runs: [] } });
+  // Labelled once, but with no rollup no check suite is read.
+  expect(pr).toMatchObject({ labellings: ['2026-12-04T16:17:09Z'] });
+  expect(pr?.runs).toBeUndefined();
+});
+
+test('reads when labels were added and the workflow runs on the head, not other apps’ suites', () => {
+  const { body, slots } = githubFixture('pr-batch');
+  // Dependabot labelled it twice; the second labelling queued a run two seconds later. A third
+  // suite at push time, another app's, is still queued and has no workflow run.
+  expect(prPollerParse(body, slots).prs.get('acme-acme/flux#104')).toMatchObject({
+    labellings: ['2026-10-10T20:08:38Z', '2026-10-10T20:08:39Z'],
+    runs: [
+      { at: '2026-10-10T20:08:37Z', done: true },
+      { at: '2026-10-10T20:08:41Z', done: true },
+    ],
+  });
+});
+
+test('a labelling or a suite with no readable time is left out', () => {
+  const slots = prPollerQuery([{ owner: 'o', name: 'r', number: 1 }]).flatMap((q) => q.slots);
+  const suites = [
+    { createdAt: 'soon', status: 'IN_PROGRESS', workflowRun: {} },
+    { createdAt: '2026-12-04T20:00:07Z', status: 'COMPLETED', workflowRun: {} },
+  ];
+  const p0 = {
+    headRefOid: 'h',
+    timelineItems: { nodes: [{ createdAt: '2026-12-04T20:00:04Z' }, { createdAt: null }] },
+    statusCheckRollup: { state: 'SUCCESS', commit: { oid: 'h', checkSuites: { nodes: suites } } },
+  };
+  const { prs } = prPollerParse(JSON.stringify({ data: { r0: { p0 } } }), slots);
+  expect(prs.get('o/r#1')).toMatchObject({
+    labellings: ['2026-12-04T20:00:04Z'],
+    runs: [{ at: '2026-12-04T20:00:07Z', done: true }],
   });
 });
 
@@ -112,14 +144,21 @@ const rollup = (commit: unknown) => ({
   contexts: { nodes: [{ __typename: 'CheckRun', name: 'ci', conclusion: 'SUCCESS' }] },
 });
 
-test('a rollup for another commit than the head, or naming none, reads as pending', () => {
+test('a rollup for another commit than the head, or naming none, reads as pending, with no runs', () => {
   const slots = prPollerQuery([
     { owner: 'o', name: 'r', number: 1 },
     { owner: 'o', name: 'r', number: 2 },
   ]).flatMap((q) => q.slots);
   const data = {
     r0: {
-      p0: { headRefOid: 'new', statusCheckRollup: rollup({ oid: 'old' }) },
+      // The old commit's finished run is not the head's.
+      p0: {
+        headRefOid: 'new',
+        statusCheckRollup: rollup({
+          oid: 'old',
+          checkSuites: { nodes: [{ createdAt: '2026-12-04T20:00:00Z', workflowRun: {} }] },
+        }),
+      },
       p1: { headRefOid: 'new', statusCheckRollup: rollup(null) },
     },
   };
@@ -128,6 +167,7 @@ test('a rollup for another commit than the head, or naming none, reads as pendin
     { state: 'PENDING', runs: [] },
     { state: 'PENDING', runs: [] },
   ]);
+  expect([...prs.values()].map((pr) => pr?.runs)).toEqual([undefined, undefined]);
 });
 
 test('a null GitHub says nothing of is left out; an unreadable reset time is no rate limit', () => {

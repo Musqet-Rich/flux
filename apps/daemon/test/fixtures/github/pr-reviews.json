@@ -1,6 +1,6 @@
 {
   "data": {
-    "rateLimit": { "remaining": 4358, "resetAt": "2026-12-05T11:43:28Z", "cost": 1 },
+    "rateLimit": { "remaining": 4120, "resetAt": "2026-12-12T10:07:56Z", "cost": 1 },
     "r0": {
       "p0": {
         "number": 153,
@@ -14,9 +14,27 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": { "oid": "c6ee2131556ad94559892ce48d90ec14de03dcb2" },
+          "commit": {
+            "oid": "c6ee2131556ad94559892ce48d90ec14de03dcb2",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-04T20:15:31Z", "status": "QUEUED", "workflowRun": null },
+                {
+                  "createdAt": "2026-12-04T20:15:32Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 47416738889 }
+                },
+                {
+                  "createdAt": "2026-12-04T20:15:37Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 47416751305 }
+                }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {
@@ -146,9 +164,39 @@
             }
           ]
         },
+        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": { "oid": "5982fc76949a0e88598ba7cc74e32dd0f4fb3f84" },
+          "commit": {
+            "oid": "5982fc76949a0e88598ba7cc74e32dd0f4fb3f84",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-04T18:11:06Z", "status": "QUEUED", "workflowRun": null },
+                { "createdAt": "2026-12-04T18:11:06Z", "status": "QUEUED", "workflowRun": null },
+                {
+                  "createdAt": "2026-12-04T18:11:11Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 47395000146 }
+                },
+                {
+                  "createdAt": "2026-12-04T18:11:11Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 47395000203 }
+                },
+                {
+                  "createdAt": "2026-12-04T18:11:11Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 47395000267 }
+                },
+                {
+                  "createdAt": "2026-12-04T18:11:21Z",
+                  "status": "COMPLETED",
+                  "workflowRun": { "databaseId": 47395027968 }
+                },
+                { "createdAt": "2026-12-04T18:11:44Z", "status": "COMPLETED", "workflowRun": null }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {
@@ -212,7 +260,7 @@
       "p1": {
         "number": 15237,
         "url": "https://github.com/cli/cli/pull/15237",
-        "state": "OPEN",
+        "state": "CLOSED",
         "author": { "login": "tidy-dev" },
         "headRefName": "copilot/task-59704711-212613049-1d4e29d7-2dde-5ed1-a2fe-02a2929cc72e",
         "headRefOid": "5a09ec256394a3a34f3785ae91e1d29ca547b7fd",
@@ -229,6 +277,7 @@
             }
           ]
         },
+        "timelineItems": { "nodes": [{ "createdAt": "2026-12-04T16:17:09Z" }] },
         "statusCheckRollup": null
       }
     }

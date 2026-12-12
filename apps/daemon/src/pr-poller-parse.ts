@@ -24,6 +24,14 @@ export interface PrReview {
   submittedAt: string;
 }
 
+// A workflow run's check suite on the head: when GitHub made it (as the run was queued, before any
+// job in it ran) and whether the run has completed. Suites of other apps are left out: some stay
+// queued for good.
+export interface PrRun {
+  at: string;
+  done: boolean;
+}
+
 export interface PrState {
   repo: string;
   number: number;
@@ -44,6 +52,11 @@ export interface PrState {
   // `EXPECTED`, or null when it has none. `PENDING` with no runs when GitHub's rollup was for
   // another commit than the head (checksOf).
   checks: { state: string | null; runs: PrCheck[] };
+  // When labels were last added to the PR (its last 5 labellings, oldest first), and the workflow
+  // runs on the head, as GitHub dates them: a labelling no run has answered yet may have armed CI
+  // GitHub has not listed yet (pr-arming.ts). Absent when GitHub names none.
+  labellings?: string[];
+  runs?: PrRun[];
 }
 
 export interface RateLimit {
@@ -97,6 +110,30 @@ const checksOf = (pr: Record<string, unknown>): PrState['checks'] => {
   };
 };
 
+const dated = (at: string): boolean => Number.isFinite(Date.parse(at));
+
+// The workflow runs among the head's last check suites, read only from a rollup for the head. A run
+// whose status is not `COMPLETED`, or missing, counts as still running: it holds a wait no longer
+// than the wait's own timeout, while a run taken for done could end it on the run before.
+const runsOf = (pr: Record<string, unknown>): { runs?: PrRun[] } => {
+  const rollup = pr['statusCheckRollup'];
+  const commit = isRecord(rollup) ? rollup['commit'] : null;
+  if (!isRecord(commit) || str(commit['oid']) !== str(pr['headRefOid'])) return {};
+  const runs = nodes(commit['checkSuites']).flatMap((node) =>
+    isRecord(node) && isRecord(node['workflowRun']) && dated(str(node['createdAt']))
+      ? [{ at: str(node['createdAt']), done: str(node['status']) === 'COMPLETED' }]
+      : [],
+  );
+  return runs.length === 0 ? {} : { runs };
+};
+
+const labellingsOf = (pr: Record<string, unknown>): { labellings?: string[] } => {
+  const times = nodes(pr['timelineItems'])
+    .map((event) => (isRecord(event) ? str(event['createdAt']) : ''))
+    .filter((at) => dated(at));
+  return times.length === 0 ? {} : { labellings: times };
+};
+
 const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
   repo: prPollerRef.repoOf(slot.ref),
   number: slot.ref.number,
@@ -111,6 +148,8 @@ const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
   labels: nodes(pr['labels']).flatMap((l) => (isRecord(l) ? [str(l['name'])] : [])),
   reviews: nodes(pr['reviews']).flatMap((node) => review(node)),
   checks: checksOf(pr),
+  ...labellingsOf(pr),
+  ...runsOf(pr),
 });
 
 const rateLimitOf = (data: Record<string, unknown>): RateLimit | null => {
