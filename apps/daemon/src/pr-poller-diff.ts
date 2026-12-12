@@ -42,19 +42,19 @@ export interface Step {
 
 type Change = (c: string) => PrChanged;
 
-// Checks running again on a head already given a verdict: a re-run, or CI a label started.
-const rerunning = (state: PrState, base: Baseline): boolean =>
-  base.verdict?.startsWith(`${state.headSha}:`) === true &&
-  state.checks.runs.some((run) => run.conclusion === null);
+// The verdict told, keyed by head and by how many checks ran (were not skipped): CI a label arms
+// after an ungated check passed alone runs more checks on the same head, and that pass is news;
+// a re-run of the same checks, or a run that is skipped again, is not. A verdict folded from the
+// log (pr-poller-baseline.ts) has no count, and matches any.
+const toldAlready = (base: Baseline, key: string, ran: number): boolean =>
+  base.verdict === key || base.verdict === `${key}:${String(ran)}`;
 
 const checks = (state: PrState, base: Baseline, change: Change): Step => {
   const verdict = verdictOf(state);
-  // Its verdict is forgotten, so the one the new runs reach is told too.
-  if (verdict === null && rerunning(state, base))
-    return { changes: [], next: { ...base, verdict: null } };
+  const ran = state.checks.runs.filter((run) => run.conclusion !== 'SKIPPED').length;
   const key = `${state.headSha}:${verdict ?? ''}`;
-  if (verdict === null || key === base.verdict) return { changes: [], next: base };
-  const next = { ...base, verdict: key };
+  if (verdict === null || toldAlready(base, key, ran)) return { changes: [], next: base };
+  const next = { ...base, verdict: `${key}:${String(ran)}` };
   if (verdict === 'passed') return { changes: [change('checks_passed')], next };
   // A check run again keeps its name, so a name is listed once.
   const failedChecks = [

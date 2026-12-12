@@ -115,7 +115,8 @@ const noChecks = (w: Look): boolean =>
   (w.firm ?? true) &&
   onHead(w.now, w.sha) &&
   ((w.now.checks.state === null && w.now.checks.runs.length === 0) ||
-    prChecksSkipped(w.now.checks)) &&
+    // A rollup still pending has a check running past the first 50 read.
+    (prChecksSkipped(w.now.checks) && !unfinished.has(w.now.checks.state ?? ''))) &&
   (w.headAgeMs ?? 0) >= noChecksGraceMs;
 
 export const prWaitMet = (w: Look): 'met' | 'ended' | 'stuck' | 'moved' | 'no_checks' | null => {

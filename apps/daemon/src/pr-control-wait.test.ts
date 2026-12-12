@@ -69,6 +69,34 @@ test('a checks wait already answered when it is made still waits for a read aske
   expect(await waiting).toMatchObject({ outcome: 'met' });
 });
 
+test('a read whose poll began before the wait, though it landed after, is not its verdict', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  // The poll asks GitHub, the agent waits a moment later, then the answer lands.
+  const polling = h.poller.tick();
+  clock.ms += 5000;
+  h.clock.ms += 5000;
+  const waiting = prControl.wait(options, wait('checks'));
+  await polling;
+  expect(await pending(waiting)).toBe(true);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met' });
+});
+
+test('a clean wait on a PR already clean also waits for a read asked for after it', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  clock.ms += 5000;
+  h.clock.ms += 5000;
+  const waiting = prControl.wait(options, wait('clean'));
+  expect(await pending(waiting)).toBe(true);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met' });
+});
+
 test('a checks wait after arming CI with a label takes neither the read before nor the first with the label', async () => {
   const { h, options, clock } = setup();
   const later = (ms: number): void => {

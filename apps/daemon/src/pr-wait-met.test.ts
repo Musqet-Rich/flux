@@ -195,3 +195,8 @@ test('checks and clean: a read that is not firm gives no verdict; other waits do
   expect(loose('change', pr({ checks: passed }))).toBe('met');
   expect(loose('checks', pr({ state: 'MERGED' }))).toBe('ended');
 });
+
+test('checks: every listed check skipped while the rollup is pending is a check past those read', () => {
+  const capped = pr({ checks: { state: 'PENDING', runs: skipped.runs } });
+  expect(look(capped, noChecksGraceMs)).toBeNull();
+});
