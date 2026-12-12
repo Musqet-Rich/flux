@@ -47,6 +47,7 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
   ).toBe(true);
   expect(text).not.toContain('flux_ask');
   expect(text).not.toContain('How wakes work');
+  expect(text).not.toContain('push: true');
 });
 
 test('a general reports to the marshal and gets no flux_ask, how wakes work and its role lines', () => {
@@ -83,6 +84,24 @@ test('the field marshal reports to nobody and notifies only on the turns nobody 
   expect(text).toContain('never ages out, and flushes when your whole subtree goes quiet');
   expect(text).toContain('always wakes its parent');
   expect(text).toContain('You have no flux_ask');
+});
+
+// ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field
+// marshal, an orphaned general) pushes what needs the operator; a routed general and a captain,
+// whose pushes are never sent, are told nothing of the kind.
+const ring =
+  'Unlike other sessions, send every blocked notify, and any notify whose `needs:` is not ' +
+  'exactly `none`, with push: true, not only a showstopper.';
+
+test.each(['fm', 'orph'])(
+  'top-level manager %s sends blocked and needs notifies with push',
+  (s) => {
+    expect(prompt(s)).toContain(ring);
+  },
+);
+
+test.each(['gen', 'cap'])('routed session %s is not told to push', (s) => {
+  expect(prompt(s)).not.toContain('push: true');
 });
 
 test('an orphaned general keeps the manager lines but reports to no archived marshal', () => {

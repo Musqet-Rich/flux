@@ -35,6 +35,15 @@ const reports =
   'Call flux_notify with level "done" when the task is complete and "blocked" when you cannot ' +
   'proceed.';
 
+// ADR 0061 § 5: the agent, not the box, decides when the phone rings. A routed child's push: true
+// is never sent (its manager decides for it; only urgent rings), and the line says so, so it holds
+// for a child and a session with no manager alike.
+const pushes =
+  'A blocked report goes to the feed only. When it is a showstopper and nobody has responded, ' +
+  "notify again with push: true to ring the operator's phone. Keep urgent: true for what cannot " +
+  'wait for quiet hours to end, such as a production outage. If you report to a manager, it ' +
+  'decides: your push: true is not sent, only urgent is. With no manager, you decide.';
+
 const files =
   'When the operator asked for a deliverable they will want on their device, offer it with ' +
   'flux_file_send; do not offer every file you touch.';
@@ -52,12 +61,13 @@ export interface FluxPromptOptions {
 // The prompt, then what is appended to it (the tree's lines and the Agent's role), if anything.
 const system = (appended?: string, options: FluxPromptOptions = {}): string => {
   const decision = options.ask === false ? decisions.off : decisions.on;
-  const base = [opening, decision, reports, files].join(' ');
+  const base = [opening, decision, reports, pushes, files].join(' ');
   return appended === undefined ? base : `${base}\n\n${appended}`;
 };
 
 export const fluxPrompt: {
   decisions: typeof decisions;
   operatorReply: string;
+  pushes: string;
   system: typeof system;
-} = { decisions, operatorReply, system };
+} = { decisions, operatorReply, pushes, system };

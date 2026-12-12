@@ -36,6 +36,14 @@ const noAsk =
   'question you raise as above is answered by an ordinary message from your parent or the ' +
   'operator.';
 
+// ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field
+// marshal, an orphaned general) decides when the phone rings, so what needs the operator from it
+// always asks to push. A routed general's push is never sent, so it is not told to push.
+const ring =
+  "You decide when the operator's phone rings, for yourself and the sessions under you. Unlike " +
+  'other sessions, send every blocked notify, and any notify whose `needs:` is not exactly ' +
+  '`none`, with push: true, not only a showstopper.';
+
 const wakes = [
   'How wakes work: reports from the sessions under you arrive as messages from the daemon, not ' +
     'from the operator. Each starts `[flux wake] <n> entries; context <k> tokens`, then one line ' +
@@ -108,6 +116,7 @@ export const chainPrompt = (
   const isMarshal = self.parent === undefined;
   const rank = isMarshal ? marshal : general;
   const block = isMarshal ? `${wakes}\n${marshalWakes}` : wakes;
-  const lines = manager ? [noAsk, block, discipline, rank] : [watch];
+  const top = parent === undefined ? [ring] : [];
+  const lines = manager ? [noAsk, ...top, block, discipline, rank] : [watch];
   return [depth, ...reports, ...lines].join('\n\n');
 };
