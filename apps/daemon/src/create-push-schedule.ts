@@ -90,8 +90,9 @@ const send = (s: State, message: PushMessage): Promise<void> => s.o.send(message
 const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<void> => {
   const at = s.now();
   if (!quietHours(settings, at)) {
-    // A live agent push supersedes a held one the next tick would send after it.
-    if (push.chosen === true) s.o.pending.dropSession(push.session);
+    // A live agent push supersedes the agent's held one the next tick would send after it; a
+    // held box notice stays.
+    if (push.chosen === true) s.o.pending.dropChosen(push.session);
     return send(s, push.message);
   }
   s.o.pending.dropSession(push.session);
@@ -101,7 +102,11 @@ const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<v
 
 const offer = (s: State, push: ScheduledPush): Promise<void> => {
   const settings = s.o.settings();
-  if (push.cls === 'urgent') return send(s, push.message);
+  if (push.cls === 'urgent') {
+    // Even in quiet hours: an older held push of the agent's never rings after it.
+    s.o.pending.dropChosen(push.session);
+    return send(s, push.message);
+  }
   if (push.cls === 'needs') return needs(s, push, settings);
   return quietHours(settings, s.now()) ? Promise.resolve() : send(s, push.message);
 };

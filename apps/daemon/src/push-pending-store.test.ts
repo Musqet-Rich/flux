@@ -48,3 +48,28 @@ test('a row this build cannot read is dropped, never pushed', () => {
   expect(store.due(10)).toEqual([]);
   expect(db.prepare('SELECT COUNT(*) AS n FROM push_pending').get()?.['n']).toBe(0);
 });
+
+const message = (seq: number, chosen: unknown): string =>
+  JSON.stringify({ session: 's1', type: 'notify', summary: `q${seq}`, chosen });
+
+// ADR 0061: the chosen mark is read only when it is JSON `true`; dropChosen removes only those.
+test('a chosen mark other than true reads as not chosen; dropChosen leaves those rows', () => {
+  const db = openDatabase(':memory:');
+  const store = pushPendingStore(db);
+  const raw = db.prepare(
+    `INSERT INTO push_pending (session, seq, class, arrived, due, step, message)
+      VALUES ('s1', ?, 'needs', 1, 1, 'held', ?)`,
+  );
+  raw.run(1, message(1, true));
+  raw.run(2, message(2, 'yes'));
+  raw.run(3, message(3, 1));
+  raw.run(-1, JSON.stringify({ session: 's1', type: 'storm', summary: 'storm' }));
+  expect(store.due(1).map((p) => [p.seq, p.chosen])).toEqual([
+    [1, true],
+    [2, undefined],
+    [3, undefined],
+    [-1, undefined],
+  ]);
+  expect([store.dropChosen('s1'), store.dropChosen('s1')]).toEqual([true, false]);
+  expect(store.due(1).map((p) => p.seq)).toEqual([2, 3, -1]);
+});

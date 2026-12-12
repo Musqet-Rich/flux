@@ -282,6 +282,40 @@ test('a live chosen push drops the held one, so the tick sends nothing older aft
   expect(sent).toEqual(['P2']);
 });
 
+// The drop is the agent's only: a live box notice (not chosen) leaves the agent's held push,
+// which the tick still sends.
+test('a live box notice leaves the agent’s held push for the tick', async () => {
+  const { schedule, clock, sent, at } = setup({
+    mutedUntil: new Date(noon + minute).toISOString(),
+  });
+  await schedule.offer({ ...push('needs', 'P1'), chosen: true });
+  clock.now = noon + minute + 5_000;
+  await schedule.offer(push('needs', 'storm', 's1', -1));
+  await at(schedule, minute + 20_000);
+  expect(sent).toEqual(['storm', 'P1']);
+});
+
+// And a live agent push leaves a held box notice, which the tick still sends.
+test('a live chosen push leaves a held box notice for the tick', async () => {
+  const { schedule, clock, sent, at } = setup({
+    mutedUntil: new Date(noon + minute).toISOString(),
+  });
+  await schedule.offer(push('needs', 'storm', 's1', -1));
+  clock.now = noon + minute + 5_000;
+  await schedule.offer({ ...push('needs', 'P2', 's1', 2), chosen: true });
+  await at(schedule, minute + 20_000);
+  expect(sent).toEqual(['P2', 'storm']);
+});
+
+// An urgent push rings even in quiet hours, and drops the agent's older held push with it.
+test('an urgent push drops the agent’s held push, so it never rings after it', async () => {
+  const { schedule, sent, at } = setup(quietNoon);
+  await schedule.offer({ ...push('needs', 'P1'), chosen: true });
+  await schedule.offer({ ...push('urgent', 'prod down', 's1', 2), chosen: true });
+  await at(schedule, 60 * minute);
+  expect(sent).toEqual(['prod down']);
+});
+
 const message = (session: string) => ({ session, type: 'notify', summary: 'x' });
 
 // The chosen mark survives the store; an older build's row, without it, reads as not chosen.

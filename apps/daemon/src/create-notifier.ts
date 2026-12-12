@@ -55,7 +55,8 @@ export interface ScheduledPush {
   cls: PushClass;
   message: PushMessage;
   // The agent chose it (`push: true` or urgent, ADR 0061): it counts towards the session's
-  // 5-minute plain limit when it rings late, and a live one supersedes a held one.
+  // 5-minute plain limit when it rings late, and a live one (urgent, or any outside quiet hours
+  // and a mute) drops the session's held chosen push, leaving a held box notice.
   chosen?: true;
 }
 

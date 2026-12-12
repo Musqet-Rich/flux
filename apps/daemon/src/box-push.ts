@@ -9,7 +9,8 @@ import { boxPushSeq } from './box-push-seq.ts';
 // (create-push-schedule.ts), so a held box push and a held event push replace each other, and the
 // session's cancel paths drop it. A box push is never reminded. So during quiet hours a later
 // notice (a storm, say) can replace an agent's held push: the feed's `push: true` then names a
-// text that never went, the phone getting the notice instead.
+// text that never went, the phone getting the notice instead. Outside them a live agent push (or
+// an urgent one at any time) drops only the agent's held push, never a held box notice.
 //
 // A push about several sessions (a storm) is keyed by its first session only, so only that
 // session's answer, write or view cancels it. Accepted: all that is lost is a held push dropped

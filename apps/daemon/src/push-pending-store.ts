@@ -40,6 +40,8 @@ export interface PushPendingStore {
   drop: (session: string, seq: number) => void;
   // Every pending item of the session goes; true when there was one.
   dropSession: (session: string) => boolean;
+  // The session's held pushes the agent chose go, a box notice's stay; true when there was one.
+  dropChosen: (session: string) => boolean;
   // The items due at `at`, the earliest first.
   due: (at: number) => PendingPush[];
 }
@@ -81,6 +83,10 @@ export const pushPendingStore = (db: DatabaseSync): PushPendingStore => {
   );
   const drop = db.prepare('DELETE FROM push_pending WHERE session = ? AND seq = ?');
   const dropSession = db.prepare('DELETE FROM push_pending WHERE session = ?');
+  // Chosen only when the mark is JSON `true`, as `messageOf` reads it.
+  const dropChosen = db.prepare(
+    `DELETE FROM push_pending WHERE session = ? AND json_type(message, '$.chosen') = 'true'`,
+  );
   const due = db.prepare('SELECT * FROM push_pending WHERE due <= ? ORDER BY due, rowid');
   return {
     put: (p) => {
@@ -93,6 +99,7 @@ export const pushPendingStore = (db: DatabaseSync): PushPendingStore => {
       drop.run(session, seq);
     },
     dropSession: (session) => dropSession.run(session).changes > 0,
+    dropChosen: (session) => dropChosen.run(session).changes > 0,
     due: (at) =>
       due.all(at).flatMap((row) => {
         const item = rowOf(row);
