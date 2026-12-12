@@ -33,3 +33,13 @@ test("with ask off, the field marshal's prompt keeps the blocked notify on the o
     'flux_notify level "blocked" and the question in needs: (status / needs / next), even when you are answering the operator\'s own message.',
   );
 });
+
+// ADR 0061 § 5: every agent, ask on or off, is told a blocked report does not ring by itself,
+// when to ask for a push, what urgent is for and who decides.
+test.each([true, false])('with ask %s the prompt carries the push guidance', (ask) => {
+  const text = fluxPrompt.system(undefined, { ask });
+  expect(text).toContain(fluxPrompt.pushes);
+  expect(fluxPrompt.pushes).toContain('notify again with push: true');
+  expect(fluxPrompt.pushes).toContain('such as a production outage');
+  expect(fluxPrompt.pushes).toContain('A manager decides this for the sessions under it');
+});
