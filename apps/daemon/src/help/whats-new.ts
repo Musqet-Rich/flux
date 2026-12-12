@@ -17,7 +17,7 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
-    version: 'Unreleased',
+    version: '1.7.1',
     bullets: [
       'The note after a compaction tells an agent whose task was done and reported not to report it again.',
       "A write sent while a session compacts itself waits for the turn after the compaction, so the compaction's end no longer reads as that turn stopping without a report.",
@@ -27,6 +27,10 @@ export const whatsNew: WhatsNewSection[] = [
       'flux_pr_wait until checks or clean waits for a read taken after the call, and not the first read after a label change, so arming CI with a label just before waiting no longer reads as done.',
       'A head whose every check was skipped is not finished: a checks wait ends after three minutes saying none ran, and no "checks passed" is logged. A pass on more checks than one already told is told again.',
       "Up in the app's message box recalls only the operator's own messages, not a manager's, a script's or Flux's, so Enter cannot resend one as the operator's.",
+      "A manager's /compact queued behind one the session refused is tried straight after, rather than dropped.",
+      'When writing to a session clears "needs you", the unread marker the app shows for it is up to date.',
+      'pi sessions are told to wait on CI, a review or a merge with flux_pr_wait background: true and end the turn, as Claude sessions are. The refusal of a long blocking wait no longer blames an MCP client.',
+      'Versions follow the SemVer grammar strictly: a malformed pre-release such as rc..1 or rc.01 is refused, and very large pre-release numbers compare correctly.',
     ],
   },
   {
