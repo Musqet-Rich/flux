@@ -90,6 +90,27 @@ test('a review label added just before the arming one does not answer it', async
   expect(await waiting).toMatchObject({ outcome: 'met' });
 });
 
+test('a clean wait on a branch behind its base is stuck while the CI it armed still runs', async () => {
+  const { h, options, later, before, poll } = rig();
+  await h.poller.tick();
+  later(5000);
+  const labellings = [...before.labellings, at('2026-12-04T20:00:04Z')];
+  const running = { at: at('2026-12-04T20:00:07Z') };
+  const behind = {
+    ...before,
+    labellings,
+    suites: [...before.suites, running],
+    checks: 'PENDING',
+    passed: [],
+    running: ['lint', 'test'],
+    mergeState: 'BEHIND',
+  };
+  h.github.set('o/r#7', behind);
+  const waiting = prControl.wait(options, wait('clean'));
+  await poll(behind);
+  expect(await waiting).toMatchObject({ outcome: 'stuck' });
+});
+
 test('a labelling no workflow run follows holds a checks wait for the grace only', async () => {
   const { h, options, later, before, poll } = rig();
   await h.poller.tick();
@@ -144,6 +165,16 @@ test('an unfinished run holds only when a labelling came before it', () => {
   expect(prArming.unanswered(state({ labellings: ['2026-12-04T20:00:04Z'], runs }), late)).toBe(
     true,
   );
+});
+
+test('each recent labelling wants a run of its own, counted from the earliest', () => {
+  const labellings = ['2026-12-04T20:00:02Z', '2026-12-04T20:00:04Z'];
+  const runs = [
+    { at: '2026-12-04T20:00:03Z', done: true },
+    { at: '2026-12-04T20:00:05Z', done: true },
+  ];
+  expect(prArming.unanswered(state({ labellings, runs }), labelled)).toBe(false);
+  expect(prArming.unanswered(state({ labellings, runs: runs.slice(0, 1) }), labelled)).toBe(true);
 });
 
 test('a box clock behind GitHub’s holds an unanswered labelling, not ahead of it', () => {

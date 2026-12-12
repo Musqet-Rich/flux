@@ -11,7 +11,8 @@ import type { PrState } from './pr-poller-parse.ts';
 // 1. a run made at or after the last labelling has not completed, however long it takes; or
 // 2. within `graceMs` of a labelling, fewer runs were made since the earliest such labelling than
 //    there were labellings (a review label added just before the arming one starts a run of its
-//    own). A labelling no workflow listens to (a docs label, a bot's) holds a verdict for the
+//    own). This takes one run per labelling: with two workflows listening for labels, or a run
+//    from another trigger in that span, a labelling's run counts as made a few seconds early. A labelling no workflow listens to (a docs label, a bot's) holds a verdict for the
 //    grace at most, read on the box's clock: one behind GitHub's holds it for the difference too,
 //    one ahead by the grace or more not at all (the box keeps time by NTP).
 // GitHub dates the labellings and suites to the second, so a run in the same second answers.

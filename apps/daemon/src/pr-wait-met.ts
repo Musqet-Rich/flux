@@ -10,7 +10,9 @@ import type { PrState } from './pr-poller-parse.ts';
 // that has shown no check at all, or only skipped ones, for `noChecksGraceMs` (from its first
 // read, or the wait's start if later); null is keep waiting. A `checks` or `clean` verdict is
 // taken only from a firm read (pr-control.ts): one asked for after the wait began, and not the
-// first to show a new label set, whose CI may not be listed yet.
+// first to show a new label set, whose CI may not be listed yet; nor, but for a `clean` wait's
+// conflict, draft or branch behind, one a labelling holds while CI it armed has not completed
+// (pr-arming.ts), and the same for `no_checks`.
 
 export type PrUntil = 'checks' | 'review' | 'clean' | 'merged' | 'change';
 
@@ -88,9 +90,12 @@ const open = (w: Look): boolean | 'stuck' => {
   if (until === 'review') return newReview(from, now);
   if (until === 'change') return reshaped(from, now);
   if (until === 'merged') return false;
-  if (!firm || !onHead(now, sha)) return false;
+  if (!(w.firm ?? true) || !onHead(now, sha)) return false;
+  // A conflict, a draft or a branch behind needs the agent whatever CI a label armed.
+  if (needsAgent.has(now.mergeStateStatus)) return 'stuck';
+  if (!firm) return false;
   if (mergeNow.has(now.mergeStateStatus)) return true;
-  return needsAgent.has(now.mergeStateStatus) || failed(now.checks) ? 'stuck' : false;
+  return failed(now.checks) ? 'stuck' : false;
 };
 
 // One look at a waited-on PR: what it waits for, the state it began at, the read before this one
@@ -107,7 +112,7 @@ export interface Look {
   // Whether a `checks` or `clean` verdict may stand on the read now (pr-control.ts); unknown
   // counts as firm.
   firm?: boolean;
-  // The box's clock at this look, for a labelling whose workflow run has not completed
+  // When GitHub was asked for the read now, for a labelling whose workflow run has not completed
   // (pr-arming.ts); unknown, no labelling holds a verdict.
   nowMs?: number;
 }

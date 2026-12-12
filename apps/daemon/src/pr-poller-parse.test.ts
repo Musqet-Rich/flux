@@ -119,6 +119,24 @@ test('reads when labels were added and the workflow runs on the head, not other 
   });
 });
 
+test('a labelling or a suite with no readable time is left out', () => {
+  const slots = prPollerQuery([{ owner: 'o', name: 'r', number: 1 }]).flatMap((q) => q.slots);
+  const suites = [
+    { createdAt: 'soon', status: 'IN_PROGRESS', workflowRun: {} },
+    { createdAt: '2026-12-04T20:00:07Z', status: 'COMPLETED', workflowRun: {} },
+  ];
+  const p0 = {
+    headRefOid: 'h',
+    timelineItems: { nodes: [{ createdAt: '2026-12-04T20:00:04Z' }, { createdAt: null }] },
+    statusCheckRollup: { state: 'SUCCESS', commit: { oid: 'h', checkSuites: { nodes: suites } } },
+  };
+  const { prs } = prPollerParse(JSON.stringify({ data: { r0: { p0 } } }), slots);
+  expect(prs.get('o/r#1')).toMatchObject({
+    labellings: ['2026-12-04T20:00:04Z'],
+    runs: [{ at: '2026-12-04T20:00:07Z', done: true }],
+  });
+});
+
 // A passing rollup that says it is for `commit`.
 const rollup = (commit: unknown) => ({
   state: 'SUCCESS',

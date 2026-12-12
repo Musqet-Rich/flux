@@ -112,7 +112,9 @@ const checksOf = (pr: Record<string, unknown>): PrState['checks'] => {
 
 const dated = (at: string): boolean => Number.isFinite(Date.parse(at));
 
-// The workflow runs among the head's last check suites, read only from a rollup for the head.
+// The workflow runs among the head's last check suites, read only from a rollup for the head. A run
+// whose status is not `COMPLETED`, or missing, counts as still running: it holds a wait no longer
+// than the wait's own timeout, while a run taken for done could end it on the run before.
 const runsOf = (pr: Record<string, unknown>): { runs?: PrRun[] } => {
   const rollup = pr['statusCheckRollup'];
   const commit = isRecord(rollup) ? rollup['commit'] : null;

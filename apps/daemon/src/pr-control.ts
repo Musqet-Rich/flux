@@ -256,7 +256,7 @@ const judge = (options: PrControlOptions, w: Waiting, seen: PrSighting, states: 
     ...states,
     headAgeMs: headAge(options, seen, w.started),
     firm: firm(seen, w.started),
-    nowMs: clock(options)(),
+    nowMs: Date.parse(seen.asked ?? seen.at),
     ...prior,
     ...(sha === undefined ? {} : { sha }),
   };
