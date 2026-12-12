@@ -32,7 +32,6 @@ const fresh = (): TurnState => ({
   fromSend: false,
   started: false,
   ownEcho: null,
-  operatorTurn: false,
   settle: null,
   queue: Promise.resolve(),
   provenance: turnProvenance.fresh(true),
@@ -139,14 +138,13 @@ test('an echo matching no pending write, or read between turns, changes nothing'
   expect(supervisorTurns.startsTurn(t)).toBe(false);
 });
 
-test("an operator's write folded in by its echo makes the turn the operator's", () => {
+test('a write sent while a turn runs is folded in by its echo', () => {
   const t = fresh();
   supervisorTurns.markWrite(t, { manager: 'm1' }, true, 'go');
   t.state = 'running';
   supervisorTurns.started(t);
   supervisorTurns.markWrite(t, 'operator', false, 'stop that');
   expect(supervisorTurns.echoed(t, 'stop that')).not.toBeNull();
-  expect(supervisorTurns.operatorAt(t)).toBe(true);
 });
 
 test("a write a turn took as its own echoes as that turn's, not as a fold", () => {

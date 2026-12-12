@@ -15,8 +15,8 @@ export type Ephemeral =
   | { type: 'vcs.changed'; session: string; kind: string }
   // The session's context size and level changed, or a turn ended (ADR 0042 § 20). Live only:
   // a device that missed one reads both from its next `SessionSummary`. `contextTokens` is absent
-  // once a `/clear` leaves no size; `contextLevel` is loose like the summary's; `ring` is set
-  // only on a rise from a reading that pushed `context-red`.
+  // once a `/clear` leaves no size; `contextLevel` is loose like the summary's. `ring` is only
+  // ever set by an older box: context is never pushed now (ADR 0060 § 1).
   | {
       type: 'session.context';
       session: string;

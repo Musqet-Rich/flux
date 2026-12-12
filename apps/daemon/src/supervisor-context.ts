@@ -37,12 +37,9 @@ export interface Context extends SupervisorOptions {
   closes: number;
   // Lines are handled strictly in order even though some handlers await git.
   queue: Promise<void>;
-  // The turn running now was started by an operator write, or answered by the operator.
-  operatorTurn: boolean;
   // Who wrote each write still pending (supervisor-turns.ts), oldest first, with the text sent: sent
-  // while a turn ran, each may join that turn or start one of its own, so the running turn counts
-  // as the operator's while any of them is, and a turn that starts with no send behind it takes the
-  // oldest. One whose echo is read while a turn runs was folded into it. `id` is shared with the
+  // while a turn ran, each may join that turn or start one of its own, and a turn that starts with
+  // no send behind it takes the oldest. One whose echo is read while a turn runs was folded into it. `id` is shared with the
   // provenance's record of the same write.
   queued: { from: SendFrom; text: string; id: number }[];
   // The turn running (or about to start) was started by a write, and whether a line has shown it

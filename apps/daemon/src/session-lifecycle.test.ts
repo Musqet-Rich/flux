@@ -329,7 +329,7 @@ test('clear forgets the context size; a restart that changes the model forgets t
   await create('s8', join(worktreesDir, 's8'));
   sessions.setModel('s8', 'opus');
   sessions.addMeterTokens('s8', 3_000_000);
-  ctx.context.reading('s8', 190_000, 200_000, false);
+  ctx.context.reading('s8', 190_000, 200_000);
   expect(sessions.get('s8')).toMatchObject({ contextTokens: 190_000, contextLevel: 'red' });
   await sessionLifecycle.restart(ctx, { session: 's8', model: 'opus', effort: 'high' });
   expect(sessions.context('s8').window).toBe(200_000);

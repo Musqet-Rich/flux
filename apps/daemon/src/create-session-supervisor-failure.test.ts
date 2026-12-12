@@ -4,10 +4,10 @@ import { expect, test } from 'vitest';
 
 import { nudgeHarness, nudgeSettings } from '../test/nudge-harness.ts';
 
-// A nudge sequence's failure reaches the phone however its process goes (ADR 0042 § 20), through
-// the real supervisor and the fake agent replaying a real capture: folded into the exchange's idle
-// push when the held writes go out after it, and pushed on its own when no idle push will come.
-// Each step's limit is the step's own, and a read skips only the nudge and compact turns.
+// A nudge sequence's failure reaches the router once however its process goes (ADR 0042 § 20),
+// through the real supervisor and the fake agent replaying a real capture, and nothing is pushed
+// (ADR 0060 § 1). Each step's limit is the step's own, and a read skips only the nudge and compact
+// turns.
 
 const until = (check: () => boolean): Promise<void> =>
   new Promise((resolve) => {
@@ -31,11 +31,16 @@ const setup = async (env: NodeJS.ProcessEnv) => {
   return { ...h, idles, send };
 };
 
-const crashed = 'Compaction failed (the agent crashed). Context is 20k tokens.';
-const limited = "Compaction failed (the daemon's 10-minute limit). Context is 20k tokens.";
+// The sequence's failures offered to the router: session, level, size, failed.
+const failures = (routed: [string, string, number, boolean][]) =>
+  routed.filter(([, , , failed]) => failed);
+
+// At the size last read: the nudge turn's reading when it ended, else the first turn's.
+const failed = [['s1', 'high', 19_535, true]];
+const failedAfterNudge = [['s1', 'high', 19_996, true]];
 
 // The operator's write is held; the compaction step ends as `env` makes it, and the held write
-// still goes, carrying the failure in its idle push.
+// still goes.
 const heldThrough = async (env: NodeJS.ProcessEnv): Promise<Awaited<ReturnType<typeof setup>>> => {
   const h = await setup(env);
   await h.send('go');
@@ -43,49 +48,47 @@ const heldThrough = async (env: NodeJS.ProcessEnv): Promise<Awaited<ReturnType<t
   await h.send('carry on');
   await until(() => h.idles() === 2);
   expect(h.sent().at(-1)).toBe('carry on');
-  expect(h.pushes).toEqual([]);
   return h;
 };
 
-test("a crash in the compact step, with the operator's write held, is folded into the idle push", async () => {
+test("a crash in the compact step, with the operator's write held, is a failure", async () => {
   const h = await heldThrough({ FLUX_FAKE_EXIT_PREFIX: '/compact' });
-  expect(h.tracker()?.idleNote('s1')).toEqual({ text: crashed, force: true });
+  expect(failures(h.routed)).toEqual(failedAfterNudge);
   await h.supervisor.close();
 });
 
-test("the compact step's limit, with the operator's write held, is folded into the idle push", async () => {
+test("the compact step's limit, with the operator's write held, is a failure", async () => {
   const h = await heldThrough({ FLUX_FAKE_HANG_PREFIX: '/compact' });
-  expect(h.tracker()?.idleNote('s1')).toEqual({ text: limited, force: true });
+  expect(failures(h.routed)).toEqual(failedAfterNudge);
   await h.supervisor.close();
 });
 
-test('a crash after the nudge step ran past its limit is named a crash, not the limit', async () => {
+test('a crash after the nudge step ran past its limit is a failure once', async () => {
   const h = await heldThrough({
     FLUX_FAKE_HANG_PREFIX: 'Flux:',
     FLUX_FAKE_EXIT_PREFIX: '/compact',
   });
-  expect(h.tracker()?.idleNote('s1')).toEqual({ text: crashed, force: true });
+  expect(failures(h.routed)).toEqual(failed);
   await h.supervisor.close();
 });
 
-// A turn the session started itself runs the sequence with nothing held; when the compaction step
-// ends the process too, no idle push follows, so the failure is pushed on its own.
+// A turn the session started itself runs the sequence with nothing held, and the compaction step
+// ends the process too.
 const selfStarted = async (env: NodeJS.ProcessEnv): Promise<Awaited<ReturnType<typeof setup>>> => {
   const h = await setup({ FLUX_FAKE_SELF_TURNS: '1', ...env });
   await h.send('go');
   await until(() => states(h.emitted).at(-1) === 'ended');
-  expect(h.tracker()?.idleNote('s1')).toBeNull();
   return h;
 };
 
-test('a crash in a self-started sequence pushes the failure on its own', async () => {
+test('a crash in a self-started sequence is a failure', async () => {
   const h = await selfStarted({ FLUX_FAKE_EXIT_PREFIX: '/compact' });
-  expect(h.pushes).toEqual([{ session: 's1', type: 'context-red', summary: crashed }]);
+  expect(failures(h.routed)).toEqual(failed);
 });
 
-test("a self-started sequence's compact limit pushes the failure on its own", async () => {
+test("a self-started sequence's compact limit is a failure", async () => {
   const h = await selfStarted({ FLUX_FAKE_HANG_PREFIX: '/compact' });
-  expect(h.pushes).toEqual([{ session: 's1', type: 'context-red', summary: limited }]);
+  expect(failures(h.routed)).toEqual(failed);
 });
 
 // Which of `seqs` a read skips (manager-control.ts), and the seqs of rows of a type.
@@ -112,37 +115,33 @@ test("a write held during the notes turn, and the held writes' reply, stay reada
   await h.supervisor.close();
 });
 
-// The compaction failed with the operator's write held, so its push waits in the batch's idle
-// push; the batch's turn never ends on its own.
-const batchHanging = async (): Promise<Awaited<ReturnType<typeof setup>>> => {
-  const h = await setup({ FLUX_FAKE_EXIT_PREFIX: '/compact', FLUX_FAKE_HANG_PREFIX: 'carry on' });
+// The compaction failed with the operator's write held: the failure is offered as the step ends,
+// before the batch's turn, so however the batch ends it is offered once.
+const batchFailed = async (env: NodeJS.ProcessEnv): Promise<Awaited<ReturnType<typeof setup>>> => {
+  const h = await setup(env);
   await h.send('go');
   await until(() => h.idles() === 1);
   await h.send('carry on');
   await until(() => h.sent().filter((t) => t === 'carry on').length === 1);
+  expect(failures(h.routed)).toEqual(failedAfterNudge);
   return h;
 };
 
-test('an interrupt during the batch drops the folded failure: the operator stopped it themselves', async () => {
-  const h = await batchHanging();
+test('an interrupt during the batch adds nothing', async () => {
+  const h = await batchFailed({
+    FLUX_FAKE_EXIT_PREFIX: '/compact',
+    FLUX_FAKE_HANG_PREFIX: 'carry on',
+  });
   h.supervisor.interrupt();
   await until(() => states(h.emitted).at(-1) === 'ended');
-  expect(h.pushes).toEqual([]);
-  expect(h.tracker()?.idleNote('s1')).toBeNull();
+  expect(failures(h.routed)).toEqual(failedAfterNudge);
 });
 
-test('a close during the batch (a restart, archive or daemon stop) drops the folded failure too', async () => {
-  const h = await batchHanging();
-  await h.supervisor.close();
-  expect(h.pushes).toEqual([]);
-  expect(h.tracker()?.idleNote('s1')).toBeNull();
-});
-
-test('a crash during the batch pushes the folded failure on its own', async () => {
-  const h = await setup({ FLUX_FAKE_HANG_PREFIX: '/compact', FLUX_FAKE_EXIT_PREFIX: 'carry on' });
-  await h.send('go');
-  await until(() => h.idles() === 1);
-  await h.send('carry on');
+test('a crash during the batch adds nothing', async () => {
+  const h = await batchFailed({
+    FLUX_FAKE_HANG_PREFIX: '/compact',
+    FLUX_FAKE_EXIT_PREFIX: 'carry on',
+  });
   await until(() => states(h.emitted).at(-1) === 'ended');
-  expect(h.pushes).toEqual([{ session: 's1', type: 'context-red', summary: limited }]);
+  expect(failures(h.routed)).toEqual(failedAfterNudge);
 });

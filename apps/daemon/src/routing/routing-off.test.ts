@@ -11,8 +11,8 @@ const blocked = { level: 'blocked' as const, summary: 'status: s / needs: a key 
 const rows = (t: RouterHarness, manager: string) =>
   t.entries(manager).map((e) => [e.child, e.kind, e.waking, e.state]);
 
-const told = (t: RouterHarness, session: string, pushed: 'ok' | 'red' = 'ok'): void => {
-  t.sessions.setContext(session, { ...t.sessions.context(session), notified: 'red', pushed });
+const told = (t: RouterHarness, session: string): void => {
+  t.sessions.setContext(session, { ...t.sessions.context(session), notified: 'red' });
 };
 
 const toldAll = (t: RouterHarness, sessions: string[]): void => {
@@ -90,20 +90,9 @@ test('an ask goes as an ask under notifyOnAsk; pushed or held entries are not pu
   expect(t.pushes).toEqual([{ session: 'c', type: 'ask', summary: 'a1' }]);
 });
 
-test('a waking context-high goes as context-red, and counts as told only once pushed', () => {
+// ADR 0060 § 1: context housekeeping is never pushed, so the session is re-armed.
+test('a waking context-high is escalated but never pushed, and is re-armed', () => {
   const t = routerHarness();
-  put(t, 'h1', 'context-high');
-  told(t, 'c');
-  switchTo(t, false);
-  expect([t.pushes, t.sessions.context('c').notified]).toEqual([
-    [{ session: 'c', type: 'context-red', summary: 'h1' }],
-    'red',
-  ]);
-});
-
-test('with every toggle off a waking context-high is not pushed, and is re-armed', () => {
-  const t = routerHarness();
-  t.settings.set({ notifyOnAsk: false, notifyOnIdle: false, notifyOnDone: false });
   put(t, 'h1', 'context-high');
   told(t, 'c');
   switchTo(t, false);

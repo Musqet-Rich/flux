@@ -7,7 +7,7 @@ import { nudgeHarness, nudgeSettings } from '../test/nudge-harness.ts';
 // A manager's `/compact` (ADR 0042 § 20, "Acted on by a manager") through the real supervisor,
 // tracker and held-write store, the fake agent replaying a real capture: refused unless the
 // session is idle, its turn `self`, sent as a compaction step so a write meanwhile is held until it
-// ends, and a failure pushes nothing, since the manager sent it.
+// ends, and its end routes nothing, since the manager sent it.
 
 const until = (check: () => boolean): Promise<void> =>
   new Promise((resolve) => {
@@ -31,7 +31,7 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
   return { ...h, send };
 };
 
-test("a manager's /compact to an idle session is a self turn, and its success pushes nothing", async () => {
+test("a manager's /compact to an idle session is a self turn, and its success routes nothing", async () => {
   const h = await setup();
   await h.send('go');
   await until(() => h.supervisor.state() === 'idle');
@@ -44,7 +44,8 @@ test("a manager's /compact to an idle session is a self turn, and its success pu
   await until(() => h.supervisor.state() === 'idle');
   expect(started(h.emitted)).toEqual([['operator'], ['self']]);
   expect(h.sent()).toEqual(['go', '/compact keep the plan']);
-  expect(h.pushes).toEqual([]);
+  // The only rise offered to the router is the first reading's.
+  expect(h.routed).toEqual([['s1', 'high', 19_535, false]]);
   expect(h.held.sequence('s1')).toBeNull();
   await h.supervisor.close();
 });
@@ -60,8 +61,8 @@ test('a write during it is held and sent after it as its own turn; a hung one fa
   await until(() => h.sent().at(-1) === 'carry on');
   await until(() => h.supervisor.state() === 'idle');
   expect(started(h.emitted)).toEqual([['self'], ['manager:m1']]);
-  expect(h.pushes).toEqual([]);
-  expect(h.tracker()?.idleNote('s1')).toBeNull();
+  // The only rise offered to the router is the first reading's.
+  expect(h.routed).toEqual([['s1', 'high', 19_535, false]]);
   await h.supervisor.close();
 });
 

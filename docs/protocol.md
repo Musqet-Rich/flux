@@ -124,7 +124,7 @@ type Wire =
   | { kind: 'rpc.result'; id: string; ok: false; error: RpcError };
 ```
 
-`alert` is the box's stamp on a live frame that qualifies for a push under the operator's settings (ADR 0042 § 13), set whether or not any device subscribed, and never on a logged event, so `events.sync` and any replay carry none. Today it is set on `ask`, on `notify` `blocked` and `done`, on an `info` whose `needs:` is not `none`, and on `session.state` `idle` after `running`, each under its toggle (ADR 0060 § 1; an urgent `blocked` under none), an idle that ends a turn answering the operator (its push carries the reply, typed `notify`, under `notifyOnDone`, or its trailing question, typed `ask`, under `notifyOnAsk`; never while a connection's `presence.set` shows that session; ADR 0049), on an idle that carries a folded context push, and on the `session.context` frame that carries `ring: true`. A device that saw `hello.alerts: true` rings on the stamp alone; with an older box it applies those rules itself.
+`alert` is the box's stamp on a live frame that qualifies for a push under the operator's settings (ADR 0042 § 13), set whether or not any device subscribed, and never on a logged event, so `events.sync` and any replay carry none. Today it is set on `ask`, on `notify` `blocked` and `done`, on an `info` whose `needs:` is not `none`, and on `session.state` `idle` after `running`, each under its toggle (ADR 0060 § 1; an urgent `blocked` under none), an idle that ends a turn answering the operator (its push carries the reply, typed `notify`, under `notifyOnDone`, or its trailing question, typed `ask`, under `notifyOnAsk`; never while a connection's `presence.set` shows that session; ADR 0049). It is never set on context housekeeping (ADR 0060 § 1). A device that saw `hello.alerts: true` rings on the stamp alone; with an older box it applies those rules itself.
 
 ```ts
 interface RpcError {
@@ -424,7 +424,7 @@ type Ephemeral =
       contextTokens?: number;
       contextLevel: string;
       ring?: true;
-    } // the session's context size and level (ADR 0042 § 20): at each turn end, on a level change, and for every session with a size when a threshold changes
+    } // the session's context size and level (ADR 0042 § 20): at each turn end, on a level change, and for every session with a size when a threshold changes; `ring` is no longer set (ADR 0060 § 1), and a device ignores it from an older box
   | {
       type: 'session.attention';
       session: string;
@@ -738,7 +738,7 @@ Held writes (ADR 0042 § 20, build step 1) are additive in the same way: `msg.us
 
 Turn provenance (ADR 0042 § 4, build step 2) is additive in the same way: `turn.started` is one new event type whose fields are optional (`provenance`, loose strings; `writes`, seqs), so a later source never fails a guard, and `protocol` stays 2. A cached device that predates it shows each one as an unknown row (its type, the payload behind a tap) until it updates.
 
-Context size (ADR 0042 § 20, build step 1) is additive in the same way: `turn.ended.contextTokens`, `SessionSummary.contextTokens`, `contextLevel` and `compactedAt`, `hello.context`, the two optional threshold settings and the live-only `session.context` ephemeral are all new optional fields or a new ephemeral, so `protocol` stays 2. A cached older device drops the unknown frame, ignores the new fields and never sends the new settings keys (it patches only the fields it knows); a newer device offers the thresholds only when `hello.context` is true, since an older daemon's patch guard refuses unknown keys. The `context-red` push (the box's Web Push payload, not a wire message) has a type an older service worker does not know, so it shows under its default title.
+Context size (ADR 0042 § 20, build step 1) is additive in the same way: `turn.ended.contextTokens`, `SessionSummary.contextTokens`, `contextLevel` and `compactedAt`, `hello.context`, the two optional threshold settings and the live-only `session.context` ephemeral are all new optional fields or a new ephemeral, so `protocol` stays 2. A cached older device drops the unknown frame, ignores the new fields and never sends the new settings keys (it patches only the fields it knows); a newer device offers the thresholds only when `hello.context` is true, since an older daemon's patch guard refuses unknown keys. The box no longer sends the `context-red` push (the box's Web Push payload, not a wire message; ADR 0060 § 1); an older box still may, and an older service worker shows it under its default title.
 
 The alert stamp (ADR 0042 § 13) is additive in the same way: the envelope's `alert` and `hello.alerts` are new optional fields, so `protocol` stays 2. A cached older device ignores both and rings by its own rule; a newer device with an older box sees no `hello.alerts` and does the same. The stamp, the flag and the device's ring shipped in one release, so no box stamps without devices that honour it, and no device waits on a stamp no box sends.
 

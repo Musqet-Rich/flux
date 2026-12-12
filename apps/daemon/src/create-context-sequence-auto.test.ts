@@ -50,25 +50,23 @@ test('due with a write behind the turn, it runs before the next turn-starting wr
   expect(prompts(h)).toEqual([compact, 'carry on']);
 });
 
-test('red is not pushed while the compaction is due, only when still red after it', async () => {
+test('still red after the due compaction is a failure', async () => {
   const h = manager();
   h.read(320_000);
-  expect(h.tracker.pushes).toEqual([]);
+  expect(h.tracker.failures()).toEqual([]);
   await h.sequence.turnEnded(ended);
   await lands(h, 250_000, 310_000);
-  expect(h.tracker.pushes.map((p) => p.summary)).toEqual([
-    'Still red after compacting: context is 310k tokens.',
-  ]);
+  expect(h.tracker.failures()).toEqual([['s1', 'red', 310_000, true]]);
 });
 
-test('a compaction landing near the cap switches it off, so the next red crossing pushes', async () => {
+test('a compaction landing near the cap switches it off, so the next red crossing is not due', async () => {
   const h = manager();
   h.read(200_000);
   await h.sequence.turnEnded(ended);
   await lands(h, 200_000, 265_000);
   h.read(330_000);
   expect(await h.sequence.turnEnded(ended)).toBe(false);
-  expect(h.tracker.pushes).toHaveLength(1);
+  expect(h.tracker.routed.at(-1)).toEqual(['s1', 'red', 330_000, false]);
 });
 
 test('three errored attempts count as a failure: told at red, retried only after growth', async () => {
@@ -84,15 +82,13 @@ test('three errored attempts count as a failure: told at red, retried only after
   await h.sequence.turnEnded(errored);
   // The held write goes after the errored attempt; its turn's end does not retry either.
   expect(await h.sequence.turnEnded(ended)).toBe(false);
-  expect(h.tracker.pushes).toEqual([]);
+  expect(h.tracker.failures()).toEqual([]);
   await autoHarness.hold(h, 'wake two', true);
   await h.sequence.turnEnded(errored);
   expect(prompts(h)).toEqual([compact, compact, 'wake one', compact, 'wake two']);
   expect(auto(h)).toMatchObject({ due: 0, uncapped: 1, trigger_tokens: 370_000 });
   await h.sequence.turnEnded(ended);
-  expect(h.tracker.tracker.idleNote('s1')).toMatchObject({
-    text: expect.stringContaining('three errored attempts in a row'),
-  });
+  expect(h.tracker.failures()).toEqual([['s1', 'red', 320_000, true]]);
   expect(await h.sequence.turnEnded(ended)).toBe(false);
 });
 
@@ -114,11 +110,11 @@ test('a clear resets the trigger to 100k', async () => {
   expect(auto(h)).toBeUndefined();
 });
 
-test('a manager on a harness with no /compact is pushed at red as any session', async () => {
+test('a manager on a harness with no /compact is never due, and its red rise goes to the router', async () => {
   const h = manager('pi');
   h.read(320_000);
   expect(await h.sequence.turnEnded(ended)).toBe(false);
-  expect(h.tracker.pushes).toHaveLength(1);
+  expect(h.tracker.routed).toEqual([['s1', 'red', 320_000, false]]);
 });
 
 test('a manager whose breaker is tripped is not sent its compaction; it waits for the next write', async () => {

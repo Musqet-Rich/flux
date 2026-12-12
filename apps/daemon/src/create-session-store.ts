@@ -44,9 +44,10 @@ export interface SessionRecord extends SessionSummary {
 // A session's context columns (ADR 0042 § 20, create-context-tracker.ts). `tokens` is the size
 // shown, a compaction's `postTokens` while the first reading after it is pending; `held` is the
 // size before that compaction, which every rule reads meanwhile, and `level` stays its level.
-// `window` is the model's, when known; `notified` is the highest level already acted on (pushed,
+// `window` is the model's, when known; `notified` is the highest level already acted on (routed,
 // or raised silently), lowered only by the rules in § 20. `nudged` is the highest level a nudge
-// sequence has acted on, `pushed` the highest level the phone has been told of. `baseline` is the
+// sequence has acted on. The `context_pushed` column, the level the phone was told of, is no
+// longer read or written: nothing about context is pushed (ADR 0060 § 1). `baseline` is the
 // size after the last compaction (or a sequence's failed one), from which growth of 50k re-arms a
 // column still at a level, once each (`rearm`), so a compaction landing near a threshold never
 // leaves the session to grow unflagged.
@@ -58,7 +59,6 @@ export interface ContextState {
   notified: ContextLevel;
   compactedAt: string | null;
   nudged: ContextLevel;
-  pushed: ContextLevel;
   baseline: number | null;
   rearm: { notified: boolean; nudged: boolean };
 }
@@ -189,7 +189,7 @@ const stateOf = (value: unknown): SessionState => {
 const columns =
   'session, title, repo, worktree, branch, base, agent, model, effort, role, tools, manager, agent_session_id, state, archived, created_at, updated_at, opener, parent, chain';
 const contextColumns =
-  'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, context_pushed, compacted_tokens, context_rearm';
+  'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
 const readColumns = `${columns}, head, down, meter, preview_url, was_under, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
@@ -215,7 +215,6 @@ const contextOf = (row: Record<string, unknown>): ContextState => ({
   notified: levelOf(row['context_notified']),
   compactedAt: stringOrUndefined(row['compacted_at']) ?? null,
   nudged: levelOf(row['context_nudged']),
-  pushed: levelOf(row['context_pushed']),
   baseline: intOrNull(row['compacted_tokens']),
   rearm: rearmOf(row['context_rearm']),
 });
@@ -447,7 +446,6 @@ const contextValues = (c: ContextState): (string | number | null)[] => [
   c.notified,
   c.compactedAt,
   c.nudged,
-  c.pushed,
   c.baseline,
   rearmBits(c.rearm),
 ];

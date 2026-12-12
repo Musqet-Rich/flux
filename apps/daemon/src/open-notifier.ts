@@ -29,8 +29,8 @@ const notifyEnabled =
     return kind === 'idle' ? flux.notifyOnIdle : flux.notifyOnDone;
   };
 
-// The operator's toggles, read per event, the context tracker's line for an idle push (ADR 0042
-// § 20), the router's phone rule for a routed box (§ 13), and whether each turn answers the
+// The operator's toggles, read per event, the router's phone rule for a routed box (ADR 0042
+// § 13), and whether each turn answers the
 // operator and whether a device shows its session, so an operator turn's reply is its status
 // (ADR 0049). The supervisor pool is built after the notifier, so it is reached through a getter.
 // The box's own pushes (`notifier.push`) go through the schedule too (box-push.ts).
@@ -54,7 +54,6 @@ export const openNotifier = async (
     push: services.push,
     subject,
     enabled: notifyEnabled(services),
-    idleNote: services.context.idleNote,
     rule: services.router.judge,
     answering: answersOperator(pool),
     viewing: presence.viewing,

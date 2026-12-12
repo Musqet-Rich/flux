@@ -27,8 +27,7 @@ export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from 
 // alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end. A
 // `chain` manager is never nudged: its due auto-compact (ADR 0042 § 12) runs as that step alone.
 
-const { afterNudge, begin, causes, deliverNext, dropInFlight, endCompaction, sendNudge } =
-  sequenceSteps;
+const { afterNudge, begin, deliverNext, dropInFlight, endCompaction, sendNudge } = sequenceSteps;
 const { abandon, clear, eligible, finish, levelNow, managed, persist, skipTo, taken, waiting } =
   sequenceRun;
 
@@ -52,9 +51,10 @@ const heldNow = (s: Seq): number => waiting(s, s.run).length;
 // harness turn running first).
 const preparing = (run: Run): boolean => run.phase === 'nudge' && run.step === 0 && !run.waitTurn;
 
-const crashCause = (run: Run, cause: string): string => {
-  if (run.limit) return causes.limit;
-  return cause === 'unstarted' ? causes.unstarted : causes.crash;
+// How a compaction step ended: landed, else errored (an API error, a usage limit) or failed.
+const outcomeOf = (run: Run, errored: boolean): 'succeeded' | 'errored' | 'failed' => {
+  if (run.landed) return 'succeeded';
+  return errored ? 'errored' : 'failed';
 };
 
 // Only a turn's own lines show the agent took what it was sent, never a background task's notice
@@ -84,8 +84,7 @@ const turnEnded = async (s: Seq, run: Run, end: TurnEnd): Promise<boolean> => {
       waitOn(s, run);
       return true;
     }
-    if (run.landed) return endCompaction(s, run, 'succeeded', '');
-    return endCompaction(s, run, end.errored ? 'errored' : 'failed', causes.boundary);
+    return endCompaction(s, run, outcomeOf(run, end.errored));
   }
   // A write held while the batch was being sent goes after the batch's turn.
   if (run.phase === 'deliver' || heldNow(s) > 0) {
@@ -160,8 +159,7 @@ const exited = async (
   if (run.phase === 'nudge' && run.waitTurn) return sendNudge(s, run);
   if (run.phase === 'nudge' && run.limit) return afterNudge(s, run);
   if (run.phase === 'nudge' || run.phase === 'compact') {
-    if (run.landed) return endCompaction(s, run, 'succeeded', '');
-    return endCompaction(s, run, 'failed', crashCause(run, cause));
+    return endCompaction(s, run, outcomeOf(run, false));
   }
   if (run.phase === 'deliver' || heldNow(s) > 0) return deliverNext(s, run);
   finish(s, run);

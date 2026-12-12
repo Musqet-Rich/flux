@@ -6,7 +6,6 @@ import { entryText } from '../routing/entry-text.ts';
 import type { InboxEntry } from '../routing/inbox-entry.ts';
 import { overrideParts } from '../routing/override-parts.ts';
 import { phoneEntry } from '../routing/phone-entry.ts';
-import { unrouteContext } from '../routing/unroute-context.ts';
 import type { PushFold } from '../routing/create-push-fold.ts';
 import type { EscalationEdges, EscalationOptions } from './create-escalation.ts';
 
@@ -76,8 +75,6 @@ const onceOf = (o: Options, state: SidesState, send: Send) => {
     if (e.askId !== null && state.asks.has(e.askId)) return true;
     const sent = phone(e);
     if (sent && e.askId !== null) state.asks.add(e.askId);
-    // A `context-high` entry pushed counts as heard at its level (§ 20's `contextPushed`).
-    if (sent && e.kind === 'context-high') unrouteContext.pushed(o.sessions, e.child);
     return sent;
   };
 };

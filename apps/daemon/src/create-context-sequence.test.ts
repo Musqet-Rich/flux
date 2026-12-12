@@ -120,33 +120,26 @@ test('steps past their limit are interrupted; the compaction still goes, then co
   expect(h.interrupts).toHaveLength(2);
   expect(await h.sequence.exited('other')).toBe(true);
   expect(h.delivered[2]?.prompt).toBe('carry on');
-  // The operator's write was held, so the failure rides the exchange's idle push.
-  expect(h.tracker.pushes).toEqual([]);
-  expect(h.tracker.tracker.idleNote('s1')).toEqual({
-    text: "Compaction failed (the daemon's 10-minute limit). Context is 200k tokens.",
-    force: true,
-  });
+  expect(h.tracker.failures()).toEqual([['s1', 'high', 200_000, true]]);
 });
 
-test("a crash nobody caused fails the compaction, pushes, and the manager's write still goes", async () => {
+test("a crash nobody caused fails the compaction, and the manager's write still goes", async () => {
   const h = sequenceHarness();
   h.read(200_000);
   await h.sequence.hold(write(1, 'carry on', manager), true);
   expect(await h.sequence.exited('other')).toBe(true);
   expect(h.delivered[1]).toEqual({ prompt: 'carry on', from: { manager: 'm1' }, starts: true });
-  expect(h.tracker.pushes.map((p) => p.summary)).toEqual([
-    'Compaction failed (the agent crashed). Context is 200k tokens.',
-  ]);
-  expect(h.tracker.sessions.context('s1')).toMatchObject({ baseline: 200_000, pushed: 'high' });
+  expect(h.tracker.failures()).toEqual([['s1', 'high', 200_000, true]]);
+  expect(h.tracker.sessions.context('s1')).toMatchObject({ baseline: 200_000, notified: 'high' });
 });
 
-test('an errored compaction writes nothing and pushes nothing, and the writes still go', async () => {
+test('an errored compaction writes nothing and routes nothing, and the writes still go', async () => {
   const h = await started();
   await h.sequence.turnEnded(ended);
   expect(await h.sequence.turnEnded({ ...ended, errored: true })).toBe(true);
   expect(h.delivered[2]?.prompt).toBe('carry on');
   expect(h.tracker.sessions.context('s1')).toMatchObject({ nudged: 'ok', baseline: null });
-  expect(h.tracker.pushes).toEqual([]);
+  expect(h.tracker.failures()).toEqual([]);
 });
 
 test('a close leaves the held writes; after a self-update they go, or the sequence runs again', async () => {

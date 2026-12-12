@@ -36,7 +36,6 @@ const grow = (
   const next = { ...c, rearm: { ...c.rearm } };
   if (next.rearm.notified && fires(next.notified)) {
     next.notified = below(next.notified);
-    next.pushed = contextLevel.min(next.pushed, next.notified);
     next.rearm.notified = false;
   }
   if (next.rearm.nudged && fires(next.nudged)) {
@@ -80,7 +79,6 @@ const postCompaction = (
     ...c,
     notified,
     nudged,
-    pushed: contextLevel.min(c.pushed, notified),
     baseline: size,
     rearm: { notified: true, nudged: true },
   };

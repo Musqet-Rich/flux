@@ -263,10 +263,10 @@ const emitter =
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
 // session-less ephemeral broadcast, and the command runner (ADR 0026) that broadcasts through it.
-// The context tracker (ADR 0042 § 20) sends its frames and its push through the same two, and the
-// PR poller (ADR 0045) its `pr.changed` appends through the first.
+// The context tracker (ADR 0042 § 20) sends its frames through the second, and the PR poller
+// (ADR 0045) its `pr.changed` appends through the first.
 const signals = (
-  notifier: Pick<Notifier, 'notify' | 'push' | 'ephemeralFrame'>,
+  notifier: Pick<Notifier, 'notify' | 'push'>,
   transport: () => HostTransport,
   config: DaemonConfig,
   services: Pick<
@@ -282,9 +282,8 @@ const signals = (
   > & { update: Pick<DaemonUpdate, 'observe'> },
 ) => {
   const { context, router, attention } = services;
-  // A context frame the tracker marked to ring carries the stamp too (create-notifier.ts).
   const emitEphemeral = (data: Ephemeral): void =>
-    void transport().broadcast(notifier.ephemeralFrame(data));
+    void transport().broadcast({ kind: 'ephemeral', data });
   const shell = createShellRunner({ reposDir: config.reposDir, emitEphemeral });
   const emit = emitter(notifier, transport, services);
   const gate = config.chainGate === undefined ? {} : { chainGate: config.chainGate };
@@ -292,8 +291,7 @@ const signals = (
   attention.connect({ emitEphemeral, ...gate });
   services.holds.connect({ push: notifier.push, changed: attention.treeChanged, ...gate });
   context.auto?.connect(gate);
-  const { contextHigh: routeHigh, contextReleased: released } = router;
-  context.connect({ emitEphemeral, push: notifier.push, routeHigh, released });
+  context.connect({ emitEphemeral, routeHigh: router.contextHigh });
   const read = config.claudeAccount;
   if (read !== undefined) services.accountUsage.connect({ read, emitEphemeral });
   services.prPoller.connect(emit);

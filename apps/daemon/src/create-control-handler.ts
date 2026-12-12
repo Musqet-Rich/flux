@@ -102,11 +102,7 @@ const ask = async (
   supervisor.waiting(true);
   const open = { askId, session, question, ...choices };
   const answer = await options.asks.ask(open, timeoutMs, signal);
-  // The operator's own answer puts them at the session (ADR 0042 § 20); a manager's does not.
-  supervisor.waiting(
-    false,
-    answer.by === 'device' && answer.manager === undefined ? 'operator' : 'other',
-  );
+  supervisor.waiting(false);
   append({ type: 'ask.answered', payload: { askId, ...answer } });
   // A manager's answer (ADR 0042 § 9) is audited after the answer itself, on the asking
   // session's log, so the timeline reads the answer and then who gave it.

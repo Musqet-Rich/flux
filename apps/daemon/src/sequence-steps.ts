@@ -216,13 +216,8 @@ const sendResume = async (s: Seq, run: Run): Promise<boolean> => {
 type Outcome = 'succeeded' | 'failed' | 'errored';
 
 // The compaction step ended. An errored one (an API error, a usage limit) writes no column and
-// pushes nothing, so the sequence runs again at the next turn-starting write.
-const endCompaction = async (
-  s: Seq,
-  run: Run,
-  outcome: Outcome,
-  cause: string,
-): Promise<boolean> => {
+// routes nothing, so the sequence runs again at the next turn-starting write.
+const endCompaction = async (s: Seq, run: Run, outcome: Outcome): Promise<boolean> => {
   const { held, session, tracker } = s.host;
   clear(run);
   const writes = held.held(session);
@@ -230,10 +225,8 @@ const endCompaction = async (
   const ran = tracker.auto?.ran(session, outcome, run.auto) ?? outcome;
   const counted = run.auto ? ran : outcome;
   if (counted !== 'errored' && run.managerSent === null) {
-    const fold = writes.length === 0 || writes.some((w) => w.sender.kind === 'operator');
     const seen = contextLevel.max(run.seen, levelNow(s));
-    const why = counted === outcome ? cause : causes.errored;
-    tracker.sequenceEnded(session, { outcome: counted, seen, cause: why, fold });
+    tracker.sequenceEnded(session, { outcome: counted, seen });
     held.setSkipNudge(session, false);
   }
   skipTo(s, run, s.host.lastSeq());
@@ -241,14 +234,6 @@ const endCompaction = async (
   persist(s, run);
   if (outcome === 'succeeded' && run.resume && writes.length === 0) return sendResume(s, run);
   return deliverNext(s, run);
-};
-
-const causes = {
-  boundary: 'no compaction boundary',
-  crash: 'the agent crashed',
-  unstarted: 'the agent could not be started',
-  limit: "the daemon's 10-minute limit",
-  errored: 'three errored attempts in a row',
 };
 
 export const sequenceSteps: {
@@ -260,7 +245,6 @@ export const sequenceSteps: {
   afterNudge: typeof afterNudge;
   deliverNext: typeof deliverNext;
   endCompaction: typeof endCompaction;
-  causes: typeof causes;
 } = {
   begin,
   managerCompact,
@@ -270,5 +254,4 @@ export const sequenceSteps: {
   afterNudge,
   deliverNext,
   endCompaction,
-  causes,
 };

@@ -76,7 +76,8 @@ test('an operator write over a threshold waits for a notes turn and a compaction
     [nudge?.seq, ended[0]?.seq],
     [compact?.seq, ended[1]?.seq],
   ]);
-  expect(h.pushes).toEqual([]);
+  // The first reading's rise is offered to the router; the compaction that followed adds nothing.
+  expect(h.routed).toEqual([['s1', 'high', 19_535, false]]);
   const exclude = await readFile(join(h.worktree, '.git', 'info', 'exclude'), 'utf8');
   expect(exclude.split('\n')).toContain('/.flux/');
   await h.supervisor.close();
@@ -101,7 +102,7 @@ test('a turn the session started itself ends over a threshold, so the sequence r
   await h.supervisor.close();
 });
 
-test("a compaction that does nothing fails: a manager's held write still goes, and the phone is told", async () => {
+test("a compaction that does nothing fails: a manager's held write still goes, and the router hears", async () => {
   const h = await setup('compact-no-op');
   await h.supervisor.send('go', [], [], null, [], 'operator');
   await until(() => h.idles() === 1);
@@ -109,34 +110,31 @@ test("a compaction that does nothing fails: a manager's held write still goes, a
   expect(h.supervisor.holdsOperator()).toBe(false);
   await until(() => h.idles() === 2);
   expect(h.sent().at(-1)).toBe('carry on');
-  expect(h.pushes).toEqual([
-    {
-      session: 's1',
-      type: 'context-red',
-      summary: 'Compaction failed (no compaction boundary). Context is 20k tokens.',
-    },
+  // Nothing is pushed (ADR 0060 § 1): a routed session's manager would get a waking entry.
+  expect(h.routed).toEqual([
+    ['s1', 'high', 19_645, false],
+    ['s1', 'high', 19_645, true],
   ]);
-  // Growth of 50k from where it failed nudges and pushes again, once.
+  // Growth of 50k from where it failed nudges again, once.
   expect(h.sessions.context('s1')).toMatchObject({
     nudged: 'high',
     baseline: 19_645,
-    pushed: 'high',
+    notified: 'high',
   });
   expect(h.supervisor.holds(seq)).toBe(false);
   await h.supervisor.close();
 });
 
-test("with the operator's write held, a failed compaction is folded into the exchange's idle push", async () => {
+test("with the operator's write held, a failed compaction pushes nothing and goes to the router", async () => {
   const h = await setup('compact-no-op');
   await h.supervisor.send('go', [], [], null, [], 'operator');
   await until(() => h.idles() === 1);
   await h.supervisor.send('carry on', [], [], null, [], 'operator');
   await until(() => h.idles() === 2);
-  expect(h.pushes).toEqual([]);
-  expect(h.tracker()?.idleNote('s1')).toEqual({
-    text: 'Compaction failed (no compaction boundary). Context is 20k tokens.',
-    force: true,
-  });
+  expect(h.routed).toEqual([
+    ['s1', 'high', 19_645, false],
+    ['s1', 'high', 19_645, true],
+  ]);
   await h.supervisor.close();
 });
 

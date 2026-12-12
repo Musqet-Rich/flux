@@ -1,7 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
-import type { IdleNote } from './context-pushes.ts';
 import { createDeviceStore } from './create-device-store.ts';
 import { createNotifier } from './create-notifier.ts';
 import { createPushStore } from './create-push-store.ts';
@@ -34,7 +33,6 @@ const event = (type: FluxEvent['type'], payload: unknown, session = 's1'): FluxE
 const setup = async (
   statusFor: (url: string) => number,
   muted: string[] = [],
-  idleNote?: (session: string) => IdleNote | null,
   rule?: PhoneRule,
 ) => {
   const db = openDatabase(':memory:');
@@ -47,7 +45,6 @@ const setup = async (
     push,
     subject: 'mailto:ops@example.com',
     enabled: (kind) => !muted.includes(kind),
-    ...(idleNote === undefined ? {} : { idleNote }),
     ...(rule === undefined ? {} : { rule }),
     fetch: (input) => {
       posted.push(urlOf(input));
@@ -89,52 +86,7 @@ test('forgets subscriptions the push service reports gone', async () => {
 
 test('a push of its own goes to every subscription as given', async () => {
   const { posted, notifier } = await setup(() => 201);
-  await notifier.push({ session: 's1', type: 'context-red', summary: 'Context is 320k tokens' });
-  expect(posted).toHaveLength(2);
-});
-
-// The note rides on the idle push only, asked once as a turn goes idle.
-test('the idle push asks for its note, and nothing else does', async () => {
-  const asked: string[] = [];
-  const note = (session: string): IdleNote => {
-    asked.push(session);
-    return { text: 'Context is 320k tokens (red).', force: false };
-  };
-  const { posted, notifier } = await setup(() => 201, [], note);
-  await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' })).sent;
-  await notifier.notify(event('session.state', { state: 'running' })).sent;
-  await notifier.notify(event('session.state', { state: 'idle' })).sent;
-  expect(asked).toEqual(['s1']);
-  expect(posted).toHaveLength(4);
-});
-
-// With the idle push muted the note is still taken as the turn goes idle, so it cannot ride a
-// later turn's idle push once the trigger is back on.
-test('a muted idle push still takes its note', async () => {
-  const asked: string[] = [];
-  const note = (session: string): null => {
-    asked.push(session);
-    return null;
-  };
-  const { posted, notifier } = await setup(() => 201, ['idle'], note);
-  await notifier.notify(event('session.state', { state: 'running' })).sent;
-  await notifier.notify(event('session.state', { state: 'idle' })).sent;
-  expect(asked).toEqual(['s1']);
-  expect(posted).toHaveLength(0);
-});
-
-// ADR 0042 § 20: a push folded into the idle push (a failed compaction while the operator was in
-// the exchange) forces it out even with idle pushes muted, once.
-test('a forced note sends the idle push even with idle pushes muted', async () => {
-  const note = vi
-    .fn<(session: string) => IdleNote | null>()
-    .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
-    .mockReturnValue(null);
-  const { posted, notifier } = await setup(() => 201, ['idle'], note);
-  await notifier.notify(event('session.state', { state: 'running' })).sent;
-  await notifier.notify(event('session.state', { state: 'idle' })).sent;
-  await notifier.notify(event('session.state', { state: 'running' })).sent;
-  await notifier.notify(event('session.state', { state: 'idle' })).sent;
+  await notifier.push({ session: 's1', type: 'held', summary: 'still held after 2 hours' });
   expect(posted).toHaveLength(2);
 });
 
@@ -156,21 +108,6 @@ test('judges each event at once, subscribed or not', async () => {
   expect(posted).toEqual([]);
 });
 
-// ADR 0042 §§ 13, 20: the context frame the tracker marked to ring carries the stamp; no other
-// ephemeral does.
-test('a ringing context frame carries the alert stamp, and only that one', async () => {
-  const { notifier } = await setup(() => 201);
-  const red = { type: 'session.context', session: 's1', contextLevel: 'red' } as const;
-  expect(notifier.ephemeralFrame({ ...red, ring: true })).toEqual({
-    kind: 'ephemeral',
-    data: { ...red, ring: true },
-    alert: true,
-  });
-  expect(notifier.ephemeralFrame(red)).toEqual({ kind: 'ephemeral', data: red });
-  const typing = { type: 'typing', session: 's1', deviceId: 'd' } as const;
-  expect(notifier.ephemeralFrame(typing)).toEqual({ kind: 'ephemeral', data: typing });
-});
-
 // ADR 0042 § 13: with routing on the router's rule overrules the flat one, per event.
 const verdicts: Record<string, PhoneVerdict> = {
   ask: { kind: 'mute' },
@@ -179,10 +116,9 @@ const verdicts: Record<string, PhoneVerdict> = {
 };
 
 const rule: PhoneRule = (e) => verdicts[e.type] ?? { kind: 'flat' };
-const mute = (): PhoneVerdict => ({ kind: 'mute' });
 
 test("a phone rule's verdict decides: mute, push under its triggers or always, else flat", async () => {
-  const { posted, notifier } = await setup(() => 201, ['done', 'idle'], undefined, rule);
+  const { posted, notifier } = await setup(() => 201, ['done', 'idle'], rule);
   const judged = [
     event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }),
     event('notify', { level: 'blocked', summary: 'merge?' }),
@@ -193,25 +129,6 @@ test("a phone rule's verdict decides: mute, push under its triggers or always, e
   expect(judged.map((j) => j.alert)).toEqual([false, true, true, false, false]);
   await Promise.all(judged.map(async (j) => j.sent));
   expect(posted).toHaveLength(4);
-});
-
-// A routed session's muted idle still takes its note, and a forced one still goes, idle pushes off
-// or not: it carries a push folded into it (§ 20), not the session's own outcome.
-test('a muted idle takes its note, and sends only a forced one', async () => {
-  const note = vi
-    .fn<(session: string) => IdleNote | null>()
-    .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
-    .mockReturnValue({ text: 'Context is 320k tokens (red).', force: false });
-  const { posted, notifier } = await setup(() => 201, ['idle'], note, mute);
-  const turn = () => [
-    notifier.notify(event('session.state', { state: 'running' })),
-    notifier.notify(event('session.state', { state: 'idle' })),
-  ];
-  const judged = [...turn(), ...turn()];
-  expect(judged.map((j) => j.alert)).toEqual([false, true, false, false]);
-  await Promise.all(judged.map(async (j) => j.sent));
-  expect(note).toHaveBeenCalledTimes(2);
-  expect(posted).toHaveLength(2);
 });
 
 const all = (): never => {
@@ -244,8 +161,7 @@ test('a failure to judge or to send is logged, never thrown', async () => {
   await expect(stamped.sent).resolves.toBeUndefined();
 });
 
-// A relay's end pushes in the idle's stead and carries the idle's note, forced or not, so the
-// idle after it sends nothing more.
+// A relay's end pushes in the idle's stead, under the idle's toggle, as progress.
 const ended: PhoneVerdict = {
   kind: 'push',
   on: ['idle'],
@@ -253,12 +169,8 @@ const ended: PhoneVerdict = {
 };
 const relay: PhoneRule = (e) => (e.type === 'turn.ended' ? ended : { kind: 'mute' });
 
-test("a push of the idle's kind carries its note; the idle after it sends none", async () => {
-  const note = vi
-    .fn<(session: string) => IdleNote | null>()
-    .mockReturnValueOnce({ text: 'Compaction failed (the agent crashed).', force: true })
-    .mockReturnValue(null);
-  const { posted, notifier } = await setup(() => 201, ['idle'], note, relay);
+test("a push of the idle's kind goes under notifyOnIdle; the muted idle after it sends none", async () => {
+  const { posted, notifier } = await setup(() => 201, [], relay);
   const judged = [
     notifier.notify(event('session.state', { state: 'running' })),
     notifier.notify(event('turn.ended', {})),
@@ -267,4 +179,6 @@ test("a push of the idle's kind carries its note; the idle after it sends none",
   expect(judged.map((j) => j.alert)).toEqual([false, true, false]);
   await Promise.all(judged.map(async (j) => j.sent));
   expect(posted).toHaveLength(2);
+  const off = await setup(() => 201, ['idle'], relay);
+  expect(off.notifier.notify(event('turn.ended', {})).alert).toBe(false);
 });
