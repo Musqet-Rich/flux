@@ -144,3 +144,12 @@ test('the size after a compaction is never below the boundary figure', () => {
   expect(after.size).toBe(50_000);
   expect(after.next).toMatchObject({ notified: 'ok', nudged: 'ok' });
 });
+
+// The failure counts as told: a reading after it at the same level routes nothing more.
+test('a failure raises what was told, so the next reading at its level is not routed again', () => {
+  const h = contextTrackerHarness();
+  h.tracker.reading('s1', 320_000, undefined, true);
+  h.tracker.sequenceEnded('s1', { outcome: 'failed', seen: 'red' });
+  h.tracker.reading('s1', 321_000);
+  expect(h.routed).toEqual([['s1', 'red', 320_000, true]]);
+});
