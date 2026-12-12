@@ -135,8 +135,12 @@ test('a forgotten agent session id makes the next message spawn without resume',
   await fresh.close();
 });
 
+// The fake hangs before its first line, so the stop waits for the turn to open (ADR 0062); a short
+// grace keeps the test from waiting out the default under load (session-harness.ts).
 test('interrupt kills the agent', async () => {
-  const { supervisor, emitted } = await setup();
+  const { supervisor, emitted } = await setup({}, undefined, undefined, undefined, () => ({
+    interruptGraceMs: 50,
+  }));
   await supervisor.send('first');
   supervisor.interrupt();
   const ended = await untilState(emitted, 'ended');
