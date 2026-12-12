@@ -7,27 +7,37 @@ import type { Socket } from './socket.ts';
 // What the connection does when the page comes back to view or the network comes back
 // (wake-on-return.ts). A phone that slept kept its socket object, but the TCP link under it may
 // be gone with no close event, and a page in the background ran no timers. Left alone, the device
-// would sit on a dead channel until the next keepalive `hello` (a minute) timed out, or wait out a
-// backoff timer of up to 30 seconds. So, by state:
+// would sit on a dead channel until the next keepalive `hello` (up to a minute away) timed out
+// after the call timeout, then close a socket whose close event may be slow in coming; or wait
+// out a backoff timer of up to 30 seconds. So, by state:
 //
 // - Connected: a `hello` probe. Any answer, an error included, proves the channel; no answer
 //   within `probeMs` and the socket is replaced at once, without waiting for a close event a
 //   dead link may never deliver.
 // - No host: the socket is replaced. The device only learns of the box through the relay's
 //   `host_joined`, which a socket that died in its sleep would never carry.
-// - Waiting to reconnect: the wait is skipped and a socket opens now. The backoff itself is left
-//   as it is, so a box that refuses this device keeps its long interval between attempts; only
-//   the operator's own return buys an early one, and a burst of wakes buys at most one per
-//   `minBackoffMs`.
-// - Opening a socket or handshaking: left alone; the handshake has its own timeout.
+// - Waiting to reconnect: the wait is skipped and a socket opens now.
+// - Opening a socket or handshaking for `probeMs` or longer: the socket is replaced. Before the
+//   relay's join reply nothing times out, and the handshake's own timeout (`unanswered`) would
+//   blame the box and back off fully for a link that died in the sleep.
+// - Opening or handshaking for less: left alone.
+//
+// Every case but the probe opens a socket early, and a wake may open one at most once per the
+// current backoff (`wokeAt`). The backoff itself is left as it is, so a box that refuses this
+// device (another protocol version, a refused join, an unanswered handshake) keeps its long
+// interval: an `online` event or app switch repeated every second buys one early attempt per
+// interval, not one a second.
 
 export interface WakeState {
-  options: { minBackoffMs?: number; probeMs?: number };
+  options: { probeMs?: number };
   status: ConnectionStatus;
   socket: Socket | null;
   call: RpcCall | null;
   timer: ReturnType<typeof setTimeout> | null;
+  backoffMs: number;
   openedAt: number;
+  // When a wake last opened a socket early.
+  wokeAt: number;
   probing: Socket | null;
 }
 
@@ -41,6 +51,7 @@ const defaultProbeMs = 5000;
 // Lets go of the socket without waiting for its close event (its handler ignores a socket that
 // is no longer the connection's), then opens another.
 const replace = <S extends WakeState>(state: S, steps: WakeSteps<S>, reason: string): void => {
+  state.wokeAt = Date.now();
   const old = state.socket;
   state.socket = null;
   state.probing = null;
@@ -77,10 +88,12 @@ export const wake = <S extends WakeState>(state: S, steps: WakeSteps<S>): void =
     probe(state, steps, state.call);
     return;
   }
-  if (Date.now() - state.openedAt < (state.options.minBackoffMs ?? 1000)) return;
-  if (state.status === 'no_host') {
-    replace(state, steps, 'no host after wake');
-    return;
+  const now = Date.now();
+  if (now - state.wokeAt < state.backoffMs) return;
+  if (state.status === 'no_host') replace(state, steps, 'no host after wake');
+  else if (state.socket === null) {
+    if (state.timer !== null) replace(state, steps, 'wake');
+  } else if (now - state.openedAt >= (state.options.probeMs ?? defaultProbeMs)) {
+    replace(state, steps, 'still opening after wake');
   }
-  if (state.timer !== null && state.socket === null) replace(state, steps, 'wake');
 };

@@ -73,8 +73,9 @@ interface State {
   keepalive: ReturnType<typeof setInterval> | null;
   // Running while a handshake waits for the box's answer.
   unanswered: ReturnType<typeof setTimeout> | null;
-  // When the last socket was opened, so a burst of wakes opens at most one per `minBackoffMs`.
+  // When the last socket was opened, and when a wake last opened one early (wake.ts).
   openedAt: number;
+  wokeAt: number;
   // The socket a wake's `hello` is checking, while it is out.
   probing: Socket | null;
   waiters: { resolve: () => void; reject: (e: ClientError) => void }[];
@@ -336,6 +337,7 @@ export const createConnection = async (options: ConnectionOptions): Promise<Conn
     keepalive: null,
     unanswered: null,
     openedAt: 0,
+    wokeAt: 0,
     probing: null,
     waiters: [],
     rpc: createRpcClient({

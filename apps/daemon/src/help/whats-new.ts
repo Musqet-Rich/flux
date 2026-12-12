@@ -19,7 +19,7 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
-      'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after up to a minute.',
+      'Coming back to the app, or the network coming back, checks the link to the box at once: a link that died while the phone slept is replaced within seconds, rather than after a minute or more.',
     ],
   },
   {

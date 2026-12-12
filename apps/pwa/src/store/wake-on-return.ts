@@ -7,12 +7,16 @@ export const wakeOnReturn = (wake: () => void): (() => void) => {
   const onVisible = (): void => {
     if (document.visibilityState === 'visible') wake();
   };
+  // `pageshow` also fires on a page's first load (`persisted` false): only a restore is a return.
+  const onRestored = (event: PageTransitionEvent): void => {
+    if (event.persisted) wake();
+  };
   document.addEventListener('visibilitychange', onVisible);
-  window.addEventListener('pageshow', wake);
+  window.addEventListener('pageshow', onRestored);
   window.addEventListener('online', wake);
   return () => {
     document.removeEventListener('visibilitychange', onVisible);
-    window.removeEventListener('pageshow', wake);
+    window.removeEventListener('pageshow', onRestored);
     window.removeEventListener('online', wake);
   };
 };

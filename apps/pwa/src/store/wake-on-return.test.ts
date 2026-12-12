@@ -13,6 +13,13 @@ afterEach(() => {
   page.state = 'visible';
 });
 
+// happy-dom's PageTransitionEvent ignores `persisted` in its init.
+const shown = (persisted: boolean): Event => {
+  const event = new Event('pageshow');
+  Object.defineProperty(event, 'persisted', { value: persisted });
+  return event;
+};
+
 const counter = () => {
   const c = { woke: 0, wake: (): void => {} };
   c.wake = () => {
@@ -21,7 +28,7 @@ const counter = () => {
   return c;
 };
 
-test('wakes when the page comes back to view, is restored, or goes online', () => {
+test('wakes when the page comes back to view, is restored from the cache, or goes online', () => {
   const c = counter();
   const stop = wakeOnReturn(c.wake);
   page.state = 'hidden';
@@ -29,12 +36,14 @@ test('wakes when the page comes back to view, is restored, or goes online', () =
   expect(c.woke).toBe(0);
   page.state = 'visible';
   document.dispatchEvent(new Event('visibilitychange'));
-  window.dispatchEvent(new Event('pageshow'));
+  window.dispatchEvent(shown(false));
+  expect(c.woke).toBe(1);
+  window.dispatchEvent(shown(true));
   window.dispatchEvent(new Event('online'));
   expect(c.woke).toBe(3);
   stop();
   document.dispatchEvent(new Event('visibilitychange'));
-  window.dispatchEvent(new Event('pageshow'));
+  window.dispatchEvent(shown(true));
   window.dispatchEvent(new Event('online'));
   expect(c.woke).toBe(3);
 });

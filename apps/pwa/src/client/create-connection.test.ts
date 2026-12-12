@@ -316,43 +316,47 @@ test('a connected tab keeps saying hello so the box knows it is alive', async ()
 });
 
 // A wake (client/wake.ts) with the keepalive and the call timeout far off, so only the wake can
-// be what acts.
+// be what acts, and a count of the sockets the connection opened.
 const sleepy = async (
   relay: FakeRelay,
-  extra: { minBackoffMs?: number; maxBackoffMs?: number },
+  extra: { minBackoffMs?: number; maxBackoffMs?: number; probeMs?: number },
 ) => {
   const signals = createSignals();
+  let sockets = 0;
   const connection = await createConnection({
     relayUrl: 'https://relay.example',
     keys: await handshake.generateKeyPair(),
     boxPub: relay.boxPub,
-    socket: relay.socket,
+    socket: (url) => {
+      sockets += 1;
+      return relay.socket(url);
+    },
     onEvent: signals.onEvent,
     onEphemeral: signals.onEphemeral,
     onStatus: signals.onStatus,
     onError: signals.onError,
-    minBackoffMs: 1,
+    minBackoffMs: 0,
     maxBackoffMs: 5,
     keepaliveMs: 600_000,
     rpcTimeoutMs: 600_000,
-    probeMs: 5,
+    probeMs: 600_000,
     ...extra,
   });
-  return { signals, connection };
+  return { signals, connection, sockets: () => sockets };
 };
 
 const hellos = (relay: FakeRelay): number => relay.calls.filter((c) => c.method === 'hello').length;
 
 test('a wake on a live channel probes it and keeps it', async () => {
   const relay = await createRelay();
-  const { signals, connection } = await sleepy(relay, {});
+  const { signals, connection, sockets } = await sleepy(relay, {});
   connection.start();
   await connection.connected();
   connection.wake();
   connection.wake();
   await expect.poll(() => hellos(relay)).toBe(1);
   expect(signals.statuses).toEqual(['connecting', 'connected']);
-  expect(relay.guests()).toBe(1);
+  expect(sockets()).toBe(1);
   connection.stop();
 });
 
@@ -360,11 +364,12 @@ test('a wake on a live channel probes it and keeps it', async () => {
 // nothing and answers nothing. The probe goes unanswered and the socket is replaced at once.
 test('a wake on a channel that went quiet replaces the socket', async () => {
   const relay = await createRelay();
-  const { signals, connection } = await sleepy(relay, {});
+  const { signals, connection, sockets } = await sleepy(relay, { probeMs: 5 });
   connection.start();
   await connection.connected();
   relay.mute(true);
   connection.wake();
+  await expect.poll(sockets).toBe(2);
   await expect.poll(() => signals.statuses.length).toBeGreaterThanOrEqual(4);
   expect(signals.statuses.slice(0, 4)).toEqual([
     'connecting',
@@ -381,7 +386,7 @@ test('a wake on a channel that went quiet replaces the socket', async () => {
 test('a wake while the box is away opens a fresh socket to hear it come back', async () => {
   const relay = await createRelay();
   relay.hostLeave();
-  const { signals, connection } = await sleepy(relay, { minBackoffMs: 0 });
+  const { signals, connection, sockets } = await sleepy(relay, {});
   const away = signals.status('no_host');
   connection.start();
   await away;
@@ -389,38 +394,47 @@ test('a wake while the box is away opens a fresh socket to hear it come back', a
   connection.wake();
   await again;
   expect(signals.statuses).toEqual(['connecting', 'no_host', 'connecting', 'no_host']);
+  expect(sockets()).toBe(2);
   expect(relay.guests()).toBe(1);
   relay.hostJoin();
   await connection.connected();
   connection.stop();
 });
 
-// A refused join backs off fully (here a minute): a wake tries now instead of waiting it out.
-test('a wake while waiting to reconnect skips the wait', async () => {
+// A box that ignores this device leaves the handshake unanswered; its own timeout is far off
+// here, as it is in effect for a socket opened just before the phone slept. A wake replaces a
+// socket that has been opening for `probeMs` (here at once), and blames nobody.
+test('a wake replaces a socket that has been opening too long', async () => {
   const relay = await createRelay();
-  relay.refuseJoins('room_full');
-  const { connection } = await sleepy(relay, { minBackoffMs: 0, maxBackoffMs: 60_000 });
+  relay.ignoreHandshakes(true);
+  const { signals, connection, sockets } = await sleepy(relay, { probeMs: 0 });
   connection.start();
-  await expect.poll(() => connection.status()).toBe('connecting');
-  await expect.poll(() => relay.guests()).toBe(0);
-  relay.refuseJoins(null);
+  await expect.poll(() => relay.guests()).toBe(1);
+  relay.ignoreHandshakes(false);
   connection.wake();
+  expect(sockets()).toBe(2);
   await connection.connected();
+  expect(signals.errors).toEqual([]);
   connection.stop();
 });
 
-test('a wake does nothing to a stopped connection, or to a burst inside the backoff', async () => {
+// A refused join backs off fully (here a minute): a wake tries now instead of waiting it out,
+// but a second wake inside that minute does not try again.
+test('a wake while waiting to reconnect skips the wait, once per backoff', async () => {
   const relay = await createRelay();
   relay.refuseJoins('room_full');
-  const { signals, connection } = await sleepy(relay, {
-    minBackoffMs: 60_000,
-    maxBackoffMs: 60_000,
-  });
+  const { connection, sockets } = await sleepy(relay, { maxBackoffMs: 60_000 });
   connection.wake();
-  expect(connection.status()).toBe('stopped');
+  expect(sockets()).toBe(0);
   connection.start();
   await expect.poll(() => relay.guests()).toBe(0);
+  await expect.poll(() => connection.status()).toBe('connecting');
   connection.wake();
-  expect(signals.statuses).toEqual(['connecting']);
+  expect(sockets()).toBe(2);
+  await expect.poll(() => relay.guests()).toBe(0);
+  connection.wake();
+  connection.wake();
+  expect(sockets()).toBe(2);
+  relay.refuseJoins(null);
   connection.stop();
 });
