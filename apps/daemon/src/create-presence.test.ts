@@ -31,3 +31,16 @@ test('a report lapses 90 seconds after it was last sent', () => {
   clock.now = 150_001;
   expect(presence.viewing('s1')).toBe(false);
 });
+
+// ADR 0060 § 5: `visible: true` marks the app in the foreground; a hidden report leaves the mark.
+test('the last foreground report is kept, whichever session it shows', () => {
+  const clock = { now: 5 };
+  const presence = createPresence(() => clock.now);
+  const tab = {};
+  presence.set(tab, 's1');
+  expect(presence.foregroundAt()).toBeNull();
+  presence.set(tab, null, true);
+  clock.now = 9;
+  presence.set(tab, null, false);
+  expect(presence.foregroundAt()).toBe(5);
+});

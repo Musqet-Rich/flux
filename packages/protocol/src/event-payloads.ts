@@ -146,7 +146,9 @@ export interface EventPayloads extends RoutingPayloads {
     by: 'device' | 'timeout' | 'aborted';
     manager?: string;
   };
-  notify: { level: 'info' | 'done' | 'blocked'; summary: string };
+  // `urgent` (ADR 0060 § 4) rides only on `blocked`: pushed even in quiet hours or a mute. A
+  // reader that predates it sees a plain `blocked`.
+  notify: { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true };
   // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
   // at the call, stored with the session's attachments and read back with `attach.read`; `note`
   // is the agent's line about it, when it gave one.
@@ -328,7 +330,10 @@ export const eventPayloads: PayloadGuards = {
     isOneOf(v['by'], ['device', 'timeout', 'aborted']) &&
     isOptional(v['manager'], isString),
   notify: (v): v is EventPayloads['notify'] =>
-    isRecord(v) && isOneOf(v['level'], ['info', 'done', 'blocked']) && isString(v['summary']),
+    isRecord(v) &&
+    isOneOf(v['level'], ['info', 'done', 'blocked']) &&
+    isString(v['summary']) &&
+    isOptional(v['urgent'], (u) => u === true),
   'file.offered': (v): v is EventPayloads['file.offered'] =>
     isRecord(v) && attachment.is(v['attachment']) && isOptional(v['note'], isString),
   'files.changed': (v): v is EventPayloads['files.changed'] =>

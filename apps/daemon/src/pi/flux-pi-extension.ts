@@ -103,6 +103,7 @@ const notify = async (params: Record<string, unknown>): Promise<ToolResult> => {
     session: session(),
     summary,
     level: level === 'done' || level === 'blocked' ? level : 'info',
+    ...(params['urgent'] === true ? { urgent: true } : {}),
   });
   return text('noted');
 };
@@ -229,6 +230,11 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
       properties: {
         summary: { type: 'string', description: 'One or two sentences.' },
         level: { type: 'string', enum: ['info', 'done', 'blocked'] },
+        urgent: {
+          type: 'boolean',
+          description:
+            'Only with blocked, for something that cannot wait, such as a production outage: pushes even in quiet hours. Never for routine blocks.',
+        },
       },
       required: ['summary', 'level'],
     },

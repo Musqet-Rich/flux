@@ -25,7 +25,14 @@ import { prControl } from './pr-control.ts';
 // acted-on session.
 export type ControlRequest =
   | { type: 'ask'; session: string; question: string; options?: string[]; timeoutMs?: number }
-  | { type: 'notify'; session: string; summary: string; level: 'info' | 'done' | 'blocked' }
+  | {
+      type: 'notify';
+      session: string;
+      summary: string;
+      level: 'info' | 'done' | 'blocked';
+      // ADR 0060 § 4: kept only on `blocked`.
+      urgent?: boolean;
+    }
   | { type: 'compact'; session: string; focus?: string }
   // `path` is the agent's, absolute or relative to the session's worktree.
   | { type: 'offer'; session: string; path: string; note?: string }
@@ -132,7 +139,7 @@ export interface ControlSocketOptions {
   handle: (request: ControlRequest, signal: AbortSignal) => Promise<unknown>;
 }
 
-const { isString, isRecord, isArrayOf, isInteger, isOneOf, isOptional } = guards;
+const { isString, isRecord, isArrayOf, isInteger, isOneOf, isOptional, isBoolean } = guards;
 
 // A non-blank string: session ids, targets and the open verb's required fields must all be present.
 const filled = (v: unknown): v is string => isString(v) && v !== '';
@@ -190,7 +197,8 @@ const isWait = (v: Record<string, unknown>): boolean =>
 const isNotify = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&
   isString(v['summary']) &&
-  isOneOf(v['level'], ['info', 'done', 'blocked']);
+  isOneOf(v['level'], ['info', 'done', 'blocked']) &&
+  isOptional(v['urgent'], isBoolean);
 
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;

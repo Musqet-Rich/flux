@@ -153,7 +153,7 @@ export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers => {
       return Promise.resolve({});
     },
     'presence.set': (p, peer) => {
-      ctx.presence?.set(peer, p.session);
+      ctx.presence?.set(peer, p.session, p.visible);
       return Promise.resolve({});
     },
   };

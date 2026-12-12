@@ -201,3 +201,20 @@ test('a read shows each dropped write and who sent it, so a manager knows to sen
   expect(digest).toContain(`dropped unsent: message ${seq} from manager mgr (interrupt)`);
   expect(digest).toContain('dropped unsent: message 9 from operator (clear)');
 });
+
+// ADR 0060 § 4: `urgent` is logged on a `blocked` notify only; on any other level it is dropped.
+test('a notify keeps urgent only on blocked', async () => {
+  const h = setup();
+  await h.handle({
+    type: 'notify',
+    session: 's2',
+    summary: 'prod down',
+    level: 'blocked',
+    urgent: true,
+  });
+  await h.handle({ type: 'notify', session: 's2', summary: 'ok', level: 'done', urgent: true });
+  expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
+    { level: 'blocked', summary: 'prod down', urgent: true },
+    { level: 'done', summary: 'ok' },
+  ]);
+});

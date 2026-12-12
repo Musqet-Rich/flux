@@ -119,12 +119,17 @@ test('initializes, lists the flux tools, and forwards ask/notify/compact to the 
       },
     ],
   });
+  await server.call('tools/call', {
+    name: 'flux_notify',
+    arguments: { summary: 'prod down', level: 'blocked', urgent: true },
+  });
   const bareCompact = await server.call('tools/call', { name: 'flux_compact', arguments: {} });
   expect(bareCompact['result']).toMatchObject({ content: [{ type: 'text' }] });
   expect(requests).toEqual([
     { type: 'ask', session: 's1', question: 'deploy?', options: ['yes', 'no'] },
     { type: 'notify', session: 's1', summary: 'all green', level: 'done' },
     { type: 'compact', session: 's1', focus: 'keep the API shape' },
+    { type: 'notify', session: 's1', summary: 'prod down', level: 'blocked', urgent: true },
     { type: 'compact', session: 's1' },
   ]);
   expect(await server.call('ping')).toMatchObject({ result: {} });

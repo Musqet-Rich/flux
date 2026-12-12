@@ -15,6 +15,10 @@ const defaults = {
   notifyOnDone: true,
   contextHighTokens: 150_000,
   contextRedTokens: 300_000,
+  quietHours: null,
+  mutedUntil: null,
+  activeWindowMinutes: 10,
+  pushDelayMinutes: 15,
 };
 
 test('returns the defaults until something is set, then the stored values survive a reopen', async () => {
@@ -229,4 +233,27 @@ test('seedDefaults upgrades a Help Agent still on the old deny list, and only th
   store.setAgents([{ name: 'Help', tools: edited }]);
   store.seedDefaults();
   expect(store.getAgents()).toEqual([{ name: 'Help', tools: edited }]);
+});
+
+// ADR 0060 § 3: the quiet-push settings live in a row of their own, so the `flux` row keeps the
+// shape an older daemon reads, and null clears quiet hours or a mute rather than keeping them.
+test('quiet-push settings survive a reopen in their own row, and null clears them', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: '/r' });
+  const quiet = {
+    quietHours: { from: '22:00', to: '07:00' },
+    mutedUntil: '2026-12-12T12:00:00.000Z',
+    activeWindowMinutes: 0,
+    pushDelayMinutes: 120,
+  };
+  expect(store.set(quiet)).toMatchObject(quiet);
+  expect(createSettingsStore({ db, reposDir: '/r' }).get()).toMatchObject(quiet);
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'flux'").get()?.['value'];
+  expect(JSON.parse(String(row))).not.toHaveProperty('quietHours');
+  expect(store.set({ notifyOnAsk: false })).toMatchObject(quiet);
+  expect(store.set({ quietHours: null, mutedUntil: null })).toMatchObject({
+    quietHours: null,
+    mutedUntil: null,
+    activeWindowMinutes: 0,
+  });
 });

@@ -27,6 +27,19 @@ export interface FluxSettings {
   // device's guard passes against a daemon from before it shipped; the daemon that has it always
   // sends it, chain gate or not.
   askTool?: boolean;
+  // Quiet pushes (ADR 0060 § 3), each optional so a new device's guard passes against an older
+  // daemon; the daemon that has them always sends them. `quietHours` is `HH:MM` to `HH:MM` in
+  // the box's time zone, or null; `mutedUntil` an ISO time, or null. Inside either only an urgent
+  // push goes out. The two windows are whole minutes, 0 to 120.
+  quietHours?: QuietHours | null;
+  mutedUntil?: string | null;
+  activeWindowMinutes?: number;
+  pushDelayMinutes?: number;
+}
+
+export interface QuietHours {
+  from: string;
+  to: string;
 }
 
 export interface EnvSettings {
@@ -100,6 +113,24 @@ const { isString, isBoolean, isInteger, isRecord, isArrayOf, isOneOf, isOptional
 
 const isTokenCount = (v: unknown): v is number => isInteger(v, 1);
 
+const isWindow = (v: unknown): v is number => isInteger(v, 0) && v <= 120;
+
+const isClock = (v: unknown): v is string => isString(v) && /^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(v);
+
+const isQuietHours = (v: unknown): v is QuietHours | null =>
+  v === null ||
+  (isRecord(v) && onlyKeys(v, ['from', 'to']) && isClock(v['from']) && isClock(v['to']));
+
+const isInstant = (v: unknown): v is string | null =>
+  v === null || (isString(v) && !Number.isNaN(Date.parse(v)));
+
+// The quiet-push fields (ADR 0060 § 3), the same in a full read and a patch.
+const isQuiet = (v: Record<string, unknown>): boolean =>
+  isOptional(v['quietHours'], isQuietHours) &&
+  isOptional(v['mutedUntil'], isInstant) &&
+  isOptional(v['activeWindowMinutes'], isWindow) &&
+  isOptional(v['pushDelayMinutes'], isWindow);
+
 const isHarnessKind = (v: unknown): v is HarnessKind => isOneOf(v, ['claude', 'pi', 'opencode']);
 
 // `model`/`effort`/`role` are loose free-text (ADR 0023 § 3): non-empty, not enum membership.
@@ -119,6 +150,10 @@ const fluxKeys = [
   'contextRedTokens',
   'routing',
   'askTool',
+  'quietHours',
+  'mutedUntil',
+  'activeWindowMinutes',
+  'pushDelayMinutes',
 ];
 const harnessConfigKeys = ['claudeMd', 'settingsJson'];
 const agentKeys = ['name', 'harness', 'model', 'effort', 'role', 'tools', 'manager'];
@@ -167,7 +202,8 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isOptional(v['contextHighTokens'], isTokenCount) &&
   isOptional(v['contextRedTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
-  isOptional(v['askTool'], isBoolean);
+  isOptional(v['askTool'], isBoolean) &&
+  isQuiet(v);
 
 const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isRecord(v) &&
@@ -180,7 +216,8 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['contextHighTokens'], isTokenCount) &&
   isOptional(v['contextRedTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
-  isOptional(v['askTool'], isBoolean);
+  isOptional(v['askTool'], isBoolean) &&
+  isQuiet(v);
 
 const isEnv = (v: unknown): v is EnvSettings =>
   isRecord(v) &&

@@ -196,7 +196,10 @@ export const createControlHandler = (
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
       const { level, summary } = request;
-      append(record.session, { type: 'notify', payload: { level, summary } });
+      // Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped.
+      const urgent =
+        level === 'blocked' && request.urgent === true ? { urgent: true as const } : {};
+      append(record.session, { type: 'notify', payload: { level, summary, ...urgent } });
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);
