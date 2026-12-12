@@ -1,6 +1,6 @@
 # 0060: Quiet pushes
 
-Status: proposed, 2026-12-12. Amends ADR 0042 § 13 (the single judge), §§ 10–11 (escalation pushes), ADR 0049 (the reply as an idle push) and `architecture.md` § Notifications. Asked for by the operator: too many pushes reach the phone.
+Status: proposed, 2026-12-12. Amends ADR 0042 § 13 (the single judge), §§ 10–11 (escalation pushes), § 20 (the context-red push), ADR 0049 (the reply as an idle push) and `architecture.md` § Notifications. Asked for by the operator: too many pushes reach the phone. The operator settled the draft's two open questions: a "needs you" item that arrives while the operator is not active is pushed at once (§ 2.2), and context housekeeping is never pushed (§ 1).
 
 ## Context
 
@@ -12,8 +12,8 @@ What the operator should be woken for is narrower: something that needs them, wh
 
 ### 1. Three classes of event
 
-1. **Progress:** an `info` or `done` notify, and an idle after a run (the ADR 0049 reply when it is not a question). It goes to the feed only and is never pushed by default.
-2. **Needs you:** an `ask`, a `blocked` notify, a `done` or `info` whose `needs:` is not `none` (ADR 0047's parse), an ADR 0049 reply that ends on a question, an escalation (ADR 0042 §§ 10–11), and a red context crossing. It is pushed under § 2.
+1. **Progress:** an `info` or `done` notify, an idle after a run (the ADR 0049 reply when it is not a question), and context housekeeping: a red context crossing (ADR 0042 § 20), a `context-high` entry however it reaches the phone (escalated, or as `context-red` when routing goes off), and a compaction. It goes to the feed only. Context housekeeping is never pushed; the rest only when the operator turns `notifyOnDone` or `notifyOnIdle` on (§ 3).
+2. **Needs you:** an `ask`, a `blocked` notify, a `done` or `info` whose `needs:` is not `none` (ADR 0047's parse), an ADR 0049 reply that ends on a question, and an escalation (ADR 0042 §§ 10–11) other than a `context-high` one. It is pushed under § 2.
 3. **Urgent:** a `blocked` notify that carries `urgent: true` (§ 4). It is pushed at once, always: during quiet hours, during a mute, and while the operator is active.
 
 The live frame's `alert` stamp (ADR 0042 § 13) keeps marking classes 2 and 3, so the PWA still highlights them in the app. What changes is only when, and whether, a Web Push goes out. The notifier is still the single judge: it decides the class, and a new push scheduler (`create-push-schedule.ts`) decides the timing.
@@ -27,7 +27,7 @@ The live frame's `alert` stamp (ADR 0042 § 13) keeps marking classes 2 and 3, s
 
    Flux sees no other terminal or desktop activity, and this ADR adds no OS-level idle probe: that would need a platform dependency.
 
-2. **Inactive.** If the operator is not active when the item arrives, it is pushed at once, as today.
+2. **Inactive.** If the operator is not active when the item arrives, it is pushed at once, as today: the operator cannot have seen it.
 3. **Active.** If the operator is active, the push is held and the item waits in the feed. If it is still unanswered and unseen `pushDelayMinutes` (default 15) after it arrived, it is pushed once.
 4. **Reminder.** If it is still unanswered and unseen an hour after it arrived, it is pushed once more as a reminder. After that it is never pushed again.
 5. **Cancelled.** A pending push or reminder is dropped when:
@@ -63,13 +63,8 @@ To limit abuse, each session gets one urgent push per 10 minutes. Any further ur
 - **Outside users** get the quiet behaviour by default. Every knob is a setting, and mixed versions degrade to "a plain blocked" and "today's timing", never to an error.
 - **Saved `true` values:** an install that explicitly saved `notifyOnDone` or `notifyOnIdle` as `true` keeps getting progress pushes, because a saved value cannot be told apart from a default the PWA wrote back. The settings screen shows them under "Progress pushes (off by default)".
 - **Agents could overuse `urgent`.** The tool text and the per-session limit bound the cost; misuse shows in the feed as demoted.
-- **Delivery order:** ADR 0042's escalations, ADR 0049's reply push and the context-red push all pass through the scheduler, so `create-notifier.ts` sends no push itself except urgent.
+- **Delivery order:** ADR 0042's escalations and ADR 0049's reply push pass through the scheduler and the context-red push is dropped, so `create-notifier.ts` sends no push itself except urgent.
 - **Build:** about three PRs:
   1. protocol and settings (the `urgent` flag, `visible`, the new settings fields, `docs/protocol.md`);
   2. the daemon scheduler, the activity tracking and the `push_pending` table;
   3. the PWA's settings, the "Mute 2h" control and its foreground presence.
-
-## Open questions for the operator
-
-1. **On arrival while inactive (§ 2.2), push at once or after the delay?** The proposal is at once, since the operator cannot have seen the item; the other reading waits 15 minutes in every case.
-2. **Should a red context crossing count as "needs you" (proposed) or as progress?**
