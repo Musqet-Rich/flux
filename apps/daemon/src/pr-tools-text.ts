@@ -1,3 +1,4 @@
+import { prChecksSkipped } from './pr-checks-skipped.ts';
 import type { PrAnswer, PrOutcome, PrUntil } from './pr-control.ts';
 import type { PrState } from './pr-poller-parse.ts';
 
@@ -27,10 +28,16 @@ const checksLine = (checks: PrState['checks']): string => {
     ...(bad.length > 0 ? [`failed: ${names(bad)}`] : []),
     ...(running.length > 0 ? [`still running: ${names(running)}`] : []),
   ];
-  const listed = runs.length >= 50 ? 'of the first 50 listed' : `of ${String(runs.length)}`;
+  // A skipped check never ran: CI on a condition (an arming label, a path) not met.
+  const skipped = runs.filter((r) => r.conclusion === 'SKIPPED').length;
+  const count = runs.length >= 50 ? 'of the first 50 listed' : `of ${String(runs.length)}`;
+  const listed = skipped > 0 ? `${count}, ${String(skipped)} skipped` : count;
   const detail =
     parts.length === 0 ? `none failed or running ${listed}` : `${parts.join('; ')} (${listed})`;
-  return `${state === null || state === '' ? 'none' : state}: ${detail}`;
+  const verdict = state === null || state === '' ? 'none' : state;
+  if (prChecksSkipped(checks))
+    return `${verdict}, but every check was skipped (${count}): none ran`;
+  return `${verdict}: ${detail}`;
 };
 
 const reviewsLine = (state: PrState): string => {
@@ -94,7 +101,9 @@ const headlines: Record<PrOutcome, Headline> = {
   unwatched: (pr) =>
     `Stopped waiting: ${pr} is no longer watched (the sessions that owned it were archived, or stopped watching it: asked about over a day ago, or dropped past the cap on PRs one session asks about), so it will not be read again. This is the last state read; asking about it again watches it again.`,
   no_checks: (_pr, state, _until, at) =>
-    `Stopped waiting: no check has been reported on head ${state?.headSha.slice(0, 12) ?? 'unknown'} in three minutes of waiting on it (last read ${at ?? 'at an unknown time'}), so no CI runs on this head (or none that reports to GitHub). There is nothing to wait for; if you expected CI, check its triggers.`,
+    state !== undefined && state !== null && prChecksSkipped(state.checks)
+      ? `Stopped waiting: every check on head ${state.headSha.slice(0, 12)} was skipped for three minutes of waiting on it (last read ${at ?? 'at an unknown time'}), so none ran. If its CI waits on something (a label that arms it, a path it watches), that has not happened; nothing else will start it.`
+      : `Stopped waiting: no check has been reported on head ${state?.headSha.slice(0, 12) ?? 'unknown'} in three minutes of waiting on it (last read ${at ?? 'at an unknown time'}), so no CI runs on this head (or none that reports to GitHub). There is nothing to wait for; if you expected CI, check its triggers.`,
   gone: (pr) => `GitHub says ${pr} does not exist, or this login cannot see it. It is not watched.`,
   told: (pr) => `This session was already told ${pr} merged; a merged PR is not polled again.`,
 };

@@ -148,7 +148,7 @@ test('a quiet baseline records everything it sees and logs none of it, once', ()
     next: {
       ...fresh,
       headSha: 'h1',
-      verdict: 'h1:passed',
+      verdict: 'h1:passed:0',
       reviewedAt: 't1',
       reviewedKeys: ['x'],
       merged: true,
@@ -204,4 +204,53 @@ test('a first sight of real PRs tells failed checks by name, every review, and t
   expect(reviewed('cli/cli#15237')).toEqual([
     { change: 'review', reviewer: 'copilot-pull-request-reviewer', reviewState: 'COMMENTED' },
   ]);
+});
+
+test('every check skipped is told as nothing; a pass after one is', () => {
+  const skipped = [
+    { name: 'lint', conclusion: 'SKIPPED' },
+    { name: 'test', conclusion: 'SKIPPED' },
+  ];
+  const quiet = prPollerDiff(fresh, state({ checks: { state: 'SUCCESS', runs: skipped } }));
+  expect(quiet.changes).toEqual([]);
+  const runs = skipped.map((r) => ({ name: r.name, conclusion: 'SUCCESS' }));
+  const done = prPollerDiff(quiet.next, state({ checks: { state: 'SUCCESS', runs } }));
+  expect(done.changes).toEqual([changed('checks_passed')]);
+});
+
+test('a pass on more checks than the one told is news; the same checks passing again is not', () => {
+  // Before an arming label, one ungated check passes alone and the rest are skipped.
+  const gated = [
+    { name: 'lint', conclusion: 'SKIPPED' },
+    { name: 'test', conclusion: 'SKIPPED' },
+  ];
+  const notes = { name: 'notes', conclusion: 'SUCCESS' };
+  const early = [notes, ...gated];
+  const first = prPollerDiff(fresh, state({ checks: { state: 'SUCCESS', runs: early } }));
+  expect(first.changes).toEqual([changed('checks_passed')]);
+  expect(first.next.verdict).toBe('h1:passed:1');
+  // The label arms the rest: they run, then pass.
+  const running = gated.map((r) => ({ name: r.name, conclusion: null }));
+  const armed = [notes, ...running];
+  const mid = prPollerDiff(first.next, state({ checks: { state: 'PENDING', runs: armed } }));
+  expect(mid).toEqual({ changes: [], next: first.next });
+  const all = armed.map((r) => ({ name: r.name, conclusion: 'SUCCESS' }));
+  const done = prPollerDiff(mid.next, state({ checks: { state: 'SUCCESS', runs: all } }));
+  expect(done.changes).toEqual([changed('checks_passed')]);
+  // Another label run lists every job again, skipped, and the ungated one passing twice: no news.
+  const relabelled = [...all, notes, ...gated];
+  const again = prPollerDiff(done.next, state({ checks: { state: 'SUCCESS', runs: relabelled } }));
+  expect(again.changes).toEqual([]);
+  // Fewer listed (the window of 50 shifting) is no news either.
+  expect(
+    prPollerDiff(done.next, state({ checks: { state: 'SUCCESS', runs: early } })).changes,
+  ).toEqual([]);
+  // A re-run of the same checks passing again, or a pass folded from the log, is not told again.
+  expect(
+    prPollerDiff(done.next, state({ checks: { state: 'SUCCESS', runs: all } })).changes,
+  ).toEqual([]);
+  const folded = { ...fresh, headSha: 'h1', verdict: 'h1:passed' };
+  expect(prPollerDiff(folded, state({ checks: { state: 'SUCCESS', runs: all } })).changes).toEqual(
+    [],
+  );
 });

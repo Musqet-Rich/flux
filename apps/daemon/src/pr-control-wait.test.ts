@@ -55,12 +55,100 @@ test('the no-CI grace counts from the wait, not only from a head read long befor
   expect(await waiting).toMatchObject({ outcome: 'no_checks' });
 });
 
-test('a wait already answered when it is made returns at once', async () => {
-  const { h, options } = setup();
+test('a checks wait already answered when it is made still waits for a read asked for after it', async () => {
+  const { h, options, clock } = setup();
   h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
   h.publish('s1', 'o/r', 7);
   await h.poller.tick();
-  expect(await prControl.wait(options, wait('checks'))).toMatchObject({ outcome: 'met' });
+  // A moment on, the agent waits: the read before may predate what it just did.
+  clock.ms += 5000;
+  h.clock.ms += 5000;
+  const waiting = prControl.wait(options, wait('checks'));
+  expect(await pending(waiting)).toBe(true);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met' });
+});
+
+test('a read whose poll began before the wait, though it landed after, is not its verdict', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  // The poll asks GitHub, the agent waits a moment later, then the answer lands.
+  const polling = h.poller.tick();
+  clock.ms += 5000;
+  h.clock.ms += 5000;
+  const waiting = prControl.wait(options, wait('checks'));
+  await polling;
+  expect(await pending(waiting)).toBe(true);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met' });
+});
+
+test('a clean wait on a PR already clean also waits for a read asked for after it', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  clock.ms += 5000;
+  h.clock.ms += 5000;
+  const waiting = prControl.wait(options, wait('clean'));
+  expect(await pending(waiting)).toBe(true);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'met' });
+});
+
+test('a checks wait after arming CI with a label takes neither the read before nor the first with the label', async () => {
+  const { h, options, clock } = setup();
+  const later = (ms: number): void => {
+    clock.ms += ms;
+    h.clock.ms += ms;
+  };
+  // Before the arming label, one check runs and the rest are skipped: GitHub calls it SUCCESS.
+  const before = { checks: 'SUCCESS', passed: ['notes'], skipped: ['lint', 'test'] };
+  h.github.set('o/r#7', before);
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  later(5000);
+  // The label is on, but GitHub has not listed the runs it starts yet.
+  h.github.set('o/r#7', { ...before, labels: ['ci-checks'] });
+  const waiting = prControl.wait(options, wait('checks'));
+  expect(await pending(waiting)).toBe(true);
+  later(60_000);
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.set('o/r#7', {
+    checks: 'PENDING',
+    passed: ['notes'],
+    running: ['lint', 'test'],
+    labels: ['ci-checks'],
+  });
+  later(60_000);
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  h.github.set('o/r#7', {
+    checks: 'SUCCESS',
+    passed: ['notes', 'lint', 'test'],
+    labels: ['ci-checks'],
+  });
+  later(60_000);
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({
+    outcome: 'met',
+    sighting: { state: { checks: { state: 'SUCCESS' }, labels: ['ci-checks'] } },
+  });
+});
+
+test('a checks wait on a head whose every check was skipped ends after the grace, saying so', async () => {
+  const { h, options, clock } = setup();
+  h.github.set('o/r#7', { checks: 'SUCCESS', skipped: ['lint', 'test'] });
+  const waiting = prControl.wait(options, wait('checks'));
+  await settle();
+  await h.poller.tick();
+  expect(await pending(waiting)).toBe(true);
+  clock.ms += 3 * 60_000;
+  h.clock.ms += 3 * 60_000;
+  await h.poller.tick();
+  expect(await waiting).toMatchObject({ outcome: 'no_checks' });
 });
 
 test('a change wait measures from the first state read, not from nothing', async () => {

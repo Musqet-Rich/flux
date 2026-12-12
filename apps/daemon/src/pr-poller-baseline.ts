@@ -8,7 +8,8 @@ import type { PrChanged } from '@flux/protocol';
 
 export interface Baseline {
   headSha: string | null;
-  // `<sha>:passed` or `<sha>:failed`.
+  // `<sha>:passed` or `<sha>:failed`, then `:<n>`, how many checks ran, when the poller told it
+  // (pr-poller-diff.ts); a verdict folded from the log has no count.
   verdict: string | null;
   // `submittedAt` of the newest review told, and the author of each told at that instant, so a
   // second review in the same second is still told and a dismissal (a new state, the same author

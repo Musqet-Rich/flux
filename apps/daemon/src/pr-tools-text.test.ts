@@ -68,7 +68,7 @@ test('checks name what failed and what still runs; reviews the last three; label
   );
   expect(text).toContain('author unknown,');
   expect(text).toContain(
-    'checks: FAILURE: failed: lint (failure); still running: t0, t1, t2, t3, t4, t5, t6, t7 and 2 more (of 12)',
+    'checks: FAILURE: failed: lint (failure); still running: t0, t1, t2, t3, t4, t5, t6, t7 and 2 more (of 12, 1 skipped)',
   );
   expect(text).toContain(
     `review decision: REVIEW_REQUIRED; latest: b COMMENTED at ${at}, c COMMENTED at ${at}, unknown COMMENTED at ${at}`,
@@ -171,5 +171,25 @@ test('a rollup with no state reads as none', () => {
   const odd = { state: '', runs: [{ name: 'test', conclusion: null }] };
   expect(prToolsText(answer('known', state({ checks: odd })))).toContain(
     'checks: none: still running: test (of 1)',
+  );
+});
+
+test('every check skipped reads as none ran, and a wait ended on it says what to look at', () => {
+  const runs = [
+    { name: 'lint', conclusion: 'SKIPPED' },
+    { name: 'test', conclusion: 'SKIPPED' },
+  ];
+  const skipped = state({ checks: { state: 'SUCCESS', runs } });
+  expect(prToolsText(answer('known', skipped))).toContain(
+    'checks: SUCCESS, but every check was skipped (of 2): none ran',
+  );
+  expect(prToolsText(answer('no_checks', skipped), 'checks')).toMatch(
+    /^Stopped waiting: every check on head 0123456789ab was skipped for three minutes of waiting/u,
+  );
+  const ran = state({
+    checks: { state: 'SUCCESS', runs: [...runs, { name: 'notes', conclusion: 'SUCCESS' }] },
+  });
+  expect(prToolsText(answer('known', ran))).toContain(
+    'checks: SUCCESS: none failed or running of 3, 2 skipped',
   );
 });

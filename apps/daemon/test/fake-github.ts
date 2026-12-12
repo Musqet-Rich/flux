@@ -16,6 +16,9 @@ export interface FakePr {
   // Check runs that passed, and ones still running (no conclusion yet).
   passed?: string[];
   running?: string[];
+  // Check runs GitHub skipped (a job whose condition was not met).
+  skipped?: string[];
+  labels?: string[];
   // `mergeStateStatus`; `CLEAN` when not set.
   mergeState?: string;
   reviews?: { state: string; author: string; submittedAt: string }[];
@@ -52,7 +55,7 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
   mergeable: 'MERGEABLE',
   mergeStateStatus: pr.mergeState ?? 'CLEAN',
   reviewDecision: null,
-  labels: { nodes: [] },
+  labels: { nodes: (pr.labels ?? []).map((n) => ({ name: n })) },
   reviews: {
     nodes: (pr.reviews ?? []).map((r) => ({
       state: r.state,
@@ -71,6 +74,7 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
               ...(pr.failed ?? []).map((n) => run(n, 'FAILURE')),
               ...(pr.passed ?? []).map((n) => run(n, 'SUCCESS')),
               ...(pr.running ?? []).map((n) => run(n, null)),
+              ...(pr.skipped ?? []).map((n) => run(n, 'SKIPPED')),
             ],
           },
         },

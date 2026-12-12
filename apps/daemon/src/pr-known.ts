@@ -16,22 +16,40 @@ export interface PrSighting {
   // `checks` wait on a head with no CI ends after a grace from here, pr-wait-met.ts). Only what
   // this daemon read: a head pushed before it first looked counts from that look.
   headSince?: string;
+  // With a state: ISO time the poll that read it began, when known. A read asked for before a
+  // wait began may predate what the agent did just before waiting (a label that starts CI, a
+  // re-run), so a `checks` or `clean` wait does not take its verdict (pr-control.ts).
+  asked?: string;
+  // With a state: this read's labels differ from the last read of the same head. CI a label
+  // starts (an arming label) may not be listed yet in the read that first shows the label, so a
+  // `checks` or `clean` wait does not take its verdict either.
+  relabelled?: true;
   // With a null state: GitHub answered null for another reason than that the PR does not exist,
   // and this is the error type it gave (`FORBIDDEN` behind SSO, say). The PR stays watched.
   refused?: string;
 }
 
+// What else a poll knows of one read: GitHub's refusal for a null state, or when the poll began.
+export interface Seen {
+  refused?: string;
+  asked?: string;
+}
+
 export interface PrKnown {
-  see: (ref: PrRef, state: PrState | null, at: string, refused?: string) => void;
+  see: (ref: PrRef, state: PrState | null, at: string, more?: Seen) => void;
   get: (ref: PrRef) => PrSighting | undefined;
 }
 
 const defaultCap = 500;
 
+// A label set, order aside.
+const labelsOf = (state: PrState): string => JSON.stringify(state.labels.toSorted());
+
 export const prKnown = (cap = defaultCap): PrKnown => {
   const sightings = new Map<string, PrSighting>();
   return {
-    see: (ref, state, at, refused) => {
+    see: (ref, state, at, more = {}) => {
+      const { refused, asked } = more;
       const key = prPollerRef.key(ref);
       const last = sightings.get(key);
       // Re-inserted, so the map's order stays oldest sighting first.
@@ -39,8 +57,15 @@ export const prKnown = (cap = defaultCap): PrKnown => {
       if (state === null) {
         sightings.set(key, refused === undefined ? { state, at } : { state, at, refused });
       } else {
-        const same = last?.state?.headSha === state.headSha ? last.headSince : undefined;
-        sightings.set(key, { state, at, headSince: same ?? at });
+        const head = last?.state?.headSha === state.headSha ? last.state : undefined;
+        const relabelled = head !== undefined && labelsOf(head) !== labelsOf(state);
+        sightings.set(key, {
+          state,
+          at,
+          headSince: (head === undefined ? undefined : last?.headSince) ?? at,
+          ...(asked === undefined ? {} : { asked }),
+          ...(relabelled ? { relabelled } : {}),
+        });
       }
       for (const old of sightings.keys()) {
         if (sightings.size <= cap) break;
