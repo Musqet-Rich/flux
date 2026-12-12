@@ -192,6 +192,7 @@ test('a first sight of real PRs tells failed checks by name, every review, and t
   const batch = toldOf('pr-batch');
   expect(batch('acme-acme/flux#104')).toEqual([
     { change: 'checks_failed', failedChecks: ['audit (prod deps, fail on high or critical)'] },
+    { change: 'closed' },
   ]);
   expect(batch('acme-acme/flux#147')).toEqual([{ change: 'checks_passed' }, { change: 'merged' }]);
   const reviewed = toldOf('pr-reviews');
@@ -203,6 +204,7 @@ test('a first sight of real PRs tells failed checks by name, every review, and t
   ]);
   expect(reviewed('cli/cli#15237')).toEqual([
     { change: 'review', reviewer: 'copilot-pull-request-reviewer', reviewState: 'COMMENTED' },
+    { change: 'closed' },
   ]);
 });
 

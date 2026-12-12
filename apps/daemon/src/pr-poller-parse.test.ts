@@ -22,12 +22,12 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
     repo: 'Acme-Acme/flux',
     number: 104,
     url: 'https://github.com/Acme-Acme/flux/pull/104',
-    state: 'OPEN',
+    state: 'CLOSED',
     author: 'dependabot',
     headRef: 'dependabot/github_actions/actions/upload-artifact-7.0.2',
     headSha: expect.stringMatching(/^504d36c62259/u),
     mergeable: 'MERGEABLE',
-    mergeStateStatus: 'BEHIND',
+    mergeStateStatus: 'BLOCKED',
     reviewDecision: null,
     labels: ['dependencies', 'github_actions'],
     reviews: [],
@@ -44,8 +44,8 @@ test('reads state, author, head, mergeability, reviews and the check rollup of e
     checks: { state: 'SUCCESS' },
   });
   expect(prs.get('acme-acme/flux#148')).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN' });
-  expect(prs.size).toBe(5);
-  expect(rateLimit).toEqual({ remaining: 4360, resetAt: '2026-12-05T11:43:28Z' });
+  expect(prs.size).toBe(6);
+  expect(rateLimit).toEqual({ remaining: 4804, resetAt: '2026-12-12T09:48:39Z' });
 });
 
 test('a PR GitHub cannot find is null and the rest of the batch still reads', () => {
@@ -53,7 +53,7 @@ test('a PR GitHub cannot find is null and the rest of the batch still reads', ()
   const { prs } = prPollerParse(body, slots);
   expect(prs.get('acme-acme/flux#99999')).toBeNull();
   expect(prs.get('acme-acme/flux#104')).toMatchObject({
-    state: 'OPEN',
+    state: 'CLOSED',
     checks: { state: 'FAILURE' },
   });
 });
@@ -99,9 +99,19 @@ test('a commit status reads as a check, pending until it settles; odd shapes rea
 
 test('a head with no rollup has no checks', () => {
   const { body, slots } = githubFixture('pr-reviews');
-  expect(prPollerParse(body, slots).prs.get('cli/cli#15237')).toMatchObject({
-    state: 'OPEN',
-    checks: { state: null, runs: [] },
+  const pr = prPollerParse(body, slots).prs.get('cli/cli#15237');
+  expect(pr).toMatchObject({ state: 'CLOSED', checks: { state: null, runs: [] } });
+  // Labelled once, but with no rollup no check suite is read.
+  expect(pr).toMatchObject({ labelledAt: '2026-12-04T16:17:09Z' });
+  expect(pr?.suiteAt).toBeUndefined();
+});
+
+test('reads when a label was last added and when the newest check suite on the head was made', () => {
+  const { body, slots } = githubFixture('pr-batch');
+  // The labelling queued the workflow runs two seconds later.
+  expect(prPollerParse(body, slots).prs.get('acme-acme/flux#104')).toMatchObject({
+    labelledAt: '2026-10-10T20:08:39Z',
+    suiteAt: '2026-10-10T20:08:41Z',
   });
 });
 

@@ -14,7 +14,7 @@ import { prWakeStore } from './pr-wake-store.ts';
 // poller logs reaches the emitter the composition root connects.
 
 const answer = join(import.meta.dirname, '../test/fixtures/github/pr-batch.json');
-const prs = [104, 147, 145, 148, 143];
+const prs = [104, 147, 145, 148, 143, 299];
 
 const roots: string[] = [];
 
@@ -62,6 +62,7 @@ test("a published PR's changes reach the session's log and the devices", async (
   });
   expect(told).toEqual([
     ['s1', 'pr.changed', 104, 'checks_failed'],
+    ['s1', 'pr.changed', 104, 'closed'],
     ['s1', 'pr.changed', 147, 'checks_passed'],
     ['s1', 'pr.changed', 147, 'merged'],
     ['s1', 'pr.changed', 145, 'checks_passed'],
@@ -70,9 +71,10 @@ test("a published PR's changes reach the session's log and the devices", async (
     ['s1', 'pr.changed', 148, 'merged'],
     ['s1', 'pr.changed', 143, 'checks_passed'],
     ['s1', 'pr.changed', 143, 'merged'],
+    ['s1', 'pr.changed', 299, 'checks_passed'],
   ]);
   expect(log.prHistory('s1').filter((e) => e.type === 'pr.changed')).toEqual(emitted);
-  expect(prPoller.cache.refs().map((ref) => ref.number)).toEqual([104]);
+  expect(prPoller.cache.refs().map((ref) => ref.number)).toEqual([299]);
 });
 
 test('a device sink that throws after the row is logged does not make the poller log it again', async () => {
@@ -97,5 +99,5 @@ test('a device sink that throws after the row is logged does not make the poller
   await prPoller.tick();
   prPoller.stop();
   const changes = log.prHistory('s1').filter((e) => e.type === 'pr.changed');
-  expect(changes.map((e) => (e.payload as PrChanged).change)).toEqual(['checks_failed']);
+  expect(changes.map((e) => (e.payload as PrChanged).change)).toEqual(['checks_failed', 'closed']);
 });

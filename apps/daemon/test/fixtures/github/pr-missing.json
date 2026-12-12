@@ -1,23 +1,33 @@
 {
   "data": {
-    "rateLimit": { "remaining": 4359, "resetAt": "2026-12-05T11:43:28Z", "cost": 1 },
+    "rateLimit": { "remaining": 4807, "resetAt": "2026-12-12T09:48:39Z", "cost": 1 },
     "r0": {
       "p0": null,
       "p1": {
         "number": 104,
         "url": "https://github.com/Acme-Acme/flux/pull/104",
-        "state": "OPEN",
+        "state": "CLOSED",
         "author": { "login": "dependabot" },
         "headRefName": "dependabot/github_actions/actions/upload-artifact-7.0.2",
         "headRefOid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
         "mergeable": "MERGEABLE",
-        "mergeStateStatus": "BEHIND",
+        "mergeStateStatus": "BLOCKED",
         "reviewDecision": null,
         "labels": { "nodes": [{ "name": "dependencies" }, { "name": "github_actions" }] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [{ "createdAt": "2026-10-10T20:08:39Z" }] },
         "statusCheckRollup": {
           "state": "FAILURE",
-          "commit": { "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a" },
+          "commit": {
+            "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-10-10T20:08:37Z" },
+                { "createdAt": "2026-10-10T20:08:37Z" },
+                { "createdAt": "2026-10-10T20:08:41Z" }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {

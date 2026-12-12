@@ -44,6 +44,12 @@ export interface PrState {
   // `EXPECTED`, or null when it has none. `PENDING` with no runs when GitHub's rollup was for
   // another commit than the head (checksOf).
   checks: { state: string | null; runs: PrCheck[] };
+  // When a label was last added to the PR, and when the newest check suite on the head was
+  // created (each workflow run is a suite, made as the run is queued), as GitHub dates them:
+  // a labelling no suite has followed may have armed CI GitHub has not listed yet
+  // (pr-arming.ts). Absent when GitHub names none.
+  labelledAt?: string;
+  suiteAt?: string;
 }
 
 export interface RateLimit {
@@ -97,6 +103,24 @@ const checksOf = (pr: Record<string, unknown>): PrState['checks'] => {
   };
 };
 
+// The newest of the head's last check suites, read only from a rollup for the head itself.
+const suiteOf = (pr: Record<string, unknown>): { suiteAt?: string } => {
+  const rollup = pr['statusCheckRollup'];
+  const commit = isRecord(rollup) ? rollup['commit'] : null;
+  if (!isRecord(commit) || str(commit['oid']) !== str(pr['headRefOid'])) return {};
+  const times = nodes(commit['checkSuites'])
+    .map((node) => (isRecord(node) ? str(node['createdAt']) : ''))
+    .filter((at) => Number.isFinite(Date.parse(at)));
+  const newest = times.toSorted((a, b) => Date.parse(b) - Date.parse(a))[0];
+  return newest === undefined ? {} : { suiteAt: newest };
+};
+
+const labelledOf = (pr: Record<string, unknown>): { labelledAt?: string } => {
+  const [event] = nodes(pr['timelineItems']);
+  const at = isRecord(event) ? str(event['createdAt']) : '';
+  return Number.isFinite(Date.parse(at)) ? { labelledAt: at } : {};
+};
+
 const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
   repo: prPollerRef.repoOf(slot.ref),
   number: slot.ref.number,
@@ -111,6 +135,8 @@ const prState = (slot: QuerySlot, pr: Record<string, unknown>): PrState => ({
   labels: nodes(pr['labels']).flatMap((l) => (isRecord(l) ? [str(l['name'])] : [])),
   reviews: nodes(pr['reviews']).flatMap((node) => review(node)),
   checks: checksOf(pr),
+  ...labelledOf(pr),
+  ...suiteOf(pr),
 });
 
 const rateLimitOf = (data: Record<string, unknown>): RateLimit | null => {

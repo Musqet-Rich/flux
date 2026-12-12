@@ -24,6 +24,9 @@ export interface FakePr {
   reviews?: { state: string; author: string; submittedAt: string }[];
   // The PR author's login; `agent` when not set.
   author?: string;
+  // When a label was last added, and when the head's check suites were made (ISO times).
+  labelledAt?: string;
+  suites?: string[];
 }
 
 export interface FakeGitHub {
@@ -63,12 +66,16 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
       author: { login: r.author },
     })),
   },
+  timelineItems: { nodes: pr.labelledAt === undefined ? [] : [{ createdAt: pr.labelledAt }] },
   statusCheckRollup:
     pr.checks === undefined
       ? null
       : {
           state: pr.checks,
-          commit: { oid: pr.rollupFor ?? pr.head ?? 'sha1' },
+          commit: {
+            oid: pr.rollupFor ?? pr.head ?? 'sha1',
+            checkSuites: { nodes: (pr.suites ?? []).map((createdAt) => ({ createdAt })) },
+          },
           contexts: {
             nodes: [
               ...(pr.failed ?? []).map((n) => run(n, 'FAILURE')),

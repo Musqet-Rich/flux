@@ -1,22 +1,32 @@
 {
   "data": {
-    "rateLimit": { "remaining": 4360, "resetAt": "2026-12-05T11:43:28Z", "cost": 1 },
+    "rateLimit": { "remaining": 4804, "resetAt": "2026-12-12T09:48:39Z", "cost": 1 },
     "r0": {
       "p0": {
         "number": 104,
         "url": "https://github.com/Acme-Acme/flux/pull/104",
-        "state": "OPEN",
+        "state": "CLOSED",
         "author": { "login": "dependabot" },
         "headRefName": "dependabot/github_actions/actions/upload-artifact-7.0.2",
         "headRefOid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
         "mergeable": "MERGEABLE",
-        "mergeStateStatus": "BEHIND",
+        "mergeStateStatus": "BLOCKED",
         "reviewDecision": null,
         "labels": { "nodes": [{ "name": "dependencies" }, { "name": "github_actions" }] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [{ "createdAt": "2026-10-10T20:08:39Z" }] },
         "statusCheckRollup": {
           "state": "FAILURE",
-          "commit": { "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a" },
+          "commit": {
+            "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-10-10T20:08:37Z" },
+                { "createdAt": "2026-10-10T20:08:37Z" },
+                { "createdAt": "2026-10-10T20:08:41Z" }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {
@@ -131,9 +141,19 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": { "oid": "f62932f53f4d483a86033ffa9644caaca367a046" },
+          "commit": {
+            "oid": "f62932f53f4d483a86033ffa9644caaca367a046",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-04T19:44:31Z" },
+                { "createdAt": "2026-12-04T19:44:31Z" },
+                { "createdAt": "2026-12-04T19:44:35Z" }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {
@@ -248,9 +268,19 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": { "oid": "886c585300cd30db48b0fc8bef9b56b2ed2f54d9" },
+          "commit": {
+            "oid": "886c585300cd30db48b0fc8bef9b56b2ed2f54d9",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-04T19:35:38Z" },
+                { "createdAt": "2026-12-04T19:35:39Z" },
+                { "createdAt": "2026-12-04T19:35:43Z" }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {
@@ -365,9 +395,19 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": { "oid": "b0fe5db17bddfa94737744683b7f24cb1984d253" },
+          "commit": {
+            "oid": "b0fe5db17bddfa94737744683b7f24cb1984d253",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-04T19:03:55Z" },
+                { "createdAt": "2026-12-04T19:03:55Z" },
+                { "createdAt": "2026-12-04T19:04:00Z" }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {
@@ -482,9 +522,146 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": { "oid": "d4872a8ac11648760e49d070db1221fb38f20048" },
+          "commit": {
+            "oid": "d4872a8ac11648760e49d070db1221fb38f20048",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-04T18:57:17Z" },
+                { "createdAt": "2026-12-04T18:57:18Z" },
+                { "createdAt": "2026-12-04T18:57:22Z" }
+              ]
+            }
+          },
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (pinned deps, fmt, lint, typecheck, test)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "check (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "audit (prod deps, fail on high or critical)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "hooks (POSIX syntax, commit-msg good and bad messages)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "diff (dependency changes are ledgered, no secret shapes, code style on added lines)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (Playwright flow against the built relay, daemon and PWA)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "e2e (node 26)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SKIPPED"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "commits (PR title and every commit are Conventional Commits)",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS"
+              }
+            ]
+          }
+        }
+      },
+      "p5": {
+        "number": 299,
+        "url": "https://github.com/Acme-Acme/flux/pull/299",
+        "state": "OPEN",
+        "author": { "login": "Acme-Acme" },
+        "headRefName": "docs/adr-0060-quiet-pushes",
+        "headRefOid": "9eff3e1515afef1f8d8e52c7828d101fdc543443",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": null,
+        "labels": { "nodes": [] },
+        "reviews": { "nodes": [] },
+        "timelineItems": { "nodes": [] },
+        "statusCheckRollup": {
+          "state": "SUCCESS",
+          "commit": {
+            "oid": "9eff3e1515afef1f8d8e52c7828d101fdc543443",
+            "checkSuites": {
+              "nodes": [
+                { "createdAt": "2026-12-12T09:36:30Z" },
+                { "createdAt": "2026-12-12T09:36:31Z" },
+                { "createdAt": "2026-12-12T09:36:34Z" }
+              ]
+            }
+          },
           "contexts": {
             "nodes": [
               {

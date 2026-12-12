@@ -1,3 +1,4 @@
+import { prArming } from './pr-arming.ts';
 import { prChecksSkipped } from './pr-checks-skipped.ts';
 import type { PrState } from './pr-poller-parse.ts';
 
@@ -82,7 +83,7 @@ const moved = (w: Look): boolean =>
 
 const open = (w: Look): boolean | 'stuck' => {
   const { until, from, now, sha } = w;
-  const firm = w.firm ?? true;
+  const firm = steady(w);
   if (until === 'checks') return firm && onHead(now, sha) && finished(now.checks);
   if (until === 'review') return newReview(from, now);
   if (until === 'change') return reshaped(from, now);
@@ -106,13 +107,20 @@ export interface Look {
   // Whether a `checks` or `clean` verdict may stand on the read now (pr-control.ts); unknown
   // counts as firm.
   firm?: boolean;
+  // The box's clock at this look, for a labelling no workflow run has answered yet
+  // (pr-arming.ts); unknown, no labelling holds a verdict.
+  nowMs?: number;
 }
+
+// A firm read whose last labelling, if any, a workflow run has answered (or whose grace is over).
+const steady = (w: Look): boolean =>
+  (w.firm ?? true) && !(w.nowMs !== undefined && prArming.unanswered(w.now, w.nowMs));
 
 // No check at all on the head waited for, or only skipped ones, for the grace: a repository
 // without CI on it, or CI waiting on something nobody did (the arming label never added).
 const noChecks = (w: Look): boolean =>
   w.until === 'checks' &&
-  (w.firm ?? true) &&
+  steady(w) &&
   onHead(w.now, w.sha) &&
   ((w.now.checks.state === null && w.now.checks.runs.length === 0) ||
     // A rollup still pending has a check running past the first 50 read.
