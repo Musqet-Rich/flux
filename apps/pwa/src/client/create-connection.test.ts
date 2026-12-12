@@ -2,7 +2,7 @@ import type { FluxEvent, KeyPair } from '@flux/protocol';
 import { handshake, protocolVersion } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import { createSignals } from '../../test/connection-signals.ts';
+import { createConnectionSignals } from '../../test/connection-signals.ts';
 import type { FakeRelay } from '../../test/fake-relay.ts';
 import { createFakeRelay } from '../../test/fake-relay.ts';
 import { createConnection } from './create-connection.ts';
@@ -34,7 +34,7 @@ const setup = async (
   rpcTimeoutMs?: number,
 ) => {
   relay ??= await createRelay();
-  const signals = createSignals();
+  const signals = createConnectionSignals();
   const connection = await createConnection({
     relayUrl,
     keys: keys ?? (await handshake.generateKeyPair()),
@@ -121,7 +121,7 @@ test('reconnects after the socket drops and fails the calls in flight', async ()
 test('a box that never answers the handshake is reported, and retried until it does', async () => {
   const relay = await createRelay();
   relay.ignoreHandshakes(true);
-  const signals = createSignals();
+  const signals = createConnectionSignals();
   const connection = await createConnection({
     relayUrl: 'https://relay.example',
     keys: await handshake.generateKeyPair(),

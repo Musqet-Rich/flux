@@ -148,9 +148,7 @@ const dropChannel = (state: State, reason: string): void => {
 // only the relay holding the box's socket, with no heartbeat, so a box whose network dropped
 // without closing it looks the same for a while. A handshake left unanswered this long is
 // reported as `unanswered` (ADR 0037: the box may be away, or may have forgotten this device),
-// and the socket is closed to try again at the full backoff. A timer that fires far past its time
-// was held back while the page slept: the link most likely died in the sleep, so the socket is
-// closed with no error and the backoff kept, as a wake would (wake.ts).
+// and the socket is closed to try again at the full backoff.
 const sendHello = async (state: State): Promise<void> => {
   const { options, socket } = state;
   const hs = await deviceHandshake({ keys: options.keys, boxPub: options.boxPub });
@@ -163,13 +161,7 @@ const sendHello = async (state: State): Promise<void> => {
   state.handshakeAt = sentAt;
   const timeoutMs = options.handshakeTimeoutMs ?? defaultHandshakeTimeoutMs;
   state.unanswered = setTimeout(() => {
-    state.unanswered = null;
-    if (state.socket !== socket || state.channel !== null) return;
-    if (Date.now() - sentAt < 2 * timeoutMs) {
-      options.onError?.(new ClientError('unanswered', 'The daemon did not answer this device.'));
-      state.backoffMs = options.maxBackoffMs ?? 30_000;
-    }
-    socket.close();
+    unanswered(state, socket, Date.now() - sentAt >= 2 * timeoutMs);
   }, timeoutMs);
 };
 
@@ -242,6 +234,25 @@ const scheduleReconnect = (state: State): void => {
     open(state);
   }, state.backoffMs);
   state.backoffMs = Math.min(state.options.maxBackoffMs ?? 30_000, state.backoffMs * 2);
+};
+
+// The handshake went unanswered for its timeout. A timer that fires twice its time late was held
+// back while the page slept, or by a hidden tab's timer throttling: the link most likely died,
+// so the socket is let go at once with no error and the backoff kept, as a wake would (wake.ts).
+// A revoked device in a throttled tab is reported at its first handshake once the tab is seen.
+const unanswered = (state: State, socket: Socket, late: boolean): void => {
+  state.unanswered = null;
+  if (state.socket !== socket || state.channel !== null) return;
+  if (late) {
+    state.socket = null;
+    dropChannel(state, 'handshake timer held back');
+    socket.close();
+    scheduleReconnect(state);
+    return;
+  }
+  state.options.onError?.(new ClientError('unanswered', 'The daemon did not answer this device.'));
+  state.backoffMs = state.options.maxBackoffMs ?? 30_000;
+  socket.close();
 };
 
 // A handshake the box answered but that cannot complete (its protocol version is not ours)

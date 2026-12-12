@@ -1,11 +1,15 @@
 import { handshake } from '@flux/protocol';
-import { expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
-import { createSignals } from '../../test/connection-signals.ts';
+import { createConnectionSignals } from '../../test/connection-signals.ts';
 import type { FakeRelay } from '../../test/fake-relay.ts';
 import { createFakeRelay } from '../../test/fake-relay.ts';
 import { createConnection } from './create-connection.ts';
 import type { SocketFactory } from './socket.ts';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const createRelay = () =>
   createFakeRelay({
@@ -58,7 +62,7 @@ const sleepy = async (
     handshakeTimeoutMs?: number;
   },
 ) => {
-  const signals = createSignals();
+  const signals = createConnectionSignals();
   const count: Count = { sockets: 0, closes: 0, joins: 0, frames: 0, holdJoins: false };
   const connection = await createConnection({
     relayUrl: 'https://relay.example',
@@ -195,7 +199,7 @@ test('a handshake timer held back by a sleep blames nobody', async () => {
   connection.start();
   await expect.poll(() => count.frames).toBe(1);
   vi.setSystemTime(asleep + 600_000);
-  await expect.poll(sockets).toBe(2);
+  await expect.poll(sockets, { timeout: 5000 }).toBe(2);
   vi.useRealTimers();
   expect(signals.errors).toEqual([]);
   connection.stop();

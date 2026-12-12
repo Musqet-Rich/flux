@@ -17,7 +17,7 @@ export interface Signals {
   status: (status: ConnectionStatus) => Promise<void>;
 }
 
-export const createSignals = (): Signals => {
+export const createConnectionSignals = (): Signals => {
   const events: FluxEvent[] = [];
   const ephemerals: Ephemeral[] = [];
   const statuses: ConnectionStatus[] = [];
