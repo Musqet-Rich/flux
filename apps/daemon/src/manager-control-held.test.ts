@@ -2,11 +2,13 @@ import { expect, test } from 'vitest';
 
 import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
+import type { EventLog } from './create-event-log.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createHeldStore } from './create-held-store.ts';
 import type { SessionRecord } from './create-session-store.ts';
 import { createSessionStore } from './create-session-store.ts';
 import type { SessionSupervisor } from './supervisor-types.ts';
+import { urgentSlots } from './urgent-slots.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 import { openDatabase } from './open-database.ts';
 
@@ -57,6 +59,22 @@ const attachments = {
   markSent: () => {},
 };
 
+// The log, but its next append throws once when `fail.next` is set, as a full disk would.
+const failing = (log: EventLog) => {
+  const fail = { next: false };
+  const logged: EventLog = {
+    ...log,
+    append: (session, input) => {
+      if (fail.next) {
+        fail.next = false;
+        throw new Error('disk full');
+      }
+      return log.append(session, input);
+    },
+  };
+  return { fail, logged };
+};
+
 // `urgentSlot`: one urgent push per session (ADR 0060 § 4), so a second urgent notify is demoted.
 const setup = () => {
   const db = openDatabase(':memory:');
@@ -78,10 +96,10 @@ const setup = () => {
     return made;
   };
   const cleared: string[] = [];
-  const slots = new Set<string>();
+  const { fail, logged } = failing(log);
   const handle = createControlHandler({
-    urgentSlot: (session) => !slots.has(session) && Boolean(slots.add(session)),
-    log,
+    urgentSlot: urgentSlots(() => 0).take,
+    log: logged,
     sessions,
     held,
     asks: createAskRegistry(),
@@ -104,7 +122,7 @@ const setup = () => {
     },
     getAgents: () => [],
   });
-  return { log, sessions, held, fake, cleared, handle };
+  return { log, sessions, held, fake, cleared, handle, fail };
 };
 
 test('a send held behind a compaction says so, with the size that caused it', async () => {
@@ -227,5 +245,22 @@ test('a notify keeps urgent only on blocked, and only within its session’s lim
     { level: 'done', summary: 'ok' },
     { level: 'blocked', summary: 'still down', demoted: true },
     { level: 'blocked', summary: 'still down' },
+  ]);
+});
+
+test('an urgent notify that fails to log gives its slot back, so the next one is still urgent', async () => {
+  const h = setup();
+  const urgent = {
+    type: 'notify',
+    session: 's2',
+    summary: 'prod down',
+    level: 'blocked',
+    urgent: true,
+  } as const;
+  h.fail.next = true;
+  await expect(h.handle(urgent)).rejects.toThrow('disk full');
+  await h.handle(urgent);
+  expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
+    { level: 'blocked', summary: 'prod down', urgent: true },
   ]);
 });

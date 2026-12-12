@@ -3,6 +3,7 @@ import type { FluxSettings } from '@flux/protocol';
 import type { PushMessage, PushTiming, ScheduledPush } from './create-notifier.ts';
 import type { PendingPush, PushPendingStore } from './push-pending-store.ts';
 import { quietHours } from './quiet-hours.ts';
+import type { GiveBack } from './urgent-slots.ts';
 import { urgentSlots } from './urgent-slots.ts';
 
 // When a push the notifier judged goes out (ADR 0060 § 2). Urgent goes at once, always. Its limit,
@@ -33,8 +34,9 @@ export interface PushActivity {
 }
 
 export interface PushSchedule extends PushTiming, PushActivity {
-  // Takes the session's urgent slot; false when it had one in the last 10 minutes.
-  urgentSlot: (session: string) => boolean;
+  // Takes the session's urgent slot and returns what gives it back; null when it had one in the
+  // last 10 minutes.
+  urgentSlot: (session: string) => GiveBack | null;
   // Sends every waiting push that is due now.
   tick: () => Promise<void>;
   // Ticks once at once, then periodically until `stop`.
