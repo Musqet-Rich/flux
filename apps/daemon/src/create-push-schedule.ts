@@ -72,9 +72,10 @@ const failed = (error: unknown): void => {
 // The item after its push at `at`: its reminder an hour after it arrived, or an hour after this
 // push when that is no longer in the future (a push held past it by `pushDelayMinutes` above 60,
 // or due while the daemon was down) or when quiet hours held it (ADR 0060 § 3.1); none after a
-// reminder, so a reminder reached late at start still goes, once.
+// reminder, so a reminder reached late at start still goes, once. A box push (a negative seq,
+// box-push.ts) gets no reminder: it is a notice, not an item waiting on the operator.
 const afterPush = (item: PendingPush, at: number): PendingPush | null => {
-  if (item.step === 'reminder') return null;
+  if (item.step === 'reminder' || item.seq < 0) return null;
   const fromArrival = item.arrived + reminderMs;
   const due = item.step === 'held' || fromArrival <= at ? at + reminderMs : fromArrival;
   return { ...item, step: 'reminder', due };
@@ -108,7 +109,8 @@ const needs = (s: State, push: ScheduledPush, settings: FluxSettings): Promise<v
     s.o.pending.put({ ...push, arrived: at, due: hold ? at + delay : at, step });
     return Promise.resolve();
   }
-  s.o.pending.put({ ...push, arrived: at, step: 'reminder', due: at + reminderMs });
+  const next = afterPush({ ...push, arrived: at, due: at, step: 'push' }, at);
+  if (next !== null) s.o.pending.put(next);
   return send(s, push.message);
 };
 

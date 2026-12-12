@@ -59,6 +59,6 @@ export const openNotifier = async (
     viewing: presence.viewing,
     timing: pushes,
   });
-  const notifier: Notifier = { ...sender, push: boxPush(services.log.lastSeq, pushes.offer) };
+  const notifier: Notifier = { ...sender, push: boxPush(pushes.offer) };
   return { notifier, presence, pushes };
 };
