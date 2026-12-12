@@ -62,6 +62,8 @@ export interface Context extends SupervisorOptions {
   heldFor: string | null;
   // The text of the latest write that started a turn, if Claude will echo it; null otherwise.
   echoable: string | null;
+  // The writes sent since a stop began waiting for an echo, any of whose echoes releases it.
+  sentSince: string[];
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;

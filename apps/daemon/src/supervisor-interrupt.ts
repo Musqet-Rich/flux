@@ -34,6 +34,7 @@ type InterruptState = Pick<
   | 'stopOnOpen'
   | 'heldFor'
   | 'echoable'
+  | 'sentSince'
   | 'interruptGraceMs'
 >;
 
@@ -48,6 +49,7 @@ const clear = (ctx: InterruptState): void => {
   clearWait(ctx);
   ctx.stopOnOpen = false;
   ctx.heldFor = null;
+  ctx.sentSince = [];
 };
 
 // A stop dropped before it was ever sent leaves no interrupt behind, so the next exit is not
@@ -97,17 +99,25 @@ const opened = (ctx: InterruptState): void => {
   if (held(ctx) && ctx.heldFor === null) stopNow(ctx);
 };
 
-// A write's echo: the stop held for that write goes now. Echoes carry text only, so it is the
-// text that is matched. The first echo of that text after the hold is the held write's, since
-// Claude reads its writes in order; only if Claude never echoed it would a later write with the
-// same text take the stop.
+// Every write sent: one sent while a stop waits for an earlier write's echo is remembered, since
+// Claude reads its writes in order and that write's echo shows the held one read.
+const sent = (ctx: InterruptState, text: string): void => {
+  if (ctx.heldFor !== null) ctx.sentSince.push(text);
+};
+
+// A write's echo: the stop held for that write, or for one sent before it, goes now. Echoes carry
+// text only, so it is the text that is matched. The first echo of that text after the hold is the
+// held write's, since Claude reads its writes in order; only if Claude never echoed it would a
+// later write with the same text take the stop, and then that write's turn is the one stopped.
 const read = (ctx: InterruptState, text: string): void => {
-  if (ctx.heldFor !== null && ctx.heldFor === text) stopNow(ctx);
+  if (ctx.heldFor === null) return;
+  if (ctx.heldFor === text || ctx.sentSince.includes(text)) stopNow(ctx);
 };
 
 // A turn ended: a stop waiting for the turn to open was for that one. One waiting for its
-// write's echo stays with the write.
+// write's echo stays with the write. The turn's write is no longer one a stop could wait on.
 const ended = (ctx: InterruptState): void => {
+  ctx.echoable = null;
   if (held(ctx) && ctx.heldFor === null) drop(ctx);
 };
 
@@ -123,14 +133,16 @@ const wrote = (ctx: InterruptState, text: string, images: boolean): void => {
 
 // The process is gone. A stop never sent is not why.
 const exited = (ctx: InterruptState): void => {
+  ctx.echoable = null;
   drop(ctx);
 };
 
 export const supervisorInterrupt: {
   stop: typeof stop;
   opened: typeof opened;
+  sent: typeof sent;
   read: typeof read;
   ended: typeof ended;
   wrote: typeof wrote;
   exited: typeof exited;
-} = { stop, opened, read, ended, wrote, exited };
+} = { stop, opened, sent, read, ended, wrote, exited };

@@ -12,8 +12,9 @@ import { stubAgentRig } from './stub-agent-rig.ts';
 // it reads its writes only when the test says, opening the turn with a captured `init` and
 // `requesting`, and ends it with a captured `result`. Every stub speaks Claude's lines, read by
 // the Claude adapter; the session's harness is what changes. A `claude` stub echoes each write it
-// reads, as Claude does (a slash command excepted), and a stop ends its process. A `pi` stub stands for a harness with no
-// echo that aborts in place: a stop before its run streams does nothing and the run goes on.
+// reads, as Claude does (a slash command excepted), and a stop ends its process. A `pi` stub
+// stands for a harness with no echo that aborts in place: a stop before its run streams does
+// nothing and the run goes on.
 
 const lines = (name: string): string[] =>
   readFileSync(
@@ -48,7 +49,7 @@ type Kind = 'claude' | 'pi';
 // What the harness echoes of the writes it reads: Claude all but a slash command
 // (fixtures/claude/compact-manual), pi nothing.
 const echoed = (kind: Kind, read: string[]): string[] =>
-  kind === 'claude' ? read.filter((text) => !text.startsWith('/')) : [];
+  kind === 'claude' ? read.filter((text) => !text.trimStart().startsWith('/')) : [];
 
 interface Stub {
   kind: Kind;
