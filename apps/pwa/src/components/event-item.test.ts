@@ -363,3 +363,30 @@ test("the box's own message is a disclosure, not a bubble", () => {
   expect(item.find('summary').text()).toBe('Flux · /compact keep the plan');
   expect(item.find('.menu-root').exists()).toBe(false);
 });
+
+// ADR 0061 § 1: a notify that asked to ring the phone says whether it did, in a quiet mark after
+// its text that a screen reader reads with the row; one that asked nothing has no mark.
+test('a notify is marked pushed or not pushed, and a plain one is not marked', () => {
+  const row = (payload: Record<string, unknown>) =>
+    mount(EventItem, {
+      props: { event: ev('notify', { level: 'info', summary: 'ok', ...payload }) },
+    });
+  // The bell sits between spaces, so runs of white space read as one.
+  const text = (w: ReturnType<typeof row>): string =>
+    rowText(w.find('.note')).replaceAll(/\s+/gu, ' ');
+  const pushed = row({ push: true });
+  expect(text(pushed)).toBe('ok · pushed');
+  expect(pushed.find('.pushed [data-icon="bell"]').exists()).toBe(true);
+  expect(pushed.find('.pushed').attributes('title')).toBe(
+    'Pushed to your phone, or held until quiet hours or a mute end',
+  );
+  const not = row({ notPushed: true });
+  expect(text(not)).toBe('ok · not pushed');
+  expect(not.find('.pushed [data-icon]').exists()).toBe(false);
+  expect(row({}).find('.pushed').exists()).toBe(false);
+  const urgent = mount(EventItem, {
+    props: { event: ev('notify', { level: 'blocked', summary: 'down', urgent: true }) },
+  });
+  expect(text(urgent)).toBe('Urgent: down · pushed');
+  expect(urgent.find('.note > [data-icon="warning"]').exists()).toBe(true);
+});

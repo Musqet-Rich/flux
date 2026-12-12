@@ -9,7 +9,14 @@ import { contextThresholds as t } from './context-thresholds.ts';
 // mid-edit is not rewritten under the caret; each valid number goes up as tokens, and `problem`
 // tells the form why the pair would be refused, so its Save stays off meanwhile.
 
-const props = defineProps<{ high: number; red: number; disabled: boolean }>();
+// A box that has not stored a threshold sends none; the field then shows the box's default.
+const props = withDefaults(
+  defineProps<{ high?: number | undefined; red?: number | undefined; disabled: boolean }>(),
+  {
+    high: t.defaults.high,
+    red: t.defaults.red,
+  },
+);
 const emit = defineEmits<{
   'update:high': [tokens: number];
   'update:red': [tokens: number];

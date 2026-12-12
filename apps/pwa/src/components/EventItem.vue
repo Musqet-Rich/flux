@@ -21,6 +21,7 @@ import MessageMenu from './MessageMenu.vue';
 // Markdown like any reply. A message bubble carries a menu (MessageMenu) and, when it answers an
 // earlier message, that message's first line as a chip (`quote`, looked up by the parent) that
 // scrolls to it. A signal row (a task, a PR, a failed hook, a compaction) opens with its icon. A
+// notify that asked to ring the phone ends with a quiet mark: pushed, or not pushed (ADR 0061). A
 // `offered` row is a file the agent offered (ADR 0036), drawn as a download card (FileOffer) when
 // the parent passes the fetch it needs, and as a plain note of its name otherwise. The card is
 // keyed by the file: rows are keyed by `seq`, which is per session, so without it a card switched
@@ -63,6 +64,14 @@ const detail = computed(() => (expanded.value && hasDetail.value ? json(view.val
 const toggle = (): void => {
   expanded.value = !expanded.value;
 };
+// The push mark's longer reading, for a pointer that hovers it (ADR 0061 § 1). A push logged in
+// quiet hours or a mute is held until they end, and a later one can replace it, so "pushed" does
+// not promise the phone rang yet.
+const pushTitle = computed(() =>
+  view.value.pushed === true
+    ? 'Pushed to your phone, or held until quiet hours or a mute end'
+    : 'The agent asked for a push, but none was sent to your phone',
+);
 const isMessage = computed(() => view.value.kind === 'user' || view.value.kind === 'assistant');
 const offered = computed(() => (view.value.kind === 'offered' ? (view.value.file ?? null) : null));
 const offeredThumb = computed(() =>
@@ -147,10 +156,13 @@ const quoteLine = computed(
     <span v-else-if="view.kind === 'divider'" class="rule" role="separator"
       ><Icon v-if="view.icon !== undefined" :name="view.icon" /> {{ view.text }}</span
     >
-    <span v-else-if="view.icon !== undefined" class="note"
-      ><Icon :name="view.icon" /> {{ view.text }}</span
+    <span v-else class="note"
+      ><template v-if="view.icon !== undefined"><Icon :name="view.icon" /> </template>{{ view.text
+      }}<span v-if="view.pushed !== undefined" class="pushed" :title="pushTitle"
+        ><template v-if="view.pushed"> · <Icon name="bell" /> pushed</template
+        ><template v-else> · not pushed</template></span
+      ></span
     >
-    <span v-else class="note">{{ view.text }}</span>
   </article>
 </template>
 
@@ -309,6 +321,12 @@ const quoteLine = computed(
   align-self: center;
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+/* The push mark stays quiet whatever the row's tone. */
+.pushed {
+  color: var(--muted);
+  white-space: nowrap;
 }
 
 .ok .link {

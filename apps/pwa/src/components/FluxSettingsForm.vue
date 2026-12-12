@@ -6,8 +6,9 @@ import { useWhenConnected } from '../composables/useWhenConnected.ts';
 import type { Store } from '../store/create-store.ts';
 import { version as appVersion } from '../version.ts';
 import ContextThresholds from './ContextThresholds.vue';
-import { contextThresholds } from './context-thresholds.ts';
 import Icon from './Icon.vue';
+import MuteControl from './MuteControl.vue';
+import QuietPushes from './QuietPushes.vue';
 import { settingsIndex } from './settings-index.ts';
 
 // The box's runtime settings as a form, and the environment-only values as read-only rows.
@@ -23,10 +24,15 @@ const show = (id: string): boolean => settingsIndex.isShown(props.visible, id);
 const routing = computed(() => props.store.state.hierarchy);
 // The ask-tool switch only from a box that sends it: an older one's patch guard refuses the key.
 const askTool = computed(() => props.store.state.settings?.flux.askTool !== undefined);
+// Quiet hours and the mute (ADR 0060 § 3) only from a box that sends them, for the same reason.
+// The active window and the push delay are unread since ADR 0061 § 4, so never shown or sent.
+const quiet = computed(() => props.store.state.settings?.flux.quietHours !== undefined);
+const quietProblem = ref<string | null>(null);
 const formShown = computed(
   () =>
     ['flux-repos', 'flux-harness', 'flux-notify', 'flux-context'].some((id) => show(id)) ||
     (show('flux-routing') && routing.value) ||
+    (show('flux-quiet') && quiet.value) ||
     (show('flux-ask-tool') && askTool.value),
 );
 // The context thresholds (ADR 0042 § 20) only from a box that takes them (`hello.context`): an
@@ -147,7 +153,10 @@ const fields = [
   'contextRedTokens',
   'routing',
   'askTool',
+  'quietHours',
 ] as const;
+// Quiet hours is an object, so fields compare by value.
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 // A field follows the box only while it has no unsaved edit (see HarnessConfigEditor).
 watch(
@@ -163,7 +172,7 @@ watch(
       return;
     }
     for (const field of fields) {
-      if (current[field] === previous[field]) Object.assign(current, { [field]: next[field] });
+      if (same(current[field], previous[field])) Object.assign(current, { [field]: next[field] });
     }
   },
   { immediate: true },
@@ -174,7 +183,7 @@ const changed = computed((): Partial<FluxSettings> => {
   const base = stored.value;
   if (current === null || base === null) return {};
   const diff: Partial<FluxSettings> = Object.fromEntries(
-    fields.filter((field) => current[field] !== base[field]).map((f) => [f, current[f]]),
+    fields.filter((field) => !same(current[field], base[field])).map((f) => [f, current[f]]),
   );
   // The box judges each threshold against the stored other, so both go together.
   const { contextHighTokens, contextRedTokens } = current;
@@ -183,17 +192,33 @@ const changed = computed((): Partial<FluxSettings> => {
   return { ...diff, contextHighTokens, contextRedTokens };
 });
 const dirty = computed(() => Object.keys(changed.value).length > 0);
-const blocked = computed(() => thresholds.value && thresholdProblem.value !== null);
+const blocked = computed(
+  () =>
+    (thresholds.value && thresholdProblem.value !== null) ||
+    (quiet.value && quietProblem.value !== null),
+);
 
 // Only harnesses the box found (`hello.agents`); the box refuses the others.
 const harnesses = computed((): HarnessKind[] => props.store.state.agents);
 const harnessLabel = (kind: HarnessKind): string =>
   kind === 'claude' ? 'Claude Code' : kind === 'pi' ? 'Pi' : 'opencode';
-const triggers = [
-  { field: 'notifyOnAsk', text: 'the agent asks a question' },
-  { field: 'notifyOnIdle', text: 'the agent goes idle' },
-  { field: 'notifyOnDone', text: 'the agent reports done or blocked' },
-] as const;
+// From a box with quiet pushes the ask toggle gates every push an agent chooses to send, and the
+// box's own notices (ADR 0061 § 1.5), and idle and done are progress pushes, off by default; an
+// older box keeps the old meanings, so the old words. Each label says "an agent" with the new
+// meanings, as any session may be the one pushing.
+const askText = computed(() =>
+  quiet.value ? 'an agent decides it needs me' : 'the agent asks a question',
+);
+const progress = computed(
+  () =>
+    [
+      { field: 'notifyOnIdle', text: quiet.value ? 'an agent goes idle' : 'the agent goes idle' },
+      {
+        field: 'notifyOnDone',
+        text: quiet.value ? 'an agent reports done' : 'the agent reports done or blocked',
+      },
+    ] as const,
+);
 
 const save = async (): Promise<void> => {
   if (form.value === null || blocked.value) return;
@@ -226,15 +251,42 @@ const save = async (): Promise<void> => {
       </div>
       <fieldset v-show="show('flux-notify')" data-setting="flux-notify" class="notify">
         <legend>Notify me when</legend>
-        <label v-for="t in triggers" :key="t.field" class="trigger">
-          <input v-model="form[t.field]" type="checkbox" :disabled="busy" />
-          <span>{{ t.text }}</span>
+        <label class="trigger">
+          <input
+            v-model="form.notifyOnAsk"
+            type="checkbox"
+            :aria-describedby="quiet ? 'flux-ask-hint' : undefined"
+            :disabled="busy"
+          />
+          <span>{{ askText }}</span>
         </label>
+        <p v-if="quiet" id="flux-ask-hint" class="hint ask-hint">
+          Off also stops the box's own notices, such as a restart, a storm or an escalation. Urgent
+          pushes still ring.
+        </p>
+        <component :is="quiet ? 'fieldset' : 'div'" class="progress">
+          <legend v-if="quiet">Progress pushes (off by default)</legend>
+          <label v-for="t in progress" :key="t.field" class="trigger">
+            <input v-model="form[t.field]" type="checkbox" :disabled="busy" />
+            <span>{{ t.text }}</span>
+          </label>
+        </component>
       </fieldset>
+      <div v-if="quiet" v-show="show('flux-mute')" data-setting="flux-mute">
+        <MuteControl :store="store" />
+      </div>
+      <div v-if="quiet" v-show="show('flux-quiet')" data-setting="flux-quiet">
+        <QuietPushes
+          :quiet-hours="form.quietHours ?? null"
+          :disabled="busy"
+          @update:quiet-hours="form.quietHours = $event"
+          @problem="quietProblem = $event"
+        />
+      </div>
       <div v-if="thresholds" v-show="show('flux-context')" data-setting="flux-context">
         <ContextThresholds
-          :high="form.contextHighTokens ?? contextThresholds.defaults.high"
-          :red="form.contextRedTokens ?? contextThresholds.defaults.red"
+          :high="form.contextHighTokens"
+          :red="form.contextRedTokens"
           :disabled="busy"
           @update:high="form.contextHighTokens = $event"
           @update:red="form.contextRedTokens = $event"
@@ -354,10 +406,30 @@ h2 {
   margin: 0.25rem 0;
 }
 
+.progress {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.progress legend {
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0;
+}
+
 .trigger {
   display: flex;
   gap: 0.4rem;
   align-items: center;
+}
+
+.ask-hint {
+  margin: 0 0 0 1.4rem;
+  font-size: 0.85rem;
 }
 
 .ask-tool-hint {
