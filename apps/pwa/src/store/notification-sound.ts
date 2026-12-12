@@ -10,7 +10,8 @@ import type { StoreInternals } from './store-state.ts';
 // Google). The device gets the same events over its socket that the box pushes from, so the
 // choice of moment mirrors the daemon's notifier (apps/daemon/src/create-notifier.ts): an ask,
 // a done or blocked notify, a session going idle after running, each subject to the box's
-// "Notify me when" settings, and a context crossing into red that the box marks to ring. The
+// "Notify me when" settings, and, from a box older than ADR 0060, a context crossing into red
+// that the box marks to ring (a current box never pushes context housekeeping). The
 // sound itself is this device's choice, kept in its own storage under `storageKey`; the box
 // never learns it.
 
@@ -84,10 +85,11 @@ const onEvent = (
   if (i.state.alerts ? alert : triggers(i, event, wasRunning)) ring(i);
 };
 
-// A session's context crossed into red from a reading and the box pushed for it (ADR 0042
-// § 20): the frame says so with `ring` (and, from a stamping box, the `alert` stamp), and only
-// that frame rings. The box has already applied its settings (no ring with every toggle off,
-// none while the operator is at the session), so nothing is judged here.
+// A box older than ADR 0060 pushed when a session's context crossed into red from a reading
+// (ADR 0042 § 20), and said so on the frame with `ring` (and, from a stamping box, the `alert`
+// stamp); only that frame rings. A current box never sets either on a context frame (ADR 0060
+// § 1), so from it nothing here rings. The box has already applied its settings, so nothing is
+// judged here.
 const onFrame = (
   i: StoreInternals,
   data: Extract<Ephemeral, { type: 'session.context' }>,
