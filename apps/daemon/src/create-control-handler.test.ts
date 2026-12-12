@@ -194,3 +194,12 @@ test("the PR tools' verbs are not this handler's: attach-control.ts sends them e
     handle({ type: 'pr.status', session: 's1', repo: 'o/r', number: 7 }),
   ).rejects.toThrow('pr.status is not handled here');
 });
+
+test.each([
+  { type: 'script.send', target: 's1', text: 'hi' },
+  { type: 'script.wait', target: 's1', after: 0 },
+  { type: 'script.sessions' },
+] as const)("a script's $type is not this handler's either", async (request) => {
+  const { handle } = setup();
+  await expect(handle(request)).rejects.toThrow(`${request.type} is not handled here`);
+});

@@ -124,7 +124,14 @@ export type ControlRequest =
   | { type: 'devices.rm'; deviceId: string }
   // `flux send` (ADR 0059): a local script's message to `target`, written as the `script` source.
   // It carries no caller: the socket's 0600 mode is the check (script-send.ts).
-  | { type: 'script.send'; target: string; text: string };
+  | { type: 'script.send'; target: string; text: string }
+  // `flux send --wait` (script-wait.ts): blocks until `target` is idle with nothing pending, asks,
+  // ends or is archived, then says how the turns after `after` (the send's seq) went. Read-only,
+  // no caller, as for `script.send`; `timeoutMs` is held to an hour.
+  | { type: 'script.wait'; target: string; after: number; timeoutMs?: number }
+  // `flux sessions` (script-sessions.ts): every session's summary, read-only; archived ones only
+  // with `archived`.
+  | { type: 'script.sessions'; archived?: boolean };
 
 export type ControlReply = { ok: true; result: unknown } | { ok: false; error: string };
 
@@ -139,7 +146,7 @@ export interface ControlSocketOptions {
   handle: (request: ControlRequest, signal: AbortSignal) => Promise<unknown>;
 }
 
-const { isString, isRecord, isArrayOf, isInteger, isOneOf, isOptional, isBoolean } = guards;
+const { isString, isRecord, isArrayOf, isBoolean, isInteger, isOneOf, isOptional } = guards;
 
 // A non-blank string: session ids, targets and the open verb's required fields must all be present.
 const filled = (v: unknown): v is string => isString(v) && v !== '';
@@ -200,6 +207,17 @@ const isNotify = (v: Record<string, unknown>): boolean =>
   isOneOf(v['level'], ['info', 'done', 'blocked']) &&
   isOptional(v['urgent'], isBoolean);
 
+// A local script's verbs (ADR 0059): a send, and the read-only wait and list.
+const isScript = (v: Record<string, unknown>): boolean => {
+  if (v['type'] === 'script.sessions') return isOptional(v['archived'], isBoolean);
+  if (v['type'] === 'script.send') return filled(v['target']) && filled(v['text']);
+  return (
+    filled(v['target']) &&
+    isInteger(v['after'], 0) &&
+    isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1))
+  );
+};
+
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
@@ -242,7 +260,9 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'devices.rm':
       return isString(v['deviceId']);
     case 'script.send':
-      return filled(v['target']) && filled(v['text']);
+    case 'script.wait':
+    case 'script.sessions':
+      return isScript(v);
     default:
       return (v['type'] === 'events.read' && managerEvents.is(v)) || prControl.is(v);
   }

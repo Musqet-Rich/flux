@@ -158,6 +158,21 @@ const refuseAsk = (
   }
 };
 
+// Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped.
+const notifyPayload = ({
+  level,
+  summary,
+  urgent,
+}: {
+  level: 'info' | 'done' | 'blocked';
+  summary: string;
+  urgent?: boolean;
+}): { level: 'info' | 'done' | 'blocked'; summary: string; urgent?: true } => ({
+  level,
+  summary,
+  ...(level === 'blocked' && urgent === true ? { urgent: true as const } : {}),
+});
+
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
@@ -174,12 +189,14 @@ export const createControlHandler = (
     if (managerControl.is(request)) return managerControl.handle(options, request, signal);
     // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
     if (request.type === 'stop.check') return stopCheck(options, request);
-    // attach-control.ts sends the PR tools' verbs to pr-control.ts, and a script's send to
-    // script-send.ts, instead.
+    // attach-control.ts sends the PR tools' verbs to pr-control.ts, and a script's verbs to
+    // script-send.ts, script-wait.ts and script-sessions.ts, instead.
     if (
       request.type === 'pr.status' ||
       request.type === 'pr.wait' ||
-      request.type === 'script.send'
+      request.type === 'script.send' ||
+      request.type === 'script.wait' ||
+      request.type === 'script.sessions'
     ) {
       throw new DaemonError('bad_params', `${request.type} is not handled here`);
     }
@@ -195,11 +212,7 @@ export const createControlHandler = (
     const refused = supervisor.refusal(request.type);
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
-      const { level, summary } = request;
-      // Urgent rides only on `blocked` (ADR 0060 § 4); on any other level it is dropped.
-      const urgent =
-        level === 'blocked' && request.urgent === true ? { urgent: true as const } : {};
-      append(record.session, { type: 'notify', payload: { level, summary, ...urgent } });
+      append(record.session, { type: 'notify', payload: notifyPayload(request) });
       return {};
     }
     if (request.type === 'offer') return offer(options, record.worktree, request);
