@@ -30,7 +30,8 @@ export interface FluxSettings {
   // Quiet pushes (ADR 0060 § 3), each optional so a new device's guard passes against an older
   // daemon; the daemon that has them always sends them. `quietHours` is `HH:MM` to `HH:MM` in
   // the box's time zone, or null; `mutedUntil` an ISO time, or null. Inside either only an urgent
-  // push goes out. The two windows are whole minutes, 0 to 120.
+  // push goes out. The two windows are whole minutes, 0 to 120; since ADR 0061 § 4 the box no
+  // longer reads them, and they stay so an older device that sends them is not refused.
   quietHours?: QuietHours | null;
   mutedUntil?: string | null;
   activeWindowMinutes?: number;

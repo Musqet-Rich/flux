@@ -104,6 +104,7 @@ const notify = async (params: Record<string, unknown>): Promise<ToolResult> => {
     summary,
     level: level === 'done' || level === 'blocked' ? level : 'info',
     ...(params['urgent'] === true ? { urgent: true } : {}),
+    ...(params['push'] === true ? { push: true } : {}),
   });
   return text('noted');
 };
@@ -230,6 +231,11 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
       properties: {
         summary: { type: 'string', description: 'One or two sentences.' },
         level: { type: 'string', enum: ['info', 'done', 'blocked'] },
+        push: {
+          type: 'boolean',
+          description:
+            "Push this to the operator's phone now; without it, it goes to the feed only. For a showstopper that has had no response. At most one push per 5 minutes; a further one goes to the feed only.",
+        },
         urgent: {
           type: 'boolean',
           description:

@@ -3,11 +3,12 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { boxPushSeq } from './box-push-seq.ts';
 
-// The "needs you" pushes waiting on the operator (ADR 0060 § 2), in `push_pending`: one row per
-// session and item seq. `step` is where the item is: its first push waits (`push`), its first push
-// fell due inside quiet hours or a mute and waits for them to end (`held`, so its reminder counts
-// from the push), or its first push went and its reminder waits (`reminder`). The row is written
-// before a push is sent, so a restart never sends one twice.
+// The "needs you" pushes waiting on the operator (ADR 0060 § 2, ADR 0061 § 3.3), in
+// `push_pending`: one row per session and item seq. This build writes only `held`, a push that
+// fell due inside quiet hours or a mute and waits for them to end. `push` (held while the operator
+// was active) and `reminder` are read so an older build's rows still parse; the schedule sends a
+// due `push` and drops a `reminder` unsent. A row is dropped before its push is sent, so a restart
+// never sends one twice.
 
 export type PendingStep = 'push' | 'held' | 'reminder';
 

@@ -1,7 +1,8 @@
-// One urgent push per session per 10 minutes (ADR 0060 § 4), kept in memory only. `take` takes
-// the session's slot when it may ring urgent now and returns what gives that slot back (a notify
-// that failed to log, so never rang), or null when it had one; slots older than the gap are pruned
-// at each take, so only the sessions that rang in the last 10 minutes are held.
+// One push per session per `gapMs`, kept in memory only: an urgent push every 10 minutes (ADR 0060
+// § 4), a plain one every 5 (ADR 0061 § 1.4). `take` takes the session's slot when it may ring
+// now and returns what gives that slot back (a notify that failed to log, so never rang), or null
+// when it had one; slots older than the gap are pruned at each take, so only the sessions that
+// rang within the gap are held.
 
 export type GiveBack = () => void;
 
@@ -11,14 +12,12 @@ export interface UrgentSlots {
   held: () => number;
 }
 
-const urgentGapMs = 10 * 60_000;
-
-export const urgentSlots = (now: () => number): UrgentSlots => {
+export const urgentSlots = (now: () => number, gapMs: number): UrgentSlots => {
   const rang = new Map<string, number>();
   return {
     take: (session) => {
       const at = now();
-      for (const [key, when] of rang) if (at - when >= urgentGapMs) rang.delete(key);
+      for (const [key, when] of rang) if (at - when >= gapMs) rang.delete(key);
       if (rang.has(session)) return null;
       rang.set(session, at);
       return () => {

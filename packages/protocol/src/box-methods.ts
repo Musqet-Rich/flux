@@ -26,8 +26,8 @@ export interface Skill {
 export interface BoxMethods {
   'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
   'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
-  // The session this connection shows the operator, or null (ADR 0049); `visible` says whether
-  // the app is in the foreground, which counts as the operator being active (ADR 0060 § 5).
+  // The session this connection shows the operator, or null (ADR 0049). `visible` (ADR 0060 § 5)
+  // is no longer read (ADR 0061 § 4.2); it stays optional so an older device is not refused.
   'presence.set': {
     params: { session: string | null; visible?: boolean };
     result: Record<string, never>;

@@ -136,6 +136,23 @@ test('initializes, lists the flux tools, and forwards ask/notify/compact to the 
   server.close();
 });
 
+// ADR 0061 § 1: flux_notify's `push` is forwarded only when exactly true.
+test('flux_notify forwards push: true, and drops any other value', async () => {
+  const server = start();
+  const notify = (push: unknown) =>
+    server.call('tools/call', {
+      name: 'flux_notify',
+      arguments: { summary: 'still stuck', level: 'blocked', push },
+    });
+  await notify(true);
+  await notify('yes');
+  expect(requests).toEqual([
+    { type: 'notify', session: 's1', summary: 'still stuck', level: 'blocked', push: true },
+    { type: 'notify', session: 's1', summary: 'still stuck', level: 'blocked' },
+  ]);
+  server.close();
+});
+
 // A manager's answer (ADR 0042 § 9) is prefixed so the agent knows the operator did not give it;
 // an operator's answer reads exactly as before.
 test('flux_ask says when a manager session answered rather than the operator', async () => {

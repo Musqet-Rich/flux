@@ -19,8 +19,10 @@ import { sendPush } from './web-push/send-push.ts';
 // carry the reply instead (ADR 0049, operator-reply.ts), unless a device shows that session.
 // Each push has a class (ADR 0060 § 1): urgent, "needs you" or progress. The notifier decides it
 // and whether the toggles let it through; the push schedule (create-push-schedule.ts) decides
-// when it goes out. `notifyOnAsk` gates "needs you", `notifyOnDone` and `notifyOnIdle` progress,
-// and nothing gates urgent.
+// when it goes out. Since ADR 0061 the agent chooses: a "needs you" event (an ask, a `blocked`, a
+// report with a `needs:`, a reply ending on a question) is pushed only when its notify carries
+// `push: true`, under `notifyOnAsk`. `notifyOnDone` and `notifyOnIdle` gate progress, and nothing
+// gates urgent. The box's own notices (`push`, box-push.ts) still push themselves.
 
 // Whether the event qualified, and the push under way when it did.
 export interface Judgement {
@@ -42,8 +44,8 @@ export interface Notifier {
 // applies at once.
 export type NotifyKind = 'ask' | 'idle' | 'done';
 
-// ADR 0060 § 1's classes: urgent goes at once, always; "needs you" waits while the operator is
-// active, and in quiet hours or a mute; progress goes at once or not at all.
+// ADR 0060 § 1's classes: urgent goes at once, always; "needs you" waits in quiet hours or a
+// mute; progress goes at once or not at all.
 export type PushClass = 'urgent' | 'needs' | 'progress';
 
 // One push as the notifier judged it, keyed by the event that raised it.
@@ -98,31 +100,27 @@ const asksFor = (summary: string): boolean => {
   return report !== null && !report.needsNone;
 };
 
-// An operator turn's reply at its idle (ADR 0049): a question, as an ask, is "needs you" under
-// `notifyOnAsk`; any other reply is progress under `notifyOnDone`, as the `done` it stands for;
-// null when its toggle is off, leaving the idle to today's rule.
+// An operator turn's reply at its idle (ADR 0049): one that is not a question is progress under
+// `notifyOnDone`, as the `done` it stands for. A question is "needs you", no longer pushed by
+// itself (ADR 0061 § 2.1); null for it, or when the toggle is off, leaves the idle to today's rule.
 const replyMessage = (
   session: string,
   reply: ReplyPush,
   enabled: (kind: NotifyKind) => boolean,
 ): Pushed | null => {
-  if (!enabled(reply.question ? 'ask' : 'done')) return null;
-  const message = { session, type: reply.question ? 'ask' : 'notify', summary: reply.summary };
-  return { message, cls: reply.question ? 'needs' : 'progress' };
+  if (reply.question || !enabled('done')) return null;
+  return { message: { session, type: 'notify', summary: reply.summary }, cls: 'progress' };
 };
 
-// A notify's push: a `blocked` (urgent is judged before this) and a report whose `needs:` is not
-// `none` are "needs you"; any other `done` is progress; any other `info` is not pushed.
+// A notify's push with no `push: true`: a `blocked` and a report whose `needs:` is not `none` are
+// "needs you", not pushed (ADR 0061 § 2.1); any other `done` is progress; an `info` is not pushed.
 const notifyPush = (
   session: string,
   payload: { level: 'info' | 'done' | 'blocked'; summary: string },
   enabled: (kind: NotifyKind) => boolean,
 ): Pushed | null => {
-  const message = { session, type: 'notify', summary: payload.summary };
-  if (payload.level === 'blocked' || asksFor(payload.summary)) {
-    return enabled('ask') ? { message, cls: 'needs' } : null;
-  }
-  return payload.level === 'done' && enabled('done') ? { message, cls: 'progress' } : null;
+  if (payload.level !== 'done' || asksFor(payload.summary) || !enabled('done')) return null;
+  return { message: { session, type: 'notify', summary: payload.summary }, cls: 'progress' };
 };
 
 // Returns the message to push for this event, or null when it is not worth a notification.
@@ -131,13 +129,9 @@ const messageFor = (
   wasRunning: (session: string) => boolean,
   enabled: (kind: NotifyKind) => boolean,
 ): Pushed | null => {
-  if (!fluxEvent.isKnown(event)) return null;
+  // An ask is "needs you", not pushed by itself (ADR 0061 § 2.1).
+  if (!fluxEvent.isKnown(event) || event.type === 'ask') return null;
   const base = { session: event.session, type: event.type };
-  if (event.type === 'ask') {
-    return enabled('ask')
-      ? { message: { ...base, summary: event.payload.question }, cls: 'needs' }
-      : null;
-  }
   if (event.type === 'notify') return notifyPush(event.session, event.payload, enabled);
   if (
     event.type === 'session.state' &&
@@ -152,19 +146,11 @@ const messageFor = (
 
 type RuledPush = Extract<PhoneVerdict, { kind: 'push' }>;
 
-// A routed push's class: an escalation is "needs you" under `notifyOnAsk` (`always`: whatever the
-// toggles say), unless it stands for an idle or a plain report, which is progress under
-// `notifyOnIdle` or `notifyOnDone`: a plain `done` reaches the feed only by default.
-const ruledClass = ({ on, progress }: RuledPush): PushClass =>
-  on !== 'always' && (progress === true || on.every((kind) => kind === 'idle'))
-    ? 'progress'
-    : 'needs';
-
-const ruledOn = (verdict: RuledPush, enabled: (kind: NotifyKind) => boolean): boolean => {
-  const { on } = verdict;
-  if (on === 'always') return true;
-  return ruledClass(verdict) === 'needs' ? enabled('ask') : on.some((kind) => enabled(kind));
-};
+// A routed push stands for progress when it stands for an idle or a plain report, pushed under
+// `notifyOnIdle` or `notifyOnDone`: a plain `done` reaches the feed only by default. Any other is
+// "needs you" (`always` included), no longer pushed by itself (ADR 0061 § 2.1).
+const ruledProgress = ({ on, progress }: RuledPush): boolean =>
+  on !== 'always' && (progress === true || on.every((kind) => kind === 'idle'));
 
 // The message for an event the phone rule judged, under the same toggles; a mute pushes nothing.
 const ruledFor = (
@@ -172,9 +158,10 @@ const ruledFor = (
   verdict: Exclude<PhoneVerdict, { kind: 'flat' }>,
   enabled: (kind: NotifyKind) => boolean,
 ): Pushed | null => {
-  if (verdict.kind !== 'push' || !ruledOn(verdict, enabled)) return null;
+  if (verdict.kind !== 'push' || !ruledProgress(verdict)) return null;
+  if (verdict.on === 'always' || !verdict.on.some((kind) => enabled(kind))) return null;
   const { type, summary } = verdict.message;
-  return { message: { session, type, summary }, cls: ruledClass(verdict) };
+  return { message: { session, type, summary }, cls: 'progress' };
 };
 
 interface Judges {
@@ -182,27 +169,30 @@ interface Judges {
   enabled: (kind: NotifyKind) => boolean;
 }
 
-// An urgent `blocked` (ADR 0060 § 4) is pushed whatever the toggles or the phone rule say; its
-// flag counts only when it is exactly `true`.
-const urgentOf = (event: FluxEvent): Pushed | null => {
+// An urgent `blocked` (ADR 0060 § 4) is pushed whatever the toggles or the phone rule say. A
+// notify the agent asked to push (ADR 0061 § 1), within its session's limit (logged `push`), is
+// "needs you" under `notifyOnAsk` alone, whatever the phone rule says. Each flag counts only when
+// it is exactly `true`.
+const chosenOf = (event: FluxEvent, enabled: (kind: NotifyKind) => boolean): Pushed | null => {
   if (!fluxEvent.isKnown(event) || event.type !== 'notify') return null;
-  const { level, summary, urgent } = event.payload;
-  if (level !== 'blocked' || urgent !== true) return null;
-  return { message: { session: event.session, type: 'notify', summary }, cls: 'urgent' };
+  const { level, summary, urgent, push } = event.payload;
+  const message = { session: event.session, type: 'notify', summary };
+  if (level === 'blocked' && urgent === true) return { message, cls: 'urgent' };
+  return push === true && enabled('ask') ? { message, cls: 'needs' } : null;
 };
 
-// The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` goes first,
-// whatever the verdict: urgent overrides even a routed child's mute (ADR 0042 § 22). One past the
-// session's limit was logged as a plain `blocked` marked `demoted` (create-control-handler.ts), so
-// it is judged as one, through the phone rule's verdict: a routed child's is muted. An operator
+// The push an event is worth, and the phone rule's verdict on it. An urgent `blocked` or a notify
+// the agent asked to push goes first, whatever the verdict: either overrides even a routed child's
+// mute (ADR 0042 § 22). One past its session's limit was logged `demoted` or `notPushed`
+// (create-control-handler.ts), so it is judged as a notify with neither flag. An operator
 // turn's reply at its idle (`reply`, judged eligible at the turn's end) goes next, whatever the
 // idle's own verdict: the `{self}` turns that may run before it mute their idle for the field
 // marshal. When its toggles keep it back, the idle is judged as without it: the phone rule's, or
 // today's when the rule leaves it flat.
 const pushFor = (event: FluxEvent, was: boolean, j: Judges, reply: ReplyPush | null) => {
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
-  const urgent = urgentOf(event);
-  if (urgent !== null) return { pushed: urgent, verdict };
+  const chosen = chosenOf(event, j.enabled);
+  if (chosen !== null) return { pushed: chosen, verdict };
   const told = reply === null || !was ? null : replyMessage(event.session, reply, j.enabled);
   if (told !== null) return { pushed: told, verdict };
   const pushed =

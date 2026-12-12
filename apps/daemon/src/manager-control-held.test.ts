@@ -77,6 +77,7 @@ const failing = (log: EventLog) => {
 
 // `urgentSlot`: one urgent push per session (ADR 0060 § 4), so a second urgent notify is demoted.
 const setup = () => {
+  const clock = { now: 0 };
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -98,7 +99,8 @@ const setup = () => {
   const cleared: string[] = [];
   const { fail, logged } = failing(log);
   const handle = createControlHandler({
-    urgentSlot: urgentSlots(() => 0).take,
+    urgentSlot: urgentSlots(() => clock.now, 10 * 60_000).take,
+    pushSlot: urgentSlots(() => clock.now, 5 * 60_000).take,
     log: logged,
     sessions,
     held,
@@ -122,7 +124,7 @@ const setup = () => {
     },
     getAgents: () => [],
   });
-  return { log, sessions, held, fake, cleared, handle, fail };
+  return { log, sessions, held, fake, cleared, handle, fail, clock };
 };
 
 test('a send held behind a compaction says so, with the size that caused it', async () => {
@@ -226,6 +228,8 @@ test('a read shows each dropped write and who sent it, so a manager knows to sen
 });
 
 // ADR 0060 § 4: `urgent` is logged on a `blocked` notify only; on any other level it is dropped.
+// Urgent implies push (ADR 0061 § 1.2): a dropped or demoted one is a push request, under the
+// session's plain limit.
 test('a notify keeps urgent only on blocked, and only within its session’s limit', async () => {
   const h = setup();
   await h.handle({
@@ -236,15 +240,44 @@ test('a notify keeps urgent only on blocked, and only within its session’s lim
     urgent: true,
   });
   await h.handle({ type: 'notify', session: 's2', summary: 'ok', level: 'done', urgent: true });
-  // A second inside its session's limit is logged as a plain blocked, marked demoted.
+  // A second inside its session's limit is marked demoted; the plain push went to 'ok'.
   const again = { type: 'notify', session: 's2', summary: 'still down', level: 'blocked' } as const;
   await h.handle({ ...again, urgent: true });
   await h.handle(again);
   expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
     { level: 'blocked', summary: 'prod down', urgent: true },
-    { level: 'done', summary: 'ok' },
-    { level: 'blocked', summary: 'still down', demoted: true },
+    { level: 'done', summary: 'ok', push: true },
+    { level: 'blocked', summary: 'still down', demoted: true, notPushed: true },
     { level: 'blocked', summary: 'still down' },
+  ]);
+});
+
+// ADR 0061 § 1.4: one plain push per session per 5 minutes, on any level; a further one is logged
+// `notPushed`, and a push that fails to log gives its slot back.
+test('a push request is logged push within its session’s limit, notPushed past it', async () => {
+  const h = setup();
+  const ask = {
+    type: 'notify',
+    session: 's2',
+    summary: 'stuck',
+    level: 'info',
+    push: true,
+  } as const;
+  h.fail.next = true;
+  await expect(h.handle(ask)).rejects.toThrow('disk full');
+  await h.handle(ask);
+  await h.handle({ ...ask, session: 'mgr' });
+  h.clock.now = 5 * 60_000 - 1;
+  await h.handle({ ...ask, level: 'blocked' });
+  h.clock.now = 5 * 60_000;
+  await h.handle({ ...ask, level: 'done' });
+  expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
+    { level: 'info', summary: 'stuck', push: true },
+    { level: 'blocked', summary: 'stuck', notPushed: true },
+    { level: 'done', summary: 'stuck', push: true },
+  ]);
+  expect(h.log.read('mgr', 0).events.map((e) => e.payload)).toEqual([
+    { level: 'info', summary: 'stuck', push: true },
   ]);
 });
 

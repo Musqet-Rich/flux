@@ -38,7 +38,6 @@ const setup = async () => {
     pushes: {
       wrote: () => {},
       seen: () => {},
-      scripted: () => {},
       cancel: (s: string) => cancelled.push(s),
     },
     git,

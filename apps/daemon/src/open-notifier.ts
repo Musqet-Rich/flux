@@ -46,7 +46,6 @@ export const openNotifier = async (
   const pushes = createPushSchedule({
     pending: services.push.pending,
     settings: services.settings.get,
-    foregroundAt: presence.foregroundAt,
     send: (message) => sender.push(message),
     ...(every === undefined ? {} : { every }),
   });

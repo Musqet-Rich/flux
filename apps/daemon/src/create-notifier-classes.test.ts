@@ -8,8 +8,9 @@ import { createPushStore } from './create-push-store.ts';
 import { openDatabase } from './open-database.ts';
 import type { PhoneRule } from './routing/phone-verdict.ts';
 
-// ADR 0060 § 1 through the notifier: each push it hands the schedule has a class, under its
-// toggle, and the live frame's stamp is still whether it pushed.
+// ADR 0060 § 1 through the notifier, as ADR 0061 amends it: each push it hands the schedule has a
+// class, under its toggle, and the live frame's stamp is still whether it pushed. A "needs you"
+// event pushes only when its notify carries `push: true`.
 
 const event = (type: FluxEvent['type'], payload: unknown, seq = 1): FluxEvent => ({
   seq,
@@ -68,46 +69,68 @@ test('an urgent blocked is urgent whatever the toggles or the phone rule say', a
   });
 });
 
-test('urgent counts only when exactly true; a plain blocked is "needs you"', async () => {
+test('urgent counts only when exactly true; a plain blocked is not pushed', async () => {
   const { judge } = await setup();
-  expect(judge(notify('blocked', 'stuck', { urgent: false }))).toBe('needs');
+  expect(judge(notify('blocked', 'stuck', { urgent: false }))).toBeNull();
   // A truthy value that is not `true`, as a writer past the protocol guard could log.
-  expect(judge(notify('blocked', 'stuck', { urgent: 'yes' }))).toBe('needs');
-  expect(judge(notify('blocked', 'stuck'))).toBe('needs');
+  expect(judge(notify('blocked', 'stuck', { urgent: 'yes' }))).toBeNull();
+  expect(judge(notify('blocked', 'stuck', { push: 'yes' }))).toBeNull();
+  expect(judge(notify('blocked', 'stuck'))).toBeNull();
   // On another level the flag means nothing.
   expect(judge(notify('done', 'shipped', { urgent: true }))).toBe('progress');
 });
 
+// ADR 0061 § 1: `push: true` is "needs you" on any level, under notifyOnAsk alone; urgent is not.
+test('a push: true notify is "needs you" on any level, gated by notifyOnAsk, never urgent', async () => {
+  const on = await setup(['done', 'idle']);
+  expect(on.judge(notify('info', 'look', { push: true }))).toBe('needs');
+  expect(on.judge(notify('done', quiet, { push: true }))).toBe('needs');
+  expect(on.judge(notify('blocked', 'stuck', { push: true }))).toBe('needs');
+  const off = await setup(['ask']);
+  expect(off.judge(notify('blocked', 'stuck', { push: true }))).toBeNull();
+  expect(off.judge(notify('info', 'look', { push: true }))).toBeNull();
+  expect(off.judge(ringing(1))).toBe('urgent');
+  // A push past the session's limit, as the control handler logs it, is the feed only.
+  expect(on.judge(notify('blocked', 'stuck', { notPushed: true }))).toBeNull();
+});
+
+// The agent chose: its push overrides a routed child's mute, as urgent does.
+test('a push: true notify pushes whatever the phone rule says', async () => {
+  const { judge } = await setup([], () => ({ kind: 'mute' }));
+  expect(judge(notify('blocked', 'stuck', { push: true }))).toBe('needs');
+});
+
 const ringing = (seq: number) =>
   event('notify', { level: 'blocked', summary: 'prod is down', urgent: true }, seq);
-// A second urgent within the session's 10 minutes, as the control handler logs it (urgent-slots.ts).
+// A second urgent within the session's 10 minutes, as the control handler logs it (urgent-slots.ts):
+// a push request, within the plain limit.
 const demoted = (seq: number) =>
-  event('notify', { level: 'blocked', summary: 'prod is down', demoted: true }, seq);
+  event('notify', { level: 'blocked', summary: 'prod is down', demoted: true, push: true }, seq);
 
-test('a demoted urgent is judged as a plain blocked: "needs you" when flat', async () => {
+test('a demoted urgent is a plain push: "needs you" under notifyOnAsk', async () => {
   const { judge } = await setup();
   expect([judge(ringing(1)), judge(demoted(2))]).toEqual(['urgent', 'needs']);
   const off = await setup(['ask']);
   expect([off.judge(ringing(1)), off.judge(demoted(2))]).toEqual(['urgent', null]);
 });
 
-// Urgent overrides ADR 0042 § 22's mute of a routed child; a demoted one does not.
-test("a routed child's demoted urgent is muted like its plain blocked", async () => {
+// Urgent overrides ADR 0042 § 22's mute of a routed child; a demoted one past the plain limit too
+// is muted like its plain blocked.
+test("a routed child's demoted, not-pushed urgent is muted like its plain blocked", async () => {
   const { judge } = await setup([], () => ({ kind: 'mute' }));
   expect(judge(ringing(1))).toBe('urgent');
-  expect(judge(demoted(2))).toBeNull();
+  const over = { level: 'blocked', summary: 'prod is down', demoted: true, notPushed: true };
+  expect(judge(event('notify', over, 2))).toBeNull();
   expect(judge(notify('blocked', 'stuck'))).toBeNull();
 });
 
-test('asks, blocks and reports that need something are "needs you", under notifyOnAsk', async () => {
-  const on = await setup(['done', 'idle']);
-  expect(on.judge(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }))).toBe('needs');
-  expect(on.judge(notify('done', report))).toBe('needs');
-  expect(on.judge(notify('info', report))).toBe('needs');
-  const off = await setup(['ask']);
-  expect(off.judge(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }))).toBeNull();
-  expect(off.judge(notify('blocked', 'stuck'))).toBeNull();
-  expect(off.judge(notify('done', report))).toBeNull();
+// ADR 0061 § 2.1: still "needs you" in the feed, no longer pushed by themselves.
+test('asks, blocks and reports that need something are not pushed by themselves', async () => {
+  const on = await setup();
+  expect(on.judge(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }))).toBeNull();
+  expect(on.judge(notify('blocked', 'stuck'))).toBeNull();
+  expect(on.judge(notify('done', report))).toBeNull();
+  expect(on.judge(notify('info', report))).toBeNull();
 });
 
 test('a done with no needs and an idle are progress under their toggles; an info never pushes', async () => {
@@ -128,10 +151,9 @@ const verdict =
   (on: readonly ('ask' | 'idle' | 'done')[] | 'always'): PhoneRule =>
   () => ({ kind: 'push', on, message: { type: 'notify', summary: 'escalated' } });
 
-test('a routed push is "needs you" under notifyOnAsk, unless it stands only for an idle', async () => {
-  expect((await setup([], verdict(['done']))).judge(notify('done', 'x'))).toBe('needs');
-  expect((await setup(['ask'], verdict(['done']))).judge(notify('done', 'x'))).toBeNull();
-  expect((await setup(['ask'], verdict('always'))).judge(notify('done', 'x'))).toBe('needs');
+test('a routed "needs you" push is not pushed; one standing only for an idle is progress', async () => {
+  expect((await setup([], verdict(['done']))).judge(notify('done', 'x'))).toBeNull();
+  expect((await setup([], verdict('always'))).judge(notify('done', 'x'))).toBeNull();
   expect((await setup([], verdict(['idle']))).judge(notify('done', 'x'))).toBe('progress');
   expect((await setup(['idle'], verdict(['idle']))).judge(notify('done', 'x'))).toBeNull();
 });
@@ -166,10 +188,10 @@ const replied = async (text: string, muted: NotifyKind[] = []) => {
   return judge(event('session.state', { state: 'idle' }));
 };
 
-test('a reply ending on a question is "needs you"; any other reply is progress', async () => {
-  expect(await replied('Merged. Deploy it too?')).toBe('needs');
+// A question is "needs you", no longer pushed by itself (ADR 0061 § 2.1): left to the idle's rule.
+test('a reply ending on a question is left to the idle; any other reply is progress', async () => {
+  expect(await replied('Merged. Deploy it too?')).toBe('progress');
   expect(await replied('Merged.')).toBe('progress');
-  // With asks off the question is left to the idle's own rule.
-  expect(await replied('Merged. Deploy it too?', ['ask'])).toBe('progress');
-  expect(await replied('Merged. Deploy it too?', ['ask', 'idle'])).toBeNull();
+  expect(await replied('Merged. Deploy it too?', ['idle'])).toBeNull();
+  expect(await replied('Merged.', ['done', 'idle'])).toBeNull();
 });
