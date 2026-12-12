@@ -46,8 +46,8 @@ const dropAbout = (o: OverrideOptions, session: string, kind?: string): InboxEnt
 };
 
 // § 10's escalation of one open entry: `escalated` on the child's log, and a push unless the phone
-// already has it (`operatorPushed`) or a nudge sequence's idle push will carry it (`stuckExempt`).
-// True when a push was sent.
+// already has it (`operatorPushed`) or the entry is still held (`stuckExempt`, a flag only an older
+// build set). True when a push was sent.
 const escalate = (
   o: Pick<OverrideOptions, 'inbox' | 'log' | 'emit' | 'phone'>,
   entry: InboxEntry,

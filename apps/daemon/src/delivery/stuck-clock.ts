@@ -42,10 +42,13 @@ const heldWithin = (holds: readonly Hold[], from: number, to: number): number =>
 const age = (since: number, i: ClockInput): number =>
   i.now - since - heldWithin(i.holds, since, i.now);
 
-// An entry held not deliverable (`stuckExempt`, § 20's folded push) runs no clock: both start
-// when it is released (create-inbox-store.ts `release`).
+// An entry held not deliverable (`stuckExempt`, left by an older build that folded a nudge
+// failure into an idle push; the daemon's start releases it) runs no clock: both start when it is
+// released (create-inbox-store.ts `release`). A `context-high` entry runs none either: context
+// housekeeping is never pushed (ADR 0060 § 1), so escalating it would take it from the manager's
+// inbox to nowhere; it stays, and the manager's wake and the session's mark carry it.
 const stuck = (e: InboxEntry, i: ClockInput): boolean => {
-  if (!e.waking || e.stuckExempt) return false;
+  if (!e.waking || e.stuckExempt || e.kind === 'context-high') return false;
   const from = (at: string): number => Math.max(Date.parse(at), i.floor);
   if (e.state === 'queued') {
     return (

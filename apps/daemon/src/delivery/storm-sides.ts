@@ -105,7 +105,11 @@ export const stormSides = (o: SidesOptions): StormSides => {
       storm(o, manager, `"${title}" is paused: over 24 wakes in an hour. Send to it to resume.`);
     },
     batch: (manager) => {
-      const waking = o.inbox.entries(manager, ['queued']).filter((e) => e.waking);
+      // A `context-high` entry stays: it is never pushed (ADR 0060 § 1), so it waits for the
+      // manager's next wake.
+      const waking = o.inbox
+        .entries(manager, ['queued'])
+        .filter((e) => e.waking && e.kind !== 'context-high');
       const told = waking.filter((e) => escalate(o, e) && allowed(e));
       if (told.length === 0) return;
       const lines = told.map((e) => `${titleOf(o.sessions, e.child)} ${e.kind}`).join('; ');

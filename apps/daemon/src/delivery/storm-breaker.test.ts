@@ -60,10 +60,12 @@ test('wakes older than an hour fall out of the count', () => {
 test('a tripped manager’s waking entries go to the phone 10 minutes on, then at most hourly', () => {
   const h = tripped();
   h.add({ id: 'd1', child: 'c', kind: 'note', waking: false });
+  h.add({ id: 'ctx', child: 'k1', kind: 'context-high' });
   h.advance(8 * minute);
   expect(h.pushes).toHaveLength(1);
   h.advance(2 * minute);
-  expect(h.states()).toMatchObject({ late: 'escalated', d1: 'queued' });
+  // A waking context-high entry is never pushed (ADR 0060 § 1), so it stays for the manager.
+  expect(h.states()).toMatchObject({ late: 'escalated', d1: 'queued', ctx: 'queued' });
   expect(pausedRow(h)).toEqual([{ reason: 'storm', entryId: 'late', target: 'm' }]);
   expect(h.pushes[1]).toEqual({
     session: 'm',
