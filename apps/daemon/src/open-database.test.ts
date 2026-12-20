@@ -45,6 +45,7 @@ test('creates the schema and is idempotent on reopen', async () => {
     'routing_marks',
     'sessions',
     'settings',
+    'shared_writers',
   ]);
   expect(second.prepare('SELECT COUNT(*) AS n FROM sessions').get()?.['n']).toBe(1);
   second.close();

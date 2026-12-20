@@ -48,6 +48,8 @@ export interface ServicesOptions {
   claudeDir: string;
   // The environment's repositories directory; the settings store overrides it once one is set.
   reposDir: string;
+  // The shared folder's default (ADR 0063 § 9), `<home>/.flux/files`, until one is set.
+  sharedFolder?: string;
 }
 
 type Push = NonNullable<SettleOrphansOptions['heldWrites']>['push'];
@@ -77,7 +79,8 @@ export const openServices = (options: ServicesOptions): Services => {
   mkdirSync(worktreesDir, { recursive: true });
   const db = openDatabase(join(options.dataDir, 'flux.sqlite'));
   const asks = createAskRegistry();
-  const stores = openStores(db, options.reposDir, join(options.dataDir, 'attachments'));
+  const attachmentsDir = join(options.dataDir, 'attachments');
+  const stores = openStores(db, options.reposDir, attachmentsDir, options.sharedFolder);
   const { git, prPoller, prWakes } = prPollerDaemon({ ...stores, db });
   return {
     ...stores,

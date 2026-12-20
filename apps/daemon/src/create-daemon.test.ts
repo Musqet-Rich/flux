@@ -282,7 +282,7 @@ test('flux devices rm over the control socket cuts a connected device off', asyn
 });
 
 test('settings: runtime values persist, env is read-only, harness config files are edited', async () => {
-  const { repos, claudeDir } = await setup({ piCommand: fake });
+  const { repos, claudeDir, root } = await setup({ piCommand: fake });
   const d = await device();
   await pair(d);
   const initial = await call(d, 'settings.get', {});
@@ -301,6 +301,7 @@ test('settings: runtime values persist, env is read-only, harness config files a
       mutedUntil: null,
       activeWindowMinutes: 10,
       pushDelayMinutes: 15,
+      sharedFolder: join(root, '.flux', 'files'),
     },
     env: {
       relayUrl: relay.url,

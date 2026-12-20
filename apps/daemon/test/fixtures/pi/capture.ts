@@ -118,7 +118,9 @@ const args = [
   // The prompt a flat session gets (src/flux-prompt.ts with operator-prompt.ts's line, as
   // for-agent.ts passes it), imported rather than copied, so a capture never records a prompt
   // the daemon no longer sends (#227).
-  fluxPrompt.system(fluxPrompt.operatorReply),
+  // A flat session's prompt (appended-prompt.ts) on a box whose shared folder is the default for
+  // a `flux` user; src/pi/pi-fixtures.test.ts builds the same.
+  fluxPrompt.system(`${fluxPrompt.files('/home/user/.flux/files')}\n\n${fluxPrompt.operatorReply}`),
   ...chosen.args,
 ];
 console.error('pi', args.join(' '));
