@@ -24,16 +24,16 @@ const row = (chip: string, role: TreeRole, attention?: string): TreeRow => ({
 });
 
 test.each([
-  ['held', 'captain', undefined, 'release'],
-  ['held', 'marshal', 'held', 'release'],
+  ['held', 'builder', undefined, 'release'],
+  ['held', 'director', 'held', 'release'],
   ['paused', 'flat', 'paused', 'release'],
-  ['paused_since_restart', 'marshal', 'paused_since_restart', 'resume-all'],
-  ['paused_since_restart', 'general', 'paused_since_restart', 'resume-all'],
+  ['paused_since_restart', 'director', 'paused_since_restart', 'resume-all'],
+  ['paused_since_restart', 'lead', 'paused_since_restart', 'resume-all'],
   // Only the box's snake_case counts.
-  ['paused-since-restart', 'marshal', 'paused-since-restart', null],
+  ['paused-since-restart', 'director', 'paused-since-restart', null],
   // Only managers take deliveries, so only their rows offer to resume them.
-  ['paused_since_restart', 'captain', 'paused_since_restart', null],
-  ['needs_you', 'general', 'needs_you', null],
+  ['paused_since_restart', 'builder', 'paused_since_restart', null],
+  ['needs_you', 'lead', 'needs_you', null],
   ['running', 'flat', undefined, null],
 ] as const)(
   'a %s chip on a %s row with attention %s offers %s',

@@ -36,6 +36,10 @@ export interface FluxSettings {
   mutedUntil?: string | null;
   activeWindowMinutes?: number;
   pushDelayMinutes?: number;
+  // The shared folder (ADR 0063 § 9), an absolute path the daemon serves read-only through
+  // `shared.*`; created on first use. Optional so a new device's guard passes against an older
+  // daemon; the daemon that has it always sends it.
+  sharedFolder?: string;
 }
 
 export interface QuietHours {
@@ -163,6 +167,7 @@ const fluxKeys = [
   'mutedUntil',
   'activeWindowMinutes',
   'pushDelayMinutes',
+  'sharedFolder',
 ];
 const harnessConfigKeys = ['claudeMd', 'settingsJson'];
 const agentKeys = ['name', 'harness', 'model', 'effort', 'role', 'tools', 'manager'];
@@ -212,6 +217,7 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isOptional(v['contextRedTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
   isOptional(v['askTool'], isBoolean) &&
+  isOptional(v['sharedFolder'], isString) &&
   isQuiet(v);
 
 const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
@@ -226,6 +232,7 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['contextRedTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
   isOptional(v['askTool'], isBoolean) &&
+  isOptional(v['sharedFolder'], isString) &&
   isQuiet(v);
 
 const isEnv = (v: unknown): v is EnvSettings =>

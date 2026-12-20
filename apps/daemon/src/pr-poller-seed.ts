@@ -3,6 +3,8 @@ import { eventPayloads } from '@flux/protocol';
 
 import type { Baseline } from './pr-poller-baseline.ts';
 import { prPollerBaseline } from './pr-poller-baseline.ts';
+import { prPollerDiff } from './pr-poller-diff.ts';
+import type { PrState } from './pr-poller-parse.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 
@@ -80,7 +82,18 @@ const start = (events: FluxEvent[], live: (session: string) => boolean): SeedEnt
   );
 };
 
+// What a session that only asked about a PR has been told, on top of its log: what it is reading
+// now, the last state the poller read, so a reader is woken (ADR 0063 § 7) by what changes after
+// it read, not by checks or a conflict that were already there. With none read yet, the first
+// read to come may be long after the ask (a backoff, a restart), so it still tells reviews since
+// the ask and the end, and takes only the verdict and a conflict as standing.
+const read = (seeded: Baseline, seen: PrState | null | undefined): Baseline =>
+  seen === null || seen === undefined
+    ? { ...seeded, standing: true }
+    : { ...prPollerDiff(seeded, seen).next, quiet: false };
+
 export const prPollerSeed = {
+  read,
   start,
   publishedRef,
   // A PR a session publishes or asks about at `since`: what its log says, never quiet. With no

@@ -242,11 +242,11 @@ const save = async (): Promise<void> => {
                 class="agent-chain"
                 :disabled="busy || !row.manager"
               />
-              Chain of command
+              Director and Leads
             </label>
             <p class="tools-note manager-note">
-              Its sessions run the tree: the first is the field marshal, later ones generals under
-              it. Its children report to it instead of to you.
+              Its sessions run the tree: the first is the Director, later ones Leads under it. Its
+              children report to it instead of to you.
             </p>
           </template>
           <button

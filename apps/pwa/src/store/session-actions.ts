@@ -55,7 +55,7 @@ export interface SessionActions extends AttachmentActions {
   // `session.preview`, as a rename does, so no refresh is needed.
   setPreview: (session: string, url: string | null) => Promise<boolean>;
   // Re-parents a session (ADR 0042 § 17), only behind `hierarchy`; a plain manager given a
-  // parent becomes a general, and the sessions it could not adopt are kept in `leftUnassigned`.
+  // parent becomes a Lead, and the sessions it could not adopt are kept in `leftUnassigned`.
   // The box sends `session.parent` for what moved; the list is read again all the same.
   setParent: (session: string, parent: string | null) => Promise<boolean>;
   // A tree row's "release" (ADR 0042 § 17): ends the session's operator hold and resets a tripped

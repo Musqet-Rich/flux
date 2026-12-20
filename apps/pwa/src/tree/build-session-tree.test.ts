@@ -50,42 +50,42 @@ test('with no chain manager, the sessions are the flat list in creation order', 
   expect(shape(tree.unassigned)).toEqual(['a flat running', 'b flat idle', 'c flat idle']);
 });
 
-test('the field marshal heads the tree and is Home; flat sessions sit under Unassigned', () => {
+test('the Director heads the tree and is Home; flat sessions sit under Unassigned', () => {
   const tree = buildSessionTree(
     [
-      s('c2', 5, { parent: 'fm' }),
+      s('c2', 5, { parent: 'dir' }),
       s('help', 2),
       s('c3', 6, { parent: 'g1' }),
-      s('fm', 1, { chain: true }),
-      s('g1', 3, { chain: true, parent: 'fm' }),
+      s('dir', 1, { chain: true }),
+      s('g1', 3, { chain: true, parent: 'dir' }),
       s('c1', 4, { parent: 'g1', state: 'running' }),
-      s('old', 0, { parent: 'fm', archived: true }),
+      s('old', 0, { parent: 'dir', archived: true }),
     ],
     view(),
   );
-  expect(tree.home).toBe('fm');
+  expect(tree.home).toBe('dir');
   expect(tree.heading).toBe(true);
   expect(shape(tree.rows)).toEqual([
-    'fm marshal idle',
-    '  g1 general idle',
-    '    c1 captain running',
-    '    c3 captain idle',
-    '  c2 captain idle',
+    'dir director idle',
+    '  g1 lead idle',
+    '    c1 builder running',
+    '    c3 builder idle',
+    '  c2 builder idle',
   ]);
   expect(shape(tree.unassigned)).toEqual(['help flat idle']);
   expect(summaries(tree.rows)).toEqual([null, '1 running · 1 idle', null, null, null]);
 });
 
-test('an orphaned general heads its own branch under Unassigned, its captains beneath', () => {
+test('an orphaned Lead heads its own branch under Unassigned, its Builders beneath', () => {
   const tree = buildSessionTree(
     [
-      s('fm', 0, { chain: true, archived: true }),
-      s('g', 1, { chain: true, parent: 'fm' }),
+      s('dir', 0, { chain: true, archived: true }),
+      s('g', 1, { chain: true, parent: 'dir' }),
       s('flat', 2),
       s('c', 3, { parent: 'g' }),
       // A child whose parent is archived goes to Unassigned as a flat row.
-      s('stray', 4, { parent: 'fm' }),
-      // A general whose parent the list no longer has is an orphan too.
+      s('stray', 4, { parent: 'dir' }),
+      // A Lead whose parent the list no longer has is an orphan too.
       s('g2', 5, { chain: true, parent: 'missing' }),
       s('c2', 6, { parent: 'g2' }),
     ],
@@ -95,42 +95,42 @@ test('an orphaned general heads its own branch under Unassigned, its captains be
   expect(tree.rows).toEqual([]);
   expect(tree.heading).toBe(true);
   expect(shape(tree.unassigned)).toEqual([
-    'g general idle',
-    '  c captain idle',
+    'g lead idle',
+    '  c builder idle',
     'flat flat idle',
     'stray flat idle',
-    'g2 general idle',
-    '  c2 captain idle',
+    'g2 lead idle',
+    '  c2 builder idle',
   ]);
 });
 
-test('a new field marshal is Home while the old one’s orphans stay under Unassigned', () => {
+test('a new Director is Home while the old one’s orphans stay under Unassigned', () => {
   const tree = buildSessionTree(
     [
       s('old', 0, { chain: true, archived: true }),
       s('g', 1, { chain: true, parent: 'old' }),
-      s('fm', 2, { chain: true }),
+      s('dir', 2, { chain: true }),
       // A second root, which the box refuses, is not a second Home.
-      s('fm2', 3, { chain: true }),
+      s('dir2', 3, { chain: true }),
     ],
     view(),
   );
-  expect(tree.home).toBe('fm');
-  expect(shape(tree.rows)).toEqual(['fm marshal idle']);
-  expect(shape(tree.unassigned)).toEqual(['g general idle', 'fm2 general idle']);
+  expect(tree.home).toBe('dir');
+  expect(shape(tree.rows)).toEqual(['dir director idle']);
+  expect(shape(tree.unassigned)).toEqual(['g lead idle', 'dir2 lead idle']);
 });
 
-test('a folded general shows counts of what is beneath it in place of its rows', () => {
+test('a folded Lead shows counts of what is beneath it in place of its rows', () => {
   const sessions = [
-    s('fm', 0, { chain: true }),
-    s('g', 1, { chain: true, parent: 'fm' }),
+    s('dir', 0, { chain: true }),
+    s('g', 1, { chain: true, parent: 'dir' }),
     s('c1', 2, { parent: 'g', state: 'running' }),
     s('c2', 3, { parent: 'g', attention: 'with_manager' }),
     s('c3', 4, { parent: 'g', state: 'running' }),
-    s('after', 5, { parent: 'fm' }),
+    s('after', 5, { parent: 'dir' }),
   ];
   const tree = buildSessionTree(sessions, view(['g']));
-  expect(shape(tree.rows)).toEqual(['fm marshal idle', '  g general idle', '  after captain idle']);
+  expect(shape(tree.rows)).toEqual(['dir director idle', '  g lead idle', '  after builder idle']);
   expect(tree.rows[1]?.branch).toEqual({
     folded: true,
     forced: false,
@@ -143,29 +143,29 @@ test('a folded general shows counts of what is beneath it in place of its rows',
   // Every session is in the tree, so there is no Unassigned heading.
   expect(tree.unassigned).toEqual([]);
   expect(tree.heading).toBe(false);
-  // Folding the field marshal or a captain does nothing: only generals fold.
-  expect(shape(buildSessionTree(sessions, view(['fm', 'c1'])).rows)).toHaveLength(6);
+  // Folding the Director or a Builder does nothing: only Leads fold.
+  expect(shape(buildSessionTree(sessions, view(['dir', 'c1'])).rows)).toHaveLength(6);
 });
 
 test('a branch holding a "needs you" stays open when folded, and the badge counts every one', () => {
   const tree = buildSessionTree(
     [
-      s('fm', 0, { chain: true }),
-      s('g', 1, { chain: true, parent: 'fm' }),
+      s('dir', 0, { chain: true }),
+      s('g', 1, { chain: true, parent: 'dir' }),
       s('c1', 2, { parent: 'g', state: 'waiting_user' }),
       s('c2', 3, { parent: 'g' }),
       s('flat', 4, { attention: 'needs_you' }),
-      s('g2', 5, { chain: true, parent: 'fm' }),
+      s('g2', 5, { chain: true, parent: 'dir' }),
       s('c3', 6, { parent: 'g2', attention: 'needs_you', archived: true }),
     ],
     view(['g', 'g2']),
   );
   expect(shape(tree.rows)).toEqual([
-    'fm marshal idle',
-    '  g general idle',
-    '    c1 captain needs_you',
-    '    c2 captain idle',
-    '  g2 general idle',
+    'dir director idle',
+    '  g lead idle',
+    '    c1 builder needs_you',
+    '    c2 builder idle',
+    '  g2 lead idle',
   ]);
   expect(tree.rows[1]?.branch).toMatchObject({ folded: false, forced: true });
   expect(tree.rows[4]?.branch).toMatchObject({ folded: true, forced: false, summary: '' });
@@ -175,13 +175,13 @@ test('a branch holding a "needs you" stays open when folded, and the badge count
 test('from an attention-capable box, an open ask with no attention is not "needs you"', () => {
   const tree = buildSessionTree(
     [
-      s('fm', 0, { chain: true }),
-      s('g', 1, { chain: true, parent: 'fm' }),
+      s('dir', 0, { chain: true }),
+      s('g', 1, { chain: true, parent: 'dir' }),
       s('c', 2, { parent: 'g', state: 'waiting_user' }),
     ],
     view(['g'], {}, true),
   );
-  expect(shape(tree.rows)).toEqual(['fm marshal idle', '  g general idle']);
+  expect(shape(tree.rows)).toEqual(['dir director idle', '  g lead idle']);
   expect(tree.rows[1]?.branch).toMatchObject({ folded: true, summary: '1 idle' });
   expect(tree.needsYou).toBe(0);
 });
@@ -199,9 +199,9 @@ test('bad links still end: a cycle heads its own branch, a link to a non-manager
   );
   expect(tree.home).toBeNull();
   expect(shape(tree.unassigned)).toEqual([
-    'a general idle',
-    '  b general idle',
-    'self general idle',
+    'a lead idle',
+    '  b lead idle',
+    'self lead idle',
     'plain flat idle',
     'under-plain flat idle',
   ]);
@@ -229,16 +229,16 @@ test('unread counts what arrived since the session was seen, once something elig
   expect(tree.unread).toBe(2);
 });
 
-test('the unread mark counts the sessions a folded general hides', () => {
+test('the unread mark counts the sessions a folded Lead hides', () => {
   const tree = buildSessionTree(
     [
-      s('fm', 0, { chain: true, lastSeq: 9 }),
-      s('g', 1, { chain: true, parent: 'fm', lastSeq: 9 }),
+      s('dir', 0, { chain: true, lastSeq: 9 }),
+      s('g', 1, { chain: true, parent: 'dir', lastSeq: 9 }),
       s('c', 2, { parent: 'g', lastSeq: 9 }),
     ],
-    view(['g'], { fm: 9, g: 9, c: 3 }),
+    view(['g'], { dir: 9, g: 9, c: 3 }),
   );
-  expect(shape(tree.rows)).toEqual(['fm marshal idle', '  g general idle']);
+  expect(shape(tree.rows)).toEqual(['dir director idle', '  g lead idle']);
   expect(tree.unread).toBe(1);
 });
 

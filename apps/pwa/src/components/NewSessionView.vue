@@ -13,8 +13,8 @@ import { specHints } from './spec-hints.ts';
 // and effort, name the branch (a new one is created from the repo's HEAD, an existing one is
 // checked out), write the first prompt. While the box takes the tree calls (`state.hierarchy`,
 // ADR 0042 § 17) a parent picker offers the managers the session may report to
-// (parent-choices.ts): for a `chain` Agent only the field marshal, as "Make a general under",
-// with no "none", since a second root is refused, and Create held while the field marshal is full
+// (parent-choices.ts): for a `chain` Agent only the Director, as "Make a Lead under",
+// with no "none", since a second root is refused, and Create held while the Director is full
 // or down; for any other Agent, a plain manager's too, the Leads, since the box makes a session
 // under a Lead a Builder whatever its Agent (ADR 0063 § 1).
 
@@ -54,9 +54,9 @@ const parents = computed(() =>
     ? parentChoices(props.store.state.sessions, { chain: chainAgent.value })
     : [],
 );
-// A `chain` Agent with no field marshal to go under, though one is open: it is full (8
-// generals) or down. Without a parent the box would refuse a second root, so Create waits.
-const marshalBlocked = computed(
+// A `chain` Agent with no Director to go under, though one is open: it is full (8
+// Leads) or down. Without a parent the box would refuse a second root, so Create waits.
+const directorBlocked = computed(
   () =>
     props.store.state.hierarchy &&
     chainAgent.value &&
@@ -109,7 +109,7 @@ const ready = computed(
     branch.value.trim() !== '' &&
     prompt.value.trim() !== '' &&
     harness.value !== null &&
-    !marshalBlocked.value,
+    !directorBlocked.value,
 );
 
 const loadRepos = async (): Promise<void> => {
@@ -178,14 +178,14 @@ onMounted(() => {
       <option v-for="a in agents" :key="a.name" :value="a.name">{{ a.name }}</option>
     </select>
     <label v-if="parents.length > 0" for="new-parent">{{
-      chainAgent ? 'Make a general under' : 'Reports to (optional)'
+      chainAgent ? 'Make a Lead under' : 'Reports to (optional)'
     }}</label>
     <select v-if="parents.length > 0" id="new-parent" v-model="parent" :disabled="busy">
       <option v-if="!chainAgent" value="">Unassigned</option>
       <option v-for="p in parents" :key="p.session" :value="p.session">{{ p.title }}</option>
     </select>
-    <p v-if="marshalBlocked" class="error">
-      The field marshal is full or down: there is no room for a new general under it.
+    <p v-if="directorBlocked" class="error">
+      The Director is full or down: there is no room for a new Lead under it.
     </p>
     <label for="new-model">Model (optional)</label>
     <input

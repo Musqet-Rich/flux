@@ -23,7 +23,7 @@ const s = (session: string, at: number, extra: Partial<TreeSession> = {}): TreeS
   ...extra,
 });
 
-// A field marshal, a general with a captain, an orphaned general and a flat session.
+// A Director, a Lead with a Builder, an orphaned Lead and a flat session.
 const fleet = (flat: Partial<TreeSession> = {}): TreeSession[] => [
   s('m', 1, { chain: true }),
   s('g', 2, { chain: true, parent: 'm' }),
@@ -32,7 +32,7 @@ const fleet = (flat: Partial<TreeSession> = {}): TreeSession[] => [
   s('f', 5, flat),
 ];
 
-// What the box lists after the re-parent: `f` under the general, by default.
+// What the box lists after the re-parent: `f` under the Lead, by default.
 // `meanwhile` runs as the box takes the call, for an operator who moves on while it is in flight.
 const mountTree = async (
   hierarchy: boolean,
@@ -84,7 +84,7 @@ test('with them, the rows that may move have one', async () => {
   box.store.stop();
 });
 
-test('an orphaned general is adopted by the field marshal alone', async () => {
+test('an orphaned Lead is adopted by the Director alone', async () => {
   const { box, wrapper } = await mountTree(true);
   expect(await reportTo(wrapper, 'T o')).toEqual(['T m']);
   wrapper.unmount();
@@ -101,7 +101,7 @@ test('Report to… re-parents the session and reads the list again', async () =>
   box.store.stop();
 });
 
-// The orphan adopted by the field marshal: a general under it, with nowhere else to go.
+// The orphan adopted by the Director: a Lead under it, with nowhere else to go.
 const adopted = (): TreeSession[] => [
   ...fleet().slice(0, 3),
   s('o', 4, { chain: true, parent: 'm' }),
@@ -120,7 +120,7 @@ test('a pick that takes the menu away leaves the focus on the row, moved into th
   box.store.stop();
 });
 
-test('a pick into a folded general leaves the focus on the general', async () => {
+test('a pick into a folded Lead leaves the focus on the Lead', async () => {
   const { box, wrapper } = await mountTree(true);
   await wrapper.get('button[aria-label="Fold T g"]').trigger('click');
   await reportTo(wrapper, 'T f');
@@ -149,19 +149,19 @@ test('a pick leaves the focus where the operator put it while the call was in fl
 });
 
 // A plain 0025 manager (`manager`, no `chain`): its row says what the move makes it.
-test('a plain manager is offered Make a general under…, the field marshal alone', async () => {
+test('a plain manager is offered Make a Lead under…, the Director alone', async () => {
   const { box, wrapper } = await mountTree(true);
   box.store.state.sessions = fleet({ manager: true });
   await flushPromises();
   await wrapper.get('button[aria-label="Menu for T f"]').trigger('click');
-  expect(wrapper.get('[role="menuitem"]').text()).toBe('Make a general under…');
+  expect(wrapper.get('[role="menuitem"]').text()).toBe('Make a Lead under…');
   await wrapper.get('[role="menuitem"]').trigger('click');
   expect(wrapper.findAll('[role="menuitem"]').map((b) => b.text())).toEqual(['T m']);
   wrapper.unmount();
   box.store.stop();
 });
 
-test('a captain may be unassigned; what a new general could not adopt says so', async () => {
+test('a Builder may be unassigned; what a new Lead could not adopt says so', async () => {
   const { box, wrapper } = await mountTree(true, fleet());
   await wrapper.get('button[aria-label="Menu for T c"]').trigger('click');
   const items = wrapper.findAll('[role="menuitem"]');
@@ -176,7 +176,7 @@ test('a captain may be unassigned; what a new general could not adopt says so', 
   box.store.stop();
 });
 
-// The orphan is archived (and the field marshal goes down): nowhere is left to go.
+// The orphan is archived (and the Director goes down): nowhere is left to go.
 const gone: Record<string, Partial<TreeSession>> = { m: { down: true }, o: { archived: true } };
 
 test('picking with nothing left to pick goes back to the menu', async () => {

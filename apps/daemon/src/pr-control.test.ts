@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { prControlRig } from '../test/pr-control-rig.ts';
 import { prControl } from './pr-control.ts';
 
-// flux_pr_status's daemon side and the guard (ADR 0045); waits are in pr-control-wait.test.ts.
+// flux_pr's daemon side and the guard (ADR 0045); waits are in pr-control-wait.test.ts.
 
 const { setup, status, wait, settle, pending } = prControlRig;
 

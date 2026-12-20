@@ -13,10 +13,10 @@ import SessionTreeRow from './SessionTreeRow.vue';
 
 // The session tree (ADR 0042 § 17), the same in the phone's drawer (TreeDrawer) and the wide
 // screen's sidebar (TreeSidebar): a header with the host's `lead` (the sidebar's tree button), the
-// daemon picker (a daemon is the root of its tree) and New session, a "+" named by its label; the field marshal's tree, its row first as Home; the rest under an
+// daemon picker (a daemon is the root of its tree) and New session, a "+" named by its label; the Director's tree, its row first as Home; the rest under an
 // Unassigned heading, or, with no `chain` manager, simply the session list; and a foot linking to
 // Archived. The model is build-session-tree.ts; this draws it and keeps the device's view: which
-// generals are folded (useTreeFolds, one map for both hosts' trees), and where each session was
+// Leads are folded (useTreeFolds, one map for both hosts' trees), and where each session was
 // last seen, both per daemon. A row's Release names its session and Resume all names none, both
 // meaning `sessions.release`, left to the host as `release`. `attentionCapable` is the box's word
 // that it sends `attention`; without it, chips fall back on the session's state. The `row-extra`

@@ -38,7 +38,7 @@ export interface ManagerStores extends Routing {
   spend: Accounts['spend'];
   // Each session's last report (ADR 0046 § 2), kept by the attention tracker, read by the list.
   lastReports: Attention['lastReports'];
-  // The managers' `flux_session_wait`s (ADR 0046 § 1), woken from the event fan-out.
+  // The session waits (`flux send --wait`, manager/wait-target.ts), woken from the event fan-out.
   waits: ReturnType<typeof createSessionWaits>;
   // The managers' `/compact`s kept for busy sessions (ADR 0056), woken by the waits.
   compacts: CompactQueue;

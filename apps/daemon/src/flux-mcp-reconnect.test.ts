@@ -5,13 +5,12 @@ import { expect, onTestFinished, test } from 'vitest';
 
 import { prControlRig } from '../test/pr-control-rig.ts';
 import { controlRestartRig } from '../test/control-restart-rig.ts';
-import { sessionWaitRig } from '../test/session-wait-rig.ts';
 import { controlLost } from './control-lost.ts';
 import type { PrAnswer } from './pr-control.ts';
 import { prToolsText } from './pr-tools-text.ts';
 
 // A daemon restart under a call to the real flux-mcp binary: its control socket closes mid-call
-// and listens again at the same path. A wait (flux_pr_wait, the manager's flux_session_wait)
+// and listens again at the same path. A wait (flux_pr_wait)
 // reconnects, asks again with the time it has left and returns the real answer; a call with an
 // effect is told the daemon went and may not have done it, and is not made again. The waits'
 // "not back in time" path runs on a fake clock in wait-again.test.ts.
@@ -74,32 +73,6 @@ test('flux_pr_wait cut off by a restart asks the next daemon again and returns i
   const answer = (await second.answer) as PrAnswer;
   expect(answer.outcome).toBe('met');
   expect(await replied).toEqual(result(1, prToolsText(answer, 'merged')));
-  await daemon.stop();
-});
-
-test('flux_session_wait cut off by a restart asks again from its first start and returns the answer', async () => {
-  const rig = sessionWaitRig.setup();
-  const daemon = await controlRestartRig.daemon(rig.handle);
-  const replied = mcp(daemon.path, ['--manager'], 'mgr').call(1, 'flux_session_wait', {
-    target: 'kid',
-    until: 'done',
-  });
-  const first = await daemon.arrival(0);
-  await daemon.stop();
-  expect(await first.answer).toMatchObject({ outcome: 'cancelled' });
-  // The kid reports done while the daemon is coming back: logged after the wait began.
-  await sessionWaitRig.notify(rig, 'done', 'status: shipped');
-  await daemon.start();
-  const second = await daemon.arrival(1);
-  expect(second.request).toMatchObject({ type: 'session.wait', target: 'kid', until: 'done' });
-  // `since` is the first call's start, before the report.
-  expect(Number(Reflect.get(second.request, 'since'))).toBeLessThanOrEqual(
-    Date.parse(String(rig.lastReports.get('kid')?.at)),
-  );
-  expect(Number(Reflect.get(second.request, 'timeoutMs'))).toBeLessThanOrEqual(10 * 60_000);
-  const answer = (await second.answer) as { outcome: string; text: string };
-  expect(answer.outcome).toBe('met');
-  expect(await replied).toEqual(result(1, answer.text));
   await daemon.stop();
 });
 

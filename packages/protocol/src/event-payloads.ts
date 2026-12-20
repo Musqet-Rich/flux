@@ -166,9 +166,10 @@ export interface EventPayloads extends RoutingPayloads {
     push?: boolean;
     notPushed?: boolean;
   };
-  // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
-  // at the call, stored with the session's attachments and read back with `attach.read`; `note`
-  // is the agent's line about it, when it gave one.
+  // A file an agent offered the operator to download (`flux_file_send`, ADR 0036; no longer
+  // emitted since ADR 0063 removed the tool): a copy taken at the call, stored with the
+  // session's attachments and read back with `attach.read`; `note` is the agent's line about it,
+  // when it gave one.
   'file.offered': { attachment: Attachment; note?: string };
   'files.changed': { files: ChangedFile[] };
   'comment.added': { commentId: string; ref: CodeRef; text: string };
@@ -232,9 +233,9 @@ export interface EventPayloads extends RoutingPayloads {
   'write.dropped': { seq: number; by: string; manager?: string; reason: string };
   // A pull request the session watches changed on GitHub (the daemon's PR poller, ADR 0045).
   // `repo` is `owner/name`; `change` is an open set (`merged`, `closed`, `checks_failed`,
-  // `checks_passed`, `review`, `head` today); `headSha` the PR's head when it was seen. Each
-  // review is told once, as its own `review` carrying its state, author and time; a
-  // `checks_failed` carries the names of the checks that failed.
+  // `checks_passed`, `review`, `head`, `conflict` (ADR 0063 § 7) today); `headSha` the PR's
+  // head when it was seen. Each review is told once, as its own `review` carrying its state,
+  // author and time; a `checks_failed` carries the names of the checks that failed.
   'pr.changed': PrChanged;
   raw: { agent: string; data: unknown };
 }

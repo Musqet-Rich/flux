@@ -66,6 +66,8 @@ export type {
 export type { SessionAccount, SummaryExtras } from './summary-extras.ts';
 export { rpcMethods } from './rpc-methods.ts';
 export { rpcResults } from './rpc-results.ts';
+export type { SharedContent, SharedEntry, SharedFile, SharedMethods } from './shared-methods.ts';
+export { sharedMethods } from './shared-methods.ts';
 export { skillName } from './skill-name.ts';
 export type {
   SessionSpend,
