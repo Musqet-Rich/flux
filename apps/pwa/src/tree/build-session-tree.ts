@@ -19,6 +19,10 @@ import type {
 //   there, its Builders nested beneath. Every other session is a flat row, a child whose parent
 //   is archived included (§ 15). A second parentless `chain` manager, which the box refuses,
 //   is read as an orphaned Lead rather than a second Home.
+// - A row's role (Director, Lead or Builder, ADR 0063 § 1) is its place in this tree, not the
+//   box's `tier`, so its name always matches where it is drawn; the two differ only on shapes
+//   the box no longer makes (a second parentless `chain` manager, a plain manager placed under
+//   one by v1.8).
 // - A Lead folds when the operator folds it, showing what is beneath as counts, unless a
 //   "needs you" is beneath, which keeps its branch open.
 //

@@ -77,7 +77,7 @@ const app = (path: string, sessions: TreeSession[], booting = false) => {
   return { router, state, switchTo, answer, path: () => at, pushed };
 };
 
-const fleet = [s('flat'), s('dir', { chain: true }), s('cap', { parent: 'dir' })];
+const fleet = [s('flat'), s('dir', { chain: true }), s('bld', { parent: 'dir' })];
 
 test('a switch goes to the sessions screen at once, then to the first row once the daemon answers', async () => {
   const a = app('/s/x', [s('x')]);
@@ -102,13 +102,13 @@ test('switching back restores the session last open there, from any of its scree
   const a = app('/s/x/changes', [s('w'), s('x')]);
   a.switchTo('b');
   await a.answer(fleet);
-  a.router.go({ name: 'session', session: 'cap' });
+  a.router.go({ name: 'session', session: 'bld' });
   a.switchTo('a', [s('w'), s('x')]);
   await a.answer([s('w'), s('x')]);
   expect(a.router.current.route).toEqual({ name: 'session', session: 'x' });
   a.switchTo('b', fleet);
   await a.answer(fleet);
-  expect(a.router.current.route).toEqual({ name: 'session', session: 'cap' });
+  expect(a.router.current.route).toEqual({ name: 'session', session: 'bld' });
 });
 
 test('a remembered session that is gone or archived falls back to the first row', async () => {
@@ -183,7 +183,7 @@ test("Back onto the last daemon's session does not stand for this one's", async 
   const a = app('/s/x', [s('x')]);
   a.switchTo('b');
   await a.answer(fleet);
-  a.router.go({ name: 'session', session: 'cap' });
+  a.router.go({ name: 'session', session: 'bld' });
   // Back across the switch: a's old address, b still open.
   a.router.go({ name: 'session', session: 'x' });
   a.switchTo('a');
