@@ -79,3 +79,22 @@ test('nothing archived, nothing shown', async () => {
   expect(wrapper.find('details').exists()).toBe(false);
   box.store.stop();
 });
+
+// ADR 0063 slice 3: a deleted session has nothing left to do with it; one whose worktree went by
+// hand can still be deleted, so it stays.
+test('a deleted session is neither listed nor counted; one with its worktree gone still is', async () => {
+  const box = await pairedStore([]);
+  box.store.state.sessions = [
+    s('a', { archived: true, worktreeExists: true }),
+    s('d', { archived: true, worktreeExists: false, deleted: true }),
+    s('g', { archived: true, worktreeExists: false }),
+  ];
+  const wrapper = mount(ArchivedSessions, { props: { store: box.store } });
+  const rows = wrapper.findAll('.row');
+  expect(wrapper.find('summary').text()).toBe(`Archived (${String(rows.length)})`);
+  expect(rows.map((r) => r.find('.title').text())).toEqual(['T a', 'T g']);
+  box.store.state.sessions = [s('d', { archived: true, worktreeExists: false, deleted: true })];
+  await flushPromises();
+  expect(wrapper.find('details').exists()).toBe(false);
+  box.store.stop();
+});

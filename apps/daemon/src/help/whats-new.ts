@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      'A deleted session no longer stays under Archived. One whose worktree was removed by hand is still listed until you delete it.',
+    ],
+  },
+  {
     version: '1.8.0',
     bullets: [
       'The agent now chooses when your phone rings: flux_notify takes push: true, at most once every 5 minutes per session; a further one goes to the feed marked as not pushed.',

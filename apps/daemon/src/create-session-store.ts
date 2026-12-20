@@ -108,7 +108,8 @@ export interface SessionStore extends MeterColumns {
   // clears one back to the box's default), the effort also in-band (ADR 0031).
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
-  setArchived: (session: string, archived: boolean) => void;
+  // `deleted` marks it so as well (its worktree removed), kept until an unarchive clears it.
+  setArchived: (session: string, archived: boolean, deleted?: boolean) => void;
   // A session's place in the manager tree (ADR 0042 §§ 1, 15): its parent cleared (Unassigned) and
   // its `chain` flag dropped, as an unarchive that would break the tree rules needs, or both set by
   // the operator's tree calls (tree/set-parent.ts, tree/set-chain.ts) once the rules pass. `was`
@@ -149,8 +150,7 @@ const harnessOf = (value: unknown): HarnessKind =>
 const stringOrUndefined = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 ? value : undefined;
 
-// exactOptionalPropertyTypes: omit `model`/`effort` entirely when unset, never set them to
-// `undefined`.
+// exactOptionalPropertyTypes: omit `model`/`effort` when unset, never set them to `undefined`.
 const optionals = (model: string | undefined, effort: string | undefined) => ({
   ...(model === undefined ? {} : { model }),
   ...(effort === undefined ? {} : { effort }),
@@ -192,7 +192,7 @@ const contextColumns =
   'context_tokens, context_held, context_level, context_window, context_notified, compacted_at, context_nudged, compacted_tokens, context_rearm';
 // `head` and the context columns are never inserted: a session starts on its branch with no
 // reading, and each is set as it becomes known.
-const readColumns = `${columns}, head, down, meter, preview_url, was_under, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
+const readColumns = `${columns}, head, down, meter, preview_url, was_under, deleted, ${contextColumns}, ${attentionColumns.read}, ${accountColumns.read}`;
 
 const intOrNull = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
@@ -287,6 +287,7 @@ const toRecord = (row: Record<string, unknown>, lastSeq: number, live: boolean):
   agentSessionId: typeof row['agent_session_id'] === 'string' ? row['agent_session_id'] : null,
   state: stateOf(row['state']),
   archived: row['archived'] === 1,
+  ...(row['deleted'] === 1 ? { deleted: true } : {}),
   lastSeq,
   createdAt: String(row['created_at']),
   updatedAt: String(row['updated_at']),
@@ -311,6 +312,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   updatedAt: record.updatedAt,
   archived: record.archived,
   worktreeExists,
+  ...(record.deleted === true ? { deleted: true } : {}),
   ...(record.contextTokens === undefined ? {} : { contextTokens: record.contextTokens }),
   ...(record.contextLevel === undefined ? {} : { contextLevel: record.contextLevel }),
   ...(record.compactedAt === undefined ? {} : { compactedAt: record.compactedAt }),
@@ -341,6 +343,7 @@ const prepareStatements = (db: DatabaseSync) => {
     model: update('model'),
     effort: update('effort'),
     archived: update('archived'),
+    deleted: update('deleted'),
     parent: db.prepare(
       'UPDATE sessions SET parent = ?, was_under = NULL, updated_at = ? WHERE session = ?',
     ),
@@ -411,8 +414,9 @@ const setters = (st: Statements, set: ReturnType<typeof setter>): ColumnSetters 
   setEffort: (session, effort) => {
     set(st.effort, session, effort);
   },
-  setArchived: (session, archived) => {
+  setArchived: (session, archived, deleted) => {
     set(st.archived, session, archived ? 1 : 0);
+    if (!archived || deleted === true) set(st.deleted, session, archived ? 1 : null);
     st.breakerOff.run(session);
   },
   clearParent: (session, was) => {

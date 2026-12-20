@@ -9,13 +9,15 @@ import Icon from './Icon.vue';
 
 // The archived sessions, folded away at the bottom of the list screen. Each can be reopened
 // (not when its worktree is gone from the box: there is nothing to come back to) or deleted.
+// A deleted session is not listed, nor counted: nothing is left to do with it (ADR 0063).
+// One whose worktree went by hand still is, since it can still be deleted.
 
 const props = defineProps<{ store: Store }>();
 const emit = defineEmits<{ reopened: [session: string] }>();
 
 const archived = computed(() =>
   props.store.state.sessions
-    .filter((s) => s.archived === true)
+    .filter((s) => s.archived === true && s.deleted !== true)
     .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
 );
 // The row whose delete confirm is open, and the box's dirty message for it.
