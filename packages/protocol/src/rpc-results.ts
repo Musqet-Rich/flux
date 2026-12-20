@@ -179,6 +179,7 @@ export const rpcResults: ResultGuards = {
   'skills.list': (v): v is { skills: Skill[] } => isRecord(v) && isArrayOf(v['skills'], isSkill),
   'skills.write': isEmpty,
   'skills.delete': isEmpty,
+  'pwa.sample': isEmpty,
   'daemon.update': isEmpty,
   'daemon.checkUpdate': isCheckUpdate,
   'attach.begin': (v): v is { attachmentId: string } => isRecord(v) && isString(v['attachmentId']),

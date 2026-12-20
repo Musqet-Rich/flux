@@ -228,6 +228,7 @@ const patchSummary = (i: StoreInternals, event: FluxEvent): void => {
 
 // `alert` is the box's stamp on the live frame (ADR 0042 § 13); only live frames come here.
 const onEvent = (i: StoreInternals, event: FluxEvent, alert: boolean): void => {
+  i.framesSeen += 1;
   // Before the connection is adopted (mid-pairing) nothing can be asked back; hello will bring
   // the session list and every open log syncs after it.
   if (i.connection === null) return;
@@ -363,6 +364,7 @@ const onUpdateProgress = (
 };
 
 const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void => {
+  i.framesSeen += 1;
   if (data.type === 'device.revoked') {
     if (data.deviceId === i.deviceId) void unpair(i, revokedReason(i));
     return;

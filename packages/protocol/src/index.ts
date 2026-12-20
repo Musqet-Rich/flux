@@ -67,6 +67,8 @@ export type { SessionAccount, SummaryExtras } from './summary-extras.ts';
 export { rpcMethods } from './rpc-methods.ts';
 export { rpcResults } from './rpc-results.ts';
 export { skillName } from './skill-name.ts';
+export type { MeterLevel, PwaSample } from './pwa-sample.ts';
+export { pwaSample } from './pwa-sample.ts';
 export type { TreeChange, TreeMethods } from './tree-methods.ts';
 export type {
   AgentSpec,

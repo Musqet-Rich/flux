@@ -109,6 +109,7 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   ],
   'skills.write': [{}, 0],
   'skills.delete': [{}, null],
+  'pwa.sample': [{}, 0],
   'attach.begin': [{ attachmentId: 'a' }, {}],
   'attach.chunk': [{}, null],
   'attach.end': [{ path: '/d/a', size: 3 }, { path: '/d/a' }],

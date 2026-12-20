@@ -1,9 +1,11 @@
 import { guards } from './guards.ts';
+import type { PwaSample } from './pwa-sample.ts';
+import { pwaSample } from './pwa-sample.ts';
 import { skillName } from './skill-name.ts';
 
 // The calls about the device and the box rather than a session (protocol.md § 7), merged into
 // `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
-// paired devices, and the box's skills.
+// paired devices, the box's skills, and the PWA's resource meter samples.
 
 // A paired device as the box lists it; `current` marks the caller's own device.
 export interface Device {
@@ -42,6 +44,10 @@ export interface BoxMethods {
   'skills.list': { params: Record<string, never>; result: { skills: Skill[] } };
   'skills.write': { params: { name: string; body: string }; result: Record<string, never> };
   'skills.delete': { params: { name: string }; result: Record<string, never> };
+  // A reading of the PWA's resource meter (ADR 0063 § 15, pwa-sample.ts): the box writes it to
+  // its process log, never to the event log, and takes no other action. A daemon before it
+  // answers `not_found`, which the device ignores.
+  'pwa.sample': { params: PwaSample; result: Record<string, never> };
 }
 
 const { isString, isRecord, isBoolean, isOptional } = guards;
@@ -69,6 +75,7 @@ const params: Params = {
     isRecord(v) && skillName.is(v['name']) && isString(v['body']),
   'skills.delete': (v): v is BoxMethods['skills.delete']['params'] =>
     isRecord(v) && skillName.is(v['name']),
+  'pwa.sample': pwaSample.is,
 };
 
 export const boxMethods: { params: Params } = { params };

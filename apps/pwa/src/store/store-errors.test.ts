@@ -40,6 +40,7 @@ const internals = () => {
     files: new Map(),
     thumbLoads: new Map(),
     thumbOwners: new Map(),
+    framesSeen: 0,
   };
   return { i, timers };
 };

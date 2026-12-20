@@ -69,6 +69,11 @@ const entries: readonly SettingsEntry[] = [
   ),
   field(
     'this-device',
+    'flux-meter',
+    'resource meter marks amber red event-loop lag dom nodes daemon events rendered messages js heap memory performance health slow',
+  ),
+  field(
+    'this-device',
     'flux-daemons',
     'daemons pair another daemon unpair this device forget log out logout sign out server machine',
   ),
