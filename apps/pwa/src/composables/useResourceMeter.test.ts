@@ -48,12 +48,50 @@ test('the meter turns amber, then red, and sends a sample on each change', async
   clock.advance(sampler.windowMs);
   await nextTick();
   expect(meter.level.value).toBe('red');
+  // Red came 2 s after amber, inside the hold-off: it goes with the first reading after it.
+  expect(sent.map((s) => [s.level, s.cause])).toEqual([['amber', 'change']]);
+  clock.advance(8000);
+  await nextTick();
   expect(sent.map((s) => [s.level, s.cause])).toEqual([
     ['amber', 'change'],
     ['red', 'change'],
   ]);
   expect(sent[1]).toMatchObject({ domNodes: 50_000, messages: 600, lagMs: 0 });
   expect(sent[1]).not.toHaveProperty('heapMb');
+});
+
+test('a page flickering on a mark sends at most one change per hold-off', async () => {
+  const { clock, sent } = rig();
+  const step = async (messages: number): Promise<void> => {
+    clock.page.messages = messages;
+    clock.advance(sampler.windowMs);
+    await nextTick();
+  };
+  await [600, 0, 600, 0, 600, 0, 600, 0, 600, 0].reduce(
+    (prior, messages) => prior.then(() => step(messages)),
+    Promise.resolve(),
+  );
+  // 20 s of a colour flipping every 2 s: amber at once, then ok once the hold-off is over.
+  expect(sent.map((s) => [s.level, s.cause])).toEqual([
+    ['amber', 'change'],
+    ['ok', 'change'],
+  ]);
+});
+
+test('a change undone inside the hold-off sends nothing more', async () => {
+  const { clock, sent } = rig();
+  clock.page.messages = 600;
+  clock.advance(sampler.windowMs);
+  await nextTick();
+  clock.page.messages = 2000;
+  clock.advance(sampler.windowMs);
+  await nextTick();
+  clock.page.messages = 600;
+  clock.advance(sampler.windowMs);
+  await nextTick();
+  clock.advance(sampler.windowMs * 5);
+  await nextTick();
+  expect(sent.map((s) => s.level)).toEqual(['amber']);
 });
 
 test('a sample goes every minute whatever the colour', async () => {

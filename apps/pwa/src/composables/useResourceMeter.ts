@@ -12,11 +12,14 @@ import type { Store } from '../store/create-store.ts';
 
 // The PWA's resource meter (ADR 0063 § 15): samples the page (meter/sampler.ts), colours the
 // latest reading against this device's marks (meter-thresholds.ts), and sends it to the box as
-// `pwa.sample` every `sendMs` and on each change of colour, a marks change included. Measure
-// only: nothing here acts on what it sees. A send that fails (offline, or a daemon before the
+// `pwa.sample` every `sendMs` and on each change of colour, a marks change included. Change
+// sends are at least `holdMs` apart, so a page sitting on a mark cannot flood the box's log: a
+// change inside the hold-off waits for the first reading after it, and is sent then only if the
+// colour still differs from the last one sent. Measure only: nothing here acts on what it sees. A send that fails (offline, or a daemon before the
 // method, which answers `not_found`) is dropped; the meter still shows.
 
 const sendMs = 60_000;
+const holdMs = 10_000;
 
 // `performance.memory` is Chromium's alone and not in the DOM types.
 const heapBytes = (): number | undefined => {
@@ -66,14 +69,27 @@ export const useResourceMeter = (
       .call('pwa.sample', { ...reading.value, level: level.value, cause })
       .catch(() => null);
   };
+  let sentLevel: MeterLevel = 'ok';
+  let changeAt = Number.NEGATIVE_INFINITY;
+  let held = false;
+  const sendChange = (): void => {
+    held = false;
+    if (level.value === sentLevel) return;
+    sentLevel = level.value;
+    changeAt = deps.now();
+    send('change');
+  };
+  const holdOver = (): boolean => deps.now() - changeAt >= holdMs;
   const stopSampling = sampler.create(deps, (next) => {
     reading.value = next;
+    if (held && holdOver()) sendChange();
   });
   const stopSending = deps.repeat(sendMs, () => {
     send('interval');
   });
   watch(level, () => {
-    send('change');
+    if (holdOver()) sendChange();
+    else held = true;
   });
   onScopeDispose(() => {
     stopSampling();
