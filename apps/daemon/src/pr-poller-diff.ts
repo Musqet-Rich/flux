@@ -10,7 +10,7 @@ import type { PrReview, PrState } from './pr-poller-parse.ts';
 // checks verdict on it, then each new review in the order they were submitted, then the end. A
 // head first seen sets the baseline without an event; a checks verdict is logged once per head;
 // a merge conflict once until GitHub calls the PR mergeable again (ADR 0063 § 7); a quiet
-// baseline records the whole state and logs nothing.
+// baseline records the whole state and logs nothing, a standing one logs no verdict or conflict.
 
 const failing = new Set([
   'FAILURE',
@@ -131,12 +131,14 @@ export const prPollerDiff = (base: Baseline, state: PrState): Step => {
   const reviewed = reviews(state, ran.next, change);
   const conflicted = conflict(state, reviewed.next, change);
   const ended = end(state, conflicted.next, change);
+  const standing = base.standing ? [] : null;
   const changes = [
     ...(moved ? [change('head')] : []),
-    ...ran.changes,
+    ...(standing ?? ran.changes),
     ...reviewed.changes,
-    ...conflicted.changes,
+    ...(standing ?? conflicted.changes),
     ...ended.changes,
   ];
-  return { changes: base.quiet ? [] : changes, next: { ...ended.next, quiet: false } };
+  const next = { ...ended.next, standing: false, quiet: false };
+  return { changes: base.quiet ? [] : changes, next };
 };

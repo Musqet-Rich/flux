@@ -83,12 +83,13 @@ const start = (events: FluxEvent[], live: (session: string) => boolean): SeedEnt
 };
 
 // What a session that only asked about a PR has been told, on top of its log: what it is reading
-// now, the last state the poller read (or, none read yet, the first read to come, quietly), so a
-// reader is woken (ADR 0063 § 7) by what changes after it read, not by checks or a conflict that
-// were already there.
+// now, the last state the poller read, so a reader is woken (ADR 0063 § 7) by what changes after
+// it read, not by checks or a conflict that were already there. With none read yet, the first
+// read to come may be long after the ask (a backoff, a restart), so it still tells reviews since
+// the ask and the end, and takes only the verdict and a conflict as standing.
 const read = (seeded: Baseline, seen: PrState | null | undefined): Baseline =>
   seen === null || seen === undefined
-    ? { ...seeded, quiet: true }
+    ? { ...seeded, standing: true }
     : { ...prPollerDiff(seeded, seen).next, quiet: false };
 
 export const prPollerSeed = {

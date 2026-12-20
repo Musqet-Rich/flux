@@ -168,13 +168,19 @@ test('a reader is not woken by checks or a conflict that were there when it read
   ]);
 });
 
-test('a reader asking before any read records the first read quietly', async () => {
+test('a reader asking before any read is told a review since and the merge, not the checks', async () => {
   const h = prPollerHarness();
-  h.github.set('o/r#7', { head: 'a1', checks: 'SUCCESS' });
+  h.github.set('o/r#7', { head: 'a1', checks: 'SUCCESS', mergeable: 'CONFLICTING' });
   h.poller.watch('s2', ref);
   await h.poller.tick();
   expect(h.changes('s2')).toEqual([]);
-  expect(wakes(h, 's2')).toEqual([]);
+  const late = prPollerHarness();
+  late.poller.watch('s2', ref);
+  late.github.set('o/r#7', { state: 'MERGED', head: 'a1', checks: 'SUCCESS', reviews: [review] });
+  await late.poller.tick();
+  expect(wakes(late, 's2')).toEqual([
+    `PR o/r#7 changed: approved by octo; merged. You are no longer subscribed to it. (${url})`,
+  ]);
 });
 
 const sink = (sent: string[], fail?: Error) => (session: string) => {

@@ -291,3 +291,16 @@ test('a conflict folded from the log is told again if it stands: the log never s
     changed('conflict'),
   ]);
 });
+
+test('a standing baseline records the verdict and a conflict, once, and still tells the end', () => {
+  const passed = { state: 'SUCCESS', runs: [{ name: 'ci', conclusion: 'SUCCESS' }] };
+  const first = prPollerDiff(
+    { ...fresh, standing: true },
+    state({ state: 'MERGED', mergeable: 'CONFLICTING', checks: passed }),
+  );
+  expect(first.changes).toEqual([changed('merged')]);
+  expect(first.next.standing).toBe(false);
+  const open = prPollerDiff({ ...fresh, standing: true }, state({ mergeable: 'CONFLICTING' }));
+  expect(open.next.conflict).toBe(true);
+  expect(prPollerDiff(open.next, state({ mergeable: 'CONFLICTING' })).changes).toEqual([]);
+});

@@ -23,6 +23,10 @@ export interface Baseline {
   // A merge conflict was told and GitHub has not called the PR mergeable since, so it is told
   // once per conflict, not once per poll (ADR 0063 § 7). A row from before it reads as false.
   conflict: boolean;
+  // The next sight takes the checks verdict and a conflict it finds as standing: recorded, not
+  // told, while reviews since and the end still are. An owner that asked before anything was read
+  // (pr-poller-seed.ts `read`). A row from before it reads as false.
+  standing: boolean;
   // The next sight only records what it sees and logs nothing: a PR from before this daemon
   // watched PRs, whose history is not news (ADR 0045 § 6).
   quiet: boolean;
@@ -36,6 +40,7 @@ const empty = (): Baseline => ({
   merged: false,
   closed: false,
   conflict: false,
+  standing: false,
   quiet: false,
 });
 

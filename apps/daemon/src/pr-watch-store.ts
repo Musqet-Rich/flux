@@ -32,8 +32,12 @@ const { isRecord, isString, isArrayOf } = guards;
 
 const nullableString = (v: unknown): v is string | null => v === null || isString(v);
 
-// `conflict` came later (ADR 0063 § 7): a row without it is read as no conflict told.
-const isBaseline = (v: unknown): v is Omit<Baseline, 'conflict'> & { conflict?: boolean } =>
+// `conflict` and `standing` came later (ADR 0063 § 7): a row without them reads as false.
+type Stored = Omit<Baseline, 'conflict' | 'standing'> & { conflict?: boolean; standing?: boolean };
+
+const optionalBoolean = (v: unknown): boolean => v === undefined || typeof v === 'boolean';
+
+const isBaseline = (v: unknown): v is Stored =>
   isRecord(v) &&
   nullableString(v['headSha']) &&
   nullableString(v['verdict']) &&
@@ -42,7 +46,8 @@ const isBaseline = (v: unknown): v is Omit<Baseline, 'conflict'> & { conflict?: 
   typeof v['merged'] === 'boolean' &&
   typeof v['closed'] === 'boolean' &&
   typeof v['quiet'] === 'boolean' &&
-  (v['conflict'] === undefined || typeof v['conflict'] === 'boolean');
+  optionalBoolean(v['conflict']) &&
+  optionalBoolean(v['standing']);
 
 // A row this build cannot read (hand-edited, or from a later shape) is dropped: the PR is watched
 // again when its session publishes it or asks about it.
@@ -60,7 +65,11 @@ const rowOf = (row: Record<string, unknown>): PrWatchRow[] => {
         {
           session: String(row['session']),
           ref,
-          baseline: { ...baseline, conflict: baseline.conflict === true },
+          baseline: {
+            ...baseline,
+            conflict: baseline.conflict === true,
+            standing: baseline.standing === true,
+          },
           asked,
         },
       ]
