@@ -103,7 +103,8 @@ test('a re-issued review wait is met by a review from before its start first rea
 test('a re-issued change wait is not met by what the last daemon first told an asking session', async () => {
   const { h, options, clock } = setup();
   // s2 published the PR and its checks passed; s1 asks with a change wait at 20:00, measuring from
-  // a read that already shows them, and the next poll first tells s1 the verdict.
+  // a read that already shows them. What s1 read counts as told (ADR 0063 § 7), so the next poll
+  // tells it nothing; before that, it first told s1 the verdict, which must not meet the wait.
   h.github.set('o/r#7', { checks: 'SUCCESS', passed: ['test'] });
   h.publish('s2', 'o/r', 7);
   await h.poller.tick();
@@ -113,7 +114,7 @@ test('a re-issued change wait is not met by what the last daemon first told an a
   h.clock.ms += 30_000;
   vi.setSystemTime(h.clock.ms);
   await h.poller.tick();
-  expect(h.changes('s1')).toMatchObject([{ change: 'checks_passed' }]);
+  expect(h.changes('s1')).toEqual([]);
   // The daemon restarts at 20:01; the wait is re-issued from 20:00.
   clock.ms += 60_000;
   vi.setSystemTime(clock.ms);

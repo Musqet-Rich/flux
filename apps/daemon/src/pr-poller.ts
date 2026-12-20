@@ -235,10 +235,11 @@ const sighted = (
 };
 
 // Adds one owner to the watch list, its baseline seeded from what its log already says: one that
-// published the PR at `since`, or one that asked about it at `asked`. An owner already there
-// that asks again is marked as asking now; one that publishes it is kept from then on.
+// published the PR at `since`, or one that asked about it at `asked`, which counts what it reads
+// as told. An owner already there that asks again is marked as asking now; one that publishes it
+// is kept from then on.
 const watcher =
-  (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean) =>
+  (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean, known: PrKnown) =>
   (session: string, ref: PrRef, since?: string, asked?: string): void => {
     if (!live(session)) return;
     if (cache.asked(ref, session) !== undefined) {
@@ -246,7 +247,9 @@ const watcher =
       return;
     }
     const at = since ?? asked ?? (options.now?.() ?? new Date()).toISOString();
-    cache.watch(session, ref, prPollerSeed.one(options.log.prHistory(session), ref, at), asked);
+    const seeded = prPollerSeed.one(options.log.prHistory(session), ref, at);
+    const base = asked === undefined ? seeded : prPollerSeed.read(seeded, known.get(ref)?.state);
+    cache.watch(session, ref, base, asked);
   };
 
 // Watches each PR an event says was published. Called from the emitter of whatever logged the
@@ -302,7 +305,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     },
     intervalMs,
   );
-  const watch = watcher(options, cache, live);
+  const watch = watcher(options, cache, live, known);
   return {
     start: () => {
       begin(options, cache, live);

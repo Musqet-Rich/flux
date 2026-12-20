@@ -62,8 +62,12 @@ const step = (base: Baseline, event: PrChanged): Baseline => {
   return next;
 };
 
-// The session's `pr.changed` payloads for this PR, oldest first.
-const fold = (events: PrChanged[]): Baseline =>
-  events.reduce((base, event) => step(base, event), empty());
+// The session's `pr.changed` payloads for this PR, oldest first. The log never says a conflict
+// was resolved, so a folded baseline takes none as standing: one still there is told again, as a
+// wasted wake beats a missed one (ADR 0063 § 7).
+const fold = (events: PrChanged[]): Baseline => ({
+  ...events.reduce((base, event) => step(base, event), empty()),
+  conflict: false,
+});
 
 export const prPollerBaseline = { empty, fold, after: step, reviewKey };

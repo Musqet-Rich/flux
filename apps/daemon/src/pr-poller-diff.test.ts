@@ -284,7 +284,10 @@ test('a conflict on a quiet baseline is recorded, not told; one on a closed PR i
   expect(closed.changes).toEqual([changed('closed')]);
 });
 
-test('a conflict folded from the log counts as told', () => {
+test('a conflict folded from the log is told again if it stands: the log never says it cleared', () => {
   const base = prPollerBaseline.fold([changed('conflict')]);
-  expect(prPollerDiff(base, state({ mergeable: 'CONFLICTING' })).changes).toEqual([]);
+  expect(base.conflict).toBe(false);
+  expect(prPollerDiff(base, state({ mergeable: 'CONFLICTING' })).changes).toEqual([
+    changed('conflict'),
+  ]);
 });

@@ -162,7 +162,7 @@ const prLabels: Record<
       "Read a GitHub pull request's checks, reviews and merge state, and subscribe to it",
     promptGuidelines: [
       'Use flux_pr instead of `gh pr view` or `gh pr checks` to read a pull request.',
-      'You are woken when a PR you opened or read has a review, finished checks, a conflict or a merge, so end your turn rather than wait on it.',
+      'Reading a PR with flux_pr subscribes you: you are sent a message when it has a review, finished checks, a conflict, or merges or closes.',
     ],
   },
   flux_pr_wait: {

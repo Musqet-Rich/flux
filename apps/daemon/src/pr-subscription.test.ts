@@ -1,8 +1,9 @@
 import type { PrChanged } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import type { PrPollerHarness } from '../test/pr-poller-harness.ts';
 import { prPollerHarness } from '../test/pr-poller-harness.ts';
+import { DaemonError } from './daemon-error.ts';
 import { prSubscription } from './pr-subscription.ts';
 
 // The PR subscription (ADR 0063 § 7): a session is woken by the PRs it opened or read through
@@ -150,4 +151,57 @@ test('a halted poller wakes no one', async () => {
   h.poller.halt();
   await poll;
   expect(h.told).toEqual([]);
+});
+
+test('a reader is not woken by checks or a conflict that were there when it read', async () => {
+  const h = prPollerHarness();
+  h.github.set('o/r#7', { head: 'a1', checks: 'SUCCESS', mergeable: 'CONFLICTING' });
+  h.publish('s1', 'o/r', 7);
+  await h.poller.tick();
+  h.poller.watch('s2', ref);
+  await h.poller.tick();
+  expect(wakes(h, 's2')).toEqual([]);
+  h.github.set('o/r#7', { head: 'a1', checks: 'SUCCESS', reviews: [review] });
+  await h.poller.tick();
+  expect(wakes(h, 's2')).toEqual([
+    `PR o/r#7 changed: approved by octo. Call flux_pr for its full state. (${url})`,
+  ]);
+});
+
+test('a reader asking before any read records the first read quietly', async () => {
+  const h = prPollerHarness();
+  h.github.set('o/r#7', { head: 'a1', checks: 'SUCCESS' });
+  h.poller.watch('s2', ref);
+  await h.poller.tick();
+  expect(h.changes('s2')).toEqual([]);
+  expect(wakes(h, 's2')).toEqual([]);
+});
+
+const sink = (sent: string[], fail?: Error) => (session: string) => {
+  sent.push(session);
+  return fail === undefined ? Promise.resolve() : Promise.reject(fail);
+};
+
+test('the waker sends through its sink once connected, and nothing that does not wake', () => {
+  const waker = prSubscription.waker();
+  waker.told('s1', [changed('merged')]);
+  const sent: string[] = [];
+  waker.connect(sink(sent));
+  waker.told('s1', [changed('head')]);
+  waker.told('s1', [changed('merged')]);
+  expect(sent).toEqual(['s1']);
+});
+
+test('the waker swallows a deleted session and logs any other failed send', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const waker = prSubscription.waker();
+  waker.connect(sink([], new DaemonError('not_found', 'no such session')));
+  waker.told('gone', [changed('merged')]);
+  waker.connect(sink([], new Error('pipe closed')));
+  waker.told('s1', [changed('merged')]);
+  await vi.waitFor(() => {
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('PR wake not sent'));
+  });
+  expect(error).toHaveBeenCalledTimes(1);
+  error.mockRestore();
 });
