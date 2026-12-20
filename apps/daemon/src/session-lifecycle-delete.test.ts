@@ -71,3 +71,16 @@ test('deleting a session marks it deleted; a plain archive does not (ADR 0063)',
   await sessionLifecycle.archive(ctx, { session: 'c' });
   expect(stores.sessions.get('c').deleted).toBe(true);
 });
+
+test('a delete that fails part way leaves it listed, not deleted', async () => {
+  const { ctx, stores } = setup();
+  const git = { ...ctx.git, deleteBranch: () => Promise.reject(new Error('git_error')) };
+  await expect(
+    sessionLifecycle.archive(
+      { ...ctx, git },
+      { session: 'c', removeWorktree: true, discard: true, deleteBranch: true },
+    ),
+  ).rejects.toThrow('git_error');
+  expect(stores.sessions.get('c')).not.toHaveProperty('deleted');
+  expect(stores.sessions.get('c').archived).not.toBe(true);
+});

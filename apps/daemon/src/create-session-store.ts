@@ -108,7 +108,7 @@ export interface SessionStore extends MeterColumns {
   // clears one back to the box's default), the effort also in-band (ADR 0031).
   setModel: (session: string, model: string | null) => void;
   setEffort: (session: string, effort: string | null) => void;
-  // `deleted` marks it so as well (its worktree removed), kept until an unarchive clears it.
+  // `deleted: true` marks it so as well (its worktree removed); only an unarchive clears that.
   setArchived: (session: string, archived: boolean, deleted?: boolean) => void;
   // A session's place in the manager tree (ADR 0042 §§ 1, 15): its parent cleared (Unassigned) and
   // its `chain` flag dropped, as an unarchive that would break the tree rules needs, or both set by
