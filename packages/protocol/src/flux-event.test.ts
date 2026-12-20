@@ -78,6 +78,7 @@ test('lists every event type from protocol.md § 5', () => {
       'hook.failed',
       'compact.boundary',
       'manager.acted',
+      'open',
       'manager.answered',
       'write.dropped',
       'routed',

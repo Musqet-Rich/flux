@@ -7,6 +7,27 @@ import { guards } from './guards.ts';
 // sessions that could not be placed (past the child cap, or a manager that must be placed by hand).
 // Until the chain gate flips, a daemon refuses them as `bad_params`.
 
+// The fixed tiers by depth (ADR 0063 § 1): the Director is the one parentless `chain` manager
+// (depth 0) and opens Leads only, a Lead is a `chain` manager under it (depth 1) and opens
+// Builders only, and a Builder opens nothing (depth 2, or a parentless session that is no
+// manager). A plain 0025 manager is outside the tiers and has none. The wire carries the role as a
+// loose string (`SessionSummary.tier`, an `open`'s `tier`), so a later value never fails a cached
+// guard.
+export type SessionRole = 'director' | 'lead' | 'builder';
+
+// The `open` event (protocol.md § 5), on the parent's log when a session joins the tree at
+// create: the operator's info card for the open (ADR 0063 § 1.4). `session` is the new session,
+// `tier` its role, `by` the manager that opened it, absent when the operator did.
+export interface OpenPayload {
+  session: string;
+  title: string;
+  tier: string;
+  repo: string;
+  branch: string;
+  harness: string;
+  by?: string;
+}
+
 export interface TreeChange {
   adopted: string[];
   unassigned: string[];
@@ -45,4 +66,15 @@ const params: Params = {
     isRecord(v) && isOptional(v['session'], isFilled),
 };
 
-export const treeMethods: { params: Params } = { params };
+const openEvent = (v: unknown): v is OpenPayload =>
+  isRecord(v) &&
+  isFilled(v['session']) &&
+  isString(v['title']) &&
+  isString(v['tier']) &&
+  isString(v['repo']) &&
+  isString(v['branch']) &&
+  isString(v['harness']) &&
+  isOptional(v['by'], isFilled);
+
+// `openEvent` is spread into event-payloads.ts's guards as `open`.
+export const treeMethods: { params: Params; openEvent: typeof openEvent } = { params, openEvent };

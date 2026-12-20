@@ -67,6 +67,8 @@ test('list gives summaries, newest first, archived ones flagged with their workt
     updatedAt: '2026-08-29T10:00:00.000Z',
     archived: false,
     worktreeExists: true,
+    // A parentless session that is no manager is a Builder (ADR 0063 § 1).
+    tier: 'builder',
   });
 });
 

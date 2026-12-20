@@ -123,11 +123,10 @@ const staleIdle = () => {
   return t;
 };
 
-test("a stale late idle is dropped by an archive's move and by routing off, never pushed", () => {
+test('a stale late idle is dropped by an inbox move and by routing off, never pushed', () => {
   const moved = staleIdle();
-  moved.sessions.setArchived('g', true);
-  moved.router.archived('g');
-  expect(quietRig.queuedAbout(moved, 'fm', 'c')).toEqual(['done', 'note']);
+  moved.inbox.move('g', 'fm');
+  expect(quietRig.queuedAbout(moved, 'fm', 'c')).toEqual(['done']);
   const off = staleIdle();
   off.settings.setRouting(false);
   off.router.switched(false);

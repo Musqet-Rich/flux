@@ -20,7 +20,8 @@ const serverEntry = (args: string[], socket: string, session: string) => ({
   env: { FLUX_CONTROL_SOCKET: socket, FLUX_SESSION: session },
 });
 
-// `manager` is the resolved session flag: only a manager session gets the `flux-manager` server.
+// `manager` is the resolved session flag: only a manager session gets the `flux-manager` server,
+// so a Builder (ADR 0063 § 1), which tree/place-session.ts never makes a manager, gets none.
 // When false the config is byte-identical to a non-manager build (a single `flux` server).
 // `chain` (ADR 0042 § 3) starts both servers with --chain: the floor drops flux_ask and the manager
 // tools gain `report` and `brief`; when false neither server's arguments change. `ask` false (the

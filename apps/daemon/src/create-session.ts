@@ -4,9 +4,11 @@ import { DaemonError } from './daemon-error.ts';
 import type { HandlerContext } from './handler-context.ts';
 import type { AgentResolution } from './resolve-agent.ts';
 import { recheckPlacement } from './tree/recheck-placement.ts';
+import { tiers } from './tree/tiers.ts';
 
 // Creating a session (protocol.md § 7, `sessions.create`): make the worktree, persist the row, log
-// `session.created`. Its own module so the manager surface (ADR 0025) and the Help path (ADR 0008,
+// `session.created`, and for one that joins the tree an `open` on its parent's log, the
+// operator's info card (ADR 0063 § 1.4). Its own module so the manager surface (ADR 0025) and the Help path (ADR 0008,
 // `create-help.ts`) open a session through the exact same op the wire uses, without duplicating
 // create logic.
 //
@@ -57,6 +59,25 @@ const baseRev = async (
   return spec.base ?? fetched ?? 'HEAD';
 };
 
+// The operator's info card for a session that joined the tree (ADR 0063 § 1.4), on the parent's
+// log; a parentless create logs none.
+const logOpen = (ctx: HandlerContext, spec: SessionSpec, session: string, title: string): void => {
+  if (spec.parent === undefined) return;
+  const tier = tiers.roleOf({ ...spec.resolution, parent: spec.parent }) ?? 'builder';
+  ctx.log.append(spec.parent, {
+    type: 'open',
+    payload: {
+      session,
+      title,
+      tier,
+      repo: spec.repo,
+      branch: spec.branch,
+      harness: spec.harness,
+      ...(spec.opener === undefined ? {} : { by: spec.opener }),
+    },
+  });
+};
+
 export const createSession = async (
   ctx: HandlerContext,
   spec: SessionSpec,
@@ -101,6 +122,7 @@ export const createSession = async (
     type: 'session.created',
     payload: { repo: spec.repo, worktree, branch: spec.branch, base, harness: spec.harness, title },
   });
+  logOpen(ctx, spec, session, title);
   const summary = ctx.sessions.list().find((s) => s.session === session);
   if (summary === undefined) throw new DaemonError('internal', 'session vanished');
   return summary;

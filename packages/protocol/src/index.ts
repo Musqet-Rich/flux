@@ -67,7 +67,7 @@ export type { SessionAccount, SummaryExtras } from './summary-extras.ts';
 export { rpcMethods } from './rpc-methods.ts';
 export { rpcResults } from './rpc-results.ts';
 export { skillName } from './skill-name.ts';
-export type { TreeChange, TreeMethods } from './tree-methods.ts';
+export type { OpenPayload, SessionRole, TreeChange, TreeMethods } from './tree-methods.ts';
 export type {
   AgentSpec,
   AgentTools,

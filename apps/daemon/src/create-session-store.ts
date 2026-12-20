@@ -15,6 +15,7 @@ import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { MeterColumns } from './session-meter-columns.ts';
 import { sessionMeterColumns } from './session-meter-columns.ts';
+import { tiers } from './tree/tiers.ts';
 
 // Session rows (architecture.md § Daemon, Sessions). Small and boring on purpose: the event log
 // is the history, this is only what the daemon needs to reattach and what the list screen shows.
@@ -315,6 +316,7 @@ const toSummary = (record: SessionRecord, worktreeExists: boolean): SessionSumma
   ...(record.contextLevel === undefined ? {} : { contextLevel: record.contextLevel }),
   ...(record.compactedAt === undefined ? {} : { compactedAt: record.compactedAt }),
   ...(record.manager === true ? { manager: true } : {}),
+  ...tiers.field(record),
   ...(record.parent === undefined ? {} : { parent: record.parent }),
   ...(record.wasUnder === undefined ? {} : { wasUnder: record.wasUnder }),
   ...(record.chain === true ? { chain: true } : {}),

@@ -99,11 +99,16 @@ test('a tree change sends session.parent for the sessions it moved, once', () =>
   t.attention.treeChanged();
   t.attention.treeChanged();
   const trees = t.frames.filter((f) => f.type === 'session.parent');
-  expect(trees).toEqual([{ type: 'session.parent', session: 'c' }]);
+  expect(trees).toEqual([{ type: 'session.parent', session: 'c', tier: 'builder' }]);
   // The "was under X" hint goes with the position (§ 15).
   t.sessions.clearParent('c', 'm');
   t.attention.treeChanged();
-  expect(t.frames.at(-1)).toEqual({ type: 'session.parent', session: 'c', wasUnder: 'm' });
+  expect(t.frames.at(-1)).toEqual({
+    type: 'session.parent',
+    session: 'c',
+    wasUnder: 'm',
+    tier: 'builder',
+  });
 });
 
 test('a digest delivery the manager then acted on is counted once', () => {

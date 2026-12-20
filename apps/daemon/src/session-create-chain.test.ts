@@ -1,3 +1,4 @@
+import type { SessionSummary } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { createEventLog } from './create-event-log.ts';
@@ -10,8 +11,8 @@ import { sessionCreateOps } from './session-create-ops.ts';
 
 // ADR 0042 § 1: a session is `chain` when its Agent is in `chainAgents` and the chain gate is on,
 // resolved at create and persisted; a `chain` session on a harness other than Claude is refused.
-// The tree rules (tree/) place it: one root, only the field marshal opens a `chain` Agent, and a
-// `chain` opener becomes the child's parent.
+// The tree rules (tree/) place it: one root, and a `chain` opener becomes the child's parent, with
+// the role its depth gives (ADR 0063 § 1): the Director opens Leads, a Lead opens Builders.
 
 const context = (chainGate: boolean) => {
   const db = openDatabase(':memory:');
@@ -75,27 +76,48 @@ test('with the gate on a chain manager Agent makes a persisted chain session; ot
   expect(sessions.get(plain.session)).not.toHaveProperty('chain');
 });
 
-// Only the field marshal may open a `chain` Agent (§ 1); a plain manager's opener is not `chain`.
+// Only the Director opens a `chain` session (ADR 0063 § 1); a plain manager's opener is not `chain`.
 test('with the gate on a plain manager opening a chain Agent is refused before a worktree', () => {
   const { ctx, sessions, worktrees } = context(true);
   sessions.create({ ...row, session: 'boss', worktree: '/w/boss', manager: true });
   expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, 'boss')).toThrow(
-    /only the field marshal/u,
+    /only the Director opens a chain agent/u,
   );
   expect(worktrees).toEqual([]);
 });
 
-test('the field marshal opens a general, and each sets its child’s parent', async () => {
-  const { ctx, sessions } = context(true);
+// Each tree open logs one `open` on the parent's log: the operator's info card (ADR 0063 § 1.4).
+const opens = (ctx: HandlerContext, session: string) =>
+  ctx.log
+    .read(session, 0)
+    .events.filter((e) => e.type === 'open')
+    .map((e) => e.payload);
+
+test('the role follows the depth: the Director opens Leads, a Lead opens Builders', async () => {
+  const { ctx, sessions, worktrees } = context(true);
   const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
-  const gen = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, fm.session);
-  expect(gen).toMatchObject({ chain: true, parent: fm.session });
-  const cap = await sessionCreateOps.fromParams(ctx, params, gen.session);
-  expect(sessions.get(cap.session)).toMatchObject({ parent: gen.session, opener: gen.session });
-  // A general may not open a general.
-  expect(() =>
-    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, gen.session),
-  ).toThrow(/only the field marshal/u);
+  // No Agent named, yet under the Director it is a Lead, with the manager tools.
+  const lead = await sessionCreateOps.fromParams(ctx, params, fm.session);
+  expect(lead).toMatchObject({ chain: true, manager: true, parent: fm.session, tier: 'lead' });
+  // A chain manager Agent named, yet under a Lead it is a Builder, with none.
+  const cap = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, lead.session);
+  expect(cap).toMatchObject({ parent: lead.session, tier: 'builder' });
+  expect(sessions.get(cap.session)).not.toHaveProperty('manager');
+  expect(sessions.get(cap.session)).not.toHaveProperty('chain');
+  expect(sessions.get(cap.session)).toMatchObject({ opener: lead.session });
+  expect(opens(ctx, fm.session)).toEqual([
+    expect.objectContaining({ session: lead.session, tier: 'lead', by: fm.session }),
+  ]);
+  expect(opens(ctx, lead.session)).toEqual([
+    expect.objectContaining({ session: cap.session, tier: 'builder', by: lead.session }),
+  ]);
+  expect(opens(ctx, cap.session)).toEqual([]);
+  // A Lead needs Claude's Stop hook, so the Director's open on pi is refused before a worktree.
+  const made = worktrees.length;
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, harness: 'pi' }, fm.session)).toThrow(
+    /a Lead must run on claude/u,
+  );
+  expect(worktrees).toHaveLength(made);
 });
 
 test('a second field marshal is refused until the first is archived', async () => {
@@ -111,39 +133,58 @@ test('a second field marshal is refused until the first is archived', async () =
   ).resolves.toMatchObject({ chain: true });
 });
 
-test('a chain manager may not open a plain manager, nor a ninth live child', async () => {
-  const { ctx } = context(true);
+// The id of the `i`th session opened, for one of a batch the test archives.
+const nth = (opened: SessionSummary[], i: number): string => opened[i]?.session ?? '';
+
+test('the ninth live Lead and the ninth live Builder are refused, and an archive frees a place', async () => {
+  const { ctx, sessions } = context(true);
   const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
-  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'boss' }, fm.session)).toThrow(
-    /plain manager/u,
-  );
-  const open = (): Promise<unknown> => sessionCreateOps.fromParams(ctx, params, fm.session);
-  await Promise.all(Array.from({ length: 8 }, () => open()));
-  expect(open).toThrow(/already has 8 children/u);
+  const under = (parent: string) => (): Promise<SessionSummary> =>
+    sessionCreateOps.fromParams(ctx, params, parent);
+  const leads = await Promise.all(Array.from({ length: 8 }, under(fm.session)));
+  expect(under(fm.session)).toThrow(/already has 8 live Leads/u);
+  const lead = nth(leads, 0);
+  const builders = await Promise.all(Array.from({ length: 8 }, under(lead)));
+  expect(under(lead)).toThrow(/already has 8 live Builders/u);
+  sessions.setArchived(nth(builders, 0), true);
+  await expect(under(lead)()).resolves.toMatchObject({ tier: 'builder' });
+  sessions.setArchived(nth(leads, 1), true);
+  await expect(under(fm.session)()).resolves.toMatchObject({ tier: 'lead' });
 });
 
-// The operator may create a session under a manager (§ 1), a general under the field marshal
-// included; a plain manager Agent with a `parent` is refused, and so is any `parent` with the gate
-// off, before a worktree is made.
+// The operator may create a session under a manager (§ 1), with the role that parent's depth gives
+// (ADR 0063 § 1), whatever Agent it names; a `parent` that is no live chain manager is refused,
+// and so is any `parent` with the gate off, before a worktree is made.
 test('the operator’s create with a parent places it by the tree rules', async () => {
   const { ctx, worktrees } = context(true);
   const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
-  const gen = await sessionCreateOps.fromParams(ctx, {
-    ...params,
-    agent: 'marshal',
-    parent: fm.session,
-  });
-  expect(gen).toMatchObject({ chain: true, parent: fm.session });
+  const gen = await sessionCreateOps.fromParams(ctx, { ...params, parent: fm.session });
+  expect(gen).toMatchObject({ chain: true, parent: fm.session, tier: 'lead' });
+  // The operator's open is an info card on the parent too, with no `by`.
+  expect(opens(ctx, fm.session)).toEqual([
+    {
+      session: gen.session,
+      title: 'feat',
+      tier: 'lead',
+      repo: '/r/app',
+      branch: 'feat',
+      harness: 'claude',
+    },
+  ]);
   const cap = await sessionCreateOps.fromParams(ctx, { ...params, parent: gen.session });
   expect(cap).toMatchObject({ parent: gen.session });
   expect(cap).not.toHaveProperty('chain');
-  expect(() =>
-    sessionCreateOps.fromParams(ctx, { ...params, agent: 'boss', parent: fm.session }),
-  ).toThrow(/plain manager/u);
+  // A plain manager Agent under a Lead is a Builder.
+  const boss = await sessionCreateOps.fromParams(ctx, {
+    ...params,
+    agent: 'boss',
+    parent: gen.session,
+  });
+  expect(boss).not.toHaveProperty('manager');
   expect(() => sessionCreateOps.fromParams(ctx, { ...params, parent: cap.session })).toThrow(
     /not a live chain manager/u,
   );
-  expect(worktrees).toHaveLength(3);
+  expect(worktrees).toHaveLength(4);
   const off = context(false);
   expect(() => sessionCreateOps.fromParams(off.ctx, { ...params, parent: fm.session })).toThrow(
     /not switched on/u,
