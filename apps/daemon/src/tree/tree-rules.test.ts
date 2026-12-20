@@ -119,6 +119,14 @@ test('each session’s tier follows its flags', () => {
   expect(tiers.roleOf({ manager: true })).toBeUndefined();
 });
 
+// The wire's `tier` is only for a session in the tree, so a v1.8.0 Builder under the Director
+// keeps its parent and reads as one, while a flat session, like a plain manager, has none.
+test('the summary’s tier is sent only for a session in the tree', () => {
+  expect(tiers.field({ parent: 'fm' })).toEqual({ tier: 'builder' });
+  expect(tiers.field({ chain: true })).toEqual({ tier: 'director' });
+  expect([tiers.field({}), tiers.field({ manager: true, parent: 'gen' })]).toEqual([{}, {}]);
+});
+
 test('there is one root, and an orphaned general is not a second one', () => {
   expect(place(tree, general)).toThrow(/already the field marshal/u);
   expect(place(tree, { ...general, session: 'fm' })).not.toThrow();

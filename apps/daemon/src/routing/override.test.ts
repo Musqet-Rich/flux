@@ -58,7 +58,8 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
 });
 
 // Under the tiers (ADR 0063 § 1) a Lead's heir is the Director, which takes no Builder: they go to
-// Unassigned with their entries dropped, and a re-armed context, as one with no room always did.
+// Unassigned with their entries dropped, and a re-armed context, as one with no room always did;
+// the Director gets a note for each, carrying what was dropped, so no report goes unread.
 test('archiving a general moves its inbox to the field marshal and its captains to Unassigned', () => {
   const t = routerHarness();
   t.turn('c', { notifies: [blocked] });
@@ -69,7 +70,14 @@ test('archiving a general moves its inbox to the field marshal and its captains 
     ['c', 'blocked', 'dropped'],
     ['g', 'done', 'dropped'],
     ['g', 'note', 'queued'],
+    ['c', 'note', 'queued'],
+    ['c2', 'note', 'queued'],
+    ['o', 'note', 'queued'],
   ]);
+  expect(t.entries('fm')[3]?.text).toBe(
+    'c goes to Unassigned (was under g); 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
+  );
+  expect(t.entries('fm')[4]?.text).toBe('c2 goes to Unassigned (was under g)');
   expect(rows(t, 'g')).toEqual([]);
   expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual([null, null, null]);
   expect(t.entries('fm')[2]?.text).toBe(

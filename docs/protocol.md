@@ -598,7 +598,7 @@ interface SessionSummary {
   down?: boolean; // a `chain` manager whose agent cannot run (ADR 0042 § 10); absent (never false) otherwise
   manager?: boolean; // the session's Agent is a manager (ADR 0025), resolved at create; with no `chain`, a plain 0025 manager. Absent (never false) otherwise
   wasUnder?: string; // the archived manager that had no room for this session and sent it to Unassigned (ADR 0042 § 15's "was under X"); absent otherwise, and once it has a parent again
-  tier?: string; // the session's role by the tiers (§ 7, ADR 0063 § 1): `director`, `lead` or `builder`; absent for a plain 0025 manager, which is outside the tiers. A loose string. Not `role`, which the box keeps for an Agent's role prompt
+  tier?: string; // the session's role by the tiers (§ 7, ADR 0063 § 1): `director`, `lead` or `builder`; absent for a plain 0025 manager, which is outside the tiers, and for a session not in the tree (no parent and not `chain`: Unassigned, or any session while the chain gate is off). A loose string. Not `role`, which the box keeps for an Agent's role prompt
   meter?: boolean; // the session meter is on (`sessions.setMeter`); absent (never false) when off, the default
   previewUrl?: string; // the URL the session's Preview tab frames (`sessions.setPreview`, ADR 0044), the operator's own tunnel; absent when unset
   attention?: string; // the tree row's one state chip (ADR 0042 § 17), by precedence `needs_you`, `down`, `crashed`, `paused`, `paused_since_restart` (a `chain` manager while deliveries are paused after a restart), `held`, `with_manager`, `running`, `waiting_on_pr` (a background `flux_pr_wait` is pending, ADR 0058), `idle`; a loose string. Absent while the box's chain gate is closed

@@ -15,7 +15,8 @@ import { specHints } from './spec-hints.ts';
 // ADR 0042 § 17) a parent picker offers the managers the session may report to
 // (parent-choices.ts): for a `chain` Agent only the field marshal, as "Make a general under",
 // with no "none", since a second root is refused, and Create held while the field marshal is full
-// or down; none for a plain manager Agent, which the box refuses a parent.
+// or down; for any other Agent, a plain manager's too, the Leads, since the box makes a session
+// under a Lead a Builder whatever its Agent (ADR 0063 § 1).
 
 const props = defineProps<{ store: Store }>();
 const emit = defineEmits<{ created: [session: string] }>();
@@ -48,11 +49,8 @@ const agentName = ref('');
 const chainAgent = computed(
   () => props.store.state.settings?.chainAgents?.includes(agentName.value) === true,
 );
-const plainManager = computed(
-  () => !chainAgent.value && agents.value.find((a) => a.name === agentName.value)?.manager === true,
-);
 const parents = computed(() =>
-  props.store.state.hierarchy && !plainManager.value
+  props.store.state.hierarchy
     ? parentChoices(props.store.state.sessions, { chain: chainAgent.value })
     : [],
 );

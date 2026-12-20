@@ -27,8 +27,11 @@ const roleOf = (s: Flags): SessionRole | undefined => {
   return s.manager === true ? undefined : 'builder';
 };
 
-// `SessionSummary.tier`, absent for a plain manager.
+// `SessionSummary.tier`, only for a session in the tree (`chain`, or with a parent): absent for a
+// plain manager, and for an Unassigned or flat session, so with the chain gate off, when nothing
+// is in the tree, every summary is as it was before.
 const field = (s: Flags): { tier?: SessionRole } => {
+  if (s.chain !== true && s.parent === undefined) return {};
   const role = roleOf(s);
   return role === undefined ? {} : { tier: role };
 };
@@ -51,7 +54,7 @@ const rule = (tree: TreeIndex, parent: string, placed: Flags & { session?: strin
   const role = childRole(tree, parent);
   const actual = roleOf({ ...placed, parent });
   if (role === 'lead' && actual !== 'lead') {
-    refuse(`the Director ${parent}`, 'Leads', 'not a chain manager');
+    refuse(`the Director ${parent}`, 'Leads', 'not a Lead');
   }
   if (role === 'builder' && actual !== 'builder') {
     refuse(`the Lead ${parent}`, 'Builders', 'a manager');
@@ -60,11 +63,9 @@ const rule = (tree: TreeIndex, parent: string, placed: Flags & { session?: strin
     .liveChildren(parent)
     .filter((s) => s.session !== placed.session && roleOf(s) === role);
   if (taken.length < cap) return;
-  const what = role === 'lead' ? 'Leads' : 'Builders';
-  throw new DaemonError(
-    'conflict',
-    `session ${parent} already has ${String(cap)} live ${what}: archive one, or put this under another`,
-  );
+  const what =
+    role === 'lead' ? 'Leads: archive one' : 'Builders: archive one, or use another Lead';
+  throw new DaemonError('conflict', `session ${parent} already has ${String(cap)} live ${what}`);
 };
 
 // `rule` as a yes or no, for a move that falls back to Unassigned rather than failing.

@@ -43,7 +43,8 @@ const parentDown = (o: OverrideOptions, manager: string, told: Set<string>): Set
 // A captain of an archived manager goes to the heir while its tier allows it there and there is
 // room (tree/tiers.ts: since ADR 0063 § 1 a Lead's heir is the Director, which takes no Builder,
 // so in a tree built under the tiers it never does), with a note that logs the
-// move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone) and it
+// move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone), the heir
+// told in a note that names it and carries what was dropped, so no report is lost unread, and it
 // unrouted from then (§ 20), unless `done.rearmed` says that was done already, and it keeps the
 // archived manager for its "was under X" hint; its relay mark goes.
 const placeChild = (
@@ -64,7 +65,18 @@ const placeChild = (
     o.write(child.session, { copies: [], notes: [note] });
     return;
   }
-  releasedAsks(o, child.session, dropAbout(o, child.session), done.told);
+  const dropped = dropAbout(o, child.session);
+  releasedAsks(o, child.session, dropped, done.told);
+  if (heir !== null) {
+    const words = `${child.title} goes to Unassigned (was under ${was.title})`;
+    const note = {
+      manager: heir,
+      kind: 'note',
+      waking: false,
+      text: overrideNotes.dropped(words, dropped),
+    };
+    o.write(child.session, { copies: [], notes: [note] });
+  }
   o.marks.setRelay(child.session, null);
   o.sessions.clearParent(child.session, was.session);
   if (!done.rearmed.has(child.session)) unrouted(o, child.session);
