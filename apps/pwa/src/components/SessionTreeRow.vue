@@ -6,7 +6,7 @@ import type { Store } from '../store/create-store.ts';
 import { type TreeAction, treeAction } from '../tree/tree-action.ts';
 import { treeChip } from '../tree/tree-chip.ts';
 import { treeHint } from '../tree/tree-hint.ts';
-import type { TreeRow } from '../tree/tree-types.ts';
+import type { TreeRole, TreeRow } from '../tree/tree-types.ts';
 import { contextMark } from './context-mark.ts';
 import Icon from './Icon.vue';
 import TreeRowMenu from './TreeRowMenu.vue';
@@ -26,10 +26,18 @@ import TreeRowMenu from './TreeRowMenu.vue';
 const props = defineProps<{ row: TreeRow; active: boolean; store: Store }>();
 defineEmits<{ select: []; fold: []; act: [action: TreeAction] }>();
 
-const icons: Record<string, IconName> = { director: 'home', lead: 'lead', builder: 'task' };
+const icons: Partial<Record<TreeRole, IconName>> = {
+  director: 'home',
+  lead: 'lead',
+  builder: 'task',
+};
 const icon = computed(() => icons[props.row.role]);
 // A flat row is outside the tiers and names no role.
-const roles: Record<string, string> = { director: 'Director', lead: 'Lead', builder: 'Builder' };
+const roles: Partial<Record<TreeRole, string>> = {
+  director: 'Director',
+  lead: 'Lead',
+  builder: 'Builder',
+};
 const roleName = computed(() => roles[props.row.role]);
 const mark = computed(() =>
   contextMark(props.row.session.contextTokens, props.row.session.contextLevel),
