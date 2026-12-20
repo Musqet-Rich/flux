@@ -106,3 +106,26 @@ test('ties keep a stable order by session id', () => {
   const spend = assemble([summary('b'), summary('a'), summary('c')], { c: spent(1) });
   expect(spend.unmanaged.map((s) => s.session)).toEqual(['c', 'a', 'b']);
 });
+
+test('a live Director takes the row from an archived one, and a deleted session says so', () => {
+  const spend = assemble(
+    [
+      summary('old', { chain: true, tier: 'director', archived: true }),
+      summary('dir', { chain: true, tier: 'director' }),
+      summary('gone', { archived: true, deleted: true }),
+    ],
+    { old: spent(9), gone: spent(2) },
+  );
+  expect(spend.director?.head.session).toBe('dir');
+  expect(spend.leads.map((g) => g.head.session)).toEqual(['old']);
+  expect(spend.unmanaged).toEqual([
+    {
+      session: 'gone',
+      title: 'gone',
+      archived: true,
+      deleted: true,
+      today: used(0),
+      week: used(2),
+    },
+  ]);
+});

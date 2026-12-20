@@ -2,7 +2,7 @@ import type { FluxEvent, RateWindow, SessionAccount, TokenUsage } from '@flux/pr
 import { rpcResults } from '@flux/protocol';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { afterAll, expect, test, vi } from 'vitest';
 
 import { createAccountUsage } from './account/create-account-usage.ts';
 import { createEventLog } from './create-event-log.ts';
@@ -14,7 +14,12 @@ import { createSpendStore } from './spend/create-spend-store.ts';
 // `spend.read` and `spend.setStopLine` on a real database: turns logged at set times, readings
 // filed by the account usage store, sessions placed in the tree by the session store.
 
-// Local times, so the bounds are the box's own midnights whatever zone the tests run in.
+// The box's zone, pinned far from UTC so a UTC midnight cannot pass for a local one; restored for
+// the files after this one in the same worker. Local times, so the bounds are its own midnights.
+vi.stubEnv('TZ', 'Pacific/Auckland');
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 const local = (day: number, hour: number, minute = 0): Date =>
   new Date(2026, 11, day, hour, minute);
 const now = local(20, 12);
@@ -69,9 +74,10 @@ test('turns sum into today and the seven days ending today, split at local midni
     `INSERT INTO events VALUES ('s1', 99, '${local(20, 1).toISOString()}', 'turn.ended', '{}', NULL)`,
   );
   const spend = await t.read();
+  // Auckland is 13 hours ahead in December: its midnights are 11:00 the day before in UTC.
   expect(spend.since).toEqual({
-    today: local(20, 0).toISOString(),
-    week: local(14, 0).toISOString(),
+    today: '2026-12-19T11:00:00.000Z',
+    week: '2026-12-13T11:00:00.000Z',
   });
   const s1 = spend.unmanaged.find((s) => s.session === 's1');
   expect(s1).toMatchObject({ today: tokens(3, 3), week: tokens(113, 4) });
@@ -155,6 +161,22 @@ test('a new reset starts the window over at its first reading', async () => {
     ...next,
     readAt: local(20, 11).toISOString(),
   });
+});
+
+// A reading filed before the first-reading columns has none, so the next reading starts the
+// window and the one after projects.
+test('a reading from before the upgrade starts the window over at the next', async () => {
+  const t = setup(['a1']);
+  t.usage.record('a1', alice);
+  const { resetsAt } = window('five_hour', 0);
+  t.db
+    .prepare('INSERT INTO account_usage (key, name, utilisation, resets_at) VALUES (?, ?, ?, ?)')
+    .run(JSON.stringify(alice), 'five_hour', 0.1, resetsAt);
+  expect((await t.read()).accounts[0]?.windows).toEqual([window('five_hour', 0.1)]);
+  t.usage.observe(reading('a1', local(20, 8), [window('five_hour', 0.2)]));
+  expect((await t.read()).accounts[0]?.windows[0]).not.toHaveProperty('projected');
+  t.usage.observe(reading('a1', local(20, 10), [window('five_hour', 0.3)]));
+  expect((await t.read()).accounts[0]?.windows[0]?.projected).toBeCloseTo(1, 9);
 });
 
 test('a session keeping its own readings is listed while it is live', async () => {

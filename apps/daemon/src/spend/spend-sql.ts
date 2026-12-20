@@ -23,7 +23,9 @@ const sums = keys
 // Each session's `turn.ended` usage since :week, and the part since :today, both ISO instants as
 // `toISOString` writes them, so they compare with `ts` as text. Subagent rows count as
 // `sessions.cost` counts them.
-const turns = `SELECT session, ${sums} FROM events
+// INDEXED BY: with no ANALYZE stats SQLite would rather scan the whole log in key order to save
+// the GROUP BY's sort, and it makes the query fail loudly should the index ever go.
+const turns = `SELECT session, ${sums} FROM events INDEXED BY events_turns
   WHERE type = 'turn.ended' AND ts >= :week GROUP BY session`;
 
 // One value export per file (engineering.md § Code style).

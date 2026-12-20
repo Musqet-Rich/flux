@@ -52,7 +52,7 @@ const statements = (db: DatabaseSync) => ({
   dropOwn: db.prepare('DELETE FROM account_usage WHERE key = ?'),
   // `WHERE` keeps the SELECT form of the upsert unambiguous to SQLite's parser as well as
   // selecting the row; a session that is gone writes nothing. The first reading since the window's
-  // reset is kept beside the newest for the Spend page's projection (spend/project-window.ts): a
+  // reset is kept beside the newest for the Spend page's projection (spend/spend-read.ts): a
   // new `resets_at` is a new window, which starts over at this reading.
   upsert: db.prepare(
     `INSERT INTO account_usage

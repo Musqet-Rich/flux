@@ -40,6 +40,8 @@ export interface SessionSpend {
   // `SessionSummary.tier`, loose for the same reason; absent outside the tiers.
   tier?: string;
   archived?: boolean;
+  // Deleted (`SessionSummary.deleted`): listed for the tokens it spent this week, which still count.
+  deleted?: boolean;
   today: TokenUsage;
   week: TokenUsage;
 }
@@ -118,6 +120,7 @@ const isSessionSpend = (v: unknown): v is SessionSpend =>
   isString(v['title']) &&
   isOptional(v['tier'], isString) &&
   isOptional(v['archived'], isBoolean) &&
+  isOptional(v['deleted'], isBoolean) &&
   isTokens(v['today']) &&
   isTokens(v['week']);
 
@@ -139,7 +142,7 @@ type Results = { [M in keyof SpendMethods]: (v: unknown) => v is SpendMethods[M]
 // Results' guards, spread into rpc-results.ts's.
 const results: Results = {
   'spend.read': isSpend,
-  'spend.setStopLine': (v): v is Record<string, never> => isRecord(v),
+  'spend.setStopLine': isEmpty,
 };
 
 // The sum of a usage's four counts, the order every list is in.

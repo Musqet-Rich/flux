@@ -64,6 +64,7 @@ const row = (s: SessionSummary, tokens: SessionTokens | undefined): SessionSpend
   title: s.title,
   ...(s.tier === undefined ? {} : { tier: s.tier }),
   ...(s.archived === true ? { archived: true } : {}),
+  ...(s.deleted === true ? { deleted: true } : {}),
   today: tokens?.today ?? { ...zero },
   week: tokens?.week ?? { ...zero },
 });
@@ -91,8 +92,8 @@ export interface SpendInputs {
 
 // A Lead or the Director heads its own group; a session goes under its parent when that heads one,
 // and to Unmanaged otherwise. A session is listed while live or with tokens this week, and a head
-// whenever its group lists anyone. The tree has one Director (tree/one-root.ts); any other session
-// of that tier is listed as a group with the Leads.
+// whenever its group lists anyone. The tree has one live Director (tree/one-root.ts); any other
+// session of that tier, an archived one, is listed as a group with the Leads.
 const assemble = (inputs: SpendInputs): Omit<Spend, 'since'> => {
   const byId = new Map(inputs.sessions.map((s) => [s.session, s]));
   const listed = (s: SessionSummary): boolean =>
@@ -112,7 +113,9 @@ const assemble = (inputs: SpendInputs): Omit<Spend, 'since'> => {
       head: row(s, inputs.tokens.get(s.session)),
       sessions: (members.get(s.session) ?? []).toSorted(bySession),
     }));
-  const director = groups.find((g) => g.head.tier === 'director');
+  // An archived Director keeps its tier, so a live one is preferred for the slot.
+  const directors = groups.filter((g) => g.head.tier === 'director');
+  const director = directors.find((g) => g.head.archived !== true) ?? directors[0];
   return {
     accounts: inputs.accounts.map((a) => accountRow(a, inputs.now)),
     ...(director === undefined ? {} : { director }),
