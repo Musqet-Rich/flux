@@ -1,6 +1,6 @@
 # 0063: Agent tools from first principles for v2.0.0: Director, Lead, Builder; one report tool; daemon-owned waits and compaction; a shared folder, a manual and a spend page
 
-Status: accepted, 2026-12-20. Every point under § Decision is the operator's decision of 2026-12-20. § Resolved questions records the questions the first draft left open; each takes the answer the draft recommended, as a default the operator may still override.
+Status: accepted, 2026-12-20. Every point under § Decision is the operator's decision of 2026-12-20, except the few marked "added by this ADR", which fill in detail the decisions left open. § Resolved questions records the questions the first draft left open; each takes the answer the draft recommended, as a default the operator may still override.
 
 Amends ADR 0008 (floor tools), 0025 (manager agent), 0042 (hierarchy, routing, report gate, escalation), 0045 (PR poller), 0046 (fleet triage tools), 0057 ("needs you" latch) and 0061 (agent-chosen pushes). Supersedes ADR 0036 (file send), 0050 (ask-tool switch), 0055 (any notify passes the gate), 0056 (manager compact queue) and 0058 (background PR wait) once built. Past ADRs keep their old role names; read them by depth (depth 0, 1 and 2 of ADR 0042 are the Director, Lead and Builder here).
 
@@ -120,23 +120,23 @@ A session is subscribed to every PR it opens or reads through `flux_pr`. The dae
 ### 13. Builder reuse
 
 1. **Reuse first.** A Lead reuses an idle Builder for the next piece of work and opens a new one only to run work in parallel. The role card says so.
-2. **Fresh.** `flux_send(to, text, fresh: true)` runs `/clear` on the target (a new context in the same session and worktree), then delivers the text. On pi and opencode, which have no `/clear`, fresh starts a new agent conversation in the same session and worktree.
-3. **Revive.** A plain `flux_send` to a Builder whose agent has exited, or to one the Lead archived, resumes it with its context (the harness's own resume). Reviving an archived Builder unarchives it and counts against the cap of 8 again; at the cap it is refused.
-4. **Fresh is refused on unfinished work.** The daemon refuses a fresh send to a Builder whose worktree has uncommitted changes or which owns an open PR, with an error naming which. A plain send (revive) is never refused for either.
+2. **Fresh.** `flux_send(to, text, fresh: true)` runs the daemon's own clear on the target (`sessions.clear`, ADR 0034: a new context in the same session and worktree, the same on every harness), then delivers the text. It never writes the agent's own `/clear`, which would leave the daemon unaware of the new context.
+3. **Revive.** A plain `flux_send` to a Builder whose agent has exited resumes it with its context (the harness's own resume). Added by this ADR: a plain send to a Builder the Lead archived unarchives it and resumes it the same way; it counts against the cap of 8 again, and at the cap it is refused.
+4. **Fresh is refused on unfinished work.** The daemon refuses a fresh send to a Builder whose worktree has uncommitted changes or which published a PR that is still open, with an error naming which. A PR the Builder only read through `flux_pr` does not count. A plain send (revive) is never refused for either.
 
 ### 14. Process registry
 
-1. **The daemon records what a session spawns.** Every process started under a session's agent (its shell commands, background jobs included) is recorded with its owner session, pid, command line and start time. The agent is a process-group leader (`kill-child-group.ts`), so the record is the agent's descendants, sampled while the session runs. A process that leaves the tree on purpose (`setsid`, `nohup` with a new group, a launch agent) is out of scope and is not tracked.
-2. **Close and archive stop them.** Closing or archiving a session sends SIGTERM to each recorded process still alive, then SIGKILL after the close grace. A process that has already exited, or whose pid now belongs to a process with another start time, is left alone.
+1. **The daemon records what a session spawns.** Every process started through a session's agent (its shell commands, background jobs included) is recorded with its owner session, pid, command line and start time. The agent is spawned as a process-group leader (`kill-child-group.ts`), so the registry selects by the agent's process group, which survives a backgrounded job being reparented when its shell exits (`npm run dev &`), and adds the agent's descendants as a fallback. It samples while the session runs and keeps the last known members between turns (opencode's agent exits at each turn end, ADR 0027). A process that leaves the group on purpose (`setsid`, a service manager such as launchd or systemd) is out of scope and is not tracked. Commands the operator runs through the command runner (`shell.run`, ADR 0026) are not the agent's and are not tracked.
+2. **Archive and delete stop them.** Archiving or deleting a session (in v2 a close is an archive, § 2) sends SIGTERM to each recorded process still alive, then SIGKILL after the close grace. A process that has already exited, or whose pid now belongs to a process with another start time, is left alone.
 3. **The session page lists them.** The PWA shows a session's live processes (command, pid, age) with a stop button on each. Stop is SIGTERM, then SIGKILL after the grace. The list travels as a `process` event and a `process.stop` RPC, end to end like everything else.
-4. **It only tracks.** No limits, quotas or automatic kills beyond close and archive.
+4. **It only tracks.** No limits, quotas or automatic kills beyond archive and delete. An interrupt, a clear, a restart or a daemon update stops the agent, never the processes it started.
 
 ### 15. PWA resource meter
 
 1. **Measure only.** The PWA shows a small meter of its own health so the operator can see when it is struggling. Fixing what it finds is later work.
-2. **Portable signals.** Event-loop lag (timer drift), DOM node count, daemon events per second, rendered message count, and JS heap where the browser exposes it (`performance.memory`); a signal the browser lacks shows as blank, never as zero.
+2. **Portable signals.** Event-loop lag (timer drift, sampled only while the page is visible, since browsers throttle timers in a hidden tab), DOM node count, daemon events per second, rendered message count, and JS heap where the browser exposes it (`performance.memory`); a signal the browser lacks shows as blank, never as zero.
 3. **Thresholds are settings.** Each signal has an amber and a red threshold in the PWA settings, with defaults; the meter takes the worst colour among its signals.
-4. **Samples go to the daemon log.** The PWA sends a sample at a fixed interval (and on each colour change) to the daemon, which writes it to its own log for history. Samples travel sealed like every other message, and the daemon never acts on one.
+4. **Samples go to the daemon log.** The PWA sends a sample at a fixed interval (and on each colour change) to the daemon, which writes it to its process log (stderr and the log file), never to the event log, so samples neither sync to devices nor count in the events-per-second signal. Samples travel sealed like every other message, and the daemon never acts on one.
 
 ### 16. Parked
 
@@ -223,9 +223,9 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
     - Depends on: 4.
     - Checks: `flux_open` from a Director makes a Lead and from a Lead a Builder; `flux_update` renames, archives, or both in one call; a session outside the caller's scope is refused; the old tools are no longer listed.
 16. **`flux_send` with labelled broadcasts (E2).**
-    - Scope: `flux_session_send`, `flux_session_broadcast` and `flux_session_answer` fold into `flux_send(to, text, fresh?)`; `manager-broadcast.ts`, `manager/chain-broadcast.ts`, `send-gate.ts`; `fresh` sends a clear and then the text to the same session and worktree.
+    - Scope: `flux_session_send`, `flux_session_broadcast` and `flux_session_answer` fold into `flux_send(to, text, fresh?)`; `manager-broadcast.ts`, `manager/chain-broadcast.ts`, `send-gate.ts`. The `fresh` argument is not built here; slice 21 adds it with its refusals, so no build ships a fresh send that can discard unfinished work.
     - Depends on: 4, 9.
-    - Checks: a single target gets the text unchanged; a list or `children` gets the broadcast prefix with the sender's name and the count; a recipient that is itself a Lead receives the prefix and the manual says not to relay it; `fresh` keeps the session id and worktree and starts a clean agent; a target outside scope is refused.
+    - Checks: a single target gets the text unchanged; a list or `children` gets the broadcast prefix with the sender's name and the count; a recipient that is itself a Lead receives the prefix and the manual says not to relay it; a target outside scope is refused.
 17. **`flux_read`.**
     - Scope: `flux_sessions_list`, `flux_session_read` and `flux_events_read` fold into `flux_read(target?, full?)`; `manager/render-*.ts`.
     - Depends on: 5.
@@ -235,17 +235,17 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
     - Depends on: 4, 5, 8, 9.
     - Checks: a `report` renders as a card with kind, status, needs and next; `choices` shows buttons under the reply, the text box stays focused and usable, and the buttons go once the operator answers by button or text; a `push` shows as a marked row; an `open` shows one info card; a broadcast shows labelled as one; old `ask` and `notify` events still render.
 19. **Shared folder: daemon side; remove `flux_file_send`.**
-    - Scope: a `sharedFolder` setting in `create-settings-store.ts` (default `~/.flux/files`, created on first use); `files.list`, `files.recent` and `files.read` RPCs reusing `file-content.ts`; the writer of each file taken from the session's own write events; `flux_file_send`, `copy-offered-file.ts` and the offer path removed.
+    - Scope: a `sharedFolder` setting in `create-settings-store.ts` (default `~/.flux/files`, created on first use); `shared.list`, `shared.recent` and `shared.read` RPCs reusing `file-content.ts` (a prefix of their own: `files.changed` and `fs.*` are per-session worktree calls); the writer of each file taken from the session's own write events; `flux_file_send`, `copy-offered-file.ts` and the offer path removed.
     - Depends on: nothing.
-    - Checks: a list and a read inside the root succeed; `..`, an absolute path and a symlink resolving outside the root are each refused; a file written by a session shows that session as its writer in `files.recent`, newest first; changing the setting moves the root with no restart; `flux_file_send` is not listed; old file-offer events still render.
+    - Checks: a list and a read inside the root succeed; `..`, an absolute path and a symlink resolving outside the root are each refused; a file written by a session shows that session as its writer in `shared.recent`, newest first; changing the setting moves the root with no restart; `flux_file_send` is not listed; old file-offer events still render.
 20. **Shared folder: PWA browser and clickable paths.**
-    - Scope: a Files tab beside the repo browser (`FilesView.vue` and its route), Recent first then the folder tree; Markdown through the existing renderer, other types as downloads; a path inside the shared root in any reply or report renders as a link.
+    - Scope: a Shared tab beside the repo browser (a new `SharedFilesView.vue` and its route; `FilesView.vue` is the repo browser and stays), Recent first then the folder tree; Markdown through the existing renderer, other types as downloads; a path inside the shared root in any reply or report renders as a link.
     - Depends on: 19.
     - Checks: Recent lists files with writer and time; clicking `.md` renders it and any other type downloads it; a path in a reply opens the file, and the copied text is unchanged; a path outside the root stays plain text; works on a 360 px phone.
 21. **Builder reuse: fresh and revive (E1).**
-    - Scope: the `fresh` path of `flux_send` (`/clear` on Claude; a new conversation on pi and opencode) and the revive path (a plain send to an exited or archived Builder resumes it); the refusal check in `send-gate.ts` (uncommitted changes from `create-git-service.ts`, an open PR from the subscriptions in `pr-watch-store.ts`); unarchive on revive in `session-lifecycle.ts`, counted by `tree/child-cap.ts`.
+    - Scope: the `fresh` argument of `flux_send` (`sessions.clear` in `session-lifecycle.ts`, then the send) and the revive path (a plain send to an exited or archived Builder resumes it); the refusal check in `send-gate.ts` (uncommitted changes from `create-git-service.ts`; a PR the Builder published, `asked` null in `pr-watch-store.ts`, whose cached state is open); unarchive on revive in `session-lifecycle.ts`, counted by `tree/child-cap.ts`.
     - Depends on: 10, 15, 16.
-    - Checks: fresh keeps the session id and worktree and the agent has no prior context; fresh with an uncommitted change and fresh with an open PR are each refused with an error naming the cause, and nothing is cleared; a plain send to an exited Builder resumes it with its context; a send to an archived Builder unarchives it, and at the cap of 8 it is refused; a plain send is never refused for dirty work or an open PR.
+    - Checks: fresh keeps the session id and worktree and the agent has no prior context; fresh with an uncommitted change and fresh with an open PR it published are each refused with an error naming the cause, and nothing is cleared; a PR it only read, or one already merged, does not refuse; a plain send to an exited Builder resumes it with its context; a send to an archived Builder unarchives it, and at the cap of 8 it is refused; a plain send is never refused for dirty work or an open PR.
 22. **The manual and the role card; remove `flux_help`.**
     - Scope: one manual file shipped with the daemon, rewritten for v2.0.0 (`help/manual.ts` reads it); a role card of about 200 tokens per role in `flux-prompt.ts` and `chain-floor/chain-prompt.ts` naming the role, its tools, the report rule, "reuse a Builder first, open one only for parallel work" on the Lead's card (§ 13), and the manual's path; `flux_help`, `help/help-lookup.ts`, `help/run-help.ts`, `help-agent-spec.ts` and `ensure-help-repo.ts` removed where only `flux_help` uses them.
     - Depends on: 9, 11, 12, 15, 16, 17, 19, 21 (the card names the final tools).
@@ -271,20 +271,20 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
     - Depends on: 22, 26.
     - Checks: the repository check passes and fails on a planted term; prompt snapshots name only each role's tools.
 28. **Process registry: daemon side (D2).**
-    - Scope: a registry that samples the descendants of each session's agent process (owner session, pid, command line, start time) through one portable `ps` call per interval, on macOS and Linux; a store keyed by pid and start time; stop-on-close and stop-on-archive in `close-child.ts` and `session-lifecycle.ts` (SIGTERM, then SIGKILL after the close grace); a `process` event and a `process.stop` RPC in `packages/protocol` and `docs/protocol.md`.
+    - Scope: a registry that samples each session's agent process group, plus its descendants (owner session, pid, command line, start time), through one portable `ps` call per interval, on macOS and Linux; a store keyed by pid and start time that keeps members after the agent exits; stop-on-archive and stop-on-delete in `session-lifecycle.ts` (SIGTERM, then SIGKILL after the close grace), not in `close-child.ts`, which also runs on interrupt, clear and restart; a `process` event and a `process.stop` RPC in `packages/protocol` and `docs/protocol.md`.
     - Depends on: 15. Built after the core slices (1 to 27).
-    - Checks: a fixture `ps` table yields exactly the agent's descendants, background jobs included, and none of another session's; archiving a session stops each live recorded process and leaves one already gone alone; a pid reused by a process with another start time is never signalled; `process.stop` for a pid not recorded under the named session is refused; a `setsid` child is not listed.
+    - Checks: a fixture `ps` table yields the agent's group and descendants, including a backgrounded job reparented to pid 1 that kept the group, and none of another session's; an interrupt, a clear and a restart stop no recorded process; archiving a session stops each live recorded process and leaves one already gone alone; a pid reused by a process with another start time is never signalled; `process.stop` for a pid not recorded under the named session is refused; a `setsid` child is not listed.
 29. **Process registry: PWA list (D2).**
     - Scope: a Processes section on the session page listing live processes (command, pid, age) from `process` events, with a stop button per row that calls `process.stop`.
     - Depends on: 28.
     - Checks: a started process appears and an exited one leaves the list; stop sends one RPC and the row goes when the process exits; the list is empty, not hidden, for a session with none; works on a 360 px phone.
 30. **PWA resource meter (D3).**
-    - Scope: a sampler in the PWA (event-loop lag by timer drift, DOM node count, daemon events per second, rendered message count, JS heap where `performance.memory` exists); a small meter in the header with amber and red; thresholds per signal in the PWA settings beside `ContextThresholds.vue`; a `pwa.sample` message to the daemon, which writes each sample to its log; protocol and `docs/protocol.md` updated.
+    - Scope: a sampler in the PWA (event-loop lag by timer drift, DOM node count, daemon events per second, rendered message count, JS heap where `performance.memory` exists); a small meter in the header with amber and red; thresholds per signal in the PWA settings beside `ContextThresholds.vue`; a `pwa.sample` message to the daemon, which writes each sample to its process log, not the event log; protocol and `docs/protocol.md` updated.
     - Depends on: nothing.
-    - Checks: injected samples over each threshold turn the meter amber, then red, and the worst signal wins; a browser without `performance.memory` shows the heap as blank; changing a threshold takes effect without a reload; the daemon logs one line per sample and takes no other action; the sampler uses injected timers in tests.
+    - Checks: injected samples over each threshold turn the meter amber, then red, and the worst signal wins; a hidden page takes no lag samples; a browser without `performance.memory` shows the heap as blank; changing a threshold takes effect without a reload; the daemon logs one line per sample and takes no other action; the sampler uses injected timers in tests.
 31. **v2.0.0: old names fail helpfully, then release.**
-    - Scope: a table of every removed tool name and its replacement; each harness lists the removed names as stubs whose only behaviour is the error (Resolved question 4); version bump to 2.0.0; release notes with the mapping.
-    - Depends on: 9, 11, 12, 15 to 19, 21, 22, 28, 29, 30.
+    - Scope: a table of every removed tool name and its replacement; each harness lists the removed names as stubs whose only behaviour is the error (Resolved question 4); version bump to 2.0.0; release notes with the mapping; ADRs 0036, 0050, 0055, 0056 and 0058 marked "Superseded by 0063" in their status lines and in `docs/adr/README.md`.
+    - Depends on: 1 to 30.
     - Checks: calling each removed name returns its one-line error naming the replacement and does nothing else; the stub descriptions say "removed"; a v1.x PWA still syncs with a v2.0.0 daemon; the release notes list every name.
 32. **Housekeeping (D1). Optional, last.**
     - Scope: worktree removal on archive once the branch is merged or the operator confirms; event-log prune and `VACUUM` on a schedule; confirm the single-daemon lock (`acquire-daemon-lock.ts`) covers every start path.
