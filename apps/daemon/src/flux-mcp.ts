@@ -16,8 +16,8 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
-// gets no response; flux_ask's, a PR tool's or the manager tool flux_session_wait's also drops its
-// control connection, so the daemon's side ends too (the ask settles as aborted, the wait stops).
+// gets no response; flux_ask's or a PR tool's also drops its control connection, so the daemon's
+// side ends too (the ask settles as aborted, the wait stops).
 // A daemon restart under a call is told apart from a refusal (control-lost.ts): the waits reconnect
 // and carry on (wait-again.ts), any other tool says the call may not have completed.
 // Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started

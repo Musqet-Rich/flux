@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { sessionWaitRig } from '../test/session-wait-rig.ts';
 import { scriptWait } from './script-wait.ts';
 
-// `flux send --wait` (script-wait.ts): the managers' own wait on the target, then what the turns
+// `flux send --wait` (script-wait.ts): the daemon's session wait on the target, then what the turns
 // after the send logged, over the real stores and waits registry.
 
 const { setup, notify, settle } = sessionWaitRig;

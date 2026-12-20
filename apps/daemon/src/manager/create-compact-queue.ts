@@ -5,7 +5,7 @@ import type { SessionWaits, Wake } from './create-session-waits.ts';
 // session's state changes or its supervisor lets go of writes (create-session-waits.ts), and on a
 // timer besides, since a nudge sequence may end after the idle that would have let it run. An
 // archive drops it; so does any refusal other than busy (the session went down), which `run`
-// throws. Held in memory only: a daemon restart forgets it, as it forgets a `flux_session_wait`.
+// throws. Held in memory only: a daemon restart forgets it.
 
 // Resolves true once the `/compact` is sent, false while the session is still busy; throws when
 // it never can be.

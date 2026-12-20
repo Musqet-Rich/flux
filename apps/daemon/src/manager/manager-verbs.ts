@@ -5,7 +5,6 @@ import { openTarget } from './open-target.ts';
 import { readTarget } from './read-target.ts';
 import { renameTarget } from './rename-target.ts';
 import { sendToTarget } from './send-to-target.ts';
-import { waitTarget } from './wait-target.ts';
 
 // The manager verbs (ADR 0025), one file each, gathered for manager-control.ts's dispatch.
 export const managerVerbs: {
@@ -15,7 +14,6 @@ export const managerVerbs: {
   close: typeof closeTarget;
   rename: typeof renameTarget;
   read: typeof readTarget;
-  wait: typeof waitTarget;
   answer: typeof answerTarget;
 } = {
   list: listFleet,
@@ -24,6 +22,5 @@ export const managerVerbs: {
   close: closeTarget,
   rename: renameTarget,
   read: readTarget,
-  wait: waitTarget,
   answer: answerTarget,
 };

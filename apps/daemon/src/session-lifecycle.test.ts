@@ -75,7 +75,7 @@ test("archiving keeps the session's attachments; deleting it takes the directory
   expect(() => ctx.attachments.get('s1', [id])).toThrow(/no attachment/u);
 });
 
-test("an archive wakes a manager's wait on the session, since it logs no event (ADR 0046 § 1)", async () => {
+test('an archive wakes a session wait on it, since it logs no event (ADR 0046 § 1)', async () => {
   const { ctx, create, root, stores } = await setup();
   await create('s1', join(root, 'data', 'worktrees', 's1'));
   const heard: unknown[] = [];
