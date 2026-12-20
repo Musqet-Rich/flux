@@ -23,6 +23,7 @@ test('exports every runtime module', () => {
     'protocolVersion',
     'relayEndpoint',
     'relayMessage',
+    'reportPayload',
     'room',
     'rpcMethods',
     'rpcResults',

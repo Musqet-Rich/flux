@@ -54,6 +54,11 @@ const isChain = (options: SupervisorPoolOptions, session: string): boolean =>
 const hasAsk = (options: SpawnOptions, session: string): boolean =>
   options.askTool.spawned(session, isChain(options, session));
 
+// Whether the session has a manager now (ADR 0063 § 1.5): it gets flux_report (§ 4), decided
+// afresh at each spawn, respawn and resume, so a move in or out of the tree lands at the next one.
+const isManaged = (options: SupervisorPoolOptions, session: string): boolean =>
+  options.sessions.get(session).parent !== undefined;
+
 const closing = (options: SupervisorPoolOptions, session: string) => ({
   ...(options.closeGraceMs === undefined ? {} : { graceMs: options.closeGraceMs }),
   log: (stage: string, interrupt: boolean): void => {
@@ -81,6 +86,7 @@ const claudeSpawn =
               record.manager === true,
               isChain(options, request.session),
               ask,
+              isManaged(options, request.session),
             ),
           }),
       ...(record.model === undefined ? {} : { model: record.model }),
@@ -93,16 +99,24 @@ const claudeSpawn =
     });
   };
 
-// The pi extension registers flux_ask unless `FLUX_ASK_TOOL` is `off`. The daemon's own
-// environment never decides it: an inherited value is dropped, and set only when this spawn has
-// no flux_ask.
+// The pi extension registers flux_ask unless `FLUX_ASK_TOOL` is `off`, and flux_report only when
+// `FLUX_REPORT_TOOL` is `on`. The daemon's own environment never decides either: inherited values
+// are dropped, and each is set only when this spawn needs it.
 const piEnv = (
   options: SupervisorPoolOptions,
   session: string,
   ask: boolean,
 ): NodeJS.ProcessEnv => {
-  const { FLUX_ASK_TOOL: _inherited, ...base } = options.env?.(session) ?? process.env;
-  return ask ? base : { ...base, FLUX_ASK_TOOL: 'off' };
+  const {
+    FLUX_ASK_TOOL: _ask,
+    FLUX_REPORT_TOOL: _report,
+    ...base
+  } = options.env?.(session) ?? process.env;
+  return {
+    ...base,
+    ...(ask ? {} : { FLUX_ASK_TOOL: 'off' }),
+    ...(isManaged(options, session) ? { FLUX_REPORT_TOOL: 'on' } : {}),
+  };
 };
 
 // The per-session model overrides pi's env default (`pi.model`); effort maps to `--thinking`.
@@ -139,7 +153,8 @@ const opencodeSpawn =
   (request: SpawnRequest): AgentProcess => {
     const base = options.env === undefined ? process.env : options.env(request.session);
     const ask = hasAsk(options, request.session);
-    const config = opencode.config(request.session, appended(options, record), ask);
+    const managed = isManaged(options, request.session);
+    const config = opencode.config(request.session, appended(options, record), ask, managed);
     return spawnOpencode({
       cwd: request.cwd,
       env: { ...base, OPENCODE_CONFIG: config },

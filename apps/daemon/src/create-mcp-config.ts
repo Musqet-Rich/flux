@@ -26,20 +26,33 @@ const serverEntry = (args: string[], socket: string, session: string) => ({
 // `chain` (ADR 0042 § 3) starts both servers with --chain: the floor drops flux_ask and the manager
 // tools gain `report` and `brief`; when false neither server's arguments change. `ask` false (the
 // operator's ask-tool switch off) starts the `flux` server with --no-ask, which drops flux_ask from
-// the floor; a chain manager's --chain already does, so it is not repeated there.
+// the floor; a chain manager's --chain already does, so it is not repeated there. `managed` (the
+// session has a parent, ADR 0063 § 4) starts the `flux` server with --managed, which lists
+// flux_report; a top-level session never sees it.
 export const createMcpConfig = (
   options: McpConfigOptions,
-): ((session: string, manager: boolean, chain?: boolean, ask?: boolean) => string) => {
+): ((
+  session: string,
+  manager: boolean,
+  chain?: boolean,
+  ask?: boolean,
+  managed?: boolean,
+) => string) => {
   const dir = join(options.dataDir, 'mcp');
   mkdirSync(dir, { recursive: true });
   const fluxEntry = fluxMcpEntry();
-  return (session, manager, chain = false, ask = true) => {
+  return (session, manager, chain = false, ask = true, managed = false) => {
     const path = join(dir, `${session}.json`);
     const tail = chain ? ['--chain'] : [];
     const noAsk = ask || chain ? [] : ['--no-ask'];
+    const report = managed ? ['--managed'] : [];
     const config = {
       mcpServers: {
-        flux: serverEntry([fluxEntry, ...tail, ...noAsk], options.controlSocket, session),
+        flux: serverEntry(
+          [fluxEntry, ...tail, ...noAsk, ...report],
+          options.controlSocket,
+          session,
+        ),
         ...(manager
           ? {
               'flux-manager': serverEntry(

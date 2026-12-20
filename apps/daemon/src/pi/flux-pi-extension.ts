@@ -1,8 +1,9 @@
 import { mcpControl } from '../mcp-control.ts';
 import { prTools } from '../pr-tools.ts';
+import { reportTool } from '../report-tool.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify,
-// flux_file_send (ADR 0036) and the PR tools flux_pr_status and flux_pr_wait (ADR 0045) are a pi
+// flux_file_send (ADR 0036), flux_report for a session with a manager (ADR 0063 § 4) and the PR tools flux_pr_status and flux_pr_wait (ADR 0045) are a pi
 // extension loaded with `--extension`. Each call goes to the daemon over the control socket exactly
 // as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built file through
 // jiti from the daemon's dist directory, outside any workspace resolution, so the build bundles
@@ -188,6 +189,22 @@ const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinitio
 // that gets no flux_ask (for-agent.ts), read when pi loads the extension.
 const askOn = (): boolean => process.env['FLUX_ASK_TOOL'] !== 'off';
 
+// A session with a manager (ADR 0063 § 4): the daemon sets `FLUX_REPORT_TOOL=on` (for-agent.ts).
+const reportOn = (): boolean => process.env['FLUX_REPORT_TOOL'] === 'on';
+
+// Same name, description and schema as flux-mcp.ts (report-tool.ts).
+const reportPiTool: ToolDefinition = {
+  name: reportTool.definition.name,
+  label: 'Report to your manager',
+  description: reportTool.definition.description,
+  promptSnippet: 'Report to your manager at the end of every turn',
+  promptGuidelines: [
+    'Call flux_report once at the end of every turn, as your last action, with kind done when the task is complete and blocked when you cannot proceed.',
+  ],
+  parameters: reportTool.definition.inputSchema,
+  execute: async (_id, params) => text(await reportTool.call(control, session())(params)),
+};
+
 const askTool: ToolDefinition = {
   name: 'flux_ask',
   label: 'Ask the operator',
@@ -247,6 +264,7 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
     execute: (_id, params) => notify(params),
   });
   pi.registerTool(fileSendTool);
+  if (reportOn()) pi.registerTool(reportPiTool);
   for (const definition of prTools.definitions) pi.registerTool(prTool(definition));
 };
 

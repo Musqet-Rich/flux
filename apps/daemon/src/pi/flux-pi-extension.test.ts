@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { prTools } from '../pr-tools.ts';
+import { reportTool } from '../report-tool.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
 import fluxPiExtension from './flux-pi-extension.ts';
 
@@ -23,6 +24,7 @@ const savedEnv = { ...process.env };
 // An ask-tool switch inherited from the shell running the tests must not hide flux_ask.
 beforeEach(() => {
   delete process.env['FLUX_ASK_TOOL'];
+  delete process.env['FLUX_REPORT_TOOL'];
 });
 
 afterEach(() => {
@@ -117,6 +119,33 @@ test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', 
     'flux_pr_status',
     'flux_pr_wait',
   ]);
+});
+
+// ADR 0063 § 4: the daemon sets FLUX_REPORT_TOOL=on for a session with a manager (for-agent.ts).
+test("with FLUX_REPORT_TOOL=on flux_report is registered with flux-mcp.ts's schema", () => {
+  expect(Object.keys(tools())).not.toContain('flux_report');
+  process.env['FLUX_REPORT_TOOL'] = 'yes';
+  expect(Object.keys(tools())).not.toContain('flux_report');
+  process.env['FLUX_REPORT_TOOL'] = 'on';
+  expect(tool('flux_report')).toMatchObject({
+    description: reportTool.definition.description,
+    parameters: reportTool.definition.inputSchema,
+  });
+  expect(tool('flux_report').promptGuidelines[0]).toContain('flux_report');
+});
+
+test('flux_report sends the typed report and refuses a bad kind before connecting', async () => {
+  process.env['FLUX_REPORT_TOOL'] = 'on';
+  process.env['FLUX_SESSION'] = 'b1';
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '{"ok":true,"result":{}}\n');
+  const report = { kind: 'question', status: 'which DB?', needs: 'operator', next: 'wait' };
+  const result = await tool('flux_report').execute('t1', report);
+  expect(result.content[0]?.text).toBe('Reported. End your turn now.');
+  expect(seen).toEqual([{ type: 'report', session: 'b1', ...report }]);
+  await expect(tool('flux_report').execute('t2', { ...report, kind: 'info' })).rejects.toThrow(
+    'kind must be one of',
+  );
+  expect(seen).toHaveLength(1);
 });
 
 test('flux_ask blocks on the daemon and returns the answer; flux_notify returns at once', async () => {

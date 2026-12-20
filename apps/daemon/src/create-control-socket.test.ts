@@ -107,6 +107,33 @@ test("a notify's urgent and push pass as booleans and nothing else does", async 
   expect(seen).toEqual(good);
 });
 
+// ADR 0063 § 4: a report's `kind` and `needs` are closed sets; `status` and `next` are text.
+test('a report passes with every kind and needs, and nothing else does', async () => {
+  const report = {
+    type: 'report',
+    session: 's',
+    kind: 'done',
+    status: 'x',
+    needs: 'none',
+    next: '',
+  };
+  const good = [report, { ...report, kind: 'question', needs: 'operator' }];
+  const bad = [
+    { ...report, kind: 'info' },
+    { ...report, needs: 'nobody' },
+    { ...report, session: '' },
+    { ...report, next: undefined },
+    { ...report, status: 1 },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(rejected.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});
+
 test('accepts valid compact requests, with and without focus', async () => {
   const replies = await roundTrip([
     JSON.stringify({ type: 'compact', session: 's' }),

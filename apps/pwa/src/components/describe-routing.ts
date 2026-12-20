@@ -4,7 +4,8 @@ import type { EventView } from './event-view.ts';
 
 // The routing audit rows (ADR 0042 § 16) as one-line notes: where a child's outcome went, what a
 // manager was woken with, and what went to the phone instead; and a session joining the tree under
-// this one (`open`, ADR 0063 § 1.4), until the open card lands. Kinds and reasons are open sets, so
+// this one (`open`, ADR 0063 § 1.4) and a managed session's `flux_report` (`report`, § 4), until
+// their cards land. Kinds and reasons are open sets, so
 // one this build does not know is shown as the box wrote it. Null for every other type.
 
 const note = (text: string, tone: EventView['tone'] = null): EventView => ({
@@ -32,6 +33,13 @@ export const describeRouting = (event: KnownEvent): EventView | null => {
   if (event.type === 'open') {
     const { tier, title, branch } = event.payload;
     return note(`Opened ${tiers[tier] ?? tier} ${title} on ${branch}`);
+  }
+  if (event.type === 'report') {
+    const { kind, status, needs, next } = event.payload;
+    const asked = needs === 'none' ? '' : `, needs the ${needs}`;
+    const then = next === '' ? '' : ` Next: ${next}`;
+    const tone = kind === 'blocked' || kind === 'question' || needs !== 'none' ? 'warn' : null;
+    return note(`Report (${kind}${asked}): ${status}${then}`, tone);
   }
   if (event.type === 'escalated') {
     return note(`Escalated to you: ${event.payload.reason.replaceAll('_', ' ')}`, 'warn');
