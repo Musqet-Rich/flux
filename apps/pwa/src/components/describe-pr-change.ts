@@ -34,6 +34,7 @@ const what = (p: PrChanged): { text: string; tone: EventView['tone'] } => {
     const by = p.reviewer === undefined || p.reviewer === '' ? '' : ` by ${p.reviewer}`;
     return { text: `${words}${by}`, tone: state === 'CHANGES_REQUESTED' ? 'warn' : null };
   }
+  if (p.change === 'conflict') return { text: 'has a merge conflict', tone: 'warn' };
   if (p.change === 'head') return { text: `new head ${shortSha(p.headSha)}`, tone: null };
   return { text: p.change.replaceAll('_', ' '), tone: null };
 };

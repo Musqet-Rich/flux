@@ -12,7 +12,7 @@ import { reportTool } from './report-tool.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
-// flux_compact, flux_file_send (ADR 0036), flux_help and the PR tools flux_pr_status and
+// flux_compact, flux_file_send (ADR 0036), flux_help and the PR tools flux_pr and
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)

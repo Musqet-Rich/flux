@@ -1,5 +1,8 @@
+import type { PrChanged } from '@flux/protocol';
+
 import type { EventInput } from './create-event-log.ts';
 import type { PrCache } from './pr-cache.ts';
+import type { Baseline } from './pr-poller-baseline.ts';
 import { prPollerBaseline } from './pr-poller-baseline.ts';
 import { prPollerDiff } from './pr-poller-diff.ts';
 import type { PollResult, PrState, RateLimit } from './pr-poller-parse.ts';
@@ -21,6 +24,9 @@ export interface PrPollerFetchOptions {
   live: (session: string) => boolean;
   // A PR GitHub answered null about without saying it does not exist, and the error type it gave.
   refused?: (ref: PrRef, why: string) => void;
+  // The PR subscription (ADR 0063 § 7): what one poll told one owner about one PR, once it is in
+  // the log, so the owner can be woken (pr-subscription.ts picks what wakes).
+  told?: (session: string, changes: PrChanged[]) => void;
   now?: () => Date;
   intervalMs: number;
 }
@@ -31,22 +37,40 @@ const reserve = 200;
 const maxBackoffMs = 30 * 60_000;
 const rateLimitedMs = 15 * 60_000;
 
-// Tells one owner what changed, advancing its baseline past each payload as it is appended, so
-// an append that fails leaves only the untold changes to tell on the next poll.
+// Appends what changed to `written` as it reaches the log, advancing the baseline past each
+// payload, so an append that fails leaves only the untold changes to tell on the next poll.
+// False once the poller has halted: the rest is told by the next daemon, from this baseline.
+const append = (
+  options: PrPollerFetchOptions,
+  ref: PrRef,
+  session: string,
+  from: { changes: PrChanged[]; base: Baseline; written: PrChanged[] },
+): boolean => {
+  let { base } = from;
+  for (const payload of from.changes) {
+    if (options.log.append(session, { type: 'pr.changed', payload }) === null) return false;
+    from.written.push(payload);
+    base = prPollerBaseline.after(base, payload);
+    options.cache.setBaseline(ref, session, base);
+  }
+  return true;
+};
+
+// Tells one owner what changed, then hands what reached its log to `told` however the rest went
+// (a halt, a row that would not take its baseline), so a change logged always wakes its owner.
 const tell = (options: PrPollerFetchOptions, ref: PrRef, session: string, state: PrState): void => {
-  const { cache, log } = options;
+  const { cache } = options;
   const owner = cache.owners(ref).find(([s]) => s === session);
   if (owner === undefined) return;
   const { changes, next } = prPollerDiff(owner[1], state);
-  let base = owner[1];
-  for (const payload of changes) {
-    // Null once the poller has halted: the rest is told by the next daemon, from this baseline.
-    if (log.append(session, { type: 'pr.changed', payload }) === null) return;
-    base = prPollerBaseline.after(base, payload);
-    cache.setBaseline(ref, session, base);
+  const written: PrChanged[] = [];
+  try {
+    if (!append(options, ref, session, { changes, base: owner[1], written })) return;
+    if (next.merged || next.closed) cache.release(ref, session);
+    else cache.setBaseline(ref, session, next);
+  } finally {
+    if (written.length > 0) options.told?.(session, written);
   }
-  if (next.merged || next.closed) cache.release(ref, session);
-  else cache.setBaseline(ref, session, next);
 };
 
 // Applies one owner's share of an answer.

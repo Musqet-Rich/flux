@@ -78,7 +78,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
     'flux_ask',
     'flux_notify',
     'flux_file_send',
-    'flux_pr_status',
+    'flux_pr',
     'flux_pr_wait',
   ]);
   expect(registered['flux_file_send']?.parameters).toMatchObject({
@@ -97,7 +97,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   expect(registered['flux_ask']?.promptGuidelines[0]).toContain('flux_ask');
   // The PR tools carry flux-mcp.ts's names, descriptions and schemas (pr-tools.ts), plus pi's own.
   const [status, wait] = prTools.definitions;
-  expect(registered['flux_pr_status']).toMatchObject({
+  expect(registered['flux_pr']).toMatchObject({
     description: status?.description,
     parameters: status?.inputSchema,
   });
@@ -105,7 +105,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
     description: wait?.description,
     parameters: wait?.inputSchema,
   });
-  expect(registered['flux_pr_status']?.promptGuidelines[0]).toContain('flux_pr_status');
+  expect(registered['flux_pr']?.promptGuidelines[0]).toContain('flux_pr');
   expect(registered['flux_pr_wait']?.promptGuidelines[0]).toContain('flux_pr_wait');
   expect(registered['flux_pr_wait']?.promptGuidelines[1]).toContain('background: true');
   expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
@@ -116,7 +116,7 @@ test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', 
   expect(Object.keys(tools())).toEqual([
     'flux_notify',
     'flux_file_send',
-    'flux_pr_status',
+    'flux_pr',
     'flux_pr_wait',
   ]);
 });
@@ -276,7 +276,7 @@ test('aborting the signal while flux_ask waits hangs up on the daemon and fails 
   await closed;
 });
 
-// flux_pr_status and flux_pr_wait (ADR 0045) send the same `pr.status` and `pr.wait` lines as
+// flux_pr and flux_pr_wait (ADR 0045) send the same `pr.status` and `pr.wait` lines as
 // flux-mcp.ts and read the daemon's answer back as the same text (pr-tools-text.ts).
 test('the PR tools forward to the daemon and read its answer back as text', async () => {
   // The status finds the PR not read yet; the wait runs out of time.
@@ -287,7 +287,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
   });
   process.env['FLUX_SESSION'] = 's1';
   const registered = tools();
-  const status = await registered['flux_pr_status']?.execute('t1', {
+  const status = await registered['flux_pr']?.execute('t1', {
     pr: 'https://github.com/o/r/pull/7',
   });
   expect(status?.content[0]?.text).toContain('has not read o/r#7 from GitHub yet');
@@ -301,7 +301,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
   await expect(
     registered['flux_pr_wait']?.execute('t3', { pr: 'o/r#7', until: 'soon' }),
   ).rejects.toThrow('until must be one of');
-  await expect(registered['flux_pr_status']?.execute('t4', { pr: 'seven' })).rejects.toThrow(
+  await expect(registered['flux_pr']?.execute('t4', { pr: 'seven' })).rejects.toThrow(
     'pr must be a pull request URL',
   );
   expect(seen).toEqual([

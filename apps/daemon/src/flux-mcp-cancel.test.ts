@@ -49,7 +49,7 @@ const waitCall = (id: number, name = 'flux_pr_wait') => ({
 // A status of a PR not read yet waits (at most 90 seconds) for the poll that reads it.
 test.each([
   ['flux_pr_wait', 'timeout'],
-  ['flux_pr_status', 'pending'],
+  ['flux_pr', 'pending'],
 ] as const)(
   'cancelling %s ends the daemon-side wait, with no response, waiter or timer left',
   async (tool, outcome) => {

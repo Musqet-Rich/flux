@@ -108,14 +108,14 @@ test('a wait that never reached a daemon fails at once rather than waiting for o
   expect(slept).toEqual([]);
 });
 
-test('flux_pr_status whose daemon is not back within its 90 seconds says to call again', async () => {
+test('flux_pr whose daemon is not back within its 90 seconds says to call again', async () => {
   const { slept } = fakeClock();
   // A daemon that never answers: the status is cut off only by the restart.
   const daemon = await controlRestartRig.daemon(() => new Promise(() => {}));
-  const status = prTools.call(mcpControl(daemon.path), 's1')('flux_pr_status', { pr: 'o/r#7' });
+  const status = prTools.call(mcpControl(daemon.path), 's1')('flux_pr', { pr: 'o/r#7' });
   await daemon.arrival(0);
   await daemon.stop();
-  expect(await status).toBe(controlLost.interrupted('flux_pr_status'));
+  expect(await status).toBe(controlLost.interrupted('flux_pr'));
   const fives = Array.from({ length: 16 }, () => 5000);
   expect(slept).toEqual([250, 500, 1000, 2000, 4000, ...fives, 2250]);
 });
@@ -144,13 +144,13 @@ test('each re-issue carries what is left of the first budget, not a fresh one', 
   ]);
 });
 
-test('a re-issued flux_pr_status asks for no more than what is left of its 90 seconds', async () => {
+test('a re-issued flux_pr asks for no more than what is left of its 90 seconds', async () => {
   const { pass } = fakeClock();
   const control = vi
     .fn<ReturnType<typeof mcpControl>>()
     .mockImplementationOnce(droppedAfter(pass, 60_000))
     .mockResolvedValueOnce({ repo: 'o/r', number: 7, outcome: 'pending', sighting: null });
-  await prTools.call(control, 's1')('flux_pr_status', { pr: 'o/r#7' });
+  await prTools.call(control, 's1')('flux_pr', { pr: 'o/r#7' });
   expect(control.mock.calls[1]?.[0]).toEqual({
     type: 'pr.status',
     session: 's1',

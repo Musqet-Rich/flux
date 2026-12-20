@@ -3,7 +3,8 @@ import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify,
-// flux_file_send (ADR 0036), flux_report for a session with a manager (ADR 0063 § 4) and the PR tools flux_pr_status and flux_pr_wait (ADR 0045) are a pi
+// flux_file_send (ADR 0036), flux_report for a session with a manager (ADR 0063 § 4) and the PR
+// tools flux_pr and flux_pr_wait (ADR 0045, 0063) are a pi
 // extension loaded with `--extension`. Each call goes to the daemon over the control socket exactly
 // as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built file through
 // jiti from the daemon's dist directory, outside any workspace resolution, so the build bundles
@@ -157,11 +158,13 @@ const prLabels: Record<
   (typeof prTools.definitions)[number]['name'],
   Pick<ToolDefinition, 'label' | 'promptSnippet' | 'promptGuidelines'>
 > = {
-  flux_pr_status: {
+  flux_pr: {
     label: 'Read a pull request',
-    promptSnippet: "Read a GitHub pull request's checks, reviews and merge state",
+    promptSnippet:
+      "Read a GitHub pull request's checks, reviews and merge state, and subscribe to it",
     promptGuidelines: [
-      'Use flux_pr_status instead of `gh pr view` or `gh pr checks` to read a pull request.',
+      'Use flux_pr instead of `gh pr view` or `gh pr checks` to read a pull request.',
+      'Reading a PR with flux_pr subscribes you: you are sent a message when it has a review, finished checks, a conflict, or merges or closes.',
     ],
   },
   flux_pr_wait: {
