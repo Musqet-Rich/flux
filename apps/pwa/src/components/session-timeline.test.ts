@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
 import { fakeScroller } from '../../test/fake-scroller.ts';
+import { rowText } from '../../test/row-text.ts';
 import SessionTimeline from './SessionTimeline.vue';
 
 // The timeline draws its rows with each past run of tool calls behind a disclosure
@@ -155,8 +156,8 @@ test('an open fold stays open, and the same element, across a trim and Show earl
   expect(fold.element.open).toBe(true);
 });
 
-// A wake turn (ADR 0042 § 7) is one button over its rows: closed, only its reply and notify show
-// under it; open, every row of the turn, in log order.
+// A wake turn (ADR 0042 § 7) is one button over its rows: closed, only its replies and notify
+// show under it; open, every row of the turn, in log order.
 const at = (row: FluxEvent, seqAt: number): FluxEvent => ({ ...row, seq: seqAt });
 const seqs = (wrapper: VueWrapper): string[] =>
   wrapper.findAll('.timeline > .item').map((item) => item.attributes('data-seq') ?? '');
@@ -180,4 +181,40 @@ test("a wake turn's row is a button that opens its rows in place", async () => {
   expect(seqs(wrapper)).toEqual(['901', '902', '903', '904']);
   await button.trigger('click');
   expect(seqs(wrapper)).toEqual(['903', '904']);
+});
+
+// A turn of text, tool, text, tool, text logs three `msg.assistant` rows (one per text block), and
+// each renders, in order, however the rows arrive and whether or not a wake turn folds them.
+const splitReply = (): FluxEvent[] => [
+  at(ev('wake', { entries: ['e1'], superseded: [] }), 921),
+  at(ev('msg.user', { text: '[flux wake] 1 entry' }), 922),
+  at(ev('msg.assistant', { text: 'First.' }), 923),
+  ...call(true).map((row, i) => at(row, 924 + i)),
+  at(ev('msg.assistant', { text: 'Second.' }), 926),
+  ...call(true).map((row, i) => at(row, 927 + i)),
+  at(ev('msg.assistant', { text: 'Third.' }), 929),
+  at(ev('notify', { level: 'done', summary: 'all good' }), 930),
+];
+const replies = (wrapper: VueWrapper): string[] =>
+  wrapper
+    .findAll('.timeline > .item')
+    .filter((item) => ['923', '926', '929'].includes(item.attributes('data-seq') ?? ''))
+    .map((item) => rowText(item));
+
+test('every text block of a turn renders, live, reloaded and folded in a wake turn', async () => {
+  const rows = splitReply();
+  const reloaded = mountTimeline(rows);
+  expect(replies(reloaded)).toEqual(['First.', 'Second.', 'Third.']);
+
+  // Live: the rows land a step at a time, each text block before the tool call after it.
+  const live = mountTimeline(rows.slice(0, 3));
+  await live.setProps({ rows: rows.slice(0, 5) });
+  await live.setProps({ rows: rows.slice(0, 8) });
+  await live.setProps({ rows });
+  expect(replies(live)).toEqual(['First.', 'Second.', 'Third.']);
+
+  const wake = { seq: 1001, from: 921, until: null, entries: 1, writes: [922], notified: true };
+  await reloaded.setProps({ wakes: [wake] });
+  expect(seqs(reloaded)).toEqual(['923', '926', '929', '930']);
+  expect(replies(reloaded)).toEqual(['First.', 'Second.', 'Third.']);
 });
