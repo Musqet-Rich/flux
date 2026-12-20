@@ -12,10 +12,10 @@ import type { WaitAnswer } from '../src/manager/wait-target.ts';
 import { waitTarget } from '../src/manager/wait-target.ts';
 import { sessionWaitParts } from './session-wait-parts.ts';
 
-// The daemon's session wait (manager/wait-target.ts, behind `flux send --wait`), over real stores (the log,
-// the session store, the ask registry, the held store, the last reports) and the real waits
-// registry on the rig's own event fan-out. Only the supervisor is a stand-in: a test says which
-// writes wait for a turn (`queued`, its `inFlight()`), and its send starts a turn as the real
+// The daemon's session wait (manager/wait-target.ts, behind `flux send --wait`), over real stores
+// (the log, the session store, the ask registry, the held store, the last reports) and the real
+// waits registry on the rig's own event fan-out. Only the supervisor is a stand-in: a test says
+// which writes wait for a turn (`queued`, its `inFlight()`), and its send starts a turn as the real
 // one's does, setting the session running before it returns. `mgr` is a manager that opened `kid`.
 
 const unused = (): Promise<never> => Promise.reject(new Error('unused'));
@@ -127,7 +127,7 @@ const wait = (
 ): Waiting => {
   const { signal, ...rest } = extra;
   const kid = rig.options.sessions.get('kid');
-  return track(waitTarget(rig.options, { target: 'kid', until, ...rest }, kid, signal));
+  return track(waitTarget(rig.options, { until, ...rest }, kid, signal));
 };
 
 // The session's agent reports, as flux_notify does.
@@ -141,7 +141,4 @@ const settle = (): Promise<void> =>
     setImmediate(resolve);
   });
 
-// The rig's handler behind a real control socket, for a real client to call and give up on.
-const socket = (rig: Rig) => sessionWaitParts.socket(rig.handle);
-
-export const sessionWaitRig = { setup, wait, notify, settle, socket };
+export const sessionWaitRig = { setup, wait, notify, settle };

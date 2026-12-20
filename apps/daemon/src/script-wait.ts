@@ -76,7 +76,6 @@ const wait = async (
   const { outcome } = await waitTarget(
     options,
     {
-      target: target.session,
       until: 'idle',
       ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
     },

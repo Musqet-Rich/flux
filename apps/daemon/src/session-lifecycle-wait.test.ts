@@ -54,7 +54,7 @@ const setup = async () => {
     asks,
     supervisor: () => ({ inFlight: () => ({ turn: [], queued: [] }) }),
   } as unknown as WaitOptions;
-  const request = { target: 's1', until: 'done' } as const;
+  const request = { until: 'done' } as const;
   const waiting = waitTarget(options, request, stores.sessions.get('s1'));
   let settled = false;
   void waiting.then(() => {

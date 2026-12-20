@@ -1,7 +1,7 @@
 import type { SessionState } from '@flux/protocol';
 
-// When a session wait ends (wait-target.ts, ADR 0046 § 1), pure. `met` is what it waited for. Every other
-// end is an early return, for something that can't happen until someone acts: the session was
+// When a session wait ends (wait-target.ts, ADR 0046 § 1), pure. `met` is what it waited for. Every
+// other end is an early return, for something that can't happen until someone acts: the session was
 // archived or ended, it asked a question, it went idle with nothing pending, or it reported the
 // other of done and blocked. Null: keep waiting.
 

@@ -1,9 +1,9 @@
 import { clipLine } from '../clip-line.ts';
 
-// A session's last report (ADR 0046 § 2) as the manager tools print it, `last: done 12m ago: PR
-// #210 merged`, as `flux_sessions_list` prints it (render-fleet.ts). Null for a report whose time does not parse. A question with no ask still
-// open is settled (answered, timed out or ended), so it says so rather than reading as a session
-// still waiting.
+// A session's last report (ADR 0046 § 2) as `flux_sessions_list` prints it (render-fleet.ts),
+// `last: done 12m ago: PR #210 merged`. Null for a report whose time does not parse. A question
+// with no ask still open is settled (answered, timed out or ended), so it says so rather than
+// reading as a session still waiting.
 
 export interface ShownReport {
   kind: string;

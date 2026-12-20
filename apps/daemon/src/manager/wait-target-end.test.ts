@@ -2,9 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { sessionWaitRig } from '../../test/session-wait-rig.ts';
 
-// The session wait (wait-target.ts) ended by other than what it waits for: the deadline, the
-// cancel and a look that throws. `kid` starts
-// running.
+// The session wait (wait-target.ts) ended by other than what it waits for: the deadline, the cancel
+// and a look that throws. `kid` starts running.
 
 const { setup, wait } = sessionWaitRig;
 

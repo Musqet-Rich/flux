@@ -69,7 +69,7 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
     return (sent as { seq: number }).seq;
   };
   const wait = (): Promise<WaitAnswer> =>
-    waitTarget(options, { target: 's1', until: 'idle' }, h.sessions.get('s1'));
+    waitTarget(options, { until: 'idle' }, h.sessions.get('s1'));
   return { h, send, wait };
 };
 

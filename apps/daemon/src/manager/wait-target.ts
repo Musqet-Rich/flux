@@ -17,8 +17,8 @@ import { waitPending } from './wait-pending.ts';
 // wakes it too: an archive once it has succeeded, and the supervisor letting go of writes no turn
 // took. Its one timer is the deadline. A wait changes nothing (no audit, no row, no state).
 
+// The target is the record waitTarget is handed.
 export interface WaitRequest {
-  target: string;
   until: WaitUntil;
   timeoutMs?: number;
 }
