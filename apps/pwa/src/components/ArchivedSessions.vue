@@ -78,6 +78,7 @@ const remove = async (options: DeleteOptions): Promise<void> => {
           class="confirm"
           :dirty="dirty"
           :busy="busy"
+          archived
           @confirm="remove"
           @cancel="cancel"
         />
