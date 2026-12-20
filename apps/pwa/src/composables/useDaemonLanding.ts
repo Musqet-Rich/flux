@@ -8,7 +8,7 @@ import type { TreeSession } from '../tree/tree-types.ts';
 // screen on show was the last one's, so it goes to the sessions screen at once, and once the new
 // daemon's hello has answered (`daemon` set) it lands on a session there, saving the operator a
 // tap: the session that was open on that daemon when it was last let go this visit, if it is
-// still live, else the tree's first row (Home, the field marshal, when there is one). Only from
+// still live, else the tree's first row (Home, the Director, when there is one). Only from
 // the sessions screen: a notification that switched daemons to open a session (App.vue) routes
 // there after the switch, which clears the landing, as does any move off the sessions screen the
 // operator makes before the hello. Only within `answerWithin` of the switch, so a daemon that

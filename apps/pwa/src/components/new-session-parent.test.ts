@@ -8,7 +8,7 @@ import { until } from '../../test/until.ts';
 import NewSessionView from './NewSessionView.vue';
 
 // The create form's parent picker (ADR 0042 § 17, ADR 0063 § 1): only while the box takes the
-// tree calls; the Leads with room for a Builder, a plain manager Agent's too, and the field marshal
+// tree calls; the Leads with room for a Builder, a plain manager Agent's too, and the Director
 // alone for a `chain` Agent; the pick sent as `parent`.
 
 const s = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary => ({
@@ -33,10 +33,10 @@ const mountForm = async (
     'settings.get': () =>
       settingsFixture({
         agents: [
-          { name: 'general', manager: true },
+          { name: 'lead', manager: true },
           { name: 'boss', manager: true },
         ],
-        chainAgents: ['general'],
+        chainAgents: ['lead'],
       }),
     'sessions.create': (p) => s('s9', { repo: p.repo, branch: p.branch }),
     'agent.send': () => ({ seq: 1 }),
@@ -61,12 +61,12 @@ test('no picker while the box does not take the tree calls', async () => {
   box.store.stop();
 });
 
-test('lists the Leads, the field marshal alone for a chain Agent', async () => {
+test('lists the Leads, the Director alone for a chain Agent', async () => {
   const { box, wrapper } = await mountForm(true);
   expect(wrapper.get('label[for="new-parent"]').text()).toBe('Reports to (optional)');
   expect(options(wrapper)).toEqual(['Unassigned', 'T g']);
-  await wrapper.get('#new-agent').setValue('general');
-  expect(wrapper.get('label[for="new-parent"]').text()).toBe('Make a general under');
+  await wrapper.get('#new-agent').setValue('lead');
+  expect(wrapper.get('label[for="new-parent"]').text()).toBe('Make a Lead under');
   expect(options(wrapper)).toEqual(['T m']);
   expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('m');
   await wrapper.get('#new-agent').setValue('boss');
@@ -88,20 +88,20 @@ test('sends the pick as parent, kept across an Agent change that still offers it
   box.store.stop();
 });
 
-test('a chain Agent goes under the field marshal without a pick', async () => {
+test('a chain Agent goes under the Director without a pick', async () => {
   const { box, wrapper } = await mountForm(true);
   await wrapper.get('#new-parent').setValue('g');
-  await wrapper.get('#new-agent').setValue('general');
+  await wrapper.get('#new-agent').setValue('lead');
   expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('m');
   await wrapper.get('#new-prompt').setValue('go');
   await wrapper.get('form').trigger('submit');
   await until(() => box.calls('agent.send').length === 1);
-  expect(box.calls('sessions.create')[0]).toMatchObject({ agent: 'general', parent: 'm' });
+  expect(box.calls('sessions.create')[0]).toMatchObject({ agent: 'lead', parent: 'm' });
   wrapper.unmount();
   box.store.stop();
 });
 
-// The field marshal with its 8 generals: no room for another.
+// The Director with its 8 Leads: no room for another.
 const full = [
   s('m', { chain: true }),
   ...['0', '1', '2', '3', '4', '5', '6', '7'].map((n) => s(`g${n}`, { chain: true, parent: 'm' })),
@@ -110,13 +110,13 @@ const full = [
 test.each([
   ['full', full],
   ['down', [s('m', { chain: true, down: true })]],
-])('a chain Agent says so and holds Create while the field marshal is %s', async (_, fleet) => {
+])('a chain Agent says so and holds Create while the Director is %s', async (_, fleet) => {
   const { box, wrapper } = await mountForm(true, fleet);
   await wrapper.get('#new-prompt').setValue('go');
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
-  await wrapper.get('#new-agent').setValue('general');
+  await wrapper.get('#new-agent').setValue('lead');
   expect(wrapper.find('#new-parent').exists()).toBe(false);
-  expect(wrapper.get('p.error').text()).toContain('The field marshal is full or down');
+  expect(wrapper.get('p.error').text()).toContain('The Director is full or down');
   expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
   await wrapper.get('form').trigger('submit');
   await flushPromises();
@@ -125,18 +125,13 @@ test.each([
   box.store.stop();
 });
 
-// Nothing holds Create when no open field marshal is in the way, or the box takes no tree calls.
+// Nothing holds Create when no open Director is in the way, or the box takes no tree calls.
 test.each([
-  ['a chain Agent, with no field marshal yet', 'general', true, [s('f')]],
-  [
-    'a chain Agent, the field marshal archived',
-    'general',
-    true,
-    [s('m', { chain: true, archived: true })],
-  ],
-  ['a chain Agent, without the tree calls', 'general', false, full],
-  ['a plain manager Agent, the field marshal full', 'boss', true, full],
-  ['no Agent, the field marshal down', '', true, [s('m', { chain: true, down: true })]],
+  ['a chain Agent, with no Director yet', 'lead', true, [s('f')]],
+  ['a chain Agent, the Director archived', 'lead', true, [s('m', { chain: true, archived: true })]],
+  ['a chain Agent, without the tree calls', 'lead', false, full],
+  ['a plain manager Agent, the Director full', 'boss', true, full],
+  ['no Agent, the Director down', '', true, [s('m', { chain: true, down: true })]],
 ])('%s may start', async (_, agent, hierarchy, fleet) => {
   const { box, wrapper } = await mountForm(hierarchy, fleet);
   await wrapper.get('#new-prompt').setValue('go');

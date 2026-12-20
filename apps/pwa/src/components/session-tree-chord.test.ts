@@ -8,7 +8,7 @@ import { escapeStack } from './escape-stack.ts';
 import SessionTree from './SessionTree.vue';
 
 // The switch chord walks the tree's rows top to bottom (ADR 0042 § 17), not creation order:
-// Home, its branch, then Unassigned, a folded general's captains skipped, wrapping at the ends.
+// Home, its branch, then Unassigned, a folded Lead's Builders skipped, wrapping at the ends.
 
 const s = (session: string, at: number, extra: Partial<TreeSession> = {}): TreeSession => ({
   session,
@@ -76,7 +76,7 @@ test('from no session → lands on Home and ← on the last row', async () => {
   done();
 });
 
-test("a folded general's captains are skipped", async () => {
+test("a folded Lead's Builders are skipped", async () => {
   const { wrapper, done } = await mountTree('g');
   await wrapper.get('button.caret').trigger('click');
   press('ArrowRight');
@@ -84,7 +84,7 @@ test("a folded general's captains are skipped", async () => {
   done();
 });
 
-test('an open session hidden in a folded branch steps from its general', async () => {
+test('an open session hidden in a folded branch steps from its Lead', async () => {
   const { wrapper, done } = await mountTree('c');
   await wrapper.get('button.caret').trigger('click');
   press('ArrowRight');

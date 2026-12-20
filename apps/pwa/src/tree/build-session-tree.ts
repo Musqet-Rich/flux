@@ -12,14 +12,18 @@ import type {
 //
 // - Archived sessions are left out: they stay on the archived screen.
 // - Rows keep a stable creation order, siblings included, so nothing moves under the thumb.
-// - The field marshal (the non-archived `chain` manager with no parent) heads the tree and is
-//   Home. Its generals and captains nest beneath it.
+// - The Director (the non-archived `chain` manager with no parent) heads the tree and is
+//   Home. Its Leads and Builders nest beneath it.
 // - Everything else sits under Unassigned, in the same order. A `chain` session that is not in
-//   the tree (an orphaned general, whose parent is archived or gone, § 15) heads its own branch
-//   there, its captains nested beneath. Every other session is a flat row, a child whose parent
+//   the tree (an orphaned Lead, whose parent is archived or gone, § 15) heads its own branch
+//   there, its Builders nested beneath. Every other session is a flat row, a child whose parent
 //   is archived included (§ 15). A second parentless `chain` manager, which the box refuses,
-//   is read as an orphaned general rather than a second Home.
-// - A general folds when the operator folds it, showing what is beneath as counts, unless a
+//   is read as an orphaned Lead rather than a second Home.
+// - A row's role (Director, Lead or Builder, ADR 0063 § 1) is its place in this tree, not the
+//   box's `tier`, so its name always matches where it is drawn; the two differ only on shapes
+//   the box no longer makes (a second parentless `chain` manager, a plain manager placed under
+//   one by v1.8).
+// - A Lead folds when the operator folds it, showing what is beneath as counts, unless a
 //   "needs you" is beneath, which keeps its branch open.
 //
 // The box refuses cycles and links to non-managers; the tree still terminates on them, a link
@@ -47,7 +51,7 @@ const grow = (session: TreeSession, role: TreeRole, depth: number, walk: Walk): 
   const kids: TreeNode[] = [];
   for (const child of walk.children.get(session.session) ?? []) {
     if (walk.placed.has(child.session)) continue;
-    kids.push(grow(child, child.chain === true ? 'general' : 'captain', depth + 1, walk));
+    kids.push(grow(child, child.chain === true ? 'lead' : 'builder', depth + 1, walk));
   }
   return { session, role, depth, kids };
 };
@@ -75,7 +79,7 @@ const unread = (session: TreeSession, view: TreeView): number => {
 };
 
 const emit = (node: TreeNode, view: TreeView, out: TreeRow[]): TreeRow[] => {
-  const branch = node.role === 'general' ? fold(node, view) : null;
+  const branch = node.role === 'lead' ? fold(node, view) : null;
   out.push({
     session: node.session,
     role: node.role,
@@ -90,7 +94,7 @@ const emit = (node: TreeNode, view: TreeView, out: TreeRow[]): TreeRow[] => {
 };
 
 const head = (session: TreeSession, walk: Walk): TreeNode =>
-  grow(session, session.chain === true ? 'general' : 'flat', 0, walk);
+  grow(session, session.chain === true ? 'lead' : 'flat', 0, walk);
 
 export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeView): SessionTree => {
   const live = sessions.filter((s) => s.archived !== true).toSorted(byCreation);
@@ -104,8 +108,8 @@ export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeVie
     else list.push(s);
   }
   const walk: Walk = { children, placed: new Set() };
-  const marshal = live.find((s) => s.chain === true && s.parent === undefined);
-  const tree = marshal === undefined ? null : grow(marshal, 'marshal', 0, walk);
+  const director = live.find((s) => s.chain === true && s.parent === undefined);
+  const tree = director === undefined ? null : grow(director, 'director', 0, walk);
   const heads: TreeNode[] = [];
   for (const s of live) if (!walk.placed.has(s.session) && !linked(s)) heads.push(head(s, walk));
   for (const s of live) if (!walk.placed.has(s.session)) heads.push(head(s, walk));
@@ -114,7 +118,7 @@ export const buildSessionTree = (sessions: readonly TreeSession[], view: TreeVie
     emit(node, view, unassigned);
   }
   return {
-    home: marshal?.session ?? null,
+    home: director?.session ?? null,
     rows: tree === null ? [] : emit(tree, view, []),
     unassigned,
     heading: managers.size > 0 && unassigned.length > 0,

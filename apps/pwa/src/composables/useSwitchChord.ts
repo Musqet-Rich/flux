@@ -9,7 +9,7 @@ import type { SessionTree, TreeSession } from '../tree/tree-types.ts';
 // session tree's rows top to bottom (ADR 0042 § 17), wrapping, and from a screen with no row
 // of its own (the list, New, Settings, an archived session) → lands on the first row and ← on
 // the last. An open session hidden in a folded branch steps from the nearest row shown above
-// it, its folded general. Not while something is open on top (escape-stack.ts), which would be
+// it, its folded Lead. Not while something is open on top (escape-stack.ts), which would be
 // left standing over a screen it does not belong to. The key is taken only when a switch would
 // happen, so with one session ⌘← is still the browser's Back; a held key's repeats are taken
 // too, or the browser would walk Back after the first step, but they switch nothing: each

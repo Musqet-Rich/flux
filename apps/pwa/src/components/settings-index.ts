@@ -104,7 +104,7 @@ const entries: readonly SettingsEntry[] = [
   field(
     'flux',
     'flux-routing',
-    'route routing chain sessions to their managers instead of telling you inbox wake kill switch flat off',
+    'route routing tree chain sessions to their managers instead of telling you inbox wake kill switch flat off',
   ),
   field(
     'flux',
@@ -124,7 +124,7 @@ const entries: readonly SettingsEntry[] = [
   ),
   section(
     'agents',
-    'agents saved agent add name harness model effort role tools tool names all allow-list allow deny-list deny none manager chain of command tree delete',
+    'agents saved agent add name harness model effort role tools tool names all allow-list allow deny-list deny none manager director and leads lead builder chain tree delete',
   ),
   section('skills', 'skills skill.md add name body slash command instruction file delete'),
   section(
