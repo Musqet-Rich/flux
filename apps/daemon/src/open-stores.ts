@@ -1,5 +1,3 @@
-import type { DatabaseSync } from 'node:sqlite';
-
 import type { AttachmentStore } from './create-attachment-store.ts';
 import { createAttachmentStore } from './create-attachment-store.ts';
 import type { CommentStore } from './create-comment-store.ts';
@@ -18,6 +16,7 @@ import type { SessionStore } from './create-session-store.ts';
 import { createSessionStore } from './create-session-store.ts';
 import type { SettingsStore } from './create-settings-store.ts';
 import { createSettingsStore } from './create-settings-store.ts';
+import { createSharedWriters } from './shared/create-shared-writers.ts';
 
 // Everything that lives in the one SQLite file (ADR 0006), opened over a database handle; the
 // attachment store also owns a directory of files beside it (ADR 0020). The context tracker
@@ -32,10 +31,30 @@ export interface Stores extends ManagerStores {
   comments: CommentStore;
   push: PushStore;
   settings: SettingsStore;
+  // Who wrote each shared-folder file (ADR 0063 § 9), fed every emitted event.
+  sharedWriters: ReturnType<typeof createSharedWriters>;
   context: ContextTracker;
 }
 
-export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: string): Stores => {
+// A session's worktree, or undefined once the session is gone.
+const worktreeOf = (sessions: SessionStore, session: string): string | undefined => {
+  try {
+    return sessions.get(session).worktree;
+  } catch {
+    return undefined;
+  }
+};
+
+// `sharedFolder` is the shared folder's default until one is set (ADR 0063 § 9).
+// The database handle, named through the event log's options to keep within the import budget.
+type Db = Parameters<typeof createEventLog>[0]['db'];
+
+export const openStores = (
+  db: Db,
+  reposDir: string,
+  attachmentsDir: string,
+  sharedFolder?: string,
+): Stores => {
   const log = createEventLog({ db });
   // The tracker is opened after the store that reads its columns, so the store asks it lazily.
   const live = { attention: (): boolean => false };
@@ -44,7 +63,11 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     lastSeq: log.lastSeq,
     attentionLive: () => live.attention(),
   });
-  const settings = createSettingsStore({ db, reposDir });
+  const settings = createSettingsStore({
+    db,
+    reposDir,
+    ...(sharedFolder === undefined ? {} : { sharedFolder }),
+  });
   const manager = openManagerStores(db, { log, sessions, settings });
   live.attention = manager.attention.live;
   return {
@@ -55,6 +78,11 @@ export const openStores = (db: DatabaseSync, reposDir: string, attachmentsDir: s
     comments: createCommentStore(db),
     push: createPushStore(db),
     settings,
+    sharedWriters: createSharedWriters({
+      db,
+      root: () => settings.get().sharedFolder,
+      worktree: (session) => worktreeOf(sessions, session),
+    }),
     context: createContextTracker({
       sessions,
       settings,

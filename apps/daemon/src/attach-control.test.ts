@@ -35,7 +35,6 @@ const attach = async () => {
     log: h.log,
     sessions: h.sessions,
     asks: createAskRegistry(),
-    attachments: { offer: unused, remove: unused, markSent: unused },
     supervisor: unused,
     emit: () => {},
     pairingUrl: () => 'https://pair',

@@ -216,6 +216,7 @@ const servicesOptions = (config: DaemonConfig): ServicesOptions => ({
   dataDir: config.dataDir,
   claudeDir: config.claudeDir,
   reposDir: config.reposDir,
+  sharedFolder: `${config.home}/.flux/files`,
 });
 
 const env = (config: DaemonConfig) => ({
@@ -243,7 +244,14 @@ const emitter =
     transport: () => HostTransport,
     sinks: Pick<
       Services,
-      'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller' | 'waits'
+      | 'router'
+      | 'attention'
+      | 'accountUsage'
+      | 'delivery'
+      | 'holds'
+      | 'prPoller'
+      | 'waits'
+      | 'sharedWriters'
     > & { update: Pick<DaemonUpdate, 'observe'> },
   ) =>
   (event: FluxEvent): void => {
@@ -259,6 +267,7 @@ const emitter =
     sinks.prPoller.observe(event);
     sinks.update.observe(event);
     sinks.waits.observe(event);
+    sinks.sharedWriters.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -279,6 +288,7 @@ const signals = (
     | 'holds'
     | 'prPoller'
     | 'waits'
+    | 'sharedWriters'
   > & { update: Pick<DaemonUpdate, 'observe'> },
 ) => {
   const { context, router, attention } = services;

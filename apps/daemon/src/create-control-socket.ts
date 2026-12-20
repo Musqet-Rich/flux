@@ -13,7 +13,7 @@ import type { PrUntil } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
-// The Flux MCP server calls `ask`, `notify`, `compact`, `offer` (flux_file_send, ADR 0036) and
+// The Flux MCP server calls `ask`, `notify`, `compact` and
 // `pr.status`/`pr.wait` (the PR tools, ADR 0045)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
@@ -36,8 +36,6 @@ export type ControlRequest =
       push?: boolean;
     }
   | { type: 'compact'; session: string; focus?: string }
-  // `path` is the agent's, absolute or relative to the session's worktree.
-  | { type: 'offer'; session: string; path: string; note?: string }
   // `flux_sessions_list` (ADR 0046 § 4): the filters, each optional (manager/fleet-filter.ts).
   | ({ type: 'sessions.list'; session: string } & FleetFilter)
   | {
@@ -215,8 +213,6 @@ const isRequest = (v: unknown): v is ControlRequest => {
         v['session'] !== '' &&
         isOptional(v['focus'], (s): s is string => isString(s) && s !== '')
       );
-    case 'offer':
-      return filled(v['session']) && filled(v['path']) && isOptional(v['note'], isString);
     case 'sessions.list':
       return fleetFilter.isList(v);
     case 'session.open':
