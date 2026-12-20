@@ -204,8 +204,9 @@ export const manual: ManualSection[] = [
     keywords: ['pr', 'pull', 'request', 'github', 'ci', 'checks', 'review', 'merge', 'gh', 'rate'],
     body: [
       'The box asks GitHub about every pull request its sessions opened once a minute, in one query,',
-      'and shows each new head, checks result, review and merge in that session’s chat. Agents read',
-      'the same answers with the flux_pr_status and flux_pr_wait tools instead of polling gh',
+      'and shows each new head, checks result, review, conflict and merge in that session’s chat, and',
+      'wakes the session on a review, finished checks, a conflict, a merge or a close. Agents read',
+      'the same answers with the flux_pr and flux_pr_wait tools instead of polling gh',
       'themselves, so a fleet of sessions does not spend the account’s GitHub rate limit. Asking',
       'about a PR a session did not open also watches it for that session, until a day after it last',
       'asked; a session watches at most 20 PRs it only asked about, dropping the one asked about least',

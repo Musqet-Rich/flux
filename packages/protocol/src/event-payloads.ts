@@ -232,9 +232,9 @@ export interface EventPayloads extends RoutingPayloads {
   'write.dropped': { seq: number; by: string; manager?: string; reason: string };
   // A pull request the session watches changed on GitHub (the daemon's PR poller, ADR 0045).
   // `repo` is `owner/name`; `change` is an open set (`merged`, `closed`, `checks_failed`,
-  // `checks_passed`, `review`, `head` today); `headSha` the PR's head when it was seen. Each
-  // review is told once, as its own `review` carrying its state, author and time; a
-  // `checks_failed` carries the names of the checks that failed.
+  // `checks_passed`, `review`, `head`, `conflict` (ADR 0063 § 7) today); `headSha` the PR's
+  // head when it was seen. Each review is told once, as its own `review` carrying its state,
+  // author and time; a `checks_failed` carries the names of the checks that failed.
   'pr.changed': PrChanged;
   raw: { agent: string; data: unknown };
 }

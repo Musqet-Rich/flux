@@ -4,7 +4,7 @@ import type { PrAnswer } from './pr-control.ts';
 import type { PrState } from './pr-poller-parse.ts';
 import { prToolsText } from './pr-tools-text.ts';
 
-// What an agent reads back from flux_pr_status and flux_pr_wait.
+// What an agent reads back from flux_pr and flux_pr_wait.
 
 const at = '2026-12-05T10:00:00.000Z';
 

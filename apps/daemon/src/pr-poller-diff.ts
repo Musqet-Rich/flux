@@ -9,7 +9,8 @@ import type { PrReview, PrState } from './pr-poller-parse.ts';
 // `pr.changed` payloads to append, in the order they are worth reading: a new head, then the
 // checks verdict on it, then each new review in the order they were submitted, then the end. A
 // head first seen sets the baseline without an event; a checks verdict is logged once per head;
-// a quiet baseline records the whole state and logs nothing.
+// a merge conflict once until GitHub calls the PR mergeable again (ADR 0063 § 7); a quiet
+// baseline records the whole state and logs nothing, a standing one logs no verdict or conflict.
 
 const failing = new Set([
   'FAILURE',
@@ -99,6 +100,20 @@ const reviews = (state: PrState, base: Baseline, change: Change): Step => {
   return { changes, next };
 };
 
+// GitHub's `mergeable` is UNKNOWN while it recomputes after a push, which neither tells nor
+// clears a conflict; MERGEABLE clears it, so the next conflict is told again.
+const conflict = (state: PrState, base: Baseline, change: Change): Step => {
+  if (state.state !== 'OPEN') return { changes: [], next: base };
+  if (state.mergeable === 'CONFLICTING') {
+    return base.conflict
+      ? { changes: [], next: base }
+      : { changes: [change('conflict')], next: { ...base, conflict: true } };
+  }
+  return state.mergeable === 'MERGEABLE'
+    ? { changes: [], next: { ...base, conflict: false } }
+    : { changes: [], next: base };
+};
+
 const end = (state: PrState, base: Baseline, change: Change): Step => {
   if (state.state === 'MERGED') {
     return { changes: [change('merged')], next: { ...base, merged: true } };
@@ -114,12 +129,16 @@ export const prPollerDiff = (base: Baseline, state: PrState): Step => {
   const moved = base.headSha !== null && base.headSha !== headSha;
   const ran = checks(state, { ...base, headSha }, change);
   const reviewed = reviews(state, ran.next, change);
-  const ended = end(state, reviewed.next, change);
+  const conflicted = conflict(state, reviewed.next, change);
+  const ended = end(state, conflicted.next, change);
+  const standing = base.standing ? [] : null;
   const changes = [
     ...(moved ? [change('head')] : []),
-    ...ran.changes,
+    ...(standing ?? ran.changes),
     ...reviewed.changes,
+    ...(standing ?? conflicted.changes),
     ...ended.changes,
   ];
-  return { changes: base.quiet ? [] : changes, next: { ...ended.next, quiet: false } };
+  const next = { ...ended.next, standing: false, quiet: false };
+  return { changes: base.quiet ? [] : changes, next };
 };
