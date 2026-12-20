@@ -4,6 +4,10 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
 import { fakeScroller } from '../../test/fake-scroller.ts';
+import { rowText } from '../../test/row-text.ts';
+import { logFold } from '../store/log-fold.ts';
+import type { WakeTurn } from '../store/wake-turns.ts';
+import { wakeTurns } from '../store/wake-turns.ts';
 import SessionTimeline from './SessionTimeline.vue';
 
 // The timeline draws its rows with each past run of tool calls behind a disclosure
@@ -155,8 +159,8 @@ test('an open fold stays open, and the same element, across a trim and Show earl
   expect(fold.element.open).toBe(true);
 });
 
-// A wake turn (ADR 0042 § 7) is one button over its rows: closed, only its reply and notify show
-// under it; open, every row of the turn, in log order.
+// A wake turn (ADR 0042 § 7) is one button over its rows: closed, only its replies and notify
+// show under it; open, every row of the turn, in log order.
 const at = (row: FluxEvent, seqAt: number): FluxEvent => ({ ...row, seq: seqAt });
 const seqs = (wrapper: VueWrapper): string[] =>
   wrapper.findAll('.timeline > .item').map((item) => item.attributes('data-seq') ?? '');
@@ -180,4 +184,56 @@ test("a wake turn's row is a button that opens its rows in place", async () => {
   expect(seqs(wrapper)).toEqual(['901', '902', '903', '904']);
   await button.trigger('click');
   expect(seqs(wrapper)).toEqual(['903', '904']);
+});
+
+// A turn of text, tool, text, tool, text logs three `msg.assistant` rows (one per text block), and
+// each renders, in order: drawn live, from a reloaded log, and under a wake turn's fold once the
+// turn has a notify. The spans come from the store's own fold over the log, as the screen's do.
+const splitTurn = (): FluxEvent[] => [
+  at(ev('wake', { entries: ['e1'], superseded: [] }), 921),
+  at(ev('session.state', { state: 'running' }), 922),
+  at(ev('turn.started', { provenance: ['wake'], writes: [924] }), 923),
+  at(ev('msg.user', { text: '[flux wake] 1 entry' }), 924),
+  at(ev('msg.assistant', { text: 'First.' }), 925),
+  ...call(true).map((row, i) => at(row, 926 + i)),
+  at(ev('msg.assistant', { text: 'Second.' }), 928),
+  ...call(true).map((row, i) => at(row, 929 + i)),
+  at(ev('msg.assistant', { text: 'Third.' }), 931),
+  at(ev('notify', { level: 'done', summary: 'all good' }), 932),
+];
+// The chat's rows (the timeline never draws `turn.started`) and the store's spans, `upTo` a seq.
+const chat = (upTo: number): { rows: FluxEvent[]; wakes: WakeTurn[] } => {
+  const log = splitTurn().filter((event) => event.seq <= upTo);
+  return {
+    rows: log.filter((event) => event.type !== 'turn.started'),
+    wakes: logFold.run(log, wakeTurns.fold).turns,
+  };
+};
+const replies = (wrapper: VueWrapper): string[] =>
+  wrapper
+    .findAll('.timeline > .item')
+    .filter((item) => item.classes().includes('assistant'))
+    .map((item) => rowText(item));
+
+test('every text block of a turn renders in order, live and reloaded', async () => {
+  const reloaded = mountTimeline(chat(932).rows);
+  expect(replies(reloaded)).toEqual(['First.', 'Second.', 'Third.']);
+  // Live: the rows land a step at a time, each text block before the tool call after it.
+  const live = mountTimeline(chat(925).rows);
+  await live.setProps({ rows: chat(927).rows });
+  await live.setProps({ rows: chat(930).rows });
+  await live.setProps({ rows: chat(932).rows });
+  expect(replies(live)).toEqual(['First.', 'Second.', 'Third.']);
+});
+
+test("a wake turn's replies stay folded until its notify, then every one shows", async () => {
+  const before = chat(931);
+  const wrapper = mountTimeline(before.rows);
+  await wrapper.setProps({ wakes: before.wakes });
+  expect(wrapper.find('button.woke').exists()).toBe(true);
+  expect(seqs(wrapper)).toEqual([]);
+  expect(replies(wrapper)).toEqual([]);
+  await wrapper.setProps(chat(932));
+  expect(seqs(wrapper)).toEqual(['925', '928', '931', '932']);
+  expect(replies(wrapper)).toEqual(['First.', 'Second.', 'Third.']);
 });
