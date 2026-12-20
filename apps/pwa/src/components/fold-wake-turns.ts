@@ -9,7 +9,7 @@ import { foldToolRuns } from './fold-tool-runs.ts';
 // Folded after foldToolRuns, so a tool run inside the turn stays a fold inside this one; a run
 // never straddles a span's edge, since every row that opens or closes one is not a tool call.
 // The turn's `notify`, `ask`, answer and offered-file rows stay outside it, after its row, and so
-// does every reply it wrote when it has a notify (ADR 0063 slice 1): the agent logs each text
+// does every reply it wrote when it has a notify: the agent logs each text
 // block as its own `msg.assistant` row, so a reply split by tool calls is several rows, and
 // keeping only the last would hide the rest of what the manager says to the operator. Open, the
 // row shows every row of the turn in log order. A message the turn did not take as its own
