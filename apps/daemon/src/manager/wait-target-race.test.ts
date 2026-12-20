@@ -51,7 +51,6 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
     waits,
     supervisor: () => h.supervisor,
     emit: waits.observe,
-    attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
     openSession: unused,

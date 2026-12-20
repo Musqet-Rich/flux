@@ -83,7 +83,6 @@ const setup = () => {
     ...s,
     asks,
     waits: { watch },
-    attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
     supervisor: fakeSupervisor(queued, state),
     emit,
     pairingUrl: () => 'u',

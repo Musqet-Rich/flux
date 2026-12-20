@@ -22,9 +22,9 @@ import { spawnPi } from './pi/spawn-pi.ts';
 // snapshot the pool made the supervisor from, and an effort the operator sets in-band (ADR 0031)
 // lands in the store after it, so the supervisor carries the current one on each request.
 
-// The text after the Flux prompt (appended-prompt.ts), read from the store at each spawn.
+// The text after the Flux prompt (appended-prompt.ts), read from the stores at each spawn.
 const appended = (options: SpawnOptions, record: SessionRecord): string | undefined =>
-  appendedPrompt(options.sessions, record);
+  appendedPrompt(options.sessions, record, options.settings?.get().sharedFolder);
 
 type Spawn = (request: SpawnRequest) => AgentProcess;
 

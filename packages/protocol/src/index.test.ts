@@ -28,6 +28,7 @@ test('exports every runtime module', () => {
     'rpcResults',
     'semver',
     'settings',
+    'sharedMethods',
     'skillName',
     'wire',
   ]);

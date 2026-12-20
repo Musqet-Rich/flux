@@ -255,6 +255,13 @@ const schema = `
     id INTEGER PRIMARY KEY CHECK (id = 1),
     since TEXT NOT NULL
   );
+  -- The session whose own Write or Edit call last wrote each file in the shared folder
+  -- (ADR 0063 § 9, shared/create-shared-writers.ts), keyed by the file's real absolute path.
+  CREATE TABLE IF NOT EXISTS shared_writers (
+    path TEXT PRIMARY KEY,
+    session TEXT NOT NULL,
+    ts TEXT NOT NULL
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.

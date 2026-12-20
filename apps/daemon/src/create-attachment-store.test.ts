@@ -200,3 +200,17 @@ test('read and remove given a session refuse another session as unknown, keeping
   expect(await exists(path)).toBe(false);
   await expect(store.read(id, 0, 4, 's1')).rejects.toMatchObject({ code: 'not_found' });
 });
+
+// A file an agent offered before Flux 2.0 (`flux_file_send`, removed by ADR 0063) is a complete,
+// unsent row marked `offered`; the sweep still keeps it, so its `file.offered` card still reads.
+test('a file offered before 2.0 is never swept and still reads', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'flux-attach-'));
+  const db = openDatabase(':memory:');
+  const clock = { at: new Date('2026-08-29T10:00:00Z') };
+  const store = createAttachmentStore({ db, dir, now: () => clock.at });
+  const { id } = await upload(store, 's1', 'report.txt', Buffer.from('abc'));
+  db.prepare('UPDATE attachments SET offered = 1 WHERE id = ?').run(id);
+  clock.at = new Date(clock.at.getTime() + 48 * 60 * 60 * 1000);
+  expect(await store.sweep()).toBe(0);
+  expect(await store.read(id, 0, 3, 's1')).toMatchObject({ name: 'report.txt', size: 3 });
+});

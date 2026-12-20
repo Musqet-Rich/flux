@@ -116,9 +116,8 @@ test('a re-parented captain respawns with its new parent, from the same supervis
 test('a pi session outside the tree gets the operator-reply line, then its role', async () => {
   const { sessions, pool, prompt } = await setup('pi');
   await pool.get(sessions.get('solo')).send('go');
-  expect(await prompt()).toMatch(/flux_file_send; do not offer every file you touch\.\n\n/u);
   expect(await prompt()).toMatch(/\n\nROLE$/u);
-  expect(await prompt()).toContain(`touch.\n\n${operatorReply}\n\nROLE`);
+  expect(await prompt()).toContain(`Otherwise, you decide.\n\n${operatorReply}\n\nROLE`);
   await pool.closeAll();
 });
 

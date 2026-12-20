@@ -75,7 +75,7 @@ test('a held command goes alone before the batch, which is the writes in order, 
 
 test('the refusals follow the step: all in the notes turn, the ask until the batch, none after', async () => {
   const h = await started();
-  for (const tool of ['ask', 'notify', 'offer', 'manager'] as const) {
+  for (const tool of ['ask', 'notify', 'manager'] as const) {
     expect(h.sequence.refusal(tool)).toBe(nudgeTexts.notNow);
   }
   await h.sequence.turnEnded(ended);

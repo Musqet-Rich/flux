@@ -1,10 +1,10 @@
 import { guards } from './guards.ts';
 
 // A file the operator attached to a message (protocol.md § 5, `msg.user.attachments`, and § 7,
-// the `attach.*` methods), or one the agent offered back with `flux_file_send` (`file.offered`,
-// ADR 0036). Files travel over the encrypted channel in base64 chunks, so the caps here keep
-// every frame under the relay's 1 MiB limit and every file within what the box is willing to
-// hold for one message (ADR 0020) or one offer.
+// the `attach.*` methods), or one an agent offered back before ADR 0063 removed `flux_file_send`
+// (`file.offered`, ADR 0036). Files travel over the encrypted channel in base64 chunks, so the
+// caps here keep every frame under the relay's 1 MiB limit and every file within what the box is
+// willing to hold for one message (ADR 0020).
 
 const { isString, isBoolean, isInteger, isRecord } = guards;
 
@@ -29,7 +29,8 @@ export interface AttachmentLimits {
   readBytes: number;
   // Largest image sent to the agent as a content block (the model API's own limit is ~5 MB).
   imageBytes: number;
-  // Bytes per file the agent offers with `flux_file_send` (ADR 0036); the box refuses more.
+  // Bytes per file an agent could offer with `flux_file_send` (ADR 0036). Unused since ADR 0063
+  // removed the tool; kept so the shape does not change.
   offerBytes: number;
 }
 

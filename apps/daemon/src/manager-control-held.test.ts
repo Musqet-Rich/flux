@@ -53,12 +53,6 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
 
 const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;
 
-const attachments = {
-  offer: () => Promise.reject(new Error('unused')),
-  remove: () => Promise.resolve(),
-  markSent: () => {},
-};
-
 // The log, but its next append throws once when `fail.next` is set, as a full disk would.
 const failing = (log: EventLog) => {
   const fail = { next: false };
@@ -105,7 +99,6 @@ const setup = () => {
     sessions,
     held,
     asks: createAskRegistry(),
-    attachments,
     supervisor: (record: SessionRecord) => fakeSupervisor(fake(record.session)),
     emit: () => {},
     pairingUrl: () => 'u',
@@ -178,16 +171,13 @@ test('a manager saving its own notes may not send, open or close', async () => {
   await expect(h.handle({ type: 'sessions.list', session: 'mgr' })).resolves.toBeDefined();
 });
 
-test("the agent's ask, notify and offer are refused in its notes turn; flux_compact is the supervisor's", async () => {
+test("the agent's ask and notify are refused in its notes turn; flux_compact is the supervisor's", async () => {
   const h = setup();
   h.fake('s2').refusal = nudgeTexts.notNow;
   await expect(
     h.handle({ type: 'notify', session: 's2', summary: 'done', level: 'done' }),
   ).rejects.toMatchObject({ code: 'conflict', message: nudgeTexts.notNow });
   await expect(h.handle({ type: 'ask', session: 's2', question: 'ok?' })).rejects.toMatchObject({
-    code: 'conflict',
-  });
-  await expect(h.handle({ type: 'offer', session: 's2', path: 'a.txt' })).rejects.toMatchObject({
     code: 'conflict',
   });
   expect(h.log.read('s2', 0).events).toEqual([]);
