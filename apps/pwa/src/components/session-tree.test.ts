@@ -299,3 +299,21 @@ test('shown, the open row scrolls into view, and again when the open session cha
   wrapper.unmount();
   box.store.stop();
 });
+
+test('shown before the rows arrive (a launch onto a session), the row scrolls in once drawn', async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const { box, wrapper } = await mountTree([], 's59');
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  expect(scroll).not.toHaveBeenCalled();
+  box.store.state.sessions = many(60);
+  await flushPromises();
+  expect(scroll.mock.contexts).toEqual([wrapper.get('[data-session="s59"]').element]);
+  // A later list update leaves the operator's own scrolling alone.
+  box.store.state.sessions = [...many(60), s('t', 2)];
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  scroll.mockRestore();
+  wrapper.unmount();
+  box.store.stop();
+});

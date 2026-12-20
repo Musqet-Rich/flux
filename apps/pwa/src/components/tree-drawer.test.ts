@@ -97,6 +97,8 @@ test('opening moves focus to the open session in a modal dialog; Escape gives it
   done();
 });
 
+// The dialog's focus (useModalFocus) also brings the row into sight in a real browser; the tree
+// scrolls it too, as it does in the sidebar, where nothing moves the focus.
 test('opening scrolls the open session into view in the drawer', async () => {
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
   const { wrapper, done } = await mountDrawer([s('a', 1), s('b', 2)], 'b');

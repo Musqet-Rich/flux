@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { useSeenSeqs } from '../composables/useSeenSeqs.ts';
 import { useSessionTree } from '../composables/useSessionTree.ts';
@@ -26,8 +26,8 @@ import SessionTreeRow from './SessionTreeRow.vue';
 // (TreeRowMenu: "Report to…"). The header and foot stay put and only the rows between them
 // scroll, so a long tree keeps New session and Archived in reach. With `shown`, which the host
 // gives while the tree is on screen, the open session's row is scrolled into view as the tree
-// comes up and whenever the open session changes (a notification, the chord), only as far as it
-// takes to bring it into sight.
+// comes up (its row drawn, which on a launch is after the box's hello) and whenever the open
+// session changes (a notification, the chord), only as far as it takes to bring it into sight.
 
 const props = defineProps<{
   store: Store;
@@ -69,16 +69,20 @@ watch(
   { immediate: true },
 );
 const list = ref<HTMLElement | null>(null);
+// Whether the open session has a row drawn: on a launch onto a session the tree is shown before
+// the box's hello brings the rows, so the row's arrival counts as the tree coming up.
+const drawn = computed(() => {
+  const { rows, unassigned } = tree.value;
+  return [...rows, ...unassigned].some((row) => row.session.session === props.active);
+});
 // After the render, so a tree just unhidden has its layout and a row just added is there.
 watch(
-  () => [props.shown === true, props.active] as const,
-  async ([shown, active]) => {
-    if (!shown || active === null) return;
+  () => [props.shown === true && drawn.value, props.active] as const,
+  async ([ready, active]) => {
+    if (!ready || active === null) return;
     await nextTick();
-    const rows = list.value?.querySelectorAll<HTMLElement>('[data-session]') ?? [];
-    for (const row of rows) {
-      if (row.dataset['session'] === active) row.scrollIntoView({ block: 'nearest' });
-    }
+    const rows = [...(list.value?.querySelectorAll<HTMLElement>('[data-session]') ?? [])];
+    rows.find((row) => row.dataset['session'] === active)?.scrollIntoView({ block: 'nearest' });
   },
   { immediate: true },
 );
@@ -156,7 +160,6 @@ useSwitchChord(
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  overflow: hidden;
   background: var(--panel);
 }
 
