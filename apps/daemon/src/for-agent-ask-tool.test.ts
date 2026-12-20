@@ -11,8 +11,9 @@ import { createSupervisorPool } from './create-supervisor-pool.ts';
 import { openDatabase } from './open-database.ts';
 
 // The ask-tool switch at spawn: each harness is told whether its agent gets flux_ask, read from
-// the switch at that spawn. Claude's and opencode's Flux server configs are recorded; pi is a
-// one-line script that records the FLUX_ASK_TOOL its extension would read, then exits.
+// the switch at that spawn, and whether it gets flux_report, read from the session's parent
+// (ADR 0063 § 4). Claude's and opencode's Flux server configs are recorded; pi is a one-line
+// script that records the FLUX_ASK_TOOL and FLUX_REPORT_TOOL its extension would read, then exits.
 
 const fakeClaude = join(import.meta.dirname, '../test/fake-claude.ts');
 const claudeFixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
@@ -29,12 +30,13 @@ const recorders = async (worktree: string) => {
   const files = {
     fakePi: `${worktree}-pi.sh`,
     envFile: `${worktree}-pi-env`,
+    reportFile: `${worktree}-pi-report`,
     piArgs: `${worktree}-pi-args`,
     claudeArgs: `${worktree}-claude-args.json`,
   };
   await writeFile(
     files.fakePi,
-    `#!/bin/sh\nprintf '%s' "$*" > '${files.piArgs}'\nprintf '%s' "$FLUX_ASK_TOOL" > '${files.envFile}'\n`,
+    `#!/bin/sh\nprintf '%s' "$*" > '${files.piArgs}'\nprintf '%s' "$FLUX_REPORT_TOOL" > '${files.reportFile}'\nprintf '%s' "$FLUX_ASK_TOOL" > '${files.envFile}'\n`,
   );
   await chmod(files.fakePi, 0o755);
   process.env['FLUX_FAKE_ARGS_FILE'] = files.claudeArgs;
@@ -51,19 +53,32 @@ const argvOf = (claudeArgs: string, piArgs: string): Promise<string[]> =>
     { timeout: 10_000 },
   );
 
-const setup = async (on: boolean) => {
-  const state = { on };
-  const worktree = await tempWorktree();
-  process.env['FLUX_FAKE_FIXTURE'] = claudeFixture;
-  const { fakePi, envFile, piArgs, claudeArgs } = await recorders(worktree);
+// One session per harness; `parent` puts each under that manager, so each is managed (ADR 0063
+// § 1.5) unless `archived` archives it.
+const seeded = (worktree: string, parent?: string, archived = false) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const row = { title: 't', repo: worktree, worktree, branch: 'b', base: 'HEAD' } as const;
-  sessions.create({ ...row, session: 'c', harness: 'claude' });
-  sessions.create({ ...row, session: 'p', harness: 'pi' });
-  sessions.create({ ...row, session: 'o', harness: 'opencode' });
+  const under = parent === undefined ? {} : { parent };
+  if (parent !== undefined) {
+    sessions.create({ ...row, session: parent, harness: 'claude', manager: true, chain: true });
+    sessions.setArchived(parent, archived);
+  }
+  sessions.create({ ...row, ...under, session: 'c', harness: 'claude' });
+  sessions.create({ ...row, ...under, session: 'p', harness: 'pi' });
+  sessions.create({ ...row, ...under, session: 'o', harness: 'opencode' });
+  return { log, sessions };
+};
+
+const setup = async (on: boolean, parent?: string, archived = false) => {
+  const state = { on };
+  const worktree = await tempWorktree();
+  process.env['FLUX_FAKE_FIXTURE'] = claudeFixture;
+  const { fakePi, envFile, reportFile, piArgs, claudeArgs } = await recorders(worktree);
+  const { log, sessions } = seeded(worktree, parent, archived);
   const configs: string[] = [];
+  const managed: string[] = [];
   const pool = createSupervisorPool({
     log,
     sessions,
@@ -73,13 +88,15 @@ const setup = async (on: boolean) => {
     pi: { command: fakePi, sessionDir: `${worktree}-pi`, extension: '/ext/flux-pi-extension.ts' },
     opencode: {
       command: '/nonexistent/opencode',
-      config: (id, _role, ask) => {
+      config: (id, _role, ask, report) => {
         configs.push(`${id} ask=${String(ask)}`);
+        managed.push(`${id} managed=${String(report)}`);
         return `${worktree}-opencode.json`;
       },
     },
-    mcpConfig: (id, _manager, _chain, ask) => {
+    mcpConfig: (id, _manager, _chain, ask, report) => {
       configs.push(`${id} ask=${String(ask)}`);
+      managed.push(`${id} managed=${String(report)}`);
       return `${worktree}-mcp.json`;
     },
     askToolOn: () => state.on,
@@ -96,7 +113,10 @@ const setup = async (on: boolean) => {
   // The script starts behind the claude and opencode spawns, so it gets longer than the default.
   const piEnv = (): Promise<string> =>
     vi.waitFor(async () => readFile(envFile, 'utf8'), { timeout: 10_000 });
-  return { pool, configs, send, piEnv, state, started: () => argvOf(claudeArgs, piArgs) };
+  // Written before the ask file, so it is there once piEnv has answered.
+  const piReport = (): Promise<string> => readFile(reportFile, 'utf8');
+  const started = (): Promise<string[]> => argvOf(claudeArgs, piArgs);
+  return { pool, configs, managed, send, piEnv, piReport, state, started };
 };
 
 test('with the switch off every harness spawns without flux_ask, and the handler is told', async () => {
@@ -161,3 +181,38 @@ test('a fresh spawn made while the old agent is still closing keeps its record',
   expect(pool.askWithheld('c')).toBe(true);
   await pool.closeAll();
 });
+
+// ADR 0063 § 4: flux_report is listed on every harness for a session with a manager, and only then.
+// Each spawns all three agents, pi last behind the other two, so they get longer than the default.
+test('a session with a parent gets flux_report on every harness', async () => {
+  const { pool, managed, send, piEnv, piReport } = await setup(true, 'lead');
+  await send('c');
+  await send('o');
+  await send('p');
+  expect(managed).toEqual(['c managed=true', 'o managed=true']);
+  await piEnv();
+  expect(await piReport()).toBe('on');
+  await pool.closeAll();
+}, 20_000);
+
+test('a top-level session gets none, whatever the daemon environment says', async () => {
+  vi.stubEnv('FLUX_REPORT_TOOL', 'on');
+  const { pool, managed, send, piEnv, piReport } = await setup(true);
+  await send('c');
+  await send('o');
+  await send('p');
+  expect(managed).toEqual(['c managed=false', 'o managed=false']);
+  await piEnv();
+  expect(await piReport()).toBe('');
+  await pool.closeAll();
+}, 20_000);
+
+test('a session whose manager is archived is top-level and gets none', async () => {
+  const { pool, managed, send, piEnv, piReport } = await setup(true, 'lead', true);
+  await send('c');
+  await send('p');
+  expect(managed).toEqual(['c managed=false']);
+  await piEnv();
+  expect(await piReport()).toBe('');
+  await pool.closeAll();
+}, 20_000);

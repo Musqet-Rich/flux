@@ -1,4 +1,6 @@
 import { guards } from './guards.ts';
+import type { PwaSample } from './pwa-sample.ts';
+import { pwaSample } from './pwa-sample.ts';
 import type { SharedMethods } from './shared-methods.ts';
 import { sharedMethods } from './shared-methods.ts';
 import { skillName } from './skill-name.ts';
@@ -7,8 +9,8 @@ import { spendMethods } from './spend-methods.ts';
 
 // The calls about the device and the box rather than a session (protocol.md § 7), merged into
 // `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
-// paired devices, the box's skills, its shared folder (shared-methods.ts), and the Spend page's
-// calls (spend-methods.ts).
+// paired devices, the box's skills, its shared folder (shared-methods.ts), the PWA's resource
+// meter samples, and the Spend page's calls (spend-methods.ts).
 
 // A paired device as the box lists it; `current` marks the caller's own device.
 export interface Device {
@@ -47,6 +49,10 @@ export interface BoxMethods extends SharedMethods, SpendMethods {
   'skills.list': { params: Record<string, never>; result: { skills: Skill[] } };
   'skills.write': { params: { name: string; body: string }; result: Record<string, never> };
   'skills.delete': { params: { name: string }; result: Record<string, never> };
+  // A reading of the PWA's resource meter (ADR 0063 § 15, pwa-sample.ts): the box writes it to
+  // its process log, never to the event log, and takes no other action. A daemon before it
+  // answers `not_found`, which the device ignores.
+  'pwa.sample': { params: PwaSample; result: Record<string, never> };
 }
 
 const { isString, isRecord, isBoolean, isOptional } = guards;
@@ -74,6 +80,7 @@ const params: Params = {
     isRecord(v) && skillName.is(v['name']) && isString(v['body']),
   'skills.delete': (v): v is BoxMethods['skills.delete']['params'] =>
     isRecord(v) && skillName.is(v['name']),
+  'pwa.sample': pwaSample.is,
   ...sharedMethods.params,
   ...spendMethods.params,
 };

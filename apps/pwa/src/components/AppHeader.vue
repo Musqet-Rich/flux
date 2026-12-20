@@ -6,6 +6,7 @@ import type { Store } from '../store/create-store.ts';
 import HelpModal from './HelpModal.vue';
 import Icon from './Icon.vue';
 import OldBox from './OldBox.vue';
+import ResourceMeter from './ResourceMeter.vue';
 import StaleApp from './StaleApp.vue';
 import TreeDrawer from './TreeDrawer.vue';
 import UnknownDevice from './UnknownDevice.vue';
@@ -13,8 +14,8 @@ import UnknownDevice from './UnknownDevice.vue';
 // The bar above every screen: on a phone (ADR 0042 § 17) the tree button and the open
 // session's title (TreeDrawer), the daemon picker living in the tree's header; on a wider
 // screen nothing at its start, the tree being the sidebar's (TreeSidebar, which Shell places).
-// Then the command runner, help and settings buttons; under it, the banners for an open daemon
-// that no longer knows this device, for an app older than the daemon and for a daemon older
+// Then the resource meter (ADR 0063 § 15), the command runner, help and settings buttons;
+// under it, the banners for an open daemon that no longer knows this device, for an app older than the daemon and for a daemon older
 // than the app (whose Update opens settings). It owns the help
 // modal its button opens, a created help session coming out as a `select`. Its own component
 // so Shell keeps its dependency budget; `screen` is the route name, so the runner and settings
@@ -53,9 +54,10 @@ const onHelpCreated = (session: { session: string }): void => {
       @create="$emit('create')"
       @archived="$emit('archived')"
     />
+    <ResourceMeter class="lead" :store="store" />
     <button
       type="button"
-      class="gear lead icon-only"
+      class="gear icon-only"
       :class="{ active: screen === 'runner' }"
       aria-label="Command runner"
       title="Run a command"

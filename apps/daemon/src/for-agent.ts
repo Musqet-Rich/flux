@@ -1,5 +1,4 @@
 import { claudeAdapter } from './claude/claude-adapter.ts';
-import { appendedPrompt } from './appended-prompt.ts';
 import type { AgentProcess } from './claude/spawn-claude.ts';
 import { spawnClaude } from './claude/spawn-claude.ts';
 import type { SessionRecord } from './create-session-store.ts';
@@ -14,6 +13,7 @@ import { opencodeAdapter } from './opencode/opencode-adapter.ts';
 import { spawnOpencode } from './opencode/spawn-opencode.ts';
 import { piAdapter } from './pi/pi-adapter.ts';
 import { spawnPi } from './pi/spawn-pi.ts';
+import { spawnInputs } from './spawn-inputs.ts';
 
 // The session's harness picks its adapter pair and the flags a spawn compiles from the record
 // (ADR 0007 claude, ADR 0016 pi, ADR 0027 opencode). Split out of create-supervisor-pool.ts so
@@ -21,10 +21,6 @@ import { spawnPi } from './pi/spawn-pi.ts';
 // into the supervisor. The effort is the request's, not the record's: the record here is the
 // snapshot the pool made the supervisor from, and an effort the operator sets in-band (ADR 0031)
 // lands in the store after it, so the supervisor carries the current one on each request.
-
-// The text after the Flux prompt (appended-prompt.ts), read from the stores at each spawn.
-const appended = (options: SpawnOptions, record: SessionRecord): string | undefined =>
-  appendedPrompt(options.sessions, record, options.settings?.get().sharedFolder);
 
 type Spawn = (request: SpawnRequest) => AgentProcess;
 
@@ -44,16 +40,6 @@ const tracked =
     }
   };
 
-// Whether the session is a `chain` manager now: it gets no flux_ask (ADR 0042 § 3).
-const isChain = (options: SupervisorPoolOptions, session: string): boolean =>
-  options.sessions.get(session).chain === true;
-
-// Whether this spawn gets flux_ask: the operator's ask-tool switch on and not a `chain` manager,
-// decided afresh at each spawn, respawn and resume (create-ask-tool-spawns.ts). The same answer
-// gates the tool and picks the prompt's decision line (flux-prompt.ts), so the two always agree.
-const hasAsk = (options: SpawnOptions, session: string): boolean =>
-  options.askTool.spawned(session, isChain(options, session));
-
 const closing = (options: SupervisorPoolOptions, session: string) => ({
   ...(options.closeGraceMs === undefined ? {} : { graceMs: options.closeGraceMs }),
   log: (stage: string, interrupt: boolean): void => {
@@ -65,10 +51,10 @@ const closing = (options: SupervisorPoolOptions, session: string) => ({
 const claudeSpawn =
   (options: SpawnOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
-    const role = appended(options, record);
+    const role = spawnInputs.appended(options, record);
     const settings = options.stopHook?.(options.sessions, request.session);
     options.claudeAccount?.(request.session);
-    const ask = hasAsk(options, request.session);
+    const ask = spawnInputs.hasAsk(options, request.session);
     return spawnClaude({
       cwd: request.cwd,
       ...(request.resume === undefined ? {} : { resume: request.resume }),
@@ -79,8 +65,9 @@ const claudeSpawn =
             mcpConfig: options.mcpConfig(
               request.session,
               record.manager === true,
-              isChain(options, request.session),
+              spawnInputs.isChain(options, request.session),
               ask,
+              spawnInputs.isManaged(options, request.session),
             ),
           }),
       ...(record.model === undefined ? {} : { model: record.model }),
@@ -93,27 +80,15 @@ const claudeSpawn =
     });
   };
 
-// The pi extension registers flux_ask unless `FLUX_ASK_TOOL` is `off`. The daemon's own
-// environment never decides it: an inherited value is dropped, and set only when this spawn has
-// no flux_ask.
-const piEnv = (
-  options: SupervisorPoolOptions,
-  session: string,
-  ask: boolean,
-): NodeJS.ProcessEnv => {
-  const { FLUX_ASK_TOOL: _inherited, ...base } = options.env?.(session) ?? process.env;
-  return ask ? base : { ...base, FLUX_ASK_TOOL: 'off' };
-};
-
 // The per-session model overrides pi's env default (`pi.model`); effort maps to `--thinking`.
 // With neither set, pi keeps today's behaviour (its `FLUX_PI_MODEL` default and own settings).
 const piSpawn =
   (options: SpawnOptions, pi: PiOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const model = record.model ?? pi.model;
-    const role = appended(options, record);
-    const ask = hasAsk(options, request.session);
-    const env = piEnv(options, request.session, ask);
+    const role = spawnInputs.appended(options, record);
+    const ask = spawnInputs.hasAsk(options, request.session);
+    const env = spawnInputs.piEnv(options, request.session, ask);
     return spawnPi({
       cwd: request.cwd,
       session: request.session,
@@ -138,8 +113,14 @@ const opencodeSpawn =
   (options: SpawnOptions, opencode: OpencodeOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const base = options.env === undefined ? process.env : options.env(request.session);
-    const ask = hasAsk(options, request.session);
-    const config = opencode.config(request.session, appended(options, record), ask);
+    const ask = spawnInputs.hasAsk(options, request.session);
+    const managed = spawnInputs.isManaged(options, request.session);
+    const config = opencode.config(
+      request.session,
+      spawnInputs.appended(options, record),
+      ask,
+      managed,
+    );
     return spawnOpencode({
       cwd: request.cwd,
       env: { ...base, OPENCODE_CONFIG: config },

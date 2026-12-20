@@ -320,6 +320,9 @@ export interface StoreInternals {
   // Thumbnail fetches in flight or done, by attachment id, and which session each belongs to.
   thumbLoads: Map<string, Promise<void>>;
   thumbOwners: Map<string, Set<string>>;
+  // Live events and ephemerals the adopted connection has delivered, for the resource meter's
+  // events per second (ADR 0063 § 15); off the reactive state, so counting re-renders nothing.
+  framesSeen: number;
 }
 
 // A fresh, empty state, before boot.

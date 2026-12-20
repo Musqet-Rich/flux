@@ -56,6 +56,15 @@ test('the ask-tool switch off starts the flux server with --no-ask', () => {
   expect(readFileSync(String(on.instructions[0]), 'utf8')).toContain(fluxPrompt.decisions.on);
 });
 
+// ADR 0063 § 4: only a session with a manager lists flux_report.
+test('a managed session starts the flux server with --managed', () => {
+  const { write } = setup();
+  const plain = JSON.parse(readFileSync(write('s1', undefined, true), 'utf8')) as Config;
+  expect(plain.mcp.flux.command).toHaveLength(2);
+  const managed = JSON.parse(readFileSync(write('s2', undefined, false, true), 'utf8')) as Config;
+  expect(managed.mcp.flux.command.slice(2)).toEqual(['--no-ask', '--managed']);
+});
+
 test('the instructions file carries the flux prompt, then the role appended after it', () => {
   const { dataDir, write } = setup();
   write('s2', 'You write terse TypeScript.');

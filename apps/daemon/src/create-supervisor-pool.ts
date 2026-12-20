@@ -47,7 +47,7 @@ export interface OpencodeOptions {
   // Writes the per-session opencode config (tools floor + role, ADR 0027 § 4/§ 5) under the flux
   // data dir and returns its path for `OPENCODE_CONFIG`; nothing is written into the worktree.
   // `ask` false starts its Flux server without flux_ask (the ask-tool switch).
-  config: (session: string, role?: string, ask?: boolean) => string;
+  config: (session: string, role?: string, ask?: boolean, managed?: boolean) => string;
 }
 
 export interface SupervisorPoolOptions {
@@ -65,7 +65,13 @@ export interface SupervisorPoolOptions {
   // third says it is a `chain` manager (ADR 0042 § 3), whose servers drop flux_ask and add its
   // manager tools' chain parameters; the fourth, false, starts the floor without flux_ask (the
   // ask-tool switch).
-  mcpConfig?: (session: string, manager: boolean, chain?: boolean, ask?: boolean) => string;
+  mcpConfig?: (
+    session: string,
+    manager: boolean,
+    chain?: boolean,
+    ask?: boolean,
+    managed?: boolean,
+  ) => string;
   // The `--settings` that installs the report gate's Stop hook (ADR 0042 § 19), decided from the
   // store at each Claude spawn and resume; undefined leaves the spawn as it always was.
   stopHook?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;

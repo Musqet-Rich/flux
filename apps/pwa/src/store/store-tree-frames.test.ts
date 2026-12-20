@@ -102,6 +102,30 @@ test('session.parent restates the whole tree position', async () => {
   store.stop();
 });
 
+// ADR 0063 § 1: the tier follows the place, so a move restates it, and a move out of the tree
+// (Unassigned, no tier) clears it.
+test('session.parent moves the tier with the session', async () => {
+  const sessions = [
+    summary('d', { chain: true, tier: 'director' }),
+    summary('c', { tier: 'builder' }),
+  ];
+  const { store, relay } = await setup({ sessions, attention: true });
+  await relay.ephemeral({
+    type: 'session.parent',
+    session: 'c',
+    parent: 'd',
+    chain: true,
+    tier: 'lead',
+  });
+  await until(() => find(store.state.sessions, 'c')?.tier === 'lead');
+  expect(find(store.state.sessions, 'c')).toMatchObject({ parent: 'd', chain: true });
+  await relay.ephemeral({ type: 'session.parent', session: 'c', wasUnder: 'd' });
+  await until(() => find(store.state.sessions, 'c')?.parent === undefined);
+  expect(find(store.state.sessions, 'c')?.tier).toBeUndefined();
+  expect(find(store.state.sessions, 'd')?.tier).toBe('director');
+  store.stop();
+});
+
 test('a tree frame for a session not in the list is dropped', async () => {
   const { store, relay } = await setup({ sessions: [summary('s1')], attention: true });
   await relay.ephemeral({ type: 'session.parent', session: 'zz', parent: 's1' });

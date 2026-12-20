@@ -184,6 +184,7 @@ export const rpcResults: ResultGuards = {
   'skills.write': isEmpty,
   'skills.delete': isEmpty,
   ...spendMethods.results,
+  'pwa.sample': isEmpty,
   'daemon.update': isEmpty,
   'daemon.checkUpdate': isCheckUpdate,
   'attach.begin': (v): v is { attachmentId: string } => isRecord(v) && isString(v['attachmentId']),
