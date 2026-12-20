@@ -317,3 +317,24 @@ test('shown before the rows arrive (a launch onto a session), the row scrolls in
   wrapper.unmount();
   box.store.stop();
 });
+
+test('a fold opening on the open row later scrolls nothing; showing the tree again does', async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const { box, wrapper } = await mountTree(fleet(), 'c');
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await wrapper.find('button.caret').trigger('click');
+  await flushPromises();
+  expect(wrapper.find('[data-session="c"]').exists()).toBe(false);
+  await wrapper.find('button.caret').trigger('click');
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await wrapper.setProps({ shown: false });
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(2);
+  scroll.mockRestore();
+  wrapper.unmount();
+  box.store.stop();
+});

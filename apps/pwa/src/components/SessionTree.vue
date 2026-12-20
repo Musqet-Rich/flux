@@ -75,11 +75,16 @@ const drawn = computed(() => {
   const { rows, unassigned } = tree.value;
   return [...rows, ...unassigned].some((row) => row.session.session === props.active);
 });
-// After the render, so a tree just unhidden has its layout and a row just added is there.
+// Once per showing of each open session, so a fold opening on its row later (a branch held
+// open by a "needs you") leaves the operator's own scrolling alone. After the render, so a tree
+// just unhidden has its layout and a row just added is there.
+let scrolledTo: string | null = null;
 watch(
-  () => [props.shown === true && drawn.value, props.active] as const,
-  async ([ready, active]) => {
-    if (!ready || active === null) return;
+  () => [props.shown === true, drawn.value, props.active] as const,
+  async ([shown, isDrawn, active]) => {
+    if (!shown) scrolledTo = null;
+    if (!shown || !isDrawn || active === null || scrolledTo === active) return;
+    scrolledTo = active;
     await nextTick();
     const rows = [...(list.value?.querySelectorAll<HTMLElement>('[data-session]') ?? [])];
     rows.find((row) => row.dataset['session'] === active)?.scrollIntoView({ block: 'nearest' });
