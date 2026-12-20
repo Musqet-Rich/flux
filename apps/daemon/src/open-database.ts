@@ -343,6 +343,9 @@ const addedColumns = [
   { table: 'sessions', column: 'report_summary', type: 'TEXT' },
   { table: 'sessions', column: 'report_seq', type: 'INTEGER' },
   { table: 'sessions', column: 'report_at', type: 'TEXT' },
+  // 1 once the session is deleted (`sessions.archive` with `removeWorktree`, ADR 0063 slice 3),
+  // NULL otherwise and again after an unarchive.
+  { table: 'sessions', column: 'deleted', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

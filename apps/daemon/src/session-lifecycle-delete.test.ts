@@ -44,7 +44,7 @@ const setup = () => {
     forgetAgentSession: () => {},
   } as unknown as Parameters<typeof sessionLifecycle.archive>[0];
   const ids = (): string[] => stores.inbox.entries('m', ['delivered']).map((e) => e.id);
-  return { ctx, ids };
+  return { ctx, ids, stores };
 };
 
 test('deleting a session takes its settled inbox entries', async () => {
@@ -57,4 +57,30 @@ test('a plain archive keeps them', async () => {
   const { ctx, ids } = setup();
   await sessionLifecycle.archive(ctx, { session: 'c' });
   expect(ids()).toEqual(['e1', 'e2']);
+});
+
+test('deleting a session marks it deleted; a plain archive does not (ADR 0063)', async () => {
+  const { ctx, stores } = setup();
+  await sessionLifecycle.archive(ctx, { session: 'c', removeWorktree: true, discard: true });
+  await sessionLifecycle.archive(ctx, { session: 'k' });
+  const listed = new Map(stores.sessions.list().map((s) => [s.session, s]));
+  expect(listed.get('c')).toMatchObject({ archived: true, deleted: true });
+  expect(listed.get('k')).toMatchObject({ archived: true });
+  expect(listed.get('k')).not.toHaveProperty('deleted');
+  // Archiving it again keeps the mark.
+  await sessionLifecycle.archive(ctx, { session: 'c' });
+  expect(stores.sessions.get('c').deleted).toBe(true);
+});
+
+test('a delete that fails part way leaves it listed, not deleted', async () => {
+  const { ctx, stores } = setup();
+  const git = { ...ctx.git, deleteBranch: () => Promise.reject(new Error('git_error')) };
+  await expect(
+    sessionLifecycle.archive(
+      { ...ctx, git },
+      { session: 'c', removeWorktree: true, discard: true, deleteBranch: true },
+    ),
+  ).rejects.toThrow('git_error');
+  expect(stores.sessions.get('c')).not.toHaveProperty('deleted');
+  expect(stores.sessions.get('c').archived).not.toBe(true);
 });

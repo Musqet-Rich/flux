@@ -44,6 +44,10 @@ export interface SessionSummary extends SummaryExtras {
   // False once the worktree is gone from the box (removed on archive, or by hand); such a
   // session cannot be reopened.
   worktreeExists?: boolean;
+  // Deleted: archived by `sessions.archive` with `removeWorktree`, so there is nothing left to
+  // do with it and the device lists it nowhere (ADR 0063 slice 3). Absent (never false)
+  // otherwise, cleared by an unarchive, and absent from daemons before it shipped.
+  deleted?: boolean;
   // Context size (ADR 0042 § 20): the prompt size of the session's last main-agent model call,
   // its level against the box's thresholds (a `ContextLevel` today, loose so a later value never
   // fails a cached guard), and when it last compacted successfully. All absent from daemons

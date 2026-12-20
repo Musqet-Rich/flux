@@ -20,6 +20,7 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       'With many sessions, the session list scrolls on its own: New session and Archived stay in reach, and the open session is scrolled into view when the list opens.',
+      'A session you delete from now on no longer stays under Archived. One deleted before this update, or whose worktree was removed by hand, is still listed until you delete it.',
     ],
   },
   {

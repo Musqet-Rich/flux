@@ -75,3 +75,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0060 | Quiet pushes: progress stays in the feed, "needs you" waits while the operator is active           | accepted         |
 | 0061 | The agent chooses when the phone rings; no presence gating                                         | accepted         |
 | 0062 | An interrupt always stops the turn it was sent to                                                  | accepted         |
+| 0063 | Agent tools for v2.0.0: Director, Lead, Builder, one report tool, daemon-owned waits               | accepted         |
