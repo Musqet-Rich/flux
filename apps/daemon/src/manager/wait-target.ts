@@ -1,61 +1,47 @@
 import type { KnownEvent } from '@flux/protocol';
-import { fluxEvent } from '@flux/protocol';
 
 import { lastReport } from '../attention/last-report.ts';
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
-import type { ManagerControlOptions, ManagerRequest } from './manager-types.ts';
-import type { WaitOutcome } from './render-wait.ts';
-import { renderWait } from './render-wait.ts';
-import type { WaitEnd, WaitUntil } from './wait-met.ts';
+import type { ManagerControlOptions } from './manager-types.ts';
+import type { WaitEnd, WaitOutcome, WaitUntil } from './wait-met.ts';
 import { waitMet } from './wait-met.ts';
 import { waitPending } from './wait-pending.ts';
 
-// `flux_session_wait` (ADR 0046 § 1): blocks the manager's turn until the target is idle, has an
-// open ask, or reports done or blocked, or until it returns early, times out or the call is
-// cancelled (the MCP cancel drops the control connection, which aborts `signal`). It costs nothing
-// while it waits: each event logged for the target (create-session-waits.ts) wakes one look, run
-// as a microtask so whatever the emitter is in the middle of (a turn's end, a close) has finished
-// first. What logs no event wakes it too: an archive once it has succeeded, and the supervisor
-// letting go of writes no turn took. Its one timer is the deadline.
-//
-// A wait changes nothing (no audit, no row, no state), so it is safe to re-issue: the manager may
-// simply call it again, and nothing here remembers the first. One the tool re-issues after a daemon
-// restart (wait-again.ts) says when the first began (`since`): its wait counts from then, and a done
-// or blocked report logged since then counts as if this wait had seen it, read back from the
-// target's log, so one followed by other reports during the gap still counts.
+// `flux send --wait` (script-wait.ts, ADR 0059) waits through this, the daemon's side of the
+// manager wait ADR 0063 removed as a tool (ADR 0046 § 1): it blocks until the target is idle, has
+// an open ask, or reports done or blocked, or until it returns early, times out or the caller goes
+// (the dropped control connection aborts `signal`). It costs nothing while it waits: each event
+// logged for the target (create-session-waits.ts) wakes one look, run as a microtask so whatever
+// the emitter is in the middle of (a turn's end, a close) has finished first. What logs no event
+// wakes it too: an archive once it has succeeded, and the supervisor letting go of writes no turn
+// took. Its one timer is the deadline. A wait changes nothing (no audit, no row, no state).
 
-type WaitRequest = Extract<ManagerRequest, { type: 'session.wait' }>;
+export interface WaitRequest {
+  target: string;
+  until: WaitUntil;
+  timeoutMs?: number;
+}
 
 export interface WaitAnswer {
   outcome: WaitOutcome;
-  text: string;
 }
 
 const maxMs = 60 * 60_000;
 const defaultMs = 10 * 60_000;
-// The most reports a re-issued wait reads back; a target reports far less than this in an hour.
-const sinceLimit = 500;
-
-interface Looked {
-  end: WaitEnd | null;
-  record: SessionRecord;
-  pending: string[];
-}
 
 interface Waiting {
   options: ManagerControlOptions;
   until: WaitUntil;
   session: string;
-  started: number;
   // The first done or blocked report logged since the wait began.
   reported: 'done' | 'blocked' | null;
 }
 
-const look = (w: Waiting): Looked => {
+const look = (w: Waiting): WaitEnd | null => {
   const record = w.options.sessions.get(w.session);
   const pending = waitPending.of(w.options, record);
-  const end = waitMet.ended({
+  return waitMet.ended({
     until: w.until,
     archived: record.archived,
     state: record.state,
@@ -63,26 +49,9 @@ const look = (w: Waiting): Looked => {
     asking: w.options.asks.openFor(w.session).length > 0,
     reported: w.reported,
   });
-  return { end, record, pending };
 };
 
-const answer = (w: Waiting, outcome: WaitOutcome, seen: Looked): WaitAnswer => {
-  const now = Date.now();
-  const { record, pending } = seen;
-  const text = renderWait({
-    outcome,
-    until: w.until,
-    target: w.session,
-    waitedMs: now - w.started,
-    state: record.state,
-    archived: record.archived,
-    pending,
-    asks: w.options.asks.openFor(w.session),
-    report: w.options.lastReports?.get(w.session) ?? null,
-    now,
-  });
-  return { outcome, text };
-};
+const answer = (outcome: WaitOutcome): WaitAnswer => ({ outcome });
 
 // A done or blocked report from the target itself is remembered, so one logged and followed by
 // another event before the look still counts.
@@ -115,13 +84,12 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
     const end = (outcome: () => WaitOutcome | null): void => {
       if (settled) return;
       try {
-        const seen = look(w);
         // What the session shows wins: a wait met as its deadline or cancel comes says so.
-        const ended = seen.end ?? outcome();
+        const ended = look(w) ?? outcome();
         if (ended === null) return;
         settled = true;
         release(held, signal);
-        resolve(answer(w, ended, seen));
+        resolve(answer(ended));
       } catch (error) {
         settled = true;
         release(held, signal);
@@ -146,23 +114,6 @@ const block = (w: Waiting, ms: number, signal?: AbortSignal): Promise<WaitAnswer
   });
 };
 
-// A re-issued wait's first done or blocked report logged since `since`, read from the target's log
-// (its newest `sinceLimit` reports, far more than an hour holds), so one followed by other reports
-// during the gap still counts.
-const reportedSince = (
-  options: ManagerControlOptions,
-  session: string,
-  since: number | undefined,
-): Waiting['reported'] => {
-  if (since === undefined) return null;
-  const after = new Date(since - 1).toISOString();
-  const kinds = options.log
-    .newest({ types: ['notify'], session, after, limit: sinceLimit })
-    .map((event) => (fluxEvent.isKnown(event) ? lastReport.of(event)?.kind : undefined))
-    .filter((kind) => kind === 'done' || kind === 'blocked');
-  return kinds.at(-1) ?? null;
-};
-
 export const waitTarget = async (
   options: ManagerControlOptions,
   request: WaitRequest,
@@ -170,18 +121,13 @@ export const waitTarget = async (
   signal?: AbortSignal,
 ): Promise<WaitAnswer> => {
   const ms = Math.min(request.timeoutMs ?? defaultMs, maxMs);
-  const now = Date.now();
-  // A `since` is held between an hour back (the longest a wait runs) and now.
-  const since =
-    request.since === undefined ? undefined : Math.min(Math.max(request.since, now - maxMs), now);
   const w: Waiting = {
     options,
     until: request.until,
     session: target.session,
-    started: since ?? now,
-    reported: reportedSince(options, target.session, since),
+    reported: null,
   };
   const first = look(w);
-  if (first.end !== null) return answer(w, first.end, first);
+  if (first !== null) return answer(first);
   return block(w, ms, signal);
 };

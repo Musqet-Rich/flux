@@ -9,9 +9,10 @@ import type { SessionSupervisor } from '../src/create-session-supervisor.ts';
 import type { WriteRef } from '../src/supervisor-types.ts';
 import { createSessionWaits } from '../src/manager/create-session-waits.ts';
 import type { WaitAnswer } from '../src/manager/wait-target.ts';
+import { waitTarget } from '../src/manager/wait-target.ts';
 import { sessionWaitParts } from './session-wait-parts.ts';
 
-// `flux_session_wait` (ADR 0046 § 1) through the real control handler, over real stores (the log,
+// The daemon's session wait (manager/wait-target.ts, behind `flux send --wait`), over real stores (the log,
 // the session store, the ask registry, the held store, the last reports) and the real waits
 // registry on the rig's own event fan-out. Only the supervisor is a stand-in: a test says which
 // writes wait for a turn (`queued`, its `inFlight()`), and its send starts a turn as the real
@@ -118,15 +119,15 @@ const track = (answer: Promise<WaitAnswer>): Waiting => {
   return { answer, settled: () => done };
 };
 
-// `kid` waited on by `mgr`.
+// `kid` waited on, as `flux send --wait` waits (script-wait.ts).
 const wait = (
   rig: Rig,
   until: WaitUntil,
-  extra: { timeoutMs?: number; since?: number; signal?: AbortSignal; session?: string } = {},
+  extra: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Waiting => {
-  const { signal, session = 'mgr', ...rest } = extra;
-  const request = { type: 'session.wait', session, target: 'kid', until, ...rest } as const;
-  return track(rig.handle(request, signal) as Promise<WaitAnswer>);
+  const { signal, ...rest } = extra;
+  const kid = rig.options.sessions.get('kid');
+  return track(waitTarget(rig.options, { target: 'kid', until, ...rest }, kid, signal));
 };
 
 // The session's agent reports, as flux_notify does.

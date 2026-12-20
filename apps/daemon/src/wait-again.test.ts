@@ -3,9 +3,7 @@ import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { controlRestartRig } from '../test/control-restart-rig.ts';
-import { sessionWaitRig } from '../test/session-wait-rig.ts';
 import { controlLost } from './control-lost.ts';
-import { managerWaitTool } from './manager-wait-tool.ts';
 import { mcpControl } from './mcp-control.ts';
 import { prTools } from './pr-tools.ts';
 import { waitAgain } from './wait-again.ts';
@@ -63,18 +61,6 @@ test('flux_pr_wait whose daemon is not back within its timeout says to call agai
   expect(await waiting).toBe(controlLost.interrupted('flux_pr_wait'));
   expect(slept).toEqual(minuteOfBackoff);
   expect(daemon.count()).toBe(1);
-});
-
-test('flux_session_wait whose daemon is not back within its timeout says to call again', async () => {
-  const { slept } = fakeClock();
-  const rig = sessionWaitRig.setup();
-  const daemon = await controlRestartRig.daemon(rig.handle);
-  const input = { target: 'kid', until: 'idle', timeoutMinutes: 1 };
-  const waiting = managerWaitTool.call(mcpControl(daemon.path), 'mgr', input);
-  await daemon.arrival(0);
-  await daemon.stop();
-  expect(await waiting).toBe(controlLost.interrupted('flux_session_wait'));
-  expect(slept).toEqual(minuteOfBackoff);
 });
 
 test('a wait cancelled during the backoff ends at once, with no timer left and no call again', async () => {

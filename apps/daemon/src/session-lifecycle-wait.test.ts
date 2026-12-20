@@ -9,7 +9,7 @@ import { openStores } from './open-stores.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
 import { waitTarget } from './manager/wait-target.ts';
 
-// A manager's `flux_session_wait` (ADR 0046 § 1) and the archive op, against a real repository
+// A session wait (manager/wait-target.ts) and the archive op, against a real repository
 // and the real waits registry: the wait is told only once an archive has succeeded. One refused
 // for uncommitted work touches nothing first (#222), so the running session stays running, its
 // agent unclosed, and the wait goes on. The supervisor pool is a stand-in that counts closes.
@@ -54,7 +54,7 @@ const setup = async () => {
     asks,
     supervisor: () => ({ inFlight: () => ({ turn: [], queued: [] }) }),
   } as unknown as WaitOptions;
-  const request = { type: 'session.wait', session: 'mgr', target: 's1', until: 'done' } as const;
+  const request = { target: 's1', until: 'done' } as const;
   const waiting = waitTarget(options, request, stores.sessions.get('s1'));
   let settled = false;
   void waiting.then(() => {
@@ -77,10 +77,6 @@ test('a refused archive leaves the wait running; a successful one ends it as arc
   expect(cancelled).toEqual([]);
   await sessionLifecycle.archive(ctx, { session: 's1' });
   expect(cancelled).toEqual(['s1']);
-  const { outcome, text } = await waiting;
+  const { outcome } = await waiting;
   expect(outcome).toBe('archived');
-  expect(text.split('\n').slice(0, 2)).toEqual([
-    'ended early: s1 was archived (you waited for done)',
-    'state: running (archived)',
-  ]);
 });

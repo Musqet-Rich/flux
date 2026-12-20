@@ -2,7 +2,7 @@ import type { SessionRecord } from '../create-session-store.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 import { readTurn } from './read-turn.ts';
 
-// The writes a `flux_session_wait` target has been sent but not yet run (ADR 0046 § 1), one line
+// The writes a session wait's target (wait-target.ts) has been sent but not yet run (ADR 0046 § 1), one line
 // each, empty when there are none: held while it saves its notes and compacts (ADR 0042 § 20),
 // queued behind the running turn, or waiting for a turn when none runs. They are exactly what
 // `flux_session_read` names (read-turn.ts, over the supervisor's `inFlight()`), so the two tools

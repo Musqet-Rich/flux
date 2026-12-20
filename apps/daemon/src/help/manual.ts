@@ -140,10 +140,8 @@ export const manual: ManualSection[] = [
       'question or progress, and when) and by default only the manager’s children (the sessions it',
       'opened or that sit under it), saying how many others there are; `all: true` lists every',
       'session, archived ones included. A repo or state filter only narrows whichever of the two it is',
-      'given, and a state of `archived` finds archived ones. To wait for a session, a manager calls',
-      '`flux_session_wait` (until it is idle, asks a question, or reports done or blocked) instead of',
-      'reading it again and again; the wait returns early if the session needs someone to act first,',
-      'and says what state it is in and what it last reported.',
+      'given, and a state of `archived` finds archived ones. A manager does not wait on a session: it',
+      'ends its turn, and the daemon wakes it when a session it manages reports.',
     ].join(' '),
   },
   {

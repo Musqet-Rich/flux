@@ -2,8 +2,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { sessionWaitRig } from '../../test/session-wait-rig.ts';
 
-// `flux_session_wait` (ADR 0046 § 1) through the real control handler, ended by other than what it
-// waits for: the deadline, the cancel, a caller it refuses and a look that throws. `kid` starts
+// The session wait (wait-target.ts) ended by other than what it waits for: the deadline, the
+// cancel and a look that throws. `kid` starts
 // running.
 
 const { setup, wait } = sessionWaitRig;
@@ -22,7 +22,7 @@ test('a wait met by the time its deadline comes says met, not timed out', async 
   expect((await waiting.answer).outcome).toBe('met');
 });
 
-test('a wait times out after ten minutes by default, saying the state it left', async () => {
+test('a wait times out after ten minutes by default', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   const rig = setup();
   const waiting = wait(rig, 'idle');
@@ -30,10 +30,7 @@ test('a wait times out after ten minutes by default, saying the state it left', 
   await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
   expect(waiting.settled()).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
-  expect(await waiting.answer).toEqual({
-    outcome: 'timeout',
-    text: 'timed out after 10m waiting for idle\nstate: running',
-  });
+  expect(await waiting.answer).toEqual({ outcome: 'timeout' });
   expect(rig.watching.count).toBe(0);
 });
 
@@ -61,14 +58,6 @@ test('a cancelled wait ends at once, leaving no timer and no listener', async ()
   expect((await waiting.answer).outcome).toBe('cancelled');
   expect(vi.getTimerCount()).toBe(0);
   expect(rig.watching.count).toBe(0);
-});
-
-test('a plain manager waits on any session; a non-manager may not wait', async () => {
-  const rig = setup();
-  await expect(wait(rig, 'idle', { session: 'kid' }).answer).rejects.toThrow('is not a manager');
-  await expect(
-    rig.handle({ type: 'session.wait', session: 'mgr', target: 'mgr', until: 'idle' }),
-  ).rejects.toThrow('cannot target its own session');
 });
 
 test('a look that throws once the wait has begun ends it with the error, not the daemon', async () => {

@@ -1,7 +1,7 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-// The daemon side of `flux_session_wait` (ADR 0046 § 1): a sink on the daemon's event fan-out
+// The daemon's session waits (ADR 0046 § 1; `flux send --wait` and the kept `/compact`s): a sink on the daemon's event fan-out
 // (create-daemon.ts) that hands each logged event to the waits on its session, so a wait costs
 // nothing while nothing happens and wakes the moment something does. Two things log no event and
 // are said here instead: an archive (session-lifecycle.ts), and the supervisor letting go of writes
