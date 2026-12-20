@@ -24,6 +24,7 @@ test('exports every runtime module', () => {
     'pwaSample',
     'relayEndpoint',
     'relayMessage',
+    'reportPayload',
     'room',
     'rpcMethods',
     'rpcResults',

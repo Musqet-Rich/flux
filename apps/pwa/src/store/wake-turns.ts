@@ -118,7 +118,7 @@ const start = (acc: WakeTurns, seq: number, payload: EventPayloads['turn.started
   return { ...ended, turns: [...ended.turns, turn], open: turn, version: nextVersion() };
 };
 
-// A top-level notify marks the open span, or the cut one while its turn runs on, for a restore.
+// A top-level notify, or a `report` (ADR 0063 § 4, which replaces it), marks the open span, or the cut one while its turn runs on, for a restore.
 const notified = (acc: WakeTurns): WakeTurns => {
   if (acc.open === null) {
     if (acc.cut !== null && acc.cut.end === null) acc.cut.notified = true;
@@ -148,7 +148,7 @@ const fold: LogFold<WakeTurns> = {
     if (ending(event)) return { ...close(acc, event.seq + 1, null), boundary: event.seq };
     if (isOperator(acc, event))
       return close(acc, event.seq, event.type === 'msg.user' ? event.seq : null);
-    if (event.type === 'notify') return notified(acc);
+    if (event.type === 'notify' || event.type === 'report') return notified(acc);
     return acc;
   },
 };

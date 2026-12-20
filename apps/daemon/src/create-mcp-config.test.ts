@@ -70,3 +70,22 @@ test('the ask-tool switch off starts the flux server with --no-ask, once', async
   const chain: unknown = JSON.parse(await readFile(configFor('s1', false, true, false), 'utf8'));
   expect(chain).toEqual({ mcpServers: { flux: { ...fluxServer, args: [fluxEntry, '--chain'] } } });
 });
+
+// ADR 0063 § 4: a session with a parent lists flux_report; its manager server is unchanged.
+test('a managed session starts the flux server with --managed, after the other flags', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'flux-mcp-cfg-'));
+  const configFor = createMcpConfig({ dataDir, controlSocket: '/tmp/x.sock' });
+  const lead: unknown = JSON.parse(await readFile(configFor('s1', true, true, true, true), 'utf8'));
+  expect(lead).toMatchObject({
+    mcpServers: {
+      flux: { args: [fluxEntry, '--chain', '--managed'] },
+      'flux-manager': { args: [fluxEntry, '--manager', '--chain'] },
+    },
+  });
+  const builder: unknown = JSON.parse(
+    await readFile(configFor('s1', false, false, false, true), 'utf8'),
+  );
+  expect(builder).toEqual({
+    mcpServers: { flux: { ...fluxServer, args: [fluxEntry, '--no-ask', '--managed'] } },
+  });
+});
