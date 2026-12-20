@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
-import { meterClock } from '../meter/meter-clock.ts';
+import { meterClock } from '../../test/meter-clock.ts';
 import { meterThresholds } from '../meter/meter-thresholds.ts';
 import { sampler } from '../meter/sampler.ts';
 import { useResourceMeter } from './useResourceMeter.ts';

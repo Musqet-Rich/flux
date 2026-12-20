@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { meterClock } from './meter-clock.ts';
+import { meterClock } from '../../test/meter-clock.ts';
 import type { Reading } from './meter-signals.ts';
 import { sampler } from './sampler.ts';
 
@@ -48,6 +48,15 @@ test('a hidden page takes no lag samples, nor does its first tick back', () => {
   clock.advance(sampler.windowMs * 2);
   // The window the page came back in measured nothing; the next one is visible throughout.
   expect(readings.map((r) => r.lagMs)).toEqual([undefined, undefined, 0, 0]);
+});
+
+test('a tick far behind, as after the device slept with the page visible, measures nothing', () => {
+  const { clock, readings } = start();
+  clock.late(300_000);
+  clock.advance(sampler.tickMs + 300_000);
+  expect(readings[0]).not.toHaveProperty('lagMs');
+  clock.advance(sampler.windowMs);
+  expect(readings[1]?.lagMs).toBe(0);
 });
 
 test('the heap shows in MB where the browser has it, and is absent where it has not', () => {

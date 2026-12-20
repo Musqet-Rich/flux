@@ -1,4 +1,4 @@
-import type { PageCounts, SamplerDeps } from './sampler.ts';
+import type { PageCounts, SamplerDeps } from '../src/meter/sampler.ts';
 
 // A hand-driven clock and page for the meter's tests: `advance` moves time and fires every
 // timer that falls due in order, `late` makes the next ticks run that much behind (a busy event

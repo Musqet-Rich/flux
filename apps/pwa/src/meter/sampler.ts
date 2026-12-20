@@ -3,7 +3,8 @@ import type { Reading } from './meter-signals.ts';
 // The resource meter's sampler (ADR 0063 § 15). A tick every `tickMs` measures event-loop lag
 // as timer drift: how much later than asked the tick ran. Browsers throttle timers in a hidden
 // tab, so a tick taken while the page is hidden, or the first one after it comes back, measures
-// nothing. Every `windowMs` the window closes into a reading: the worst lag in it (absent when
+// nothing. So does a tick more than `suspendMs` late: a phone that locks or a laptop that sleeps
+// with the page still visible stops every timer, and the gap is a suspension, not a stall. Every `windowMs` the window closes into a reading: the worst lag in it (absent when
 // no tick measured), the page's DOM node and rendered message counts, the daemon's frames per
 // second over the window, and the JS heap where the browser exposes it. Timers, the clock and
 // the page are all injected, so tests drive it without real time.
@@ -26,6 +27,7 @@ export interface SamplerDeps {
 
 const tickMs = 250;
 const windowMs = 2000;
+const suspendMs = 10_000;
 const mb = 1024 * 1024;
 
 // Starts sampling; the result stops it.
@@ -38,7 +40,8 @@ const create = (deps: SamplerDeps, onReading: (reading: Reading) => void): (() =
   const tick = (): void => {
     const at = deps.now();
     const visible = deps.visible();
-    if (visible && lastVisible) worstLag = Math.max(worstLag ?? 0, at - last - tickMs, 0);
+    const drift = at - last - tickMs;
+    if (visible && lastVisible && drift <= suspendMs) worstLag = Math.max(worstLag ?? 0, drift, 0);
     last = at;
     lastVisible = visible;
     if (at - windowStart < windowMs) return;
