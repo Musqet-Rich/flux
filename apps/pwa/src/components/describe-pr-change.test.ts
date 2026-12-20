@@ -28,6 +28,7 @@ test.each<[Change, string, EventView['tone']]>([
   [{ change: 'merged' }, 'merged', 'ok'],
   [{ change: 'closed' }, 'closed without merging', 'warn'],
   [{ change: 'checks_passed' }, 'checks passed', 'ok'],
+  [{ change: 'conflict' }, 'has a merge conflict', 'warn'],
   [
     { change: 'checks_failed', failedChecks: ['check', 'e2e'] },
     'checks failed: check, e2e',

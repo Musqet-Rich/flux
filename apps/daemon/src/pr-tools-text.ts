@@ -2,7 +2,7 @@ import { prChecksSkipped } from './pr-checks-skipped.ts';
 import type { PrAnswer, PrOutcome, PrUntil } from './pr-control.ts';
 import type { PrState } from './pr-poller-parse.ts';
 
-// What flux_pr_status and flux_pr_wait read back (pr-tools.ts): a line on how the call ended,
+// What flux_pr and flux_pr_wait read back (pr-tools.ts): a line on how the call ended,
 // then the PR as the daemon's poller last read it, short enough to scan.
 
 const shown = 8;

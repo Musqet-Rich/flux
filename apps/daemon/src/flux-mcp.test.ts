@@ -22,7 +22,7 @@ const floorNames = [
   'flux_compact',
   'flux_file_send',
   'flux_help',
-  'flux_pr_status',
+  'flux_pr',
   'flux_pr_wait',
 ];
 const prAnswer = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
@@ -252,7 +252,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
   const server = start();
   const text = async (name: string, args: unknown): Promise<unknown> =>
     (await server.call('tools/call', { name, arguments: args }))['result'];
-  expect(await text('flux_pr_status', { pr: 'https://github.com/o/r/pull/7' })).toEqual({
+  expect(await text('flux_pr', { pr: 'https://github.com/o/r/pull/7' })).toEqual({
     content: [
       { type: 'text', text: expect.stringContaining('has not read o/r#7 from GitHub yet') },
     ],
@@ -277,7 +277,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
     content: [{ type: 'text', text: expect.stringContaining('pass `background: true`') }],
     isError: true,
   });
-  expect(await text('flux_pr_status', { pr: 'seven' })).toMatchObject({ isError: true });
+  expect(await text('flux_pr', { pr: 'seven' })).toMatchObject({ isError: true });
   expect(requests).toEqual([
     { type: 'pr.status', session: 's1', repo: 'o/r', number: 7 },
     {

@@ -12,7 +12,7 @@ const control = (reply: unknown) => (request: Record<string, unknown>) => {
 const pending = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
 
 test('lists both tools, each needing a PR', () => {
-  expect(prTools.names).toEqual(['flux_pr_status', 'flux_pr_wait']);
+  expect(prTools.names).toEqual(['flux_pr', 'flux_pr_wait']);
   for (const tool of prTools.definitions) expect(tool.inputSchema.required).toContain('pr');
 });
 
@@ -20,14 +20,14 @@ test('a PR is its URL or owner/name#number, spaces around it ignored', async () 
   calls.length = 0;
   const call = prTools.call(control(pending), 's1');
   const named = ['https://github.com/o/r/pull/7', ' https://github.com/o/r/pull/7/ ', 'o/r#7'];
-  await Promise.all(named.map((pr) => call('flux_pr_status', { pr })));
+  await Promise.all(named.map((pr) => call('flux_pr', { pr })));
   expect(calls).toEqual(
     Array.from({ length: 3 }, () => ({ type: 'pr.status', session: 's1', repo: 'o/r', number: 7 })),
   );
   const unnamed = ['https://github.com/o/r', 'o/r', '#7', 'o/r/x#7', 7, undefined];
   await Promise.all(
     unnamed.map((pr) =>
-      expect(call('flux_pr_status', { pr })).rejects.toThrow('pr must be a pull request URL'),
+      expect(call('flux_pr', { pr })).rejects.toThrow('pr must be a pull request URL'),
     ),
   );
 });
@@ -73,8 +73,7 @@ test('a wait carries until, a sha and a timeout in whole minutes, 25 by default'
   expect(calls).toHaveLength(2);
 });
 
-const status = (reply: unknown) =>
-  prTools.call(control(reply), 's1')('flux_pr_status', { pr: 'o/r#7' });
+const status = (reply: unknown) => prTools.call(control(reply), 's1')('flux_pr', { pr: 'o/r#7' });
 
 // Friction F8: a full SHA-1 hash is taken; a SHA-256 one can never be a GitHub head, and says so.
 test('a wait takes a full 40-digit hash and refuses a 64-digit one, saying why', async () => {

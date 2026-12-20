@@ -382,14 +382,14 @@ const boxSessions = (services: Services, supervisors: () => SupervisorPool): Box
 
 // A background PR wait's end is written as the `pr` source, an archived session left alone, and
 // a wait starting or ending moves the tree rows' chip (ADR 0058 §§ 3, 6).
+// The PR subscription's wakes (ADR 0063 § 7) go the same way.
 const connectPrWakes = (services: Services, supervisors: () => SupervisorPool): void => {
-  services.prWakes.connect({
-    send: async (session, text) => {
-      const record = services.sessions.get(session);
-      if (!record.archived) await supervisors().get(record).send(text, [], [], null, [], 'pr');
-    },
-    changed: services.attention.treeChanged,
-  });
+  const send = async (session: string, text: string): Promise<void> => {
+    const record = services.sessions.get(session);
+    if (!record.archived) await supervisors().get(record).send(text, [], [], null, [], 'pr');
+  };
+  services.prWakes.connect({ send, changed: services.attention.treeChanged });
+  services.prPoller.connectWake(send);
 };
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {

@@ -20,6 +20,9 @@ export interface Baseline {
   // remembered, to be logged once.
   merged: boolean;
   closed: boolean;
+  // A merge conflict was told and GitHub has not called the PR mergeable since, so it is told
+  // once per conflict, not once per poll (ADR 0063 § 7). A row from before it reads as false.
+  conflict: boolean;
   // The next sight only records what it sees and logs nothing: a PR from before this daemon
   // watched PRs, whose history is not news (ADR 0045 § 6).
   quiet: boolean;
@@ -32,6 +35,7 @@ const empty = (): Baseline => ({
   reviewedKeys: [],
   merged: false,
   closed: false,
+  conflict: false,
   quiet: false,
 });
 
@@ -54,6 +58,7 @@ const step = (base: Baseline, event: PrChanged): Baseline => {
   }
   if (event.change === 'merged') return { ...next, merged: true };
   if (event.change === 'closed') return { ...next, closed: true };
+  if (event.change === 'conflict') return { ...next, conflict: true };
   return next;
 };
 

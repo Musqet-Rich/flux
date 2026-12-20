@@ -256,3 +256,35 @@ test('a pass on more checks than the one told is news; the same checks passing a
     [],
   );
 });
+
+test('a merge conflict is told once, until GitHub calls the PR mergeable again (ADR 0063 § 7)', () => {
+  const seen = prPollerDiff(fresh, state({})).next;
+  const conflicted = prPollerDiff(seen, state({ mergeable: 'CONFLICTING' }));
+  expect(conflicted.changes).toEqual([changed('conflict')]);
+  expect(prPollerDiff(conflicted.next, state({ mergeable: 'CONFLICTING' })).changes).toEqual([]);
+  // UNKNOWN is GitHub still working it out after a push: it neither tells nor clears.
+  const unknown = prPollerDiff(conflicted.next, state({ mergeable: 'UNKNOWN', headSha: 'h2' }));
+  expect(unknown.changes).toEqual([changed('head', { headSha: 'h2' })]);
+  const again = prPollerDiff(unknown.next, state({ mergeable: 'CONFLICTING', headSha: 'h2' }));
+  expect(again.changes).toEqual([]);
+  const resolved = prPollerDiff(again.next, state({ headSha: 'h2' }));
+  expect(resolved.next.conflict).toBe(false);
+  const reconflicted = prPollerDiff(
+    resolved.next,
+    state({ mergeable: 'CONFLICTING', headSha: 'h2' }),
+  );
+  expect(reconflicted.changes).toEqual([changed('conflict', { headSha: 'h2' })]);
+});
+
+test('a conflict on a quiet baseline is recorded, not told; one on a closed PR is not a conflict', () => {
+  const quiet = prPollerDiff({ ...fresh, quiet: true }, state({ mergeable: 'CONFLICTING' }));
+  expect(quiet.changes).toEqual([]);
+  expect(prPollerDiff(quiet.next, state({ mergeable: 'CONFLICTING' })).changes).toEqual([]);
+  const closed = prPollerDiff(fresh, state({ state: 'CLOSED', mergeable: 'CONFLICTING' }));
+  expect(closed.changes).toEqual([changed('closed')]);
+});
+
+test('a conflict folded from the log counts as told', () => {
+  const base = prPollerBaseline.fold([changed('conflict')]);
+  expect(prPollerDiff(base, state({ mergeable: 'CONFLICTING' })).changes).toEqual([]);
+});

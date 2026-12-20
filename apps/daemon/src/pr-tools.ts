@@ -11,9 +11,10 @@ import type { Asked } from './wait-again.ts';
 import { waitAgain } from './wait-again.ts';
 
 // The Flux PR tools (ADR 0045, Consequences) on the ordinary `flux` MCP server (flux-mcp.ts):
-// flux_pr_status and flux_pr_wait answer from the daemon's one PR poller over the control socket
+// flux_pr (ADR 0063 § 7) and flux_pr_wait answer from the daemon's one PR poller over the control socket
 // (`pr.status`, `pr.wait`; pr-control.ts), so an agent never polls GitHub itself. Asking about a
-// PR also adds it to the watch list, so its checks, reviews and merge reach the session's log.
+// PR also adds it to the watch list, so its checks, reviews and merge reach the session's log
+// and wake it (pr-subscription.ts).
 // Both change nothing, so a daemon restart under one is carried across (wait-again.ts): the call
 // is made again, the wait with the same arguments, what is left of its timeout and its first start
 // (`since`, pr-wait-since.ts). A background wait (ADR 0058) returns at once: the daemon keeps it
@@ -56,9 +57,9 @@ const prParam = {
 
 const definitions = [
   {
-    name: 'flux_pr_status' as const,
+    name: 'flux_pr' as const,
     description:
-      "A GitHub pull request's state as the Flux daemon last read it: open, merged or closed, the head, every check and which failed or are still running, the reviews and review decision, mergeability and labels. Use this INSTEAD OF `gh pr view`, `gh pr checks` or any loop of them: the daemon asks GitHub once a minute for every session together, so this costs no API calls, and polling `gh` yourself spends the account's shared rate limit. Asking about a PR also watches it, so its changes are logged to your session, until a day after you last ask, at most 20 such PRs per session (asking about another drops the one you asked about least lately); a PR you published stays watched until it merges or closes. A PR not read yet is answered after the next poll, within about a minute.",
+      'A GitHub pull request\'s state as the Flux daemon last read it: open, merged or closed, the head, every check and which failed or are still running, the reviews and review decision, mergeability and labels. Reading a PR also subscribes you to it: the daemon wakes you, with a message starting "PR owner/name#123 changed:", on a review, the checks on its head finishing, a merge conflict, a merge or a close, so end your turn rather than wait. A PR you open is subscribed already. Use this INSTEAD OF `gh pr view`, `gh pr checks` or any loop of them: the daemon asks GitHub once a minute for every session together, so this costs no API calls. A PR you only read stays subscribed until a day after you last read it, at most 20 per session (reading another drops the one you read least lately); one you opened stays subscribed until it merges or closes. A PR not read yet is answered after the next poll, within about a minute.',
     inputSchema: { type: 'object', properties: { pr: prParam }, required: ['pr'] },
   },
   {
@@ -219,7 +220,7 @@ const status = async (
     again: ({ timeoutMs }: { timeoutMs: number }) => ({ ...first, timeoutMs }),
   };
   const answered = await waitAgain.run(control, calls, statusWaitMs, signal);
-  if (answered === null) return controlLost.interrupted('flux_pr_status');
+  if (answered === null) return controlLost.interrupted('flux_pr');
   return prToolsText(asAnswer(answered.result));
 };
 
@@ -228,7 +229,7 @@ const call =
   async (name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
     const ref = refOf(args['pr']);
     const target = { session, repo: prPollerRef.repoOf(ref), number: ref.number };
-    if (name === 'flux_pr_status') return status(control, target, signal);
+    if (name === 'flux_pr') return status(control, target, signal);
     const until = args['until'];
     if (!isOneOf(until, untils)) {
       throw new DaemonError('bad_params', `until must be one of ${untils.join(', ')}`);

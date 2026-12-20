@@ -3,7 +3,7 @@ import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
 
 // What the poller last read from GitHub about each PR, and when, for the Flux PR tools
-// (flux_pr_status, flux_pr_wait). Unlike the cache's state it outlives the watch: the poll that
+// (flux_pr, flux_pr_wait). Unlike the cache's state it outlives the watch: the poll that
 // sees a merge also releases the PR, and an agent waiting on that merge must still read it. A
 // null state is GitHub saying the PR does not exist, or that this login cannot see it. Memory
 // only, capped, the oldest sighting dropped first.
