@@ -6,7 +6,8 @@ import { piFixture } from '../../test/pi-harness.ts';
 import { fluxPrompt } from '../flux-prompt.ts';
 
 // The captured runs (test/fixtures/pi) must have been given the prompt the daemon sends a flat
-// session today (the Flux prompt with operator-prompt.ts's line, as for-agent.ts passes it): when
+// session today (the Flux prompt with the shared-folder line for a default `flux` user's box and
+// operator-prompt.ts's line, as for-agent.ts passes them): when
 // src/flux-prompt.ts changes, this fails until the fixtures are re-captured (#227).
 
 const dir = dirname(piFixture('text-reply'));
@@ -22,5 +23,6 @@ test('every pi fixture has a meta file', () => {
 });
 
 test.each(metas)('%s was captured with the Flux prompt a flat session gets now', (meta) => {
-  expect(promptOf(meta)).toBe(fluxPrompt.system(fluxPrompt.operatorReply));
+  const appended = `${fluxPrompt.files('/home/user/.flux/files')}\n\n${fluxPrompt.operatorReply}`;
+  expect(promptOf(meta)).toBe(fluxPrompt.system(appended));
 });

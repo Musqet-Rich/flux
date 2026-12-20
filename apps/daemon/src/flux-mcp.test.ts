@@ -20,13 +20,11 @@ const floorNames = [
   'flux_ask',
   'flux_notify',
   'flux_compact',
-  'flux_file_send',
   'flux_help',
   'flux_pr',
   'flux_pr_wait',
 ];
 const prAnswer = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
-const offered = { id: 'a1', name: 'report.pdf', mime: 'application/pdf', size: 2048, image: false };
 
 beforeEach(async () => {
   socketPath = join(await mkdtemp(join(tmpdir(), 'flux-mcp-')), 'control.sock');
@@ -40,7 +38,6 @@ beforeEach(async () => {
         return Promise.resolve({ answer: 'go', by: 'device', manager: 'm1' });
       }
       if (request.type === 'ask') return Promise.resolve({ answer: 'ship it', by: 'device' });
-      if (request.type === 'offer') return Promise.resolve({ attachment: offered });
       if (request.type === 'pr.status') return Promise.resolve(prAnswer);
       if (request.type === 'pr.wait') return Promise.resolve({ ...prAnswer, outcome: 'timeout' });
       return Promise.resolve({});
@@ -172,33 +169,17 @@ test('flux_ask says when a manager session answered rather than the operator', a
   server.close();
 });
 
-// flux_file_send (ADR 0036) forwards the path as given (the daemon resolves it against the
-// worktree) and the note when there is one; the agent reads back what it offered. A missing
-// path is the tool's own error, with no control request.
-test('flux_file_send forwards an offer and reports the stored name and size', async () => {
+// flux_file_send is gone (ADR 0063 § 9): sessions write into the shared folder instead.
+test('flux_file_send is not listed and calling it is an unknown tool', async () => {
   const server = start();
-  const sent = await server.call('tools/call', {
+  const listed = await server.call('tools/list', {});
+  expect(JSON.stringify(listed)).not.toContain('flux_file_send');
+  const called = await server.call('tools/call', {
     name: 'flux_file_send',
-    arguments: { path: 'out/report.pdf', note: 'The quarterly figures' },
+    arguments: { path: 'a.txt' },
   });
-  expect(sent['result']).toEqual({
-    content: [
-      {
-        type: 'text',
-        text: 'Offered report.pdf, 2048 bytes to the operator; it is in the chat to download.',
-      },
-    ],
-  });
-  await server.call('tools/call', { name: 'flux_file_send', arguments: { path: '/tmp/a.txt' } });
-  const bare = await server.call('tools/call', { name: 'flux_file_send', arguments: {} });
-  expect(bare['result']).toEqual({
-    content: [{ type: 'text', text: 'path is required' }],
-    isError: true,
-  });
-  expect(requests).toEqual([
-    { type: 'offer', session: 's1', path: 'out/report.pdf', note: 'The quarterly figures' },
-    { type: 'offer', session: 's1', path: '/tmp/a.txt' },
-  ]);
+  expect(called['result']).toMatchObject({ isError: true });
+  expect(requests).toEqual([]);
   server.close();
 });
 

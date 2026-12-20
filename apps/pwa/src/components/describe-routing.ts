@@ -37,7 +37,7 @@ export const describeRouting = (event: KnownEvent): EventView | null => {
   if (event.type === 'report') {
     const { kind, status, needs, next } = event.payload;
     const asked = needs === 'none' ? '' : `, needs the ${needs}`;
-    const then = next === '' ? '' : ` Next: ${next}`;
+    const then = next === '' ? '' : ` · next: ${next}`;
     const tone = kind === 'blocked' || kind === 'question' || needs !== 'none' ? 'warn' : null;
     return note(`Report (${kind}${asked}): ${status}${then}`, tone);
   }

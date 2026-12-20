@@ -74,17 +74,7 @@ const tool = (name: string): Tool =>
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual([
-    'flux_ask',
-    'flux_notify',
-    'flux_file_send',
-    'flux_pr',
-    'flux_pr_wait',
-  ]);
-  expect(registered['flux_file_send']?.parameters).toMatchObject({
-    type: 'object',
-    required: ['path'],
-  });
+  expect(Object.keys(registered)).toEqual(['flux_ask', 'flux_notify', 'flux_pr', 'flux_pr_wait']);
   expect(registered['flux_ask']?.parameters).toMatchObject({
     type: 'object',
     required: ['question'],
@@ -113,12 +103,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
 
 test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
   process.env['FLUX_ASK_TOOL'] = 'off';
-  expect(Object.keys(tools())).toEqual([
-    'flux_notify',
-    'flux_file_send',
-    'flux_pr',
-    'flux_pr_wait',
-  ]);
+  expect(Object.keys(tools())).toEqual(['flux_notify', 'flux_pr', 'flux_pr_wait']);
 });
 
 // ADR 0063 § 4: the daemon sets FLUX_REPORT_TOOL=on for a session with a manager (for-agent.ts).
@@ -140,7 +125,7 @@ test('flux_report sends the typed report and refuses a bad kind before connectin
   process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '{"ok":true,"result":{}}\n');
   const report = { kind: 'question', status: 'which DB?', needs: 'operator', next: 'wait' };
   const result = await tool('flux_report').execute('t1', report);
-  expect(result.content[0]?.text).toBe('Reported. End your turn now.');
+  expect(result.content[0]?.text).toBe('Reported.');
   expect(seen).toEqual([{ type: 'report', session: 'b1', ...report }]);
   await expect(tool('flux_report').execute('t2', { ...report, kind: 'info' })).rejects.toThrow(
     'kind must be one of',
@@ -201,39 +186,6 @@ test('flux_ask says when a manager session answered rather than the operator', a
     content: [{ type: 'text', text: 'Answered by manager session m1, not the operator: blue' }],
     details: {},
   });
-});
-
-// flux_file_send (ADR 0036) sends an `offer` with the path as given and the note when there is
-// one, and tells the model the stored name; the daemon's refusal reaches it as a thrown error.
-test('flux_file_send offers the file over the control socket', async () => {
-  const offered = { id: 'a1', name: 'report.pdf', mime: 'application/pdf', size: 3, image: false };
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () => `${JSON.stringify({ ok: true, result: { attachment: offered } })}\n`,
-  );
-  process.env['FLUX_SESSION'] = 's1';
-  const registered = tools();
-  const sent = await registered['flux_file_send']?.execute('t1', {
-    path: 'out/report.pdf',
-    note: 'Figures',
-  });
-  expect(sent).toEqual({
-    content: [
-      { type: 'text', text: 'Offered report.pdf to the operator; it is in the chat to download.' },
-    ],
-    details: {},
-  });
-  await registered['flux_file_send']?.execute('t2', { path: '/tmp/a.txt', note: 4 });
-  expect(seen).toEqual([
-    { type: 'offer', session: 's1', path: 'out/report.pdf', note: 'Figures' },
-    { type: 'offer', session: 's1', path: '/tmp/a.txt' },
-  ]);
-  await expect(registered['flux_file_send']?.execute('t3', {})).rejects.toThrow('path is required');
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () => `${JSON.stringify({ ok: false, error: '/w/x is a directory; offer a single file' })}\n`,
-  );
-  await expect(tools()['flux_file_send']?.execute('t4', { path: 'x' })).rejects.toThrow(
-    'is a directory',
-  );
 });
 
 test('bad arguments and daemon failures are thrown, which pi reports to the model as errors', async () => {

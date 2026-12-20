@@ -108,7 +108,6 @@ export const managerAsksHarness = (opts: HarnessOptions = {}): Harness => {
     sessions,
     asks,
     reports,
-    attachments: { offer: unused, remove: () => Promise.resolve(), markSent: () => {} },
     supervisor: fakeSupervisor(sends, opts.holds === true),
     emit,
     pairingUrl: () => 'u',

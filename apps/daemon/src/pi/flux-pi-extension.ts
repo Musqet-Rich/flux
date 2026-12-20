@@ -2,14 +2,13 @@ import { mcpControl } from '../mcp-control.ts';
 import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
-// The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify,
-// flux_file_send (ADR 0036), flux_report for a session with a manager (ADR 0063 § 4) and the PR
-// tools flux_pr and flux_pr_wait (ADR 0045, 0063) are a pi
-// extension loaded with `--extension`. Each call goes to the daemon over the control socket exactly
-// as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built file through
-// jiti from the daemon's dist directory, outside any workspace resolution, so the build bundles
-// what it imports into this one file (tsdown.config.ts; test/built-daemon.test.ts checks that
-// nothing is left for jiti to resolve).
+// The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify, flux_report
+// for a session with a manager (ADR 0063 § 4) and the PR tools flux_pr and flux_pr_wait (ADR 0045,
+// 0063) are a pi extension loaded with `--extension`. Each call goes to the daemon over the control
+// socket exactly as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built
+// file through jiti from the daemon's dist directory, outside any workspace resolution, so the
+// build bundles what it imports into this one file (tsdown.config.ts; test/built-daemon.test.ts
+// checks that nothing is left for jiti to resolve).
 
 interface ToolResult {
   content: { type: 'text'; text: string }[];
@@ -111,48 +110,6 @@ const notify = async (params: Record<string, unknown>): Promise<ToolResult> => {
   return text('noted');
 };
 
-const fileSend = async (params: Record<string, unknown>): Promise<ToolResult> => {
-  const path = params['path'];
-  if (typeof path !== 'string' || path === '') throw new FluxPiError('path is required');
-  const note = params['note'];
-  const result = await control({
-    type: 'offer',
-    session: session(),
-    path,
-    ...(typeof note === 'string' ? { note } : {}),
-  });
-  const file = isRecord(result) ? result['attachment'] : undefined;
-  const name = isRecord(file) && typeof file['name'] === 'string' ? file['name'] : 'the file';
-  return text(`Offered ${name} to the operator; it is in the chat to download.`);
-};
-
-// Same name, description and schema as flux-mcp.ts, so every harness offers files alike.
-const fileSendTool: ToolDefinition = {
-  name: 'flux_file_send',
-  label: 'Offer a file',
-  description:
-    'Offer the operator a file to download on their phone or laptop, from the chat. The file is copied at the call, so later edits do not change what they get. Use it for a deliverable they asked for (a report, an export, an image), not for every file you touch. Any regular file you can read, up to 50 MiB.',
-  promptSnippet: 'Offer the operator a file to download',
-  promptGuidelines: [
-    'Use flux_file_send when the operator asked for a deliverable they will want on their device; do not offer every file you touch.',
-  ],
-  parameters: {
-    type: 'object',
-    properties: {
-      path: {
-        type: 'string',
-        description: 'The file, absolute or relative to the working directory.',
-      },
-      note: {
-        type: 'string',
-        description: 'Optional one line shown with the file, e.g. what it is.',
-      },
-    },
-    required: ['path'],
-  },
-  execute: (_id, params) => fileSend(params),
-};
-
 // pi's own fields for the PR tools; name, description and schema are flux-mcp.ts's (pr-tools.ts).
 const prLabels: Record<
   (typeof prTools.definitions)[number]['name'],
@@ -202,7 +159,7 @@ const reportPiTool: ToolDefinition = {
   description: reportTool.definition.description,
   promptSnippet: 'Report to your manager at the end of every turn',
   promptGuidelines: [
-    'Call flux_report once at the end of every turn, as your last action, with kind done when the task is complete and blocked when you cannot proceed.',
+    'Call flux_report at the end of a turn with kind done when the task is complete and blocked when you cannot proceed, then flux_notify as your instructions say.',
   ],
   parameters: reportTool.definition.inputSchema,
   execute: async (_id, params) => text(await reportTool.call(control, session())(params)),
@@ -266,7 +223,6 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
     },
     execute: (_id, params) => notify(params),
   });
-  pi.registerTool(fileSendTool);
   if (reportOn()) pi.registerTool(reportPiTool);
   for (const definition of prTools.definitions) pi.registerTool(prTool(definition));
 };

@@ -45,16 +45,15 @@ const setup = (refusal: string | null = null) => {
   };
   sessions.create({ ...base, session: 'd', title: 'Director', manager: true, chain: true });
   sessions.create({ ...base, session: 'b1', title: 'Builder', parent: 'd' });
+  sessions.create({ ...base, session: 'gone', title: 'Old lead', manager: true, chain: true });
+  sessions.create({ ...base, session: 'b2', title: 'Orphan', parent: 'gone' });
+  sessions.setArchived('gone', true);
+  sessions.create({ ...base, session: 'b3', title: 'Lost', parent: 'nobody' });
   const emitted: string[] = [];
   const handle = createControlHandler({
     log,
     sessions,
     asks: createAskRegistry(),
-    attachments: {
-      offer: () => Promise.reject(new Error('unused')),
-      remove: () => Promise.resolve(),
-      markSent: () => {},
-    },
     supervisor: () => supervisorWith(refusal),
     emit: (event) => {
       emitted.push(event.type);
@@ -95,6 +94,16 @@ test('a top-level session is refused with a clear message, and nothing is logged
   );
   expect(types('d')).toEqual([]);
   expect(emitted).toEqual([]);
+});
+
+// tree/has-manager.ts: an archived manager cannot be woken, so its orphan is top-level, and a
+// parent the store no longer has is none.
+test.each(['b2', 'b3'])('%s, whose manager is archived or gone, is refused', async (session) => {
+  const { handle, types } = setup();
+  await expect(handle({ type: 'report', session, ...fields })).rejects.toThrow(
+    'flux_report is only for a session with a manager',
+  );
+  expect(types(session)).toEqual([]);
 });
 
 test('a nudge sequence refuses a report as it does a notify', async () => {

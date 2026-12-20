@@ -72,10 +72,10 @@ test('only a managed session lists flux_report, beside the rest of the floor', a
   expect(await names(['--chain'])).not.toContain('flux_report');
 });
 
-test('a report is forwarded with its typed fields and tells the agent to end its turn', async () => {
+test('a report is forwarded with its typed fields', async () => {
   const result = await report(['--managed'], done);
   expect(result.isError).toBeUndefined();
-  expect(result.content[0]?.text).toBe('Reported. End your turn now.');
+  expect(result.content[0]?.text).toBe('Reported.');
   expect(requests).toEqual([{ type: 'report', session: 'b1', ...done }]);
 });
 

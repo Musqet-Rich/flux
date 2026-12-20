@@ -11,7 +11,7 @@ import { emittingLog } from './emitting-log.ts';
 import type { HandlerContext, RpcHandlers } from './handler-context.ts';
 import { deviceWrites } from './handler-context.ts';
 
-// All RPC methods of protocol.md § 7, in four groups that fit the file size rules. What a
+// All RPC methods of protocol.md § 7, in groups that fit the file size rules. What a
 // handler appends (session.created, comment.added, comment.sent, ...) reaches devices through
 // `emit` the way a supervisor's events do; the supervisors emit for themselves and keep the
 // plain log. A device's write to a session reaches the push schedule (device-writes.ts).

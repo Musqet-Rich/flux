@@ -170,9 +170,10 @@ export interface EventPayloads extends RoutingPayloads {
     push?: boolean;
     notPushed?: boolean;
   };
-  // The agent offered the operator a file to download (`flux_file_send`, ADR 0036): a copy taken
-  // at the call, stored with the session's attachments and read back with `attach.read`; `note`
-  // is the agent's line about it, when it gave one.
+  // A file an agent offered the operator to download (`flux_file_send`, ADR 0036; no longer
+  // emitted since ADR 0063 removed the tool): a copy taken at the call, stored with the
+  // session's attachments and read back with `attach.read`; `note` is the agent's line about it,
+  // when it gave one.
   'file.offered': { attachment: Attachment; note?: string };
   'files.changed': { files: ChangedFile[] };
   'comment.added': { commentId: string; ref: CodeRef; text: string };

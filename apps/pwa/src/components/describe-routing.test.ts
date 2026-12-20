@@ -64,7 +64,7 @@ test('a report reads its kind, status, need and next step', () => {
   } as const;
   expect(describeEvent(ev('report', report))).toEqual({
     kind: 'note',
-    text: 'Report (progress): tests pass Next: open the PR',
+    text: 'Report (progress): tests pass · next: open the PR',
     detail: undefined,
     tone: null,
   });

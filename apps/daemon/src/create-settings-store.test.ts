@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -20,19 +20,24 @@ const defaults = {
   mutedUntil: null,
   activeWindowMinutes: 10,
   pushDelayMinutes: 15,
+  sharedFolder: '/home/flux/.flux/files',
 };
 
 test('returns the defaults until something is set, then the stored values survive a reopen', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'flux-repos-'));
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   expect(store.get()).toEqual(defaults);
   expect(store.set({ notifyOnIdle: true, reposDir: dir })).toEqual({
     ...defaults,
     notifyOnIdle: true,
     reposDir: dir,
   });
-  const reopened = createSettingsStore({ db, reposDir: '/elsewhere' });
+  const reopened = createSettingsStore({ db, reposDir: '/elsewhere', sharedFolder: '/x' });
   expect(reopened.get()).toEqual({ ...defaults, notifyOnIdle: true, reposDir: dir });
   expect(reopened.set({}).defaultHarness).toBe('claude');
 });
@@ -79,7 +84,11 @@ test('a row an older daemon wrote still loads, and saving thresholds leaves it i
   const older =
     '{"reposDir":"/old","defaultHarness":"pi","notifyOnAsk":false,"notifyOnIdle":true,"notifyOnDone":true}';
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('flux', ?)").run(older);
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   // Its saved `true` progress toggles are kept over the new defaults (ADR 0060, Consequences).
   expect(store.get()).toEqual({
     ...defaults,
@@ -117,7 +126,11 @@ test('a row an older daemon wrote still loads, and saving thresholds leaves it i
 
 test('refuses a relative repos directory and ignores an unreadable stored row', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   expect(() => store.set({ reposDir: 'repos' })).toThrow(DaemonError);
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('flux', ?)").run('not json');
   expect(store.get()).toEqual(defaults);
@@ -131,14 +144,18 @@ test('refuses a relative repos directory and ignores an unreadable stored row', 
 
 test('saved agents round-trip whole and survive a reopen; a bad row reads as none', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   expect(store.getAgents()).toEqual([]);
   const agents = [
     { name: 'reviewer', harness: 'claude' as const, model: 'opus', effort: 'high', role: 'terse' },
     { name: 'writer', role: 'be kind' },
   ];
   store.setAgents(agents);
-  const reopened = createSettingsStore({ db, reposDir: '/elsewhere' });
+  const reopened = createSettingsStore({ db, reposDir: '/elsewhere', sharedFolder: '/x' });
   expect(reopened.getAgents()).toEqual(agents);
   // A patch replaces the whole list.
   reopened.setAgents([{ name: 'solo' }]);
@@ -153,7 +170,11 @@ test('saved agents round-trip whole and survive a reopen; a bad row reads as non
 
 test('chain agents round-trip in their own row; a bad row reads as none (ADR 0042 § 1)', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   expect(store.getChainAgents()).toEqual([]);
   store.setChainAgents(['marshal', 'general']);
   expect(createSettingsStore({ db, reposDir: '/x' }).getChainAgents()).toEqual([
@@ -168,7 +189,11 @@ test('chain agents round-trip in their own row; a bad row reads as none (ADR 004
 
 test('the ask tool is on until stored off, in its own row clear of the flux row', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   expect(store.getAskTool()).toBe(true);
   store.setAskTool(false);
   expect(createSettingsStore({ db, reposDir: '/x' }).getAskTool()).toBe(false);
@@ -180,7 +205,11 @@ test('the ask tool is on until stored off, in its own row clear of the flux row'
 
 test('seedDefaults adds the Help Agent once, never duplicates, and survives a reopen', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   store.seedDefaults();
   expect(store.getAgents()).toEqual([
     {
@@ -198,7 +227,11 @@ test('seedDefaults adds the Help Agent once, never duplicates, and survives a re
 
 test('seedDefaults never clobbers an operator Help, and never resurrects a deleted one', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   // An operator's own Help (or edited Help) present before first init is kept as-is.
   store.setAgents([{ name: 'Help', role: 'mine' }]);
   store.seedDefaults();
@@ -217,7 +250,11 @@ test('seedDefaults never clobbers an operator Help, and never resurrects a delet
 // operator edited is judged as it stands.
 test('seedDefaults upgrades a Help Agent still on the old deny list, and only that', () => {
   const db = openDatabase(':memory:');
-  const store = createSettingsStore({ db, reposDir: defaults.reposDir });
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
   store.seedDefaults();
   const old = { mode: 'deny' as const, list: ['Write', 'Bash', 'Edit'] };
   const edited = { mode: 'deny' as const, list: ['Bash', 'Edit'] };
@@ -260,4 +297,25 @@ test('quiet-push settings survive a reopen in their own row, and null clears the
     mutedUntil: null,
     activeWindowMinutes: 0,
   });
+});
+
+// ADR 0063 § 9: the shared folder defaults to the given path, is stored in a row of its own, is
+// resolved and must be absolute, and need not exist yet; a file in its place is refused.
+test('the shared folder is absolute, normalised, need not exist, and is not a file', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'flux-shared-'));
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: '/r', sharedFolder: '/home/f/.flux/files' });
+  expect(store.get().sharedFolder).toBe('/home/f/.flux/files');
+  expect(store.set({ sharedFolder: `${dir}/later/../files/` }).sharedFolder).toBe(`${dir}/files`);
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('shared_folder');
+  expect(JSON.parse(String(row?.['value']))).toEqual({ sharedFolder: `${dir}/files` });
+  expect(createSettingsStore({ db, reposDir: '/r' }).get().sharedFolder).toBe(`${dir}/files`);
+  expect(() => store.set({ sharedFolder: 'files' })).toThrow('absolute');
+  await writeFile(join(dir, 'plain'), 'x');
+  expect(() => {
+    store.check({ sharedFolder: join(dir, 'plain') });
+  }).toThrow('not a directory');
+  expect(createSettingsStore({ db: openDatabase(':memory:'), reposDir: '/r' }).get()).toMatchObject(
+    { sharedFolder: expect.stringMatching(/\/\.flux\/files$/u) },
+  );
 });

@@ -53,25 +53,30 @@ const argvOf = (claudeArgs: string, piArgs: string): Promise<string[]> =>
     { timeout: 10_000 },
   );
 
-// One session per harness; `parent` puts each under a manager, so each is managed (ADR 0063 § 1.5).
-const seeded = (worktree: string, parent?: string) => {
+// One session per harness; `parent` puts each under that manager, so each is managed (ADR 0063
+// § 1.5) unless `archived` archives it.
+const seeded = (worktree: string, parent?: string, archived = false) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const row = { title: 't', repo: worktree, worktree, branch: 'b', base: 'HEAD' } as const;
   const under = parent === undefined ? {} : { parent };
+  if (parent !== undefined) {
+    sessions.create({ ...row, session: parent, harness: 'claude', manager: true, chain: true });
+    sessions.setArchived(parent, archived);
+  }
   sessions.create({ ...row, ...under, session: 'c', harness: 'claude' });
   sessions.create({ ...row, ...under, session: 'p', harness: 'pi' });
   sessions.create({ ...row, ...under, session: 'o', harness: 'opencode' });
   return { log, sessions };
 };
 
-const setup = async (on: boolean, parent?: string) => {
+const setup = async (on: boolean, parent?: string, archived = false) => {
   const state = { on };
   const worktree = await tempWorktree();
   process.env['FLUX_FAKE_FIXTURE'] = claudeFixture;
   const { fakePi, envFile, reportFile, piArgs, claudeArgs } = await recorders(worktree);
-  const { log, sessions } = seeded(worktree, parent);
+  const { log, sessions } = seeded(worktree, parent, archived);
   const configs: string[] = [];
   const managed: string[] = [];
   const pool = createSupervisorPool({
@@ -178,6 +183,7 @@ test('a fresh spawn made while the old agent is still closing keeps its record',
 });
 
 // ADR 0063 § 4: flux_report is listed on every harness for a session with a manager, and only then.
+// Each spawns all three agents, pi last behind the other two, so they get longer than the default.
 test('a session with a parent gets flux_report on every harness', async () => {
   const { pool, managed, send, piEnv, piReport } = await setup(true, 'lead');
   await send('c');
@@ -187,7 +193,7 @@ test('a session with a parent gets flux_report on every harness', async () => {
   await piEnv();
   expect(await piReport()).toBe('on');
   await pool.closeAll();
-});
+}, 20_000);
 
 test('a top-level session gets none, whatever the daemon environment says', async () => {
   vi.stubEnv('FLUX_REPORT_TOOL', 'on');
@@ -199,4 +205,14 @@ test('a top-level session gets none, whatever the daemon environment says', asyn
   await piEnv();
   expect(await piReport()).toBe('');
   await pool.closeAll();
-});
+}, 20_000);
+
+test('a session whose manager is archived is top-level and gets none', async () => {
+  const { pool, managed, send, piEnv, piReport } = await setup(true, 'lead', true);
+  await send('c');
+  await send('p');
+  expect(managed).toEqual(['c managed=false']);
+  await piEnv();
+  expect(await piReport()).toBe('');
+  await pool.closeAll();
+}, 20_000);

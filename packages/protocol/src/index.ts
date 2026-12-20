@@ -25,7 +25,7 @@ export type {
   TokenUsage,
 } from './event-payloads.ts';
 export { eventPayloads } from './event-payloads.ts';
-export type { ReportKind, ReportNeeds, ReportPayload } from './report-payload.ts';
+export type { ReportFields, ReportKind, ReportNeeds, ReportPayload } from './report-payload.ts';
 export { reportPayload } from './report-payload.ts';
 export type { Envelope, FluxEvent, KnownEvent, UnknownEvent } from './flux-event.ts';
 export { fluxEvent } from './flux-event.ts';
@@ -68,6 +68,8 @@ export type {
 export type { SessionAccount, SummaryExtras } from './summary-extras.ts';
 export { rpcMethods } from './rpc-methods.ts';
 export { rpcResults } from './rpc-results.ts';
+export type { SharedContent, SharedEntry, SharedFile, SharedMethods } from './shared-methods.ts';
+export { sharedMethods } from './shared-methods.ts';
 export { skillName } from './skill-name.ts';
 export type { OpenPayload, SessionRole, TreeChange, TreeMethods } from './tree-methods.ts';
 export type {

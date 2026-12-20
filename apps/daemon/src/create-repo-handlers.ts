@@ -3,12 +3,14 @@ import { base64url } from '@flux/protocol';
 import { readdir } from 'node:fs/promises';
 
 import type { Peer } from './create-device-channels.ts';
+import type { SharedHandlers } from './create-shared-handlers.ts';
+import { createSharedHandlers } from './create-shared-handlers.ts';
 import { DaemonError } from './daemon-error.ts';
 import { fileContent } from './file-content.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { realInside } from './real-inside.ts';
 
-// Git, file, repository, pairing and push methods of protocol.md § 7.
+// Git, file, shared-folder, repository, pairing and push methods of protocol.md § 7.
 
 export type RepoHandlers = Pick<
   {
@@ -85,12 +87,12 @@ const listDir = async (worktree: string, path: string) => {
 
 type WorktreeOf = (session: string) => { worktree: string; base: string };
 
-// The worktree file methods. Every path a device names is resolved through its symlinks and
+// The worktree file methods, and the shared folder's (create-shared-handlers.ts). Every path a device names is resolved through its symlinks and
 // must stay inside the worktree; `git.show` at a rev is git's own lookup and needs no path check.
 const fileHandlers = (
   ctx: HandlerContext,
   worktreeOf: WorktreeOf,
-): Pick<RepoHandlers, 'git.show' | 'fs.read' | 'fs.write' | 'fs.list'> => ({
+): Pick<RepoHandlers, 'git.show' | 'fs.read' | 'fs.write' | 'fs.list'> & SharedHandlers => ({
   'git.show': async (p) => {
     const { worktree } = worktreeOf(p.session);
     if (p.rev !== 'worktree') return ctx.git.show(worktree, p.path, p.rev);
@@ -106,9 +108,10 @@ const fileHandlers = (
     return { hash: await fileContent.write(real, p.content, p.ifMatch ?? null) };
   },
   'fs.list': async (p) => ({ entries: await listDir(worktreeOf(p.session).worktree, p.path) }),
+  ...createSharedHandlers(ctx),
 });
 
-export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers => {
+export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers & SharedHandlers => {
   const worktreeOf: WorktreeOf = (session) => ctx.sessions.get(session);
   return {
     'git.status': async (p) => ({ files: await ctx.git.status(worktreeOf(p.session).worktree) }),

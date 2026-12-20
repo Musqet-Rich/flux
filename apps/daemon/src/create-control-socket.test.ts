@@ -124,6 +124,7 @@ test('a report passes with every kind and needs, and nothing else does', async (
     { ...report, session: '' },
     { ...report, next: undefined },
     { ...report, status: 1 },
+    { ...report, status: ' ' },
   ];
   const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
   expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));

@@ -1,10 +1,6 @@
-import type { Attachment, FluxEvent } from '@flux/protocol';
-import { attachment } from '@flux/protocol';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import type { FluxEvent } from '@flux/protocol';
 
 import type { Answer } from './create-ask-registry.ts';
-import type { AttachmentStore } from './create-attachment-store.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
 import { logReport } from './log-report.ts';
@@ -15,15 +11,13 @@ import { checkStop } from './report-gate/check-stop.ts';
 
 // What the control socket does with each request: `ask` logs the question, parks the session in
 // waiting_user until an answer or the timeout, then logs the answer; `notify` logs; `report` logs
-// a managed session's flux_report (log-report.ts, ADR 0063 § 4); `compact`
-// sends `/compact` to the agent as a queued user turn (self-compaction, ADR 0008); `offer` copies
-// a file in as an attachment and logs `file.offered` for the operator to download (ADR 0036,
-// flux_file_send); `pair` mints a pairing URL; `devices.rm` revokes a device; the manager verbs
+// a managed session's flux_report (log-report.ts, ADR 0063 § 4); `compact` sends `/compact` to the
+// agent as a queued user turn (self-compaction, ADR 0008); `pair` mints a pairing URL;
+// `devices.rm` revokes a device; the manager verbs
 // (ADR 0025) list/open/send/close/read/answer other sessions, each authorised against the caller's
 // persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0042 § 19).
 
 export interface ControlHandlerOptions extends ManagerControlOptions {
-  attachments: Pick<AttachmentStore, 'offer' | 'remove' | 'markSent'>;
   pairingUrl: () => string;
   revokeDevice: (deviceId: string) => Promise<void>;
   askTimeoutMs?: number;
@@ -40,48 +34,6 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;
-
-type OfferRequest = Extract<ControlRequest, { type: 'offer' }>;
-
-// The agent's path is resolved against the session's worktree, where its relative paths live; a
-// leading `~/` is the flux user's home, as the agent's own shell would read it.
-const sourcePath = (worktree: string, path: string): string =>
-  path === '~' || path.startsWith('~/') ? join(homedir(), path.slice(1)) : resolve(worktree, path);
-
-// The copy is taken first and the event logged after; a log that refuses the row takes the copy
-// back out, so no file sits on the box that no event names. Only the append is guarded: once the
-// row is in the log the file must stay, whatever the broadcast does; a rollback that fails too
-// reports the append's error, the one that matters. The row is then marked sent at the event's
-// seq, as a message's attachments are, so even a sweep that predates the `offered` mark (an older
-// daemon run on this database) sees a sent file and keeps it. The agent gets the shape the device
-// sees, so its tool result can say what it offered.
-const offer = async (
-  options: ControlHandlerOptions,
-  worktree: string,
-  request: OfferRequest,
-): Promise<{ attachment: Attachment }> => {
-  const source = sourcePath(worktree, request.path);
-  const { id, name, mime, size } = await options.attachments.offer(request.session, source);
-  const shown: Attachment = { id, name, mime, size, image: attachment.isImage(mime, size) };
-  const note = request.note?.trim() ?? '';
-  const payload = { attachment: shown, ...(note === '' ? {} : { note }) };
-  let logged: FluxEvent;
-  try {
-    logged = options.log.append(request.session, { type: 'file.offered', payload });
-  } catch (error) {
-    await options.attachments.remove(id).catch(() => null);
-    throw error;
-  }
-  options.emit(logged);
-  // Best effort: the `offered` mark already keeps the row from this daemon's sweep, so a failed
-  // update must not turn an offer the operator can see into an error for the agent.
-  try {
-    options.attachments.markSent([id], logged.seq);
-  } catch {
-    // Nothing to undo; see above.
-  }
-  return { attachment: shown };
-};
 
 type AskRequest = Extract<ControlRequest, { type: 'ask' }>;
 
@@ -217,7 +169,7 @@ export const createControlHandler = (
       throw new DaemonError('bad_params', `${request.type} is not handled here`);
     }
     const record = options.sessions.get(request.session);
-    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify, report and file offer during its
+    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and report during its
     // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or
     // rung while it saves its notes and compacts, and no open ask sits behind the held writes.
     const supervisor = options.supervisor(record);
@@ -232,10 +184,9 @@ export const createControlHandler = (
       return {};
     }
     if (request.type === 'report') {
-      logReport(options, record, request);
+      logReport(options, request);
       return {};
     }
-    if (request.type === 'offer') return offer(options, record.worktree, request);
     refuseAsk(options, record);
     return ask(options, record.session, request, signal);
   };
