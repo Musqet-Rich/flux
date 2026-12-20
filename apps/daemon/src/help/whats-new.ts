@@ -22,6 +22,7 @@ export const whatsNew: WhatsNewSection[] = [
       'flux_pr replaces flux_pr_status. Reading a PR with it, or opening one, subscribes the session: it is woken when the PR gets a review, its checks finish, it has a merge conflict, or it merges or closes. A new push alone does not wake it.',
       'A merge conflict on a watched PR now shows in its session as its own row.',
       'With many sessions, the session list scrolls on its own: New session and Archived stay in reach, and the open session is scrolled into view when the list opens.',
+      'A session you delete from now on no longer stays under Archived. One deleted before this update, or whose worktree was removed by hand, is still listed until you delete it.',
     ],
   },
   {
