@@ -21,6 +21,7 @@ test('exports every runtime module', () => {
     'pairing',
     'previewUrl',
     'protocolVersion',
+    'pwaSample',
     'relayEndpoint',
     'relayMessage',
     'room',

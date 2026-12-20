@@ -280,6 +280,7 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
     - Checks: a started process appears and an exited one leaves the list; stop sends one RPC and the row goes when the process exits; the list is empty, not hidden, for a session with none; works on a 360 px phone.
 30. **PWA resource meter (D3).**
     - Scope: a sampler in the PWA (event-loop lag by timer drift, DOM node count, daemon events per second, rendered message count, JS heap where `performance.memory` exists); a small meter in the header with amber and red; thresholds per signal in the PWA settings beside `ContextThresholds.vue`; a `pwa.sample` message to the daemon, which writes each sample to its process log, not the event log; protocol and `docs/protocol.md` updated.
+    - Amended in the build: the thresholds are device-local, kept in the browser and edited under Settings › This device, not beside `ContextThresholds.vue` in the box's settings. What a page can bear depends on the device that shows it, and this needs no settings schema change.
     - Depends on: nothing.
     - Checks: injected samples over each threshold turn the meter amber, then red, and the worst signal wins; a hidden page takes no lag samples; a browser without `performance.memory` shows the heap as blank; changing a threshold takes effect without a reload; the daemon logs one line per sample and takes no other action; the sampler uses injected timers in tests.
 31. **v2.0.0: old names fail helpfully, then release.**
