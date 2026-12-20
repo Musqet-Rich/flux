@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { eventsReadSql } from './events-read-sql.ts';
 import { prPollerSql } from './pr-poller-sql.ts';
 import { runMigrations } from './run-migrations.ts';
+import { spendSql } from './spend/spend-sql.ts';
 
 // One SQLite file for everything the daemon persists (ADR 0006). The schema is applied on every
 // open with IF NOT EXISTS, then columns a pre-release database lacks are added in place, then the
@@ -249,6 +250,12 @@ const schema = `
     resets_at TEXT NOT NULL,
     PRIMARY KEY (key, name)
   );
+  -- The Spend page's stop line per account (ADR 0063 § 11, spend/create-spend-store.ts): a
+  -- display marker, a fraction of the weekly window, keyed as account_usage is.
+  CREATE TABLE IF NOT EXISTS spend_stop_lines (
+    key TEXT PRIMARY KEY,
+    stop_line REAL NOT NULL
+  );
   -- The box-wide deliveries pause after a restart (ADR 0042 § 12, delivery/restart-pause.ts): one
   -- row while paused, saying since when.
   CREATE TABLE IF NOT EXISTS deliveries_paused (
@@ -346,6 +353,11 @@ const addedColumns = [
   // 1 once the session is deleted (`sessions.archive` with `removeWorktree`, ADR 0063 slice 3),
   // NULL otherwise and again after an unarchive.
   { table: 'sessions', column: 'deleted', type: 'INTEGER' },
+  // When a usage window was last read, and the first reading since its reset (its utilisation
+  // and time), the Spend page's projection (ADR 0063 § 11); NULL for a reading from before them.
+  { table: 'account_usage', column: 'read_at', type: 'TEXT' },
+  { table: 'account_usage', column: 'first_utilisation', type: 'REAL' },
+  { table: 'account_usage', column: 'first_at', type: 'TEXT' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {
@@ -364,6 +376,7 @@ export const openDatabase = (path: string): DatabaseSync => {
   // After the columns: the read indexes name events.parent, which an older table gains above.
   db.exec(eventsReadSql.indexes);
   db.exec(prPollerSql.indexes);
+  db.exec(spendSql.indexes);
   runMigrations(db);
   return db;
 };

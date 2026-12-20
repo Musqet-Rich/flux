@@ -112,7 +112,9 @@ test('other events and a gone session write nothing', () => {
 test('a stored value that no longer parses reads as none rather than failing the list', () => {
   const t = setup(['s1']);
   t.db.exec("UPDATE sessions SET account = '{not json'");
-  t.db.exec("INSERT INTO account_usage VALUES ('s1', 'five_hour', 7, '2026-12-05T03:00:00.000Z')");
+  t.db.exec(
+    "INSERT INTO account_usage (key, name, utilisation, resets_at) VALUES ('s1', 'five_hour', 7, '2026-12-05T03:00:00.000Z')",
+  );
   expect(t.summary('s1')).not.toHaveProperty('account');
   expect(t.summary('s1')).not.toHaveProperty('usage');
 });

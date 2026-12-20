@@ -1,9 +1,11 @@
 import { guards } from './guards.ts';
 import { skillName } from './skill-name.ts';
+import type { SpendMethods } from './spend-methods.ts';
+import { spendMethods } from './spend-methods.ts';
 
 // The calls about the device and the box rather than a session (protocol.md § 7), merged into
 // `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
-// paired devices, and the box's skills.
+// paired devices, the box's skills, and the Spend page's calls (spend-methods.ts).
 
 // A paired device as the box lists it; `current` marks the caller's own device.
 export interface Device {
@@ -23,7 +25,7 @@ export interface Skill {
   body: string;
 }
 
-export interface BoxMethods {
+export interface BoxMethods extends SpendMethods {
   'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
   'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
   // The session this connection shows the operator, or null (ADR 0049). `visible` (ADR 0060 § 5)
@@ -49,7 +51,13 @@ const { isString, isRecord, isBoolean, isOptional } = guards;
 const isEmpty = (v: unknown): v is Record<string, never> =>
   isRecord(v) && Object.keys(v).length === 0;
 
-type Params = { [M in keyof BoxMethods]: (v: unknown) => v is BoxMethods[M]['params'] };
+type Params = {
+  [M in Exclude<keyof BoxMethods, keyof SpendMethods>]: (
+    v: unknown,
+  ) => v is BoxMethods[M]['params'];
+};
+
+type SpendParams = (typeof spendMethods)['params'];
 
 // Their params' guards, spread into rpc-methods.ts's `rpcMethods`.
 const params: Params = {
@@ -71,4 +79,6 @@ const params: Params = {
     isRecord(v) && skillName.is(v['name']),
 };
 
-export const boxMethods: { params: Params } = { params };
+export const boxMethods: { params: Params & SpendParams } = {
+  params: { ...params, ...spendMethods.params },
+};

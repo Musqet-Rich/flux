@@ -29,6 +29,7 @@ test('exports every runtime module', () => {
     'semver',
     'settings',
     'skillName',
+    'spendMethods',
     'wire',
   ]);
 });

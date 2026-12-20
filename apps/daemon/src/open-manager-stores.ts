@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-import type { AccountUsage } from './account/create-account-usage.ts';
-import { createAccountUsage } from './account/create-account-usage.ts';
+import type { Accounts } from './account/open-accounts.ts';
+import { openAccounts } from './account/open-accounts.ts';
 import type { Attention } from './attention/create-attention.ts';
 import { createAttention } from './attention/create-attention.ts';
 import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
@@ -33,7 +33,9 @@ export interface ManagerStores extends Routing {
   // The chain managers' auto-compact (§ 12), opened with the settings it reads the red line from.
   openAuto: (settings: Parameters<typeof createAutoCompact>[0]['settings']) => AutoCompact;
   // Each session's Claude account and its usage windows, shown with every summary.
-  accountUsage: AccountUsage;
+  accountUsage: Accounts['accountUsage'];
+  // What the Spend page reads (ADR 0063 § 11), only by `spend.read` and `spend.setStopLine`.
+  spend: Accounts['spend'];
   // Each session's last report (ADR 0046 § 2), kept by the attention tracker, read by the list.
   lastReports: Attention['lastReports'];
   // The managers' `flux_session_wait`s (ADR 0046 § 1), woken from the event fan-out.
@@ -61,7 +63,7 @@ export const openManagerStores = (
     attention,
     lastReports: attention.lastReports,
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),
-    accountUsage: createAccountUsage(db),
+    ...openAccounts(db),
     waits,
     compacts: createCompactQueue({ waits }),
     prWakeStore: wakes,
