@@ -12,9 +12,9 @@ import Icon from './Icon.vue';
 import TreeRowMenu from './TreeRowMenu.vue';
 
 // One row of the session tree (ADR 0042 § 17): the role by indentation and an icon, the title,
-// the context mark (§ 20), the unread count (99+ on screen past 99), one state chip, and the
-// last report's `status:` on one line, with an Unassigned row's hint below it ("was under X", tree-hint.ts). The field
-// marshal's row is Home, with a house for its icon. A general carries the fold caret once it has
+// the role's name (Director, Lead or Builder, ADR 0063 § 1; none on a flat row), the context mark (§ 20), the unread count (99+ on screen past 99), one state chip, and the
+// last report's `status:` on one line, with an Unassigned row's hint below it ("was under X", tree-hint.ts). The
+// Director's row is Home, with a house for its icon. A Lead carries the fold caret once it has
 // children, and folded it shows what is beneath as counts in place of its status; a branch held open by a "needs you" says so, its caret staying focusable but marked
 // disabled (the host drops the fold on a tap, so the branch stays open once the needs-you clears).
 // A held or paused row offers Release, a manager paused since restart Resume all
@@ -26,14 +26,17 @@ import TreeRowMenu from './TreeRowMenu.vue';
 const props = defineProps<{ row: TreeRow; active: boolean; store: Store }>();
 defineEmits<{ select: []; fold: []; act: [action: TreeAction] }>();
 
-const icons: Record<string, IconName> = { marshal: 'home', general: 'general', captain: 'task' };
+const icons: Record<string, IconName> = { director: 'home', lead: 'lead', builder: 'task' };
 const icon = computed(() => icons[props.row.role]);
+// A flat row is outside the tiers and names no role.
+const roles: Record<string, string> = { director: 'Director', lead: 'Lead', builder: 'Builder' };
+const roleName = computed(() => roles[props.row.role]);
 const mark = computed(() =>
   contextMark(props.row.session.contextTokens, props.row.session.contextLevel),
 );
 const action = computed(() => treeAction.of(props.row));
 const chipLabel = computed(() => treeChip.label(props.row.chip, props.row.session.prWait));
-// A general with nothing beneath has nothing to fold.
+// A Lead with nothing beneath has nothing to fold.
 const branch = computed(() =>
   props.row.branch === null || props.row.branch.counts.length === 0 ? null : props.row.branch,
 );
@@ -75,9 +78,10 @@ const foldLabel = computed(() => {
       <span class="head">
         <Icon v-if="icon !== undefined" :name="icon" />
         <span class="title"
-          ><span v-if="row.role === 'marshal'" class="visually-hidden">Home: </span
+          ><span v-if="row.role === 'director'" class="visually-hidden">Home: </span
           >{{ row.session.title }}</span
         >
+        <span v-if="roleName !== undefined" class="tier">{{ roleName }}</span>
         <slot name="extra" />
         <span
           v-if="mark !== null"
@@ -154,6 +158,12 @@ const foldLabel = computed(() => {
 
 .hint {
   font-style: italic;
+}
+
+.tier {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.7rem;
 }
 
 .line {

@@ -10,8 +10,8 @@ import { menuKeys } from './menu-keys.ts';
 
 // A tree row's menu (ADR 0042 §§ 15, 17): "Report to…", which lists the managers the session may
 // be put under (parent-choices.ts) and re-parents it there with `sessions.setParent`, offered to a
-// plain 0025 manager as "Make a general under…", listing only the field marshal; and, for a
-// captain, "Unassign", which detaches it to Unassigned (a general cannot be detached). A refusal
+// plain 0025 manager as "Make a Lead under…", listing only the Director; and, for a
+// Builder, "Unassign", which detaches it to Unassigned (a Lead cannot be detached). A refusal
 // is the store's error, as for every call. Drawn only while the box takes the tree calls
 // (`state.hierarchy`) and the session has somewhere to go. The same pattern as SessionMenu: a
 // button with `aria-haspopup="menu"` and a `role="menu"` list, closed by Escape (the focus back
@@ -42,9 +42,9 @@ const detachable = computed(
 );
 const items = computed(() => choices.value.length + (detachable.value ? 1 : 0));
 const title = computed(() => props.session.title);
-const verb = computed(() => (plain.value ? 'Make a general under…' : 'Report to…'));
+const verb = computed(() => (plain.value ? 'Make a Lead under…' : 'Report to…'));
 const picker = computed(() =>
-  plain.value ? `Make ${title.value} a general under` : `Report ${title.value} to`,
+  plain.value ? `Make ${title.value} a Lead under` : `Report ${title.value} to`,
 );
 
 const root = ref<HTMLElement | null>(null);
@@ -145,7 +145,7 @@ const pick = async (parent: string | null): Promise<void> => {
           :data-parent="c.session"
           @click="void pick(c.session)"
         >
-          <Icon :name="c.parent === undefined ? 'home' : 'general'" />{{ c.title }}
+          <Icon :name="c.parent === undefined ? 'home' : 'lead'" />{{ c.title }}
         </button>
       </template>
     </div>

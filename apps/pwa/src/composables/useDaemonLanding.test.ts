@@ -77,7 +77,7 @@ const app = (path: string, sessions: TreeSession[], booting = false) => {
   return { router, state, switchTo, answer, path: () => at, pushed };
 };
 
-const fleet = [s('flat'), s('fm', { chain: true }), s('cap', { parent: 'fm' })];
+const fleet = [s('flat'), s('dir', { chain: true }), s('cap', { parent: 'dir' })];
 
 test('a switch goes to the sessions screen at once, then to the first row once the daemon answers', async () => {
   const a = app('/s/x', [s('x')]);
@@ -86,12 +86,12 @@ test('a switch goes to the sessions screen at once, then to the first row once t
   await nextTick();
   expect(a.router.current.route).toEqual({ name: 'sessions' });
   await a.answer(fleet);
-  expect(a.router.current.route).toEqual({ name: 'session', session: 'fm' });
+  expect(a.router.current.route).toEqual({ name: 'session', session: 'dir' });
   // Replaced: Back skips the empty list.
   expect(a.pushed).toEqual(['/']);
 });
 
-test('with no field marshal the first row is the first session listed', async () => {
+test('with no Director the first row is the first session listed', async () => {
   const a = app('/s/x', [s('x')]);
   a.switchTo('b');
   await a.answer([s('old', { archived: true }), s('one'), s('two')]);
@@ -190,7 +190,7 @@ test("Back onto the last daemon's session does not stand for this one's", async 
   await a.answer([s('x')]);
   a.switchTo('b');
   await a.answer(fleet);
-  expect(a.router.current.route).toEqual({ name: 'session', session: 'fm' });
+  expect(a.router.current.route).toEqual({ name: 'session', session: 'dir' });
 });
 
 test('an answer that comes long after the switch moves nothing', async () => {
