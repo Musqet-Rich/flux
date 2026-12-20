@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 
 import { useSeenSeqs } from '../composables/useSeenSeqs.ts';
 import { useSessionTree } from '../composables/useSessionTree.ts';
@@ -23,13 +23,18 @@ import SessionTreeRow from './SessionTreeRow.vue';
 // slot is drawn after each row's title. `badge` hands the host the tree button's counts. With
 // `hearsChord`, which the host gives only the tree it shows, the device's switch chord steps along
 // the rows shown, top to bottom (useSwitchChord). Each row gets the store for its menu
-// (TreeRowMenu: "Report to…").
+// (TreeRowMenu: "Report to…"). The header and foot stay put and only the rows between them
+// scroll, so a long tree keeps New session and Archived in reach. With `shown`, which the host
+// gives while the tree is on screen, the open session's row is scrolled into view as the tree
+// comes up (its row drawn, which on a launch is after the box's hello) and whenever the open
+// session changes (a notification, the chord), only as far as it takes to bring it into sight.
 
 const props = defineProps<{
   store: Store;
   active: string | null;
   attentionCapable?: boolean;
   hearsChord?: boolean;
+  shown?: boolean;
 }>();
 const emit = defineEmits<{
   select: [session: string];
@@ -63,6 +68,29 @@ watch(
   },
   { immediate: true },
 );
+const list = ref<HTMLElement | null>(null);
+// Whether the open session has a row drawn: on a launch onto a session the tree is shown before
+// the box's hello brings the rows, so the row's arrival counts as the tree coming up.
+const drawn = computed(() => {
+  const { rows, unassigned } = tree.value;
+  return [...rows, ...unassigned].some((row) => row.session.session === props.active);
+});
+// Once per showing of each open session, so a fold opening on its row later (a branch held
+// open by a "needs you") leaves the operator's own scrolling alone. After the render, so a tree
+// just unhidden has its layout and a row just added is there.
+let scrolledTo: string | null = null;
+watch(
+  () => [props.shown === true, drawn.value, props.active] as const,
+  async ([shown, isDrawn, active]) => {
+    if (!shown) scrolledTo = null;
+    if (!shown || !isDrawn || active === null || scrolledTo === active) return;
+    scrolledTo = active;
+    await nextTick();
+    const rows = [...(list.value?.querySelectorAll<HTMLElement>('[data-session]') ?? [])];
+    rows.find((row) => row.dataset['session'] === active)?.scrollIntoView({ block: 'nearest' });
+  },
+  { immediate: true },
+);
 useSwitchChord(
   () => (props.hearsChord === true ? props.store.state.switchKey : 'off'),
   () => tree.value,
@@ -89,38 +117,40 @@ useSwitchChord(
         <Icon name="plus" />
       </button>
     </header>
-    <ul class="rows">
-      <SessionTreeRow
-        v-for="row in tree.rows"
-        :key="row.session.session"
-        :row="row"
-        :active="row.session.session === active"
-        :store="store"
-        @select="$emit('select', row.session.session)"
-        @fold="fold(row)"
-        @act="$emit('release', $event === 'release' ? row.session.session : null)"
-      >
-        <template #extra><slot name="row-extra" :session="row.session" /></template>
-      </SessionTreeRow>
-    </ul>
-    <h2 v-if="tree.heading" class="heading">Unassigned</h2>
-    <ul class="rows">
-      <SessionTreeRow
-        v-for="row in tree.unassigned"
-        :key="row.session.session"
-        :row="row"
-        :active="row.session.session === active"
-        :store="store"
-        @select="$emit('select', row.session.session)"
-        @fold="fold(row)"
-        @act="$emit('release', $event === 'release' ? row.session.session : null)"
-      >
-        <template #extra><slot name="row-extra" :session="row.session" /></template>
-      </SessionTreeRow>
-    </ul>
-    <p v-if="tree.rows.length === 0 && tree.unassigned.length === 0" class="empty">
-      No sessions yet.
-    </p>
+    <div ref="list" class="list">
+      <ul class="rows">
+        <SessionTreeRow
+          v-for="row in tree.rows"
+          :key="row.session.session"
+          :row="row"
+          :active="row.session.session === active"
+          :store="store"
+          @select="$emit('select', row.session.session)"
+          @fold="fold(row)"
+          @act="$emit('release', $event === 'release' ? row.session.session : null)"
+        >
+          <template #extra><slot name="row-extra" :session="row.session" /></template>
+        </SessionTreeRow>
+      </ul>
+      <h2 v-if="tree.heading" class="heading">Unassigned</h2>
+      <ul class="rows">
+        <SessionTreeRow
+          v-for="row in tree.unassigned"
+          :key="row.session.session"
+          :row="row"
+          :active="row.session.session === active"
+          :store="store"
+          @select="$emit('select', row.session.session)"
+          @fold="fold(row)"
+          @act="$emit('release', $event === 'release' ? row.session.session : null)"
+        >
+          <template #extra><slot name="row-extra" :session="row.session" /></template>
+        </SessionTreeRow>
+      </ul>
+      <p v-if="tree.rows.length === 0 && tree.unassigned.length === 0" class="empty">
+        No sessions yet.
+      </p>
+    </div>
     <footer class="foot">
       <button type="button" class="archived" @click="$emit('archived')">
         <Icon name="archive" />Archived
@@ -135,8 +165,21 @@ useSwitchChord(
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  overflow-y: auto;
   background: var(--panel);
+}
+
+/* The rows alone scroll, between the header and the foot; a scroll that reaches the end stops
+   here rather than moving the page behind. */
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.top,
+.foot {
+  flex: none;
 }
 
 .top {
@@ -186,7 +229,6 @@ useSwitchChord(
 }
 
 .foot {
-  margin-top: auto;
   padding: 0.25rem;
   border-top: 1px solid var(--border);
 }

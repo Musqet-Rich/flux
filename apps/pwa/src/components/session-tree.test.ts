@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { h } from 'vue';
 
 import { pairedStore } from '../../test/paired-store.ts';
@@ -253,6 +253,88 @@ test("a row waiting on a PR names the PR in its chip, and its folded general's c
   expect(chip?.classList.contains('waiting_on_pr')).toBe(true);
   await wrapper.find('button.caret').trigger('click');
   expect(wrapper.find('[data-session="g"]').text()).toContain('1 waiting on PR');
+  wrapper.unmount();
+  box.store.stop();
+});
+
+// ADR 0063 slice 2: a long tree scrolls its rows alone, the header and foot kept in reach.
+const many = (count: number): TreeSession[] =>
+  Array.from({ length: count }, (_, i) => s(`s${String(i)}`, 1));
+
+test('the rows scroll between the header and the foot, which stay outside the scroller', async () => {
+  const { box, wrapper } = await mountTree(many(60));
+  const list = wrapper.get('.list');
+  expect(list.findAll('li.row')).toHaveLength(60);
+  expect(list.find('header').exists()).toBe(false);
+  expect(list.find('footer').exists()).toBe(false);
+  const parts = [...wrapper.get('nav').element.children].map((el) => el.className);
+  expect(parts).toEqual(['top', 'list', 'foot']);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('shown, the open row scrolls into view, and again when the open session changes', async () => {
+  // happy-dom's scrollIntoView is a no-op; the spy's contexts say which row was scrolled to.
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const { box, wrapper } = await mountTree(many(60), 's59');
+  await flushPromises();
+  expect(scroll).not.toHaveBeenCalled();
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  const scrolled = (): (string | undefined)[] =>
+    scroll.mock.contexts.map((el) => (el as HTMLElement).dataset['session']);
+  expect(scrolled()).toEqual(['s59']);
+  expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+  await wrapper.setProps({ active: 's30' });
+  await flushPromises();
+  expect(scrolled()).toEqual(['s59', 's30']);
+  await wrapper.setProps({ shown: false });
+  await wrapper.setProps({ active: 's1' });
+  await flushPromises();
+  expect(scrolled()).toEqual(['s59', 's30']);
+  await wrapper.setProps({ active: null, shown: true });
+  await flushPromises();
+  expect(scrolled()).toEqual(['s59', 's30']);
+  scroll.mockRestore();
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('shown before the rows arrive (a launch onto a session), the row scrolls in once drawn', async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const { box, wrapper } = await mountTree([], 's59');
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  expect(scroll).not.toHaveBeenCalled();
+  box.store.state.sessions = many(60);
+  await flushPromises();
+  expect(scroll.mock.contexts).toEqual([wrapper.get('[data-session="s59"]').element]);
+  // A later list update leaves the operator's own scrolling alone.
+  box.store.state.sessions = [...many(60), s('t', 2)];
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  scroll.mockRestore();
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a fold opening on the open row later scrolls nothing; showing the tree again does', async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const { box, wrapper } = await mountTree(fleet(), 'c');
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await wrapper.find('button.caret').trigger('click');
+  await flushPromises();
+  expect(wrapper.find('[data-session="c"]').exists()).toBe(false);
+  await wrapper.find('button.caret').trigger('click');
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(1);
+  await wrapper.setProps({ shown: false });
+  await wrapper.setProps({ shown: true });
+  await flushPromises();
+  expect(scroll).toHaveBeenCalledTimes(2);
+  scroll.mockRestore();
   wrapper.unmount();
   box.store.stop();
 });
