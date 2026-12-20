@@ -83,6 +83,10 @@ test('a write into a root that does not exist yet makes the root and records its
   writers.observe(toolStart('c1', 'Write', { file_path: join(base, 'fresh', 'files', 'r.md') }));
   expect((await stat(state.root)).isDirectory()).toBe(true);
   expect(writers.writer(join(base, 'fresh', 'files', 'r.md'))).toBe('c1');
+  // A write elsewhere does not make a missing root.
+  state.root = join(base, 'unmade', 'files');
+  writers.observe(toolStart('c1', 'Write', { file_path: join(base, 'elsewhere.md') }));
+  await expect(stat(join(base, 'unmade'))).rejects.toThrow('ENOENT');
   // A root that cannot be made (under a regular file) records nothing.
   await writeFile(join(base, 'plain'), 'x');
   state.root = join(base, 'plain', 'files');

@@ -51,10 +51,11 @@ const under = (root: string, path: string): string | undefined => {
 };
 
 // The root's real path. A write is seen before it runs, and the first one into a new folder comes
-// before anything has made the root, so it is made here as `shared.*` would make it on first use.
-const rootReal = (root: string): string | undefined => {
+// before anything has made the root, so it is made here as `shared.*` would make it on first use;
+// only for a write that names a path under it, so no other write creates it.
+const rootReal = (root: string, path: string): string | undefined => {
   const real = realOf(root);
-  if (real !== undefined) return real;
+  if (real !== undefined || under(root, path) === undefined) return real;
   try {
     mkdirSync(root, { recursive: true });
   } catch {
@@ -65,7 +66,7 @@ const rootReal = (root: string): string | undefined => {
 
 // The file's path under the root's real path, or undefined when it is outside the root.
 const inRoot = (root: string, path: string): string | undefined => {
-  const real = rootReal(root);
+  const real = rootReal(root, path);
   if (real === undefined) return undefined;
   const rel = under(root, path) ?? under(real, path);
   return rel === undefined ? undefined : real + sep + rel;
