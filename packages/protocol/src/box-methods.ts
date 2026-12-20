@@ -1,11 +1,14 @@
 import { guards } from './guards.ts';
 import type { PwaSample } from './pwa-sample.ts';
 import { pwaSample } from './pwa-sample.ts';
+import type { SharedMethods } from './shared-methods.ts';
+import { sharedMethods } from './shared-methods.ts';
 import { skillName } from './skill-name.ts';
 
 // The calls about the device and the box rather than a session (protocol.md § 7), merged into
 // `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
-// paired devices, the box's skills, and the PWA's resource meter samples.
+// paired devices, the box's skills, its shared folder (shared-methods.ts), and the PWA's
+// resource meter samples.
 
 // A paired device as the box lists it; `current` marks the caller's own device.
 export interface Device {
@@ -25,7 +28,7 @@ export interface Skill {
   body: string;
 }
 
-export interface BoxMethods {
+export interface BoxMethods extends SharedMethods {
   'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
   'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
   // The session this connection shows the operator, or null (ADR 0049). `visible` (ADR 0060 § 5)
@@ -76,6 +79,7 @@ const params: Params = {
   'skills.delete': (v): v is BoxMethods['skills.delete']['params'] =>
     isRecord(v) && skillName.is(v['name']),
   'pwa.sample': pwaSample.is,
+  ...sharedMethods.params,
 };
 
 export const boxMethods: { params: Params } = { params };

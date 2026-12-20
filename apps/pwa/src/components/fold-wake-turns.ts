@@ -8,12 +8,12 @@ import { foldToolRuns } from './fold-tool-runs.ts';
 // (ADR 0042 § 7, Rendering), so a manager's wakes don't crowd the operator's chat with it.
 // Folded after foldToolRuns, so a tool run inside the turn stays a fold inside this one; a run
 // never straddles a span's edge, since every row that opens or closes one is not a tool call.
-// The turn's `notify`, `ask`, answer and offered-file rows stay outside it, after its row, and so
-// does every reply it wrote when it has a notify (ADR 0063, build slice 1): the agent logs each
-// text block as its own `msg.assistant` row, so a reply split by tool calls is several rows, and
-// keeping only the last would hide the rest of what the manager says to the operator. Open, the
-// row shows every row of the turn in log order. A message the turn did not take as its own
-// is the operator's: it is never folded, and the span ends at it, whatever the store said.
+// The turn's `notify`, `ask`, answer, offered-file and `open` rows stay outside it, after its
+// row, and so does every reply it wrote when it has a notify (ADR 0063, build slice 1): the agent
+// logs each text block as its own `msg.assistant` row, so a reply split by tool calls is several
+// rows, and keeping only the last would hide the rest of what the manager says to the operator.
+// Open, the row shows every row of the turn in log order. A message the turn did not take as its
+// own is the operator's: it is never folded, and the span ends at it, whatever the store said.
 // `keepFrom` is the caller's hold, as foldToolRuns': a span with a row from that seq on stays
 // flat, so rows on screen (a wake's first rows, drawn before its turn started) never collapse
 // under an operator scrolled up into them. A turn whose rows all stay outside has no row, and
@@ -31,7 +31,14 @@ export interface WakeFold {
   text: string;
 }
 
-const outside = new Set(['notify', 'ask', 'ask.answered', 'manager.answered', 'file.offered']);
+const outside = new Set([
+  'notify',
+  'ask',
+  'ask.answered',
+  'manager.answered',
+  'file.offered',
+  'open',
+]);
 
 const firstSeq = (entry: TimelineEntry): number =>
   entry.kind === 'fold' ? (entry.rows[0]?.seq ?? entry.seq) : entry.seq;

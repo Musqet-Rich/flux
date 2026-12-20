@@ -46,9 +46,11 @@ const pushes =
   'running, it decides: your push: true is not sent and only an urgent blocked notify rings. ' +
   'Otherwise, you decide.';
 
-const files =
-  'When the operator asked for a deliverable they will want on their device, offer it with ' +
-  'flux_file_send; do not offer every file you touch.';
+// The shared folder (ADR 0063 § 9), named by its path at each spawn (appended-prompt.ts), so a
+// changed setting reaches the next spawn.
+const files = (folder: string): string =>
+  'When the operator asked for a deliverable they will want on their device, write it into the ' +
+  `shared folder ${folder}; the operator sees every file there. Do not copy every file you touch.`;
 
 const operatorReply =
   "When you are answering the operator's own message, your reply is the status: you need no " +
@@ -63,13 +65,14 @@ export interface FluxPromptOptions {
 // The prompt, then what is appended to it (the tree's lines and the Agent's role), if anything.
 const system = (appended?: string, options: FluxPromptOptions = {}): string => {
   const decision = options.ask === false ? decisions.off : decisions.on;
-  const base = [opening, decision, reports, pushes, files].join(' ');
+  const base = [opening, decision, reports, pushes].join(' ');
   return appended === undefined ? base : `${base}\n\n${appended}`;
 };
 
 export const fluxPrompt: {
   decisions: typeof decisions;
+  files: typeof files;
   operatorReply: string;
   pushes: string;
   system: typeof system;
-} = { decisions, operatorReply, pushes, system };
+} = { decisions, files, operatorReply, pushes, system };

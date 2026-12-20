@@ -255,6 +255,13 @@ const schema = `
     id INTEGER PRIMARY KEY CHECK (id = 1),
     since TEXT NOT NULL
   );
+  -- The session whose own Write or Edit call last wrote each file in the shared folder
+  -- (ADR 0063 § 9, shared/create-shared-writers.ts), keyed by the file's real absolute path.
+  CREATE TABLE IF NOT EXISTS shared_writers (
+    path TEXT PRIMARY KEY,
+    session TEXT NOT NULL,
+    ts TEXT NOT NULL
+  );
 `;
 
 // Columns a pre-release database lacks, added in place so a box paired before them keeps working.
@@ -343,6 +350,9 @@ const addedColumns = [
   { table: 'sessions', column: 'report_summary', type: 'TEXT' },
   { table: 'sessions', column: 'report_seq', type: 'INTEGER' },
   { table: 'sessions', column: 'report_at', type: 'TEXT' },
+  // 1 once the session is deleted (`sessions.archive` with `removeWorktree`, ADR 0063 slice 3),
+  // NULL otherwise and again after an unarchive.
+  { table: 'sessions', column: 'deleted', type: 'INTEGER' },
 ];
 
 const addMissingColumns = (db: DatabaseSync): void => {

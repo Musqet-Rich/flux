@@ -216,6 +216,7 @@ const servicesOptions = (config: DaemonConfig): ServicesOptions => ({
   dataDir: config.dataDir,
   claudeDir: config.claudeDir,
   reposDir: config.reposDir,
+  sharedFolder: `${config.home}/.flux/files`,
 });
 
 const env = (config: DaemonConfig) => ({
@@ -243,7 +244,14 @@ const emitter =
     transport: () => HostTransport,
     sinks: Pick<
       Services,
-      'router' | 'attention' | 'accountUsage' | 'delivery' | 'holds' | 'prPoller' | 'waits'
+      | 'router'
+      | 'attention'
+      | 'accountUsage'
+      | 'delivery'
+      | 'holds'
+      | 'prPoller'
+      | 'waits'
+      | 'sharedWriters'
     > & { update: Pick<DaemonUpdate, 'observe'> },
   ) =>
   (event: FluxEvent): void => {
@@ -259,6 +267,7 @@ const emitter =
     sinks.prPoller.observe(event);
     sinks.update.observe(event);
     sinks.waits.observe(event);
+    sinks.sharedWriters.observe(event);
   };
 
 // The three fan-out sinks the composition root wires once: logged events to devices + notifier, the
@@ -279,6 +288,7 @@ const signals = (
     | 'holds'
     | 'prPoller'
     | 'waits'
+    | 'sharedWriters'
   > & { update: Pick<DaemonUpdate, 'observe'> },
 ) => {
   const { context, router, attention } = services;
@@ -382,14 +392,14 @@ const boxSessions = (services: Services, supervisors: () => SupervisorPool): Box
 
 // A background PR wait's end is written as the `pr` source, an archived session left alone, and
 // a wait starting or ending moves the tree rows' chip (ADR 0058 §§ 3, 6).
+// The PR subscription's wakes (ADR 0063 § 7) go the same way.
 const connectPrWakes = (services: Services, supervisors: () => SupervisorPool): void => {
-  services.prWakes.connect({
-    send: async (session, text) => {
-      const record = services.sessions.get(session);
-      if (!record.archived) await supervisors().get(record).send(text, [], [], null, [], 'pr');
-    },
-    changed: services.attention.treeChanged,
-  });
+  const send = async (session: string, text: string): Promise<void> => {
+    const record = services.sessions.get(session);
+    if (!record.archived) await supervisors().get(record).send(text, [], [], null, [], 'pr');
+  };
+  services.prWakes.connect({ send, changed: services.attention.treeChanged });
+  services.prPoller.connectWake(send);
 };
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {

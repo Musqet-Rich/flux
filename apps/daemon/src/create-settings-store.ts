@@ -1,7 +1,8 @@
 import type { AgentSpec, FluxSettings } from '@flux/protocol';
 import { settings } from '@flux/protocol';
 import { statSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import { contextLevel } from './context-level.ts';
@@ -41,6 +42,8 @@ export interface SettingsStoreOptions {
   db: DatabaseSync;
   // The environment's repositories directory, the default until one is stored.
   reposDir: string;
+  // The shared folder's default (ADR 0063 § 9) until one is stored; `~/.flux/files` if omitted.
+  sharedFolder?: string;
 }
 
 // The seeded Help Agent's deny list before ADR 0042 § 20 added MultiEdit and NotebookEdit. A
@@ -65,6 +68,9 @@ const seededKey = 'defaults_seeded';
 const chainAgentsKey = 'chain_agents';
 const routingKey = 'routing';
 const askToolKey = 'ask_tool';
+// The shared folder (ADR 0063 § 9), its own row like the thresholds, so a rolled-back daemon
+// never meets the key in the `flux` row.
+const sharedKey = 'shared_folder';
 // The quiet-push settings (ADR 0060 § 3), their own row for the same reason as the thresholds.
 const quietKey = 'quiet_pushes';
 const quietDefaults = {
@@ -74,8 +80,11 @@ const quietDefaults = {
   pushDelayMinutes: 15,
 } satisfies Partial<FluxSettings>;
 
-const defaults = (reposDir: string): FluxSettings => ({
+const defaultShared = (): string => join(homedir(), '.flux', 'files');
+
+const defaults = (reposDir: string, sharedFolder: string): FluxSettings => ({
   reposDir,
+  sharedFolder,
   defaultHarness: 'claude',
   notifyOnAsk: true,
   // Progress is not pushed unless the operator asks for it (ADR 0060 § 3.4).
@@ -118,14 +127,22 @@ const parseQuiet = (value: unknown): Partial<FluxSettings> => {
 
 // The `flux` row in exactly the shape every daemon reads; the thresholds and the quiet-push
 // settings go in rows of their own.
-const split = (next: FluxSettings): { flux: string; thresholds: string; quiet: string } => {
-  const { contextHighTokens, contextRedTokens, ...rest } = next;
+const split = (
+  next: FluxSettings,
+): { flux: string; thresholds: string; quiet: string; shared: string } => {
+  const { contextHighTokens, contextRedTokens, sharedFolder, ...rest } = next;
   const { quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes, ...flux } = rest;
   return {
     flux: JSON.stringify(flux),
     thresholds: JSON.stringify({ contextHighTokens, contextRedTokens }),
     quiet: JSON.stringify({ quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes }),
+    shared: JSON.stringify({ sharedFolder }),
   };
+};
+
+const parseShared = (value: unknown): Partial<FluxSettings> => {
+  const { sharedFolder } = parse(value);
+  return sharedFolder === undefined ? {} : { sharedFolder };
 };
 
 // The saved-Agents row, validated whole through the protocol guard; an unknown key or a bad
@@ -167,6 +184,9 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
     patch.activeWindowMinutes ?? base.activeWindowMinutes ?? quietDefaults.activeWindowMinutes,
   pushDelayMinutes:
     patch.pushDelayMinutes ?? base.pushDelayMinutes ?? quietDefaults.pushDelayMinutes,
+  ...((patch.sharedFolder ?? base.sharedFolder) === undefined
+    ? {}
+    : { sharedFolder: patch.sharedFolder ?? base.sharedFolder }),
 });
 
 // The floors keep both levels meaningful: high at least 50k, red above high and at least 120k
@@ -208,6 +228,32 @@ const cleanReposDir = (patch: Partial<FluxSettings>): Partial<FluxSettings> => {
   return { ...patch, reposDir };
 };
 
+const exists = (path: string): boolean => {
+  try {
+    statSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Absolute and normalised like `reposDir`, but it need not exist yet: the daemon makes it on first
+// use. Something there that is not a directory is refused, since it could never be served.
+const cleanShared = (patch: Partial<FluxSettings>): Partial<FluxSettings> => {
+  if (patch.sharedFolder === undefined) return patch;
+  if (!patch.sharedFolder.startsWith('/')) {
+    throw new DaemonError('bad_params', 'sharedFolder must be an absolute path');
+  }
+  const sharedFolder = resolve(patch.sharedFolder);
+  if (exists(sharedFolder) && !isDirectory(sharedFolder)) {
+    throw new DaemonError('bad_params', `sharedFolder ${sharedFolder} is not a directory`);
+  }
+  return { ...patch, sharedFolder };
+};
+
+const clean = (patch: Partial<FluxSettings>): Partial<FluxSettings> =>
+  cleanShared(cleanReposDir(patch));
+
 const routingRow = (
   value: (row: string) => unknown,
   upsert: StatementSync,
@@ -236,28 +282,30 @@ const read = (base: FluxSettings, value: (row: string) => unknown): FluxSettings
     ...parse(value(key)),
     ...parseThresholds(value(thresholdsKey)),
     ...parseQuiet(value(quietKey)),
+    ...parseShared(value(sharedKey)),
   });
 
 export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
-  const base = defaults(options.reposDir);
+  const base = defaults(options.reposDir, options.sharedFolder ?? defaultShared());
   const value = (row: string): unknown => select.get(row)?.['value'];
   const get = (): FluxSettings => read(base, value);
   const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
   return {
     get,
     check: (patch) => {
-      cleanReposDir(patch);
+      clean(patch);
       checkThresholds(get(), patch);
     },
     set: (patch) => {
       checkThresholds(get(), patch);
-      const next = merge(get(), cleanReposDir(patch));
+      const next = merge(get(), clean(patch));
       const rows = split(next);
       upsert.run(key, rows.flux);
       upsert.run(thresholdsKey, rows.thresholds);
       upsert.run(quietKey, rows.quiet);
+      upsert.run(sharedKey, rows.shared);
       return next;
     },
     getAgents,

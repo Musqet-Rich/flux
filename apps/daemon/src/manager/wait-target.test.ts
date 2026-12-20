@@ -2,9 +2,9 @@ import { afterEach, expect, test, vi } from 'vitest';
 
 import { sessionWaitRig } from '../../test/session-wait-rig.ts';
 
-// `flux_session_wait` (ADR 0046 § 1) through the real control handler: each `until` met by the
+// The session wait (wait-target.ts, ADR 0046 § 1) over real stores: each `until` met by the
 // event that meets it, each early return, the wait that returns at once and the writes that keep
-// an `idle` wait waiting. The deadline, the cancel and the refusals are in wait-target-end.test.ts.
+// an `idle` wait waiting. The deadline and the cancel are in wait-target-end.test.ts.
 // `kid` starts running.
 
 const { setup, wait, notify, settle } = sessionWaitRig;
@@ -20,27 +20,17 @@ test('idle is met when the turn ends with nothing pending, and stops listening',
   expect(waiting.settled()).toBe(false);
   expect(rig.watching.count).toBe(1);
   rig.state('kid', 'idle');
-  const { outcome, text } = await waiting.answer;
+  const { outcome } = await waiting.answer;
   expect(outcome).toBe('met');
-  expect(text).toBe('met: kid is idle with nothing pending\nstate: idle');
   expect(rig.watching.count).toBe(0);
 });
 
-test('question is met when the session asks, and the result carries the ask', async () => {
+test('question is met when the session asks', async () => {
   const rig = setup();
   const waiting = wait(rig, 'question');
   void rig.handle({ type: 'ask', session: 'kid', question: 'Which database?', options: ['pg'] });
-  const { outcome, text } = await waiting.answer;
+  const { outcome } = await waiting.answer;
   expect(outcome).toBe('met');
-  const askId = rig.asks.openFor('kid')[0]?.askId;
-  expect(text).toBe(
-    [
-      'met: kid asked a question',
-      'state: waiting_user',
-      `waiting on ask ${String(askId)}: Which database? [options: pg]`,
-      'last: question 0m ago: Which database?',
-    ].join('\n'),
-  );
 });
 
 test.each(['done', 'blocked'] as const)(
@@ -52,11 +42,8 @@ test.each(['done', 'blocked'] as const)(
     await settle();
     expect(waiting.settled()).toBe(false);
     await notify(rig, kind, `status: it is ${kind}\nneeds: none\nnext: none`);
-    const { outcome, text } = await waiting.answer;
+    const { outcome } = await waiting.answer;
     expect(outcome).toBe('met');
-    expect(text).toBe(
-      `met: kid reported ${kind}\nstate: running\nlast: ${kind} 0m ago: it is ${kind}`,
-    );
   },
 );
 
@@ -86,18 +73,16 @@ test.each([
   const rig = setup();
   const waiting = wait(rig, until);
   await notify(rig, other, 'the other one');
-  const { outcome, text } = await waiting.answer;
+  const { outcome } = await waiting.answer;
   expect(outcome).toBe(other);
-  expect(text.split('\n')[0]).toBe(`ended early: kid reported ${other} (you waited for ${until})`);
 });
 
 test.each(['idle', 'done', 'blocked'] as const)('a %s wait ends early on an ask', async (until) => {
   const rig = setup();
   const waiting = wait(rig, until);
   void rig.handle({ type: 'ask', session: 'kid', question: 'May I?' });
-  const { outcome, text } = await waiting.answer;
+  const { outcome } = await waiting.answer;
   expect(outcome).toBe('asked');
-  expect(text.split('\n')[0]).toBe(`ended early: kid asked a question (you waited for ${until})`);
 });
 
 test.each(['question', 'done', 'blocked'] as const)(
@@ -106,22 +91,16 @@ test.each(['question', 'done', 'blocked'] as const)(
     const rig = setup();
     const waiting = wait(rig, until);
     rig.state('kid', 'idle');
-    const { outcome, text } = await waiting.answer;
+    const { outcome } = await waiting.answer;
     expect(outcome).toBe('idle');
-    expect(text.split('\n')[0]).toBe(
-      `ended early: kid is idle with nothing pending (you waited for ${until})`,
-    );
   },
 );
 
-test('a target already idle with nothing pending returns at once, with its last report', async () => {
+test('a target already idle with nothing pending returns at once', async () => {
   const rig = setup();
   await notify(rig, 'done', 'status: PR #210 merged\nneeds: none\nnext: none');
   rig.state('kid', 'idle');
-  expect(await wait(rig, 'idle').answer).toEqual({
-    outcome: 'met',
-    text: 'met: kid is idle with nothing pending\nstate: idle\nlast: done 0m ago: PR #210 merged',
-  });
+  expect(await wait(rig, 'idle').answer).toEqual({ outcome: 'met' });
   expect((await wait(rig, 'done').answer).outcome).toBe('idle');
   expect(rig.watching.count).toBe(0);
 });
@@ -129,15 +108,10 @@ test('a target already idle with nothing pending returns at once, with its last 
 test('an archived or ended target returns at once', async () => {
   const rig = setup();
   rig.state('kid', 'ended');
-  const ended = await wait(rig, 'idle').answer;
-  expect(ended.text.split('\n')).toEqual([
-    'ended early: kid ended (its agent is gone) (you waited for idle)',
-    'state: ended',
-  ]);
+  expect((await wait(rig, 'idle').answer).outcome).toBe('ended');
   rig.sessions.setArchived('kid', true);
   const archived = await wait(rig, 'question').answer;
   expect(archived.outcome).toBe('archived');
-  expect(archived.text.split('\n')[1]).toBe('state: ended (archived)');
 });
 
 test('a wait ends early when the session ends or is archived meanwhile', async () => {
@@ -148,9 +122,7 @@ test('a wait ends early when the session ends or is archived meanwhile', async (
   rig.state('kid', 'running');
   const archived = wait(rig, 'done');
   await rig.handle({ type: 'session.close', session: 'mgr', target: 'kid' });
-  expect((await archived.answer).text).toBe(
-    'ended early: kid was archived (you waited for done)\nstate: running (archived)',
-  );
+  expect((await archived.answer).outcome).toBe('archived');
 });
 
 test('a write held while the session compacts keeps an idle wait waiting', async () => {
@@ -165,20 +137,6 @@ test('a write held while the session compacts keeps an idle wait waiting', async
   rig.state('kid', 'running');
   rig.state('kid', 'idle');
   expect((await waiting.answer).outcome).toBe('met');
-});
-
-test('a held write is named in the result', async () => {
-  const rig = setup();
-  const sender = { kind: 'manager', manager: 'mgr' } as const;
-  rig.held.hold('kid', { seq: 9, sender, kind: 'write', prompt: 'go', files: [] });
-  rig.queued.set('kid', [{ seq: 5, source: 'manager:mgr' }]);
-  const waiting = wait(rig, 'question');
-  void rig.handle({ type: 'ask', session: 'kid', question: 'Now?' });
-  expect((await waiting.answer).text.split('\n').slice(1, 4)).toEqual([
-    'state: waiting_user',
-    'pending: held while it compacts: message 9 from manager mgr',
-    'pending: queued behind the turn: message 5 from manager mgr',
-  ]);
 });
 
 test('a send then a wait at once: the wait outlasts the turn the send started', async () => {
@@ -231,53 +189,4 @@ test('a done report logged while an archive runs meets the wait once a refused a
   expect(waiting.settled()).toBe(false);
   rig.waits.archiveFailed('kid');
   expect((await waiting.answer).outcome).toBe('met');
-});
-
-// A wait re-issued after a daemon restart (wait-again.ts) says when the first began.
-const start = Date.parse('2026-12-05T10:00:00Z');
-
-test('a re-issued done wait counts a done report logged since its first start', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(start);
-  const rig = setup();
-  const since = start - 60_000;
-  await notify(rig, 'done', 'status: shipped');
-  const { outcome, text } = await wait(rig, 'done', { since }).answer;
-  expect(outcome).toBe('met');
-  expect(text).toBe('met: kid reported done\nstate: running\nlast: done 0m ago: status: shipped');
-});
-
-test('a re-issued wait counts a done report since its first start though progress followed', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(start);
-  const rig = setup();
-  await notify(rig, 'done', 'status: shipped');
-  await notify(rig, 'info', 'status: tidying up');
-  const { outcome } = await wait(rig, 'done', { since: start }).answer;
-  expect(outcome).toBe('met');
-});
-
-test('a re-issued wait takes the first of a blocked and a done report since its start', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(start);
-  const rig = setup();
-  await notify(rig, 'blocked', 'status: stuck');
-  await notify(rig, 'done', 'status: shipped');
-  expect((await wait(rig, 'done', { since: start }).answer).outcome).toBe('blocked');
-});
-
-test('a done report from before the first start, or a fresh wait, does not count', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(start);
-  const rig = setup();
-  await notify(rig, 'done', 'status: shipped');
-  vi.setSystemTime(start + 60_000);
-  const before = wait(rig, 'done', { since: start + 1 });
-  const fresh = wait(rig, 'done');
-  await settle();
-  expect(before.settled()).toBe(false);
-  expect(fresh.settled()).toBe(false);
-  rig.state('kid', 'idle');
-  expect(await before.answer).toMatchObject({ outcome: 'idle' });
-  expect(await fresh.answer).toMatchObject({ outcome: 'idle' });
 });

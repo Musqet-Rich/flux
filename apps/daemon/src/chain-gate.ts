@@ -4,8 +4,8 @@
 // routes. `DaemonConfig.chainGate`, carried on the handler context, overrides it (tests turn it
 // off, or on explicitly); `open` reads that override, else `on`.
 //
-// Behind it: the tree rules (tree/: one root, only the field marshal opens a `chain` Agent, live
-// parent, no cycle, depth, 8 children), a `chain` manager's verbs narrowed to its subtree
+// Behind it: the tree rules (tree/: one root, live parent, no cycle, and the tiers by depth of
+// ADR 0063 § 1 with their caps of 8 Leads and 8 Builders per Lead, tree/tiers.ts), a `chain` manager's verbs narrowed to its subtree
 // (manager/chain-scope.ts), routing, delivery, holds, escalation and the tree rows' data.
 const on = true;
 

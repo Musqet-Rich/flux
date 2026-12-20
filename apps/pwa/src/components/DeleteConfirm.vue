@@ -8,8 +8,10 @@ import Icon from './Icon.vue';
 // The inline confirm behind "Delete…": what to remove, then, when the box refuses because the
 // worktree holds work that exists nowhere else (`dirty`), the same request again with the
 // box's account of what is at risk and an explicit "Discard changes". Escape cancels (useEscape).
+// From the archive (`archived`) the worktree always goes: keeping it would leave the session
+// already archived with nothing changed, so that delete would do nothing (ADR 0063).
 
-const props = defineProps<{ dirty: string | null; busy: boolean }>();
+const props = defineProps<{ dirty: string | null; busy: boolean; archived?: boolean }>();
 const emit = defineEmits<{ confirm: [options: DeleteOptions]; cancel: [] }>();
 
 const removeWorktree = ref(true);
@@ -32,7 +34,7 @@ useEscape(cancel);
   <form class="confirm" @submit.prevent="confirm(props.dirty !== null)">
     <template v-if="dirty === null">
       <p class="question">Delete this session?</p>
-      <label class="option">
+      <label v-if="!props.archived" class="option">
         <input v-model="removeWorktree" type="checkbox" />
         Remove worktree
       </label>

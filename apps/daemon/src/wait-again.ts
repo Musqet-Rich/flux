@@ -2,8 +2,8 @@ import { controlLost } from './control-lost.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
 
-// A wait carried across a daemon restart: flux_pr_wait and flux_session_wait (and flux_pr_status,
-// which may wait for a first poll) change nothing, so when the daemon drops the call they
+// A wait carried across a daemon restart: flux_pr_wait (and flux_pr, which may wait for a
+// first poll) changes nothing, so when the daemon drops the call they
 // reconnect and ask again with what is left of the original timeout. While the daemon is down
 // they back off, from a quarter second doubling to five, and give up when that time runs out,
 // answering `null` so the tool can say the wait was interrupted. Only a call that reached the

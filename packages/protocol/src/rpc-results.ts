@@ -13,6 +13,7 @@ import type {
   SessionSummary,
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
+import { sharedMethods } from './shared-methods.ts';
 import { summaryExtras } from './summary-extras.ts';
 import type { TreeChange } from './tree-methods.ts';
 
@@ -48,6 +49,7 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isString(v['updatedAt']) &&
   isOptional(v['archived'], isBoolean) &&
   isOptional(v['worktreeExists'], isBoolean) &&
+  isOptional(v['deleted'], isBoolean) &&
   isOptional(v['contextTokens'], isInteger) &&
   isOptional(v['contextLevel'], isString) &&
   isOptional(v['compactedAt'], isString) &&
@@ -169,6 +171,7 @@ export const rpcResults: ResultGuards = {
   'fs.list': (v): v is { entries: DirEntry[] } =>
     isRecord(v) && isArrayOf(v['entries'], isDirEntry),
   'repos.list': (v): v is { repos: Repo[] } => isRecord(v) && isArrayOf(v['repos'], isRepo),
+  ...sharedMethods.results,
   'pair.request': (v): v is { deviceId: string } => isRecord(v) && isString(v['deviceId']),
   'push.subscribe': isEmpty,
   'presence.set': isEmpty,

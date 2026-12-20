@@ -11,8 +11,9 @@ import type { Daemon } from './create-daemon.ts';
 import { createDaemon } from './create-daemon.ts';
 import { mcpControl } from './mcp-control.ts';
 
-// `flux_session_wait` (ADR 0046 § 1) on a whole daemon: its event fan-out wakes the wait, which a
-// manager sends and then calls at once over the real control socket, and the archive op wakes it.
+// The daemon's session wait (manager/wait-target.ts) on a whole daemon, as `flux send --wait`
+// (script.wait) asks for it over the real control socket straight after a send: its event fan-out
+// wakes the wait, and the archive op wakes it.
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
 const fixture = join(import.meta.dirname, '../test/fixtures/claude/session-two-turns.jsonl');
@@ -64,26 +65,29 @@ const setup = async () => {
   return { d, mgr: mgr.session, kid: kid.session, control: mcpControl(daemon.controlSocket) };
 };
 
-test('a manager sends and waits at once; the wait returns when that turn has ended', async () => {
+const sent = async (
+  control: ReturnType<typeof mcpControl>,
+  mgr: string,
+  kid: string,
+  text: string,
+) =>
+  ((await control({ type: 'session.send', session: mgr, target: kid, text })) as { seq: number })
+    .seq;
+
+test('a send then a wait at once: the wait returns when that turn has ended', async () => {
   const { mgr, kid, control } = await setup();
-  await control({ type: 'session.send', session: mgr, target: kid, text: 'go' });
-  const answer = await control({ type: 'session.wait', session: mgr, target: kid, until: 'idle' });
-  expect(answer).toEqual({
-    outcome: 'met',
-    text: `met: ${kid} is idle with nothing pending\nstate: idle`,
-  });
+  const after = await sent(control, mgr, kid, 'go');
+  const answer = await control({ type: 'script.wait', target: kid, after });
+  expect(answer).toMatchObject({ outcome: 'met', state: 'idle', dropped: false });
 });
 
 test('archiving the session ends a wait on it early, before its close reads as idle', async () => {
   process.env['FLUX_FAKE_HANG_PREFIX'] = 'hang';
   const { d, mgr, kid, control } = await setup();
   // A turn that never ends: only the archive can end the wait.
-  await control({ type: 'session.send', session: mgr, target: kid, text: 'hang on' });
-  const waiting = control({ type: 'session.wait', session: mgr, target: kid, until: 'done' });
+  const after = await sent(control, mgr, kid, 'hang on');
+  const waiting = control({ type: 'script.wait', target: kid, after });
   await call(d, 'sessions.archive', { session: kid });
   // The archive closes the agent first; that idle wakes nothing until the archive is done.
-  await expect(waiting).resolves.toEqual({
-    outcome: 'archived',
-    text: `ended early: ${kid} was archived (you waited for done)\nstate: idle (archived)`,
-  });
+  await expect(waiting).resolves.toMatchObject({ outcome: 'archived' });
 });

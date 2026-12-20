@@ -5,7 +5,9 @@ import { reportMode } from './report-mode.ts';
 // A manager cannot open another manager (§6): a named Agent flagged `manager` is refused before any
 // worktree is made. An unknown name falls through to the create op, which rejects it as bad_params.
 // A `chain` caller's open is judged by the tree rules instead (ADR 0042 § 1, tree/place-session.ts):
-// the field marshal may open a `chain` Agent, and the child's parent is set to the caller.
+// the child's parent is set to the caller and its role follows the caller's depth (ADR 0063 § 1),
+// whatever Agent it names: the Director's open is a Lead, a Lead's a Builder. A Builder is no
+// manager, so manager-control.ts refuses its open before this runs.
 export const openTarget = async (
   options: ManagerControlOptions,
   request: Extract<ManagerRequest, { type: 'session.open' }>,

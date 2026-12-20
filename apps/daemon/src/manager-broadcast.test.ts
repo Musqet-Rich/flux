@@ -93,11 +93,6 @@ const setup = () => {
     log,
     sessions,
     asks,
-    attachments: {
-      offer: () => Promise.reject(new Error('unused')),
-      remove: () => Promise.resolve(),
-      markSent: () => {},
-    },
     supervisor: (record: SessionRecord) =>
       fakeSupervisor(fake(record.session), sends, record.session),
     emit: (e) => {

@@ -36,7 +36,7 @@ const tool = (name: string): Tool =>
 // A status of a PR not read yet waits (at most 90 seconds) for the poll that reads it.
 test.each([
   ['flux_pr_wait', 'timeout'],
-  ['flux_pr_status', 'pending'],
+  ['flux_pr', 'pending'],
 ] as const)(
   "aborting pi's turn during %s ends the daemon-side wait, with no waiter or timer left",
   async (name, outcome) => {

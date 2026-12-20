@@ -81,13 +81,14 @@ test('a real question requeued under a repeat keeps it waking after new work', (
   expect(last(t)).toEqual(['needs', true, false]);
 });
 
-test("an archive's move keeps which waking was the flag's", () => {
+// An inbox move (a down manager's to its parent, delivery/manager-down.ts; an archived Lead's
+// captains no longer follow theirs, ADR 0063 § 1).
+test("an inbox move keeps which waking was the flag's", () => {
   const t = fresh();
   asked(t);
   delivered(t, 'e1');
   restated(t);
-  t.sessions.setArchived('g', true);
-  t.router.archived('g');
+  t.inbox.move('g', 'fm');
   expect(last(t, 'fm')).toEqual(['needs', true, true]);
   newWork(t);
   expect(last(t, 'fm')).toEqual(['needs', false, false]);
@@ -95,8 +96,7 @@ test("an archive's move keeps which waking was the flag's", () => {
   const over = fresh();
   asked(over);
   restated(over);
-  over.sessions.setArchived('g', true);
-  over.router.archived('g');
+  over.inbox.move('g', 'fm');
   newWork(over);
   expect(last(over, 'fm')).toEqual(['needs', true, false]);
 });
@@ -106,8 +106,7 @@ test('a flagged entry gone stale in flight comes back unflagged through a move',
   t.turn('c', { ...fromG(t), notifies: quietRig.done });
   t.wake('g', ['e1']);
   newWork(t);
-  t.sessions.setArchived('g', true);
-  t.router.archived('g');
+  t.inbox.move('g', 'fm');
   expect(doneIn(t, 'fm')).toEqual([true, false]);
 });
 

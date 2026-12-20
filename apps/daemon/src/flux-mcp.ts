@@ -12,12 +12,12 @@ import { prTools } from './pr-tools.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
-// flux_compact, flux_file_send (ADR 0036), flux_help and the PR tools flux_pr_status and
+// flux_compact, flux_help and the PR tools flux_pr and
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
-// gets no response; flux_ask's, a PR tool's or the manager tool flux_session_wait's also drops its
-// control connection, so the daemon's side ends too (the ask settles as aborted, the wait stops).
+// gets no response; flux_ask's or a PR tool's also drops its control connection, so the daemon's
+// side ends too (the ask settles as aborted, the wait stops).
 // A daemon restart under a call is told apart from a refusal (control-lost.ts): the waits reconnect
 // and carry on (wait-again.ts), any other tool says the call may not have completed.
 // Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started
@@ -96,25 +96,6 @@ const floorTools = [
     },
   },
   {
-    name: 'flux_file_send',
-    description:
-      'Offer the operator a file to download on their phone or laptop, from the chat. The file is copied at the call, so later edits do not change what they get. Use it for a deliverable they asked for (a report, an export, an image), not for every file you touch. Any regular file you can read, up to 50 MiB.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        path: {
-          type: 'string',
-          description: 'The file, absolute or relative to the working directory.',
-        },
-        note: {
-          type: 'string',
-          description: 'Optional one line shown with the file, e.g. what it is.',
-        },
-      },
-      required: ['path'],
-    },
-  },
-  {
     name: 'flux_help',
     description:
       'Look something up in the flux operator manual and get back just the relevant slice, so you need not hold the whole manual in context. Answers locally and instantly. Omit the query for an overview and the list of topics; ask for "what\'s new" for recent changes.',
@@ -130,15 +111,6 @@ const floorTools = [
   },
   ...prTools.definitions,
 ];
-
-// What the agent reads back from flux_file_send: the stored name and size, so it can tell the
-// operator what to look for in the chat.
-const offered = (result: unknown): string => {
-  const file = isRecord(result) ? result['attachment'] : undefined;
-  if (!isRecord(file) || !isString(file['name'])) return 'Offered the file to the operator.';
-  const size = typeof file['size'] === 'number' ? `, ${String(file['size'])} bytes` : '';
-  return `Offered ${file['name']}${size} to the operator; it is in the chat to download.`;
-};
 
 // What the agent reads back from flux_ask: the answer, prefixed when a manager session gave it
 // (ADR 0042 § 9) so the agent never mistakes it for the operator's own word.
@@ -182,12 +154,6 @@ const callFloorTool = async (
       isString(input['focus']) && input['focus'] !== '' ? { focus: input['focus'] } : {};
     await control({ type: 'compact', session, ...focus });
     return 'Compaction queued; it runs after this turn ends. This must be the last action in your turn.';
-  }
-  if (name === 'flux_file_send') {
-    const path = input['path'];
-    if (!isString(path) || path === '') throw new DaemonError('bad_params', 'path is required');
-    const note = isString(input['note']) ? { note: input['note'] } : {};
-    return offered(await control({ type: 'offer', session, path, ...note }));
   }
   if (isString(name) && prTools.names.includes(name))
     return prTools.call(control, session)(name, input, signal);

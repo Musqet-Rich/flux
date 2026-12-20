@@ -77,11 +77,6 @@ const setup = (answers: (number | Error)[], queued = true) => {
     log,
     sessions,
     asks: createAskRegistry(),
-    attachments: {
-      offer: () => Promise.reject(new Error('unused')),
-      remove: () => Promise.resolve(),
-      markSent: () => {},
-    },
     supervisor: (record) => fakeSupervisor(answers, calls, record.session),
     emit: (e) => {
       if (e.type === 'manager.acted') acted.push(e.session);

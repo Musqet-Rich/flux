@@ -1,6 +1,6 @@
 import { extname } from 'node:path';
 
-// The media type of a file the agent offers (`flux_file_send`, ADR 0036), read from its
+// The media type of a shared-folder file (`shared.read`, ADR 0063 § 9), read from its
 // extension the way a browser types a file the operator picks: an inbound attachment's `mime`
 // is the device's `File.type`, which is that same lookup. The device uses it to decide on a
 // thumbnail (attachment.isImage) and to type the Blob it saves or shares, so a short table of

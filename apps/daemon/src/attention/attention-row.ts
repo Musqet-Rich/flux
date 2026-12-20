@@ -27,8 +27,10 @@ export interface Run {
   wakeOnly: boolean;
 }
 
-// Audit rows (§ 17), never unread; `manager.answered` is § 9's sibling of `manager.acted`.
+// Audit rows (§ 17), never unread; `manager.answered` is § 9's sibling of `manager.acted`, and
+// `open` (ADR 0063 § 1.4) an info card on the parent.
 const audit = new Set([
+  'open',
   'routed',
   'escalated',
   'manager.acted',

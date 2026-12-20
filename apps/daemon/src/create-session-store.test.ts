@@ -278,3 +278,23 @@ test('the meter flag persists across a restart, lists only when on, and leaves u
     reopened.setMeter('nope', true);
   }).toThrow('no session nope');
 });
+
+test('the deleted mark persists across a restart, lists only when set, and an unarchive clears it', () => {
+  const db = openDatabase(':memory:');
+  const store = createSessionStore({ db, lastSeq: () => 0 });
+  store.create(input);
+  expect(store.list()[0]).not.toHaveProperty('deleted');
+  store.setArchived('s1', true, true);
+  const reopened = createSessionStore({ db, lastSeq: () => 0 });
+  expect(reopened.list()[0]).toMatchObject({ archived: true, deleted: true });
+  expect(reopened.get('s1').deleted).toBe(true);
+  // A later plain archive keeps the mark; only an unarchive clears it.
+  reopened.setArchived('s1', true);
+  expect(reopened.get('s1').deleted).toBe(true);
+  reopened.setArchived('s1', false);
+  expect(reopened.list()[0]).not.toHaveProperty('deleted');
+  expect(reopened.get('s1')).not.toHaveProperty('deleted');
+  expect(() => {
+    reopened.setArchived('nope', true, true);
+  }).toThrow('no session nope');
+});

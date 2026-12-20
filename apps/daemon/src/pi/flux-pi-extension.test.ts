@@ -72,17 +72,7 @@ const tool = (name: string): Tool =>
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual([
-    'flux_ask',
-    'flux_notify',
-    'flux_file_send',
-    'flux_pr_status',
-    'flux_pr_wait',
-  ]);
-  expect(registered['flux_file_send']?.parameters).toMatchObject({
-    type: 'object',
-    required: ['path'],
-  });
+  expect(Object.keys(registered)).toEqual(['flux_ask', 'flux_notify', 'flux_pr', 'flux_pr_wait']);
   expect(registered['flux_ask']?.parameters).toMatchObject({
     type: 'object',
     required: ['question'],
@@ -95,7 +85,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   expect(registered['flux_ask']?.promptGuidelines[0]).toContain('flux_ask');
   // The PR tools carry flux-mcp.ts's names, descriptions and schemas (pr-tools.ts), plus pi's own.
   const [status, wait] = prTools.definitions;
-  expect(registered['flux_pr_status']).toMatchObject({
+  expect(registered['flux_pr']).toMatchObject({
     description: status?.description,
     parameters: status?.inputSchema,
   });
@@ -103,7 +93,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
     description: wait?.description,
     parameters: wait?.inputSchema,
   });
-  expect(registered['flux_pr_status']?.promptGuidelines[0]).toContain('flux_pr_status');
+  expect(registered['flux_pr']?.promptGuidelines[0]).toContain('flux_pr');
   expect(registered['flux_pr_wait']?.promptGuidelines[0]).toContain('flux_pr_wait');
   expect(registered['flux_pr_wait']?.promptGuidelines[1]).toContain('background: true');
   expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
@@ -111,12 +101,7 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
 
 test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
   process.env['FLUX_ASK_TOOL'] = 'off';
-  expect(Object.keys(tools())).toEqual([
-    'flux_notify',
-    'flux_file_send',
-    'flux_pr_status',
-    'flux_pr_wait',
-  ]);
+  expect(Object.keys(tools())).toEqual(['flux_notify', 'flux_pr', 'flux_pr_wait']);
 });
 
 test('flux_ask blocks on the daemon and returns the answer; flux_notify returns at once', async () => {
@@ -174,39 +159,6 @@ test('flux_ask says when a manager session answered rather than the operator', a
   });
 });
 
-// flux_file_send (ADR 0036) sends an `offer` with the path as given and the note when there is
-// one, and tells the model the stored name; the daemon's refusal reaches it as a thrown error.
-test('flux_file_send offers the file over the control socket', async () => {
-  const offered = { id: 'a1', name: 'report.pdf', mime: 'application/pdf', size: 3, image: false };
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () => `${JSON.stringify({ ok: true, result: { attachment: offered } })}\n`,
-  );
-  process.env['FLUX_SESSION'] = 's1';
-  const registered = tools();
-  const sent = await registered['flux_file_send']?.execute('t1', {
-    path: 'out/report.pdf',
-    note: 'Figures',
-  });
-  expect(sent).toEqual({
-    content: [
-      { type: 'text', text: 'Offered report.pdf to the operator; it is in the chat to download.' },
-    ],
-    details: {},
-  });
-  await registered['flux_file_send']?.execute('t2', { path: '/tmp/a.txt', note: 4 });
-  expect(seen).toEqual([
-    { type: 'offer', session: 's1', path: 'out/report.pdf', note: 'Figures' },
-    { type: 'offer', session: 's1', path: '/tmp/a.txt' },
-  ]);
-  await expect(registered['flux_file_send']?.execute('t3', {})).rejects.toThrow('path is required');
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () => `${JSON.stringify({ ok: false, error: '/w/x is a directory; offer a single file' })}\n`,
-  );
-  await expect(tools()['flux_file_send']?.execute('t4', { path: 'x' })).rejects.toThrow(
-    'is a directory',
-  );
-});
-
 test('bad arguments and daemon failures are thrown, which pi reports to the model as errors', async () => {
   process.env['FLUX_CONTROL_SOCKET'] = await listen(
     () => `${JSON.stringify({ ok: false, error: 'no such session' })}\n`,
@@ -247,7 +199,7 @@ test('aborting the signal while flux_ask waits hangs up on the daemon and fails 
   await closed;
 });
 
-// flux_pr_status and flux_pr_wait (ADR 0045) send the same `pr.status` and `pr.wait` lines as
+// flux_pr and flux_pr_wait (ADR 0045) send the same `pr.status` and `pr.wait` lines as
 // flux-mcp.ts and read the daemon's answer back as the same text (pr-tools-text.ts).
 test('the PR tools forward to the daemon and read its answer back as text', async () => {
   // The status finds the PR not read yet; the wait runs out of time.
@@ -258,7 +210,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
   });
   process.env['FLUX_SESSION'] = 's1';
   const registered = tools();
-  const status = await registered['flux_pr_status']?.execute('t1', {
+  const status = await registered['flux_pr']?.execute('t1', {
     pr: 'https://github.com/o/r/pull/7',
   });
   expect(status?.content[0]?.text).toContain('has not read o/r#7 from GitHub yet');
@@ -272,7 +224,7 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
   await expect(
     registered['flux_pr_wait']?.execute('t3', { pr: 'o/r#7', until: 'soon' }),
   ).rejects.toThrow('until must be one of');
-  await expect(registered['flux_pr_status']?.execute('t4', { pr: 'seven' })).rejects.toThrow(
+  await expect(registered['flux_pr']?.execute('t4', { pr: 'seven' })).rejects.toThrow(
     'pr must be a pull request URL',
   );
   expect(seen).toEqual([

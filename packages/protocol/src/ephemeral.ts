@@ -44,6 +44,8 @@ export type Ephemeral =
       chain?: boolean;
       down?: boolean;
       wasUnder?: string;
+      // As `SessionSummary.tier`: a re-parent or a `chain` change can move the session's tier.
+      tier?: string;
     }
   // The session's Claude account changed: read at a spawn, or with a `rate_limit` reading after a
   // `/login` (summary-extras.ts). Restates the account and its usage whole, an absent field meaning
@@ -115,7 +117,8 @@ const isTreeFrame = (v: Record<string, unknown>): boolean =>
     : isOptional(v['parent'], isString) &&
       isOptional(v['chain'], isBoolean) &&
       isOptional(v['down'], isBoolean) &&
-      isOptional(v['wasUnder'], isString);
+      isOptional(v['wasUnder'], isString) &&
+      isOptional(v['tier'], isString);
 
 const isProgress = (v: Record<string, unknown>): boolean =>
   isOneOf(v['phase'], updatePhases) &&

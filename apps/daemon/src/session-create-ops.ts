@@ -7,8 +7,8 @@ import { ensureHelpRepo } from './ensure-help-repo.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { helpAgentSpec } from './help-agent-spec.ts';
 import { inside } from './inside.ts';
+import type { AgentResolution } from './resolve-agent.ts';
 import { resolveAgent } from './resolve-agent.ts';
-import { resolveChain } from './resolve-chain.ts';
 import { placeSession } from './tree/place-session.ts';
 
 // The two RPC-facing create operations (ADR 0008/0023), over the `createSession` primitive
@@ -20,22 +20,23 @@ import { placeSession } from './tree/place-session.ts';
 
 // Resolve a wire `sessions.create`: the repo under `reposDir` (the `inside` guard is lexical: it
 // rejects `..` traversal, while a symlink the operator put in `reposDir` is followed) and the Agent fields (inline → saved Agent →
-// default). An unknown `agent` name is `bad_params` here, before any worktree is made.
+// default). An unknown `agent` name is `bad_params` here, before any worktree is made. The tree
+// place decides `manager` and `chain` (tree/place-session.ts): a session's role follows its depth.
 const resolveParams = (
   ctx: HandlerContext,
   params: RpcMethods['sessions.create']['params'],
   opener: string | undefined,
 ): SessionSpec => {
   const agent = resolveAgent(params, ctx.settings.getAgents());
-  const manager = agent.manager === true;
-  const chain = resolveChain(ctx, { agent: params.agent, harness: params.harness, manager });
-  const resolution = { ...agent, ...chain };
-  const placed = placeSession(ctx, {
+  const { parent, ...flags } = placeSession(ctx, {
     opener,
     parent: params.parent,
-    manager,
-    chain: chain.chain === true,
+    agent: params.agent,
+    manager: agent.manager === true,
+    harness: params.harness,
   });
+  const resolution: AgentResolution = { ...agent, ...flags };
+  if (flags.manager === undefined) delete resolution.manager;
   const repo = inside(ctx.settings.get().reposDir, params.repo);
   return {
     repo,
@@ -44,7 +45,7 @@ const resolveParams = (
     harness: params.harness,
     ...(params.title === undefined ? {} : { title: params.title }),
     resolution,
-    ...placed,
+    ...(parent === undefined ? {} : { parent }),
   };
 };
 

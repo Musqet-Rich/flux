@@ -1,17 +1,19 @@
 import type { SessionSummary } from '@flux/protocol';
 
-// The managers a session may be put under (ADR 0042 §§ 1, 17), for a tree row's "Report to…"
-// and the create form's parent picker. The box checks every rule again; this only keeps the list
-// to what it would accept, so a pick is not a refusal:
+// The managers a session may be put under (ADR 0042 §§ 1, 17, with ADR 0063 § 1's tiers), for a
+// tree row's "Report to…" and the create form's parent picker. The box checks every rule again;
+// this only keeps the list to what it would accept, so a pick is not a refusal:
 // - a parent is a live `chain` manager: not archived, not down;
-// - with room: fewer than 8 children that are not archived;
-// - a `chain` session (a general, an orphaned general, a `chain` Agent being opened) goes only
-//   under the field marshal, since managers sit at depth 0 or 1 and there is one root; so does a
-//   plain 0025 manager (the caller passes `chain` for it), which the move makes a general;
-// - anything else goes under any of them: the field marshal, a general, an orphaned general;
+// - a `chain` session (a Lead, an orphaned Lead, a `chain` Agent being opened) goes only under the
+//   Director, which opens Leads only; so does a plain 0025 manager (the caller passes `chain` for
+//   it), which the move makes a Lead;
+// - anything else is a Builder and goes only under a Lead (an orphaned one too), never the
+//   Director itself;
+// - with room: fewer than 8 live children of the same tier, so a v1.8.0 Builder left under the
+//   Director holds no Lead's place;
 // - never under itself, the parent it already has, or anything beneath it, which would be a
 //   cycle (the box refuses one; the links are walked with a guard all the same).
-// The field marshal itself, and a general already under it, get nothing.
+// The Director itself, and a Lead already under it, get nothing.
 
 // What is being placed: an existing session, or one about to be created (no `session`).
 export interface Placing {
@@ -47,7 +49,8 @@ export const parentChoices = (
   const byId = new Map(sessions.map((s) => [s.session, s] as const));
   const placed = placing.session;
   const children = (manager: string): number =>
-    sessions.filter((s) => live(s) && s.parent === manager).length;
+    sessions.filter((s) => live(s) && s.parent === manager && (s.chain === true) === placing.chain)
+      .length;
   return sessions.filter(
     (s) =>
       live(s) &&
@@ -55,7 +58,7 @@ export const parentChoices = (
       s.down !== true &&
       s.session !== placing.parent &&
       (placed === undefined || !under(byId, s, placed)) &&
-      (!placing.chain || marshal(s)) &&
+      placing.chain === marshal(s) &&
       children(s.session) < maxChildren,
   );
 };

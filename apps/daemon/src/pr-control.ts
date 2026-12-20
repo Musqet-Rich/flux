@@ -12,7 +12,7 @@ import { prPollerSeed } from './pr-poller-seed.ts';
 import type { PrUntil } from './pr-wait-since.ts';
 import { prWaitSince } from './pr-wait-since.ts';
 
-// The daemon's side of the Flux PR tools (ADR 0045, Consequences): `pr.status` (flux_pr_status)
+// The daemon's side of the Flux PR tools (ADR 0045, Consequences): `pr.status` (flux_pr)
 // and `pr.wait` (flux_pr_wait) answer from what the one poller last read, so an agent learns its
 // PR's checks, reviews and merge without a GitHub call of its own. Asking adds the PR to the watch
 // list with the caller as an owner (§ 1), so from then on its session is told `pr.changed` too.

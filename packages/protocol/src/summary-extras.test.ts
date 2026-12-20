@@ -20,10 +20,12 @@ const summary = {
 
 const window = { name: 'five_hour', utilisation: 0.42, resetsAt: '2026-01-01T05:00:00.000Z' };
 
-const every: Pick<SessionSummary, 'account' | 'usage' | 'manager' | 'wasUnder' | 'prWait'> = {
+type Every = 'account' | 'usage' | 'manager' | 'tier' | 'wasUnder' | 'prWait';
+const every: Pick<SessionSummary, Every> = {
   account: { kind: 'oauth', email: 'someone@example.com', org: 'Example Org' },
   usage: [window, { ...window, name: 'seven_day', utilisation: 0.12 }],
   manager: true,
+  tier: 'lead',
   wasUnder: 'g1',
   prWait: 268,
 };
@@ -43,6 +45,8 @@ test.each([
   [{ usage: [{ ...window, resetsAt: 0 }] }, false],
   [{ manager: 'yes' }, false],
   [{ wasUnder: 1 }, false],
+  [{ tier: 'later_tier' }, true],
+  [{ tier: 1 }, false],
   [{ prWait: 0 }, false],
   [{ prWait: '268' }, false],
 ])('a summary with %j accepted=%s', (fields, expected) => {

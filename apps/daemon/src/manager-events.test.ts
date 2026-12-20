@@ -30,11 +30,6 @@ const setup = () => {
     log,
     sessions,
     asks: createAskRegistry(),
-    attachments: {
-      offer: () => Promise.reject(new Error('unused')),
-      remove: () => Promise.resolve(),
-      markSent: () => {},
-    },
     supervisor: () => ({}) as SessionSupervisor,
     emit: (e) => {
       emitted.push(e.type);

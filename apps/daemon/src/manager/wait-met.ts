@@ -1,13 +1,16 @@
 import type { SessionState } from '@flux/protocol';
 
-// When a `flux_session_wait` ends (ADR 0046 § 1), pure. `met` is what it waited for. Every other
-// end is an early return, for something that can't happen until someone acts: the session was
+// When a session wait ends (wait-target.ts, ADR 0046 § 1), pure. `met` is what it waited for. Every
+// other end is an early return, for something that can't happen until someone acts: the session was
 // archived or ended, it asked a question, it went idle with nothing pending, or it reported the
 // other of done and blocked. Null: keep waiting.
 
 export type WaitUntil = 'idle' | 'question' | 'done' | 'blocked';
 
 export type WaitEnd = 'met' | 'archived' | 'ended' | 'asked' | 'idle' | 'done' | 'blocked';
+
+// How a wait ended: one of the ends above, or its deadline or caller first.
+export type WaitOutcome = WaitEnd | 'timeout' | 'cancelled';
 
 export interface WaitLook {
   until: WaitUntil;

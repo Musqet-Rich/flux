@@ -1,15 +1,13 @@
 import { attachment } from '@flux/protocol';
 import type { FileHandle } from 'node:fs/promises';
 import { open, rm } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { extname, join } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 import type { Upload } from './attachment-upload.ts';
 import { attachmentUpload } from './attachment-upload.ts';
-import { copyOfferedFile } from './copy-offered-file.ts';
 import { DaemonError } from './daemon-error.ts';
 import { inside } from './inside.ts';
-import { mimeFromName } from './mime-from-name.ts';
 
 // Files the operator attaches to messages (ADR 0020, protocol.md § 7 `attach.*`). Rows live in
 // SQLite, bytes under `<dataDir>/attachments/<session>/<id>-<name>`, never in a worktree, so an
@@ -17,9 +15,9 @@ import { mimeFromName } from './mime-from-name.ts';
 // `begin`, an upload that never ended within 10 minutes and an attachment that was never
 // sent within 24 hours are deleted; a sent one stays until the session is deleted, which takes
 // the whole directory with it (a plain archive keeps it, so a reopened session shows it).
-// A file the agent offers (`flux_file_send`, ADR 0036) is the same kind of row, marked
-// `offered`: copied in whole at the call, complete from the start, and never swept, since its
-// `file.offered` event is what carries it, so it lives exactly as long as a sent one.
+// A file an agent offered before Flux 2.0 (`flux_file_send`, ADR 0036, removed by ADR 0063) is
+// the same kind of row, marked `offered`, and never swept, since its `file.offered` event is what
+// carries it, so it lives exactly as long as a sent one.
 
 export interface AttachmentRecord {
   id: string;
@@ -51,9 +49,6 @@ export interface AttachmentStore {
   // so one session's id never reaches another's file (`attach.read`, `attach.delete`).
   read: (id: string, offset: number, length: number, session?: string) => Promise<AttachmentSlice>;
   remove: (id: string, session?: string) => Promise<void>;
-  // Copies the file at `source` (absolute) in as an offered attachment of `session`; refuses a
-  // missing file, a directory, anything not a regular file and anything over the offer cap.
-  offer: (session: string, source: string) => Promise<AttachmentRecord>;
   // The complete attachments `ids` name, all belonging to `session`; `bad_params` otherwise.
   get: (session: string, ids: string[]) => AttachmentRecord[];
   markSent: (ids: string[], seq: number) => void;
@@ -73,7 +68,7 @@ const unsentWithinMs = 24 * 60 * 60 * 1000;
 
 // `[A-Za-z0-9._-]` only, so the name is safe in a path and on any shell; capped so a long
 // name cannot exceed a filesystem's limit once the id is prepended. The cut comes out of the
-// stem, so a long name keeps its extension, which types an offered file and opens a download.
+// stem, so a long name keeps its extension, which types the file and opens a download.
 const nameCap = 100;
 const extCap = 16;
 
@@ -124,7 +119,6 @@ const readSlice = async (
 
 interface Statements {
   insert: StatementSync;
-  insertOffered: StatementSync;
   byId: StatementSync;
   finish: StatementSync;
   sent: StatementSync;
@@ -137,9 +131,6 @@ interface Statements {
 const prepare = (db: DatabaseSync): Statements => ({
   insert: db.prepare(
     'INSERT INTO attachments (id, session, name, mime, size, hash, complete, sent_seq, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?)',
-  ),
-  insertOffered: db.prepare(
-    'INSERT INTO attachments (id, session, name, mime, size, hash, complete, sent_seq, offered, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, NULL, 1, ?)',
   ),
   byId: db.prepare('SELECT * FROM attachments WHERE id = ?'),
   finish: db.prepare('UPDATE attachments SET complete = 1, hash = ? WHERE id = ?'),
@@ -230,23 +221,6 @@ const uploading = (s: Shared): Pick<AttachmentStore, 'begin' | 'chunk' | 'end'> 
   },
 });
 
-// The source's own name, made safe, names the copy; the row goes in only once the bytes are all
-// there, so a refused or failed copy leaves nothing behind.
-const offer = async (s: Shared, session: string, source: string): Promise<AttachmentRecord> => {
-  const id = crypto.randomUUID();
-  const safe = safeName(basename(source));
-  const path = inside(s.dir, join(session, `${id}-${safe}`));
-  const { size, hash } = await copyOfferedFile(source, path, attachment.limits.offerBytes);
-  const mime = mimeFromName(safe);
-  try {
-    s.sql.insertOffered.run(id, session, safe, mime, size, hash, s.now().toISOString());
-  } catch (error) {
-    await rm(path, { force: true });
-    throw error;
-  }
-  return s.record(id);
-};
-
 // Open uploads of the session close first, so the directory is not recreated under a closing
 // handle after it has gone.
 const removeSession = async (s: Shared, session: string): Promise<void> => {
@@ -269,7 +243,6 @@ export const createAttachmentStore = (options: AttachmentStoreOptions): Attachme
       return readSlice(r, offset, length);
     },
     remove: async (id, session) => s.drop(s.record(id, session)),
-    offer: (session, source) => offer(s, session, source),
     get: (session, ids) =>
       ids.map((id) => {
         const r = s.record(id);

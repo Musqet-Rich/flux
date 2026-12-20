@@ -1,4 +1,4 @@
-import type { FluxEvent } from '@flux/protocol';
+import type { FluxEvent, PrChanged } from '@flux/protocol';
 
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
@@ -34,6 +34,9 @@ export interface PrPollerOptions {
   // A PR a session has a pending background wait on (ADR 0058): its ask never expires or is
   // trimmed, so the wait does not end as unwatched.
   pinned?: Pinned;
+  // What a poll logged to one owner about one PR, for the PR subscription (ADR 0063 § 7,
+  // pr-subscription.ts). Not called once the poller has halted; a throw is logged and ignored.
+  told?: (session: string, changes: PrChanged[]) => void;
 }
 
 export interface PrPoller {
@@ -232,10 +235,11 @@ const sighted = (
 };
 
 // Adds one owner to the watch list, its baseline seeded from what its log already says: one that
-// published the PR at `since`, or one that asked about it at `asked`. An owner already there
-// that asks again is marked as asking now; one that publishes it is kept from then on.
+// published the PR at `since`, or one that asked about it at `asked`, which counts what it reads
+// as told. An owner already there that asks again is marked as asking now; one that publishes it
+// is kept from then on.
 const watcher =
-  (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean) =>
+  (options: PrPollerOptions, cache: PrCache, live: (s: string) => boolean, known: PrKnown) =>
   (session: string, ref: PrRef, since?: string, asked?: string): void => {
     if (!live(session)) return;
     if (cache.asked(ref, session) !== undefined) {
@@ -243,7 +247,9 @@ const watcher =
       return;
     }
     const at = since ?? asked ?? (options.now?.() ?? new Date()).toISOString();
-    cache.watch(session, ref, prPollerSeed.one(options.log.prHistory(session), ref, at), asked);
+    const seeded = prPollerSeed.one(options.log.prHistory(session), ref, at);
+    const base = asked === undefined ? seeded : prPollerSeed.read(seeded, known.get(ref)?.state);
+    cache.watch(session, ref, base, asked);
   };
 
 // Watches each PR an event says was published. Called from the emitter of whatever logged the
@@ -259,20 +265,36 @@ const observer =
     }
   };
 
+// What a poll writes through, silent once the poller has halted: a poll in flight then logs
+// nothing, as agents are being stopped under it, and wakes no one. The subscription's `told` never
+// throws into a poll.
+const haltable = (
+  options: PrPollerOptions,
+  halted: () => boolean,
+): Pick<PrPollerFetchOptions, 'log' | 'told'> => ({
+  log: { append: (session, input) => (halted() ? null : options.log.append(session, input)) },
+  told: (session, changes) => {
+    if (halted()) return;
+    try {
+      options.told?.(session, changes);
+    } catch (error) {
+      console.error(`flux daemon: PR poller: waking ${session}: ${String(error)}`);
+    }
+  },
+});
+
 export const prPoller = (options: PrPollerOptions): PrPoller => {
-  const { log, store } = options;
+  const { store } = options;
   let halted = false;
   let stopped = false;
   const cache = prCache(guarded(store, () => stopped));
   const live = liveness(options.sessions);
   const intervalMs = options.intervalMs ?? defaultIntervalMs;
   const known = prKnown();
-  // A poll in flight when the daemon halts logs nothing: agents are being stopped under it.
-  const append: PrPollerFetchOptions['log']['append'] = (session, input) =>
-    halted ? null : log.append(session, input);
   const stamp = (): string => (options.now?.() ?? new Date()).toISOString();
   const tools = sighted(cache, known, stamp);
-  const fetcher = prPollerFetch({ ...options, ...tools, log: { append }, intervalMs, live });
+  const gate = haltable(options, () => halted);
+  const fetcher = prPollerFetch({ ...options, ...tools, ...gate, intervalMs, live });
   const polls = loop(
     options.schedule,
     async () => {
@@ -283,7 +305,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     },
     intervalMs,
   );
-  const watch = watcher(options, cache, live);
+  const watch = watcher(options, cache, live, known);
   return {
     start: () => {
       begin(options, cache, live);

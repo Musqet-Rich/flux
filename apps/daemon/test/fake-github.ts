@@ -19,6 +19,8 @@ export interface FakePr {
   // Check runs GitHub skipped (a job whose condition was not met).
   skipped?: string[];
   labels?: string[];
+  // `mergeable`; `MERGEABLE` when not set.
+  mergeable?: string;
   // `mergeStateStatus`; `CLEAN` when not set.
   mergeState?: string;
   reviews?: { state: string; author: string; submittedAt: string }[];
@@ -63,7 +65,7 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
   author: { login: pr.author ?? 'agent' },
   headRefName: 'feature',
   headRefOid: pr.head ?? 'sha1',
-  mergeable: 'MERGEABLE',
+  mergeable: pr.mergeable ?? 'MERGEABLE',
   mergeStateStatus: pr.mergeState ?? 'CLEAN',
   reviewDecision: null,
   labels: { nodes: (pr.labels ?? []).map((n) => ({ name: n })) },

@@ -75,9 +75,9 @@ test('setChain on makes a parentless plain manager the field marshal, adopting w
   sessions.setArchived('gone', true);
   add('other', { opener: 'gen' });
   const change = await setChain(ctx, { session: 'boss', chain: true });
-  // Eight fit under the child cap, oldest first; the ninth stays Unassigned and is named.
-  expect(change.adopted).toEqual(['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7']);
-  expect(change.unassigned).toEqual(['o8']);
+  // The Director takes Leads only (ADR 0063 § 1), so none of what it opened fits: all are named.
+  expect(change.adopted).toEqual([]);
+  expect(change.unassigned).toEqual(['o0', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o7', 'o8']);
   const at = tree(ctx);
   expect(at('boss')).toEqual({ parent: undefined, chain: true });
   expect([at('o8').parent, at('gone').parent, at('other').parent]).toEqual([
@@ -154,9 +154,9 @@ test('setParent on a plain manager makes it a general, adopting what it opened',
   const at = tree(ctx);
   expect([at('boss'), at('o').parent]).toEqual([{ parent: 'fm', chain: true }, 'boss']);
   expect(closed).toEqual(['boss']);
-  // A general sits only at depth 1.
+  // A Lead sits only under the Director (ADR 0063 § 1).
   add('boss2', { manager: true });
-  expect(() => setParent(ctx, { session: 'boss2', parent: 'gen' })).toThrow(/depth 1 at most/u);
+  expect(() => setParent(ctx, { session: 'boss2', parent: 'gen' })).toThrow(/opens Builders only/u);
 });
 
 test('setParent null unassigns a session, but never detaches a general', async () => {
@@ -196,15 +196,17 @@ test('the field marshal is never moved under an orphaned general', () => {
   add('old', chain);
   add('orph', { ...chain, parent: 'old' });
   ctx.sessions.setArchived('old', true);
-  expect(() => setParent(ctx, { session: 'fm', parent: 'orph' })).toThrow(/depth 1 at most/u);
+  expect(() => setParent(ctx, { session: 'fm', parent: 'orph' })).toThrow(/opens Builders only/u);
   expect(tree(ctx)('fm')).toEqual({ parent: undefined, chain: true });
 });
 
-test('setParent counts a full parent’s children, but never the session against itself', async () => {
+test('setParent obeys the tiers and counts a full Lead, but never the session against itself', async () => {
   const { ctx, add } = setup();
-  for (const i of [1, 2, 3, 4, 5, 6, 7]) add(`k${String(i)}`, { parent: 'fm' });
-  expect(() => setParent(ctx, { session: 'w', parent: 'fm' })).toThrow(/already has 8 children/u);
-  await expect(setParent(ctx, { session: 'k1', parent: 'fm' })).resolves.toEqual({
+  // A Builder never goes straight under the Director (ADR 0063 § 1).
+  expect(() => setParent(ctx, { session: 'w', parent: 'fm' })).toThrow(/opens Leads only/u);
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) add(`k${String(i)}`, { parent: 'gen' });
+  expect(() => setParent(ctx, { session: 'w', parent: 'gen' })).toThrow(/8 live Builders/u);
+  await expect(setParent(ctx, { session: 'k1', parent: 'gen' })).resolves.toEqual({
     adopted: [],
     unassigned: [],
   });
