@@ -115,6 +115,7 @@ const release = (session: string | null): void => {
         :active="active"
         :attention-capable="store.state.attentionCapable"
         :hears-chord="!phone"
+        :shown="!phone && !folded"
         @select="$emit('select', $event)"
         @create="$emit('create')"
         @archived="$emit('archived')"

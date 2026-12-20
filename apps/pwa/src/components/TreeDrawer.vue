@@ -128,6 +128,7 @@ const release = (session: string | null): void => {
           :active="active"
           :attention-capable="store.state.attentionCapable"
           :hears-chord="phone"
+          :shown="open"
           @select="choose"
           @create="create"
           @archived="archived"

@@ -97,6 +97,17 @@ test('opening moves focus to the open session in a modal dialog; Escape gives it
   done();
 });
 
+test('opening scrolls the open session into view in the drawer', async () => {
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const { wrapper, done } = await mountDrawer([s('a', 1), s('b', 2)], 'b');
+  expect(scroll).not.toHaveBeenCalled();
+  await trigger(wrapper).trigger('click');
+  await flushPromises();
+  expect(scroll.mock.contexts).toEqual([wrapper.get('[data-session="b"]').element]);
+  scroll.mockRestore();
+  done();
+});
+
 test('with no session open the title opens it too, focus on the drawer itself', async () => {
   const { wrapper, done } = await mountDrawer([s('a', 1)]);
   const title = wrapper.get('button.here');
