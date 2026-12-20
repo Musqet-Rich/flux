@@ -38,3 +38,18 @@ test('an escalation is a warning in words, an unknown reason as written', () => 
   });
   expect(text(ev('escalated', { reason: 'later' }))).toBe('Escalated to you: later');
 });
+
+test('an open names the tier, the title and the branch; an unknown tier as sent', () => {
+  const opened = {
+    session: 's2',
+    title: 'Fix login',
+    repo: '/r',
+    branch: 'fix',
+    harness: 'claude',
+  };
+  expect(text(ev('open', { ...opened, tier: 'lead', by: 's1' }))).toBe(
+    'Opened Lead Fix login on fix',
+  );
+  expect(text(ev('open', { ...opened, tier: 'builder' }))).toBe('Opened Builder Fix login on fix');
+  expect(text(ev('open', { ...opened, tier: 'later' }))).toBe('Opened later Fix login on fix');
+});

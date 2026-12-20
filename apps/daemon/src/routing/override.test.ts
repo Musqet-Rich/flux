@@ -28,7 +28,7 @@ const archive = (t: RouterHarness, session: string): void => {
   t.router.archived(session);
 };
 
-// A captain under `fm` itself, for the cap and the field marshal's own captains.
+// A captain under `fm` itself, a v1.8.0 shape (ADR 0063 § 1), for the field marshal's own captains.
 const captain = (t: RouterHarness, session: string): void => {
   t.sessions.create({
     session,
@@ -40,10 +40,6 @@ const captain = (t: RouterHarness, session: string): void => {
     harness: 'claude',
     parent: 'fm',
   });
-};
-
-const captains = (t: RouterHarness, sessions: string[]): void => {
-  for (const s of sessions) captain(t, s);
 };
 
 test('archiving a captain drops the entries about it with a note, and re-arms its context', () => {
@@ -61,38 +57,35 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
   expect(notified(t, 'c')).toBe('high');
 });
 
-test('archiving a general moves its inbox and its children to the next live ancestor', () => {
+// Under the tiers (ADR 0063 § 1) a Lead's heir is the Director, which takes no Builder: they go to
+// Unassigned with their entries dropped, and a re-armed context, as one with no room always did;
+// the Director gets a note for each, carrying what was dropped, so no report goes unread.
+test('archiving a general moves its inbox to the field marshal and its captains to Unassigned', () => {
   const t = routerHarness();
   t.turn('c', { notifies: [blocked] });
   t.turn('g', { provenance: ['wake'], notifies: [done] });
+  red(t, 'o');
   archive(t, 'g');
   expect(rows(t, 'fm')).toEqual([
-    ['c', 'blocked', 'queued'],
+    ['c', 'blocked', 'dropped'],
     ['g', 'done', 'dropped'],
     ['g', 'note', 'queued'],
     ['c', 'note', 'queued'],
     ['c2', 'note', 'queued'],
     ['o', 'note', 'queued'],
   ]);
-  expect(rows(t, 'g')).toEqual([]);
-  expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual(['fm', 'fm', 'fm']);
-  expect(t.entries('fm')[2]?.text).toBe(
-    'archived by the operator; its inbox and sessions move to you; 1 undelivered entry about it dropped | (1) done: status: s / needs: none / next: n',
+  expect(t.entries('fm')[3]?.text).toBe(
+    'c goes to Unassigned (was under g); 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
   );
-  expect(t.entries('fm')[3]?.text).toBe('now reports to you (was under g)');
-});
-
-test('a child the heir has no room for goes to Unassigned, its entries dropped', () => {
-  const t = routerHarness();
-  captains(t, ['x1', 'x2', 'x3', 'x4', 'x5']);
-  t.turn('o', { notifies: [blocked] });
-  red(t, 'o');
-  archive(t, 'g');
-  expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual(['fm', 'fm', null]);
-  expect(rows(t, 'fm').filter(([child]) => child === 'o')).toEqual([['o', 'blocked', 'dropped']]);
+  expect(t.entries('fm')[4]?.text).toBe('c2 goes to Unassigned (was under g)');
+  expect(rows(t, 'g')).toEqual([]);
+  expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual([null, null, null]);
+  expect(t.entries('fm')[2]?.text).toBe(
+    'archived by the operator; its inbox moves to you; 1 undelivered entry about it dropped | (1) done: status: s / needs: none / next: n',
+  );
   expect(notified(t, 'o')).toBe('high');
-  // Its "was under X" hint (§ 15), the moved ones having none; a parent again clears it.
-  expect(['c', 'o'].map((s) => t.sessions.get(s).wasUnder)).toEqual([undefined, 'g']);
+  // Their "was under X" hint (§ 15); a parent again clears it.
+  expect(['c', 'o'].map((s) => t.sessions.get(s).wasUnder)).toEqual(['g', 'g']);
   t.sessions.setParent('o', 'g2');
   expect(t.sessions.list().find((s) => s.session === 'o')).not.toHaveProperty('wasUnder');
 });
@@ -150,21 +143,6 @@ test('with the chain gate closed nothing moves', () => {
   archive(t, 'g');
   t.router.detaching('c', null);
   expect([parentOf(t, 'c'), rows(t, 'fm')]).toEqual(['g', []]);
-});
-
-test("a moved entry newer than the heir's own survives; an entry the heir already holds is dropped", () => {
-  const t = routerHarness();
-  t.turn('c', { writes: [t.from('fm', 'go')], notifies: [done] });
-  t.turn('c', { notifies: [blocked] });
-  t.turn('c2', { writes: [t.from('fm', 'a'), t.from('g', 'b')], notifies: [blocked] });
-  archive(t, 'g');
-  const states = rows(t, 'fm').filter(([, kind]) => kind !== 'note');
-  expect(states).toEqual([
-    ['c', 'done', 'superseded'],
-    ['c', 'blocked', 'queued'],
-    ['c2', 'blocked', 'queued'],
-  ]);
-  expect(rows(t, 'g').filter(([child]) => child === 'c2')).toEqual([['c2', 'blocked', 'dropped']]);
 });
 
 test('archiving the field marshal re-arms a captain whose context-high it held, once', () => {
@@ -230,5 +208,5 @@ test('a general the field marshal closed moves its inbox to it as "archived by y
   const t = routerHarness();
   t.sessions.setArchived('g', true);
   t.router.archived('g', 'fm');
-  expect(t.entries('fm')[0]?.text).toBe('archived by you; its inbox and sessions move to you');
+  expect(t.entries('fm')[0]?.text).toBe('archived by you; its inbox moves to you');
 });

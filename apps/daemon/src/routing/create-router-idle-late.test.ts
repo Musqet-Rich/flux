@@ -89,13 +89,12 @@ test('a requeued done is never absorbed by a later idle queued beside it', () =>
   expect(kinds(t, 'g')).toEqual([doneQueued, ...idleOnly]);
 });
 
-test("an archive's move keeps a done and the later idle beside it", () => {
+// The move a down manager's inbox makes to its parent (delivery/manager-down.ts).
+test('an inbox move keeps a done and the later idle beside it', () => {
   const { rig, t } = pendingIdle();
   rig.advance(30 * minute);
-  t.sessions.setArchived('g', true);
-  t.router.archived('g');
-  // Beside them, the archive's own note about the move.
-  expect(queuedAbout(t, 'fm', 'c')).toEqual(['done', 'idle', 'note']);
+  t.inbox.move('g', 'fm');
+  expect(queuedAbout(t, 'fm', 'c')).toEqual(['done', 'idle']);
 });
 
 test('new work clears the flag on a queued entry, and on one in flight if its wake fails', () => {

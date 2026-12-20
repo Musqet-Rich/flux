@@ -93,7 +93,7 @@ test('an orphaned general is adopted by the field marshal alone', async () => {
 
 test('Report to… re-parents the session and reads the list again', async () => {
   const { box, wrapper } = await mountTree(true);
-  expect(await reportTo(wrapper, 'T f')).toEqual(['T m', 'T g', 'T o']);
+  expect(await reportTo(wrapper, 'T f')).toEqual(['T g', 'T o']);
   await wrapper.get('[data-parent="g"]').trigger('click');
   await until(() => parentOf(box.store, 'f') === 'g');
   expect(box.calls('sessions.setParent')).toEqual([{ session: 'f', parent: 'g' }]);
@@ -176,12 +176,12 @@ test('a captain may be unassigned; what a new general could not adopt says so', 
   box.store.stop();
 });
 
-// The field marshal goes down and the orphan is archived: nowhere is left to go.
+// The orphan is archived (and the field marshal goes down): nowhere is left to go.
 const gone: Record<string, Partial<TreeSession>> = { m: { down: true }, o: { archived: true } };
 
 test('picking with nothing left to pick goes back to the menu', async () => {
   const { box, wrapper } = await mountTree(true, fleet());
-  expect(await reportTo(wrapper, 'T c')).toEqual(['T m', 'T o']);
+  expect(await reportTo(wrapper, 'T c')).toEqual(['T o']);
   box.store.state.sessions = fleet().map((x) => Object.assign(x, gone[x.session]));
   await flushPromises();
   expect(wrapper.findAll('[role="menuitem"]').map((b) => b.text())).toEqual(['Unassign']);

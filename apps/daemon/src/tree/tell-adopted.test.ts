@@ -25,7 +25,9 @@ const setup = () => {
   const sessions = createSessionStore({ db, lastSeq: stores.log.lastSeq });
   const add = (session: string, extra: object = {}) =>
     sessions.create({ ...row, harness: 'claude', session, ...extra });
-  add('fm', { manager: true, chain: true });
+  // `fm` is a Lead, so a Builder may be placed under it (ADR 0063 § 1).
+  add('top', { manager: true, chain: true });
+  add('fm', { manager: true, chain: true, parent: 'top' });
   add('w');
   add('v');
   const spawns = createReplySpawns();

@@ -1,6 +1,6 @@
 import type { SessionSummary } from '@flux/protocol';
 
-import { childCap } from '../tree/child-cap.ts';
+import { tiers } from '../tree/tiers.ts';
 import type { TreeIndex } from '../tree/tree-index.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 import type { UnchainPlan } from '../tree/unchain.ts';
@@ -40,18 +40,11 @@ const parentDown = (o: OverrideOptions, manager: string, told: Set<string>): Set
   return rearmed;
 };
 
-// Whether `heir` has room for `child` (§ 1's cap).
-const fits = (tree: TreeIndex, heir: string, child: string): boolean => {
-  try {
-    childCap(tree, heir, child);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-// A captain of an archived manager goes to the heir while it has room, with a note that logs the
-// move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone) and it
+// A captain of an archived manager goes to the heir while its tier allows it there and there is
+// room (tree/tiers.ts: since ADR 0063 § 1 a Lead's heir is the Director, which takes no Builder,
+// so in a tree built under the tiers it never does), with a note that logs the
+// move as `routed`; else to Unassigned, its entries dropped (its open asks to the phone), the heir
+// told in a note that names it and carries what was dropped, so no report is lost unread, and it
 // unrouted from then (§ 20), unless `done.rearmed` says that was done already, and it keeps the
 // archived manager for its "was under X" hint; its relay mark goes.
 const placeChild = (
@@ -61,7 +54,7 @@ const placeChild = (
   was: SessionSummary,
   done: { rearmed: ReadonlySet<string>; told: Set<string> },
 ): void => {
-  if (heir !== null && fits(treeIndex(o.sessions), heir, child.session)) {
+  if (heir !== null && tiers.fits(treeIndex(o.sessions), heir, child)) {
     o.sessions.setParent(child.session, heir);
     const note = {
       manager: heir,
@@ -72,7 +65,18 @@ const placeChild = (
     o.write(child.session, { copies: [], notes: [note] });
     return;
   }
-  releasedAsks(o, child.session, dropAbout(o, child.session), done.told);
+  const dropped = dropAbout(o, child.session);
+  releasedAsks(o, child.session, dropped, done.told);
+  if (heir !== null) {
+    const words = `${child.title} goes to Unassigned (was under ${was.title})`;
+    const note = {
+      manager: heir,
+      kind: 'note',
+      waking: false,
+      text: overrideNotes.dropped(words, dropped),
+    };
+    o.write(child.session, { copies: [], notes: [note] });
+  }
   o.marks.setRelay(child.session, null);
   o.sessions.clearParent(child.session, was.session);
   if (!done.rearmed.has(child.session)) unrouted(o, child.session);
@@ -87,9 +91,10 @@ const archivedBy = (tree: TreeIndex, by: string | undefined, to: string | null):
 };
 
 // The session was just archived (still in the tree, its `archived` set), by the operator or by
-// the manager `by`. A captain leaves with a note. A manager's entries about it are dropped with a note; its inbox moves to the next live
-// ancestor, or goes to the phone with none. A general's children follow its inbox in creation
-// order; the field marshal's generals become orphans and keep their captains.
+// the manager `by`. A captain leaves with a note. A manager's entries about it are dropped with a
+// note; its inbox moves to the next live ancestor, or goes to the phone with none. A general's
+// children are placed in creation order (placeChild), so under the tiers they go to Unassigned;
+// the field marshal's generals become orphans and keep their captains.
 const archived = (o: OverrideOptions, session: string, by?: string): void => {
   const tree = treeIndex(o.sessions);
   const record = tree.get(session);
@@ -102,10 +107,7 @@ const archived = (o: OverrideOptions, session: string, by?: string): void => {
   const told = new Set<string>();
   const rearmed = heir === null ? parentDown(o, session, told) : new Set<string>();
   if (heir !== null) {
-    const text = overrideNotes.dropped(
-      `${words}; its inbox and sessions move to you`,
-      dropAbout(o, session),
-    );
+    const text = overrideNotes.dropped(`${words}; its inbox moves to you`, dropAbout(o, session));
     o.write(session, { copies: [], notes: [{ manager: heir, kind: 'note', waking: false, text }] });
     o.inbox.move(session, heir);
   }

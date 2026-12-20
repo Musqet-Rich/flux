@@ -27,7 +27,13 @@ const mountMenu = async () => {
     'sessions.setParent': () => ({ adopted: [], unassigned: [] }),
   });
   const flat = s('f');
-  box.store.state.sessions = [s('m', { chain: true }), s('g', { chain: true, parent: 'm' }), flat];
+  // Under the tiers (ADR 0063 § 1) a flat session goes under a Lead only: `g` or `h`.
+  box.store.state.sessions = [
+    s('m', { chain: true }),
+    s('g', { chain: true, parent: 'm' }),
+    s('h', { chain: true, parent: 'm' }),
+    flat,
+  ];
   box.store.state.hierarchy = true;
   const wrapper = mount(TreeRowMenu, {
     props: { store: box.store, session: flat },
@@ -69,20 +75,20 @@ test('opens with the focus on Report to…, which lists the managers', async () 
   await wrapper.get('[role="menuitem"]').trigger('click');
   await flushPromises();
   expect(wrapper.get('[role="menu"]').attributes('aria-label')).toBe('Report T f to');
-  expect(wrapper.findAll('[role="menuitem"]').map((b) => b.text())).toEqual(['T m', 'T g']);
-  expect(focused()).toBe('T m');
+  expect(wrapper.findAll('[role="menuitem"]').map((b) => b.text())).toEqual(['T g', 'T h']);
+  expect(focused()).toBe('T g');
   done();
 });
 
 test('the arrow keys, Home and End walk the items, wrapping', async () => {
   const { wrapper, done } = await mountMenu();
   await reportTo(wrapper);
+  expect(await key(wrapper, 'ArrowDown')).toBe('T h');
   expect(await key(wrapper, 'ArrowDown')).toBe('T g');
-  expect(await key(wrapper, 'ArrowDown')).toBe('T m');
-  expect(await key(wrapper, 'ArrowUp')).toBe('T g');
-  expect(await key(wrapper, 'Home')).toBe('T m');
-  expect(await key(wrapper, 'End')).toBe('T g');
-  expect(await key(wrapper, 'x')).toBe('T g');
+  expect(await key(wrapper, 'ArrowUp')).toBe('T h');
+  expect(await key(wrapper, 'Home')).toBe('T g');
+  expect(await key(wrapper, 'End')).toBe('T h');
+  expect(await key(wrapper, 'x')).toBe('T h');
   done();
 });
 

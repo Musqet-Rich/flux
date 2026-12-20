@@ -31,6 +31,10 @@ export interface SummaryExtras extends AttentionSummary {
   // plain 0025 manager, whose tree row offers "Make a general under…" (ADR 0042 § 17). Absent
   // (never false) otherwise, and from older daemons.
   manager?: boolean;
+  // The session's tier (ADR 0063 § 1): a `SessionRole` today, loose so a later value never fails
+  // a cached guard. Absent for a plain 0025 manager, which is outside the tiers, and from older
+  // daemons. Not `role`, which the box keeps for an Agent's role prompt (ADR 0023 § 2).
+  tier?: string;
   // The manager this session was under when that manager's archive left it no room and sent it
   // to Unassigned (ADR 0042 § 15), for the row's "was under X" hint; cleared once it has a parent
   // again. Absent otherwise, and from older daemons.
@@ -58,6 +62,7 @@ const isExtras = (v: Record<string, unknown>): boolean =>
   isOptional(v['account'], isAccount) &&
   isOptional(v['usage'], isUsage) &&
   isOptional(v['manager'], isBoolean) &&
+  isOptional(v['tier'], isString) &&
   isOptional(v['wasUnder'], isString) &&
   isOptional(v['prWait'], (n): n is number => isInteger(n, 1));
 
