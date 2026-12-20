@@ -3,10 +3,10 @@ import { reactive, watch } from 'vue';
 import type { Store } from '../store/create-store.ts';
 import type { TreeRow } from '../tree/tree-types.ts';
 
-// The generals the operator folded in the session tree (ADR 0042 § 17), per daemon, and one map
+// The Leads the operator folded in the session tree (ADR 0042 § 17), per daemon, and one map
 // per store: the phone drawer's tree and the wide sidebar's are the same tree to the operator,
 // so a fold made in one holds in the other, and the switch chord skips the same rows in both.
-// With no daemon open there is nothing to fold. A general gone from its own daemon's list leaves
+// With no daemon open there is nothing to fold. A Lead gone from its own daemon's list leaves
 // no fold behind; leaving a daemon blanks the list with none open, which touches nothing; and a
 // daemon no longer paired takes all its folds with it.
 

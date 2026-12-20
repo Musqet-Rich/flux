@@ -3,11 +3,11 @@ import { fluxEvent } from '@flux/protocol';
 
 import type { ControlRequest } from './create-control-socket.ts';
 import type { ManagerControlOptions } from './manager/manager-types.ts';
-import type { WaitOutcome } from './manager/render-wait.ts';
+import type { WaitOutcome } from './manager/wait-met.ts';
 import { waitTarget } from './manager/wait-target.ts';
 
 // `flux send --wait` (ADR 0059's `flux send`, waited on): blocks until the target is idle with
-// nothing pending, asks, ends or is archived, through the managers' own wait (ADR 0046 § 1,
+// nothing pending, asks, ends or is archived, through the daemon's session wait (ADR 0046 § 1,
 // manager/wait-target.ts, `until: 'idle'`), so it costs nothing while it waits and ends when the
 // CLI hangs up. Then it reads what the turns after the send logged (`after`, the send's seq): the
 // last reply, the last report, and whether a turn ended on an error. It changes nothing, so a
@@ -76,9 +76,6 @@ const wait = async (
   const { outcome } = await waitTarget(
     options,
     {
-      type: 'session.wait',
-      session: target.session,
-      target: target.session,
       until: 'idle',
       ...(request.timeoutMs === undefined ? {} : { timeoutMs: request.timeoutMs }),
     },

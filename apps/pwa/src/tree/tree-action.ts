@@ -14,7 +14,7 @@ export type TreeAction = 'release' | 'resume-all';
 // restart (§ 12).
 const pausedSinceRestart = 'paused_since_restart';
 
-const managers: ReadonlySet<TreeRole> = new Set(['marshal', 'general']);
+const managers: ReadonlySet<TreeRole> = new Set(['director', 'lead']);
 
 const of = (row: TreeRow): TreeAction | null => {
   if (row.chip === 'held' || row.chip === 'paused') return 'release';

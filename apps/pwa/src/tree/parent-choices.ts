@@ -25,7 +25,7 @@ export interface Placing {
 const maxChildren = 8;
 
 const live = (s: SessionSummary): boolean => s.archived !== true;
-const marshal = (s: SessionSummary): boolean => s.parent === undefined;
+const director = (s: SessionSummary): boolean => s.parent === undefined;
 
 // Whether `placed` is `s` or one of its ancestors; a cycle in the links ends the walk.
 const under = (
@@ -58,7 +58,7 @@ export const parentChoices = (
       s.down !== true &&
       s.session !== placing.parent &&
       (placed === undefined || !under(byId, s, placed)) &&
-      placing.chain === marshal(s) &&
+      placing.chain === director(s) &&
       children(s.session) < maxChildren,
   );
 };

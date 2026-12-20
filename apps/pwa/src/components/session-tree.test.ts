@@ -24,11 +24,11 @@ const s = (session: string, at: number, extra: Partial<TreeSession> = {}): TreeS
   ...extra,
 });
 
-// A field marshal, a general under it with a captain, and one flat session.
-const fleet = (captain: Partial<TreeSession> = {}): TreeSession[] => [
-  s('m', 1, { chain: true, lastStatus: 'campaign on track' }),
+// A Director, a Lead under it with a Builder, and one flat session.
+const fleet = (builder: Partial<TreeSession> = {}): TreeSession[] => [
+  s('m', 1, { chain: true, lastStatus: 'work on track' }),
   s('g', 2, { chain: true, parent: 'm', state: 'running' }),
-  s('c', 3, { parent: 'g', ...captain }),
+  s('c', 3, { parent: 'g', ...builder }),
   s('f', 4),
 ];
 
@@ -58,6 +58,13 @@ test('draws Home first, the tree by role and depth, and the rest under Unassigne
   expect(depths).toEqual(['--depth: 0;', '--depth: 1;', '--depth: 2;', '--depth: 0;']);
   const icons = wrapper.findAll('li.row').map((li) => li.find('.head [data-icon]').exists());
   expect(icons).toEqual([true, true, true, false]);
+  // Each tier row names its role; the flat row `f` names none.
+  expect(wrapper.findAll('li.row .tier').map((t) => t.text())).toEqual([
+    'Director',
+    'Lead',
+    'Builder',
+  ]);
+  expect(row(wrapper, 'f')?.querySelector('.tier')).toBeNull();
   expect(wrapper.find('li.row.active [data-session]').attributes('data-session')).toBe('g');
   expect(wrapper.findAll('.chip').map((c) => c.text())).toEqual([
     'idle',
@@ -65,7 +72,7 @@ test('draws Home first, the tree by role and depth, and the rest under Unassigne
     'idle',
     'idle',
   ]);
-  expect(wrapper.find('.line').text()).toBe('campaign on track');
+  expect(wrapper.find('.line').text()).toBe('work on track');
   expect(wrapper.findAll('.head i').map((i) => i.text())).toEqual(['m', 'g', 'c', 'f']);
   wrapper.unmount();
   box.store.stop();
@@ -92,7 +99,7 @@ test('with no chain manager the tree is simply the session list', async () => {
   box.store.stop();
 });
 
-test('folding a general hides its captain and counts what is beneath', async () => {
+test('folding a Lead hides its Builder and counts what is beneath', async () => {
   const { box, wrapper } = await mountTree(fleet({ state: 'running' }));
   const caret = wrapper.find('button.caret');
   expect(caret.attributes('aria-expanded')).toBe('true');
@@ -127,7 +134,7 @@ test('a "needs you" holds its branch open, and a tap then drops the fold for goo
   box.store.stop();
 });
 
-test('a general with nothing beneath has no caret', async () => {
+test('a Lead with nothing beneath has no caret', async () => {
   const { box, wrapper } = await mountTree(fleet().slice(0, 2));
   expect(names(wrapper)).toEqual(['Home: T m', 'T g']);
   expect(wrapper.find('button.caret').exists()).toBe(false);
@@ -245,8 +252,8 @@ test("a switch to another daemon and back keeps the first daemon's unread counts
   store.stop();
 });
 
-// ADR 0058 § 6: a captain idle on a background PR wait shows the PR it waits on.
-test("a row waiting on a PR names the PR in its chip, and its folded general's counts", async () => {
+// ADR 0058 § 6: a Builder idle on a background PR wait shows the PR it waits on.
+test("a row waiting on a PR names the PR in its chip, and its folded Lead's counts", async () => {
   const { box, wrapper } = await mountTree(fleet({ attention: 'waiting_on_pr', prWait: 268 }));
   const chip = row(wrapper, 'c')?.querySelector('.chip');
   expect(chip?.textContent).toBe('waiting on PR #268');

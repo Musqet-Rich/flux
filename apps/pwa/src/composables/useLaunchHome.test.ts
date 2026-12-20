@@ -6,7 +6,7 @@ import { createRouter } from '../router/create-router.ts';
 import type { TreeSession } from '../tree/tree-types.ts';
 import { useLaunchHome } from './useLaunchHome.ts';
 
-// Launch opens Home, the field marshal (ADR 0042 § 17), once, from the sessions screen only.
+// Launch opens Home, the Director (ADR 0042 § 17), once, from the sessions screen only.
 
 const s = (session: string, extra: Partial<TreeSession> = {}): TreeSession => ({
   session,
@@ -49,17 +49,17 @@ const launch = (path: string) => {
   return { router, arrive, path: () => at, stop };
 };
 
-const fleet = [s('flat'), s('fm', { chain: true })];
+const fleet = [s('flat'), s('dir', { chain: true })];
 
-test('the first list from the sessions screen opens the field marshal, replacing the list', async () => {
+test('the first list from the sessions screen opens the Director, replacing the list', async () => {
   const app = launch('/');
   await app.arrive(fleet);
-  expect(app.router.current.route).toEqual({ name: 'session', session: 'fm' });
-  expect(app.path()).toBe('/s/fm');
+  expect(app.router.current.route).toEqual({ name: 'session', session: 'dir' });
+  expect(app.path()).toBe('/s/dir');
   app.stop();
 });
 
-test('a first hello with no field marshal, even an empty one, settles it: a later one moves nothing', async () => {
+test('a first hello with no Director, even an empty one, settles it: a later one moves nothing', async () => {
   const app = launch('/');
   await app.arrive([s('flat')]);
   expect(app.router.current.route).toEqual({ name: 'sessions' });

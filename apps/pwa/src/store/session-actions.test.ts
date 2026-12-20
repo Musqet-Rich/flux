@@ -107,13 +107,13 @@ test('rename sends the title and leaves the list to the session.renamed event', 
   store.stop();
 });
 
-// A plain manager made a general (ADR 0042 § 1): what it could not adopt is kept for the hint.
+// A plain manager made a Lead (ADR 0042 § 1): what it could not adopt is kept for the hint.
 const changes: Record<string, { adopted: string[]; unassigned: string[] }> = {
   p: { adopted: ['a'], unassigned: ['b', 'c'] },
   q: { adopted: ['c'], unassigned: [] },
 };
 const changeOf = (session: string) => changes[session] ?? { adopted: [], unassigned: [] };
-test('setParent keeps the sessions the new general left Unassigned, and reads the list', async () => {
+test('setParent keeps the sessions the new Lead left Unassigned, and reads the list', async () => {
   const { store, calls } = await pairedStore([], {
     'sessions.setParent': (p) => changeOf(p.session),
     'sessions.list': () => [listed],

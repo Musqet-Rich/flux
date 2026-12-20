@@ -59,8 +59,8 @@ export interface ManagerControlOptions {
   resolveRepo?: (repo: string, reach?: readonly string[]) => Promise<string>;
   // Each session's last report (ADR 0046 § 2), shown by the list; absent in tests that skip it.
   lastReports?: Pick<LastReports, 'get'>;
-  // The event fan-out's waits (ADR 0046 § 1), which `flux_session_wait` listens on; absent in
-  // tests that do not wait.
+  // The event fan-out's waits (ADR 0046 § 1), which the session wait (`flux send --wait`) and
+  // the kept `/compact`s listen on; absent in tests that do not wait.
   waits?: Pick<SessionWaits, 'watch'>;
   // A manager's `/compact` kept for a busy session until its next quiet moment (ADR 0056); absent
   // in tests that do not exercise it, where a busy session refuses the `/compact`. Typed here, not
@@ -81,7 +81,6 @@ export type ManagerRequest = Extract<
       | 'session.close'
       | 'session.rename'
       | 'session.read'
-      | 'session.wait'
       | 'session.answer'
       | 'events.read'
       | 'session.broadcast';

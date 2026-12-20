@@ -7,8 +7,9 @@ import { createAskRegistry } from '../create-ask-registry.ts';
 import { createControlHandler } from '../create-control-handler.ts';
 import { createSessionWaits } from './create-session-waits.ts';
 import type { WaitAnswer } from './wait-target.ts';
+import { waitTarget } from './wait-target.ts';
 
-// A manager's send and then its `flux_session_wait` at once (ADR 0046 § 1), through the real
+// A manager's send and then a session wait at once (wait-target.ts), through the real
 // supervisor and the fake agent replaying a real capture: the write counts as pending from the
 // moment the send returns, so an `idle` wait outlasts the turn it started, and a write folded
 // into a running turn keeps the wait going until the turn binder lets it go.
@@ -44,7 +45,7 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
     waits.observe,
   );
   h.sessions.create({ ...h.sessions.get('s1'), session: 'mgr', worktree: '/w/mgr', manager: true });
-  const handle = createControlHandler({
+  const options = {
     log: h.log,
     sessions: h.sessions,
     asks: createAskRegistry(),
@@ -60,18 +61,14 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
       throw new Error('unused');
     },
     getAgents: () => [],
-  });
+  };
+  const handle = createControlHandler(options);
   const send = async (text: string): Promise<number> => {
     const sent = await handle({ type: 'session.send', session: 'mgr', target: 's1', text });
     return (sent as { seq: number }).seq;
   };
   const wait = (): Promise<WaitAnswer> =>
-    handle({
-      type: 'session.wait',
-      session: 'mgr',
-      target: 's1',
-      until: 'idle',
-    }) as Promise<WaitAnswer>;
+    waitTarget(options, { until: 'idle' }, h.sessions.get('s1'));
   return { h, send, wait };
 };
 
@@ -81,10 +78,7 @@ test('send, then wait at once: the wait returns when the turn the send started h
   // The send has returned with the session already running: the write is not missed.
   expect(h.sessions.get('s1').state).toBe('running');
   const answer = await wait();
-  expect(answer).toEqual({
-    outcome: 'met',
-    text: 'met: s1 is idle with nothing pending\nstate: idle',
-  });
+  expect(answer).toEqual({ outcome: 'met' });
   expect(idles(h.emitted)).toHaveLength(1);
   expect(idles(h.emitted)[0]).toBeGreaterThan(seq);
   await h.supervisor.close();

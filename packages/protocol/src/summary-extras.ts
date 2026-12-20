@@ -28,7 +28,7 @@ export interface SummaryExtras extends AttentionSummary {
   // last read: a window past its `resetsAt` is stale. Absent until a reading.
   usage?: RateWindow[];
   // The session's Agent is a manager (ADR 0025), resolved at create; with no `chain` it is a
-  // plain 0025 manager, whose tree row offers "Make a general under…" (ADR 0042 § 17). Absent
+  // plain 0025 manager, whose tree row offers "Make a Lead under…" (ADR 0042 § 17). Absent
   // (never false) otherwise, and from older daemons.
   manager?: boolean;
   // The session's tier (ADR 0063 § 1): a `SessionRole` today, loose so a later value never fails

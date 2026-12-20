@@ -300,7 +300,7 @@ const save = async (): Promise<void> => {
         class="field trigger"
       >
         <input v-model="form.routing" type="checkbox" class="routing" :disabled="busy" />
-        <span>Route chain sessions to their managers instead of telling you</span>
+        <span>Route tree sessions to their managers instead of telling you</span>
       </label>
       <div v-if="askTool" v-show="show('flux-ask-tool')" data-setting="flux-ask-tool" class="field">
         <label class="trigger">

@@ -1,15 +1,15 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-// The daemon side of `flux_session_wait` (ADR 0046 § 1): a sink on the daemon's event fan-out
-// (create-daemon.ts) that hands each logged event to the waits on its session, so a wait costs
-// nothing while nothing happens and wakes the moment something does. Two things log no event and
-// are said here instead: an archive (session-lifecycle.ts), and the supervisor letting go of writes
-// no turn took (supervisor-turns.ts). While an archive runs, the session's events still reach its
-// waits but marked `quiet`, so a report is noted and nothing is looked at: the agent's close does
-// not end a wait as a plain idle. The archive's end says `archived` once it has succeeded or,
-// refused, `settled`, for one look at the session as it then is. Archives may overlap, so they are
-// counted, and the session is quiet until the last has ended.
+// The daemon's session waits (ADR 0046 § 1; `flux send --wait` and the kept `/compact`s): a sink on
+// the daemon's event fan-out (create-daemon.ts) that hands each logged event to the waits on its
+// session, so a wait costs nothing while nothing happens and wakes the moment something does. Two
+// things log no event and are said here instead: an archive (session-lifecycle.ts), and the
+// supervisor letting go of writes no turn took (supervisor-turns.ts). While an archive runs, the
+// session's events still reach its waits but marked `quiet`, so a report is noted and nothing is
+// looked at: the agent's close does not end a wait as a plain idle. The archive's end says
+// `archived` once it has succeeded or, refused, `settled`, for one look at the session as it then
+// is. Archives may overlap, so they are counted, and the session is quiet until the last has ended.
 
 // Called with each known event logged for the watched session, `archived` once it is archived, and
 // `settled` when its supervisor let go of writes still waiting for a turn. `quiet` while an archive

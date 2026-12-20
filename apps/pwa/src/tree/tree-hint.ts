@@ -2,7 +2,7 @@ import type { SessionSummary } from '@flux/protocol';
 
 // The hint on an Unassigned row (ADR 0042 §§ 1, 15): "was under X" for a session the archive of
 // its manager X left with no room (`wasUnder`, from the box), else "not adopted by X" for one a
-// manager X made a general here could not adopt (`left`, this device's answer). None once the
+// manager X made a Lead here could not adopt (`left`, this device's answer). None once the
 // session has a parent again. X is named by its title, archived or not, or by its id when gone.
 
 export const treeHint = (
