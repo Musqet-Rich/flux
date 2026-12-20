@@ -7,9 +7,9 @@ import { settingsFixture } from '../../test/settings-fixture.ts';
 import { until } from '../../test/until.ts';
 import NewSessionView from './NewSessionView.vue';
 
-// The create form's parent picker (ADR 0042 § 17): only while the box takes the tree calls; the
-// managers with room for a session, the field marshal alone for a `chain` Agent, none for a
-// plain manager Agent; the pick sent as `parent`.
+// The create form's parent picker (ADR 0042 § 17, ADR 0063 § 1): only while the box takes the
+// tree calls; the Leads with room for a Builder, a plain manager Agent's too, and the field marshal
+// alone for a `chain` Agent; the pick sent as `parent`.
 
 const s = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary => ({
   session,
@@ -61,30 +61,29 @@ test('no picker while the box does not take the tree calls', async () => {
   box.store.stop();
 });
 
-test('lists the managers, the field marshal alone for a chain Agent, none for a plain one', async () => {
+test('lists the Leads, the field marshal alone for a chain Agent', async () => {
   const { box, wrapper } = await mountForm(true);
   expect(wrapper.get('label[for="new-parent"]').text()).toBe('Reports to (optional)');
-  expect(options(wrapper)).toEqual(['Unassigned', 'T m', 'T g']);
+  expect(options(wrapper)).toEqual(['Unassigned', 'T g']);
   await wrapper.get('#new-agent').setValue('general');
   expect(wrapper.get('label[for="new-parent"]').text()).toBe('Make a general under');
   expect(options(wrapper)).toEqual(['T m']);
   expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('m');
   await wrapper.get('#new-agent').setValue('boss');
-  expect(wrapper.find('#new-parent').exists()).toBe(false);
+  expect(options(wrapper)).toEqual(['Unassigned', 'T g']);
   wrapper.unmount();
   box.store.stop();
 });
 
-test('sends the pick as parent, kept while a plain manager Agent hides the picker', async () => {
+test('sends the pick as parent, kept across an Agent change that still offers it', async () => {
   const { box, wrapper } = await mountForm(true);
   await wrapper.get('#new-parent').setValue('g');
   await wrapper.get('#new-agent').setValue('boss');
-  await wrapper.get('#new-agent').setValue('');
   expect(wrapper.get<HTMLSelectElement>('#new-parent').element.value).toBe('g');
   await wrapper.get('#new-prompt').setValue('go');
   await wrapper.get('form').trigger('submit');
   await until(() => box.calls('agent.send').length === 1);
-  expect(box.calls('sessions.create')[0]).toMatchObject({ parent: 'g' });
+  expect(box.calls('sessions.create')[0]).toMatchObject({ parent: 'g', agent: 'boss' });
   wrapper.unmount();
   box.store.stop();
 });

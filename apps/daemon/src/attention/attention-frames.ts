@@ -12,7 +12,13 @@ export interface AttentionFrames {
 }
 
 const treeKey = (s: SessionSummary): string =>
-  JSON.stringify({ parent: s.parent, chain: s.chain, down: s.down, wasUnder: s.wasUnder });
+  JSON.stringify({
+    parent: s.parent,
+    chain: s.chain,
+    down: s.down,
+    wasUnder: s.wasUnder,
+    tier: s.tier,
+  });
 
 const parentFrame = (s: SessionSummary): Ephemeral => ({
   type: 'session.parent',
@@ -21,6 +27,7 @@ const parentFrame = (s: SessionSummary): Ephemeral => ({
   ...(s.chain === true ? { chain: true } : {}),
   ...(s.down === true ? { down: true } : {}),
   ...(s.wasUnder === undefined ? {} : { wasUnder: s.wasUnder }),
+  ...(s.tier === undefined ? {} : { tier: s.tier }),
 });
 
 export const attentionFrames = (emit: (data: Ephemeral) => void): AttentionFrames => {

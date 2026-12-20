@@ -4,6 +4,8 @@ import { guards } from './guards.ts';
 import { isCodeRef } from './is-code-ref.ts';
 import type { RoutingPayloads } from './routing-payloads.ts';
 import { routingPayloads } from './routing-payloads.ts';
+import type { OpenPayload } from './tree-methods.ts';
+import { treeMethods } from './tree-methods.ts';
 
 // Payload shapes and guards for every event type (protocol.md § 5). One guard per type, looked up
 // by the envelope guard in flux-event.ts. Adding an event means a type, a guard and a test here.
@@ -62,7 +64,9 @@ export interface ChangedFile {
 }
 
 // The routing audit events (`routed`, `wake`, `escalated`, ADR 0042 § 16): routing-payloads.ts.
+// `open`, a session joining the tree (ADR 0063 § 1.4), is tree-methods.ts's.
 export interface EventPayloads extends RoutingPayloads {
+  open: OpenPayload;
   'session.created': {
     repo: string;
     worktree: string;
@@ -229,9 +233,9 @@ export interface EventPayloads extends RoutingPayloads {
   'write.dropped': { seq: number; by: string; manager?: string; reason: string };
   // A pull request the session watches changed on GitHub (the daemon's PR poller, ADR 0045).
   // `repo` is `owner/name`; `change` is an open set (`merged`, `closed`, `checks_failed`,
-  // `checks_passed`, `review`, `head` today); `headSha` the PR's head when it was seen. Each
-  // review is told once, as its own `review` carrying its state, author and time; a
-  // `checks_failed` carries the names of the checks that failed.
+  // `checks_passed`, `review`, `head`, `conflict` (ADR 0063 § 7) today); `headSha` the PR's
+  // head when it was seen. Each review is told once, as its own `review` carrying its state,
+  // author and time; a `checks_failed` carries the names of the checks that failed.
   'pr.changed': PrChanged;
   raw: { agent: string; data: unknown };
 }
@@ -277,6 +281,7 @@ const isChangedFile = (v: unknown): v is ChangedFile =>
 
 export const eventPayloads: PayloadGuards = {
   ...routingPayloads,
+  open: treeMethods.openEvent,
   'session.created': (v): v is EventPayloads['session.created'] =>
     isRecord(v) &&
     isString(v['repo']) &&

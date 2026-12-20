@@ -1,3 +1,4 @@
+import type { PrChanged } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { createEventLog } from '../src/create-event-log.ts';
@@ -29,6 +30,8 @@ export interface PrPollerHarness extends Pick<ContextTrackerHarness, 'db' | 'log
   changes: (session: string) => unknown[];
   // The poller's clock: a test moves it forward by setting `ms`.
   clock: { ms: number };
+  // What each poll handed the PR subscription (ADR 0063 § 7), per owner, in order.
+  told: [string, PrChanged[]][];
 }
 
 const start = Date.parse('2026-12-04T20:00:00Z');
@@ -51,27 +54,39 @@ const publisher = (db: DatabaseSync) => (session: string, repo: string, number: 
 type Pin = NonNullable<PrPollerOptions['pinned']>;
 const none: Pin = () => false;
 
+// What the poller hands out: the delays it schedules (and which are pending), and its `told`.
+const recorder = () => {
+  const told: [string, PrChanged[]][] = [];
+  const delays: number[] = [];
+  const timers = new Set<number>();
+  const schedule: PrPollerOptions['schedule'] = (_run, ms) => {
+    const id = delays.push(ms);
+    timers.add(id);
+    return () => {
+      timers.delete(id);
+    };
+  };
+  const record = (session: string, changes: PrChanged[]): void => {
+    told.push([session, changes]);
+  };
+  return { told, record, delays, timers, schedule };
+};
+
 export const prPollerHarness = (existing?: DatabaseSync, pinned: Pin = none): PrPollerHarness => {
   const { db, log, sessions } = contextTrackerHarness(existing);
   const github = fakeGitHub();
   const clock = { ms: start };
   const now = () => new Date(clock.ms);
-  const delays: number[] = [];
-  const timers = new Set<number>();
+  const { told, record, delays, timers, schedule } = recorder();
   const poller = prPoller({
     log,
     sessions,
     store: prWatchStore(db),
     graphql: github.graphql,
-    schedule: (_run, ms) => {
-      const id = delays.push(ms);
-      timers.add(id);
-      return () => {
-        timers.delete(id);
-      };
-    },
+    schedule,
     now,
     pinned,
+    told: record,
   });
   const published = publisher(db);
   const publish = (session: string, repo: string, number: number): void => {
@@ -97,5 +112,6 @@ export const prPollerHarness = (existing?: DatabaseSync, pinned: Pin = none): Pr
     publishedAt,
     changes,
     clock,
+    told,
   };
 };

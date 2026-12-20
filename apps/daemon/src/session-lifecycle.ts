@@ -198,7 +198,9 @@ const archiveNow = async (
   }
   // Read again after the awaits, so of two archives that overlap only the first moves anything.
   const already = ctx.sessions.get(record.session).archived;
-  ctx.sessions.setArchived(record.session, true);
+  // Its worktree removed, it is deleted: nothing is left to do with it, so the device lists it
+  // nowhere (ADR 0063).
+  ctx.sessions.setArchived(record.session, true, params.removeWorktree === true);
   told.archived = true;
   // Its waiting pushes go (ADR 0060 § 2.5).
   ctx.pushes?.cancel(record.session);

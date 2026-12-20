@@ -61,10 +61,32 @@ test("a wake turn's rows, its tool runs folded inside, sit behind one row", () =
   ]);
 });
 
-test('with a notify, it and the last reply stay out, in log order when open', () => {
+test('with a notify, it and every reply stay out, in log order when open', () => {
   const rows = [wake(1), user(2), say(3), say(4), notify(5), state(6)];
   expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
-    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:msg.assistant 5:notify 6:session.state] kept [4:msg.assistant 5:notify]',
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:msg.assistant 5:notify 6:session.state] kept [3:msg.assistant 4:msg.assistant 5:notify]',
+  ]);
+});
+
+test('a reply split by tool calls keeps each text row, in order, with the runs folded inside', () => {
+  const rows = [
+    wake(1),
+    user(2),
+    say(3),
+    start(4),
+    end(5),
+    start(6),
+    end(7),
+    say(8),
+    start(9),
+    end(10),
+    start(11),
+    end(12),
+    say(13),
+    notify(14),
+  ];
+  expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 7:fold 8:msg.assistant 12:fold 13:msg.assistant 14:notify] kept [3:msg.assistant 8:msg.assistant 13:msg.assistant 14:notify]',
   ]);
 });
 

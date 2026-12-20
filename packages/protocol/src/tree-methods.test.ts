@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 
+import { eventPayloads } from './event-payloads.ts';
 import { rpcMethods } from './rpc-methods.ts';
 import { rpcResults } from './rpc-results.ts';
-import type { TreeChange, TreeMethods } from './tree-methods.ts';
+import type { OpenPayload, TreeChange, TreeMethods } from './tree-methods.ts';
 
 // The operator's tree calls (ADR 0042 § 1): their params on the box, and `TreeChange` on the
 // device for both.
@@ -36,4 +37,27 @@ test.each([
 ])('a TreeChange result %j accepted=%s', (value, expected) => {
   expect(rpcResults['sessions.setChain'](value)).toBe(expected);
   expect(rpcResults['sessions.setParent'](value)).toBe(expected);
+});
+
+// The `open` event (ADR 0063 § 1.4): the tier a loose string, `by` absent for the operator's open.
+const opened: OpenPayload = {
+  session: 'b1',
+  title: 'Fix login',
+  tier: 'builder',
+  repo: '/r',
+  branch: 'fix',
+  harness: 'claude',
+  by: 'l1',
+};
+
+test.each([
+  [opened, true],
+  [{ ...opened, by: undefined }, true],
+  [{ ...opened, tier: 'later_tier' }, true],
+  [{ ...opened, session: '' }, false],
+  [{ ...opened, by: '' }, false],
+  [{ ...opened, tier: 1 }, false],
+  [{ ...opened, branch: undefined }, false],
+])('an open payload %j accepted=%s', (value, expected) => {
+  expect(eventPayloads.open(value)).toBe(expected);
 });

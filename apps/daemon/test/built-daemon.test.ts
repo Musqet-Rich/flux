@@ -149,7 +149,7 @@ test('the build is flux, flux-mcp and the pi extension, resolved beside each oth
       names.push(tool.name);
     },
   });
-  expect(names).toEqual(['flux_ask', 'flux_notify', 'flux_pr_status', 'flux_pr_wait']);
+  expect(names).toEqual(['flux_ask', 'flux_notify', 'flux_pr', 'flux_pr_wait']);
 });
 
 test('flux daemon rejects an insecure FLUX_RELAY_URL', async () => {

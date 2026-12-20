@@ -56,3 +56,20 @@ test('a row from before `asked` reads as a publisher', () => {
   db.prepare("INSERT INTO pr_watch VALUES ('s1', 'o/r#1', 'o/r', 1, ?, NULL)").run(base);
   expect(store.all()).toMatchObject([{ session: 's1', asked: null }]);
 });
+
+test('a row from before conflicts were told reads as no conflict told (ADR 0063 § 7)', () => {
+  const { db, store } = setup();
+  const { conflict, ...old } = prPollerBaseline.empty();
+  expect(conflict).toBe(false);
+  db.prepare("INSERT INTO pr_watch VALUES ('s1', 'o/r#1', 'o/r', 1, ?, NULL)").run(
+    JSON.stringify(old),
+  );
+  expect(store.all()).toEqual([
+    {
+      session: 's1',
+      ref: { owner: 'o', name: 'r', number: 1 },
+      baseline: prPollerBaseline.empty(),
+      asked: null,
+    },
+  ]);
+});

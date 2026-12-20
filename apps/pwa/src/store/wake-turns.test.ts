@@ -79,7 +79,7 @@ test("a manager's answer ends the span", () => {
   ]);
 });
 
-test('a restored span keeps the notify logged after its cut, so its last reply shows', () => {
+test('a restored span keeps the notify logged after its cut, so its replies show', () => {
   const log = [
     turn(1, ['wake']),
     user(2),

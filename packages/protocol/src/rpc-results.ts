@@ -49,6 +49,7 @@ const isSessionSummary = (v: unknown): v is SessionSummary =>
   isString(v['updatedAt']) &&
   isOptional(v['archived'], isBoolean) &&
   isOptional(v['worktreeExists'], isBoolean) &&
+  isOptional(v['deleted'], isBoolean) &&
   isOptional(v['contextTokens'], isInteger) &&
   isOptional(v['contextLevel'], isString) &&
   isOptional(v['compactedAt'], isString) &&

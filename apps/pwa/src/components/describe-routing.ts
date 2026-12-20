@@ -3,7 +3,8 @@ import type { KnownEvent } from '@flux/protocol';
 import type { EventView } from './event-view.ts';
 
 // The routing audit rows (ADR 0042 § 16) as one-line notes: where a child's outcome went, what a
-// manager was woken with, and what went to the phone instead. Kinds and reasons are open sets, so
+// manager was woken with, and what went to the phone instead; and a session joining the tree under
+// this one (`open`, ADR 0063 § 1.4), until the open card lands. Kinds and reasons are open sets, so
 // one this build does not know is shown as the box wrote it. Null for every other type.
 
 const note = (text: string, tone: EventView['tone'] = null): EventView => ({
@@ -12,6 +13,9 @@ const note = (text: string, tone: EventView['tone'] = null): EventView => ({
   detail: undefined,
   tone,
 });
+
+// The tier as the box sends it, a loose string; one this build does not know is shown as sent.
+const tiers: Record<string, string> = { director: 'Director', lead: 'Lead', builder: 'Builder' };
 
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 
@@ -24,6 +28,10 @@ export const describeRouting = (event: KnownEvent): EventView | null => {
     const { entries, superseded } = event.payload;
     const replaced = superseded.length === 0 ? '' : `, ${superseded.length} superseded`;
     return note(`Woke for ${count(entries.length, 'report')}${replaced}`);
+  }
+  if (event.type === 'open') {
+    const { tier, title, branch } = event.payload;
+    return note(`Opened ${tiers[tier] ?? tier} ${title} on ${branch}`);
   }
   if (event.type === 'escalated') {
     return note(`Escalated to you: ${event.payload.reason.replaceAll('_', ' ')}`, 'warn');

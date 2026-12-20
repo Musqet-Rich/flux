@@ -20,6 +20,13 @@ export interface Baseline {
   // remembered, to be logged once.
   merged: boolean;
   closed: boolean;
+  // A merge conflict was told and GitHub has not called the PR mergeable since, so it is told
+  // once per conflict, not once per poll (ADR 0063 § 7). A row from before it reads as false.
+  conflict: boolean;
+  // The next sight takes the checks verdict and a conflict it finds as standing: recorded, not
+  // told, while reviews since and the end still are. An owner that asked before anything was read
+  // (pr-poller-seed.ts `read`). A row from before it reads as false.
+  standing: boolean;
   // The next sight only records what it sees and logs nothing: a PR from before this daemon
   // watched PRs, whose history is not news (ADR 0045 § 6).
   quiet: boolean;
@@ -32,6 +39,8 @@ const empty = (): Baseline => ({
   reviewedKeys: [],
   merged: false,
   closed: false,
+  conflict: false,
+  standing: false,
   quiet: false,
 });
 
@@ -54,11 +63,16 @@ const step = (base: Baseline, event: PrChanged): Baseline => {
   }
   if (event.change === 'merged') return { ...next, merged: true };
   if (event.change === 'closed') return { ...next, closed: true };
+  if (event.change === 'conflict') return { ...next, conflict: true };
   return next;
 };
 
-// The session's `pr.changed` payloads for this PR, oldest first.
-const fold = (events: PrChanged[]): Baseline =>
-  events.reduce((base, event) => step(base, event), empty());
+// The session's `pr.changed` payloads for this PR, oldest first. The log never says a conflict
+// was resolved, so a folded baseline takes none as standing: one still there is told again, as a
+// wasted wake beats a missed one (ADR 0063 § 7).
+const fold = (events: PrChanged[]): Baseline => ({
+  ...events.reduce((base, event) => step(base, event), empty()),
+  conflict: false,
+});
 
 export const prPollerBaseline = { empty, fold, after: step, reviewKey };

@@ -23,7 +23,7 @@ test('start summaries name the tool and its main argument, relative to the workt
   expect(piToolSummary.start('flux_notify', { level: 'done', summary: 'All green' }, cwd)).toBe(
     'notify done: All green',
   );
-  expect(piToolSummary.start('flux_pr_status', { pr: 'o/r#7' }, cwd)).toBe('pr status o/r#7');
+  expect(piToolSummary.start('flux_pr', { pr: 'o/r#7' }, cwd)).toBe('pr o/r#7');
   expect(piToolSummary.start('flux_pr_wait', { pr: 'o/r#7', until: 'checks' }, cwd)).toBe(
     'pr wait o/r#7 until checks',
   );

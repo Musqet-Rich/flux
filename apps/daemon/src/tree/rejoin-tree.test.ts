@@ -65,12 +65,15 @@ test('a child of an archived or missing parent goes to Unassigned, non-chain if 
   await expect(unarchive('lost')).resolves.not.toHaveProperty('parent');
 });
 
-test('a child whose parent has no room goes to Unassigned; one with room keeps its parent', async () => {
+test('a child whose parent has no room or wrong tier goes to Unassigned; one that fits keeps it', async () => {
   const { add, unarchive } = setup(true);
   add('k8', { parent: 'full' }, true);
   add('cap', { parent: 'fm' }, true);
+  add('lead', { ...chain, parent: 'fm' }, true);
   await expect(unarchive('k8')).resolves.not.toHaveProperty('parent');
-  await expect(unarchive('cap')).resolves.toMatchObject({ parent: 'fm' });
+  await expect(unarchive('lead')).resolves.toMatchObject({ parent: 'fm', chain: true });
+  // A v1.8.0 Builder straight under the Director is a placement the tiers refuse (ADR 0063 § 1).
+  await expect(unarchive('cap')).resolves.not.toHaveProperty('parent');
 });
 
 test('a second root back as non-chain sends its live children to Unassigned, generals non-chain', async () => {

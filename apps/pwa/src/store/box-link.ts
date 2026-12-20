@@ -326,6 +326,7 @@ const onContext = (
 // The two live tree frames (ADR 0042 § 17) move the session list, so the tree's rows follow
 // without a refetch. Each restates its whole set of fields, an absent one meaning none, so it is
 // deleted rather than left stale. One for a session not listed is dropped: the next list has it.
+const treeFields = ['parent', 'chain', 'down', 'wasUnder', 'tier'] as const;
 const onTree = (
   i: StoreInternals,
   data: Extract<Ephemeral, { type: 'session.attention' | 'session.parent' }>,
@@ -340,7 +341,7 @@ const onTree = (
           unreadSeq: data.unreadSeq,
           prWait: data.prWait,
         }
-      : { parent: data.parent, chain: data.chain, down: data.down, wasUnder: data.wasUnder };
+      : Object.fromEntries(treeFields.map((key) => [key, data[key]]));
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined) Reflect.deleteProperty(summary, key);
     else Reflect.set(summary, key, value);
