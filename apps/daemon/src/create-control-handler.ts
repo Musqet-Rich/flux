@@ -2,17 +2,18 @@ import type { FluxEvent } from '@flux/protocol';
 
 import type { Answer } from './create-ask-registry.ts';
 import type { ControlRequest } from './create-control-socket.ts';
-import type { EventInput } from './create-event-log.ts';
 import { DaemonError } from './daemon-error.ts';
+import { logReport } from './log-report.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
 import { managerControl } from './manager-control.ts';
 import type { StopCheck } from './report-gate/check-stop.ts';
 import { checkStop } from './report-gate/check-stop.ts';
 
 // What the control socket does with each request: `ask` logs the question, parks the session in
-// waiting_user until an answer or the timeout, then logs the answer; `notify` logs; `compact`
-// sends `/compact` to the agent as a queued user turn (self-compaction, ADR 0008); `pair` mints
-// a pairing URL; `devices.rm` revokes a device; the manager verbs
+// waiting_user until an answer or the timeout, then logs the answer; `notify` logs; `report` logs
+// a managed session's flux_report (log-report.ts, ADR 0063 § 4); `compact` sends `/compact` to the
+// agent as a queued user turn (self-compaction, ADR 0008); `pair` mints a pairing URL;
+// `devices.rm` revokes a device; the manager verbs
 // (ADR 0025) list/open/send/close/read/answer other sessions, each authorised against the caller's
 // persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0042 § 19).
 
@@ -44,7 +45,7 @@ const ask = async (
   request: AskRequest,
   signal?: AbortSignal,
 ): Promise<Answer> => {
-  const append = (input: EventInput): void => {
+  const append = (input: Parameters<ControlHandlerOptions['log']['append']>[1]): void => {
     options.emit(options.log.append(session, input));
   };
   const askId = crypto.randomUUID();
@@ -168,7 +169,7 @@ export const createControlHandler = (
       throw new DaemonError('bad_params', `${request.type} is not handled here`);
     }
     const record = options.sessions.get(request.session);
-    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask and notify during its
+    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and report during its
     // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or
     // rung while it saves its notes and compacts, and no open ask sits behind the held writes.
     const supervisor = options.supervisor(record);
@@ -180,6 +181,10 @@ export const createControlHandler = (
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {
       notify(options, record.session, request);
+      return {};
+    }
+    if (request.type === 'report') {
+      logReport(options, request);
       return {};
     }
     refuseAsk(options, record);

@@ -26,6 +26,12 @@ const params: [keyof BoxMethods, unknown, boolean][] = [
   ['skills.write', { name: '../x', body: 'b' }, false],
   ['skills.delete', { name: 'tidy' }, true],
   ['skills.delete', { name: '' }, false],
+  [
+    'pwa.sample',
+    { level: 'amber', cause: 'change', domNodes: 1, eventsPerSecond: 0, messages: 0 },
+    true,
+  ],
+  ['pwa.sample', { level: 'amber', cause: 'change' }, false],
 ];
 
 test.each(params)('%s params %j accepted=%s', (method, value, expected) => {

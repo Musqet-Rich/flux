@@ -81,6 +81,8 @@ export interface Store extends SettingsActions, SessionActions {
   shellRun: (command: string, cwd?: string) => Promise<string | null>;
   shellInterrupt: (runId: string) => Promise<boolean>;
   call: Connection['call'];
+  // How many live events and ephemerals the open daemon has sent (the resource meter's rate).
+  framesSeen: () => number;
   // The status bar's close button on the shown error.
   dismissError: () => void;
   stop: () => void;
@@ -217,6 +219,7 @@ const internals = (options: StoreOptions): StoreInternals => {
     files: new Map(),
     thumbLoads: new Map(),
     thumbOwners: new Map(),
+    framesSeen: 0,
   };
   return i;
 };
@@ -262,6 +265,7 @@ export const createStore = (options: StoreOptions): Store => {
     shellInterrupt: (runId) =>
       boxLink.attempt(i, () => boxLink.call(i, 'shell.interrupt', { runId })),
     call: (method, params) => boxLink.call(i, method, params),
+    framesSeen: () => i.framesSeen,
     ...controls(i),
   };
 };

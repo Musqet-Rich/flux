@@ -53,6 +53,7 @@ const internals = (): StoreInternals => ({
   files: new Map(),
   thumbLoads: new Map(),
   thumbOwners: new Map(),
+  framesSeen: 0,
 });
 
 test('appends to the view and writes only the chunks the new tail touches, after a delay', async () => {

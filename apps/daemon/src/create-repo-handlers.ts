@@ -3,6 +3,7 @@ import { base64url } from '@flux/protocol';
 import { readdir } from 'node:fs/promises';
 
 import type { Peer } from './create-device-channels.ts';
+import { createMeterHandlers } from './create-meter-handlers.ts';
 import type { SharedHandlers } from './create-shared-handlers.ts';
 import { createSharedHandlers } from './create-shared-handlers.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -10,7 +11,8 @@ import { fileContent } from './file-content.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { realInside } from './real-inside.ts';
 
-// Git, file, shared-folder, repository, pairing and push methods of protocol.md § 7.
+// Git, file, shared-folder, repository, pairing and push methods of protocol.md § 7, and the
+// PWA's meter samples (create-meter-handlers.ts).
 
 export type RepoHandlers = Pick<
   {
@@ -33,6 +35,7 @@ export type RepoHandlers = Pick<
   | 'pair.request'
   | 'push.subscribe'
   | 'presence.set'
+  | 'pwa.sample'
 >;
 
 const diffOptions = (p: { path?: string; from?: string; to?: string }) => ({
@@ -111,7 +114,7 @@ const fileHandlers = (
   ...createSharedHandlers(ctx),
 });
 
-export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers & SharedHandlers => {
+const repoMethods = (ctx: HandlerContext): Omit<RepoHandlers, 'pwa.sample'> & SharedHandlers => {
   const worktreeOf: WorktreeOf = (session) => ctx.sessions.get(session);
   return {
     'git.status': async (p) => ({ files: await ctx.git.status(worktreeOf(p.session).worktree) }),
@@ -161,3 +164,8 @@ export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers & SharedHa
     },
   };
 };
+
+export const createRepoHandlers = (ctx: HandlerContext): RepoHandlers & SharedHandlers => ({
+  ...repoMethods(ctx),
+  ...createMeterHandlers(),
+});

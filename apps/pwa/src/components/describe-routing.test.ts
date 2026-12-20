@@ -53,3 +53,28 @@ test('an open names the tier, the title and the branch; an unknown tier as sent'
   expect(text(ev('open', { ...opened, tier: 'builder' }))).toBe('Opened Builder Fix login on fix');
   expect(text(ev('open', { ...opened, tier: 'later' }))).toBe('Opened later Fix login on fix');
 });
+
+// ADR 0063 § 4: a managed session's report, as a note until its card lands; a need or a stop warns.
+test('a report reads its kind, status, need and next step', () => {
+  const report = {
+    kind: 'progress',
+    status: 'tests pass',
+    needs: 'none',
+    next: 'open the PR',
+  } as const;
+  expect(describeEvent(ev('report', report))).toEqual({
+    kind: 'note',
+    text: 'Report (progress): tests pass · next: open the PR',
+    detail: undefined,
+    tone: null,
+  });
+  const asked = { ...report, kind: 'question', needs: 'operator', next: '' } as const;
+  expect(describeEvent(ev('report', asked))).toEqual({
+    kind: 'note',
+    text: 'Report (question, needs the operator): tests pass',
+    detail: undefined,
+    tone: 'warn',
+  });
+  expect(describeEvent(ev('report', { ...report, kind: 'blocked' })).tone).toBe('warn');
+  expect(describeEvent(ev('report', { ...report, needs: 'manager' })).tone).toBe('warn');
+});

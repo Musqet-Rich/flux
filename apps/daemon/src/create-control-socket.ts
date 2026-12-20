@@ -1,5 +1,5 @@
-import type { HarnessKind } from '@flux/protocol';
-import { guards } from '@flux/protocol';
+import type { HarnessKind, ReportFields } from '@flux/protocol';
+import { guards, reportPayload } from '@flux/protocol';
 import { chmod, unlink } from 'node:fs/promises';
 import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
@@ -13,7 +13,7 @@ import type { PrUntil } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
-// The Flux MCP server calls `ask`, `notify`, `compact` and
+// The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `compact` and
 // `pr.status`/`pr.wait` (the PR tools, ADR 0045)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
@@ -36,6 +36,8 @@ export type ControlRequest =
       push?: boolean;
     }
   | { type: 'compact'; session: string; focus?: string }
+  // `flux_report` (ADR 0063 § 4, report-tool.ts): a managed session's turn-end report.
+  | ({ type: 'report'; session: string } & ReportFields)
   // `flux_sessions_list` (ADR 0046 § 4): the filters, each optional (manager/fleet-filter.ts).
   | ({ type: 'sessions.list'; session: string } & FleetFilter)
   | {
@@ -214,12 +216,10 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return isAsk(v);
     case 'notify':
       return isNotify(v);
+    case 'report':
+      return filled(v['session']) && reportPayload.typed(v) && v.status.trim() !== '';
     case 'compact':
-      return (
-        isString(v['session']) &&
-        v['session'] !== '' &&
-        isOptional(v['focus'], (s): s is string => isString(s) && s !== '')
-      );
+      return filled(v['session']) && isOptional(v['focus'], filled);
     case 'sessions.list':
       return fleetFilter.isList(v);
     case 'session.open':
