@@ -83,7 +83,7 @@ const lifecycleNote = (event: KnownEvent): EventView | null => {
     const { state } = event.payload;
     return note(`Agent ${state.replace('_', ' ')}`, state === 'ended' ? 'warn' : null);
   }
-  // A manager's rename names it (`flux_session_rename`); only its id is to hand here.
+  // A manager's rename names it (`flux_update` with a `title`); only its id is to hand here.
   if (event.type === 'session.renamed') {
     const { title, by } = event.payload;
     return note(`Renamed to ${title}${by === undefined ? '' : ` by manager session ${by}`}`);

@@ -3,13 +3,14 @@ import { DaemonError } from '../daemon-error.ts';
 import type { ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 
 // While the manager is itself saving its notes and compacting (ADR 0042 § 20), its send, open and
-// close are refused, so it does nothing else in those turns.
+// archive are refused, so it does nothing else in those turns. `session.update` reaches these
+// refusals only when it archives (update-target.ts): a rename alone is never refused by them.
 const refuseInSequence = (
   options: ManagerControlOptions,
   caller: SessionRecord,
   type: ManagerRequest['type'],
 ): void => {
-  if (type !== 'session.open' && type !== 'session.send' && type !== 'session.close') return;
+  if (type !== 'session.open' && type !== 'session.send' && type !== 'session.update') return;
   const refused = options.supervisor(caller).refusal('manager');
   if (refused !== null) throw new DaemonError('conflict', refused);
 };
@@ -25,14 +26,14 @@ const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecor
 };
 
 // While the operator holds the target (ADR 0042 § 5), any manager's send, close or answer is
-// refused with `operator_active`, a plain manager's included; a read is not.
+// refused with `operator_active`, a plain manager's included, and so is its archive; a read is not.
 const refuseOperatorActive = (
   options: ManagerControlOptions,
   caller: string,
   target: SessionRecord,
   type: ManagerRequest['type'],
 ): void => {
-  if (type === 'session.send' || type === 'session.close' || type === 'session.answer') {
+  if (type === 'session.send' || type === 'session.update' || type === 'session.answer') {
     options.holds?.refuse(caller, target.session);
   }
 };

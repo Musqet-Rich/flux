@@ -4,9 +4,10 @@ import { managerAsksHarness } from '../test/manager-asks-harness.ts';
 import { emittingLog } from './emitting-log.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
 
-// `flux_session_rename` through the real control handler and the real rename op, as
+// `flux_update` through the real control handler and the real rename op, as
 // create-manager-ops.ts wires it: a manager renames only its own children, by parent or by
-// opener, and the `session.renamed` it logs names the manager as `by`. On top of the harness's
+// opener, and the `session.renamed` it logs names the manager as `by`; a rename and an archive go
+// in one call, and a refused archive leaves the title as it was. On top of the harness's
 // plain managers (`mgr` opened `kid`; `own` is the operator's): `fm` is a field marshal, `gen` a
 // general under it, `gen2` its sibling, `cap` a captain under `gen`.
 
@@ -31,7 +32,7 @@ const setup = () => {
 };
 
 const rename = (h: ReturnType<typeof setup>, session: string, target: string, title: string) =>
-  h.handle({ type: 'session.rename', session, target, title });
+  h.handle({ type: 'session.update', session, target, title });
 
 const renamed = (h: ReturnType<typeof setup>) =>
   h.emitted
@@ -47,7 +48,7 @@ const notChild = (target: string): RegExp =>
 test('a chain parent renames its child, and the logged event names it as by', async () => {
   const h = setup();
   expect(await rename(h, 'gen', 'cap', '  Fix login ')).toEqual({
-    renamed: 'cap',
+    session: 'cap',
     title: 'Fix login',
   });
   expect(h.sessions.get('cap').title).toBe('Fix login');
@@ -114,4 +115,39 @@ test('a manager cannot rename itself', async () => {
   await expect(rename(h, 'mgr', 'mgr', 'x')).rejects.toThrow(
     'a manager cannot target its own session',
   );
+});
+
+test('one call renames and archives, and the archive audit names the new title', async () => {
+  const h = setup();
+  expect(
+    await h.handle({
+      type: 'session.update',
+      session: 'gen',
+      target: 'cap',
+      title: 'Done',
+      archive: true,
+    }),
+  ).toEqual({ session: 'cap', title: 'Done', archived: true });
+  expect(renamed(h)).toEqual([{ session: 'cap', payload: { title: 'Done', by: 'gen' } }]);
+  expect(h.emitted.filter((e) => e.type === 'manager.acted').map((e) => e.payload)).toEqual([
+    expect.objectContaining({ action: 'close', detail: 'archived Done' }),
+  ]);
+});
+
+test('a refused archive leaves the title unchanged', async () => {
+  const h = setup();
+  h.sessions.setArchived('kid', true);
+  await expect(
+    h.handle({ type: 'session.update', session: 'mgr', target: 'kid', title: 'x', archive: true }),
+  ).rejects.toThrow('session kid is already archived');
+  expect(h.sessions.get('kid').title).toBe('t');
+  expect(renamed(h)).toEqual([]);
+});
+
+test('a refused rename leaves the session unarchived', async () => {
+  const h = setup();
+  await expect(
+    h.handle({ type: 'session.update', session: 'fm', target: 'cap', title: 'x', archive: true }),
+  ).rejects.toThrow(notChild('cap'));
+  expect(h.emitted.filter((e) => e.type === 'manager.acted')).toEqual([]);
 });

@@ -53,9 +53,8 @@ export type ControlRequest =
       report?: ReportMode;
     }
   | { type: 'session.send'; session: string; target: string; text: string; report?: ReportMode }
-  | { type: 'session.close'; session: string; target: string }
-  // `flux_session_rename`: a new title for one of the caller's children (manager/rename-target.ts).
-  | { type: 'session.rename'; session: string; target: string; title: string }
+  // `flux_update` (ADR 0063 § 2): a new title, an archive, or both (manager/update-target.ts).
+  | { type: 'session.update'; session: string; target: string; title?: string; archive?: true }
   // `brief` (ADR 0042 § 8): the target's last report only.
   | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
@@ -176,6 +175,14 @@ const isSend = (v: Record<string, unknown>): boolean =>
   filled(v['text']) &&
   isOptional(v['report'], isReport);
 
+// `session.update` carries a title, `archive: true`, or both; an update with neither is refused.
+const isUpdate = (v: Record<string, unknown>): boolean =>
+  filled(v['session']) &&
+  filled(v['target']) &&
+  isOptional(v['title'], filled) &&
+  isOptional(v['archive'], (a): a is true => a === true) &&
+  (v['title'] !== undefined || v['archive'] !== undefined);
+
 const isRead = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['target']) &&
@@ -219,10 +226,8 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return isOpen(v);
     case 'session.send':
       return isSend(v);
-    case 'session.close':
-      return filled(v['session']) && filled(v['target']);
-    case 'session.rename':
-      return filled(v['session']) && filled(v['target']) && filled(v['title']);
+    case 'session.update':
+      return isUpdate(v);
     case 'session.read':
       return isRead(v);
     case 'session.answer':

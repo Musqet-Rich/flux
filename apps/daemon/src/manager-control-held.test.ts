@@ -112,9 +112,7 @@ const setup = () => {
       cleared.push(`${session} by ${String(by)}`);
       return Promise.resolve({ seq: 7 });
     },
-    renameSession: () => {
-      throw new Error('unused');
-    },
+    renameSession: (_session, title) => title,
     getAgents: () => [],
   });
   return { log, sessions, held, fake, cleared, handle, fail, clock };
@@ -137,7 +135,7 @@ test("only the operator can drop the operator's held write: a manager's close an
   const h = setup();
   h.fake('s2').operator = true;
   await expect(
-    h.handle({ type: 'session.close', session: 'mgr', target: 's2' }),
+    h.handle({ type: 'session.update', session: 'mgr', target: 's2', archive: true }),
   ).rejects.toMatchObject({
     code: 'conflict',
     message: expect.stringMatching(/^operator_write_held/u),
@@ -151,24 +149,28 @@ test("only the operator can drop the operator's held write: a manager's close an
   expect(h.cleared).toEqual([]);
   h.fake('s2').operator = false;
   await h.handle({ type: 'session.send', session: 'mgr', target: 's2', text: '/clear' });
-  await h.handle({ type: 'session.close', session: 'mgr', target: 's2' });
+  await h.handle({ type: 'session.update', session: 'mgr', target: 's2', archive: true });
   // Each names the manager closing it, for the router (§ 19: no entry for itself).
   expect(h.cleared).toEqual(['s2 by mgr', 'archive s2 by mgr']);
 });
 
-test('a manager saving its own notes may not send, open or close', async () => {
+test('a manager saving its own notes may not send, open or archive', async () => {
   const h = setup();
   h.fake('mgr').refusal = nudgeTexts.notNow;
   const refused = { code: 'conflict', message: nudgeTexts.notNow };
   await Promise.all(
     [
       { type: 'session.send', session: 'mgr', target: 's2', text: 'go' },
-      { type: 'session.close', session: 'mgr', target: 's2' },
+      { type: 'session.update', session: 'mgr', target: 's2', archive: true },
       { type: 'session.open', session: 'mgr', repo: '/r', branch: 'x', harness: 'claude' },
     ].map((request) => expect(h.handle(request as never)).rejects.toMatchObject(refused)),
   );
-  // Reading and listing stay open to it.
+  // Reading and listing stay open to it, and so does a rename: only the label changes.
   await expect(h.handle({ type: 'sessions.list', session: 'mgr' })).resolves.toBeDefined();
+  h.sessions.create({ ...base, session: 's3', worktree: '/w/s3', opener: 'mgr' });
+  await expect(
+    h.handle({ type: 'session.update', session: 'mgr', target: 's3', title: 'x' }),
+  ).resolves.toEqual({ session: 's3', title: 'x' });
 });
 
 test("the agent's ask and notify are refused in its notes turn; flux_compact is the supervisor's", async () => {
