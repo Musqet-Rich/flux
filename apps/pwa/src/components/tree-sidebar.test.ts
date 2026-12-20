@@ -135,6 +135,18 @@ test('a phone hides it, its tree mounted but deaf to the chord', async () => {
   const { wrapper, done } = await mountSidebar(375);
   expect(wrapper.attributes('style')).toBe('display: none;');
   expect(wrapper.findComponent(SessionTree).props('hearsChord')).toBe(false);
+  expect(wrapper.findComponent(SessionTree).props('shown')).toBe(false);
+  done();
+});
+
+test('the tree is shown, for scrolling its open row into view, only while unfolded', async () => {
+  const { wrapper, done } = await mountSidebar(1280);
+  const shown = (): unknown => wrapper.findComponent(SessionTree).props('shown');
+  expect(shown()).toBe(true);
+  await button(wrapper).trigger('click');
+  expect(shown()).toBe(false);
+  await button(wrapper).trigger('click');
+  expect(shown()).toBe(true);
   done();
 });
 
