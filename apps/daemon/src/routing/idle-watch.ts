@@ -99,8 +99,8 @@ const writeIdle = (o: IdleWatchOptions, session: string, p: Pending, waking = tr
   if (manager === null) return;
   const { batch } = p;
   const text = p.ended === true ? restartText : '';
-  // A batch child's digest `idle` flushes with its batch (§ 6, digest-flush.ts). One waiting on a
-  // PR is idle by choice, so its `idle` is digest too (ADR 0058 § 5).
+  // A batch child's digest `idle` flushes with its batch (§ 6, digest-flush.ts). One subscribed to
+  // a PR is idle by choice, so its `idle` is digest too (ADR 0063 § 7).
   const woken = waking && !batch && !o.waiting(session);
   const draft = { manager, kind: 'idle', waking: woken, text, ...flushOf(batch) };
   o.write(session, { copies: [draft], notes: [] });

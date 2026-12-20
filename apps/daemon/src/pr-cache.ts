@@ -33,19 +33,13 @@ export interface PrCache {
   // An owner that asked again (`at`), or that published it (null, and it is kept from then on).
   // An owner that published it stays one that did.
   mark: (ref: PrRef, session: string, at: string | null) => void;
-  // Lets go of every owner that last asked before `before` (an ISO time), but not one `pinned`
-  // holds (a pending background wait, ADR 0058).
-  expire: (before: string, pinned?: Pinned) => void;
+  // Lets go of every owner that last asked before `before` (an ISO time).
+  expire: (before: string) => void;
   // Keeps `session` owning at most `max` PRs it only asked about, letting go of those it asked
   // about least lately, never `keep` (the one it is asking about now, though asked in the same
-  // millisecond as another). One `pinned` holds is neither counted nor let go of.
-  trim: (session: string, max: number, keep: PrRef, pinned?: Pinned) => void;
+  // millisecond as another).
+  trim: (session: string, max: number, keep: PrRef) => void;
 }
-
-// Whether `session` must keep owning `ref` whenever it last asked: it has a background wait on it.
-export type Pinned = (session: string, ref: PrRef) => boolean;
-
-const unpinned: Pinned = () => false;
 
 interface Entry {
   ref: PrRef;
@@ -111,22 +105,22 @@ const askers = (entries: Map<string, Entry>, store: Store, release: Release) => 
     if (at === null) entry.asked.delete(session);
     else entry.asked.set(session, at);
   },
-  expire: (before: string, pinned = unpinned): void => {
+  expire: (before: string): void => {
     for (const [key, entry] of entries) {
       for (const [session, at] of entry.asked) {
-        if (at < before && !pinned(session, entry.ref)) letGo(release, key, session);
+        if (at < before) letGo(release, key, session);
       }
     }
   },
-  trim: (session: string, max: number, keep: PrRef, pinned = unpinned): void => {
+  trim: (session: string, max: number, keep: PrRef): void => {
     const kept = prPollerRef.key(keep);
     const others = [...entries].flatMap(([key, entry]) => {
       const at = entry.asked.get(session);
-      if (at === undefined || key === kept || pinned(session, entry.ref)) return [];
+      if (at === undefined || key === kept) return [];
       return [{ key, at }];
     });
     const now = entries.get(kept);
-    const counted = now?.asked.has(session) === true && !pinned(session, now.ref);
+    const counted = now?.asked.has(session) === true;
     const room = counted ? max - 1 : max;
     const oldest = others.toSorted((a, b) => a.at.localeCompare(b.at));
     for (const { key } of oldest.slice(0, Math.max(0, others.length - room))) {

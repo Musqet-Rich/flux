@@ -4,10 +4,10 @@ import { quietRig } from '../../test/quiet-rig.ts';
 import type { RouterHarness } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
 
-// ADR 0058 § 5: a session with a pending background `flux_pr_wait` is waiting on that PR, which
-// wakes no one by itself. Its missing report, its idle (at the turn's end or later), a manager's
-// quiet-subtree `stopped` and a late `stopped` go as digest; a question, a `blocked` and a `done`
-// still wake, and so does the `pr` turn the wait's end starts. Tree: fm > g, g2; g > c, c2.
+// ADR 0063 § 7: a session subscribed to a PR is waiting on it, which wakes no one by itself. Its
+// missing report, its idle (at the turn's end or later), a manager's quiet-subtree `stopped` and a
+// late `stopped` go as digest; a question, a `blocked` and a `done` still wake, and so does a `pr`
+// turn the PR's change starts once it is no longer subscribed. Tree: fm > g, g2; g > c, c2.
 
 const { minute, report, done, fromG, withTask } = quietRig;
 
@@ -49,7 +49,7 @@ test('waiting on a PR hides no question, blocked or done', () => {
   ]);
 });
 
-test("the wait's own `pr` turn routes to the nearest live ancestor like any non-operator turn", () => {
+test("a PR's `pr` turn, once unsubscribed, routes to the nearest live ancestor like any non-operator turn", () => {
   const { t, waiting } = waitingOn('c');
   waiting.clear();
   t.turn('c', { provenance: ['pr'], notifies: done });
@@ -105,17 +105,19 @@ test('a late stopped is digest while the general waits on a PR; a late done stil
   ]);
 });
 
-// The daemon's own router (open-manager-stores.ts) reads a pending `pr_wake` row as the session
-// waiting on its PR.
-test("the daemon's router reads a pending background wait from the store", () => {
+// The daemon's own router (open-manager-stores.ts) reads a `pr_watch` row as the session waiting
+// on its PR.
+test("the daemon's router reads a subscription from the watch list", () => {
   const t = routerHarness(true, {}, true);
-  const ref = { owner: 'o', name: 'r', number: 7 };
-  const wake = { session: 'c', ref, until: 'merged' as const, started: 1, deadline: 2 };
-  t.prWakeStore.put(wake);
+  t.subscribe('c', 7);
+  t.subscribe('c', 8);
   t.turn('c', fromG(t));
-  t.prWakeStore.drop('c', ref);
+  t.unsubscribe('c', 7);
+  t.turn('c', fromG(t));
+  t.unsubscribe('c', 8);
   t.turn('c', fromG(t));
   expect(entries(t, 'g').map((e) => e.slice(0, 3))).toEqual([
+    ['c', 'stopped', false],
     ['c', 'stopped', false],
     ['c', 'stopped', true],
   ]);

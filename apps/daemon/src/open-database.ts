@@ -213,20 +213,6 @@ const schema = `
     baseline TEXT NOT NULL,
     PRIMARY KEY (session, pr)
   );
-  -- The sessions' background PR waits (ADR 0058 § 4, pr-wake-store.ts): one row per session and
-  -- PR (pr, its lowercased owner/name#number), with what it waits for and since and until when
-  -- (epoch ms), so a restart runs each again.
-  CREATE TABLE IF NOT EXISTS pr_wake (
-    session TEXT NOT NULL,
-    pr TEXT NOT NULL,
-    repo TEXT NOT NULL,
-    number INTEGER NOT NULL,
-    until TEXT NOT NULL,
-    sha TEXT,
-    started INTEGER NOT NULL,
-    deadline INTEGER NOT NULL,
-    PRIMARY KEY (session, pr)
-  );
   -- The "needs you" pushes waiting on the operator (ADR 0060 § 2, push-pending-store.ts): one row
   -- per session and item seq, with its class, arrival, due time (epoch ms), step and the push
   -- itself as JSON, so a restart neither loses nor repeats one.

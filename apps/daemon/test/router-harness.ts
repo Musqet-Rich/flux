@@ -49,8 +49,10 @@ export interface RouterHarness {
   router: Router;
   inbox: ReturnType<typeof openManagerStores>['inbox'];
   reports: ReturnType<typeof openManagerStores>['reports'];
-  // The background PR waits' store (ADR 0058), which the daemon's own router reads (`own`).
-  prWakeStore: ReturnType<typeof openManagerStores>['prWakeStore'];
+  // Subscribes `session` to PR o/r#`number` (a `pr_watch` row, ADR 0063 § 7), or ends it, as the
+  // daemon's own router (`own`) reads them.
+  subscribe: (session: string, number: number) => void;
+  unsubscribe: (session: string, number: number) => void;
   settings: SettingsStore;
   emitted: FluxEvent[];
   // What § 15 sent to the phone.
@@ -242,6 +244,20 @@ const progressOn = (db: ReturnType<typeof openDatabase>): SettingsStore => {
   return settings;
 };
 
+// Subscriptions as `pr_watch` rows: only their being there is read.
+const subscriptions = (
+  db: ReturnType<typeof openDatabase>,
+): Pick<RouterHarness, 'subscribe' | 'unsubscribe'> => ({
+  subscribe: (session, number) => {
+    db.prepare(
+      "INSERT INTO pr_watch (session, pr, repo, number, baseline) VALUES (?, ?, 'o/r', ?, '{}')",
+    ).run(session, `o/r#${number}`, number);
+  },
+  unsubscribe: (session, number) => {
+    db.prepare('DELETE FROM pr_watch WHERE session = ? AND number = ?').run(session, number);
+  },
+});
+
 // `own`: the router openManagerStores wires, as the daemon runs it, rather than one built here.
 export const routerHarness = (
   chainGate = true,
@@ -275,7 +291,7 @@ export const routerHarness = (
     verdicts,
     inbox,
     reports,
-    prWakeStore: stores.prWakeStore,
+    ...subscriptions(db),
     settings,
     pushes,
     ...inboxMoves(inbox, log),

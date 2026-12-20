@@ -34,7 +34,7 @@ export type Ephemeral =
       attention: string;
       lastStatus?: string;
       unreadSeq?: number;
-      // The pending background PR wait's number (ADR 0058 § 6), as `SessionSummary.prWait`.
+      // The subscribed PR's number (ADR 0063 § 7), as `SessionSummary.prWait`.
       prWait?: number;
     }
   | {

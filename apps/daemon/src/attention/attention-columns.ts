@@ -8,8 +8,8 @@ import { attentionChip } from './attention-chip.ts';
 // `with_manager` is read from the inbox in the same query, so it is never stale, and `held` from
 // the operator holds (§ 5): only an interrupt's hold shows, since a send's lapses by itself, and
 // only on a session still in the tree, so a hold not yet swept never shows on a flat one. § 12's
-// deliveries pause is read in the same query too (`deliveries_paused`), and the number of the
-// pending background PR wait with the earliest deadline (`pr_wake`, ADR 0058 § 6).
+// deliveries pause is read in the same query too (`deliveries_paused`), and the number of the PR
+// the session subscribed to last (`pr_watch`, ADR 0063 § 7), which its next change wakes it on.
 
 // The summary's fields read here.
 type Columns = AttentionSummary & Pick<SessionSummary, 'prWait'>;
@@ -19,8 +19,8 @@ const read = `needs_you, crashed, last_status, unread_seq, breaker, EXISTS (SELE
   AND inbox.state IN ('queued', 'in_flight')) AS with_manager, EXISTS (SELECT 1 FROM operator_holds
   WHERE operator_holds.session = sessions.session AND operator_holds.kind = 'interrupt'
   AND sessions.archived = 0 AND (sessions.chain = 1 OR sessions.parent IS NOT NULL)) AS held,
-  EXISTS (SELECT 1 FROM deliveries_paused) AS restart_paused, (SELECT number FROM pr_wake
-  WHERE pr_wake.session = sessions.session ORDER BY deadline, rowid LIMIT 1) AS pr_wait`;
+  EXISTS (SELECT 1 FROM deliveries_paused) AS restart_paused, (SELECT number FROM pr_watch
+  WHERE pr_watch.session = sessions.session ORDER BY rowid DESC LIMIT 1) AS pr_wait`;
 
 const fields = (row: Record<string, unknown>, state: SessionState): Columns => {
   if (typeof row['needs_you'] !== 'number') return {};

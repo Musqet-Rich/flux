@@ -3,7 +3,7 @@ import type { FluxEvent, PrChanged } from '@flux/protocol';
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
-import type { PrCache, Pinned } from './pr-cache.ts';
+import type { PrCache } from './pr-cache.ts';
 import { prCache } from './pr-cache.ts';
 import type { PrPollerFetchOptions } from './pr-poller-fetch.ts';
 import { prPollerFetch } from './pr-poller-fetch.ts';
@@ -31,9 +31,6 @@ export interface PrPollerOptions {
   schedule: (run: () => void, ms: number) => () => void;
   now?: () => Date;
   intervalMs?: number;
-  // A PR a session has a pending background wait on (ADR 0058): its ask never expires or is
-  // trimmed, so the wait does not end as unwatched.
-  pinned?: Pinned;
   // What a poll logged to one owner about one PR, for the PR subscription (ADR 0063 § 7,
   // pr-subscription.ts). Not called once the poller has halted; a throw is logged and ignored.
   told?: (session: string, changes: PrChanged[]) => void;
@@ -205,34 +202,27 @@ const guarded = (store: PrWatchStore, stopped: () => boolean): Parameters<typeof
 
 // The cache the fetcher applies an answer to, every state it puts (or a PR GitHub says is gone)
 // noted in `known` first, so the tools can read it even after the PR leaves the list; and where
-// it reports a PR GitHub refused to answer about. `begin` marks a poll's start, which each state
-// it reads is noted with.
+// it reports a PR GitHub refused to answer about.
 const sighted = (
   cache: PrCache,
   known: PrKnown,
   now: () => string,
-): Pick<PrPollerFetchOptions, 'cache' | 'refused'> & { begin: () => void } => {
-  let asked = now();
-  return {
-    begin: () => {
-      asked = now();
+): Pick<PrPollerFetchOptions, 'cache' | 'refused'> => ({
+  cache: {
+    ...cache,
+    put: (ref, state) => {
+      known.see(ref, state, now());
+      cache.put(ref, state);
     },
-    cache: {
-      ...cache,
-      put: (ref, state) => {
-        known.see(ref, state, now(), { asked });
-        cache.put(ref, state);
-      },
-      forget: (ref) => {
-        known.see(ref, null, now());
-        cache.forget(ref);
-      },
+    forget: (ref) => {
+      known.see(ref, null, now());
+      cache.forget(ref);
     },
-    refused: (ref, why) => {
-      known.see(ref, null, now(), { refused: why });
-    },
-  };
-};
+  },
+  refused: (ref, why) => {
+    known.see(ref, null, now(), why);
+  },
+});
 
 // Adds one owner to the watch list, its baseline seeded from what its log already says: one that
 // published the PR at `since`, or one that asked about it at `asked`, which counts what it reads
@@ -298,9 +288,8 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
   const polls = loop(
     options.schedule,
     async () => {
-      tools.begin();
       cache.prune(live);
-      cache.expire(new Date(Date.parse(stamp()) - askedExpiryMs).toISOString(), options.pinned);
+      cache.expire(new Date(Date.parse(stamp()) - askedExpiryMs).toISOString());
       return fetcher.poll();
     },
     intervalMs,
@@ -323,7 +312,7 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
     observe: observer(watch),
     watch: (session, ref) => {
       watch(session, ref, undefined, stamp());
-      cache.trim(session, maxAskedPerSession, ref, options.pinned);
+      cache.trim(session, maxAskedPerSession, ref);
     },
     tick: polls.tick,
     polled: polls.polled,

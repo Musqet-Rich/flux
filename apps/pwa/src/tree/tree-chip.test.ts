@@ -36,7 +36,7 @@ test.each([
   ['running', { attention: 'paused_since_restart' }, 'paused_since_restart'],
   ['idle', { attention: 'crashed' }, 'crashed'],
   ['running', { attention: 'idle' }, 'running'],
-  // A background PR wait (ADR 0058) shows on an idle row; a running one shows its work.
+  // A PR subscription (ADR 0063 § 7) shows on an idle row; a running one shows its work.
   ['idle', { attention: 'waiting_on_pr', prWait: 268 }, 'waiting_on_pr'],
   ['running', { attention: 'waiting_on_pr' }, 'running'],
   ['idle', { attention: 'waiting_on_pr', down: true }, 'down'],

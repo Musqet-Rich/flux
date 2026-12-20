@@ -17,8 +17,9 @@ export interface SequenceRow {
   landed: boolean;
 }
 
-// Who sent a held write: the operator, a manager (its session id), a wake (ADR 0042 § 4), a
-// background PR wait's end (ADR 0058), a local script's message (ADR 0059), or anything else.
+// Who sent a held write: the operator, a manager (its session id), a wake (ADR 0042 § 4), a change
+// to a PR the session is subscribed to (ADR 0063 § 7), a local script's message (ADR 0059), or
+// anything else.
 export type Sender =
   | { kind: 'operator' }
   | { kind: 'manager'; manager: string }

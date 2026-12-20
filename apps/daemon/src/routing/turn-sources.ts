@@ -29,7 +29,7 @@ export interface PartsOptions extends QuietParts {
   newId: () => string;
   tree: () => TreeIndex;
   covers: (manager: string, session: string) => boolean;
-  // The session has a pending background `flux_pr_wait` (ADR 0058 § 5): its quiet is digest.
+  // The session is subscribed to a PR (ADR 0063 § 7): its quiet is digest.
   waiting: (session: string) => boolean;
 }
 

@@ -85,10 +85,11 @@ export interface AttachedRecord {
   path: string;
 }
 
-// Who wrote a message: the operator from a device, a manager (its session, ADR 0025), a wake
-// (ADR 0042 § 4), the end of a background PR wait (ADR 0058, the `pr` source), a local script's
-// `flux send` (ADR 0059, the `script` source), or anything else (the daemon's own sends, `self`). An operator write marks its turn, so a red crossing
-// in it is not pushed to the phone of someone already at the session (ADR 0042 § 20).
+// Who wrote a message: the operator from a device, a manager (its session, ADR 0025), a wake (ADR
+// 0042 § 4), a change to a PR it is subscribed to (ADR 0063 § 7, the `pr` source), a local script's
+// `flux send` (ADR 0059, the `script` source), or anything else (the daemon's own sends, `self`).
+// An operator write marks its turn, so a red crossing in it is not pushed to the phone of someone
+// already at the session (ADR 0042 § 20).
 export type SendFrom = 'operator' | 'other' | 'wake' | 'pr' | 'script' | { manager: string };
 
 // What the control handler may be refused during a nudge sequence (ADR 0042 § 20): the agent's

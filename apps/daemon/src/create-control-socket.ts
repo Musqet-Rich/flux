@@ -9,12 +9,11 @@ import type { ReportMode } from './chain-floor/create-report-store.ts';
 import { managerEvents } from './manager-events.ts';
 import type { FleetFilter } from './manager/fleet-filter.ts';
 import { fleetFilter } from './manager/fleet-filter.ts';
-import type { PrUntil } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
 // The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `compact` and
-// `pr.status`/`pr.wait` (the PR tools, ADR 0045)
+// `pr.status` (flux_pr, ADR 0063 § 7)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
 // (ADR 0059). Nothing here is reachable from outside the box, and the socket is 0600, so only the
@@ -92,24 +91,9 @@ export type ControlRequest =
   // The report gate's Stop hook (ADR 0042 § 19): may the running turn end? `tail` is the hook's
   // last assistant message.
   | { type: 'stop.check'; session: string; tail?: string }
-  // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
-  // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
-  // A status's `timeoutMs` (held to its 90 seconds) bounds one re-issued after a restart.
+  // flux_pr (pr-control.ts, ADR 0063 § 7): one PR's last polled state, subscribing the caller.
+  // `repo` is `owner/name`; `timeoutMs` (held to 90 seconds) bounds the wait for a first read.
   | { type: 'pr.status'; session: string; repo: string; number: number; timeoutMs?: number }
-  | {
-      type: 'pr.wait';
-      session: string;
-      repo: string;
-      number: number;
-      until: PrUntil;
-      sha?: string;
-      timeoutMs?: number;
-      // One re-issued after a restart (wait-again.ts): when the first began, epoch ms.
-      since?: number;
-      // ADR 0058: answered at once, the daemon keeping the wait and sending the session its end
-      // (create-pr-wakes.ts); its `timeoutMs` is held to a day, not an hour.
-      background?: true;
-    }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string }
   // `flux send` (ADR 0059): a local script's message to `target`, written as the `script` source.

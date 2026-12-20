@@ -13,8 +13,6 @@ import { createHeldStore } from './create-held-store.ts';
 import type { CompactQueue } from './manager/create-compact-queue.ts';
 import { createCompactQueue } from './manager/create-compact-queue.ts';
 import { createSessionWaits } from './manager/create-session-waits.ts';
-import type { PrWakeStore } from './pr-wake-store.ts';
-import { prWakeStore } from './pr-wake-store.ts';
 import type { Routing } from './routing/open-routing.ts';
 import { openRouting } from './routing/open-routing.ts';
 
@@ -23,8 +21,8 @@ import { openRouting } from './routing/open-routing.ts';
 // children reported (§ 6), and the chain managers' inboxes (§ 7) with the router that fills them
 // (§ 5) and the delivery that empties them into wakes (§§ 7–8, routing/open-routing.ts), and the tree
 // rows' attention data with the § 6 counters (§ 17), each connected to the daemon's sinks once
-// they exist (create-daemon.ts). The sessions' background PR waits (ADR 0058) are kept here too:
-// the router reads a pending one as the session waiting on a PR (§ 5).
+// they exist (create-daemon.ts). The router reads a session subscribed to a PR (a `pr_watch` row,
+// ADR 0063 § 7) as waiting on it: the PR's next change wakes it (§ 5).
 
 export interface ManagerStores extends Routing {
   held: HeldStore;
@@ -40,8 +38,6 @@ export interface ManagerStores extends Routing {
   waits: ReturnType<typeof createSessionWaits>;
   // The managers' `/compact`s kept for busy sessions (ADR 0056), woken by the waits.
   compacts: CompactQueue;
-  // The sessions' pending background PR waits (ADR 0058), run by create-pr-wakes.ts.
-  prWakeStore: PrWakeStore;
 }
 
 export const openManagerStores = (
@@ -52,8 +48,8 @@ export const openManagerStores = (
   const reports = createReportStore(db);
   const attention = createAttention({ db, sessions: base.sessions });
   const waits = createSessionWaits();
-  const wakes = prWakeStore(db);
-  const waiting = (session: string): boolean => wakes.of(session).length > 0;
+  const subscribed = db.prepare('SELECT 1 FROM pr_watch WHERE session = ? LIMIT 1');
+  const waiting = (session: string): boolean => subscribed.get(session) !== undefined;
   return {
     held: createHeldStore(db),
     reports,
@@ -64,6 +60,5 @@ export const openManagerStores = (
     accountUsage: createAccountUsage(db),
     waits,
     compacts: createCompactQueue({ waits }),
-    prWakeStore: wakes,
   };
 };

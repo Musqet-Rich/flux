@@ -39,10 +39,10 @@ export interface SummaryExtras extends AttentionSummary {
   // to Unassigned (ADR 0042 § 15), for the row's "was under X" hint; cleared once it has a parent
   // again. Absent otherwise, and from older daemons.
   wasUnder?: string;
-  // The PR number of the session's pending background `flux_pr_wait` with the earliest deadline
-  // (ADR 0058 § 6), for the `waiting_on_pr` chip's "waiting on PR #<n>". Sent with the other tree
-  // row data (attention-summary.ts), so absent while the chain gate is closed, when no background
-  // wait is pending, and from older daemons.
+  // The number of the PR the session subscribed to last (ADR 0063 § 7; a pending background
+  // `flux_pr_wait` before it, ADR 0058 § 6), for the `waiting_on_pr` chip's "waiting on PR #<n>".
+  // Sent with the other tree row data (attention-summary.ts), so absent while the chain gate is
+  // closed, when the session is subscribed to no PR, and from older daemons.
   prWait?: number;
 }
 

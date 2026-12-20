@@ -74,7 +74,7 @@ export interface RouterOptions extends Pick<
   PartsOptions,
   'log' | 'inbox' | 'reports' | 'marks' | 'stormDue'
 > {
-  // ADR 0058 § 5's pending background PR waits (pr-wake-store.ts); none when absent.
+  // The sessions subscribed to a PR (ADR 0063 § 7, `pr_watch`); none when absent.
   waiting?: PartsOptions['waiting'];
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };

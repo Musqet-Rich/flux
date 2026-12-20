@@ -65,9 +65,9 @@ test('a write during a running turn joins it, starts nothing, and is settled by 
   await h.supervisor.close();
 });
 
-// ADR 0058: a background PR wait's end is its own source, never `self`, and joins a running turn
+// ADR 0063 § 7: a subscribed PR's change is its own source, never `self`, and joins a running turn
 // on a folding harness as a manager's send does.
-test("a background PR wait's send is the `pr` source, alone or folded into a running turn", async () => {
+test("a PR subscription's send is the `pr` source, alone or folded into a running turn", async () => {
   const alone = await sessionHarness();
   await alone.supervisor.send('merged', [], [], null, [], 'pr');
   await until(() => types(alone.emitted).includes('turn.ended'));

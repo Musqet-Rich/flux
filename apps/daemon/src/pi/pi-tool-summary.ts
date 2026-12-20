@@ -41,8 +41,6 @@ const startSummary = (name: string, args: unknown, cwd: string): string => {
       return clip(`notify ${str(input['level'])}: ${str(input['summary'])}`);
     case 'flux_pr':
       return clip(`pr ${str(input['pr'])}`);
-    case 'flux_pr_wait':
-      return clip(`pr wait ${str(input['pr'])} until ${str(input['until'])}`);
     default:
       return clip(name);
   }

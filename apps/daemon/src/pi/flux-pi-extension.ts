@@ -3,12 +3,12 @@ import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify, flux_report
-// for a session with a manager (ADR 0063 § 4) and the PR tools flux_pr and flux_pr_wait (ADR 0045,
-// 0063) are a pi extension loaded with `--extension`. Each call goes to the daemon over the control
-// socket exactly as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built
-// file through jiti from the daemon's dist directory, outside any workspace resolution, so the
-// build bundles what it imports into this one file (tsdown.config.ts; test/built-daemon.test.ts
-// checks that nothing is left for jiti to resolve).
+// for a session with a manager (ADR 0063 § 4) and flux_pr (ADR 0063 § 7) are a pi extension
+// loaded with `--extension`. Each call goes to the daemon over the control socket exactly as
+// flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built file through jiti
+// from the daemon's dist directory, outside any workspace resolution, so the build bundles what it
+// imports into this one file (tsdown.config.ts; test/built-daemon.test.ts checks that nothing is
+// left for jiti to resolve).
 
 interface ToolResult {
   content: { type: 'text'; text: string }[];
@@ -51,9 +51,9 @@ class FluxPiError extends Error {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 // The control-socket client flux-mcp.ts uses (mcp-control.ts), so a daemon restart reads the same
-// here: a wait carried across it (wait-again.ts), any other call told it may not have completed.
-// An abort hangs up the connection, which is what tells the daemon the call is over (an ask
-// settles as aborted, a PR wait ends); the model reads it as pi's abort, not the client's cancel.
+// here: the call is told it may not have completed. An abort hangs up the connection, which is what
+// tells the daemon the call is over (an ask settles as aborted, flux_pr stops waiting); the model
+// reads it as pi's abort, not the client's cancel.
 const aborted = async <T>(call: Promise<T>, signal?: AbortSignal): Promise<T> => {
   try {
     return await call;
@@ -122,20 +122,13 @@ const prLabels: Record<
     promptGuidelines: [
       'Use flux_pr instead of `gh pr view` or `gh pr checks` to read a pull request.',
       'Reading a PR with flux_pr subscribes you: you are sent a message when it has a review, finished checks, a conflict, or merges or closes.',
-    ],
-  },
-  flux_pr_wait: {
-    label: 'Wait on a pull request',
-    promptSnippet: 'Wait until a GitHub pull request finishes its checks, is reviewed or merges',
-    promptGuidelines: [
-      'Use flux_pr_wait instead of `gh pr checks --watch`, `gh run watch` or a sleep loop when waiting on CI, a review or a merge.',
-      'If you are waiting on CI, a review or a merge, pass background: true and end your turn: you are sent a message when it ends.',
+      'Waiting on CI, a review or a merge, end your turn instead of `gh pr checks --watch`, `gh run watch` or a sleep loop: the change wakes you.',
     ],
   },
 };
 
-// The PR tools parse, ask, carry a wait across a daemon restart and format exactly as flux-mcp.ts's
-// do; an abort hangs up and the daemon lets go of a wait, and one during a reconnect stops it.
+// flux_pr parses, asks and formats exactly as flux-mcp.ts's does; an abort hangs up, and the
+// daemon lets go of its wait for a first read.
 const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinition => ({
   name: definition.name,
   ...prLabels[definition.name],

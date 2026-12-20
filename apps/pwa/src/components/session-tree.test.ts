@@ -252,7 +252,7 @@ test("a switch to another daemon and back keeps the first daemon's unread counts
   store.stop();
 });
 
-// ADR 0058 § 6: a Builder idle on a background PR wait shows the PR it waits on.
+// ADR 0063 § 7: a Builder idle with a PR subscription shows the PR it waits on.
 test("a row waiting on a PR names the PR in its chip, and its folded Lead's counts", async () => {
   const { box, wrapper } = await mountTree(fleet({ attention: 'waiting_on_pr', prWait: 268 }));
   const chip = row(wrapper, 'c')?.querySelector('.chip');

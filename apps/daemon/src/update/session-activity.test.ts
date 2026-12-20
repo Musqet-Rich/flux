@@ -157,12 +157,12 @@ test('an agent exit or an ended session takes its process and its tasks', () => 
   expect(changes).toBe(3);
 });
 
-// The field case: a session inside a long tool call (a `flux_pr_wait`) has a running turn, so it
-// is busy, and the marker records that its turn was running.
+// The field case: a session inside a long tool call (a `flux_pr` waiting for a first read) has a
+// running turn, so it is busy, and the marker records that its turn was running.
 test('a session inside a long tool call is busy, and stopped mid-turn', () => {
   const a = sessionActivity(() => 0);
   a.observe(state('w', 'running'));
-  a.observe(event('w', 'tool.start', { toolUseId: 'u', name: 'mcp__flux__flux_pr_wait' }));
+  a.observe(event('w', 'tool.start', { toolUseId: 'u', name: 'mcp__flux__flux_pr' }));
   expect(a.busy()).toEqual(['w']);
   expect(a.stopping()).toEqual([
     { session: 'w', tasks: [], asking: false, idle: false, running: true },

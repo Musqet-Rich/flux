@@ -12,16 +12,14 @@ import { reportTool } from './report-tool.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
-// flux_compact, flux_help and the PR tools flux_pr and
-// flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
-// the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
+// flux_compact, flux_help and flux_pr (pr-tools.ts, ADR 0063 § 7) to the agent. All but flux_help
+// forward to the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
-// gets no response; flux_ask's or a PR tool's also drops its control connection, so the daemon's
-// side ends too (the ask settles as aborted, the wait stops).
-// A daemon restart under a call is told apart from a refusal (control-lost.ts): the waits reconnect
-// and carry on (wait-again.ts), any other tool says the call may not have completed.
-// Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started
-// with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
+// gets no response; flux_ask's or flux_pr's also drops its control connection, so the daemon's side
+// ends too (the ask settles as aborted, the wait for a first read stops). A daemon restart under a
+// call is told apart from a refusal (control-lost.ts): the tool says the call may not have
+// completed. Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env.
+// Started with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
 // carries both servers so a release needs no extra asset.
 // Started with --managed (a session with a parent) its floor also lists flux_report (ADR 0063 § 4).
 // Started with --stop-hook it is instead the report gate's Stop hook (ADR 0042 § 19,
@@ -198,7 +196,7 @@ const simple: Record<string, () => unknown> = {
 // A cancelled call gets no response, as the MCP spec asks. Stdin closing aborts every call too
 // (serve), but that is not a cancel: a call that still completes, such as a flux_notify that takes
 // no signal, is answered, as is one that fails otherwise; only one the abort ended as cancelled
-// (mcp-control.ts, wait-again.ts) is not.
+// (mcp-control.ts) is not.
 const cancelled = (error: unknown): boolean =>
   error instanceof DaemonError && error.code === 'internal' && error.message === 'cancelled';
 
