@@ -9,10 +9,10 @@ import { summaryExtras } from './summary-extras.ts';
 // refuses or slows a session.
 
 // A usage window of an account as last read, with the projection to its reset at the rate seen
-// between the first reading since the window began and the newest: `utilisation` plus that rate
-// times the time left. A fraction like `utilisation`, and past 1 when the rate would run out before
-// the reset. Absent until two readings at different times exist in the window, once the reset has
-// passed (the reading is then stale), and when the rate is falling.
+// between the first reading since the window began (or last fell) and the newest: `utilisation`
+// plus that rate times the time left. A fraction like `utilisation`, and past 1 when the rate
+// would run out before the reset. Absent until two readings at different times exist in the
+// window, and once the reset has passed (the reading is then stale).
 export interface SpendWindow extends RateWindow {
   // When the newest reading was taken (the `rate_limit` event's `ts`); absent for a reading filed
   // before this shipped.

@@ -110,7 +110,9 @@ export const createSpendStore = (db: DatabaseSync): SpendStore => {
       let entry = byKey.get(key);
       if (entry === undefined) {
         const account = row['named'] === 1 ? accountOf(key) : undefined;
-        const stopLine = real(lines.get(key));
+        // Out of range, as only a hand-edited row can be, it reads as unset, not a failed page.
+        const line = real(lines.get(key));
+        const stopLine = line !== undefined && line > 0 && line <= 1 ? line : undefined;
         entry = {
           key,
           ...(account === undefined ? { session: key } : { account }),

@@ -34,9 +34,11 @@ export interface AccountUsage {
   record: (session: string, account: SessionAccount | null) => void;
 }
 
-// A column of the first reading, kept while the window is the same one and has a first reading.
+// A column of the first reading, kept while the window is the same one, has a first reading and
+// has not fallen below it (a correction), so a fall starts the rate over rather than stopping it.
 const kept = (column: string): string =>
   `CASE WHEN account_usage.resets_at = excluded.resets_at AND account_usage.first_at IS NOT NULL
+   AND excluded.utilisation >= account_usage.first_utilisation
    THEN account_usage.${column} ELSE excluded.${column} END`;
 
 const statements = (db: DatabaseSync) => ({

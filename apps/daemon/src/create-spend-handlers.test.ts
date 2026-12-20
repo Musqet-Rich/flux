@@ -179,6 +179,19 @@ test('a reading from before the upgrade starts the window over at the next', asy
   expect((await t.read()).accounts[0]?.windows[0]?.projected).toBeCloseTo(1, 9);
 });
 
+test('a fall below the first reading starts the window over, and a bad stop line reads unset', async () => {
+  const t = setup(['a1']);
+  t.usage.record('a1', alice);
+  t.usage.observe(reading('a1', local(20, 8), [window('five_hour', 0.5)]));
+  t.usage.observe(reading('a1', local(20, 9), [window('five_hour', 0.2)]));
+  t.usage.observe(reading('a1', local(20, 10), [window('five_hour', 0.3)]));
+  t.db.prepare('INSERT INTO spend_stop_lines VALUES (?, 7)').run(JSON.stringify(alice));
+  const [row] = (await t.read()).accounts;
+  expect(row).not.toHaveProperty('stopLine');
+  // 0.2 to 0.3 over the hour since the fall, fourteen hours on: 0.3 + 1.4.
+  expect(row?.windows[0]?.projected).toBeCloseTo(1.7, 9);
+});
+
 test('a session keeping its own readings is listed while it is live', async () => {
   const t = setup(['k1']);
   t.usage.observe(reading('k1', local(20, 8), [window('five_hour', 0.1)]));
