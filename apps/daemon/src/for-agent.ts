@@ -55,6 +55,7 @@ const claudeSpawn =
     const settings = options.hookSettings?.(options.sessions, request.session);
     options.claudeAccount?.(request.session);
     const ask = spawnInputs.hasAsk(options, request.session);
+    const managed = spawnInputs.isManaged(options, request.session);
     return spawnClaude({
       cwd: request.cwd,
       ...(request.resume === undefined ? {} : { resume: request.resume }),
@@ -67,13 +68,14 @@ const claudeSpawn =
               record.manager === true,
               spawnInputs.isChain(options, request.session),
               ask,
-              spawnInputs.isManaged(options, request.session),
+              managed,
             ),
           }),
       ...(record.model === undefined ? {} : { model: record.model }),
       ...(request.effort === undefined ? {} : { effort: request.effort }),
       ...(role === undefined ? {} : { role }),
       ask,
+      managed,
       ...(record.tools === undefined ? {} : { tools: record.tools }),
       ...(settings === undefined ? {} : { settings }),
       close: closing(options, request.session),
@@ -100,6 +102,7 @@ const piSpawn =
       ...(request.effort === undefined ? {} : { thinking: request.effort }),
       ...(role === undefined ? {} : { role }),
       ask,
+      managed: spawnInputs.isManaged(options, request.session),
       env,
       close: closing(options, request.session),
     });

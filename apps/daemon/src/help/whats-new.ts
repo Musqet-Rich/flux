@@ -19,6 +19,9 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'A flux_report wakes the manager when its kind is done, blocked or question, or its needs is not none. Progress with needs none waits in the digest, at most 60 minutes. Its text is never read for this.',
+      'The report: each and batch options on opening, sending and broadcasting are gone.',
+      "A session's tree row shows its last flux_report's status.",
       'Managers no longer have flux_session_wait: a manager ends its turn and is woken when a session it manages reports. `flux send --wait` is unchanged.',
       'flux_pr_wait is gone: an agent waiting on CI, a review or a merge ends its turn, and its PR subscription wakes it. A background wait pending at the update becomes a subscription.',
       'The "waiting on PR" chip now shows a session idle with a PR it is subscribed to.',

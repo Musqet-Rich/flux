@@ -126,7 +126,8 @@ test("an operator's done note wakes a manager that asked, once, and a quiet turn
 });
 
 // ADR 0049: an operator turn's reply is its status, so one that ends asking nothing, with no
-// `done`, stands for it; one that ends on a question still wakes as a `needs`.
+// `done`, stands for it. A question in the reply is the operator's to answer: no text is read
+// (ADR 0063 § 5.1), so it spends nothing and wakes no one.
 test("an operator turn's reply with no notify spends the arm as a done would; no reply, none", () => {
   const t = routerHarness();
   t.setState('c2', 'running');
@@ -144,7 +145,7 @@ test("an operator turn's reply with no notify spends the arm as a done would; no
     ['note', false],
     ['note', true],
     ['note', false],
-    ['note', true],
+    ['note', false],
   ]);
 });
 

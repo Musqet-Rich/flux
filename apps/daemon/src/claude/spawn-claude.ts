@@ -48,6 +48,8 @@ export interface SpawnClaudeOptions {
   // Whether this spawn has flux_ask (for-agent.ts, ADR 0050), so the prompt agrees with the tool
   // list; default true.
   ask?: boolean;
+  // Whether the session has a manager (ADR 0063 § 4), so the prompt names flux_report.
+  managed?: boolean;
   // The resolved Agent tool policy (ADR 0023 § 4), compiled to `--tools`/`--disallowedTools` by
   // `compile-claude-tools.ts`; unset (or mode `all`) leaves the full toolset. The Flux tools stay
   // available in every mode (§ 5).
@@ -74,8 +76,8 @@ const baseArgs = [
 ];
 
 // The Flux prompt (flux-prompt.ts), then the appended text.
-const systemPrompt = (role: string | undefined, ask = true): string =>
-  fluxPrompt.system(role, { ask });
+const systemPrompt = (role: string | undefined, ask = true, managed = false): string =>
+  fluxPrompt.system(role, { ask, managed });
 
 const claudeArgs = (options: SpawnClaudeOptions): string[] => [
   ...baseArgs,
@@ -90,7 +92,7 @@ const claudeArgs = (options: SpawnClaudeOptions): string[] => [
         '--mcp-config',
         options.mcpConfig,
         '--append-system-prompt',
-        systemPrompt(options.role, options.ask),
+        systemPrompt(options.role, options.ask, options.managed),
       ]),
 ];
 

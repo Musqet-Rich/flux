@@ -363,3 +363,19 @@ test('a session idle with a PR subscription shows waiting_on_pr, the last one it
     unreadSeq: 3,
   });
 });
+
+// ADR 0063 § 4: a routed child's flux_report sets its row's line from its status as it is, and
+// its typed kind moves the chip as a notify at that level would.
+test("a child's flux_report is its row's line, and a blocked one is with its manager", () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.append('c', 'report', {
+    kind: 'blocked',
+    status: 'needs: a key',
+    needs: 'manager',
+    next: '',
+  });
+  t.state('c', 'idle');
+  expect(t.summary('c')).toMatchObject({ lastStatus: 'needs: a key' });
+  expect(t.summary('c').attention).not.toBe('needs_you');
+});

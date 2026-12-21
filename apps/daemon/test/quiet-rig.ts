@@ -58,15 +58,20 @@ const create = () => {
   };
 };
 
-const fromG = (t: RouterHarness, mode: 'each' | 'batch' = 'each') => ({
+const fromG = (t: RouterHarness) => ({
   provenance: ['manager:g'],
-  writes: [t.from('g', 'build it', mode)],
+  writes: [t.from('g', 'build it')],
 });
 
 // A turn from `g` that starts a background task and ends with it still running.
-const withTask = (t: RouterHarness, session: string, mode: 'each' | 'batch' = 'each'): void => {
-  t.turn(session, { ...fromG(t, mode), notifies: done, end: 'open' });
-  const payload = { taskId: 'bg', toolUseId: 'u', description: 'watch CI', background: true };
+const withTask = (t: RouterHarness, session: string): void => {
+  t.turn(session, { ...fromG(t), notifies: done, end: 'open' });
+  const payload = {
+    taskId: 'bg',
+    toolUseId: 'u',
+    description: 'watch CI',
+    background: true,
+  };
   t.append(session, 'task.started', payload);
   t.finish(session);
 };

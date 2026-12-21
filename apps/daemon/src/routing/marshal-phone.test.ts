@@ -58,12 +58,12 @@ test('a relay that leaves the whole tree quiet is "everything has stopped", and 
   expect(last(t, 'fm', 'turn.ended')).toEqual(mute);
 });
 
-test('a digest flush due below keeps "everything has stopped" back (§ 6)', () => {
+test('a waking report queued below keeps "everything has stopped" back (§ 6)', () => {
   const t = routerHarness();
   relayed(t);
   t.turn('c', {
     provenance: ['manager:g'],
-    writes: [t.from('g', 'x', 'batch')],
+    writes: [t.from('g', 'x')],
     notifies: [note('done')],
   });
   woken(t, { notifies: [note('done')] });

@@ -1,13 +1,13 @@
 import type { EventPayloads, KnownEvent } from '@flux/protocol';
 
 import { entryText } from './routing/entry-text.ts';
-import { trailingQuestion } from './routing/trailing-question.ts';
+import { replyQuestion } from './reply-question.ts';
 
 // ADR 0049: a turn that answered the operator's own message needs no flux_notify; its reply is
 // its status. A turn the operator's write started or joined, and did not interrupt (`answering`,
 // read live at its `turn.ended`, since a write that joined a running turn is not in its logged
 // `turn.started`), that ends with a reply, leaves a push for the idle after it:
-// - when the reply ends on a question (§ 19's trailing question), that question, raised once,
+// - when the reply ends on a question (reply-question.ts), that question, raised once,
 //   here; after a `done` or another pushed report, with that report's summary beside it, so the
 //   lock screen (one notice per session) keeps both;
 // - otherwise, when the turn pushed no report of its own (no `done` or `blocked`, no notify or
@@ -21,7 +21,7 @@ import { trailingQuestion } from './routing/trailing-question.ts';
 // and sends it.
 
 export interface ReplyPush {
-  // The reply ends on a question the turn did not otherwise structure (trailing-question.ts).
+  // The reply ends on a question the turn did not otherwise structure (reply-question.ts).
   question: boolean;
   summary: string;
 }
@@ -60,11 +60,10 @@ const fresh = (): Turn => ({
 
 const pushOf = (t: Turn): ReplyPush | null => {
   if (t.blocked || t.reply.trim() === '') return null;
-  const question = trailingQuestion({
+  // An ask in the turn was answered in it and cleared the text before it (`asked`), so a
+  // question here was written after it: a new one, raised here.
+  const question = replyQuestion({
     text: t.after.join('\n'),
-    // An ask in the turn was answered in it and cleared the text before it (`asked`), so a
-    // question here was written after it: a new one, raised here.
-    askAfterLastNotify: false,
     notifies: t.notifies,
   });
   if (question !== null) {

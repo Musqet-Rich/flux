@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { trailingQuestion } from './trailing-question.ts';
+import { replyQuestion } from './reply-question.ts';
 
 const quiet = { level: 'done', summary: 'status: x / needs: none / next: y' } as const;
 const asking = { level: 'info', summary: 'status: x / needs: pick one / next: y' } as const;
@@ -19,15 +19,10 @@ test.each([
   ['Use a?.b here', null],
   ['', null],
 ])('text %j gives %j', (text, question) => {
-  expect(trailingQuestion({ text, askAfterLastNotify: false, notifies: [quiet, loose] })).toBe(
-    question,
-  );
+  expect(replyQuestion({ text, notifies: [quiet, loose] })).toBe(question);
 });
 
-// The question is already structured: an ask after the last notify, or a notify with a `needs:`.
-test.each([
-  [true, []],
-  [false, [quiet, asking]],
-] as const)('ask after %s with notifies %j gives none', (askAfterLastNotify, notifies) => {
-  expect(trailingQuestion({ text: 'Merge?', askAfterLastNotify, notifies })).toBeNull();
+// The question is already structured: a notify with a `needs:`.
+test('a notify that asks something leaves the reply no question of its own', () => {
+  expect(replyQuestion({ text: 'Merge?', notifies: [quiet, asking] })).toBeNull();
 });

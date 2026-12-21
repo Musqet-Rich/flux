@@ -94,17 +94,13 @@ test('an unflagged entry that absorbed a flag-woken one loses that waking with t
 
 test('a digest entry keeps its § 6 flush; progress turns due only while queued', () => {
   const t = inboxHarness();
-  t.add({ id: 'b1', kind: 'done', digest: 'batch', batch: 7 });
+  t.add({ id: 'b1', kind: 'done' });
   t.add({ id: 'p1', kind: 'done', child: 'p', digest: 'progress' });
   t.add({ id: 'p2', kind: 'info', child: 'other', digest: 'progress' });
   t.start(['p2']);
   t.inbox.progressDue('m');
-  const flush = ['b1', 'p1', 'p2'].map((id) => [t.entry(id)?.batch, t.entry(id)?.progress]);
-  expect(flush).toEqual([
-    [7, null],
-    [null, 'due'],
-    [null, 'waiting'],
-  ]);
+  const flush = ['b1', 'p1', 'p2'].map((id) => t.entry(id)?.progress);
+  expect(flush).toEqual([null, 'due', 'waiting']);
 });
 
 const wakeOf = (t: ReturnType<typeof inboxHarness>, id: string): number =>

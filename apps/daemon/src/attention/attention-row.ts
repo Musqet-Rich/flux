@@ -55,8 +55,11 @@ const advance = (run: Run, event: KnownEvent): void => {
   }
 };
 
+// The row's line: a `flux_report`'s status as it is (ADR 0063 § 4), a notify's parsed `status:`.
 const statusOf = (event: KnownEvent): string | null => {
-  if (event.type !== 'notify' || event.parent !== undefined) return null;
+  if (event.parent !== undefined) return null;
+  if (event.type === 'report') return clipLine(event.payload.status);
+  if (event.type !== 'notify') return null;
   const report = parseReport(event.payload.summary);
   return report === null ? null : clipLine(report.status);
 };

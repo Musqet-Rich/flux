@@ -1,5 +1,5 @@
-// ADR 0042 § 19's repeat rule, pure. Once a session's question (a `needs:` other than `none`, a
-// trailing question, or a `blocked`) has been routed or pushed, any later one from it is a repeat,
+// ADR 0042 § 19's repeat rule, pure. Once a session's question (a `needs:` other than `none` or a
+// `blocked`, in a `flux_notify`) has been routed or pushed, any later one from it is a repeat,
 // whatever its wording, until a send or answer reaches it from the operator or an in-scope
 // manager, or the operator sends to or answers one of its descendants. A repeat is digest and
 // pushes nothing, so a manager restating a decision still waiting on a human doesn't re-wake the
@@ -15,7 +15,7 @@ export interface Reach {
 }
 
 export interface RepeatInput {
-  question: 'blocked' | 'needs' | 'trailing';
+  question: 'blocked' | 'needs';
   // The session is a `chain` manager. A captain's `blocked` always keeps its own wake (§ 6).
   chainManager: boolean;
   // Seq of the session's last question that was routed or pushed, and of the last send or answer

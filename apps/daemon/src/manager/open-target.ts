@@ -1,6 +1,6 @@
 import { DaemonError } from '../daemon-error.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest, OpenParams } from './manager-types.ts';
-import { reportMode } from './report-mode.ts';
+import { chainCaller } from './chain-caller.ts';
 
 // A manager cannot open another manager (§6): a named Agent flagged `manager` is refused before any
 // worktree is made. An unknown name falls through to the create op, which rejects it as bad_params.
@@ -14,9 +14,8 @@ export const openTarget = async (
   audit: Audit,
 ): Promise<unknown> => {
   const caller = options.sessions.get(request.session);
-  const chainCaller = reportMode.chainCaller(options, caller);
-  reportMode.refusePlain(chainCaller, 'report', request.report);
-  if (request.agent !== undefined && !chainCaller) {
+  const chain = chainCaller.is(options, caller);
+  if (request.agent !== undefined && !chain) {
     const named = options.getAgents().find((a) => a.name === request.agent);
     if (named?.manager === true) {
       throw new DaemonError('bad_params', 'a manager cannot open another manager');
@@ -33,7 +32,6 @@ export const openTarget = async (
     ...(request.title === undefined ? {} : { title: request.title }),
   };
   const summary = await options.openSession(params, request.session);
-  if (chainCaller) reportMode.opened(options, caller.session, summary.session, request.report);
   audit(summary.session, 'open', `${summary.harness} on ${summary.branch}`);
   return { session: summary.session, title: summary.title, repo: summary.repo };
 };

@@ -15,19 +15,22 @@ import type { TallyWrite, TurnEnd, TurnTally } from './turn-tally.ts';
 // A routed turn's end and a raised ask, written to the inboxes (ADR 0042 §§ 5, 19), each entry
 // with its `routed` event in one transaction, emitted after it commits.
 
-const { writesOf, operatorMessage, modeOf, sourcesOf, anySent } = turnSources;
+const { writesOf, operatorMessage, sourcesOf, anySent } = turnSources;
 
-type Writing = Pick<PartsOptions, 'inbox' | 'log' | 'emit' | 'newId' | 'reports'>;
+type Writing = Pick<PartsOptions, 'inbox' | 'log' | 'emit' | 'newId'>;
 
 // Each entry commits with its `routed` event and is emitted at once, so a later throw leaves
-// nothing committed unbroadcast. A `batch` digest entry takes its child's batch tag (§ 6).
+// nothing committed unbroadcast.
 const write = (o: Writing, child: string, drafts: Drafts): void => {
   const add = (draft: Draft, id: string): void => {
     let routed: FluxEvent | null = null;
-    const batch =
-      draft.digest === 'batch' ? { batch: o.reports.batchOf(draft.manager, child) ?? 0 } : {};
-    o.inbox.add({ ...draft, ...batch, id, child }, (s) => {
-      const payload = { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking };
+    o.inbox.add({ ...draft, id, child }, (s) => {
+      const payload = {
+        target: s.manager,
+        entryId: s.id,
+        kind: s.kind,
+        waking: s.waking,
+      };
       routed = o.log.append(child, { type: 'routed', payload });
     });
     if (routed !== null) o.emit(routed);
@@ -70,19 +73,17 @@ const idleOf = (
   o: PartsOptions,
   session: string,
   t: TurnTally,
-  f: Pick<TurnFacts, 'plan' | 'crash' | 'batchIdle'>,
+  f: Pick<TurnFacts, 'plan' | 'crash'>,
 ) =>
   idleLane.check({
     ...f,
     chain: o.tree().get(session)?.chain === true,
     interrupted: t.interrupted,
+    typed: t.reports.length > 0,
+    silent: t.notifies.length === 0,
     unconsumed: anySent(o, session, untaken(o, session, t)),
     held: o.quiet.held(session),
     tasks: o.quiet.tasks(session),
-    batch:
-      f.batchIdle ||
-      (f.plan.kind === 'senders' &&
-        f.plan.targets.every((m) => modeOf(o, session, t, m) === 'batch')),
   });
 
 type Facts = TurnFacts & { check: ReturnType<typeof idleLane.check> };
@@ -93,18 +94,14 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
   const plan = routePlan.plan(tree, session, provenance, o.covers);
   const manager = managerFacts(o, tree, session, provenance);
   const completion = manager?.subtreeQuiet === true;
-  // Asked before the turn's end settles what waits (`o.idle.ended`).
-  const batchIdle = plan.kind === 'ancestor' && o.idle.pendingBatch(session);
-  const check = idleOf(o, session, t, { plan, crash: end === 'crashed', batchIdle });
+  const check = idleOf(o, session, t, { plan, crash: end === 'crashed' });
   return {
     check,
-    batchIdle,
     idle: check?.quiet === true,
     plan,
     tally: t,
     provenance,
     crash: end === 'crashed',
-    modeOf: (m) => modeOf(o, session, t, m),
     message: operatorMessage(o, session, t),
     judge: {
       ...routeMarks.judge(o.marks, tree, session, {

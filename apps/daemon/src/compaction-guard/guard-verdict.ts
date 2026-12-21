@@ -31,9 +31,8 @@ const grace = 5;
 
 const reportTools = new Set([
   'mcp__flux__flux_report',
-  // Until flux_notify goes (ADR 0063 build slice 9) a managed agent's instructions still end its
-  // turn with one, and routing still wakes on it, so the guard lets it through as it does a
-  // report.
+  // Until flux_notify goes (ADR 0063 build slice 9) a managed agent's instructions may still end
+  // its turn with one, so the guard lets it through as it does a report.
   'mcp__flux__flux_notify',
 ]);
 

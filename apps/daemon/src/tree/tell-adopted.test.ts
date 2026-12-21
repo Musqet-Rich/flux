@@ -78,7 +78,7 @@ test('a running flat session placed under a manager is told the line no longer h
     'nor does deciding when the phone rings: while your manager is running it decides, so your push: true is not sent and only an urgent blocked notify rings.',
   );
   expect(text).toContain('You report to manager session fm.');
-  expect(text).toContain('Report through flux_notify on every turn');
+  expect(text).toContain('End every turn with one flux_report');
   expect(text).toContain('This message needs no reply and no report of its own.');
   // Moved again, it is not told twice; a session with no running agent recorded is never told.
   await handlers['sessions.setParent']({ session: 'w', parent: null }, peer);

@@ -23,8 +23,6 @@ const garbledDone = n('done', 'finished');
 
 const facts = (over: Partial<TurnFacts>): TurnFacts => ({
   notifies: [],
-  trailing: null,
-  sends: ['each'],
   wake: false,
   completion: false,
   ...over,
@@ -56,45 +54,24 @@ test.each<[string, Partial<TurnFacts>, TurnKind, boolean, boolean]>([
   // Missing or unparseable reports wake.
   ['no report at all', {}, 'none', true, true],
   ['an unparseable info', { notifies: [garbled], wake: true }, 'info', true, true],
-  ['an unparseable done', { notifies: [garbledDone], sends: ['batch'] }, 'done', true, false],
+  ['an unparseable done', { notifies: [garbledDone], wake: true }, 'done', true, false],
   ['an unparseable blocked', { notifies: [n('blocked', 'help')] }, 'blocked', true, false],
-  // Who sent the work decides a quiet done.
-  ['done from an each send', { notifies: [done] }, 'done', true, false],
-  ['done from a batch send', { notifies: [done], sends: ['batch'] }, 'done', false, false],
-  ['each beats batch', { notifies: [done], sends: ['batch', 'each'] }, 'done', true, false],
-  ['a batch done that asks', { notifies: [doneAsking], sends: ['batch'] }, 'done', true, false],
-  ['done from no send: unsure', { notifies: [done], sends: [] }, 'done', true, false],
-  // Wake turns: a general's progress is digest, unless the subtree is quiet (completion).
-  ['progress done', { notifies: [done], sends: [], wake: true }, 'done', false, false],
-  ['progress info', { notifies: [info], sends: [], wake: true }, 'info', false, true],
-  ['a done on a wake with an each send', { notifies: [done], wake: true }, 'done', true, false],
+  // A done off a wake turn wakes.
+  ['a done', { notifies: [done] }, 'done', true, false],
+  // Wake turns: a general's progress is digest, unless the subtree is quiet (completion) or it
+  // asks something.
+  ['progress done', { notifies: [done], wake: true }, 'done', false, false],
+  ['a progress done that asks', { notifies: [doneAsking], wake: true }, 'done', true, false],
+  ['progress info', { notifies: [info], wake: true }, 'info', false, true],
   [
     'structural completion',
-    { notifies: [done], sends: [], wake: true, completion: true },
+    { notifies: [done], wake: true, completion: true },
     'done',
     true,
     false,
   ],
-  // Pure progress is digest from any turn, under an `each` send too (ADR 0047).
+  // Pure progress is digest from any turn (ADR 0047).
   ['an info off a wake turn', { notifies: [info] }, 'info', false, true],
-  ['an info from a batch send', { notifies: [info], sends: ['batch'] }, 'info', false, true],
-  ['an info from no send', { notifies: [info], sends: [] }, 'info', false, true],
-  // Trailing questions count as a needs:, and their repeats as repeats.
-  ['a trailing question', { trailing: { text: 'Merge?', repeat: false } }, 'needs', true, false],
-  [
-    'a trailing question beats done',
-    { notifies: [done], trailing: { text: 'Merge?', repeat: false } },
-    'needs',
-    true,
-    false,
-  ],
-  [
-    'a repeated trailing question',
-    { trailing: { text: 'Merge?', repeat: true } },
-    'repeat',
-    false,
-    true,
-  ],
 ])('%s', (_, over, kind, waking, stopped) => {
   expect(classify(over)).toEqual([kind, waking, stopped]);
 });
@@ -111,25 +88,18 @@ test('within a rank the latest notify decides', () => {
   expect(classifyTurn(facts({ notifies: [blocked, later] })).needs).toBe('pick C');
 });
 
-test('a trailing question is carried as the needs:', () => {
-  const c = classifyTurn(facts({ notifies: [info], trailing: { text: 'Merge?', repeat: false } }));
-  expect([c.needs, c.report]).toEqual(['Merge?', null]);
-});
-
 test('a quiet done carries no question', () => {
   expect(classifyTurn(facts({ notifies: [done] })).needs).toBeNull();
   expect(classifyTurn(facts({ notifies: [doneAsking] })).needs).toBe('review the PR');
 });
 
 test('hasDone holds when a question outranks the done', () => {
-  const c = classifyTurn(facts({ notifies: [done], trailing: { text: 'Merge?', repeat: false } }));
+  const c = classifyTurn(facts({ notifies: [done, infoAsking] }));
   expect([c.kind, c.hasDone, c.stopped]).toEqual(['needs', true, false]);
   expect(classifyTurn(facts({ notifies: [info] })).hasDone).toBe(false);
 });
 
-test('deciding points at the deciding summary, or null for a trailing question', () => {
+test('deciding points at the deciding summary, or null for none', () => {
   expect(classifyTurn(facts({ notifies: [info, blocked, done] })).deciding).toBe(1);
-  const trailing = facts({ notifies: [info], trailing: { text: 'Merge?', repeat: false } });
-  expect(classifyTurn(trailing).deciding).toBeNull();
   expect(classifyTurn(facts({})).deciding).toBeNull();
 });

@@ -19,7 +19,11 @@ export interface TurnRecord {
 
 const of = (drafts: Drafts, t: TurnTally): TurnRecord => {
   const o = drafts.outcome;
-  const woke = o === undefined || drafts.copies.some((c) => c.waking || c.kind === 'stopped');
+  // A typed report decided the turn (ADR 0063 § 5.1): late completion never judges it again.
+  const woke =
+    o === undefined ||
+    o.typed === true ||
+    drafts.copies.some((c) => c.waking || c.kind === 'stopped');
   const done = o?.kind === 'done';
   const summaries = t.notifies.map((n) => n.summary);
   const text = done ? (o?.text ?? '') : entryText.stopped(t.reply?.text ?? '', summaries);

@@ -79,32 +79,32 @@ test('--no-ask (the ask-tool switch off) drops flux_ask from the floor and keeps
   expect(names).toContain('flux_notify');
 });
 
-test('a chain manager’s tools take report; a plain manager’s are unchanged', async () => {
+// The `report: each | batch` modes are gone (ADR 0063 § 5.1): no manager tool takes them.
+test('a chain manager’s tools are a plain manager’s, with no report', async () => {
   const chain = await listed(['--manager', '--chain']);
-  expect(paramsOf(chain, 'flux_open')).toContain('report');
-  expect(paramsOf(chain, 'flux_session_send')).toContain('report');
-  expect(paramsOf(chain, 'flux_session_broadcast')).toContain('report');
+  expect(paramsOf(chain, 'flux_open')).not.toContain('report');
+  expect(paramsOf(chain, 'flux_session_send')).toEqual(['target', 'text']);
+  expect(paramsOf(chain, 'flux_session_broadcast')).not.toContain('report');
   expect(paramsOf(chain, 'flux_read')).toEqual(['target', 'full']);
   const plain = await listed(['--manager']);
   expect(paramsOf(plain, 'flux_session_send')).toEqual(['target', 'text']);
   expect(paramsOf(plain, 'flux_read')).toEqual(['target', 'full']);
 });
 
-test('report is forwarded to the box', async () => {
+test('an old report argument is not forwarded to the box', async () => {
   await tool('flux_session_send', { target: 'c1', text: 'go', report: 'batch' });
   await tool('flux_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
   await tool('flux_session_broadcast', { text: 'go', targets: ['c1'], report: 'each' });
   expect(requests).toEqual([
-    { type: 'session.send', session: 'fm', target: 'c1', text: 'go', report: 'batch' },
+    { type: 'session.send', session: 'fm', target: 'c1', text: 'go' },
     {
       type: 'session.open',
       session: 'fm',
       repo: '/r',
       branch: 'b',
       harness: 'claude',
-      report: 'batch',
     },
-    { type: 'session.broadcast', session: 'fm', text: 'go', targets: ['c1'], report: 'each' },
+    { type: 'session.broadcast', session: 'fm', text: 'go', targets: ['c1'] },
   ]);
 });
 

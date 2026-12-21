@@ -45,7 +45,6 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   idle: (Number(row['idle'] ?? 0) & 1) === 1,
   stale: (Number(row['idle'] ?? 0) & 2) === 2,
   idleWoke: (Number(row['idle'] ?? 0) & 4) === 4,
-  batch: integer(row['batch']),
   progress: progressOf(row['progress']),
   operatorPushed: row['operator_pushed'] === 1,
   stuckExempt: row['stuck_exempt'] === 1,

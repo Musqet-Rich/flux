@@ -10,13 +10,20 @@ import { wakeText } from '../delivery/wake-text.ts';
 
 const { minute, report, done, fromG, withTask, kinds } = quietRig;
 
-test("a captain quiet at its turn's end flags that entry: waking from each, digest from batch", () => {
+test("a captain quiet at its turn's end flags that entry, waking; a typed report takes no flag", () => {
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c', { ...fromG(t), notifies: done });
-  t.turn('c2', { ...fromG(t, 'batch'), notifies: done });
+  t.turn('c2', { ...fromG(t), end: 'open' });
+  t.append('c2', 'report', {
+    kind: 'progress',
+    status: 'waiting',
+    needs: 'none',
+    next: '',
+  });
+  t.finish('c2');
   expect(kinds(t, 'g')).toEqual([
     ['c', 'done', 'queued', true, true],
-    ['c2', 'done', 'queued', false, true],
+    ['c2', 'info', 'queued', false, false],
   ]);
   const lines = t.entries('g').map((entry) => ({ entry, title: 'C', reply: null }));
   expect(wakeText.render(lines.slice(0, 1), 1)).toContain(`done: ${report} (idle, nothing queued)`);
@@ -26,10 +33,10 @@ test('an open background task holds idle back; 30 minutes idle later it is an en
   const rig = quietRig.create();
   const t = routerHarness(true, rig.options);
   withTask(t, 'c');
-  withTask(t, 'c2', 'batch');
+  withTask(t, 'c2');
   expect(kinds(t, 'g')).toEqual([
     ['c', 'done', 'queued', true, false],
-    ['c2', 'done', 'queued', false, false],
+    ['c2', 'done', 'queued', true, false],
   ]);
   rig.advance(30 * minute - 1);
   expect(t.entries('g')).toHaveLength(2);
@@ -37,9 +44,9 @@ test('an open background task holds idle back; 30 minutes idle later it is an en
   // The done each follows stays queued beside it.
   expect(kinds(t, 'g')).toEqual([
     ['c', 'done', 'queued', true, false],
-    ['c2', 'done', 'queued', false, false],
+    ['c2', 'done', 'queued', true, false],
     ['c', 'idle', 'queued', true, false],
-    ['c2', 'idle', 'queued', false, false],
+    ['c2', 'idle', 'queued', true, false],
   ]);
   expect(t.routed('c').at(-1)).toEqual({ target: 'g', entryId: 'e3', kind: 'idle', waking: true });
 });
@@ -73,21 +80,17 @@ test('a hold keeps a captain from idle until it ends; a chain manager never rais
   expect(t.entries('fm').map((e) => e.idle)).toEqual([false]);
 });
 
-// `g` reports a passing done to `fm`'s batch send after `c` ends its turn, with a task open or not.
+// `g` reports a passing done on a wake turn after `c` ends its turn, with a task open or not.
 const campaign = (task: boolean): boolean[] => {
   const t = routerHarness(true, quietRig.create().options);
   if (task) withTask(t, 'c');
   else t.turn('c', { ...fromG(t), notifies: done });
-  t.turn('g', {
-    provenance: ['manager:fm'],
-    writes: [t.from('fm', 'go', 'batch')],
-    notifies: done,
-  });
+  t.turn('g', { provenance: ['wake'], notifies: done });
   return t.entries('fm').map((e) => e.waking);
 };
 
 test("a descendant's open background task keeps a manager's subtree from quiet", () => {
-  // A batch send's passing done is digest, unless it completes the campaign (§ 6).
+  // A wake turn's passing done is digest progress, unless it completes the campaign (§ 6).
   expect(campaign(false)).toEqual([true]);
   expect(campaign(true)).toEqual([false]);
 });

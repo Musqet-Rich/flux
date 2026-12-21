@@ -35,7 +35,7 @@ const compactRemoved =
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
 const manager = process.argv.slice(2).includes('--manager');
-// A `chain` manager (ADR 0042 § 3): no flux_ask on the floor, and its manager tools' chain params.
+// A `chain` manager (ADR 0042 § 3): no flux_ask on the floor.
 const chain = process.argv.slice(2).includes('--chain');
 // The operator's ask-tool switch off (create-mcp-config.ts): no flux_ask on the floor either.
 const noAsk = process.argv.slice(2).includes('--no-ask');
@@ -156,7 +156,7 @@ const callFloorTool = async (
 
 const asking = chain || noAsk ? floorTools.filter((t) => t.name !== 'flux_ask') : floorTools;
 const floor = [...asking, ...tierTools.listed(managed)];
-const tools = manager ? managerTools.listed(chain) : floor;
+const tools = manager ? managerTools.tools : floor;
 const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<string> = manager
   ? managerTools.callTool(control, session)
   : callFloorTool;
