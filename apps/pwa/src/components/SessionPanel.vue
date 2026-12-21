@@ -9,12 +9,14 @@ import EditView from './EditView.vue';
 import FilesView from './FilesView.vue';
 import Icon from './Icon.vue';
 import PreviewView from './PreviewView.vue';
+import SharedFilesView from './SharedFilesView.vue';
 
-// The screens of a session other than the chat: changes, the file browser, a diff, the editor
-// and the Preview (ADR 0044), one at a time by the route, under a strip of tabs, Changes, Files
+// The screens of a session other than the chat: changes, the file browser, a diff, the editor,
+// the Preview (ADR 0044) and the daemon's shared folder (ADR 0063 § 9), one at a time by the
+// route, under a strip of tabs, Changes, Files, Shared (once the box has named the folder's root)
 // and, from a daemon that has it (`hello.preview`), Preview, so one toolbar button reaches them
 // all. On a phone this is the whole screen and each view has its Back to the chat; the strip
-// shows over Changes, Files and Preview only, since a diff and the editor have their own Back to
+// shows over Changes, Files, Shared and Preview only, since a diff and the editor have their own Back to
 // where they were opened from. On a wide screen (ADR 0033, `paned`) it sits in a
 // pane beside the chat, the strip always there and with a close, and the Back to the chat
 // inside a view is hidden since the chat is right there. The tabs are navigation, not an ARIA
@@ -23,7 +25,10 @@ import PreviewView from './PreviewView.vue';
 // as `go`; the close is its own event so the parent can put the focus somewhere once the
 // button is gone.
 
-type PanelRoute = Extract<Route, { name: 'changes' | 'files' | 'diff' | 'edit' | 'preview' }>;
+type PanelRoute = Extract<
+  Route,
+  { name: 'changes' | 'files' | 'shared' | 'diff' | 'edit' | 'preview' }
+>;
 
 const props = defineProps<{ store: Store; route: PanelRoute; paned: boolean }>();
 const emit = defineEmits<{ go: [to: Route]; close: [] }>();
@@ -50,6 +55,13 @@ const openFiles = (): void => {
 const openPreview = (): void => {
   go({ name: 'preview', session: props.route.session });
 };
+const openShared = (path = ''): void => {
+  go({ name: 'shared', session: props.route.session, path });
+};
+const openSharedFile = (file: string): void => {
+  const r = props.route;
+  go({ name: 'shared', session: r.session, path: r.name === 'shared' ? r.path : '', file });
+};
 const enterDir = (path: string): void => {
   go({ name: 'files', session: props.route.session, path });
 };
@@ -64,12 +76,15 @@ const backFromEdit = (): void => {
     go({ name: 'files', session: r.session, path: r.dir });
   else openChanges();
 };
+// Shown once the box has named the folder's root: never for a daemon without it.
+const sharedShown = computed(() => props.store.state.sharedRoot !== null);
 const tabbed = computed(
-  () => props.paned || ['changes', 'files', 'preview'].includes(props.route.name),
+  () => props.paned || ['changes', 'files', 'shared', 'preview'].includes(props.route.name),
 );
-const tab = computed((): 'changes' | 'files' | 'preview' => {
+const tab = computed((): 'changes' | 'files' | 'shared' | 'preview' => {
   const r = props.route;
   if (r.name === 'preview') return 'preview';
+  if (r.name === 'shared') return 'shared';
   if (r.name === 'files' || (r.name === 'edit' && r.dir !== undefined)) return 'files';
   return 'changes';
 });
@@ -93,6 +108,15 @@ const tab = computed((): 'changes' | 'files' | 'preview' => {
         @click="openFiles"
       >
         Files
+      </button>
+      <button
+        v-if="sharedShown"
+        type="button"
+        class="tab"
+        :aria-current="tab === 'shared' ? 'page' : undefined"
+        @click="openShared()"
+      >
+        Shared
       </button>
       <button
         v-if="store.state.preview"
@@ -131,6 +155,16 @@ const tab = computed((): 'changes' | 'files' | 'preview' => {
       :paned="paned"
       @enter="enterDir"
       @open="editFromFiles"
+      @back="openSession"
+    />
+    <SharedFilesView
+      v-else-if="route.name === 'shared'"
+      :store="store"
+      :path="route.path"
+      :file="route.file ?? null"
+      :paned="paned"
+      @enter="openShared"
+      @open="openSharedFile"
       @back="openSession"
     />
     <PreviewView

@@ -1,8 +1,10 @@
 import { mount } from '@vue/test-utils';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { icons } from '../icons/icons.ts';
+import type { SharedLinks } from './render-markdown.ts';
 import { renderMarkdown } from './render-markdown.ts';
+import type { SharedTarget } from './shared-path.ts';
 
 const render = (text: string, options: { attachTo?: HTMLElement } = {}) =>
   mount({ render: () => renderMarkdown(text) }, options);
@@ -317,4 +319,48 @@ test('a 20 KB message renders in one pass', () => {
 
 test('a message with nothing but text is one paragraph', () => {
   expect(render('hi there').html()).toBe('<div class="markdown">\n  <p>hi there</p>\n</div>');
+});
+
+describe('shared-folder paths', () => {
+  const opened: SharedTarget[] = [];
+  const links: SharedLinks = {
+    place: { root: '/home/op/.flux/files', home: '/home/op' },
+    href: (t) => `/s/s1/shared?file=${encodeURIComponent(t.path)}`,
+    open: (t) => {
+      opened.push(t);
+    },
+  };
+  const withLinks = (text: string) => mount({ render: () => renderMarkdown(text, links) });
+
+  test('a path in text or a code span links to the file, its text unchanged', async () => {
+    opened.length = 0;
+    const text = 'Wrote ~/.flux/files/r.md and `/home/op/.flux/files/out/a.pdf`.';
+    const wrapper = withLinks(text);
+    const anchors = wrapper.findAll('a.shared-path');
+    expect(anchors.map((a) => a.text())).toEqual([
+      '~/.flux/files/r.md',
+      '/home/op/.flux/files/out/a.pdf',
+    ]);
+    expect(anchors[0]?.attributes('href')).toBe('/s/s1/shared?file=r.md');
+    expect(wrapper.find('a.shared-path code').exists()).toBe(true);
+    expect(wrapper.text()).toBe('Wrote ~/.flux/files/r.md and /home/op/.flux/files/out/a.pdf.');
+    await anchors[1]?.trigger('click');
+    expect(opened).toEqual([{ path: 'out/a.pdf', dir: false }]);
+    wrapper.unmount();
+  });
+
+  test('a path outside the root, in a code block or in a link stays as it was', () => {
+    const text =
+      '/home/op/notes.md and [x ~/.flux/files/a.md](https://e.com)\n\n```\n~/.flux/files/b.md\n```';
+    const wrapper = withLinks(text);
+    expect(wrapper.find('a.shared-path').exists()).toBe(false);
+    expect(wrapper.find('pre code').text()).toBe('~/.flux/files/b.md');
+    wrapper.unmount();
+  });
+
+  test('without links a shared path is plain text', () => {
+    const wrapper = render('~/.flux/files/r.md');
+    expect(wrapper.find('a').exists()).toBe(false);
+    wrapper.unmount();
+  });
 });

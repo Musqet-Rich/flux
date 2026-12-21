@@ -26,6 +26,14 @@ const cases: [string, string, Route][] = [
     '?path=src%2Fx.ts&dir=src',
     { name: 'edit', session: 'abc', path: 'src/x.ts', dir: 'src' },
   ],
+  ['/s/abc/shared', '', { name: 'shared', session: 'abc', path: '' }],
+  ['/s/abc/shared', '?path=out', { name: 'shared', session: 'abc', path: 'out' }],
+  [
+    '/s/abc/shared',
+    '?path=out&file=out%2Fr.md',
+    { name: 'shared', session: 'abc', path: 'out', file: 'out/r.md' },
+  ],
+  ['/s/abc/shared', '?file=r.md', { name: 'shared', session: 'abc', path: '', file: 'r.md' }],
   // Opened from the browser at the worktree root: `dir` is the empty string, distinct from absent.
   ['/s/abc/edit', '?path=x.ts&dir=', { name: 'edit', session: 'abc', path: 'x.ts', dir: '' }],
 ];
