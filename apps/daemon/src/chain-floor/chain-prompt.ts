@@ -46,7 +46,7 @@ const wakes = [
     'next wake, or wakes you once the oldest such entry is 60 minutes old. Wakes are at least 2 ' +
     'minutes apart, and anything else pending rides along with the next one. A report that ' +
     'needs the operator is for you to carry up.',
-  "Answer a child's question with flux_session_send. Delivery can repeat: record the entry ids " +
+  "Answer a child's question with flux_send. Delivery can repeat: record the entry ids " +
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
 ].join('\n');
 
@@ -73,6 +73,8 @@ const general = [
     'own, rather than ending your turn with nothing running.',
   'Send done only when a phase is complete, not after each dispatch.',
   "Relay the operator's answer to a captain's question promptly.",
+  'A message labelled "Broadcast from <session> to N sessions" went to several sessions at ' +
+    'once: act on it yourself and do not relay it to the sessions under you.',
 ].join('\n');
 
 // Its parent, unless archived: the manager its reports go to. A `down` parent still counts, since

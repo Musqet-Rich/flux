@@ -190,6 +190,8 @@ test('rejects manager verbs with a blank/missing session or target or wrong harn
     }),
     JSON.stringify({ type: 'session.send', session: 'm', target: '', text: 'hi' }),
     JSON.stringify({ type: 'session.send', session: 'm', target: 's2' }),
+    // Only the daemon's own fan labels a copy as a broadcast.
+    JSON.stringify({ type: 'session.send', session: 'm', target: 's2', text: 'hi', label: 'x' }),
     JSON.stringify({ type: 'session.update', target: 's2', archive: true }),
     JSON.stringify({ type: 'session.update', session: 'm', target: 's2', title: '' }),
     JSON.stringify({ type: 'session.update', session: 'm', title: 'Fix login' }),

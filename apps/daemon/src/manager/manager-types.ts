@@ -69,7 +69,7 @@ export interface ManagerControlOptions {
   };
 }
 
-export type ManagerRequest = Extract<
+type SocketRequest = Extract<
   ControlRequest,
   {
     type:
@@ -82,3 +82,10 @@ export type ManagerRequest = Extract<
       | 'session.broadcast';
   }
 >;
+
+// A broadcast's copy to one target (ADR 0063 § 5.5, manager-broadcast.ts) carries its `label`,
+// put before the text the agent gets; the audit and the command checks read the text alone.
+// Only the fan sets it: the control socket's frames are read by their own guard.
+export type ManagerRequest =
+  | Exclude<SocketRequest, { type: 'session.send' }>
+  | (Extract<SocketRequest, { type: 'session.send' }> & { label?: string });

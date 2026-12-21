@@ -60,8 +60,8 @@ export type ControlRequest =
       since?: string;
       limit?: number;
     }
-  // `flux_session_broadcast` (manager-broadcast.ts): `text` to each of `targets`, or to every live
-  // session the caller opened.
+  // `flux_send` to a list or "children" (manager-broadcast.ts): `text` to each of `targets`, or
+  // to every live session under the caller, labelled as a broadcast when there are several.
   | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
   | { type: 'session.broadcast'; session: string; text: string; children: true }
   // The report gate's Stop hook (ADR 0063 § 4.1): may the running turn end? An older hook's
@@ -124,8 +124,9 @@ const isBroadcast = (v: Record<string, unknown>): boolean =>
   ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
     (v['children'] === true && v['targets'] === undefined));
 
+// A broadcast's `label` is set only by the daemon's own fan (manager-broadcast.ts), never a frame.
 const isSend = (v: Record<string, unknown>): boolean =>
-  filled(v['session']) && filled(v['target']) && filled(v['text']);
+  filled(v['session']) && filled(v['target']) && filled(v['text']) && v['label'] === undefined;
 
 // `session.update` carries a title, `archive: true`, or both; an update with neither is refused.
 const isUpdate = (v: Record<string, unknown>): boolean =>

@@ -121,7 +121,10 @@ test('a general’s broadcast is refused for a sibling and sent inside its subtr
       { target: 'gen2', outcome: 'refused', reason: expect.stringMatching(/outside your reach/u) },
     ],
   });
-  expect(h.sends).toEqual(['cap: status?']);
+  // Two targets, so the copy that went is labelled as a broadcast (ADR 0063 § 5.5).
+  expect(h.sends).toEqual([
+    'cap: Broadcast from gen "t" to 2 sessions: act on it, do not relay it.\n\nstatus?',
+  ]);
 });
 
 // One notify from each session named, in order, with a second captain `cap2` under `gen` and an

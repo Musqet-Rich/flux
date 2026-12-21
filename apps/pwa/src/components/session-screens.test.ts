@@ -1,9 +1,11 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
+import { defineComponent } from 'vue';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
 import { createMemoryStorage } from '../client/create-memory-storage.ts';
+import { sharedLinks } from '../markdown/shared-links.ts';
 import type { Route } from '../router/create-router.ts';
 import { splitAt } from '../store/split-at.ts';
 import SessionScreens from './SessionScreens.vue';
@@ -185,5 +187,41 @@ test('the keyboard steps the divider, a held key kept once when let go', async (
   await divider.trigger('keydown', { key: 'a' });
   await divider.trigger('keyup', { key: 'a' });
   expect(chat.attributes('style')).toContain('--share: 0.48;');
+  box.store.stop();
+});
+
+// A chat that renders one line of Markdown the way a bubble does, with the injected links.
+const LinkingChat = defineComponent({
+  setup() {
+    return () => sharedLinks.render('Wrote ~/.flux/files/out/r.md and /elsewhere/x.md');
+  },
+});
+
+test('once the box names the shared root, a Shared tab shows and a path in the chat opens it', async () => {
+  wideScreen(false);
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', home: '/home/op', sessions: [] }),
+    'shared.list': () => ({ root: '/home/op/.flux/files', entries: [] }),
+  });
+  const wrapper = mount(SessionScreens, {
+    props: { store: box.store, route: { name: 'session', session: 's1' } },
+    global: { stubs: { ...stubs, SessionView: LinkingChat, SharedFilesView: true } },
+  });
+  await until(() => box.store.state.sharedRoot === '/home/op/.flux/files');
+  await flushPromises();
+  const links = wrapper.findAll('a.shared-path');
+  expect(links.map((a) => a.text())).toEqual(['~/.flux/files/out/r.md']);
+  expect(links[0]?.attributes('href')).toBe('/s/s1/shared?path=out&file=out%2Fr.md');
+  await links[0]?.trigger('click');
+  const shared: SessionRoute = { name: 'shared', session: 's1', path: 'out', file: 'out/r.md' };
+  expect(wrapper.emitted('go')).toEqual([[shared]]);
+  await wrapper.setProps({ route: shared });
+  expect(wrapper.find('nav.tabs [aria-current="page"]').text()).toBe('Shared');
+  expect(wrapper.findAll('nav.tabs button').map((b) => b.text())).toEqual([
+    'Changes',
+    'Files',
+    'Shared',
+  ]);
+  wrapper.unmount();
   box.store.stop();
 });

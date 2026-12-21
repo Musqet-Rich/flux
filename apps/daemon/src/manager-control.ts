@@ -19,7 +19,10 @@ export type { ManagerControlOptions, ManagerRequest } from './manager/manager-ty
 // read-only and not audited. Lifecycle is not duplicated here: open and archive call the same ops the
 // RPC session-handlers use. A rename is audited by the `by` on its `session.renamed`. Each verb lives in ./manager/.
 
-const isManagerRequest = (request: ControlRequest): request is ManagerRequest =>
+// The socket's manager frames: a `ManagerRequest` with no broadcast label.
+const isManagerRequest = (
+  request: ControlRequest,
+): request is Extract<ControlRequest, { type: ManagerRequest['type'] }> =>
   request.type === 'sessions.list' ||
   request.type === 'session.open' ||
   request.type === 'session.send' ||

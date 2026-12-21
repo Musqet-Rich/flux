@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import type { FetchFile } from './event-view.ts';
 import { formatBytes } from './format-bytes.ts';
 import Icon from './Icon.vue';
+import { saveBlob } from './save-blob.ts';
 
 // A file the agent offered (`flux_file_send`, ADR 0036) as a card in the timeline: the image's
 // thumbnail where the store has fetched one (the same fetch as a sent image's), else a file
@@ -29,10 +30,6 @@ const progress = ref(0);
 const error = ref<string | null>(null);
 const last = ref<Action>('download');
 let blob: Blob | null = null;
-
-// Long enough for the browser to have started reading the blob before its URL goes; the same
-// grace FileSaver.js settled on, since revoking at once breaks the save in some browsers.
-const revokeAfterMs = 40_000;
 
 const asFile = (data: Blob): File => new File([data], props.file.name, { type: props.file.mime });
 
@@ -65,28 +62,6 @@ const load = async (): Promise<Blob> => {
   }
 };
 
-// Types a browser would run rather than save, were it to open the blob URL instead of
-// downloading it: the URL is the app's own origin, and the file is the agent's.
-// Whole types only, so an Office file's `openxmlformats` type is no script; any `+xml` type
-// (XHTML, SVG, Atom and the like) is.
-const active =
-  /^(?:text\/html|(?:text|application)\/xml|[a-z]+\/[a-z0-9.-]+\+xml|(?:text|application)\/(?:java|ecma)script)$/iu;
-
-const save = (data: Blob): void => {
-  const type = active.test(data.type) ? 'application/octet-stream' : data.type;
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = props.file.name;
-  link.rel = 'noopener';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => {
-    URL.revokeObjectURL(url);
-  }, revokeAfterMs);
-};
-
 // What went wrong to show, or null: closing the share sheet is a choice, not an error.
 const share = async (data: Blob): Promise<string | null> => {
   try {
@@ -109,7 +84,7 @@ const run = async (action: Action): Promise<void> => {
   error.value = null;
   try {
     const data = await load();
-    if (action === 'download') save(data);
+    if (action === 'download') saveBlob(data, props.file.name);
     else error.value = await share(data);
   } catch (failure) {
     const why = failure instanceof Error ? failure.message : String(failure);
