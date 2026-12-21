@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
+import { twoDaemons } from '../../test/two-daemons.ts';
+import { until } from '../../test/until.ts';
 import { base64 } from '../client/base64.ts';
 
 // The shared folder's store calls (shared-actions.ts): the root kept from each answer, none from
@@ -49,4 +51,33 @@ test('a whole file comes back as one blob of its type, with progress to 1', asyn
   expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([7, 8]);
   expect(seen).toEqual([1]);
   box.store.stop();
+});
+
+const halves = (p: { offset?: number }) => ({
+  content: base64.encode(new Uint8Array(2)),
+  binary: true,
+  size: 4,
+  mime: 'x/y',
+  truncated: p.offset === 0,
+});
+
+test('a download stops when another daemon opens midway, never mixing two boxes', async () => {
+  const { work, hobby, make } = await twoDaemons.setup();
+  const store = make();
+  await store.pair('https://relay.example', work.link);
+  await store.pair('https://relay.example', hobby.link);
+  await store.switchDaemon(work.id);
+  await until(() => store.state.daemon === 'work');
+  work.handlers['shared.read'] = halves;
+  hobby.handlers['shared.read'] = halves;
+  const switching: Promise<unknown>[] = [];
+  const reading = store.fetchShared('a.bin', () => {
+    // The first box goes quiet with the second slice asked for, and the operator switches.
+    work.relay.mute(true);
+    switching.push(store.switchDaemon(hobby.id));
+  });
+  await expect(reading).rejects.toThrow('stopped');
+  await Promise.all(switching);
+  expect(hobby.called('shared.read')).toEqual([]);
+  store.stop();
 });

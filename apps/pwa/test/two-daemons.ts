@@ -56,7 +56,7 @@ const daemon = async (name: string, alerts: boolean, sessions: SessionSummary[] 
   const secret = new Uint8Array(pairing.secretLength);
   const link = new URL(pairing.url('https://relay.example', { boxPub: relay.boxPub, secret })).hash;
   const called = (method: string) => relay.calls.filter((c) => c.method === method);
-  return { relay, id, link, called };
+  return { relay, id, link, called, handlers };
 };
 
 const setup = async (workSessions?: SessionSummary[]) => {

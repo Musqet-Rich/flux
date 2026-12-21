@@ -58,9 +58,15 @@ const openPreview = (): void => {
 const openShared = (path = ''): void => {
   go({ name: 'shared', session: props.route.session, path });
 };
+// A file opens in its own folder, so the crumbs and back lead there even from Recent.
 const openSharedFile = (file: string): void => {
-  const r = props.route;
-  go({ name: 'shared', session: r.session, path: r.name === 'shared' ? r.path : '', file });
+  const cut = file.lastIndexOf('/');
+  go({
+    name: 'shared',
+    session: props.route.session,
+    path: cut === -1 ? '' : file.slice(0, cut),
+    file,
+  });
 };
 const enterDir = (path: string): void => {
   go({ name: 'files', session: props.route.session, path });

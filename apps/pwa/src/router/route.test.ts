@@ -77,4 +77,9 @@ test('anything unrecognised falls back to the nearest screen', () => {
     path: 'a',
   });
   expect(route.parse('/s/abc/other/deeper')).toEqual({ name: 'session', session: 'abc' });
+  expect(route.parse('/s/abc/shared', '?file=')).toEqual({
+    name: 'shared',
+    session: 'abc',
+    path: '',
+  });
 });

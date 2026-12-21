@@ -62,7 +62,12 @@ const load = async (): Promise<void> => {
       const listed = await props.store.listShared(cut === -1 ? '' : file.slice(0, cut));
       if (mine !== token) return;
       const name = baseName(file);
-      const found = listed.find((e) => e.kind === 'file' && e.name === name);
+      const found = listed.find((e) => e.name === name);
+      // A folder written without its trailing `/` reads as a file; open it as the folder.
+      if (found?.kind === 'dir') {
+        emit('enter', file);
+        return;
+      }
       if (found === undefined)
         throw new ClientError('not_found', `${name} is not in the shared folder`);
       single.value = found;
@@ -103,13 +108,15 @@ const download = async (path: string): Promise<void> => {
   const name = baseName(path);
   fetching.value = { name, progress: 0 };
   fetchError.value = null;
+  const shown = token;
   try {
     const blob = await props.store.fetchShared(path, (fraction) => {
       if (fetching.value !== null) fetching.value.progress = fraction;
     });
     saveBlob(blob, name);
   } catch (error) {
-    fetchError.value = `Could not get ${name}: ${reason(error)}`;
+    // Said only where it was asked for: a later folder gets no stale error.
+    if (shown === token) fetchError.value = `Could not get ${name}: ${reason(error)}`;
   } finally {
     fetching.value = null;
   }

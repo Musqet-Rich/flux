@@ -126,3 +126,13 @@ test('another file opened by a link shows its size with Download, and a missing 
   wrapper.unmount();
   b.store.stop();
 });
+
+test('a folder opened by a link without its trailing slash enters the folder', async () => {
+  const b = await box();
+  const wrapper = view(b, { file: 'out' });
+  await loaded(wrapper);
+  expect(wrapper.emitted('enter')).toEqual([['out']]);
+  expect(wrapper.find('.notice').exists()).toBe(false);
+  wrapper.unmount();
+  b.store.stop();
+});

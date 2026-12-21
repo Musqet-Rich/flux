@@ -37,7 +37,7 @@ const shared = (session: string, search: string): Route => {
   const query = new URLSearchParams(search);
   const opened = query.get('file');
   const path = query.get('path') ?? '';
-  return opened === null
+  return opened === null || opened === ''
     ? { name: 'shared', session, path }
     : { name: 'shared', session, path, file: opened };
 };

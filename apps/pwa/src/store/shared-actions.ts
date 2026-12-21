@@ -19,7 +19,8 @@ export interface SharedActions {
   // A file as `shared.read` gives it whole (text up to 1 MiB, `truncated` past that).
   readShared: (path: string) => Promise<SharedContent>;
   // The whole file, a slice at a time (`shared.read` with `offset`), as a Blob of its type. A
-  // file that changes size while it is read is refused rather than saved half old, half new.
+  // file that changes size while it is read, or a switch of daemon midway, is refused rather
+  // than saved half one, half the other.
   fetchShared: (path: string, onProgress: (fraction: number) => void) => Promise<Blob>;
 }
 
@@ -43,6 +44,7 @@ const fetchBlob = async (
   path: string,
   onProgress: (fraction: number) => void,
 ): Promise<Blob> => {
+  const link = i.link;
   const head = await boxLink.call(i, 'shared.read', { path, offset: 0 });
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
@@ -55,6 +57,8 @@ const fetchBlob = async (
     offset += bytes.length;
     onProgress(head.size === 0 ? 1 : Math.min(1, offset / head.size));
     if (slice.truncated !== true || bytes.length === 0) return;
+    // Every slice from the daemon the first came from, never half from another box.
+    if (i.link !== link) throw new ClientError('offline', 'Another daemon was opened.');
     await take(await boxLink.call(i, 'shared.read', { path, offset }));
   };
   await take(head);

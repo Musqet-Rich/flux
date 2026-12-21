@@ -5,7 +5,8 @@
 // A candidate is an absolute path (`/…`) or a home one (`~/…`) that starts a word, up to the
 // next space or quote or bracket, less any sentence punctuation at its end. It is a shared path
 // when it lies under the root once `~` is the box's home: the root itself or a path below it with
-// no empty, `.` or `..` segment. A path ending in `/` (or the root) is a folder; anything else
+// no empty, `.`, `..` or `.git` segment (the daemon refuses `.git`). A `:12` or `#part` on
+// the end is left in the link's text but not in its target. A path ending in `/` (or the root) is a folder; anything else
 // is taken as a file, since the text cannot say which it is.
 
 export interface SharedTarget {
@@ -21,8 +22,10 @@ export interface SharedPlace {
   home: string | null;
 }
 
-const candidate = /(?<![\w.~/-])~?\/[^\s`'"<>()[\]{}]+/gu;
+const candidate = /(?<![\p{L}\p{N}_.~/-])~?\/[^\s`'"<>()[\]{}]+/gu;
 const trailing = /[.,;:!?]+$/u;
+// A `:line[:column]` or `#anchor` after a file name points into the file, not at another one.
+const locator = /(?::\d+)+$|#[^/]*$/u;
 
 const trimRoot = (root: string): string => (root.length > 1 ? root.replace(/\/+$/u, '') : root);
 
@@ -36,7 +39,7 @@ const resolve = (token: string, place: SharedPlace): SharedTarget | null => {
   const rest = full.slice(root.length + 1);
   const dir = rest.endsWith('/');
   const segments = (dir ? rest.slice(0, -1) : rest).split('/');
-  if (segments.some((s) => s === '' || s === '.' || s === '..')) return null;
+  if (segments.some((s) => s === '' || s === '.' || s === '..' || s === '.git')) return null;
   return { path: segments.join('/'), dir };
 };
 
@@ -52,7 +55,7 @@ const split = (text: string, place: SharedPlace): TextRun[] => {
   let from = 0;
   for (const found of text.matchAll(candidate)) {
     const token = found[0].replace(trailing, '');
-    const target = resolve(token, place);
+    const target = resolve(token.replace(locator, ''), place);
     if (target === null) continue;
     if (found.index > from) runs.push({ text: text.slice(from, found.index) });
     runs.push({ text: token, target });

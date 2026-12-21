@@ -62,3 +62,20 @@ test('text with no path is one plain run, empty text included', () => {
   expect(sharedPath.split('nothing here', place)).toEqual([{ text: 'nothing here' }]);
   expect(sharedPath.split('', place)).toEqual([{ text: '' }]);
 });
+
+test('a :line or #part stays in the link text but not its target', () => {
+  const text = 'At ~/.flux/files/a.md:12:3 and ~/.flux/files/b.md#usage.';
+  expect(sharedPath.split(text, place)).toEqual([
+    { text: 'At ' },
+    { text: '~/.flux/files/a.md:12:3', target: { path: 'a.md', dir: false } },
+    { text: ' and ' },
+    { text: '~/.flux/files/b.md#usage', target: { path: 'b.md', dir: false } },
+    { text: '.' },
+  ]);
+});
+
+test('a .git path, or one starting inside a non-ASCII word, is not linked', () => {
+  for (const text of ['~/.flux/files/.git/config', 'é/home/op/.flux/files/a.md']) {
+    expect(sharedPath.split(text, place)).toEqual([{ text }]);
+  }
+});
