@@ -30,3 +30,25 @@ test('with the chain gate shut nothing pages as down', () => {
   h.advance(60_000);
   expect(h.delivery.pagesDown('m')).toBe(false);
 });
+
+const bound = () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(60_000);
+  expect(h.delivery.pagesDown('m')).toBe(true);
+  return h;
+};
+
+// The page's own gates (create-escalation.ts down, manager-down.ts mark): where it would not page,
+// the notifier's crash page must, so these say no.
+test('routing switched off mid-wake, an archived manager or an operator cut-short does not page as down', () => {
+  const off = bound();
+  off.routing.on = false;
+  expect(off.delivery.pagesDown('m')).toBe(false);
+  const archived = bound();
+  archived.sessions.setArchived('m', true);
+  expect(archived.delivery.pagesDown('m')).toBe(false);
+  const cut = bound();
+  cut.delivery.interrupted('m');
+  expect(cut.delivery.pagesDown('m')).toBe(false);
+});

@@ -419,9 +419,13 @@ const exitCalls = (c: Core): Pick<Delivery, 'exited' | 'pagesDown'> => ({
     const b = c.paces.get(session)?.binding;
     if (!caused && b?.started === true) b.crashed = true;
   },
+  // Mirrors the page's own gates: a failing end (not cut short by the operator), not a ride, with
+  // routing live (escalation.down) and the manager still chained and not archived (managerDown).
   pagesDown: (session) => {
     const b = c.paces.get(session)?.binding ?? null;
-    return isOpen(c) && b !== null && !b.ride;
+    if (!isOpen(c) || !routingOn(c) || b === null || b.ride || b.cutShort) return false;
+    const r = recordOf(c.sessions, session);
+    return r?.chain === true && !r.archived;
   },
 });
 
