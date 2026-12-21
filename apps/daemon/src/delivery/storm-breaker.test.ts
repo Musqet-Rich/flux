@@ -48,6 +48,23 @@ test('24 wakes in an hour go; the 25th trips the breaker instead, with one storm
   expect(h.sent).toHaveLength(24);
 });
 
+// ADR 0063 § 8: only a top-level manager pages. A managed one's trip wakes its own manager.
+test("a managed manager's trip wakes its manager with one paused entry, and pushes nothing", () => {
+  const h = deliveryHarness();
+  h.sessions.create({ ...h.sessions.get('m'), session: 'top', title: 'Top' });
+  h.sessions.setParent('m', 'top');
+  wakes(h, 24);
+  h.add({ id: 'late', text: 'one more' });
+  h.advance(2 * minute);
+  const up = h.inbox
+    .entries('top', ['queued', 'in_flight', 'delivered'])
+    .map((e) => [e.child, e.kind, e.waking]);
+  expect(up).toEqual([['m', 'paused', true]]);
+  // Past the first batch slot, 10 minutes on: nothing pushed, the entry waits for a resume.
+  h.advance(15 * minute);
+  expect([h.states()['late'], h.pushes]).toEqual(['queued', []]);
+});
+
 test('wakes older than an hour fall out of the count', () => {
   const h = deliveryHarness();
   wakes(h, 20);

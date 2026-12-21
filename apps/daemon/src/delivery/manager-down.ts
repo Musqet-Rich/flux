@@ -16,10 +16,12 @@ import { treeIndex } from '../tree/tree-index.ts';
 // archive, restart, stop and self-update all are, nor an operator interrupt), is marked `down`
 // (the `sessions.down` column), so no wake respawns it (send-gate.ts) and § 5 skips it. Its open
 // entries move to the next live ancestor, with one `crashed` entry naming it (a digest note
-// instead when the router already left that ancestor one for the crashed turn); with none, they
-// go to the phone as `parent_down`, but for a `context-high` entry, which is dropped, and every
-// session that stops being routed with it is re-armed (§ 20's drop rule). The mark clears when a
-// turn started by an operator's or its parent's send ends without an error.
+// instead when the router already left that ancestor one for the crashed turn); with none, it is
+// a top-level manager, which pages (ADR 0063 § 8): its entries leave for the phone as
+// `parent_down`, but for a `context-high` entry, which is dropped, and one push says it is down
+// and how many wait, so it pages once however many entries it had. Every session that stops being
+// routed with it is re-armed (§ 20's drop rule). The mark clears when a turn started by an
+// operator's or its parent's send ends without an error.
 
 export interface DownOptions {
   db: DatabaseSync;
@@ -36,14 +38,16 @@ export interface DownEdges {
   poke?: (manager: string) => void;
 }
 
+// A top-level manager's way to the phone (escalation-sides.ts): `alone` takes one entry out of
+// its inbox, pushing nothing, true when the phone may be told of it; `page` is the one push.
+export interface Orphaned {
+  alone: (e: InboxEntry, reason: string) => boolean;
+  page: (manager: string, waiting: number) => void;
+}
+
 export interface ManagerDown {
-  // The manager's wake turn crashed; `escalate` sends one entry alone to the phone
-  // (escalation-sides.ts `alone`).
-  mark: (
-    manager: string,
-    edges: DownEdges,
-    escalate: (e: InboxEntry, reason: string) => void,
-  ) => void;
+  // The manager's wake turn crashed.
+  mark: (manager: string, edges: DownEdges, phone: Orphaned) => void;
   // Every logged event: a turn that clears the mark.
   observe: (event: KnownEvent, edges: DownEdges) => void;
 }
@@ -80,20 +84,24 @@ const handOver = (o: DownOptions, edges: DownEdges, manager: string, heir: strin
   edges.poke?.(heir);
 };
 
-// No live ancestor: each entry alone to the phone (§ 15's `parentDown` does the same), its
-// `context-high` dropped instead, and every session whose nearest live manager this was re-armed
-// once, an entry or not: with no live ancestor above the manager, none of them is routed now.
+// No live ancestor: each entry out to the phone (§ 15's `parentDown` does the same), its
+// `context-high` dropped instead, then one page; and every session whose nearest live manager this
+// was re-armed once, an entry or not: with no live ancestor above the manager, none of them is
+// routed now.
 const orphaned = (
   o: DownOptions,
   manager: string,
   tree: ReturnType<typeof treeIndex>,
-  escalate: (e: InboxEntry, reason: string) => void,
+  phone: Orphaned,
 ): void => {
   const rearm = new Set<string>();
+  let waiting = 0;
   for (const entry of o.inbox.entries(manager, open)) {
-    if (entry.kind !== 'context-high') escalate(entry, 'parent_down');
-    else if (o.inbox.drop(manager, entry.id)) rearm.add(entry.child);
+    if (entry.kind !== 'context-high') {
+      if (phone.alone(entry, 'parent_down')) waiting += 1;
+    } else if (o.inbox.drop(manager, entry.id)) rearm.add(entry.child);
   }
+  phone.page(manager, waiting);
   for (const s of o.sessions.list()) {
     if (s.chain !== true && routePlan.nearestLive(tree, s.session) === manager)
       rearm.add(s.session);
@@ -119,13 +127,13 @@ export const managerDown = (o: DownOptions): ManagerDown => {
   // Down managers in a turn that will clear the mark if it ends cleanly.
   const clearing = new Set<string>();
   return {
-    mark: (manager, edges, escalate) => {
+    mark: (manager, edges, phone) => {
       guarded(manager, () => {
         const before = treeIndex(o.sessions);
         const r = before.get(manager);
         if (r?.chain !== true || r.archived === true || r.down === true) return;
         const heir = routePlan.nearestLive(before, manager);
-        if (heir === null) orphaned(o, manager, before, escalate);
+        if (heir === null) orphaned(o, manager, before, phone);
         else handOver(o, edges, manager, heir);
         // Last, so a step that throws leaves the manager live, its entries still reachable.
         set.run(1, manager);

@@ -4,7 +4,6 @@ import { fluxEvent } from '@flux/protocol';
 import type { EventLog } from '../create-event-log.ts';
 import type { SessionStore } from '../create-session-store.ts';
 import type { InboxStore } from '../routing/create-inbox-store.ts';
-import type { InboxEntry } from '../routing/inbox-entry.ts';
 import type { PushFold } from '../routing/create-push-fold.ts';
 import { createPushFold } from '../routing/create-push-fold.ts';
 import type { RateHolds } from './rate-holds.ts';
@@ -16,17 +15,17 @@ import { managerDown } from './manager-down.ts';
 
 // § 10's escalation, the safety valve (ADR 0042), run with the storms (create-storms.ts) for
 // delivery. Every 30 seconds while `live` (the chain gate open and routing on) it looks at each
-// live `chain` manager's open entries (stuck-clock.ts): a stuck waking entry goes to the phone,
-// unless the manager's breaker is tripped (§ 11 then escalates it, in its batches). It leaves as
-// `escalated` (reason `stuck`, on the child's log), is pushed under its own notify toggle unless
-// the phone already has it, and leaves the manager a digest note so its next wake says so. Routed
-// asks, and their last calls, went with `flux_ask` (ADR 0063 slice 9).
-// A harness held by a rate limit for over 10 minutes pushes once per hold, naming its managers
-// with a waking entry queued, as `rate_limited` (on each one's log). A breaker reset restarts the
-// clocks of that manager's entries. These pushes, and § 11's storm pushes, go through § 10's fold
-// (create-push-fold.ts). With the chain gate closed nothing is ever live, so the timer does
-// nothing. A manager whose wake turn crashed is marked `down` here (manager-down.ts),
-// its entries sent on to its next live ancestor or to the phone as `parent_down`.
+// live `chain` manager's queued entries (stuck-clock.ts): a waking entry not taken for 30 minutes
+// escalates, unless the manager's breaker is tripped (§ 11 then acts, in its batches). Only a
+// top-level manager pages (ADR 0063 § 8): a managed one's entry goes up to its own manager, a
+// top-level one's to the phone (escalation-sides.ts), and the manager is left a digest note so its
+// next wake says so. A harness held by a rate limit for over 10 minutes pushes once per hold,
+// naming its managers with a waking entry queued, as `rate_limited` (on each one's log). A breaker
+// reset restarts the clocks of that manager's entries. These pushes, and § 11's storm pushes, go
+// through § 10's fold (create-push-fold.ts). With the chain gate closed nothing is ever live, so
+// the timer does nothing. A manager whose wake turn crashed is marked `down` here
+// (manager-down.ts), its entries sent on to its next live ancestor, or, top-level, to the phone
+// as `parent_down` with one page.
 
 export interface EscalationOptions extends DownOptions {
   log: EventLog;
@@ -89,14 +88,6 @@ const harnessOf = (s: State, session: string): HarnessKind | null => {
   }
 };
 
-// The wake an in-flight entry is bound to, read from its `wake` row.
-const wakeOf = (log: EventLog, manager: string, e: InboxEntry) => {
-  if (e.wakeSeq === null) return null;
-  const [row] = log.read(manager, e.wakeSeq - 1, 1).events;
-  if (row?.seq !== e.wakeSeq || !fluxEvent.isKnown(row) || row.type !== 'wake') return null;
-  return { at: Date.parse(row.ts), ride: row.payload.operator === true };
-};
-
 const sidesOf = (s: State, edges: EscalationEdges) => escalationSides(s.o, edges);
 
 const sweepManager = (s: State, edges: EscalationEdges, manager: string, t: number): void => {
@@ -105,10 +96,9 @@ const sweepManager = (s: State, edges: EscalationEdges, manager: string, t: numb
   const holds = harness === null ? [] : s.holds.until(harness, t);
   const paused = edges.paused(manager);
   const floor = s.floors.get(manager) ?? 0;
-  for (const e of s.o.inbox.entries(manager, ['queued', 'in_flight'])) {
-    const wake = e.state === 'in_flight' ? wakeOf(s.o.log, manager, e) : null;
+  for (const e of s.o.inbox.entries(manager, ['queued'])) {
     if (stuckClock.spent(e)) sides.spent(e);
-    else if (!paused && stuckClock.stuck(e, { now: t, holds, wake, floor })) {
+    else if (!paused && stuckClock.stuck(e, { now: t, holds, floor })) {
       sides.escalate(e, 'stuck');
     }
   }
@@ -206,7 +196,7 @@ export const createEscalation = (given: EscalationOptions): Escalation => {
     },
     down: (manager) => {
       const edges = s.edges;
-      if (edges !== null && edges.live()) s.down.mark(manager, edges, sidesOf(s, edges).alone);
+      if (edges !== null && edges.live()) s.down.mark(manager, edges, sidesOf(s, edges));
     },
     stop: () => {
       s.timer?.cancel();

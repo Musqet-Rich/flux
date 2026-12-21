@@ -33,16 +33,13 @@ export interface TurnTally {
   startSeq: number;
   listed: number[];
   writes: TallyWrite[];
-  // An older build's `flux_notify` calls: read only by the phone rule (phone-parts.ts, until ADR
-  // 0063 slice 14), never by routing, which judges a turn by its reports alone.
-  notifies: EventPayloads['notify'][];
   // The turn's `flux_report` calls (ADR 0063 § 4), oldest first: what its typed wake rule reads
   // (wake-rule.ts). The box checked each when it was logged; one that fails now is left out.
   reports: ReportFields[];
   // The agent rang the phone itself in this turn with flux_push (ADR 0063 § 3): a `push` the box
   // did not log `notPushed`, rung or held for quiet hours. Its turn's end never rings again.
   pushed: boolean;
-  // The turn's last main-agent `msg.assistant` (§ 22 R2), and the text after its last notify.
+  // The turn's last main-agent `msg.assistant` (§ 22 R2), and all its replies' text, joined.
   reply: { seq: number; text: string } | null;
   after: string;
   // The operator interrupted the turn (§ 4): its end is theirs, never a crash.
@@ -64,7 +61,6 @@ const fresh = (): TurnTally => ({
   startSeq: 0,
   listed: [],
   writes: [],
-  notifies: [],
   reports: [],
   pushed: false,
   reply: null,
@@ -113,10 +109,6 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
   if (event.type === 'push' && event.payload.notPushed !== true) t.pushed = true;
   if (event.type === 'report' && reportPayload.typed(event.payload)) t.reports.push(event.payload);
-  if (event.type === 'notify') {
-    t.notifies.push(event.payload);
-    t.after = '';
-  }
   return null;
 };
 

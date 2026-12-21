@@ -3,8 +3,9 @@ import { expect, test } from 'vitest';
 import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
 
-// § 10's escalation (ADR 0042): stuck waking entries go to the phone, each with a note to the
-// manager. Rate limits and pushes: escalation-holds.test.ts.
+// § 10's escalation (ADR 0042, ADR 0063 § 8): a waking entry not taken for 30 minutes leaves the
+// inbox with a note to the manager, up to the manager's own manager, or to the phone from a
+// top-level one. Rate limits and pushes: escalation-holds.test.ts.
 
 const minute = 60_000;
 
@@ -32,16 +33,16 @@ const sweeps = (h: DeliveryHarness, n: number): void => {
   for (let i = 0; i < n; i += 1) h.advance(30_000);
 };
 
-test('a waking entry queued 10 minutes goes to the phone once, and the manager is told', () => {
+test("a top-level manager's wake not taken for 30 minutes goes to the phone once, and it is told", () => {
   const h = busy();
   h.add({ id: 'e1', text: 'blocked on review' });
   h.add({ id: 'd1', kind: 'note', waking: false });
-  h.advance(9 * minute);
+  h.advance(29 * minute);
   expect(h.states()['e1']).toBe('queued');
   h.advance(minute);
   expect(h.states()).toMatchObject({ e1: 'escalated', d1: 'queued' });
   expect(escalations(h)).toEqual([{ reason: 'stuck', entryId: 'e1', target: 'm' }]);
-  expect(notes(h)).toContain('done entry e1 escalated to operator at 10:10 (stuck)');
+  expect(notes(h)).toContain('done entry e1 escalated to operator at 10:30 (stuck)');
   sweeps(h, 100);
   expect(h.pushes).toEqual([{ session: 'c', type: 'notify', summary: 'blocked on review' }]);
 });
@@ -81,34 +82,54 @@ test('a context-high entry whose wake failed 3 times is dropped and re-armed, ne
   expect(h.sent).toHaveLength(sent);
 });
 
-test('a paced wake in flight 15 minutes goes, and stays escalated when its turn ends', () => {
-  const h = deliveryHarness();
-  h.add({ id: 'e1' });
-  h.advance(5000);
-  h.append('m', 'turn.started', { provenance: ['wake'] });
-  h.manager.state = 'running';
-  h.advance(14 * minute);
-  expect(h.states()['e1']).toBe('in_flight');
-  h.advance(minute);
-  h.append('m', 'turn.ended', {});
-  h.append('m', 'session.state', { state: 'idle' });
-  expect(h.states()['e1']).toBe('escalated');
+// A managed manager `m` under the top manager `top`, busy in a turn of its own.
+const managed = (): DeliveryHarness => {
+  const h = busy();
+  h.sessions.create({ ...h.sessions.get('m'), session: 'top', title: 'Top' });
+  h.sessions.setParent('m', 'top');
+  return h;
+};
+
+test("a managed manager's wake not taken goes up to its manager, and nothing is pushed", () => {
+  const h = managed();
+  h.add({ id: 'e1', text: 'blocked on review' });
+  h.advance(30 * minute);
+  sweeps(h, 10);
+  expect(h.states()['e1']).toBe('dropped');
+  expect(h.inbox.entries('top', ['queued', 'in_flight'])).toMatchObject([
+    {
+      child: 'm',
+      kind: 'stuck',
+      waking: true,
+      text: 'a wake it has not taken: done from "Captain": blocked on review',
+    },
+  ]);
+  expect(notes(h)).toContain('done entry e1 escalated to "Top" at 10:30 (stuck)');
+  expect([escalations(h), h.pushes]).toEqual([[], []]);
 });
 
-test('a ride is never stuck; an in-flight entry whose wake row is unreadable still is', () => {
+test('a wake taken runs no clock, a ride or a paced wake', () => {
   const ride = deliveryHarness();
   ride.add({ id: 'r1' });
   expect(ride.delivery.rideAlong('m')).not.toBeNull();
   ride.manager.state = 'running';
   ride.advance(60 * minute);
   expect(ride.states()['r1']).toBe('in_flight');
-  const lost = deliveryHarness();
-  lost.add({ id: 'e1' });
-  lost.advance(5000);
-  lost.manager.state = 'running';
-  lost.db.prepare('UPDATE inbox SET wake_seq = 999').run();
-  lost.advance(15 * minute);
-  expect(lost.states()['e1']).toBe('escalated');
+  const paced = deliveryHarness();
+  paced.add({ id: 'e1' });
+  paced.advance(5000);
+  paced.append('m', 'turn.started', { provenance: ['wake'] });
+  paced.manager.state = 'running';
+  paced.advance(60 * minute);
+  expect(paced.states()['e1']).toBe('in_flight');
+});
+
+test('a need the operator has been shown runs no clock', () => {
+  const h = busy();
+  h.add({ id: 'e1', kind: 'needs', operator: 'ship it?' });
+  h.add({ id: 'e2', kind: 'needs', child: 'c2', operatorPushed: true });
+  h.advance(60 * minute);
+  expect([h.states(), escalations(h), h.pushes]).toEqual([{ e1: 'queued', e2: 'queued' }, [], []]);
 });
 
 test('a paused manager’s entries are never stuck', () => {
@@ -126,7 +147,7 @@ test('a breaker reset starts the clocks again, so the backlog does not all go at
   h.advance(40 * minute);
   h.delivery.operatorWrote('m');
   h.manager.state = 'running';
-  h.advance(9 * minute);
+  h.advance(29 * minute);
   expect(h.states()['e1']).toBe('queued');
   h.advance(minute);
   expect(h.states()['e1']).toBe('escalated');
@@ -142,7 +163,7 @@ test('with no push sink, stuck entries still leave the inbox', () => {
   };
   h.delivery.connect({ emit: () => {}, supervisor: () => target as never, chainGate: true });
   h.add({ id: 'e1' });
-  h.advance(10 * minute);
+  h.advance(30 * minute);
   expect(h.states()).toMatchObject({ e1: 'escalated' });
   expect(h.pushes).toEqual([]);
 });

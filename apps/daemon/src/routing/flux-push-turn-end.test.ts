@@ -14,13 +14,11 @@ import { openDatabase } from '../open-database.ts';
 // through the real notifier, so what reaches the push schedule is what would ring. Tree: fm > g,
 // g2; g > c, c2, o.
 
-const note = { level: 'info', summary: 'status: s / needs: none / next: n' } as const;
-
 // A busy tree, so the wake turn's end rings nothing of the box's own (phone-rule.test.ts), then
 // `fm`'s silent wake turn with `push` logged in it.
 const silentWake = (t: RouterHarness, push: object): void => {
   t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note] });
+  t.turn('g', { provenance: ['wake'] });
   t.wake(
     'fm',
     t.inbox.entries('fm', ['queued']).map((e) => e.id),
