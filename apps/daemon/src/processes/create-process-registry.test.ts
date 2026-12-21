@@ -25,16 +25,26 @@ const noop = (): void => {};
 const pids = (frames: Ephemeral[]): number[][] =>
   frames.map((f) => (f.type === 'process' ? f.processes.map((p) => p.pid) : []));
 
+// `hold` keeps a sample's answer back until it settles; `onWait` runs in the grace and `onKill`
+// after each SIGKILL.
+const newHooks = () => ({
+  hold: Promise.resolve(),
+  onWait: (): Promise<void> => Promise.resolve(),
+  onKill: noop,
+});
+
 const setup = (live: string[] = ['a', 'b']) => {
   const table = { rows: [] as PsRow[], markers: new Map<number, string>() };
   const signals: string[] = [];
   const frames: Ephemeral[] = [];
   const samples = { count: 0 };
+  const hooks = newHooks();
   let tick = noop;
   const registry = createProcessRegistry({
     sample: () => {
       samples.count += 1;
-      return Promise.resolve({ rows: [...table.rows], markers: new Map(table.markers) });
+      const taken = { rows: [...table.rows], markers: new Map(table.markers) };
+      return hooks.hold.then(() => taken);
     },
     listing: () => Promise.resolve([...table.rows]),
     sessions: () => live,
@@ -45,8 +55,9 @@ const setup = (live: string[] = ['a', 'b']) => {
       signals.push(`${signal} ${pid}`);
       // A SIGTERM ends a process unless it is the stubborn one, 66.
       if (signal === 'SIGKILL' || pid !== 66) table.rows = table.rows.filter((r) => r.pid !== pid);
+      if (signal === 'SIGKILL') hooks.onKill();
     },
-    wait: () => Promise.resolve(),
+    wait: () => hooks.onWait(),
     every: (next) => {
       tick = next;
       return () => {
@@ -66,7 +77,7 @@ const setup = (live: string[] = ['a', 'b']) => {
   const runTick = (): void => {
     tick();
   };
-  return { registry, table, signals, frames, samples, add, active, tick: runTick };
+  return { registry, table, signals, frames, samples, add, active, hooks, tick: runTick };
 };
 
 test('a member stays listed after its agent exits, and goes when it does', async () => {
@@ -111,6 +122,23 @@ test('archiving stops each live member, then SIGKILLs one still running, and lea
   expect(table.rows.map((r) => r.pid)).toEqual([13, 77]);
   expect(frames.at(-1)).toEqual({ type: 'process', session: 'a', processes: [] });
   expect((await registry.list('b')).map((p) => p.pid)).toEqual([13]);
+});
+
+test('a sample taken in the grace and answered after the archive records nothing again', async () => {
+  const { registry, add, frames, hooks } = setup();
+  add(proc(66, 1), 'a');
+  await registry.refresh();
+  // A tick in the grace samples the stubborn 66 alive; its answer comes once the SIGKILL landed.
+  hooks.onWait = () => {
+    hooks.hold = new Promise((resolve) => {
+      hooks.onKill = resolve;
+    });
+    void registry.refresh();
+    return Promise.resolve();
+  };
+  await registry.stopSession('a');
+  await registry.refresh();
+  expect(pids(frames)).toEqual([[66], []]);
 });
 
 test('a pid reused with another start time between the sample and the signal is never signalled', async () => {

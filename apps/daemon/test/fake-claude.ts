@@ -17,8 +17,9 @@
 // FLUX_FAKE_FOLD_PREFIX stops each turn before its second replayed write (`isReplay`) until an
 // input starting with it comes, then plays the rest, as Claude folds a write sent mid-turn into
 // the running turn (fixture queued-mid-turn). FLUX_FAKE_BACKGROUND_FILE, once per file, backgrounds
-// a job from a shell that exits at once, as `npm run dev &` from the agent's shell, and writes the
-// job's pid there: it is reparented to pid 1 and keeps the agent's environment.
+// a job in a session of its own from a process that exits at once, as `npm run dev &` from a
+// Claude shell, and writes the job's pid there: it is reparented to pid 1, outside the agent's
+// process group, and keeps the agent's environment.
 // Node 24 runs this .ts directly (type stripping), so it needs no build step.
 import { appendFileSync, existsSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -30,9 +31,9 @@ if (argsFile !== undefined) writeFileSync(argsFile, JSON.stringify(process.argv.
 
 const backgroundFile = process.env['FLUX_FAKE_BACKGROUND_FILE'];
 if (backgroundFile !== undefined && !existsSync(backgroundFile)) {
-  const job = `"${process.execPath}" -e "setTimeout(() => {}, 120000)" > /dev/null 2>&1 & echo $!`;
-  const shell = spawnSync('/bin/sh', ['-c', job], { encoding: 'utf8' });
-  writeFileSync(backgroundFile, shell.stdout.trim());
+  const job = `const c = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { detached: true, stdio: 'ignore' }); c.unref(); console.log(c.pid);`;
+  const starter = spawnSync(process.execPath, ['-e', job], { encoding: 'utf8' });
+  writeFileSync(backgroundFile, starter.stdout.trim());
 }
 
 const parse = (line: string): Record<string, unknown> | null => {

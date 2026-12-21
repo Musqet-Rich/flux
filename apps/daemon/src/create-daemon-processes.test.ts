@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -12,8 +13,9 @@ import type { Daemon } from './create-daemon.ts';
 import { createDaemon } from './create-daemon.ts';
 
 // The process registry end to end (ADR 0063 § 14) on the real process table: the agent, spawned
-// with its session's FLUX_SESSION, backgrounds a job from a shell that exits at once, so the job
-// is reparented to pid 1 in a group of its own. The job is listed, an interrupt, a clear and a
+// with its session's FLUX_SESSION, backgrounds a job in a session of its own from a process that
+// exits at once, so the job is reparented to pid 1 outside the agent's group, as from a Claude
+// shell, and only the registry can stop it. The job is listed, an interrupt, a clear and a
 // restart leave it running, and the archive stops it.
 
 const fake = join(import.meta.dirname, '../test/fake-claude.ts');
@@ -22,6 +24,15 @@ let relay: FakeRelay;
 let frames: FrameRouter;
 let daemon: Daemon;
 const jobs: number[] = [];
+
+const groupOf = (pid: number): number =>
+  Number(execFileSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).trim());
+
+// The job's environment: /proc on Linux, the tail `ps -E` adds to the command on macOS.
+const envOf = (pid: number): string =>
+  process.platform === 'linux'
+    ? readFileSync(`/proc/${pid}/environ`, 'utf8')
+    : execFileSync('ps', ['-E', '-ww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
 
 const alive = (pid: number): boolean => {
   try {
@@ -91,6 +102,10 @@ test('a backgrounded job is listed, outlives an interrupt, a clear and a restart
   await untilEvent(d, 'turn.ended');
   const job = Number(readFileSync(pidFile, 'utf8'));
   jobs.push(job);
+  expect(groupOf(job)).toBe(job);
+  // Marked with its session; the control socket stays with the MCP server.
+  expect(envOf(job)).toContain(`FLUX_SESSION=${session}`);
+  expect(envOf(job)).not.toContain('FLUX_CONTROL_SOCKET=');
   expect(await listed(d, session)).toContain(job);
 
   await call(d, 'agent.interrupt', { session });

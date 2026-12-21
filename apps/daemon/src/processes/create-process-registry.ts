@@ -85,6 +85,9 @@ interface State {
   members: Map<string, Map<string, PsRow>>;
   sinks: Parameters<ProcessRegistry['connect']>[0] | null;
   running: Promise<void> | null;
+  // Sessions an archive is stopping: a sample taken during the grace must not record again what
+  // is being killed.
+  stopping: Set<string>;
   stopTimer: (() => void) | null;
 }
 
@@ -107,6 +110,7 @@ const merge = (deps: ProcessRegistryDeps, state: State, sample: PsSample): void 
   const { daemonPid, fluxEntry } = deps;
   const found = selectMembers({ sample, sessions: live, daemonPid, fluxEntry });
   for (const session of new Set([...state.members.keys(), ...found.keys()])) {
+    if (state.stopping.has(session)) continue;
     const before = snapshot(state, session);
     const kept = new Map<string, PsRow>();
     if (live.has(session)) {
@@ -122,7 +126,8 @@ const merge = (deps: ProcessRegistryDeps, state: State, sample: PsSample): void 
 const refresh = (deps: ProcessRegistryDeps, state: State): Promise<void> => {
   const run = async (): Promise<void> => {
     try {
-      merge(deps, state, await deps.sample());
+      // Through a promise, so a sample that throws at once still rejects after `running` is set.
+      merge(deps, state, await Promise.resolve().then(() => deps.sample()));
     } finally {
       state.running = null;
     }
@@ -174,7 +179,13 @@ const stopOne = async (
 };
 
 export const createProcessRegistry = (deps: ProcessRegistryDeps): ProcessRegistry => {
-  const state: State = { members: new Map(), sinks: null, running: null, stopTimer: null };
+  const state: State = {
+    members: new Map(),
+    sinks: null,
+    running: null,
+    stopTimer: null,
+    stopping: new Set(),
+  };
   return {
     connect: (next) => {
       state.sinks = next;
@@ -197,7 +208,13 @@ export const createProcessRegistry = (deps: ProcessRegistryDeps): ProcessRegistr
     stopSession: async (session) => {
       // A fresh sample first, so what the agent started since the last one goes too.
       await fresh(deps, state);
-      await signal(deps, rowsOf(state, session));
+      state.stopping.add(session);
+      try {
+        await signal(deps, rowsOf(state, session));
+        await state.running?.catch(() => {});
+      } finally {
+        state.stopping.delete(session);
+      }
       if (state.members.delete(session)) emit(state, session);
     },
   };
