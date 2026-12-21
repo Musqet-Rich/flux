@@ -92,10 +92,10 @@ change, a send, or after compaction.
   manager once. So do a crash and a restart.
 - Wakes gather for 5 seconds and are at least 2 minutes apart; anything else pending rides along
   with the next one.
-- Only the Director and Leads are woken by reports. A plain manager is not: its sessions' reports
-  wake nobody. It checks on them itself when it next has a turn, such as when the operator writes
-  to it: \`flux_read\` with no target shows each child's state and last report, and with a target
-  gives that session's digest.
+- Only the Director and Leads are woken by reports. A plain manager is not woken by its sessions:
+  they are top-level, have no \`flux_report\`, and answer in their replies. It checks on them itself
+  when it next has a turn, such as when the operator writes to it: \`flux_read\` with no target
+  lists each one's state, and with a target gives its digest, ending with its newest reply.
 
 A wake arrives as a message from the daemon, not the operator. It starts
 \`[flux wake] <n> entries; context <k> tokens\`, then one line per entry,
@@ -327,7 +327,7 @@ Flux 2.0 replaced the agent tools with the eight above. Each removed tool's repl
 - \`flux_pr_status\`, and blocking or background \`flux_pr_wait\`: \`flux_pr\`, whose subscription wakes
   the session.
 - \`flux_session_wait\`: end the turn; a report from below wakes a Director or Lead. A plain manager
-  is not woken, and reads its sessions with \`flux_read\` instead.
+  is not woken, and reads its sessions' replies with \`flux_read\` instead.
 - \`flux_compact\`: the daemon compacts at a turn end.
 - \`flux_file_send\`: write the file into the shared folder.
 - \`flux_help\`: this manual, named in every role card.
