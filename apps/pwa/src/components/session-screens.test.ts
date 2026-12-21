@@ -69,7 +69,11 @@ test('a narrow screen shows one screen at a time, the panel tabs without a close
   const { box, wrapper } = await screens({ name: 'changes', session: 's1' });
   expect(wrapper.find('.split').exists()).toBe(false);
   expect(wrapper.findComponent({ name: 'SessionView' }).exists()).toBe(false);
-  expect(wrapper.findAll('nav.tabs button').map((b) => b.text())).toEqual(['Changes', 'Files']);
+  expect(wrapper.findAll('nav.tabs button').map((b) => b.text())).toEqual([
+    'Changes',
+    'Files',
+    'Processes',
+  ]);
   expect(wrapper.find('[aria-label="Close pane"]').exists()).toBe(false);
   expect(wrapper.findComponent({ name: 'ChangesView' }).props('paned')).toBe(false);
   await wrapper.findAll('nav.tabs button')[1]?.trigger('click');
@@ -98,13 +102,13 @@ test('a wide screen keeps the one chat beside the pane, the strip lit by the rou
   expect(wrapper.findComponent({ name: 'ChangesView' }).props('paned')).toBe(true);
   const lit = () =>
     wrapper.findAll('.tab').map((t) => `${t.text()}:${String(t.attributes('aria-current'))}`);
-  expect(lit()).toEqual(['Changes:page', 'Files:undefined']);
+  expect(lit()).toEqual(['Changes:page', 'Files:undefined', 'Processes:undefined']);
   await wrapper.setProps({ route: { name: 'diff', session: 's1', path: 'a.ts' } });
-  expect(lit()).toEqual(['Changes:page', 'Files:undefined']);
+  expect(lit()).toEqual(['Changes:page', 'Files:undefined', 'Processes:undefined']);
   await wrapper.setProps({ route: { name: 'edit', session: 's1', path: 'a.ts', dir: 'src' } });
-  expect(lit()).toEqual(['Changes:undefined', 'Files:page']);
+  expect(lit()).toEqual(['Changes:undefined', 'Files:page', 'Processes:undefined']);
   await wrapper.setProps({ route: { name: 'edit', session: 's1', path: 'a.ts' } });
-  expect(lit()).toEqual(['Changes:page', 'Files:undefined']);
+  expect(lit()).toEqual(['Changes:page', 'Files:undefined', 'Processes:undefined']);
   await wrapper.findAll('.tab')[1]?.trigger('click');
   await wrapper.find('[aria-label="Close pane"]').trigger('click');
   expect(wrapper.emitted('go')).toEqual([
@@ -221,6 +225,7 @@ test('once the box names the shared root, a Shared tab shows and a path in the c
     'Changes',
     'Files',
     'Shared',
+    'Processes',
   ]);
   wrapper.unmount();
   box.store.stop();

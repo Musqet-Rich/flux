@@ -2,6 +2,7 @@ import type {
   Device,
   FluxEvent,
   HarnessKind,
+  ProcessEntry,
   RateWindow,
   RpcMethods,
   SessionSummary,
@@ -261,6 +262,10 @@ export interface StoreState {
   // `shared.*` answer, so a path to it in the chat renders as a link: null until one has come,
   // and so always from a daemon without the methods, which then has no Shared tab.
   sharedRoot: string | null;
+  // Each session's live processes (ADR 0063 § 14, process-actions.ts) by session id: absent until
+  // read, from `process.list` or the latest `process` frame, oldest first; `none` from a daemon
+  // without the registry (it answers `not_found`).
+  processes: Record<string, ProcessEntry[] | 'none'>;
   // The operator command runner's ephemeral scrollback (ADR 0026).
   runner: RunnerState;
 }
@@ -377,5 +382,6 @@ export const storeState = (): StoreState =>
     spend: null,
     manual: null,
     sharedRoot: null,
+    processes: {},
     runner: { runs: [], activeRunId: null },
   });
