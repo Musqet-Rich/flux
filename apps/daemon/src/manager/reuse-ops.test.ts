@@ -21,7 +21,7 @@ const publishedEvent = {
 // Nothing GitHub said yet.
 const sightings = new Map<number, PrSighting>();
 
-const setup = (unarchive: () => Promise<void>) => {
+const setup = (unarchive: () => Promise<void>, watched = true) => {
   const steps: string[] = [];
   const ops = reuseOps({
     git: () => ({ status: () => Promise.resolve([]) }),
@@ -31,7 +31,10 @@ const setup = (unarchive: () => Promise<void>) => {
         steps.push(`observe ${event.type} ${String(event.seq)}`);
       },
       known: (ref) => sightings.get(ref.number),
-      cache: { state: () => ({ state: 'OPEN' }) as PrState },
+      watch: (session, ref) => {
+        steps.push(`watch ${session} ${String(ref.number)}`);
+      },
+      cache: { state: () => (watched ? ({ state: 'OPEN' } as PrState) : undefined) },
     },
     unarchive: (session) => {
       steps.push(`unarchive ${session}`);
@@ -56,5 +59,14 @@ test('a refused revive watches nothing', async () => {
 test('the fresh check reads the poller’s state of each published PR', async () => {
   const { ops } = setup(() => Promise.resolve());
   const record = { session: 'b1', worktree: import.meta.dirname } as SessionRecord;
-  await expect(ops.unfinished(record)).resolves.toEqual(['it published 1 open PR: o/n#4']);
+  await expect(ops.unfinished(record, 'lead')).resolves.toEqual(['it published 1 open PR: o/n#4']);
+});
+
+test('a published PR the poller no longer watches is asked about for the caller', async () => {
+  const { ops, steps } = setup(() => Promise.resolve(), false);
+  const record = { session: 'b1', worktree: import.meta.dirname } as SessionRecord;
+  await expect(ops.unfinished(record, 'lead')).resolves.toEqual([
+    'it published 1 PR not yet confirmed merged or closed: o/n#4 (being read now: send with fresh again in a minute)',
+  ]);
+  expect(steps).toEqual(['watch lead 4']);
 });

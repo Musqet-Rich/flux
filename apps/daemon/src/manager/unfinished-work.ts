@@ -14,16 +14,21 @@ import { prPollerSeed } from '../pr-poller-seed.ts';
 // What a fresh send would leave a Builder unable to pick up again (ADR 0063 § 13.4): uncommitted
 // changes in its worktree, and each PR it published that is still open. Published means a
 // `pr.published` in its own log, which an archive keeps (the poller lets an archived session's PRs
-// go, pr-poller.ts `prune`), so a PR it only read through `flux_pr` never counts. Open is the
-// poller's latest read of it, else the last GitHub gave (pr-known.ts), else what its log was told:
-// a PR with no merge or close logged counts as open. A PR GitHub says is gone is not.
-
+// go, pr-poller.ts `prune`), so a PR it only read through `flux_pr` never counts. A PR the poller
+// watches is open as it last read it. One it does not watch (its Builder archived, or a PR older
+// than the poller) may have merged unseen: done only when GitHub last said merged, closed or gone,
+// or its log was told so; else unconfirmed, and the caller asks about it (`watch`) so the next poll
+// reads it and a fresh send a minute later is answered.
 export interface UnfinishedSources {
   git: Pick<GitService, 'status'>;
   log: Pick<EventLog, 'prHistory'>;
   state: (ref: PrRef) => PrState | undefined;
   known: (ref: PrRef) => PrSighting | undefined;
+  // Asks the poller to read a PR on the caller's behalf (pr-poller.ts `watch`).
+  watch: (ref: PrRef) => void;
 }
+
+type Standing = 'open' | 'done' | 'unconfirmed';
 
 const plural = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`;
 
@@ -42,16 +47,20 @@ const publishedIn = (events: FluxEvent[]): PrRef[] => {
   return [...refs.values()];
 };
 
-const isOpen = (sources: UnfinishedSources, events: FluxEvent[], ref: PrRef): boolean => {
+const standing = (sources: UnfinishedSources, events: FluxEvent[], ref: PrRef): Standing => {
+  const watched = sources.state(ref);
+  if (watched !== undefined) return watched.state === 'OPEN' ? 'open' : 'done';
   const sighting = sources.known(ref);
-  const state = sources.state(ref) ?? sighting?.state;
-  if (state !== undefined && state !== null) return state.state === 'OPEN';
-  if (sighting !== undefined && sighting.refused === undefined) return false;
+  if (sighting?.state !== undefined && sighting.state !== null && sighting.state.state !== 'OPEN') {
+    return 'done';
+  }
+  if (sighting?.state === null && sighting.refused === undefined) return 'done';
   const told = prPollerSeed.one(events, ref, new Date(0).toISOString());
-  return !told.merged && !told.closed;
+  return told.merged || told.closed ? 'done' : 'unconfirmed';
 };
 
 const name = (ref: PrRef): string => `${prPollerRef.repoOf(ref)}#${String(ref.number)}`;
+const names = (refs: PrRef[]): string => refs.map((r) => name(r)).join(', ');
 
 // Each cause in words, none when the Builder may be cleared. A worktree gone from disk (a deleted
 // session) has nothing to check and cannot come back: refused as the unarchive would refuse it.
@@ -61,11 +70,17 @@ const causes = async (sources: UnfinishedSources, record: SessionRecord): Promis
   }
   const files = await sources.git.status(record.worktree);
   const events = sources.log.prHistory(record.session);
-  const prs = publishedIn(events).filter((ref) => isOpen(sources, events, ref));
+  const published = publishedIn(events).map((ref) => ({ ref, is: standing(sources, events, ref) }));
+  const open = published.filter((p) => p.is === 'open').map((p) => p.ref);
+  const unconfirmed = published.filter((p) => p.is === 'unconfirmed').map((p) => p.ref);
+  for (const ref of unconfirmed) sources.watch(ref);
   return [
     ...(files.length > 0 ? [`its worktree has ${plural(files.length, 'uncommitted change')}`] : []),
-    ...(prs.length > 0
-      ? [`it published ${plural(prs.length, 'open PR')}: ${prs.map((r) => name(r)).join(', ')}`]
+    ...(open.length > 0 ? [`it published ${plural(open.length, 'open PR')}: ${names(open)}`] : []),
+    ...(unconfirmed.length > 0
+      ? [
+          `it published ${plural(unconfirmed.length, 'PR')} not yet confirmed merged or closed: ${names(unconfirmed)} (being read now: send with fresh again in a minute)`,
+        ]
       : []),
   ];
 };

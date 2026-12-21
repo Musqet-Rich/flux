@@ -13,7 +13,7 @@ import { unfinishedWork } from './unfinished-work.ts';
 export interface ReuseSources {
   git: () => Pick<GitService, 'status'>;
   log: Pick<EventLog, 'prHistory'>;
-  prPoller: Pick<PrPoller, 'observe' | 'known'> & { cache: Pick<PrCache, 'state'> };
+  prPoller: Pick<PrPoller, 'observe' | 'known' | 'watch'> & { cache: Pick<PrCache, 'state'> };
   unarchive: (session: string) => Promise<void>;
 }
 
@@ -22,13 +22,16 @@ export const reuseOps = (
 ): Required<Pick<ManagerControlOptions, 'unfinished' | 'unarchiveSession'>> => {
   const { log, prPoller } = sources;
   return {
-    unfinished: (target) =>
+    unfinished: (target, caller) =>
       unfinishedWork.causes(
         {
           git: sources.git(),
           log,
           state: (ref) => prPoller.cache.state(ref),
           known: (ref) => prPoller.known(ref),
+          watch: (ref) => {
+            prPoller.watch(caller, ref);
+          },
         },
         target,
       ),

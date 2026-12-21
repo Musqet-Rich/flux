@@ -22,13 +22,14 @@ const busyCause = (options: ManagerControlOptions, target: SessionRecord): strin
 const refuseUnfinished = async (
   options: ManagerControlOptions,
   target: SessionRecord,
+  caller: string,
 ): Promise<void> => {
   const busy = busyCause(options, target);
   const causes = [
     ...busy,
     ...(options.unfinished === undefined
       ? ['this daemon cannot check its unfinished work']
-      : await options.unfinished(target)),
+      : await options.unfinished(target, caller)),
   ];
   if (causes.length === 0) return;
   throw new DaemonError(
@@ -85,7 +86,7 @@ const refuse = async (
   }
   if (target.archived) refuseForeign(request.session, target);
   if ((fresh || clearing) && !target.archived) managerRefusals.operatorHeld(options, target);
-  if (fresh) await refuseUnfinished(options, target);
+  if (fresh) await refuseUnfinished(options, target, request.session);
 };
 
 export interface Ready {

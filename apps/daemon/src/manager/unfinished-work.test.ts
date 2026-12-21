@@ -9,9 +9,10 @@ import { prPollerRef } from '../pr-poller-ref.ts';
 import { unfinishedWork } from './unfinished-work.ts';
 
 // What refuses a fresh send (ADR 0063 § 13.4): uncommitted changes, and each PR the Builder
-// published (a `pr.published` in its own log, kept through an archive) that is still open, by the
-// poller's read, else the last GitHub gave, else its log. A PR it only asked about has no
-// `pr.published` and never counts. The worktree is this directory, so it is on disk.
+// published (a `pr.published` in its own log, kept through an archive) that is still open by the
+// poller's read. One the poller does not watch is done when GitHub last said so or its log was
+// told so, else unconfirmed and asked about. A PR it only asked about has no `pr.published` and
+// never counts. The worktree is this directory, so it is on disk.
 
 const record = { session: 'b1', worktree: import.meta.dirname } as SessionRecord;
 
@@ -43,7 +44,10 @@ interface Setup {
   worktree?: string;
 }
 
-const causes = ({ files = 0, events = [], polled = {}, known = {}, worktree }: Setup) =>
+const causes = (
+  { files = 0, events = [], polled = {}, known = {}, worktree }: Setup,
+  watched: number[] = [],
+) =>
   unfinishedWork.causes(
     {
       git: {
@@ -59,6 +63,9 @@ const causes = ({ files = 0, events = [], polled = {}, known = {}, worktree }: S
       state: (ref: PrRef) =>
         polled[ref.number] === undefined ? undefined : stateOf(polled[ref.number] ?? ''),
       known: (ref: PrRef) => known[ref.number],
+      watch: (ref: PrRef) => {
+        watched.push(ref.number);
+      },
     },
     worktree === undefined ? record : { ...record, worktree },
   );
@@ -72,26 +79,42 @@ test('uncommitted changes are named with their count', async () => {
   await expect(causes({ files: 3 })).resolves.toEqual(['its worktree has 3 uncommitted changes']);
 });
 
-test('an open PR it published is named, by the poller’s read or the last GitHub gave', async () => {
-  const events = [published(1), published(2), published(1)];
-  const known = { 2: { state: stateOf('OPEN'), at: 't' } };
-  await expect(causes({ events, polled: { 1: 'OPEN' }, known })).resolves.toEqual([
-    'it published 2 open PRs: o/n#1, o/n#2',
+test('a watched PR open by the poller’s read is named', async () => {
+  const watched: number[] = [];
+  const events = [published(1), published(1)];
+  await expect(causes({ events, polled: { 1: 'OPEN' } }, watched)).resolves.toEqual([
+    'it published 1 open PR: o/n#1',
   ]);
+  expect(watched).toEqual([]);
 });
 
-test('a merged, closed or gone PR does not count; one never read counts unless its log ended it', async () => {
+test('an unwatched PR last read open may have merged since: unconfirmed, and asked about', async () => {
+  const watched: number[] = [];
+  const events = [published(2), published(8)];
+  // Read open before its Builder was archived; never read at all (older than the poller).
+  const known = { 2: { state: stateOf('OPEN'), at: 't' } };
+  await expect(causes({ events, known }, watched)).resolves.toEqual([
+    'it published 2 PRs not yet confirmed merged or closed: o/n#2, o/n#8 (being read now: send with fresh again in a minute)',
+  ]);
+  expect(watched).toEqual([2, 8]);
+});
+
+test('a merged, closed or gone PR does not count, by the poller, GitHub’s last word or its log', async () => {
+  const watched: number[] = [];
   const events = [published(3), published(4), published(5), published(6), published(7), merged(7)];
   const known = {
     4: { state: stateOf('CLOSED'), at: 't' },
     5: { state: null, at: 't' },
-    // GitHub refused to say (SSO): not known gone, so the log decides.
+    // GitHub refused to say (SSO): not known gone, so unconfirmed.
     6: { state: null, at: 't', refused: 'FORBIDDEN' },
   };
-  await expect(causes({ files: 2, events, polled: { 3: 'MERGED' }, known })).resolves.toEqual([
+  await expect(
+    causes({ files: 2, events, polled: { 3: 'MERGED' }, known }, watched),
+  ).resolves.toEqual([
     'its worktree has 2 uncommitted changes',
-    'it published 1 open PR: o/n#6',
+    'it published 1 PR not yet confirmed merged or closed: o/n#6 (being read now: send with fresh again in a minute)',
   ]);
+  expect(watched).toEqual([6]);
 });
 
 test('a worktree gone from disk is refused as the unarchive refuses it', async () => {
