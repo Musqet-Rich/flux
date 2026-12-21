@@ -23,6 +23,9 @@ const floorNames = [
   'flux_help',
   'flux_pr',
   'flux_pr_wait',
+  // A server started without --managed is a top-level session's (ADR 0063 § 3).
+  'flux_choices',
+  'flux_push',
 ];
 const prAnswer = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
 

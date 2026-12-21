@@ -18,6 +18,7 @@ test('exports every runtime module', () => {
     'guards',
     'handshake',
     'isCodeRef',
+    'operatorPayloads',
     'pairing',
     'previewUrl',
     'protocolVersion',

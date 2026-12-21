@@ -198,3 +198,21 @@ test('a captain spawned without flux_ask is told to report blocked, not to ask',
   );
   expect(told({ session: 'cap' })).not.toContain('flux_ask');
 });
+
+// ADR 0063 § 3: flux_choices and flux_push are optional. A top-level turn never needs either to
+// end, and one that called them is judged on its report as if it had not.
+test('a turn ends without flux_choices or flux_push, and neither stands in for its report', () => {
+  const { turn, check } = setup();
+  const extras: EventInput[] = [
+    { type: 'choices', payload: { options: ['Yes', 'No'] } },
+    { type: 'push', payload: { text: 'help' } },
+  ];
+  turn('fm', ['wake'], [notify('info', report('none'))]);
+  expect(check({ session: 'fm' })).toBe('pass');
+  turn('solo', ['wake'], [reply('Which one?')]);
+  expect(check({ session: 'solo' })).toBe('pass');
+  turn('fm', ['wake'], [...extras, reply('done')]);
+  expect(check({ session: 'fm' })).toBe('Before you stop');
+  turn('fm', ['wake'], [...extras, notify('info', report('none'))]);
+  expect(check({ session: 'fm' })).toBe('pass');
+});

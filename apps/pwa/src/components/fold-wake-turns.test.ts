@@ -119,6 +119,20 @@ test('a report and every reply stay out of a notified wake turn', () => {
   ]);
 });
 
+// ADR 0063 § 3: a Director's quick replies and push are its words to the operator, never folded.
+test('choices and a push stay out of a folded wake turn', () => {
+  const rows = [
+    wake(1),
+    user(2),
+    ev(3, 'choices', { options: ['Yes', 'No'] }),
+    ev(4, 'push', { text: 'prod is down' }),
+    state(5),
+  ];
+  expect(shape(rows, [span({ entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:choices 4:push 5:session.state] kept [3:choices 4:push]',
+  ]);
+});
+
 test("an answer stays out; a message the turn didn't take ends it, whatever the span says", () => {
   const rows = [wake(1), user(2), say(3), answered(4), user(5), say(6)];
   expect(shape(rows, [span({ entries: null })])).toEqual([

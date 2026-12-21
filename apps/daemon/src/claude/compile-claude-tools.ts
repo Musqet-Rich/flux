@@ -6,7 +6,8 @@ import type { AgentTools } from '@flux/protocol';
 //   - `--allowedTools` does NOT restrict there (a permission list, moot when skipped) — unusable;
 //   - `--tools` is the built-in allow-list, and `--tools ""` disables every built-in tool;
 //   - tools loaded via `--mcp-config` survive all of the above.
-// The Flux tools (`flux_ask`/`flux_notify`/`flux_report`/`flux_compact`/`flux_help`) ride on
+// The Flux tools (`flux_ask`/`flux_notify`/`flux_report`/`flux_choices`/`flux_push`/
+// `flux_compact`/`flux_help`) ride on
 // `--mcp-config`, so they stay
 // usable in every mode — even `none`. The floor's only job here is to never name a Flux tool in the denylist.
 //   all   → no flag (the full toolset, today's behaviour)
@@ -18,6 +19,8 @@ const isFluxTool = (name: string): boolean =>
   name === 'flux_ask' ||
   name === 'flux_notify' ||
   name === 'flux_report' ||
+  name === 'flux_choices' ||
+  name === 'flux_push' ||
   name === 'flux_compact' ||
   name === 'flux_help' ||
   name.startsWith('mcp__flux');

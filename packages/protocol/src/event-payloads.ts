@@ -4,6 +4,8 @@ import { guards } from './guards.ts';
 import { isCodeRef } from './is-code-ref.ts';
 import type { RoutingPayloads } from './routing-payloads.ts';
 import { routingPayloads } from './routing-payloads.ts';
+import type { ChoicesPayload, PushPayload } from './operator-payloads.ts';
+import { operatorPayloads } from './operator-payloads.ts';
 import type { ReportPayload } from './report-payload.ts';
 import { reportPayload } from './report-payload.ts';
 import type { OpenPayload } from './tree-methods.ts';
@@ -67,10 +69,13 @@ export interface ChangedFile {
 
 // The routing audit events (`routed`, `wake`, `escalated`, ADR 0042 § 16): routing-payloads.ts.
 // `open`, a session joining the tree (ADR 0063 § 1.4), is tree-methods.ts's; `report`, a managed
-// session's `flux_report` (§ 4), is report-payload.ts's.
+// session's `flux_report` (§ 4), is report-payload.ts's; `choices` and `push`, a top-level
+// session's `flux_choices` and `flux_push` (§ 3), are operator-payloads.ts's.
 export interface EventPayloads extends RoutingPayloads {
   open: OpenPayload;
   report: ReportPayload;
+  choices: ChoicesPayload;
+  push: PushPayload;
   'session.created': {
     repo: string;
     worktree: string;
@@ -287,6 +292,8 @@ export const eventPayloads: PayloadGuards = {
   ...routingPayloads,
   open: treeMethods.openEvent,
   report: reportPayload.is,
+  choices: operatorPayloads.isChoices,
+  push: operatorPayloads.isPush,
   'session.created': (v): v is EventPayloads['session.created'] =>
     isRecord(v) &&
     isString(v['repo']) &&

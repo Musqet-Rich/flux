@@ -78,3 +78,24 @@ test('a report reads its kind, status, need and next step', () => {
   expect(describeEvent(ev('report', { ...report, kind: 'blocked' })).tone).toBe('warn');
   expect(describeEvent(ev('report', { ...report, needs: 'manager' })).tone).toBe('warn');
 });
+
+// ADR 0063 § 3: a top-level session's quick replies and push, as notes until their cards land.
+test('choices list their options; a push warns and says whether it rang', () => {
+  expect(describeEvent(ev('choices', { options: ['Yes', 'No'] }))).toEqual({
+    kind: 'note',
+    text: 'Quick replies: Yes · No',
+    detail: undefined,
+    tone: null,
+  });
+  expect(describeEvent(ev('push', { text: 'prod is down' }))).toEqual({
+    kind: 'note',
+    text: 'Pushed to your phone: prod is down',
+    detail: undefined,
+    tone: 'warn',
+    pushed: true,
+  });
+  expect(describeEvent(ev('push', { text: 'again', notPushed: true }))).toMatchObject({
+    text: 'Push not sent (feed only): again',
+    pushed: false,
+  });
+});
