@@ -6,11 +6,12 @@ import { currentChoices } from './current-choices.ts';
 
 // The quick replies a top-level session offers for the question in its reply (`flux_choices`,
 // ADR 0063 § 3), as a row of buttons above the message box. A tap sends that option as the
-// operator's message (`send`); the box beside them stays open, and keeps the focus, so typing is
+// operator's message (`send`); the box beside them stays open, and keeps any focus it has, so typing is
 // always the other way to answer. A keyboard press (a click with no pointer, `detail` 0) says so,
-// so the box can take the focus back from the button that goes. They go once the operator answers either way, or the next turn
-// starts (current-choices.ts), and at once on a tap: the offer tapped is remembered until the
-// send fails, so a second tap before the message lands cannot send twice.
+// so the box can take the focus back from the button that goes; a tap leaves the focus alone, so
+// a phone's closed keyboard stays closed. They go once the operator answers either way, or the
+// next turn starts (current-choices.ts), and at once on a tap: the offer tapped is remembered
+// until the send fails, so a second tap before the message lands cannot send twice.
 
 const props = defineProps<{
   events: readonly FluxEvent[];
