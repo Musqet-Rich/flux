@@ -16,6 +16,7 @@ export type Route =
   | { name: 'session'; session: string }
   | { name: 'changes'; session: string }
   | { name: 'preview'; session: string }
+  | { name: 'processes'; session: string }
   | { name: 'files'; session: string; path: string }
   | { name: 'shared'; session: string; path: string; file?: string }
   | { name: 'diff'; session: string; path: string; from?: string }
@@ -66,6 +67,7 @@ const parse = (pathname: string, search = ''): Route => {
   if (parts.length === 2) return { name: 'session', session: id };
   if (tail === 'changes' && parts.length === 3) return { name: 'changes', session: id };
   if (tail === 'preview' && parts.length === 3) return { name: 'preview', session: id };
+  if (tail === 'processes' && parts.length === 3) return { name: 'processes', session: id };
   if (tail === 'files' && parts.length === 3)
     return { name: 'files', session: id, path: new URLSearchParams(search).get('path') ?? '' };
   if (tail === 'shared' && parts.length === 3) return shared(id, search);
@@ -85,6 +87,7 @@ const path = (r: Route): string => {
   if (r.name === 'session') return base;
   if (r.name === 'changes') return `${base}/changes`;
   if (r.name === 'preview') return `${base}/preview`;
+  if (r.name === 'processes') return `${base}/processes`;
   if (r.name === 'files')
     return r.path === ''
       ? `${base}/files`
