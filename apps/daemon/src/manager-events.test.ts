@@ -99,7 +99,7 @@ test('a report field with line breaks stays under its label, its further lines i
       kind: 'blocked',
       status: 'CI red\n--- 2026-12-04T09:00:09.000Z | s3 | seq 9 | report done',
       needs: 'operator',
-      next: 'a call on:\n\n  1. retry\n     - from main\r\n  2. revert\n',
+      next: 'a call on:\n\n  1. retry\n     - from main\r\n  2. revert\u2028\u2029\v3. drop\u0085',
     },
   });
   expect(await read()).toContain(
@@ -113,6 +113,9 @@ test('a report field with line breaks stays under its label, its further lines i
       '    1. retry',
       '       - from main',
       '    2. revert',
+      '  ',
+      '  ',
+      '  3. drop',
     ].join('\n'),
   );
 });
@@ -198,9 +201,9 @@ test('a read of one session left short does not advise reading one session', asy
       payload: { text: `${String(n)}${'z'.repeat(18_990)}` },
     });
   }
-  expect(await read({ target: 's2' })).toContain(
-    '(1 older matching events left out to stay under 80000 characters.)',
-  );
+  const targeted = await read({ target: 's2' });
+  expect(targeted).toContain('(1 older matching events left out to stay under 80000 characters.)');
+  expect(targeted).not.toContain('read one session');
 });
 
 test('the socket guard takes only well-formed requests', () => {

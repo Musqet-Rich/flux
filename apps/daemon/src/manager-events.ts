@@ -5,6 +5,7 @@ import type { ControlRequest } from './create-control-socket.ts';
 import type { EventFilter, EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { laterEvent } from './later-event.ts';
+import { lineBreak } from './manager/line-break.ts';
 
 // `flux_read` with `full` (ADR 0063 § 2; ADR 0025's read surface, widened): a manager reads the
 // fleet's logged report, notify, reply and state events with their payloads in full, instead of
@@ -61,9 +62,11 @@ const capped = (text: string): string =>
 
 // A report field under its label, every further line indented two more spaces (its own indents
 // and blank lines kept), so a field with line breaks reads as one and none of its lines can pose
-// as a label or a block's header. Notify summaries and replies are printed as logged.
+// as a block's header. Notify summaries and replies are printed as logged.
+const breaks = new RegExp(lineBreak, 'gu');
+const ends = new RegExp(String.raw`^(?:\s|${lineBreak})+|(?:\s|${lineBreak})+$`, 'gu');
 const field = (label: string, text: string): string =>
-  `${label}: ${text.trim().replaceAll(/\r\n?|[\n\u0085\u2028\u2029]/gu, '\n  ')}`;
+  `${label}: ${text.replaceAll(ends, '').replaceAll(breaks, '\n  ')}`;
 
 // One event as a block: a header line an agent can scan (when, whose, which seq, what kind), then
 // the payload text in full. If-chains, not a switch, keep the union narrowing.
