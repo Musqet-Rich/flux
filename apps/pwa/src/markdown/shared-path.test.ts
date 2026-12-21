@@ -69,6 +69,9 @@ test('a code span that is a command stays plain', () => {
     '~/.flux/files/out.txt > log',
     '~/.flux/files/run.sh a.md',
     '~/.flux/files/run.sh -v',
+    '~/.flux/files/x && y.md',
+    '~/.flux/files/run -- x.md',
+    '~/.flux/files/run -1 x.md',
   ]) {
     expect(sharedPath.match(text, place)).toBeNull();
   }
@@ -83,10 +86,23 @@ test('a code span of a name with a spaced dash, an ampersand or a spaced folder 
   ]);
 });
 
-test('thousands of closing quotes or brackets after a path end it without overflowing', () => {
-  const text = `~/.flux/files/a.md${"')".repeat(20_000)}`;
-  expect(targets(text)).toEqual(['a.md']);
-  expect(joined(text)).toBe(text);
+test('tens of thousands of closing marks after a path end it, in one walk', () => {
+  for (const tail of ["')", ".'", '!’', '.)']) {
+    const text = `~/.flux/files/a.md${tail.repeat(20_000)}`;
+    // A walk that rescanned the token per mark took seconds here.
+    const started = performance.now();
+    expect(targets(text)).toEqual(['a.md']);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(joined(text)).toBe(text);
+  }
+});
+
+test('a closing ’ ends the path; one before a letter is the name’s', () => {
+  expect(targets('~/.flux/files/a.md’—then ~/.flux/files/b.md’:12 ~/.flux/files/c.md’s')).toEqual([
+    'a.md',
+    'b.md',
+    'c.md',
+  ]);
 });
 
 test('text with no path is one plain run, empty text included', () => {

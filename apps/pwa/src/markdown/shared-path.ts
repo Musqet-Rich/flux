@@ -24,36 +24,45 @@ export interface SharedPlace {
   home: string | null;
 }
 
-const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/[^\s`"‘“”<>[\]{}]+/gu;
-// Anchored so a long run of dots is not rescanned from each of its characters.
-const trailing = /(?<![.,;:!?])[.,;:!?]+$/u;
+// `’` is an apostrophe inside a name (`Kim’s.md`) when a letter follows it, else a closing quote.
+const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/(?:[^\s`"‘’“”<>[\]{}]|’(?=\p{L}))+/gu;
 // A file's extension: a dot, then letters and digits with at least one letter, so `v1.2` has
 // none.
 const extension = String.raw`\.\p{N}*\p{L}[\p{L}\p{N}]*`;
 // A `:12`, `:12:3` or `#part` straight after an extension points into the file: it stays in the
 // link's text but not in its target. Without an extension before it, it is the name's.
 const locator = new RegExp(String.raw`(?<=${extension})(?:(?::\d+)+|#[\p{L}\p{N}_-]*)$`, 'u');
-const possessive = new RegExp(String.raw`(?<=${extension})['’]s$`, 'u');
+const endsInExtension = new RegExp(String.raw`${extension}$`, 'u');
+// How far back an extension is looked for before a `'s`: past any real one.
+const extensionReach = 32;
 
 const count = (text: string, char: string): number => text.split(char).length - 1;
+const closing = new Set(['.', ',', ';', ':', '!', '?', "'", '’']);
 
-// What is the prose's, not the name's, off the end, until none is left: sentence punctuation, a
-// `)` closing a bracket opened before the path, a closing `'` or `’`, and a `'s` after an
-// extension. Brackets and quotes inside a name stay; a name that itself ends in `'` loses it.
-// A loop, with the brackets counted once, since agent output can end a path in thousands.
+// Whether `token` has an `'s` or `’s` just before `end`, after an extension.
+const possessiveAt = (token: string, end: number): boolean =>
+  token[end - 1] === 's' &&
+  /['’]/u.test(token[end - 2] ?? '') &&
+  endsInExtension.test(token.slice(Math.max(0, end - 2 - extensionReach), end - 2));
+
+// What is the prose's, not the name's, off the end: sentence punctuation, a closing `'` or `’`,
+// a `)` closing a bracket opened before the path, and an `'s` after an extension. Brackets and
+// quotes inside a name stay; a name that itself ends in `'` loses it. One walk back from the
+// end, the brackets counted once, since agent output can end a path in thousands of them.
 const tidy = (token: string): string => {
-  let t = token;
-  let unclosed = count(t, ')') - count(t, '(');
-  for (let before = ''; before !== t;) {
-    before = t;
-    t = t.replace(trailing, '').replace(possessive, '');
-    if (/['’]$/u.test(t)) t = t.slice(0, -1);
-    else if (t.endsWith(')') && unclosed > 0) {
-      t = t.slice(0, -1);
+  let end = token.length;
+  let unclosed = count(token, ')') - count(token, '(');
+  let more = true;
+  while (more && end > 0) {
+    const last = token[end - 1] ?? '';
+    if (closing.has(last)) end -= 1;
+    else if (last === ')' && unclosed > 0) {
+      end -= 1;
       unclosed -= 1;
-    }
+    } else if (possessiveAt(token, end)) end -= 2;
+    else more = false;
   }
-  return t;
+  return token.slice(0, end);
 };
 
 const trimRoot = (root: string): string => (root.length > 1 ? root.replace(/\/+$/u, '') : root);
@@ -73,11 +82,11 @@ const resolve = (token: string, place: SharedPlace): SharedTarget | null => {
   return { path: segments.join('/'), dir };
 };
 
-// A span with a space in it is a command, not a name with spaces, when it has shell syntax or
-// an option, a word with an extension before a space, or neither an extension nor a `/` at its
+// A span with a space in it is a command, not a name with spaces, when it has shell syntax
+// (`&&` but not a lone `&`) or an option (`-v`, `--`, but not a spaced ` - `), a word with an extension before a space, or neither an extension nor a `/` at its
 // end.
 const command = new RegExp(
-  String.raw`[<>|;$*]|\s-+\p{L}|${extension}\s|\s~?\/|^(?!.*(?:${extension}|\/)$)`,
+  String.raw`[<>|;$*]|&&|\s--|\s-[\p{L}\p{N}]|${extension}\s|\s~?\/|^(?!.*(?:${extension}|\/)$)`,
   'u',
 );
 
