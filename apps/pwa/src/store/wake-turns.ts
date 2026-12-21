@@ -16,7 +16,7 @@ import { logFold } from './log-fold.ts';
 // since that boundary, and those logged inside the turn before it that one of its writes came
 // after; null when none was. A message that cut a wake turn's span and that a later wake turn
 // then lists as its write was that later wake's text, not the operator's: the cut span is
-// restored, with any notify logged after the cut.
+// restored.
 
 export interface WakeTurn {
   // The `turn.started` seq, the span's key: never a row's, since that event is not drawn.
@@ -27,8 +27,6 @@ export interface WakeTurn {
   entries: number | null;
   // The messages the span may fold: the turn's writes, and a later wake's text logged inside it.
   writes: number[];
-  // A top-level `notify` was logged inside the span.
-  notified: boolean;
 }
 
 interface WakeRow {
@@ -41,8 +39,6 @@ interface Cut {
   by: number;
   // Where its turn went on to end, null while it runs on.
   end: number | null;
-  // A top-level `notify` was logged after the cut, before that end.
-  notified: boolean;
 }
 
 export interface WakeTurns {
@@ -77,7 +73,7 @@ const close = (acc: WakeTurns, until: number, by: number | null): WakeTurns => {
     return acc;
   }
   acc.open.until = until;
-  const cut = by === null ? null : { turn: acc.open, by, end: null, notified: false };
+  const cut = by === null ? null : { turn: acc.open, by, end: null };
   return { ...acc, open: null, cut, version: nextVersion() };
 };
 
@@ -103,7 +99,6 @@ const start = (acc: WakeTurns, seq: number, payload: EventPayloads['turn.started
   if (acc.cut !== null && writes.includes(acc.cut.by)) {
     acc.cut.turn.until = acc.cut.end ?? seq;
     acc.cut.turn.writes.push(acc.cut.by);
-    acc.cut.turn.notified ||= acc.cut.notified;
   }
   const firsts = [...writes, ...consumed.map((wake) => wake.seq)];
   const after = firsts.filter((first) => first > acc.boundary);
@@ -113,20 +108,8 @@ const start = (acc: WakeTurns, seq: number, payload: EventPayloads['turn.started
     until: null,
     entries: consumed.length === 0 ? null : consumed.reduce((n, wake) => n + wake.entries, 0),
     writes: [...writes],
-    notified: false,
   };
   return { ...ended, turns: [...ended.turns, turn], open: turn, version: nextVersion() };
-};
-
-// A top-level notify, or a `report` (ADR 0063 § 4, which replaces it), marks the open span, or the cut one while its turn runs on, for a restore.
-const notified = (acc: WakeTurns): WakeTurns => {
-  if (acc.open === null) {
-    if (acc.cut !== null && acc.cut.end === null) acc.cut.notified = true;
-    return acc;
-  }
-  if (acc.open.notified) return acc;
-  acc.open.notified = true;
-  return { ...acc, version: nextVersion() };
 };
 
 const fold: LogFold<WakeTurns> = {
@@ -148,7 +131,6 @@ const fold: LogFold<WakeTurns> = {
     if (ending(event)) return { ...close(acc, event.seq + 1, null), boundary: event.seq };
     if (isOperator(acc, event))
       return close(acc, event.seq, event.type === 'msg.user' ? event.seq : null);
-    if (event.type === 'notify' || event.type === 'report') return notified(acc);
     return acc;
   },
 };

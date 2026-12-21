@@ -36,18 +36,7 @@ test('a wake turn runs from its wake row past the idle, counting the rows it con
     subagentMessage(7),
     state(8, 'idle'),
   ];
-  expect(spans(log)).toEqual([
-    { seq: 5, from: 1, until: 9, entries: 3, writes: [3], notified: true },
-  ]);
-});
-
-// ADR 0063 § 4: a `report` replaces the notify, so it marks the span the same way.
-test('a report marks its wake turn as notified', () => {
-  const report = { kind: 'done', status: 'merged', needs: 'none', next: '' };
-  const log = [wake(1, 1), state(2, 'running'), turn(3, ['wake']), ev(4, 'report', report)];
-  expect(spans(log)).toEqual([
-    { seq: 3, from: 1, until: null, entries: 1, writes: [], notified: true },
-  ]);
+  expect(spans(log)).toEqual([{ seq: 5, from: 1, until: 9, entries: 3, writes: [3] }]);
 });
 
 test('a span never reaches back over the previous turn, nor to a message no turn took', () => {
@@ -62,9 +51,7 @@ test('a span never reaches back over the previous turn, nor to a message no turn
     state(8, 'running'),
     turn(9, ['wake', 'self'], [3]),
   ];
-  expect(spans(log)).toEqual([
-    { seq: 9, from: 7, until: null, entries: 1, writes: [3], notified: false },
-  ]);
+  expect(spans(log)).toEqual([{ seq: 9, from: 7, until: null, entries: 1, writes: [3] }]);
 });
 
 test('an answer to an ask ends the span', () => {
@@ -73,9 +60,7 @@ test('an answer to an ask ends the span', () => {
     turn(2, ['wake'], [1]),
     ev(3, 'ask.answered', { askId: 'a', answer: 'yes', by: 'device' }),
   ];
-  expect(spans(log)).toEqual([
-    { seq: 2, from: 1, until: 3, entries: null, writes: [1], notified: false },
-  ]);
+  expect(spans(log)).toEqual([{ seq: 2, from: 1, until: 3, entries: null, writes: [1] }]);
 });
 
 test("a manager's answer ends the span", () => {
@@ -83,12 +68,10 @@ test("a manager's answer ends the span", () => {
     turn(1, ['wake']),
     ev(2, 'manager.answered', { actor: 'm1', target: 's1', askId: 'a', detail: 'yes' }),
   ];
-  expect(spans(log)).toEqual([
-    { seq: 1, from: 1, until: 2, entries: null, writes: [], notified: false },
-  ]);
+  expect(spans(log)).toEqual([{ seq: 1, from: 1, until: 2, entries: null, writes: [] }]);
 });
 
-test('a restored span keeps the notify logged after its cut, so its replies show', () => {
+test("a span cut by a later wake's text is restored to its turn's end", () => {
   const log = [
     turn(1, ['wake']),
     user(2),
@@ -99,8 +82,8 @@ test('a restored span keeps the notify logged after its cut, so its replies show
     turn(7, ['wake'], [2]),
   ];
   expect(spans(log)).toEqual([
-    { seq: 1, from: 1, until: 7, entries: null, writes: [2], notified: true },
-    { seq: 7, from: 7, until: null, entries: null, writes: [2], notified: false },
+    { seq: 1, from: 1, until: 7, entries: null, writes: [2] },
+    { seq: 7, from: 7, until: null, entries: null, writes: [2] },
   ]);
 });
 
@@ -113,9 +96,7 @@ test("a wake row counts for the turn that takes a write after it, past an operat
     state(5, 'idle'),
     turn(6, ['wake'], [4]),
   ];
-  expect(spans(log)).toEqual([
-    { seq: 6, from: 6, until: null, entries: 2, writes: [4], notified: false },
-  ]);
+  expect(spans(log)).toEqual([{ seq: 6, from: 6, until: null, entries: 2, writes: [4] }]);
 });
 
 test("a wake's text logged mid-turn restores the span it cut, and counts its wake row", () => {
@@ -128,14 +109,12 @@ test("a wake's text logged mid-turn restores the span it cut, and counts its wak
     turn(6, ['wake'], [4]),
   ];
   expect(spans(log)).toEqual([
-    { seq: 2, from: 1, until: 6, entries: 1, writes: [4], notified: false },
-    { seq: 6, from: 6, until: null, entries: 2, writes: [4], notified: false },
+    { seq: 2, from: 1, until: 6, entries: 1, writes: [4] },
+    { seq: 6, from: 6, until: null, entries: 2, writes: [4] },
   ]);
 });
 
 test("the operator's message stays a cut, and their turn is never a wake's", () => {
   const log = [turn(1, ['wake']), user(2), state(3, 'idle'), turn(4, ['operator', 'wake'], [2])];
-  expect(spans(log)).toEqual([
-    { seq: 1, from: 1, until: 2, entries: null, writes: [], notified: false },
-  ]);
+  expect(spans(log)).toEqual([{ seq: 1, from: 1, until: 2, entries: null, writes: [] }]);
 });

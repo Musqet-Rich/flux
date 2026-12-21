@@ -51,7 +51,6 @@ const span = (over: Partial<WakeTurn>): WakeTurn => ({
   until: null,
   entries: 3,
   writes: [2],
-  notified: false,
   ...over,
 });
 
@@ -68,14 +67,14 @@ const shape = (rows: FluxEvent[], turns: WakeTurn[], keepFrom: number | null = n
 test("a wake turn's rows, its tool runs folded inside, sit behind one row", () => {
   const rows = [wake(1), user(2), start(3), end(4), start(5), end(6), say(7), state(8), say(9)];
   expect(shape(rows, [span({ until: 9 })])).toEqual([
-    'Woke for 3 reports [1:wake 2:msg.user 6:fold 7:msg.assistant 8:session.state] kept []',
+    'Woke for 3 reports [1:wake 2:msg.user 6:fold 7:msg.assistant 8:session.state] kept [7:msg.assistant]',
     '9:msg.assistant',
   ]);
 });
 
-test('with a notify, it and every reply stay out, in log order when open', () => {
+test('a notify and every reply stay out, in log order when open', () => {
   const rows = [wake(1), user(2), say(3), say(4), notify(5), state(6)];
-  expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
+  expect(shape(rows, [span({ entries: 1 })])).toEqual([
     'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:msg.assistant 5:notify 6:session.state] kept [3:msg.assistant 4:msg.assistant 5:notify]',
   ]);
 });
@@ -97,7 +96,7 @@ test('a reply split by tool calls keeps each text row, in order, with the runs f
     say(13),
     notify(14),
   ];
-  expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
+  expect(shape(rows, [span({ entries: 1 })])).toEqual([
     'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 7:fold 8:msg.assistant 12:fold 13:msg.assistant 14:notify] kept [3:msg.assistant 8:msg.assistant 13:msg.assistant 14:notify]',
   ]);
 });
@@ -107,14 +106,14 @@ test('a reply split by tool calls keeps each text row, in order, with the runs f
 test('an open row stays out of a folded wake turn, after its row', () => {
   const rows = [wake(1), user(2), start(3), end(4), opened(5), say(6), state(7)];
   expect(shape(rows, [span({ entries: 1 })])).toEqual([
-    'Woke for 1 report [1:wake 2:msg.user 3:tool.start 4:tool.end 5:open 6:msg.assistant 7:session.state] kept [5:open]',
+    'Woke for 1 report [1:wake 2:msg.user 3:tool.start 4:tool.end 5:open 6:msg.assistant 7:session.state] kept [5:open 6:msg.assistant]',
   ]);
 });
 
 // ADR 0063 § 4.2: a report is shown like the notify it replaces, and so is every reply beside it.
-test('a report and every reply stay out of a notified wake turn', () => {
+test('a report and every reply stay out of a wake turn', () => {
   const rows = [wake(1), user(2), say(3), opened(4), report(5), state(6)];
-  expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
+  expect(shape(rows, [span({ entries: 1 })])).toEqual([
     'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:open 5:report 6:session.state] kept [3:msg.assistant 4:open 5:report]',
   ]);
 });
@@ -136,7 +135,7 @@ test('choices and a push stay out of a folded wake turn', () => {
 test("an answer stays out; a message the turn didn't take ends it, whatever the span says", () => {
   const rows = [wake(1), user(2), say(3), answered(4), user(5), say(6)];
   expect(shape(rows, [span({ entries: null })])).toEqual([
-    'Woke [1:wake 2:msg.user 3:msg.assistant 4:ask.answered] kept [4:ask.answered]',
+    'Woke [1:wake 2:msg.user 3:msg.assistant 4:ask.answered] kept [3:msg.assistant 4:ask.answered]',
     '5:msg.user',
     '6:msg.assistant',
   ]);
@@ -150,14 +149,51 @@ test("a span reaching the caller's hold stays flat; one with nothing to hide has
 
 test('a window starting past earlier turns skips them, and a cut turn keeps what is left', () => {
   const turns = [span({ seq: 50, until: 4 }), span({ seq: 100, from: 10, writes: [] })];
-  expect(shape([say(12), notify(13)], turns)).toEqual([
-    'Woke for 3 reports [12:msg.assistant 13:notify] kept [13:notify]',
+  expect(shape([start(11), end(12), say(13), notify(14)], turns)).toEqual([
+    'Woke for 3 reports [11:tool.start 12:tool.end 13:msg.assistant 14:notify] kept [13:msg.assistant 14:notify]',
   ]);
 });
 
 test('a file the manager offered in a wake turn stays out, so the operator sees it', () => {
   const rows = [wake(1), user(2), offered(3), offered(4), say(5), notify(6)];
-  expect(shape(rows, [span({ notified: true, entries: 4 })])).toEqual([
+  expect(shape(rows, [span({ entries: 4 })])).toEqual([
     'Woke for 4 reports [1:wake 2:msg.user 3:file.offered 4:file.offered 5:msg.assistant 6:notify] kept [3:file.offered 4:file.offered 5:msg.assistant 6:notify]',
+  ]);
+});
+
+// The operator decided a manager's text is never hidden: a wake turn with no notify or report (a
+// Director's, or one whose report lands in a later turn) keeps every text block out of its fold,
+// before and after its tool calls, and the turn's last text shows below the fold's row.
+const textAroundTools = [wake(1), user(2), say(3), start(4), end(5), say(6)];
+const textAfterTools = [wake(1), user(2), start(3), end(4), start(5), end(6), say(7)];
+
+test('text, a tool call, then text: both texts stay out, with or without a report', () => {
+  const plain =
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:tool.start 5:tool.end 6:msg.assistant] kept [3:msg.assistant 6:msg.assistant]';
+  expect(shape(textAroundTools, [span({ entries: 1 })])).toEqual([plain]);
+  expect(shape([...textAroundTools, notify(7)], [span({ entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:tool.start 5:tool.end 6:msg.assistant 7:notify] kept [3:msg.assistant 6:msg.assistant 7:notify]',
+  ]);
+  expect(shape([...textAroundTools, report(7)], [span({ entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:tool.start 5:tool.end 6:msg.assistant 7:report] kept [3:msg.assistant 6:msg.assistant 7:report]',
+  ]);
+});
+
+test('tool calls, then the final text: it stays out, with or without a report', () => {
+  expect(shape(textAfterTools, [span({ entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 6:fold 7:msg.assistant] kept [7:msg.assistant]',
+  ]);
+  expect(shape([...textAfterTools, report(8)], [span({ entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 6:fold 7:msg.assistant 8:report] kept [7:msg.assistant 8:report]',
+  ]);
+});
+
+test('outside a wake turn, only the tool run folds and every text shows', () => {
+  const rows = [user(1), say(2), start(3), end(4), start(5), end(6), say(7)];
+  expect(shape(rows, [])).toEqual(['1:msg.user', '2:msg.assistant', '6:fold', '7:msg.assistant']);
+  expect(shape([user(1), start(2), end(3), start(4), end(5), say(6)], [])).toEqual([
+    '1:msg.user',
+    '5:fold',
+    '6:msg.assistant',
   ]);
 });
