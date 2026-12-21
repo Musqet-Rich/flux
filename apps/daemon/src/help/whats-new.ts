@@ -17,9 +17,9 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
-    version: 'Unreleased',
+    version: '2.0.1',
     bullets: [
-      "A manager's replies in a wake turn always show in the chat, with or without a report, never folded under the Woke row.",
+      "A manager's replies in a wake turn always show in the chat, with or without a report, never folded under the 'Woke for N reports' row.",
     ],
   },
   {
