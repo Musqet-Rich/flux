@@ -5,10 +5,11 @@ import { expect, onTestFinished, test } from 'vitest';
 
 import { controlRestartRig } from '../test/control-restart-rig.ts';
 import { controlLost } from './control-lost.ts';
+import { prTools } from './pr-tools.ts';
 
 // A daemon restart under a call to the real flux-mcp binary: its control socket closes mid-call
-// and listens again at the same path. No call is made again (ADR 0063 slice 11 removed the waits
-// that were): each is told the daemon went and may not have done it.
+// and listens again at the same path. No call is made again: one with an effect is told the daemon
+// went and may not have done it, and flux_pr, a read, is told to read again.
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 
@@ -40,10 +41,15 @@ const failure = (id: number, text: string) => ({
   result: { content: [{ type: 'text', text }], isError: true },
 });
 
+const result = (id: number, text: string) => ({
+  jsonrpc: '2.0',
+  id,
+  result: { content: [{ type: 'text', text }] },
+});
+
 test.each([
   ['flux_notify', { summary: 'half way', level: 'info' }],
   ['flux_ask', { question: 'Deploy now?' }],
-  ['flux_pr', { pr: 'o/r#7' }],
 ])(
   '%s cut off by a restart says the daemon went and the call may not have landed, and is not retried',
   async (tool, args) => {
@@ -58,3 +64,14 @@ test.each([
     await daemon.stop();
   },
 );
+
+test('flux_pr cut off by a restart says to read again, as a result, and is not retried', async () => {
+  const daemon = await controlRestartRig.daemon(() => new Promise(() => {}));
+  const replied = mcp(daemon.path, [], 's1').call(1, 'flux_pr', { pr: 'o/r#7' });
+  await daemon.arrival(0);
+  await daemon.stop();
+  expect(await replied).toEqual(result(1, prTools.reread));
+  await daemon.start();
+  expect(daemon.count()).toBe(1);
+  await daemon.stop();
+});

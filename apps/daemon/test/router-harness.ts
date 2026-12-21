@@ -49,10 +49,8 @@ export interface RouterHarness {
   router: Router;
   inbox: ReturnType<typeof openManagerStores>['inbox'];
   reports: ReturnType<typeof openManagerStores>['reports'];
-  // Subscribes `session` to PR o/r#`number` (a `pr_watch` row, ADR 0063 § 7), or ends it, as the
-  // daemon's own router (`own`) reads them.
+  // Subscribes `session` to PR o/r#`number` (a `pr_watch` row, ADR 0063 § 7).
   subscribe: (session: string, number: number) => void;
-  unsubscribe: (session: string, number: number) => void;
   settings: SettingsStore;
   emitted: FluxEvent[];
   // What § 15 sent to the phone.
@@ -214,9 +212,8 @@ const inboxMoves = (
   },
 });
 
-// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them; § 10's push fold; the
-// sessions waiting on a PR (ADR 0058 § 5).
-type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold' | 'waiting'>;
+// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them; § 10's push fold.
+type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold'>;
 
 // The daemon's router (`own`), or one built over the stores' inbox and reports, with its own
 // marks and ids.
@@ -244,17 +241,12 @@ const progressOn = (db: ReturnType<typeof openDatabase>): SettingsStore => {
   return settings;
 };
 
-// Subscriptions as `pr_watch` rows: only their being there is read.
-const subscriptions = (
-  db: ReturnType<typeof openDatabase>,
-): Pick<RouterHarness, 'subscribe' | 'unsubscribe'> => ({
+// A subscription as a `pr_watch` row with an empty baseline.
+const subscriptions = (db: ReturnType<typeof openDatabase>): Pick<RouterHarness, 'subscribe'> => ({
   subscribe: (session, number) => {
     db.prepare(
       "INSERT INTO pr_watch (session, pr, repo, number, baseline) VALUES (?, ?, 'o/r', ?, '{}')",
     ).run(session, `o/r#${number}`, number);
-  },
-  unsubscribe: (session, number) => {
-    db.prepare('DELETE FROM pr_watch WHERE session = ? AND number = ?').run(session, number);
   },
 });
 

@@ -42,7 +42,7 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
   // § 22's line last, pointing at the PR subscription rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
-      "\n\nIf you're waiting on CI, a review or a merge, report it as info with `needs: none` (status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use flux_pr for a one-off read, never poll gh. Don't end your turn with nothing running, pending or subscribed, or you'll be reported idle.",
+      "\n\nIf you're waiting on CI, a review or a merge, report it as info with `needs: none` (status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use flux_pr for a one-off read, never poll gh. Your manager is told you went idle meanwhile; that is expected.",
     ),
   ).toBe(true);
   expect(text).not.toContain('flux_ask');

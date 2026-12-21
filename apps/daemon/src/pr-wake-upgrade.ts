@@ -8,13 +8,14 @@ import { prPollerRef } from './pr-poller-ref.ts';
 // it with flux_pr, so what the wait was for (a review, the checks, a merge) still wakes it. Run
 // once the poller has started, so the rows join the watch list it read back; then the table is
 // dropped, so a second start finds nothing to do. A row that does not name a PR, or one the watch
-// list refuses, is skipped: a wait lost costs a missed wake, never the daemon's start.
+// list refuses, is skipped, and a table that cannot be read or dropped is left for the next start:
+// a wait lost costs a missed wake, never the daemon's start.
 
 const exists = (db: DatabaseSync): boolean =>
   db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pr_wake'").get() !==
   undefined;
 
-const run = (db: DatabaseSync, watch: (session: string, ref: PrRef) => void): number => {
+const upgrade = (db: DatabaseSync, watch: (session: string, ref: PrRef) => void): number => {
   if (!exists(db)) return 0;
   const rows = db.prepare('SELECT session, repo, number FROM pr_wake ORDER BY rowid').all();
   const refs = rows.flatMap((row) => {
@@ -32,6 +33,15 @@ const run = (db: DatabaseSync, watch: (session: string, ref: PrRef) => void): nu
   }
   db.exec('DROP TABLE pr_wake');
   return refs.length;
+};
+
+const run = (db: DatabaseSync, watch: (session: string, ref: PrRef) => void): number => {
+  try {
+    return upgrade(db, watch);
+  } catch (error) {
+    console.error(`flux daemon: PR waits not upgraded: ${String(error)}`);
+    return 0;
+  }
 };
 
 export const prWakeUpgrade: { run: typeof run } = { run };

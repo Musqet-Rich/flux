@@ -95,13 +95,16 @@ test('a device sink that throws after the row is logged does not make the poller
   expect(changes.map((e) => (e.payload as PrChanged).change)).toEqual(['checks_failed', 'closed']);
 });
 
+// A v1 daemon's `pr_wake` table, as it was.
+const wakeTable = `CREATE TABLE pr_wake (session TEXT NOT NULL, pr TEXT NOT NULL,
+  repo TEXT NOT NULL, number INTEGER NOT NULL, until TEXT NOT NULL, sha TEXT, started INTEGER NOT
+  NULL, deadline INTEGER NOT NULL, PRIMARY KEY (session, pr))`;
+
 // ADR 0063 slice 11: a v1 daemon's background PR waits (`pr_wake`) become subscriptions on the
 // first start, and the table goes; a row naming no PR is skipped.
 test("the first start keeps an older daemon's background PR waits as subscriptions", async () => {
   const { db, log, sessions } = contextTrackerHarness();
-  db.exec(`CREATE TABLE pr_wake (session TEXT NOT NULL, pr TEXT NOT NULL, repo TEXT NOT NULL,
-    number INTEGER NOT NULL, until TEXT NOT NULL, sha TEXT, started INTEGER NOT NULL,
-    deadline INTEGER NOT NULL, PRIMARY KEY (session, pr))`);
+  db.exec(wakeTable);
   db.exec(`INSERT INTO pr_wake VALUES ('s1', 'acme-acme/flux#104', 'Acme-Acme/flux', 104, 'checks',
     NULL, 1, 2), ('s1', 'x', 'not a repo', 1, 'merged', NULL, 1, 2)`);
   let changed = 0;
@@ -116,7 +119,37 @@ test("the first start keeps an older daemon's background PR waits as subscriptio
   const ref = { owner: 'Acme-Acme', name: 'flux', number: 104 };
   expect(prPoller.cache.owners(ref).map(([session]) => session)).toEqual(['s1']);
   expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'pr_wake'").get()).toBeUndefined();
+  await Promise.resolve();
   expect(changed).toBe(1);
+});
+
+// The usual v1 case: the waiting session had asked about the PR more than a day before, so the
+// first poll would expire it; the upgrade, run before that poll, asks again and stamps it now. An
+// archived session's wait, and one on a PR its log already says merged, become no subscription.
+test('an upgraded wait renews an old ask; an archived session or a merged PR gets none', async () => {
+  const { db, log, sessions } = contextTrackerHarness();
+  const env = await fakeGh();
+  const before = prPollerDaemon({ db, log, sessions }, env).prPoller;
+  before.start();
+  before.watch('s1', { owner: 'Acme-Acme', name: 'flux', number: 299 });
+  before.stop();
+  const old = '2020-01-01T00:00:00.000Z';
+  db.prepare('UPDATE pr_watch SET asked = ?').run(old);
+  const url = 'https://github.com/Acme-Acme/flux/pull/147';
+  const merged = { repo: 'Acme-Acme/flux', number: 147, url, change: 'merged', headSha: 'abc' };
+  log.append('s1', { type: 'pr.changed', payload: merged });
+  sessions.setArchived('s2', true);
+  db.exec(wakeTable);
+  db.exec(`INSERT INTO pr_wake VALUES
+    ('s1', 'acme-acme/flux#299', 'Acme-Acme/flux', 299, 'review', NULL, 1, 2),
+    ('s1', 'acme-acme/flux#147', 'Acme-Acme/flux', 147, 'merged', NULL, 1, 2),
+    ('s2', 'acme-acme/flux#299', 'Acme-Acme/flux', 299, 'review', NULL, 1, 2)`);
+  const { prPoller } = prPollerDaemon({ db, log, sessions }, env);
+  prPoller.start();
+  prPoller.stop();
+  const rows = db.prepare('SELECT session, number, asked FROM pr_watch').all();
+  expect(rows).toEqual([{ session: 's1', number: 299, asked: expect.any(String) }]);
+  expect(Date.parse(String(rows[0]?.['asked']))).toBeGreaterThan(Date.parse(old));
 });
 
 test('a start with no older waits changes nothing', async () => {

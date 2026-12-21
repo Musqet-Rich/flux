@@ -74,8 +74,6 @@ export interface RouterOptions extends Pick<
   PartsOptions,
   'log' | 'inbox' | 'reports' | 'marks' | 'stormDue'
 > {
-  // The sessions subscribed to a PR (ADR 0063 § 7, `pr_watch`); none when absent.
-  waiting?: PartsOptions['waiting'];
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
@@ -190,7 +188,6 @@ export const createRouter = (options: RouterOptions): Router => {
     emit: (event) => sinks?.emit(event),
     tree: () => treeIndex(options.sessions),
     covers: (manager, session) => chainScope.covers(options.sessions, manager, session),
-    waiting: options.waiting ?? ((): boolean => false),
   });
   const overrides = routerOverride({ ...options, parts, live: open, sinks: () => sinks });
   return {

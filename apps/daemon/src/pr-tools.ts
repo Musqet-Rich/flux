@@ -1,5 +1,6 @@
 import { guards } from '@flux/protocol';
 
+import { controlLost } from './control-lost.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { Control } from './mcp-control.ts';
 import type { PrAnswer, PrOutcome } from './pr-control.ts';
@@ -66,6 +67,12 @@ const asAnswer = (result: unknown): PrAnswer => {
   return result;
 };
 
+// A read a daemon restart cut off: a plain result, not the error a call with an effect gets
+// (control-lost.ts), since reading again is always safe.
+const reread =
+  'The flux daemon restarted or stopped during this read, so it has no answer. flux_pr changes ' +
+  'nothing: call it again.';
+
 // One round trip: the daemon answers from what it has read, or after the next poll for a PR it has
 // not read yet (pr-control.ts).
 const call =
@@ -73,11 +80,17 @@ const call =
   async (_name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
     const ref = refOf(args['pr']);
     const target = { session, repo: prPollerRef.repoOf(ref), number: ref.number };
-    return prToolsText(asAnswer(await control({ type: 'pr.status', ...target }, signal)));
+    try {
+      return prToolsText(asAnswer(await control({ type: 'pr.status', ...target }, signal)));
+    } catch (error) {
+      if (controlLost.kindOf(error) === 'dropped' && signal?.aborted !== true) return reread;
+      throw error;
+    }
   };
 
 export const prTools: {
   definitions: typeof definitions;
   names: readonly string[];
   call: typeof call;
-} = { definitions, names: definitions.map((d) => d.name), call };
+  reread: string;
+} = { definitions, names: definitions.map((d) => d.name), call, reread };

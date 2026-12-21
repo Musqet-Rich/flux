@@ -21,13 +21,13 @@ const report =
 
 // § 22: a captain that ends its turn with nothing running while it waits is reported idle. Its PR
 // subscription (ADR 0063 § 7) is its watch: it ends the turn, and the daemon wakes it when the PR
-// moves, its quiet turns meanwhile waking no manager.
+// moves. The subscription does not keep its manager asleep (§ 5.2): the `needs: none` report does.
 const watch =
   "If you're waiting on CI, a review or a merge, report it as info with `needs: none` " +
   '(status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, ' +
   'subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use ' +
   'flux_pr for a one-off read, never poll gh. ' +
-  "Don't end your turn with nothing running, pending or subscribed, or you'll be reported idle.";
+  'Your manager is told you went idle meanwhile; that is expected.';
 
 // The Flux prompt above already gives a chain manager the off decision line (flux-prompt.ts:
 // raise it in the reply, end blocked with needs:), so this keeps only what is a manager's own.
