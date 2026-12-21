@@ -71,14 +71,23 @@ const requestOf = (session: string, input: Record<string, unknown>): Request => 
   );
 };
 
-// How the target was reused (ADR 0063 § 13): revived from the archive, cleared first, or both.
+// The queued messages a clear dropped, by sender, so the sender is not left waiting on them.
+const droppedNote = (from: unknown): string => {
+  if (!isArrayOf(from, isString) || from.length === 0) return '';
+  const count = from.length === 1 ? '1 queued message' : `${String(from.length)} queued messages`;
+  return `, dropping ${count} it had not read yet (from ${[...new Set(from)].join(', ')})`;
+};
+
+// How the target was reused (ADR 0063 § 13): revived from the archive, cleared first, or both,
+// and what the clear dropped.
 const reuseNote = (result: unknown): string => {
   if (!isRecord(result)) return '';
   const notes = [
     ...(result['revived'] === true ? ['revived from the archive'] : []),
     ...(result['fresh'] === true ? ['cleared first'] : []),
   ];
-  return notes.length === 0 ? '' : `, ${notes.join(' and ')}`;
+  const how = notes.length === 0 ? '' : `, ${notes.join(' and ')}`;
+  return `${how}${droppedNote(result['dropped'])}`;
 };
 
 // A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
@@ -106,6 +115,7 @@ interface Outcome {
   queued?: true;
   fresh?: true;
   revived?: true;
+  dropped?: string[];
 }
 
 const isOutcome = (v: unknown): v is Outcome =>

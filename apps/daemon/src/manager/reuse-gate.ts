@@ -95,7 +95,16 @@ export interface Ready {
   revived: boolean;
   // The clear's marker, for a fresh send or a bare `/clear` (ADR 0034).
   cleared?: { seq: number };
+  // Who sent each write the clear dropped: writes held while the target compacts (ADR 0042 § 20)
+  // never reach a cleared context, so the sender is told rather than left waiting. The
+  // operator's never get here (refused above); a manager is named by its session id.
+  dropped?: string[];
 }
+
+const heldFrom = (options: ManagerControlOptions, session: string): string[] =>
+  (options.held?.held(session) ?? []).map((w) =>
+    w.sender.kind === 'manager' ? w.sender.manager : w.sender.kind,
+  );
 
 // The checks, then the revive, then the clear a fresh send or a bare `/clear` asks for, so the
 // text that follows reaches a live agent with the context it should have.
@@ -109,8 +118,9 @@ const ready = async (
   const live = target.archived ? await revive(options, target) : target;
   const revived = live !== target;
   if (request.fresh !== true && !clearing) return { live, revived };
+  const dropped = heldFrom(options, live.session);
   const cleared = await options.clearSession(live.session, request.session);
-  return { live, revived, cleared };
+  return { live, revived, cleared, ...(dropped.length > 0 ? { dropped } : {}) };
 };
 
 // One value export per file (engineering.md § Code style).

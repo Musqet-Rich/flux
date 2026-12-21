@@ -18,7 +18,7 @@ import { prPollerSeed } from '../pr-poller-seed.ts';
 // watches is open as it last read it. One it does not watch (its Builder archived, or a PR older
 // than the poller) may have merged unseen: done only when GitHub last said merged, closed or gone,
 // or its log was told so; else unconfirmed, and the caller asks about it (`watch`) so the next poll
-// reads it and a fresh send a minute later is answered.
+// reads it and a fresh send a minute later is answered. One GitHub refuses to show stays unconfirmed.
 export interface UnfinishedSources {
   git: Pick<GitService, 'status'>;
   log: Pick<EventLog, 'prHistory'>;
@@ -28,7 +28,7 @@ export interface UnfinishedSources {
   watch: (ref: PrRef) => void;
 }
 
-type Standing = 'open' | 'done' | 'unconfirmed';
+type Standing = 'open' | 'done' | 'unconfirmed' | 'refused';
 
 const plural = (n: number, noun: string): string => `${String(n)} ${noun}${n === 1 ? '' : 's'}`;
 
@@ -56,7 +56,9 @@ const standing = (sources: UnfinishedSources, events: FluxEvent[], ref: PrRef): 
   }
   if (sighting?.state === null && sighting.refused === undefined) return 'done';
   const told = prPollerSeed.one(events, ref, new Date(0).toISOString());
-  return told.merged || told.closed ? 'done' : 'unconfirmed';
+  if (told.merged || told.closed) return 'done';
+  // GitHub would not show it (SSO, say): another poll says the same, so no retry is offered.
+  return sighting?.refused === undefined ? 'unconfirmed' : 'refused';
 };
 
 const name = (ref: PrRef): string => `${prPollerRef.repoOf(ref)}#${String(ref.number)}`;
@@ -73,6 +75,7 @@ const causes = async (sources: UnfinishedSources, record: SessionRecord): Promis
   const published = publishedIn(events).map((ref) => ({ ref, is: standing(sources, events, ref) }));
   const open = published.filter((p) => p.is === 'open').map((p) => p.ref);
   const unconfirmed = published.filter((p) => p.is === 'unconfirmed').map((p) => p.ref);
+  const refused = published.filter((p) => p.is === 'refused').map((p) => p.ref);
   for (const ref of unconfirmed) sources.watch(ref);
   return [
     ...(files.length > 0 ? [`its worktree has ${plural(files.length, 'uncommitted change')}`] : []),
@@ -80,6 +83,11 @@ const causes = async (sources: UnfinishedSources, record: SessionRecord): Promis
     ...(unconfirmed.length > 0
       ? [
           `it published ${plural(unconfirmed.length, 'PR')} not yet confirmed merged or closed: ${names(unconfirmed)} (being read now: send with fresh again in a minute)`,
+        ]
+      : []),
+    ...(refused.length > 0
+      ? [
+          `it published ${plural(refused.length, 'PR')} GitHub will not show this box, so not confirmed merged or closed: ${names(refused)}`,
         ]
       : []),
   ];

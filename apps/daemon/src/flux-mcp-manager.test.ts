@@ -26,7 +26,7 @@ const broadcastReply = {
     { target: 's4', outcome: 'held', seq: 8, contextTokens: 312_400 },
     { target: 's5', outcome: 'refused', reason: 'session s5 is archived' },
     { target: 's6', outcome: 'held', queued: true },
-    { target: 's7', outcome: 'sent', seq: 9, fresh: true, revived: true },
+    { target: 's7', outcome: 'sent', seq: 9, fresh: true, revived: true, dropped: ['m2'] },
   ],
   sent: 2,
   held: 2,
@@ -79,12 +79,13 @@ beforeEach(async () => {
       if (request.type === 'session.send' && request.target === 's4') {
         return Promise.resolve({ seq: 8, deferred: 'context', contextTokens: 312_400 });
       }
-      // A Builder reused (ADR 0063 § 13): revived from the archive, cleared first, or both.
+      // A Builder reused (ADR 0063 § 13): revived from the archive, cleared first, or both; the
+      // clear drops what other senders had queued for it.
       if (request.type === 'session.send' && request.target === 's7') {
         return Promise.resolve({
           seq: 9,
           revived: true,
-          ...(request.fresh ? { fresh: true } : {}),
+          ...(request.fresh ? { fresh: true, dropped: ['m2', 'm2', 'wake'] } : {}),
         });
       }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
@@ -311,7 +312,7 @@ test('flux_send with fresh forwards it only when true, and says how the target w
   const server = start();
   const call = (args: object) => server.call('tools/call', { name: 'flux_send', arguments: args });
   expect(text(await call({ to: 's7', text: 'go', fresh: true }))).toBe(
-    'Sent to s7 (seq 9), revived from the archive and cleared first',
+    'Sent to s7 (seq 9), revived from the archive and cleared first, dropping 3 queued messages it had not read yet (from m2, wake)',
   );
   expect(text(await call({ to: 's7', text: 'go' }))).toBe(
     'Sent to s7 (seq 9), revived from the archive',
@@ -339,7 +340,7 @@ test('flux_send to a list or children forwards a broadcast and renders a line pe
       's4: held (seq 8): saving its notes and compacting first, its context is 312k tokens; delivered when that is done, no need to resend',
       's5: refused: session s5 is archived',
       's6: queued: busy, its /compact runs once it is idle',
-      's7: sent (seq 9), revived from the archive and cleared first',
+      's7: sent (seq 9), revived from the archive and cleared first, dropping 1 queued message it had not read yet (from m2)',
       'Sent to 5 sessions, labelled as a broadcast: 2 sent, 2 held, 1 refused.',
     ].join('\n'),
   );

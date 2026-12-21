@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 
 import { createControlHandler } from '../create-control-handler.ts';
 import { createEventLog } from '../create-event-log.ts';
+import type { Sender } from '../create-held-store.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
@@ -22,6 +23,8 @@ interface Setup {
   bare?: boolean;
   // Sessions with a turn in flight.
   busy?: string[];
+  // Writes held for b1 while it compacts, by who sent them (ADR 0042 § 20).
+  held?: Sender[];
 }
 
 const supervisor =
@@ -52,7 +55,7 @@ const reuseOps = (sessions: SessionStore, steps: string[], causes: string[], ful
   },
 });
 
-const setup = ({ causes = [], full = false, bare = false, busy = [] }: Setup = {}) => {
+const setup = ({ causes = [], full = false, bare = false, busy = [], held = [] }: Setup = {}) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -83,6 +86,13 @@ const setup = ({ causes = [], full = false, bare = false, busy = [] }: Setup = {
       throw new Error('unused');
     },
     getAgents: () => [],
+    held: {
+      skips: () => [],
+      held: (session) =>
+        session === 'b1'
+          ? held.map((sender, i) => ({ seq: i + 1, sender, kind: 'write', prompt: 'p', files: [] }))
+          : [],
+    },
     ...(bare ? {} : reuse),
   });
   const send = (target: string, text: string, fresh?: true) =>
@@ -213,4 +223,22 @@ test('a fresh broadcast clears each target it may, and refuses the rest alone', 
     ],
   });
   expect(steps.filter((s) => s.startsWith('clear'))).toEqual(['clear b1', 'clear arch']);
+});
+
+test('fresh names who sent each queued write its clear dropped', async () => {
+  const held: Sender[] = [{ kind: 'manager', manager: 'mgr2' }, { kind: 'wake' }];
+  const { send, handle } = setup({ held });
+  await expect(send('b1', 'next', true)).resolves.toEqual({
+    seq: 9,
+    fresh: true,
+    dropped: ['mgr2', 'wake'],
+  });
+  const result = await handle({
+    type: 'session.broadcast',
+    session: 'mgr',
+    text: 'go',
+    targets: ['b1'],
+    fresh: true,
+  });
+  expect(result).toMatchObject({ results: [{ target: 'b1', dropped: ['mgr2', 'wake'] }] });
 });

@@ -99,22 +99,23 @@ test('an unwatched PR last read open may have merged since: unconfirmed, and ask
   expect(watched).toEqual([2, 8]);
 });
 
-test('a merged, closed or gone PR does not count, by the poller, GitHub’s last word or its log', async () => {
+test('a merged, closed or gone PR does not count, by the poller, GitHub’s last word or its log; a refused one is named', async () => {
   const watched: number[] = [];
   const events = [published(3), published(4), published(5), published(6), published(7), merged(7)];
   const known = {
     4: { state: stateOf('CLOSED'), at: 't' },
     5: { state: null, at: 't' },
-    // GitHub refused to say (SSO): not known gone, so unconfirmed.
+    // GitHub refused to say (SSO): not known gone, and no poll will tell.
     6: { state: null, at: 't', refused: 'FORBIDDEN' },
+    7: { state: null, at: 't', refused: 'FORBIDDEN' },
   };
   await expect(
     causes({ files: 2, events, polled: { 3: 'MERGED' }, known }, watched),
   ).resolves.toEqual([
     'its worktree has 2 uncommitted changes',
-    'it published 1 PR not yet confirmed merged or closed: o/n#6 (being read now: send with fresh again in a minute)',
+    'it published 1 PR GitHub will not show this box, so not confirmed merged or closed: o/n#6',
   ]);
-  expect(watched).toEqual([6]);
+  expect(watched).toEqual([]);
 });
 
 test('a worktree gone from disk is refused as the unarchive refuses it', async () => {
