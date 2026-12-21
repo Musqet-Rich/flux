@@ -7,6 +7,7 @@ import type {
   SessionSummary,
   Settings,
   Skill,
+  Spend,
   UpdateFailReason,
   UpdatePhase,
 } from '@flux/protocol';
@@ -249,6 +250,10 @@ export interface StoreState {
   // autocomplete read this. Null until first fetched; `[]` when the daemon lacks the method or is
   // offline, so the UI degrades to no skills rather than hanging on "loading".
   skills: Skill[] | null;
+  // The Spend page's reading (`spend.read`, ADR 0063 § 11, spend-actions.ts): null until the box
+  // first answers, `none` from a daemon without the method (it answers `not_found`), which shows
+  // no Spend page.
+  spend: Spend | 'none' | null;
   // The operator command runner's ephemeral scrollback (ADR 0026).
   runner: RunnerState;
 }
@@ -362,5 +367,6 @@ export const storeState = (): StoreState =>
     devices: [],
     settings: null,
     skills: null,
+    spend: null,
     runner: { runs: [], activeRunId: null },
   });
