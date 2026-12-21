@@ -3,18 +3,21 @@ import { guards } from '@flux/protocol';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
-import type { Control } from './mcp-control.ts';
+import type { ManagerRequest } from './manager/manager-types.ts';
+import { textLines } from './manager/text-lines.ts';
 
-// `flux_session_broadcast`: one manager message to several sessions in one call. The fan-out only
-// picks the targets; each one is a whole `session.send` through the manager handler, so it meets
-// the same authorisation, refusals, `/clear` handling, context deferral and `manager.acted` audit
-// as a single send. One target refused does not stop the others. Both ends live here: the daemon
-// side (`fan`) and the tool side (`call`), which flux-mcp.mjs bundles; only types cross between.
+// `flux_send` to a list or `children` (ADR 0063 §§ 2, 5.5): one manager message to several
+// sessions in one call. The fan-out only picks the targets; each one is a whole `session.send`
+// through the manager handler, so it meets the same authorisation, scope, refusals, `/clear`
+// handling, context deferral and `manager.acted` audit as a single send. One target refused does
+// not stop the others. With more than one target, each copy is labelled as a broadcast, so a Lead
+// that gets one acts on it rather than relaying it as a fresh order of its own. The tool side is
+// manager-send-tool.ts.
 
-const { isString, isRecord, isInteger, isArrayOf, isOneOf } = guards;
+const { isRecord, isInteger } = guards;
 
 type Broadcast = Extract<ControlRequest, { type: 'session.broadcast' }>;
-type Send = Extract<ControlRequest, { type: 'session.send' }>;
+type Send = Extract<ManagerRequest, { type: 'session.send' }>;
 
 interface Outcome {
   target: string;
@@ -29,15 +32,30 @@ interface Outcome {
 // Enough for a manager's own children several times over; a bigger fan-out is a mistake.
 const cap = 20;
 
-// The children are the live sessions the caller opened. This reads `opener` (ADR 0042 § 9); it
-// moves to ADR 0042's `parent` when that lands. Sorted by id: the list is by recency, whose ties
-// would make the result's order vary from call to call.
+// The children are the live sessions under the caller: its direct children in the tree (`parent`,
+// ADR 0042 § 1) and the sessions it opened (`opener`, § 9), as `flux_read` lists them
+// (manager/fleet-scope.ts). Sorted by id: the list is by recency, whose ties would make the
+// result's order vary from call to call.
 const childrenOf = (sessions: SessionStore, caller: string): string[] =>
   sessions
     .list()
-    .filter((s) => s.archived !== true && sessions.get(s.session).opener === caller)
+    .filter(
+      (s) =>
+        s.archived !== true && (s.parent === caller || sessions.get(s.session).opener === caller),
+    )
     .map((s) => s.session)
     .toSorted((a, b) => a.localeCompare(b));
+
+// ADR 0063 § 5.5's prefix. The sender is named as a wake line names a session, id then title, the
+// title on one line so it cannot start a line of its own.
+const labelOf = (sessions: SessionStore, caller: string, count: number): string => {
+  const title = textLines(sessions.get(caller).title)
+    .map((l) => l.trim())
+    .filter((l) => l !== '')
+    .join(' ');
+  const sender = title === '' ? caller : `${caller} "${title}"`;
+  return `Broadcast from ${sender} to ${String(count)} sessions: act on it, do not relay it.`;
+};
 
 // Deduplicated, never the caller itself (a manager cannot target its own session), at most `cap`.
 const targetsOf = (sessions: SessionStore, request: Broadcast): string[] => {
@@ -79,6 +97,7 @@ const sendOne = async (
   send: (request: Send) => Promise<unknown>,
   request: Broadcast,
   target: string,
+  label: string | undefined,
 ): Promise<Outcome> => {
   try {
     const result = await send({
@@ -86,6 +105,7 @@ const sendOne = async (
       session: request.session,
       target,
       text: request.text,
+      ...(label === undefined ? {} : { label }),
     });
     return outcomeOf(target, result);
   } catch (error) {
@@ -100,70 +120,16 @@ const fan = async (
   request: Broadcast,
   send: (request: Send) => Promise<unknown>,
 ): Promise<unknown> => {
-  const results = await Promise.all(
-    targetsOf(sessions, request).map((target) => sendOne(send, request, target)),
-  );
+  const targets = targetsOf(sessions, request);
+  // One target is not a broadcast: it gets the text unchanged, as a single send would. A `/clear`
+  // or `/compact` is a command, run as written, so its copies never carry the label
+  // (manager/send-to-target.ts).
+  const label = targets.length > 1 ? labelOf(sessions, request.session, targets.length) : undefined;
+  const results = await Promise.all(targets.map((target) => sendOne(send, request, target, label)));
   const count = (outcome: Outcome['outcome']): number =>
     results.filter((r) => r.outcome === outcome).length;
   return { results, sent: count('sent'), held: count('held'), refused: count('refused') };
 };
 
-const filled = (v: unknown): v is string => isString(v) && v !== '';
-
-// Exactly one of `targets` and `children: true`, checked here so a malformed call never leaves the
-// tool; the daemon re-checks the frame.
-const requestOf = (session: string, input: Record<string, unknown>): Broadcast => {
-  const { text, targets, children } = input;
-  if (!filled(text)) throw new DaemonError('bad_params', 'text is required');
-  const listed = targets !== undefined;
-  if (listed === (children === true)) {
-    throw new DaemonError(
-      'bad_params',
-      'give exactly one of targets (a list of session ids) or children: true',
-    );
-  }
-  if (!listed) return { type: 'session.broadcast', session, text, children: true };
-  if (!isArrayOf(targets, filled)) {
-    throw new DaemonError('bad_params', 'targets must be a list of session ids');
-  }
-  return { type: 'session.broadcast', session, text, targets };
-};
-
-const isOutcome = (v: unknown): v is Outcome =>
-  isRecord(v) && isString(v['target']) && isOneOf(v['outcome'], ['sent', 'held', 'refused']);
-
-const line = (r: Outcome): string => {
-  const seq = r.seq === undefined ? '?' : String(r.seq);
-  if (r.outcome === 'sent') return `${r.target}: sent (seq ${seq})`;
-  if (r.outcome === 'refused') return `${r.target}: refused: ${r.reason ?? 'unknown reason'}`;
-  if (r.queued === true) return `${r.target}: queued: busy, its /compact runs once it is idle`;
-  const tokens =
-    r.contextTokens === undefined
-      ? ''
-      : `, its context is ${String(Math.round(r.contextTokens / 1000))}k tokens`;
-  return `${r.target}: held (seq ${seq}): saving its notes and compacting first${tokens}; delivered when that is done, no need to resend`;
-};
-
-// One line per target, then the totals.
-const render = (result: unknown): string => {
-  const list = isRecord(result) && Array.isArray(result['results']) ? result['results'] : [];
-  const rows = list.filter((r) => isOutcome(r));
-  const total = (outcome: Outcome['outcome']): number =>
-    rows.filter((r) => r.outcome === outcome).length;
-  const noun = rows.length === 1 ? 'session' : 'sessions';
-  const totals = `Broadcast to ${String(rows.length)} ${noun}: ${String(total('sent'))} sent, ${String(total('held'))} held, ${String(total('refused'))} refused.`;
-  return [...rows.map((r) => line(r)), totals].join('\n');
-};
-
-const call = async (
-  control: Control,
-  session: string,
-  input: Record<string, unknown>,
-): Promise<string> => render(await control(requestOf(session, input)));
-
 // One value export per file (engineering.md § Code style).
-export const managerBroadcast: { fan: typeof fan; call: typeof call; cap: number } = {
-  fan,
-  call,
-  cap,
-};
+export const managerBroadcast: { fan: typeof fan; cap: number } = { fan, cap };

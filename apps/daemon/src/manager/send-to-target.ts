@@ -27,7 +27,8 @@ export const sendToTarget = async (
   if (compactTarget.isCompact(text))
     return compactTarget.compactTo(options, request, target, audit);
   const supervisor = options.supervisor(target);
-  const seq = await supervisor.send(text, [], [], null, [], {
+  const delivered = request.label === undefined ? text : `${request.label}\n\n${text}`;
+  const seq = await supervisor.send(delivered, [], [], null, [], {
     manager: request.session,
   });
   chainCaller.sent(options, caller, { target: target.session, seq });

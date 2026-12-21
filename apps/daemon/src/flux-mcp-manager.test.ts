@@ -132,19 +132,13 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the five manager tools and forwards list and open', async () => {
+test('advertises the four manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
   const list = await server.call('tools/list');
   const tools = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
-  expect(tools).toEqual([
-    'flux_read',
-    'flux_open',
-    'flux_session_send',
-    'flux_update',
-    'flux_session_broadcast',
-  ]);
+  expect(tools).toEqual(['flux_read', 'flux_open', 'flux_send', 'flux_update']);
   const listed = await server.call('tools/call', { name: 'flux_read', arguments: {} });
   // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
   // count the default scope hid closes the list.
@@ -181,8 +175,8 @@ test('advertises the five manager tools and forwards list and open', async () =>
 test('a send held while its target compacts says so, and that it need not be resent', async () => {
   const server = start();
   const held = await server.call('tools/call', {
-    name: 'flux_session_send',
-    arguments: { target: 's4', text: 'go' },
+    name: 'flux_send',
+    arguments: { to: 's4', text: 'go' },
   });
   expect(text(held)).toBe(
     'Held for s4 (seq 8): the session is saving its notes and compacting first (its context is 312k tokens). Your message is delivered when that is done; you need not resend it.',
@@ -193,8 +187,8 @@ test('a send held while its target compacts says so, and that it need not be res
 test('a /compact queued for a busy session says so, and that it need not be resent', async () => {
   const server = start();
   const queued = await server.call('tools/call', {
-    name: 'flux_session_send',
-    arguments: { target: 's6', text: '/compact' },
+    name: 'flux_send',
+    arguments: { to: 's6', text: '/compact' },
   });
   expect(text(queued)).toBe(
     'Queued for s6: it is busy, so the /compact runs once it is idle with nothing waiting. A later /compact replaces it; you need not resend it.',
@@ -205,8 +199,8 @@ test('a /compact queued for a busy session says so, and that it need not be rese
 test('forwards send, update and read to the control socket with readable results', async () => {
   const server = start();
   const sent = await server.call('tools/call', {
-    name: 'flux_session_send',
-    arguments: { target: 's2', text: 'go' },
+    name: 'flux_send',
+    arguments: { to: 's2', text: 'go' },
   });
   expect(text(sent)).toBe('Sent to s2 (seq 7)');
   const closed = await server.call('tools/call', {
@@ -304,11 +298,11 @@ test('flux_read refuses bad arguments before any request', async () => {
   server.close();
 });
 
-test('flux_session_broadcast forwards targets or children and renders a line per target', async () => {
+test('flux_send to a list or children forwards a broadcast and renders a line per target', async () => {
   const server = start();
   const listed = await server.call('tools/call', {
-    name: 'flux_session_broadcast',
-    arguments: { text: 'go', targets: ['s2', 's4', 's5'] },
+    name: 'flux_send',
+    arguments: { to: ['s2', 's4', 's5'], text: 'go' },
   });
   expect(text(listed)).toBe(
     [
@@ -316,16 +310,16 @@ test('flux_session_broadcast forwards targets or children and renders a line per
       's4: held (seq 8): saving its notes and compacting first, its context is 312k tokens; delivered when that is done, no need to resend',
       's5: refused: session s5 is archived',
       's6: queued: busy, its /compact runs once it is idle',
-      'Broadcast to 4 sessions: 1 sent, 2 held, 1 refused.',
+      'Sent to 4 sessions, labelled as a broadcast: 1 sent, 2 held, 1 refused.',
     ].join('\n'),
   );
   await server.call('tools/call', {
-    name: 'flux_session_broadcast',
-    arguments: { text: 'go', children: true },
+    name: 'flux_send',
+    arguments: { to: 'children', text: 'go' },
   });
   await server.call('tools/call', {
-    name: 'flux_session_broadcast',
-    arguments: { text: 'go', targets: ['s2'], children: false },
+    name: 'flux_send',
+    arguments: { to: ['s2'], text: 'go' },
   });
   expect(requests).toEqual([
     { type: 'session.broadcast', session: 'm1', text: 'go', targets: ['s2', 's4', 's5'] },
@@ -335,30 +329,30 @@ test('flux_session_broadcast forwards targets or children and renders a line per
   server.close();
 });
 
-test('flux_session_broadcast refuses a malformed call before any request', async () => {
+test('flux_send refuses a malformed call before any request, and the old tools are gone', async () => {
   const server = start();
+  const to = 'to must be a session id, a list of session ids, or "children"';
   const cases = [
-    [{ text: 'go' }, 'give exactly one of targets (a list of session ids) or children: true'],
-    [
-      { text: 'go', targets: ['s2'], children: true },
-      'give exactly one of targets (a list of session ids) or children: true',
-    ],
-    [
-      { text: 'go', children: false },
-      'give exactly one of targets (a list of session ids) or children: true',
-    ],
-    [{ text: '', targets: ['s2'] }, 'text is required'],
-    [{ text: 'go', targets: ['s2', ''] }, 'targets must be a list of session ids'],
-    [{ text: 'go', targets: 's2' }, 'targets must be a list of session ids'],
+    [{ text: 'go' }, to],
+    [{ to: '', text: 'go' }, to],
+    [{ to: [], text: 'go' }, to],
+    [{ to: ['s2', ''], text: 'go' }, to],
+    [{ to: 3, text: 'go' }, to],
+    [{ to: 's2', text: '' }, 'text is required'],
+    [{ to: 's2' }, 'text is required'],
   ] as const;
   const replies = await Promise.all(
-    cases.map(([args]) =>
-      server.call('tools/call', { name: 'flux_session_broadcast', arguments: args }),
-    ),
+    cases.map(([args]) => server.call('tools/call', { name: 'flux_send', arguments: args })),
   );
   expect(replies.map((r) => r['result'])).toEqual(
     cases.map(([, message]) => ({ content: [{ type: 'text', text: message }], isError: true })),
   );
+  const old = await Promise.all(
+    ['flux_session_send', 'flux_session_broadcast'].map((name) =>
+      server.call('tools/call', { name, arguments: { target: 's2', text: 'go' } }),
+    ),
+  );
+  for (const reply of old) expect(reply['result']).toMatchObject({ isError: true });
   expect(requests).toEqual([]);
   server.close();
 });
