@@ -22,7 +22,7 @@ test('Help shows the daemon manual with a working index on a phone', async ({ pa
   const index = page.getByRole('navigation', { name: 'Manual contents' });
   await expect(index.getByRole('heading')).toHaveText('The Flux manual');
   const updating = index.getByRole('button', { name: 'Updating', exact: true });
-  const heading = page.locator('#help-updating h2');
+  const heading = page.locator('#manual-updating h2');
   await expect(heading).not.toBeInViewport();
   await updating.click();
   await expect(heading).toBeInViewport();

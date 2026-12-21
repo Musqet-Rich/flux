@@ -11,7 +11,8 @@ import Icon from './Icon.vue';
 import { manualOutline } from './manual-outline.ts';
 
 // The Help page (ADR 0063 § 10): "Ask about Flux" on top, then the manual the open daemon ships,
-// read with `manual.read` once the box is reachable and after each reconnect, so a daemon on
+// read with `manual.read` once the box is reachable, after each reconnect and on the reload
+// button (a read that failed leaves it loading), so a daemon on
 // another version shows its own manual and the app carries no copy. Its `## ` headings are the
 // index; a tap scrolls to the heading (no URL fragment: that is the pairing link's). Rendered
 // through sharedLinks.render, which off a session has no shared folder to link, so paths stay text.
@@ -20,12 +21,10 @@ const props = defineProps<{ store: Store }>();
 const emit = defineEmits<{ back: []; created: [session: SessionSummary] }>();
 
 const state = props.store.state;
-useWhenConnected(
-  () => state.status,
-  () => {
-    void props.store.refreshManual();
-  },
-);
+const reload = (): void => {
+  void props.store.refreshManual();
+};
+useWhenConnected(() => state.status, reload);
 
 const outline = computed(() => {
   const manual = state.manual;
@@ -66,6 +65,16 @@ const top = (): void => {
         <Icon name="back" />
       </button>
       <h1>Help</h1>
+      <button
+        v-if="state.manual !== 'none'"
+        type="button"
+        class="secondary icon-only reload"
+        aria-label="Reload the manual"
+        title="Reload"
+        @click="reload"
+      >
+        <Icon name="refresh" />
+      </button>
     </div>
     <div ref="body" class="body">
       <HelpAsk :store="store" @created="emit('created', $event)" />
@@ -86,10 +95,10 @@ const top = (): void => {
         </nav>
         <Markdown v-if="outline.intro !== ''" :text="outline.intro" />
         <section v-for="part in outline.parts" :id="part.id" :key="part.id" class="part">
-          <h2>
-            {{ part.title }}
+          <div class="head">
+            <h2>{{ part.title }}</h2>
             <button type="button" class="link top" @click="top">Contents</button>
-          </h2>
+          </div>
           <Markdown :text="part.body" />
         </section>
       </template>
@@ -143,11 +152,23 @@ h1 {
 }
 
 h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.index h2 {
+  margin-bottom: 0.4rem;
+}
+
+.head {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
-  font-size: 1rem;
-  margin: 0 0 0.4rem;
+  margin-bottom: 0.4rem;
+}
+
+.reload {
+  margin-left: auto;
 }
 
 .index ul {
