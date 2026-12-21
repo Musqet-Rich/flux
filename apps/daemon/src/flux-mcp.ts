@@ -7,6 +7,7 @@ import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
 import { mcpProgress } from './mcp-progress.ts';
 import { prTools } from './pr-tools.ts';
+import { removedTools } from './removed-tools.ts';
 import { runAgentHook } from './run-agent-hook.ts';
 import { tierTools } from './tier-tools.ts';
 
@@ -18,7 +19,8 @@ import { tierTools } from './tier-tools.ts';
 // call is told apart from a refusal (control-lost.ts): the tool says the call may not have
 // completed. Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env.
 // Started with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
-// carries both servers so a release needs no extra asset.
+// carries both servers so a release needs no extra asset. Each server also lists the tools 2.0
+// removed from it as stubs that only name their replacement (removed-tools.ts, ADR 0063 § 12.2).
 // Started with --managed (a session with a parent) its floor also lists flux_report (ADR 0063 § 4);
 // without it, a top-level session's, flux_choices and flux_push (§ 3) instead (tier-tools.ts).
 // Started with --stop-hook it is instead the report gate's Stop hook (ADR 0063 § 4.1,
@@ -26,22 +28,6 @@ import { tierTools } from './tier-tools.ts';
 // guard's PreToolUse hook (§ 6.5, compaction-guard/run-tool-hook.ts), run once per tool call.
 
 const { isString, isRecord } = guards;
-
-// ADR 0063 § 10.1: the manual is a file every role card names, read with the agent's own tools.
-const helpRemoved =
-  'flux_help was removed in Flux 2.0: read the Flux manual at the path in the role card of your prompt.';
-
-const compactRemoved =
-  'flux_compact was removed in Flux 2.0: Flux compacts your context itself at the end of a turn. When it warns you, save your notes to .flux/state.md and finish your turn as usual.';
-
-// Removed in 2.0 (ADR 0063 § 12.2): named with what replaces it for this session's tier. A harness
-// refuses an unlisted name itself, so these are reached only by a client that passes it through.
-const tellReport = 'end your turn with flux_report';
-const tellReply = 'ask in your reply, and call flux_push only if you need the operator now';
-const removedTool = (name: unknown, managed: boolean): string | null =>
-  name === 'flux_ask' || name === 'flux_notify'
-    ? `${name} was removed in Flux 2.0: ${managed ? tellReport : tellReply}.`
-    : null;
 
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
@@ -58,10 +44,8 @@ const callFloorTool = async (
   signal?: AbortSignal,
 ): Promise<string> => {
   const input = isRecord(args) ? args : {};
-  // Removed in 2.0 (ADR 0063 § 6.1): the daemon compacts, so an agent on an old prompt is told why.
-  if (name === 'flux_compact') throw new DaemonError('bad_params', compactRemoved);
-  if (name === 'flux_help') throw new DaemonError('bad_params', helpRemoved);
-  const removed = removedTool(name, managed);
+  // Removed in 2.0 (ADR 0063 § 12.2): listed as stubs whose only behaviour is this error.
+  const removed = removedTools.floorError(name, managed);
   if (removed !== null) throw new DaemonError('bad_params', removed);
   const tiered = tierTools.call(control, session, managed)(name, input);
   if (tiered !== null) return tiered;
@@ -70,10 +54,20 @@ const callFloorTool = async (
   throw new DaemonError('bad_params', `unknown tool ${String(name)}`);
 };
 
-const floor = [...prTools.definitions, ...tierTools.listed(managed)];
-const tools = manager ? managerTools.tools : floor;
+const callManagerTool = async (name: unknown, args: unknown): Promise<string> => {
+  const removed = removedTools.managerError(name);
+  if (removed !== null) throw new DaemonError('bad_params', removed);
+  return managerTools.callTool(control, session)(name, args);
+};
+
+const floor = [
+  ...prTools.definitions,
+  ...tierTools.listed(managed),
+  ...removedTools.floorStubs(managed),
+];
+const tools = manager ? [...managerTools.tools, ...removedTools.managerStubs()] : floor;
 const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<string> = manager
-  ? managerTools.callTool(control, session)
+  ? callManagerTool
   : callFloorTool;
 
 const writeOut = (line: string): void => {

@@ -19,6 +19,8 @@ const sessions = {
     row('flat'),
     row('dn', { chain: true, manager: true, down: true }),
     row('stray', { parent: 'dn' }),
+    // A manager under a Lead, placed before 2.0 (ADR 0063 § 1).
+    row('deep', { chain: true, manager: true, parent: 'gen' }),
   ],
 };
 
@@ -101,7 +103,19 @@ test.each(['gen', 'cap'])('routed session %s is not told to push', (s) => {
 test('an orphaned Lead keeps the manager lines but reports to no archived Director', () => {
   const text = prompt('orph');
   expect(text).not.toContain('You report to');
-  expect(text).toContain('You are a Lead');
+  expect(text).toContain(
+    'You are a Lead with no live Director above you, so you answer to the operator directly.',
+  );
+  expect(text).not.toContain('under the Director');
+  expect(prompt('gen')).toContain('You are a Lead under the Director.');
+});
+
+test('a manager below a Lead, from before 2.0, is told it opens nothing', () => {
+  const text = prompt('deep');
+  expect(text).toContain('You report to manager session gen.');
+  expect(text).toContain('You are a manager below a Lead, placed there before Flux 2.0');
+  expect(text).not.toContain('You are a Lead');
+  expect(text).not.toContain('Hand external waits');
 });
 
 test('a routed child whose manager is down is still routed: its lines all stay (§ 10)', () => {
@@ -117,7 +131,7 @@ const tools = (session: string): string[] => {
   const card = roleCard(sessions, session) ?? '';
   return /^Your tools: (?<names>.+)\.$/mu.exec(card)?.groups?.['names']?.split(', ') ?? [];
 };
-test.each(['fm', 'gen', 'orph', 'cap', 'dn', 'stray'])(
+test.each(['fm', 'gen', 'orph', 'cap', 'dn', 'stray', 'deep'])(
   'the lines for %s name only tools its role card lists',
   (session) => {
     const named = [...new Set(prompt(session).match(/\bflux_[a-z_]+/gu))];

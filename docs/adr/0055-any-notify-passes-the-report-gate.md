@@ -1,6 +1,6 @@
 # 0055: Any notify passes the report gate, and so does a turn pausing to compact
 
-Status: accepted, 2026-12-05; § 4 amended 2026-12-07 (a `/compact` pauses a turn only when it is the agent's own, by `msg.user.from`). Amends ADR 0042 § 19 ("What passes" and "Exempt turns"). Raised by the field marshal from a day of running captains under the gate.
+Status: Superseded by 0063. Was accepted, 2026-12-05; § 4 amended 2026-12-07 (a `/compact` pauses a turn only when it is the agent's own, by `msg.user.from`). Amends ADR 0042 § 19 ("What passes" and "Exempt turns"). Raised by the field marshal from a day of running captains under the gate.
 
 ## Context
 

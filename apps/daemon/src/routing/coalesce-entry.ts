@@ -1,10 +1,10 @@
 import type { InboxEntry } from './inbox-entry.ts';
 import { upKinds } from './up-kinds.ts';
 
-// § 7's coalescing, pure. For each child a manager's inbox keeps its open asks, its notes, and
-// one `queued` state entry: the newest. So a state entry supersedes the child's other queued state
-// entry, and a `context-high` its other queued `context-high`; asks and other notes supersede
-// nothing and are never superseded. `in_flight` entries are never touched. The survivor stays
+// § 7's coalescing, pure. For each child a manager's inbox keeps its notes and one `queued` state
+// entry: the newest. So a state entry supersedes the child's other queued state entry, and a
+// `context-high` its other queued `context-high`; other notes supersede nothing and are never
+// superseded. `in_flight` entries are never touched. The survivor stays
 // waking if anything it replaced was, keeps § 20's flags if either had them, the most failures
 // and the earliest arrival (§ 10's clocks), and carries the history and ids of what it replaced.
 
@@ -12,7 +12,7 @@ import { upKinds } from './up-kinds.ts';
 // gone up) is one too: each carries its own need, so two never fold into one.
 const notes = new Set(['context-high', 'write.dropped', 'note', ...upKinds]);
 
-const isState = (kind: string): boolean => kind !== 'ask' && !notes.has(kind);
+const isState = (kind: string): boolean => !notes.has(kind);
 
 // Whether entries of these two kinds, for one child, coalesce. An older build's `idle` (§ 22's
 // late `idle`, which ADR 0063 § 5.2 removed) is a state entry like any other.

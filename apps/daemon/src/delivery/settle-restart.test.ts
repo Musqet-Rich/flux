@@ -16,10 +16,9 @@ test('after a self-update, the wake in flight goes again with the Builder’s re
   const run = settle(h, { selfUpdate: true, interrupted: ['m', 'c'] });
   expect(kinds(h)).toEqual([
     ['e1', 'done', true, 'superseded'],
-    ['a1', 'ask', true, 'dropped'],
     ['r1', 'restarted', true, 'queued'],
   ]);
-  expect(h.entries()[2]?.history).toContain('done');
+  expect(h.entries()[1]?.history).toContain('done');
   h.advance(5000);
   expect(h.sent).toHaveLength(1);
   expect(h.sent[0]).toContain('restarted: the daemon restarted during its turn');

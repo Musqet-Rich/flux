@@ -1,6 +1,6 @@
 # 0058: A background PR wait wakes the session itself, which waits on the PR meanwhile
 
-Status: accepted, 2026-12-05. Amends ADR 0045 (the Flux PR tools) and ADR 0042 §§ 5, 6, 17 and 22 R4. Raised by the field marshal (friction Mac 2, Mac 3).
+Status: Superseded by 0063. Was accepted, 2026-12-05. Amends ADR 0045 (the Flux PR tools) and ADR 0042 §§ 5, 6, 17 and 22 R4. Raised by the field marshal (friction Mac 2, Mac 3).
 
 ## Context
 

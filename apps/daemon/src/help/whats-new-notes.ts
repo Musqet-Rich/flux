@@ -16,6 +16,11 @@ const NOTE_BULLETS = 5;
 const released = (sections: readonly WhatsNewSection[]): WhatsNewSection[] =>
   sections.filter((section) => semver.isValid(section.version));
 
+// Where the rest is: the CLI for a person, the manual's last section for an agent with no shell
+// (manual-file.ts writes it there).
+const moreAt =
+  'run `flux help what\'s new` on the box, or read the "What\'s new" section at the end of the Flux manual your role card names.';
+
 const list = (bullets: readonly string[]): string => bullets.map((b) => `- ${b}`).join('\n');
 
 // A dev build (`0.0.0-dev`) sorts below every release, so it has nothing to show.
@@ -60,7 +65,7 @@ const since = (
   return [
     heading(from, shown),
     list(bullets.slice(0, NOTE_BULLETS)),
-    ...(more > 0 ? [`And ${more} more: run \`flux help what's new\` on the box.`] : []),
+    ...(more > 0 ? [`And ${more} more: ${moreAt}`] : []),
   ].join('\n');
 };
 

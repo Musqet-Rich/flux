@@ -60,13 +60,31 @@ const director =
   'on wakes and unattended work as on their own messages, and flux_push rings their phone when ' +
   'something needs them now.';
 
-const lead = [
-  'You are a Lead under the Director.',
-  'Hand external waits (CI, review bots) to a Builder, which waits on a small context of its ' +
-    'own, rather than ending your turn with nothing running.',
+const leadWork = [
   'Send done only when a phase is complete, not after each dispatch.',
   "Relay the operator's answer to a Builder's question promptly.",
-].join('\n');
+];
+const handWaits =
+  'Hand external waits (CI, review bots) to a Builder, which waits on a small context of its ' +
+  'own, rather than ending your turn with nothing running.';
+
+// A Lead is told where it sits: under a live Director, or with none above it (its Director
+// archived), when it answers to the operator. A manager deeper than a Lead (placed before 2.0,
+// ADR 0063 § 1) keeps the sessions under it but opens nothing (tree/tiers.ts).
+const lead = (parent: SessionSummary | undefined, depth: number): string => {
+  if (depth > 1) {
+    return [
+      'You are a manager below a Lead, placed there before Flux 2.0: you open nothing, and ' +
+        'manage only the sessions already under you.',
+      ...leadWork,
+    ].join('\n');
+  }
+  const where =
+    parent === undefined
+      ? 'You are a Lead with no live Director above you, so you answer to the operator directly.'
+      : 'You are a Lead under the Director.';
+  return [where, handWaits, ...leadWork].join('\n');
+};
 
 // Its parent, unless archived: the manager its reports go to. A `down` parent still counts, since
 // its children stay routed and § 10's escalation covers it.
@@ -89,10 +107,11 @@ export const chainPrompt = (
   const parent = liveParent(tree, self);
   const manager = self.chain === true;
   if (parent === undefined && !manager) return undefined;
-  const depth = `You are at depth ${String(tree.depth(session))} of the Flux session tree (the Director is 0).`;
+  const level = tree.depth(session);
+  const depth = `You are at depth ${String(level)} of the Flux session tree (the Director is 0).`;
   const reports = parent === undefined ? [] : [`You report to manager session ${parent.session}.`];
   const isDirector = self.parent === undefined;
-  const role = isDirector ? director : lead;
+  const role = isDirector ? director : lead(parent, level);
   const block = isDirector ? `${wakes}\n${directorWakes}` : wakes;
   const top = parent === undefined ? [ring] : [];
   const lines = manager ? [...top, block, discipline, role] : [watch];

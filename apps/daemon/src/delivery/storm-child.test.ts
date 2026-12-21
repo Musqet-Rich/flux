@@ -4,8 +4,8 @@ import type { DeliveryHarness } from '../../test/delivery-harness.ts';
 import { deliveryHarness } from '../../test/delivery-harness.ts';
 
 // A child looping or flailing (ADR 0042 § 11): 3 identical entries in a row, or over 20 waking
-// entries delivered in an hour. For an hour its asks go to the phone and its other waking entries
-// drop to digest, flushing when the window ends. The storm is its manager's to know, by a note:
+// entries delivered in an hour. For an hour its waking entries drop to digest, flushing when the
+// window ends. The storm is its manager's to know, by a note:
 // it pushes nothing (ADR 0063 § 8).
 
 const minute = 60_000;
@@ -15,12 +15,6 @@ const looping = (): DeliveryHarness => {
   for (const id of ['e1', 'e2', 'e3']) h.add({ id, kind: 'blocked', text: 'same thing' });
   return h;
 };
-
-const routed = (h: DeliveryHarness, session: string): unknown =>
-  h.log
-    .read(session, 0)
-    .events.filter((e) => e.type === 'routed' || e.type === 'escalated')
-    .map((e) => [e.type, e.payload]);
 
 const notes = (h: DeliveryHarness) => h.entries().filter((e) => e.kind === 'note');
 
@@ -63,17 +57,10 @@ test('a monitor’s same quiet info each tick, bound for the digest, does not tr
   expect(notes(h)).toHaveLength(1);
 });
 
-test('in a storm the child’s asks go straight to the phone and its reports stay digest', () => {
+test('in a storm the child’s reports stay digest', () => {
   const h = looping();
-  h.add({ id: 'a1', kind: 'ask', askId: 'ask1', text: 'which way?' });
   h.add({ id: 'e4', kind: 'done', text: 'finished' });
-  expect(h.states()).toMatchObject({ a1: 'escalated', e4: 'queued' });
-  h.advance(60_000);
-  expect(h.pushes.at(-1)).toEqual({ session: 'c', type: 'ask', summary: 'which way?' });
-  expect(routed(h, 'c')).toContainEqual([
-    'escalated',
-    { reason: 'storm', entryId: 'a1', target: 'm' },
-  ]);
+  expect(h.states()).toMatchObject({ e4: 'queued' });
   expect(h.entries().find((e) => e.id === 'e4')?.waking).toBe(false);
 });
 

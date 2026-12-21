@@ -141,15 +141,17 @@ test('the build is flux, flux-mcp and the pi extension, resolved beside each oth
   expect(extension).not.toContain('@flux/');
   expect(extension).not.toMatch(/from\s+["']\.{1,2}\//u);
   const loaded = (await import(join(outDir, 'flux-pi-extension.mjs'))) as {
-    default: (pi: { registerTool: (t: { name: string }) => void }) => void;
+    default: (pi: { registerTool: (t: { name: string; label: string }) => void }) => void;
   };
-  const names: string[] = [];
+  const tools: { name: string; label: string }[] = [];
   loaded.default({
     registerTool: (tool) => {
-      names.push(tool.name);
+      tools.push(tool);
     },
   });
+  const names = tools.filter((tool) => tool.label !== 'Removed in 2.0').map((tool) => tool.name);
   // No FLUX_REPORT_TOOL: a top-level session's, with flux_choices and flux_push (ADR 0063 § 3).
+  // The stubs for removed tools are left out (removed-tools.ts).
   expect(names).toEqual(['flux_choices', 'flux_push', 'flux_pr']);
 });
 

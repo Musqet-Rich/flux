@@ -46,6 +46,11 @@ interface Migration {
 // 005: `flux_ask` is gone (ADR 0063 § 2), so the operator's switch for it (ADR 0050) goes too: its
 // own `settings` row, `ask_tool`, is deleted. Every other setting is in rows of its own, so none
 // is touched, and a re-run finds nothing to delete.
+//
+// 006: with `flux_ask` gone nothing makes an `ask` inbox entry (ADR 0042 § 9's), but an older
+// box's inbox may still hold an open one, which no answer would now settle. Each is dropped, as a
+// start used to drop them. The `ask_id` column stays, unread. Only open `ask` rows are touched, so
+// a re-run changes nothing; an inbox without those columns (none yet) is left alone.
 const parsed = (text: string): unknown => {
   try {
     const value: unknown = JSON.parse(text);
@@ -93,6 +98,21 @@ const dropReportModes = (db: DatabaseSync): void => {
   dropColumn(db, 'inbox', 'batch');
 };
 
+const hasColumns = (db: DatabaseSync, table: string, columns: readonly string[]): boolean =>
+  columns.every(
+    (column) =>
+      db.prepare('SELECT name FROM pragma_table_info(?) WHERE name = ?').get(table, column) !==
+      undefined,
+  );
+
+const dropOpenAsks = (db: DatabaseSync): void => {
+  if (!hasColumns(db, 'inbox', ['kind', 'state', 'updated_at'])) return;
+  db.exec(
+    `UPDATE inbox SET state = 'dropped', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      WHERE kind = 'ask' AND state IN ('queued', 'in_flight')`,
+  );
+};
+
 const migrations: readonly Migration[] = [
   {
     version: 1,
@@ -128,6 +148,11 @@ const migrations: readonly Migration[] = [
     up: (db) => {
       db.prepare('DELETE FROM settings WHERE key = ?').run('ask_tool');
     },
+  },
+  {
+    version: 6,
+    name: 'drop open ask inbox entries',
+    up: dropOpenAsks,
   },
 ];
 

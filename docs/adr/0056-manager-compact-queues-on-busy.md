@@ -1,6 +1,6 @@
 # 0056: A manager's /compact to a busy session is queued, not refused
 
-Status: accepted, 2026-12-05. Amends ADR 0042 § 20 ("Acted on by a manager"). Raised by the field marshal (friction F10).
+Status: Superseded by 0063. Was accepted, 2026-12-05. Amends ADR 0042 § 20 ("Acted on by a manager"). Raised by the field marshal (friction F10).
 
 ## Context
 

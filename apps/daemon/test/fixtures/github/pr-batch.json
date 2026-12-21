@@ -1,6 +1,6 @@
 {
   "data": {
-    "rateLimit": { "remaining": 4122, "resetAt": "2026-12-12T10:07:56Z", "cost": 1 },
+    "rateLimit": { "remaining": 4957, "resetAt": "2026-12-21T07:04:33Z", "cost": 1 },
     "r0": {
       "p0": {
         "number": 104,
@@ -14,32 +14,9 @@
         "reviewDecision": null,
         "labels": { "nodes": [{ "name": "dependencies" }, { "name": "github_actions" }] },
         "reviews": { "nodes": [] },
-        "timelineItems": {
-          "nodes": [
-            { "createdAt": "2026-10-10T20:08:38Z" },
-            { "createdAt": "2026-10-10T20:08:39Z" }
-          ]
-        },
         "statusCheckRollup": {
           "state": "FAILURE",
-          "commit": {
-            "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a",
-            "checkSuites": {
-              "nodes": [
-                { "createdAt": "2026-10-10T20:08:37Z", "status": "QUEUED", "workflowRun": null },
-                {
-                  "createdAt": "2026-10-10T20:08:37Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 38082573987 }
-                },
-                {
-                  "createdAt": "2026-10-10T20:08:41Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 38082577680 }
-                }
-              ]
-            }
-          },
+          "commit": { "oid": "504d36c62259ee4f8940686bc6ad71740b37aa1a" },
           "contexts": {
             "nodes": [
               {
@@ -154,27 +131,9 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": {
-            "oid": "f62932f53f4d483a86033ffa9644caaca367a046",
-            "checkSuites": {
-              "nodes": [
-                { "createdAt": "2026-12-04T19:44:31Z", "status": "QUEUED", "workflowRun": null },
-                {
-                  "createdAt": "2026-12-04T19:44:31Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47411440084 }
-                },
-                {
-                  "createdAt": "2026-12-04T19:44:35Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47411451740 }
-                }
-              ]
-            }
-          },
+          "commit": { "oid": "f62932f53f4d483a86033ffa9644caaca367a046" },
           "contexts": {
             "nodes": [
               {
@@ -289,27 +248,9 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": {
-            "oid": "886c585300cd30db48b0fc8bef9b56b2ed2f54d9",
-            "checkSuites": {
-              "nodes": [
-                { "createdAt": "2026-12-04T19:35:38Z", "status": "QUEUED", "workflowRun": null },
-                {
-                  "createdAt": "2026-12-04T19:35:39Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47409917355 }
-                },
-                {
-                  "createdAt": "2026-12-04T19:35:43Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47409930890 }
-                }
-              ]
-            }
-          },
+          "commit": { "oid": "886c585300cd30db48b0fc8bef9b56b2ed2f54d9" },
           "contexts": {
             "nodes": [
               {
@@ -424,27 +365,9 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": {
-            "oid": "b0fe5db17bddfa94737744683b7f24cb1984d253",
-            "checkSuites": {
-              "nodes": [
-                { "createdAt": "2026-12-04T19:03:55Z", "status": "QUEUED", "workflowRun": null },
-                {
-                  "createdAt": "2026-12-04T19:03:55Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47404338793 }
-                },
-                {
-                  "createdAt": "2026-12-04T19:04:00Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47404354703 }
-                }
-              ]
-            }
-          },
+          "commit": { "oid": "b0fe5db17bddfa94737744683b7f24cb1984d253" },
           "contexts": {
             "nodes": [
               {
@@ -559,27 +482,9 @@
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": {
-            "oid": "d4872a8ac11648760e49d070db1221fb38f20048",
-            "checkSuites": {
-              "nodes": [
-                { "createdAt": "2026-12-04T18:57:17Z", "status": "QUEUED", "workflowRun": null },
-                {
-                  "createdAt": "2026-12-04T18:57:18Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47403164502 }
-                },
-                {
-                  "createdAt": "2026-12-04T18:57:22Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 47403175998 }
-                }
-              ]
-            }
-          },
+          "commit": { "oid": "d4872a8ac11648760e49d070db1221fb38f20048" },
           "contexts": {
             "nodes": [
               {
@@ -685,36 +590,18 @@
       "p5": {
         "number": 299,
         "url": "https://github.com/Acme-Acme/flux/pull/299",
-        "state": "OPEN",
+        "state": "MERGED",
         "author": { "login": "Acme-Acme" },
         "headRefName": "docs/adr-0060-quiet-pushes",
-        "headRefOid": "9eff3e1515afef1f8d8e52c7828d101fdc543443",
-        "mergeable": "MERGEABLE",
-        "mergeStateStatus": "CLEAN",
+        "headRefOid": "0f24134ced27a7cfe28892a1478dd61294218eab",
+        "mergeable": "UNKNOWN",
+        "mergeStateStatus": "UNKNOWN",
         "reviewDecision": null,
         "labels": { "nodes": [] },
         "reviews": { "nodes": [] },
-        "timelineItems": { "nodes": [] },
         "statusCheckRollup": {
           "state": "SUCCESS",
-          "commit": {
-            "oid": "9eff3e1515afef1f8d8e52c7828d101fdc543443",
-            "checkSuites": {
-              "nodes": [
-                { "createdAt": "2026-12-12T09:36:30Z", "status": "QUEUED", "workflowRun": null },
-                {
-                  "createdAt": "2026-12-12T09:36:31Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 48958602970 }
-                },
-                {
-                  "createdAt": "2026-12-12T09:36:34Z",
-                  "status": "COMPLETED",
-                  "workflowRun": { "databaseId": 48958606523 }
-                }
-              ]
-            }
-          },
+          "commit": { "oid": "0f24134ced27a7cfe28892a1478dd61294218eab" },
           "contexts": {
             "nodes": [
               {

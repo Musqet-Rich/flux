@@ -74,7 +74,8 @@ const tool = (name: string): Tool =>
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual(['flux_choices', 'flux_push', 'flux_pr']);
+  const live = Object.values(registered).filter((t) => t.label !== 'Removed in 2.0');
+  expect(live.map((t) => t.name)).toEqual(['flux_choices', 'flux_push', 'flux_pr']);
   // flux_pr carries flux-mcp.ts's name, description and schema (pr-tools.ts), plus pi's own.
   const [status] = prTools.definitions;
   expect(registered['flux_pr']).toMatchObject({
@@ -230,5 +231,31 @@ test('a flux_pr whose signal is already aborted fails without connecting', async
   await expect(
     tools()['flux_pr']?.execute('t', { pr: 'o/r#7' }, controller.signal),
   ).rejects.toThrow('aborted by the operator');
+  expect(seen).toEqual([]);
+});
+
+// ADR 0063 § 12.2: pi refuses a name it was not given, so each removed floor tool is registered as
+// a stub, described as removed, whose call is only the error naming its replacement by tier.
+test('the removed floor tools are stubs that name their replacement and ask nothing', async () => {
+  process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '');
+  const stubs = Object.values(tools()).filter((t) => t.label === 'Removed in 2.0');
+  expect(stubs.map((t) => t.name)).toEqual([
+    'flux_ask',
+    'flux_notify',
+    'flux_compact',
+    'flux_help',
+    'flux_file_send',
+    'flux_pr_status',
+    'flux_pr_wait',
+  ]);
+  for (const stub of stubs) expect(stub.description).toMatch(/^Removed in 2\.0: /u);
+  await expect(tool('flux_pr_status').execute('t', { pr: 'o/r#7' })).rejects.toThrow(
+    'flux_pr_status was removed in Flux 2.0: call flux_pr.',
+  );
+  await expect(tool('flux_notify').execute('t', {})).rejects.toThrow('call flux_push only if');
+  process.env['FLUX_REPORT_TOOL'] = 'on';
+  await expect(tool('flux_notify').execute('t', {})).rejects.toThrow(
+    'flux_notify was removed in Flux 2.0: end your turn with flux_report.',
+  );
   expect(seen).toEqual([]);
 });

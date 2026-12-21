@@ -295,11 +295,9 @@ const onManager = (c: Core, manager: string, event: KnownEvent): void => {
   // are back.
   const ended = event.type === 'session.state' && event.payload.state === 'ended';
   if (outcome === 'failed' && ended && !ride) c.storms.down(manager);
-  const answered = event.type === 'ask.answered' && event.payload.by === 'device';
   const operatorStart =
     event.type === 'turn.started' && event.payload.provenance?.includes('operator') === true;
-  // An operator's answer carries the turn on as theirs (a manager's answer names `manager`).
-  if (operatorStart || (answered && event.payload.manager === undefined)) operatorTurn(c, manager);
+  if (operatorStart) operatorTurn(c, manager);
   const state = event.type === 'session.state' ? event.payload.state : null;
   const quiet = state === 'idle' || state === 'ended';
   if (p.operatorTurn && (event.type === 'turn.ended' || quiet)) {

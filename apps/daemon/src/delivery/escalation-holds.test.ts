@@ -55,19 +55,19 @@ test('one hold on a harness pushes once, naming every manager it holds', () => {
   ]);
 });
 
-test('escalations within a minute of a push fold into one follow-up, asks first', () => {
+test('escalations within a minute of a push fold into one follow-up', () => {
   const h = deliveryHarness();
   h.manager.state = 'running';
   h.add({ id: 'e1', text: 'one' });
   h.add({ id: 'e2', kind: 'write.dropped', text: 'two' });
-  h.add({ id: 'e3', kind: 'ask', askId: 'a1', text: 'three?' });
+  h.add({ id: 'e3', kind: 'stuck', text: 'three?' });
   h.advance(30 * minute);
   expect(h.pushes.map((p) => p.summary)).toEqual(['one']);
   h.advance(minute);
   expect(h.pushes.at(-1)).toEqual({
     session: 'c',
-    type: 'ask',
-    summary: '2 more for you: three?; two',
+    type: 'notify',
+    summary: '2 more for you: two; three?',
   });
 });
 

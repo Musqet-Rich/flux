@@ -140,7 +140,7 @@ Explicitly rejected, with the reason, so nobody re-proposes them:
 ## Git
 
 - Branch from `main`. `main` is always green.
-- Conventional Commits, enforced by `.githooks/commit-msg` and the `commits` CI job: `<type>(<scope>)?!?: <subject>`. Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`. Scope, optional: `daemon`, `relay`, `pwa`, `protocol`, `docs`, `repo`. Subject line at most 100 characters. PR titles follow the same rule because PRs are squash-merged.
+- Conventional Commits, enforced by `.githooks/commit-msg` and the `commits` CI job: `<type>(<scope>)?!?: <subject>`. Types: `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`. Scope, optional: `daemon`, `relay`, `pwa`, `protocol`, `docs`, `repo`. Subject line at most 100 characters. PR titles follow the same rule because PRs are squash-merged. A PR title over 100 characters fails the `commits` CI job, and editing the title does not run CI again: push a new commit (an empty one will do) after fixing it.
 - Small commits, each passing `pnpm run check`. The pre-commit hook runs it; do not bypass with `--no-verify`.
 - PRs (when used) describe _why_. Link the ADR if a decision was made.
 - No force pushes to `main`. Squash-merge PRs.

@@ -113,6 +113,23 @@ test('a routed child’s crash, a paced wake’s and one in view stay quiet', as
   expect([...child.offered, ...wake.offered, ...seen.offered]).toEqual([]);
 });
 
+// The Director's paced wake that crashes with its subtree quiet: the rule's "Everything has
+// stopped" for the turn's end would ring beside delivery's down page, so only the down page does.
+test('a paced wake’s crash rings no notice of the rule’s beside the down page', async () => {
+  const stopped: PhoneVerdict = {
+    kind: 'push',
+    on: 'always',
+    message: { type: 'notify', summary: 'Everything has stopped' },
+  };
+  const wake = await setup({ verdict: stopped, pagesDown: true });
+  expect(wake.exits(false).alert).toBe(false);
+  expect(wake.offered).toEqual([]);
+  // Outside a paced wake the rule's notice still rings for a crash.
+  const other = await setup({ verdict: stopped });
+  expect(other.exits(false).alert).toBe(true);
+  expect(other.offered).toMatchObject([{ message: { summary: 'Everything has stopped' } }]);
+});
+
 test('with notifyOnAsk off the crash pages nothing', async () => {
   const { offered, exits } = await setup({ muted: ['ask'] });
   expect(exits(false).alert).toBe(false);

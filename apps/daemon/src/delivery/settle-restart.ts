@@ -7,9 +7,9 @@ import type { RestartPause } from './restart-pause.ts';
 
 // A daemon start's routing work (ADR 0042 § 12), after ADR 0017's settling (settle-orphans.ts),
 // with the chain gate open; closed, the held-write push settling kept back goes as it always has.
-// 1. Every entry `in_flight` goes back to `queued` with a failure, and every open ask's entry is
-//    dropped: no ask survives a start. (A held `wake` was already dropped after a self-update,
-//    settle-held-writes.ts, so its entries go only once.)
+// 1. Every entry `in_flight` goes back to `queued` with a failure. (A held `wake` was already
+//    dropped after a self-update, settle-held-writes.ts, so its entries go only once.) An older
+//    box's open `ask` entries were dropped once, by migration 6 (run-migrations.ts).
 // 2. Each session caught mid-turn with routed work tells its nearest live manager
 //    (restart-entries.ts): a `restarted` entry, waking only after a self-update, so a stopped
 //    fleet doesn't restart itself; none with routing off, though the push still names them.
@@ -40,8 +40,7 @@ type Push = (message: PushMessage) => Promise<void>;
 // Settled inbox entries are kept a day, past any window a start rebuilds from (§ 11's hour).
 const keepMs = 24 * 60 * 60_000;
 
-// Requeues what was in flight and drops asks' entries; returns the managers that had entries in
-// flight.
+// Requeues what was in flight; returns the managers that had entries in flight.
 const settleEntries = (o: RestartOptions, managers: readonly string[]): Set<string> => {
   const inFlight = new Set<string>();
   for (const m of managers) {
@@ -49,8 +48,6 @@ const settleEntries = (o: RestartOptions, managers: readonly string[]): Set<stri
     if (bound.length > 0) inFlight.add(m);
     const seqs = new Set(bound.flatMap((e) => (e.wakeSeq === null ? [] : [e.wakeSeq])));
     for (const seq of seqs) o.inbox.settle(m, seq, 'failed');
-    const asks = o.inbox.entries(m, ['queued']).filter((e) => e.kind === 'ask');
-    for (const e of asks) o.inbox.dropAsk(e.askId ?? '');
   }
   return inFlight;
 };

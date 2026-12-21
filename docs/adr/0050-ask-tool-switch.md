@@ -1,6 +1,6 @@
 # 0050: An operator switch takes flux_ask away from new sessions
 
-Status: accepted, 2026-12-05. Amends ADR 0023 § 5, alongside ADR 0042 § 3. Requested by the operator via the field marshal on 2026-12-05.
+Status: Superseded by 0063. Was accepted, 2026-12-05. Amends ADR 0023 § 5, alongside ADR 0042 § 3. Requested by the operator via the field marshal on 2026-12-05.
 
 ## Context
 

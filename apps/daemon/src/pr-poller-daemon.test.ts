@@ -68,9 +68,11 @@ test("a published PR's changes reach the session's log and the devices", async (
     ['s1', 'pr.changed', 143, 'checks_passed'],
     ['s1', 'pr.changed', 143, 'merged'],
     ['s1', 'pr.changed', 299, 'checks_passed'],
+    ['s1', 'pr.changed', 299, 'merged'],
   ]);
   expect(log.prHistory('s1').filter((e) => e.type === 'pr.changed')).toEqual(emitted);
-  expect(prPoller.cache.refs().map((ref) => ref.number)).toEqual([299]);
+  // Every PR in the capture has closed or merged, so none is watched any longer.
+  expect(prPoller.cache.refs()).toEqual([]);
 });
 
 test('a device sink that throws after the row is logged does not make the poller log it again', async () => {

@@ -27,7 +27,7 @@ test('the first waking entry waits 5 seconds, so a burst lands together', () => 
   const h = deliveryHarness();
   h.add({ id: 'e1' });
   h.advance(4000);
-  h.add({ id: 'e2', kind: 'ask', askId: 'a1' });
+  h.add({ id: 'e2', kind: 'stuck' });
   h.add({ id: 'e3', child: 'c', kind: 'note', waking: false });
   expect(h.sent).toEqual([]);
   h.advance(1000);
@@ -266,19 +266,6 @@ test('a held wake dropped after the operator interrupts counts no failure', asyn
   const [user] = h.log.read('m', 1, 1).events;
   h.append('m', 'write.dropped', { seq: user?.seq, by: 'operator', reason: 'interrupted' });
   expect(h.entries()).toMatchObject([{ state: 'queued', failures: 0 }]);
-});
-
-test("an operator's answer on the manager counts for pacing", () => {
-  const h = deliveryHarness();
-  h.add({ id: 'e1' });
-  h.advance(5000);
-  h.append('m', 'turn.started', { provenance: ['wake'] });
-  h.advance(3 * minute);
-  h.append('m', 'ask.answered', { askId: 'a1', answer: 'yes', by: 'device' });
-  h.turn();
-  h.add({ id: 'e2', kind: 'blocked' });
-  h.advance(minute);
-  expect(h.sent).toHaveLength(1);
 });
 
 test('a wake turn in flight when routing goes off still settles, and wakes resume after', () => {

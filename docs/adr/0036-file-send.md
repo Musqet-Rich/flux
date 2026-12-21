@@ -1,6 +1,6 @@
 # 0036: The agent offers files with `flux_file_send`: a copy in the session's attachments, a `file.offered` event, a download card
 
-Status: accepted, 2026-11-01.
+Status: Superseded by 0063. Was accepted, 2026-11-01.
 
 ## Context
 

@@ -144,7 +144,7 @@ const noteParent = (o: OverrideOptions, tree: TreeIndex, manager: string, text: 
 // Before a tree call or an unarchive unchains (tree/unchain.ts): each session it sends to
 // Unassigned is detached, its entries dropped and, if it was routed, re-armed; every session it touches loses its relay mark; each
 // manager losing `chain` leaves its parent, so the entries about it go, and its own open inbox,
-// which no `chain` session would own, empties: asks and waking entries to the phone
+// which no `chain` session would own, empties: waking entries to the phone
 // (`unchained`), digest dropped.
 // With `note` (`sessions.setChain` off) the one the call turned off leaves its live parent a
 // note. An unarchive passes none: tree/rejoin-tree.ts has already cleared the parent of a session
@@ -155,7 +155,7 @@ const unchaining = (o: OverrideOptions, change: UnchainPlan, note: boolean): voi
   // First, before the entries about its children are dropped below.
   for (const manager of change.unchained) {
     for (const entry of o.inbox.entries(manager, open)) {
-      if (entry.kind === 'ask' || entry.waking) escalate(o, entry, 'unchained');
+      if (entry.waking) escalate(o, entry, 'unchained');
       else o.inbox.drop(manager, entry.id);
     }
   }
