@@ -158,7 +158,8 @@ const removeWorktree = async (
 
 // A delete that would lose work is refused before anything is touched (#222): the agent is not
 // closed, no held write is dropped and no ask aborted. The check runs again after the close, as
-// the agent may write files in between.
+// the agent may write files in between, and before the processes are stopped, so a delete
+// refused then leaves them running.
 const refuseDirtyFirst = async (ctx: Ctx, record: SessionRecord, params: ArchiveParams) => {
   if (params.removeWorktree !== true || params.discard === true) return;
   inside(ctx.worktreesDir, record.worktree);
@@ -193,6 +194,7 @@ const archiveNow = async (
   await refuseDirtyFirst(ctx, record, params);
   dropHeld(ctx, record.session, 'archive');
   await closeAgent(ctx, record.session);
+  await refuseDirtyFirst(ctx, record, params);
   // Once the agent can start no more, and before the worktree they may run in goes.
   await stopProcesses(ctx, record.session);
   if (params.removeWorktree === true) {
