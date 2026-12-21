@@ -22,7 +22,8 @@ interface ToolDefinition {
   name: string;
   label: string;
   description: string;
-  promptSnippet: string;
+  // pi lists a tool in its prompt's "Available tools" only when it has one.
+  promptSnippet?: string;
   promptGuidelines: string[];
   parameters: Record<string, unknown>;
   // pi aborts `signal` on `{"type":"abort"}`; a waiting flux_pr must let go of the socket then.
@@ -154,7 +155,7 @@ const removedPiTool = (definition: RemovedStub): ToolDefinition => ({
   name: definition.name,
   label: 'Removed in 2.0',
   description: definition.description,
-  promptSnippet: definition.description,
+  // No snippet, so the prompt does not advertise it.
   promptGuidelines: [],
   parameters: definition.inputSchema,
   execute: () =>

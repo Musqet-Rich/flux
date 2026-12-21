@@ -9,7 +9,7 @@
 
 // flux_ask and flux_notify are replaced by different calls by tier (§ 3, § 4).
 const tellReport = 'end your turn with flux_report';
-const tellReply = 'ask in your reply, and call flux_push only if you need the operator now';
+const tellReply = 'say it in your reply, and call flux_push only if you need the operator now';
 const byTier = (managed: boolean): string => (managed ? tellReport : tellReply);
 const fixed = (text: string) => (): string => text;
 
@@ -21,7 +21,7 @@ const floor: Record<string, (managed: boolean) => string> = {
   ),
   flux_help: fixed('read the Flux manual at the path in the role card of your prompt'),
   flux_file_send: fixed(
-    'write the file into the shared folder your prompt names and give its path in your reply',
+    'write the file into the shared folder your prompt names, if it names one, and give its path in your reply',
   ),
   flux_pr_status: fixed('call flux_pr'),
   flux_pr_wait: fixed(
@@ -30,7 +30,8 @@ const floor: Record<string, (managed: boolean) => string> = {
 };
 
 const manager: Record<string, string> = {
-  flux_session_wait: 'end your turn: a report from the session wakes you',
+  flux_session_wait:
+    'end your turn: in a chain a report from the session wakes you, otherwise read it later with flux_read',
   flux_session_answer: 'answer with flux_send',
   flux_sessions_list: 'call flux_read with no target',
   flux_session_read: 'call flux_read with the target',

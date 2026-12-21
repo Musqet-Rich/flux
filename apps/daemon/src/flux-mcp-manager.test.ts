@@ -402,7 +402,10 @@ test.each([
   ['flux_session_answer', 'answer with flux_send'],
   ['flux_session_close', 'call flux_update with archive: true'],
   ['flux_session_rename', 'call flux_update with a title'],
-  ['flux_session_wait', 'end your turn: a report from the session wakes you'],
+  [
+    'flux_session_wait',
+    'end your turn: in a chain a report from the session wakes you, otherwise read it later with flux_read',
+  ],
 ])('%s is a stub naming its replacement', async (name, replacement) => {
   const server = start();
   const list = await server.call('tools/list');

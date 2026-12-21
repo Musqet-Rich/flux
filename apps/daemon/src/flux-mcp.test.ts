@@ -108,7 +108,7 @@ test.each(['flux_ask', 'flux_notify'])('calling %s names its replacement by tier
     content: [
       {
         type: 'text',
-        text: `${name} was removed in Flux 2.0: ask in your reply, and call flux_push only if you need the operator now.`,
+        text: `${name} was removed in Flux 2.0: say it in your reply, and call flux_push only if you need the operator now.`,
       },
     ],
     isError: true,

@@ -4,8 +4,8 @@ import { entryText } from './entry-text.ts';
 // § 10's push folding (ADR 0042), box-wide: the first escalation pushes at once, and later ones
 // within a minute of the last push are folded into one follow-up, sent a minute after it. Each
 // message has already passed its own notify toggle (phone-entry.ts). A follow-up of one message
-// is that message; of several, one push naming them all, typed `ask` when any is an ask (the
-// operator must act), else their common type, else `notify`. Every path that takes an inbox entry
+// is that message; of several, one push naming them all, typed by their common type, else
+// `notify`. Every path that takes an inbox entry
 // to the phone goes through it: § 10's clocks and § 11's storm pushes (delivery), and § 15's
 // override (the router).
 
@@ -38,23 +38,17 @@ const realSchedule: Clock['schedule'] = (run, ms) => {
 const windowMs = 60_000;
 
 const typeOf = (folded: readonly PushMessage[]): string => {
-  if (folded.some((m) => m.type === 'ask')) return 'ask';
   const [first] = folded;
   return first !== undefined && folded.every((m) => m.type === first.type) ? first.type : 'notify';
 };
 
-// One push for what was folded. Asks go first, so the cap never cuts one off, and an `ask` push
-// opens the session of its first ask.
+// One push for what was folded, in the order it came; it opens the session of the first.
 const followUp = (folded: readonly PushMessage[]): PushMessage | null => {
-  const ordered = [
-    ...folded.filter((m) => m.type === 'ask'),
-    ...folded.filter((m) => m.type !== 'ask'),
-  ];
-  const [first] = ordered;
-  if (first === undefined || ordered.length === 1) return first ?? null;
-  const lines = ordered.map((m) => m.summary).join('; ');
-  const summary = entryText.clip(`${String(ordered.length)} more for you: ${lines}`);
-  return { session: first.session, type: typeOf(ordered), summary };
+  const [first] = folded;
+  if (first === undefined || folded.length === 1) return first ?? null;
+  const lines = folded.map((m) => m.summary).join('; ');
+  const summary = entryText.clip(`${String(folded.length)} more for you: ${lines}`);
+  return { session: first.session, type: typeOf(folded), summary };
 };
 
 interface State {

@@ -75,15 +75,15 @@ test('stopping sends the follow-up now, and its timer no more', () => {
   expect(r.sent).toHaveLength(2);
 });
 
-test('a folded ask goes first, and the push opens its session', () => {
+test("a follow-up names them in order and opens the first one's session", () => {
   const r = rig();
   r.send('notify', 'one');
   r.send('notify', 'two', 'x');
-  r.send('ask', 'three?', 'y');
+  r.send('storm', 'three', 'y');
   r.fold.stop();
   expect(r.sent.at(-1)).toEqual({
-    session: 'y',
-    type: 'ask',
-    summary: '2 more for you: three?; two',
+    session: 'x',
+    type: 'notify',
+    summary: '2 more for you: two; three',
   });
 });
