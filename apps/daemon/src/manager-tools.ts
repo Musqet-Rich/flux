@@ -20,9 +20,9 @@ const { isString, isRecord, isInteger, isOneOf } = guards;
 const tools = [
   managerListTool.tool,
   {
-    name: 'flux_session_open',
+    name: 'flux_open',
     description:
-      'Open a NEW session for a sub-task, on its own worktree. `repo` and `branch` are required; `harness` is "claude", "pi" or "opencode". `repo` may be a repository name (e.g. "flux"), matched against the repositories the box knows; an unknown or ambiguous name is refused with the candidates listed. Optionally name a saved agent, a model, an effort, a base branch, or a title. You CANNOT open a manager session — that is refused. Returns the new session id and the repository path it opened in.',
+      'Open a NEW session one tier below you, on its own worktree: the Director opens Leads, a Lead opens Builders, and a Builder opens nothing. The role follows from where it is placed, so there is no role argument; a plain manager outside the tiers opens a plain session and CANNOT open a manager. `repo` and `branch` are required; `harness` is "claude", "pi" or "opencode". `repo` may be a repository name (e.g. "flux"), matched against the repositories the box knows; an unknown or ambiguous name is refused with the candidates listed. Optionally name a saved agent, a model, an effort, a base branch, or a title. Returns the new session id and the repository path it opened in.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -31,9 +31,16 @@ const tools = [
           description:
             'Repository path under the box repos dir, or its name (exact, or a unique prefix).',
         },
-        branch: { type: 'string', description: 'Branch to create or check out for the session.' },
+        branch: {
+          type: 'string',
+          description: 'Branch to create or check out for the session.',
+        },
         harness: { type: 'string', enum: ['claude', 'pi', 'opencode'] },
-        agent: { type: 'string', description: 'Name of a saved Agent to seed model/effort/role.' },
+        agent: {
+          type: 'string',
+          description:
+            'Name of a saved Agent to seed the model, effort and prompt. It never sets the tier.',
+        },
         model: { type: 'string' },
         effort: { type: 'string' },
         base: {
@@ -54,32 +61,30 @@ const tools = [
       type: 'object',
       properties: {
         target: { type: 'string', description: "The other session's id." },
-        text: { type: 'string', description: 'The message to send to that session.' },
+        text: {
+          type: 'string',
+          description: 'The message to send to that session.',
+        },
       },
       required: ['target', 'text'],
     },
   },
   {
-    name: 'flux_session_close',
+    name: 'flux_update',
     description:
-      "Archive ANOTHER session. Archiving is REVERSIBLE (the operator can reopen it) and never deletes the worktree, branch or history. There is no delete. `target` is that session's id. Refused while that session holds a message from the operator that it has not yet been given.",
-    inputSchema: {
-      type: 'object',
-      properties: { target: { type: 'string', description: "The other session's id." } },
-      required: ['target'],
-    },
-  },
-  {
-    name: 'flux_session_rename',
-    description:
-      "Rename ANOTHER session you opened or that sits directly under you: its title, the label in the operator's tree and tabs. `target` is its id; `title` is trimmed and at most 200 characters. Logged on that session as renamed by you.",
+      "Rename ANOTHER session, archive it, or both in one call. `target` is its id. `title` renames it: the label in the operator's tree and tabs, trimmed and at most 200 characters, only for a session directly under you (or, as a plain manager, one you opened that sits under no one), archived or not; logged on it as renamed by you. `archive: true` archives it: REVERSIBLE (the operator can reopen it), never deleting the worktree, branch or history, and refused while the operator holds that session or while it holds a message from the operator not yet given to it. Give at least one. Every refusal is checked first, so a refused archive leaves the title unchanged.",
     inputSchema: {
       type: 'object',
       properties: {
         target: { type: 'string', description: "The other session's id." },
         title: { type: 'string', description: 'Its new title.' },
+        archive: {
+          type: 'boolean',
+          enum: [true],
+          description: 'true to archive it. Omit to leave it as it is.',
+        },
       },
-      required: ['target', 'title'],
+      required: ['target'],
     },
   },
   {
@@ -90,7 +95,10 @@ const tools = [
       type: 'object',
       properties: {
         target: { type: 'string', description: "The other session's id." },
-        limit: { type: 'number', description: 'How many recent events to digest (default 40).' },
+        limit: {
+          type: 'number',
+          description: 'How many recent events to digest (default 40).',
+        },
       },
       required: ['target'],
     },
@@ -117,7 +125,10 @@ const tools = [
     inputSchema: {
       type: 'object',
       properties: {
-        text: { type: 'string', description: 'The message to send to each session.' },
+        text: {
+          type: 'string',
+          description: 'The message to send to each session.',
+        },
         targets: {
           type: 'array',
           items: { type: 'string' },
@@ -189,21 +200,46 @@ const answerAsk = async (
   return `Answered ask ${askId} on ${target}`;
 };
 
-// The title as the daemon stored it: the op trims it.
-const renameSession = async (
+// The title as the daemon stored it (the op trims it), and whether it was archived.
+const updatedText = (target: string, result: unknown): string => {
+  const title = isRecord(result) && isString(result['title']) ? result['title'] : undefined;
+  const archived = isRecord(result) && result['archived'] === true;
+  const renamed = title === undefined ? '' : `Renamed ${target} to "${title}"`;
+  if (!archived) return renamed;
+  const archive = 'archived (reversible; the operator can reopen it)';
+  return renamed === ''
+    ? `Archived ${target} (reversible; the operator can reopen it)`
+    : `${renamed} and ${archive}`;
+};
+
+const updateSession = async (
   control: Control,
   session: string,
   input: Record<string, unknown>,
 ): Promise<string> => {
-  const { target, title } = input;
-  if (!isString(target) || !isString(title)) {
-    throw new DaemonError('bad_params', 'target and title are required');
+  const { target } = input;
+  // A model filling optional fields sends null for one it means to leave out.
+  const title = input['title'] ?? undefined;
+  const flag = input['archive'] ?? undefined;
+  if (!isString(target) || target === '') throw new DaemonError('bad_params', 'target is required');
+  if (title !== undefined && !isString(title))
+    throw new DaemonError('bad_params', 'title must be a string');
+  if (flag !== undefined && typeof flag !== 'boolean')
+    throw new DaemonError('bad_params', 'archive must be true or false');
+  const archive = flag === true;
+  if (title === undefined && !archive) {
+    throw new DaemonError('bad_params', 'give a title, archive: true, or both');
   }
   // Refused here with the reason, not as the socket's bare `bad request` for an empty string.
-  if (title.trim() === '') throw new DaemonError('bad_params', 'title is empty');
-  const result = await control({ type: 'session.rename', session, target, title });
-  const stored = isRecord(result) && isString(result['title']) ? result['title'] : title.trim();
-  return `Renamed ${target} to "${stored}"`;
+  if (isString(title) && title.trim() === '') throw new DaemonError('bad_params', 'title is empty');
+  const result = await control({
+    type: 'session.update',
+    session,
+    target,
+    ...(isString(title) ? { title } : {}),
+    ...(archive ? { archive: true } : {}),
+  });
+  return updatedText(target, result);
 };
 
 // A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
@@ -226,7 +262,7 @@ const callTool =
   async (name: unknown, args: unknown): Promise<string> => {
     const input = isRecord(args) ? args : {};
     if (name === 'flux_sessions_list') return managerListTool.call(control, session, input);
-    if (name === 'flux_session_open') return openSession(control, session, input);
+    if (name === 'flux_open') return openSession(control, session, input);
     if (name === 'flux_session_send' && isString(input['target']) && isString(input['text'])) {
       const result = await control({
         type: 'session.send',
@@ -237,11 +273,7 @@ const callTool =
       });
       return sentText(input['target'], result);
     }
-    if (name === 'flux_session_close' && isString(input['target'])) {
-      await control({ type: 'session.close', session, target: input['target'] });
-      return `Archived ${input['target']} (reversible; the operator can reopen it)`;
-    }
-    if (name === 'flux_session_rename') return renameSession(control, session, input);
+    if (name === 'flux_update') return updateSession(control, session, input);
     if (name === 'flux_session_answer') return answerAsk(control, session, input);
     if (name === 'flux_events_read') return managerEventsTool.call(control, session, input);
     if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);

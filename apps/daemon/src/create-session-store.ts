@@ -34,7 +34,7 @@ export interface SessionRecord extends SessionSummary {
   tools?: AgentTools;
   // `manager` (on the summary) is persisted at create, so the authorisation check
   // (create-control-handler.ts) is stable across a restart even if the Agent is later edited.
-  // The manager session that opened this one with `flux_session_open` (ADR 0042 § 9), so a plain
+  // The manager session that opened this one with `flux_open` (ADR 0042 § 9), so a plain
   // manager may answer only the asks of sessions it opened. Daemon-internal, not on the wire
   // summary; absent when the operator opened it.
   opener?: string;
@@ -83,7 +83,7 @@ export interface NewSession {
   tools?: AgentTools;
   // The resolved Agent `manager` flag (ADR 0025); omitted (never false) for an ordinary Agent.
   manager?: boolean;
-  // The manager session opening this one with `flux_session_open` (ADR 0042 § 9); omitted when the
+  // The manager session opening this one with `flux_open` (ADR 0042 § 9); omitted when the
   // operator opens it. Written with the row, so a create that fails after the insert still leaves
   // the session answerable by its opener.
   opener?: string;

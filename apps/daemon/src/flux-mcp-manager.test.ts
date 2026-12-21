@@ -85,8 +85,12 @@ beforeEach(async () => {
       }
       if (request.type === 'session.send') return Promise.resolve({ seq: 7 });
       // The daemon stores the title trimmed and says back what it stored.
-      if (request.type === 'session.rename') {
-        return Promise.resolve({ renamed: request.target, title: request.title.trim() });
+      if (request.type === 'session.update') {
+        return Promise.resolve({
+          session: request.target,
+          ...(request.title === undefined ? {} : { title: request.title.trim() }),
+          ...(request.archive === true ? { archived: true } : {}),
+        });
       }
       if (request.type === 'session.read') return Promise.resolve({ digest: 'user: hi', count: 1 });
       return Promise.resolve(request.type === 'session.broadcast' ? broadcastReply : eventsReply);
@@ -133,7 +137,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the nine manager tools and forwards list and open', async () => {
+test('advertises the eight manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -141,10 +145,9 @@ test('advertises the nine manager tools and forwards list and open', async () =>
   const tools = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
   expect(tools).toEqual([
     'flux_sessions_list',
-    'flux_session_open',
+    'flux_open',
     'flux_session_send',
-    'flux_session_close',
-    'flux_session_rename',
+    'flux_update',
     'flux_session_read',
     'flux_session_answer',
     'flux_events_read',
@@ -157,14 +160,14 @@ test('advertises the nine manager tools and forwards list and open', async () =>
     's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden. Pass all: true to list them.)',
   );
   const opened = await server.call('tools/call', {
-    name: 'flux_session_open',
+    name: 'flux_open',
     arguments: { repo: '/r', branch: 'feat', harness: 'claude', title: 'Sub' },
   });
   // The path the repo name resolved to is said back, so the manager sees which it got.
   expect(text(opened)).toBe('Opened session new1 (Sub) in /code/app');
   // opencode is a first-class harness (ADR 0027): the choice is forwarded, not downgraded.
   const openedOc = await server.call('tools/call', {
-    name: 'flux_session_open',
+    name: 'flux_open',
     arguments: { repo: '/r', branch: 'oc', harness: 'opencode' },
   });
   expect(text(openedOc)).toBe('Opened session new1 (Sub) in /code/app');
@@ -207,7 +210,7 @@ test('a /compact queued for a busy session says so, and that it need not be rese
   server.close();
 });
 
-test('forwards send, close, read and answer to the control socket with readable results', async () => {
+test('forwards send, update, read and answer to the control socket with readable results', async () => {
   const server = start();
   const sent = await server.call('tools/call', {
     name: 'flux_session_send',
@@ -215,10 +218,10 @@ test('forwards send, close, read and answer to the control socket with readable 
   });
   expect(text(sent)).toBe('Sent to s2 (seq 7)');
   const closed = await server.call('tools/call', {
-    name: 'flux_session_close',
-    arguments: { target: 's2' },
+    name: 'flux_update',
+    arguments: { target: 's2', archive: true },
   });
-  expect(text(closed)).toContain('Archived s2');
+  expect(text(closed)).toBe('Archived s2 (reversible; the operator can reopen it)');
   const read = await server.call('tools/call', {
     name: 'flux_session_read',
     arguments: { target: 's2', limit: 5 },
@@ -236,29 +239,47 @@ test('forwards send, close, read and answer to the control socket with readable 
   expect(malformed['result']).toMatchObject({ isError: true });
   expect(requests).toEqual([
     { type: 'session.send', session: 'm1', target: 's2', text: 'go' },
-    { type: 'session.close', session: 'm1', target: 's2' },
+    { type: 'session.update', session: 'm1', target: 's2', archive: true },
     { type: 'session.read', session: 'm1', target: 's2', limit: 5 },
     { type: 'session.answer', session: 'm1', target: 's2', askId: 'a1', answer: 'yes' },
   ]);
   server.close();
 });
 
-// The manager is told the title as stored; an empty one is refused before any request.
-test('flux_session_rename forwards the title and says back the trimmed one', async () => {
+// The manager is told the title as stored; an empty title, or neither part, is refused before
+// any request, and a rename and an archive go together in one request.
+test('flux_update renames, archives or both, and says back the trimmed title', async () => {
   const server = start();
-  const renamed = await server.call('tools/call', {
-    name: 'flux_session_rename',
-    arguments: { target: 's2', title: '  Fix login ' },
-  });
-  expect(text(renamed)).toBe('Renamed s2 to "Fix login"');
-  const empty = await server.call('tools/call', {
-    name: 'flux_session_rename',
-    arguments: { target: 's2', title: '' },
-  });
+  const call = (args: Record<string, unknown>): Promise<Record<string, unknown>> =>
+    server.call('tools/call', { name: 'flux_update', arguments: args });
+  expect(text(await call({ target: 's2', title: '  Fix login ' }))).toBe(
+    'Renamed s2 to "Fix login"',
+  );
+  expect(text(await call({ target: 's3', title: 'Done', archive: true }))).toBe(
+    'Renamed s3 to "Done" and archived (reversible; the operator can reopen it)',
+  );
+  const empty = await call({ target: 's2', title: '' });
   expect(empty['result']).toMatchObject({ isError: true });
   expect(text(empty)).toBe('title is empty');
+  const neither = await call({ target: 's2' });
+  expect(neither['result']).toMatchObject({ isError: true });
+  expect(text(neither)).toBe('give a title, archive: true, or both');
+  // `archive: false` is no archive, so with no title it is the same refusal.
+  expect(text(await call({ target: 's2', archive: false }))).toBe(
+    'give a title, archive: true, or both',
+  );
+  // A null is an omitted field; an archive that is not a boolean is refused, not ignored.
+  expect(text(await call({ target: 's2', title: null, archive: true }))).toBe(
+    'Archived s2 (reversible; the operator can reopen it)',
+  );
+  expect(text(await call({ target: 's2', title: 'x', archive: 'true' }))).toBe(
+    'archive must be true or false',
+  );
+  expect(text(await call({ target: 's2', title: 3 }))).toBe('title must be a string');
   expect(requests).toEqual([
-    { type: 'session.rename', session: 'm1', target: 's2', title: '  Fix login ' },
+    { type: 'session.update', session: 'm1', target: 's2', title: '  Fix login ' },
+    { type: 'session.update', session: 'm1', target: 's3', title: 'Done', archive: true },
+    { type: 'session.update', session: 'm1', target: 's2', archive: true },
   ]);
   server.close();
 });

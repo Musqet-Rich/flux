@@ -128,6 +128,11 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   ],
   'shell.run': [{ runId: 'r1' }, {}],
   'shell.interrupt': [{}, 0],
+  'spend.read': [
+    { accounts: [], leads: [], unmanaged: [], since: { today: 'a', week: 'b' } },
+    { accounts: [], leads: [], unmanaged: [] },
+  ],
+  'spend.setStopLine': [{}, null],
 };
 
 test.each(Object.entries(cases))('%s result guard accepts and rejects', (method, [ok, bad]) => {

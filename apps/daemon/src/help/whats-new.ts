@@ -23,6 +23,8 @@ export const whatsNew: WhatsNewSection[] = [
       'flux_pr_wait is gone: an agent waiting on CI, a review or a merge ends its turn, and its PR subscription wakes it. A background wait pending at the update becomes a subscription.',
       'The "waiting on PR" chip now shows a session idle with a PR it is subscribed to.',
       'flux_pr replaces flux_pr_status. Reading a PR with it, or opening one, subscribes the session: it is woken when the PR gets a review, its checks finish, it has a merge conflict, or it merges or closes. A new push alone does not wake it.',
+      'flux_open replaces flux_session_open: it opens a session one tier below you (the Director opens Leads, a Lead opens Builders) and takes no role.',
+      'flux_update replaces flux_session_rename and flux_session_close: it renames a session, archives it, or both in one call.',
       'A merge conflict on a watched PR now shows in its session as its own row.',
       'With many sessions, the session list scrolls on its own: New session and Archived stay in reach, and the open session is scrolled into view when the list opens.',
       'A session you delete from now on no longer stays under Archived. One deleted before this update, or whose worktree was removed by hand, is still listed until you delete it.',

@@ -7,9 +7,9 @@ import type { Reading, Thresholds } from '../meter/meter-signals.ts';
 import { meterSignals } from '../meter/meter-signals.ts';
 
 // What the header's resource meter shows (ADR 0063 § 15): a dot in the meter's colour, the
-// worst among its signals, opening a list of each signal's last reading in its own colour. A signal the
-// browser lacks (the heap outside Chromium, the lag of a page hidden all window) shows a dash,
-// never 0. It only shows; ResourceMeter runs the sampling.
+// worst among its signals, opening a list of each signal's last reading in its own colour. A
+// signal the browser lacks (the heap outside Chromium, the lag of a page hidden all window)
+// shows a dash, never 0. It only shows; ResourceMeter runs the sampling.
 
 const props = defineProps<{
   reading: Reading | null;
