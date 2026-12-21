@@ -1,4 +1,4 @@
-import { lineBreak } from './line-break.ts';
+import { textLines } from './text-lines.ts';
 
 // A report kept whole for a manager's read (ADR 0063 § 2): flattened to one line, so a status
 // with line breaks cannot start a line of its own in the reader's output (a line that would read
@@ -9,7 +9,6 @@ import { lineBreak } from './line-break.ts';
 
 const cap = 4_000;
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-const breaks = new RegExp(String.raw`\s*(?:${lineBreak})\s*`, 'gu');
 
 const plural = (n: number, word: string): string => `${String(n)} ${word}${n === 1 ? '' : 's'}`;
 
@@ -22,8 +21,11 @@ const cutAt = (flat: string): number => {
 };
 
 export const wholeLine = (text: string): string => {
-  const flat = text.replaceAll(breaks, ' ').trim();
+  const flat = textLines(text)
+    .map((l) => l.trim())
+    .filter((l) => l !== '')
+    .join(' ');
   if (flat.length <= cap) return flat;
-  const end = cutAt(flat);
-  return `${flat.slice(0, end)}… (${plural(flat.length - end, 'more character')})`;
+  const kept = flat.slice(0, cutAt(flat)).trimEnd();
+  return `${kept}… (${plural(flat.length - kept.length, 'more character')})`;
 };

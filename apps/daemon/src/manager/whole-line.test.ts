@@ -31,5 +31,10 @@ test('a joined emoji astride the cut is left out whole', () => {
 
 test('one grapheme of any length still stops at the cap', () => {
   const text = `ok a${'\u0301'.repeat(10_000)}`;
-  expect(wholeLine(text)).toBe('ok … (10001 more characters)');
+  expect(wholeLine(text)).toBe('ok… (10002 more characters)');
+});
+
+test('long runs of breaks and spaces flatten in linear time', () => {
+  expect(wholeLine(`a${'\r\n \n'.repeat(20_000)}b`)).toBe('a b');
+  expect(wholeLine(`a${' '.repeat(40_000)}b`)).toBe('a… (40001 more characters)');
 });
