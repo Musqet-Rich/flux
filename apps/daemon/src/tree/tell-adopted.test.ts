@@ -33,6 +33,7 @@ const setup = () => {
   const sent: { session: string; text: string }[] = [];
   const ctx = {
     chainGate: true,
+    env: { dataDir: '/data' },
     sessions,
     log: stores.log,
     context: stores.context,
@@ -75,7 +76,10 @@ test('a running flat session placed under a manager is told the line no longer h
     'nor does deciding when the phone rings: while your manager is running it decides, so do not call flux_push.',
   );
   expect(text).toContain('You report to manager session fm.');
+  // Its role card (role-card.ts) leads the tree's lines, with the manual's path.
+  expect(text).toContain('Your role: Builder');
   expect(text).toContain('End every turn with one flux_report');
+  expect(text).toContain('The Flux manual has the detail: /data/manual.md');
   expect(text).toContain('This message needs no reply and no report of its own.');
   // Moved again, it is not told twice; a session with no running agent recorded is never told.
   await handlers['sessions.setParent']({ session: 'w', parent: null }, peer);

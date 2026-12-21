@@ -27,8 +27,8 @@ const toolsOf = (managed: boolean, manager: boolean): string[] => [
 
 const who: Record<Role, string> = {
   director: 'Director, the one session at the top of the tree. You open Leads only',
-  lead: 'Lead, under the Director. You open Builders only',
-  builder: 'Builder, under a Lead. You open nothing',
+  lead: 'Lead, a manager one tier below the top. You open Builders only',
+  builder: 'Builder, the tier that does the work. You open nothing',
   top: 'a top-level session: the operator manages you directly. You open nothing',
   manager: 'a manager outside the tiers. You open plain sessions, never a manager',
 };

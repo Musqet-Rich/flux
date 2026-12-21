@@ -38,8 +38,11 @@ depth, so nothing is opened with a role argument.
 - **Lead**: depth 1, under the Director. It opens Builders only, at most 8 live at once, and runs
   on Claude Code.
 - **Builder**: depth 2, under a Lead. It opens nothing.
-- **Top-level session**: any session with no parent (the Director, or a session the operator
-  opened outside the tree). The operator manages it directly.
+- **Top-level session**: any session with no live parent (the Director, a session the operator
+  opened outside the tree, or one whose parent is archived). The operator manages it directly.
+- **Plain manager**: a session started from an Agent with \`manager\` set, outside the tiers. It
+  has the four manager tools, opens plain sessions only (never a manager), and is top-level unless
+  it has a live parent.
 
 A managed session is one with a parent. Archived sessions do not count against a cap. Opening
 needs no approval from the operator; the app shows an info card for each open.
@@ -52,10 +55,10 @@ needs no approval from the operator; the app shows an info card for each open.
 | \`flux_choices(options)\` | top-level sessions, optional | Quick-reply buttons for the question in the reply. |
 | \`flux_push(text)\` | top-level sessions, optional | Rings the operator's phone. Emergencies only. |
 | \`flux_pr(pr)\` | every session | Read a PR's cached state and subscribe to it. |
-| \`flux_open(repo, branch, harness, …)\` | Director, Lead | Open a session one tier below. |
-| \`flux_send(to, text, fresh?)\` | Director, Lead | Order one session, a list, or \`children\`. |
-| \`flux_read(target?, full?)\` | Director, Lead | Read the sessions under you. |
-| \`flux_update(target, title?, archive?)\` | Director, Lead | Rename or archive a session under you. |
+| \`flux_open(repo, branch, harness, …)\` | managers (Director, Lead, plain manager) | Open a session one tier below. |
+| \`flux_send(to, text, fresh?)\` | managers | Order one session, a list, or \`children\`. |
+| \`flux_read(target?, full?)\` | managers | Read the sessions under you. |
+| \`flux_update(target, title?, archive?)\` | managers | Rename or archive a session under you. |
 
 A Builder has \`flux_report\` and \`flux_pr\`. A Lead adds the four manager tools. The Director has
 \`flux_choices\`, \`flux_push\`, \`flux_pr\` and the four manager tools. A top-level session that opens
@@ -147,7 +150,10 @@ parallel. A reused Builder keeps its worktree, so there is no fresh checkout per
   A fresh send is refused, clearing nothing, while the Builder is mid-turn, while its worktree has
   uncommitted changes, or while a PR it published is still open; the error names the cause. A PR
   it only read with \`flux_pr\` does not count. A fresh send to an archived Builder runs the same
-  checks, then unarchives and clears it.
+  checks, then unarchives and clears it. A fresh send or \`/clear\` is also refused while the
+  Builder is compacting with a message from the operator held: only the operator can drop it.
+- A plain \`/clear\` or \`/compact\` to an archived Builder is refused: send it a message to revive it,
+  or send with \`fresh\`.
 
 ## Reading the tree
 
@@ -202,6 +208,11 @@ every tool except \`flux_report\` and the notes file's read and write is refused
 due", so the turn ends. Messages sent meanwhile wait and go after, in order. The operator can also
 send \`/compact\`, with an optional focus. The status bar shows context use, amber past 70% and red
 past 90%.
+
+A Director or Lead on Claude gets neither the warning nor the guard. Once one of its turns ends past
+100k tokens the daemon compacts it before its next message, with no notes turn; the next trigger is
+50k above the size it compacted to. Keep your notes file current as you go, since it is all you
+resume from.
 
 ## Shared files
 
@@ -259,7 +270,9 @@ An Agent is a saved preset picked at session create: harness, model, effort, rol
 role is extra prompt text appended after Flux's own, so it can steer the agent but never cut the
 operator's channel. Tools has four modes: \`all\`, \`allow\` (only the listed tools), \`deny\`
 (everything but the listed tools) and \`none\` (no built-in tools). The Flux tools stay available in
-every mode. Unset fields fall back to the box default. A saved agent never sets a session's tier.
+every mode. The manual is a file, so an Agent without a read tool (\`none\`, or \`allow\` without
+\`Read\`) cannot open it. Unset fields fall back to the box default. A saved agent never sets a
+session's tier.
 
 ## Skills
 
@@ -295,8 +308,7 @@ stopped and what is new. \`flux help what's new\` lists recent changes.
 
 ## Changes in 2.0
 
-Flux 2.0 replaced the agent tools with the eight above. Calling a removed tool fails with the name
-of its replacement.
+Flux 2.0 replaced the agent tools with the eight above. Each removed tool's replacement:
 
 - \`flux_notify\` and \`flux_ask\`: a managed session calls \`flux_report\`; a top-level session asks in
   its reply, with \`flux_choices\` for buttons and \`flux_push\` to ring the phone.
