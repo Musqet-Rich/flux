@@ -37,6 +37,16 @@ test('a step limit armed before a turn ended never marks the turn after it', () 
   expect(t.routed('c')).toMatchObject([{ kind: 'stopped' }, { kind: 'crashed' }]);
 });
 
+test('a step limit armed before a dangling turn ended still marks the turn that found it', () => {
+  const t = routerHarness();
+  t.turn('c', { provenance: ['manager:g'], writes: [t.from('g', 'go')], end: 'open' });
+  const since = t.log.lastSeq('c');
+  t.append('c', 'turn.started', { provenance: [] });
+  t.router.limited('c', since);
+  t.setState('c', 'ended', 'agent killed');
+  expect(t.routed('c')).toMatchObject([{ kind: 'crashed' }, { kind: 'stopped' }]);
+});
+
 test("a step limit's side note carries the cause once", () => {
   const t = routerHarness();
   t.turn('c', { provenance: ['manager:fm'], writes: [t.from('fm', 'go')], end: 'open' });

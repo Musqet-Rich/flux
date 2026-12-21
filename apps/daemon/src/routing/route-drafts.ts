@@ -14,7 +14,8 @@ export type Draft = Omit<NewEntry, 'id' | 'child'>;
 export interface Drafts {
   copies: Draft[];
   notes: Draft[];
-  // The turn's outcome, when it has one (route-parts.ts keeps § 19's marks from it), and whether an `operator`-only turn's note spent its ancestor's arm.
+  // The turn's outcome, when it has one (route-marks.ts keeps the arm from it), and whether an
+  // `operator`-only turn's note spent its ancestor's arm.
   outcome?: TurnOutcome;
   spent?: boolean;
 }
@@ -68,7 +69,8 @@ const limitedOf = (o: TurnOutcome): TurnOutcome => {
 // (ADR 0063 § 5.1) and spends the ancestor's arm only when it wakes. A turn with no report wakes
 // for a crash; otherwise its reply is its status (ADR 0049), so one with a reply spends the arm as
 // a `done` would, and wakes then; a slash command or an empty end has no reply to stand. A digest
-// note ages out of the inbox within 60 minutes like any digest report (§ 5.1, digest-flush.ts).
+// note is progress: it ages out within 60 minutes like any digest report, or flushes sooner with
+// a quiet subtree (§ 5.1, digest-flush.ts).
 const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => {
   const [ancestor = ''] = f.plan.targets;
   const replied = (f.tally.reply?.text.trim() ?? '') !== '';

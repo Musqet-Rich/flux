@@ -149,6 +149,17 @@ test("an operator turn's outcome goes to the ancestor as a note, digest unless i
   expect(second).toMatchObject({ kind: 'note', waking: true });
 });
 
+// § 22 R2: the operator's reply is the operator's, so the note never carries it to the manager.
+test("an operator-only turn's note carries no reply for the manager", () => {
+  const t = routerHarness();
+  t.turn('c', { provenance: ['operator'], replies: ['private answer'], reports: blocked });
+  t.turn('c2', { provenance: ['operator'], replies: ['private too'], reports: typed('progress') });
+  expect(t.entries('g')).toMatchObject([
+    { kind: 'note', waking: true, replySeq: null },
+    { kind: 'note', waking: false, replySeq: null },
+  ]);
+});
+
 // ADR 0063 slice 9: an `ask` an older build logged is not routed.
 test("an older build's ask is not routed", () => {
   const t = routerHarness();

@@ -15,8 +15,9 @@ import { routingGate } from './routing-gate.ts';
 import type { PartsOptions } from './turn-sources.ts';
 
 // The router (ADR 0042 § 5): reads every logged event and, when a routed session ends a turn,
-// writes the outcome into its managers' inboxes with a `routed` event per entry. Delivery is S2-12's. With the chain gate closed it reads and writes nothing, and `judge` leaves
-// the notifier flat; with routing on it is § 13's phone rule (phone-rule.ts).
+// writes the outcome into its managers' inboxes with a `routed` event per entry. Delivery is
+// S2-12's. With the chain gate closed it reads and writes nothing, and `judge` leaves the notifier
+// flat; with routing on it is § 13's phone rule (phone-rule.ts).
 
 export interface Router extends RouterOverride {
   // The daemon's event sink and its chain-gate override; until then the router reads nothing.
@@ -48,8 +49,8 @@ export interface Router extends RouterOverride {
   forget: (session: string) => void;
   // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
   note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
-  // The session's process exited, `caused` by an interrupt or a close, or not: only the current
-  // process's tasks count (§ 4).
+  // The session's process exited, `caused` by an interrupt or a close, or not (the router no longer
+  // reads it): only the current process's tasks count (§ 4).
   exited: (session: string, caused: boolean) => void;
   // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
   judge: Parts['judge'];

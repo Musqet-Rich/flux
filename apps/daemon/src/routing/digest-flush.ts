@@ -8,12 +8,12 @@ import type { InboxEntry } from './inbox-entry.ts';
 //   `stopped`), or a digest note from an `operator`-only turn (route-drafts.ts, which marks it
 //   progress), arrived 60 minutes ago;
 // - storm-demoted entries wait after their window ended (§ 11, delivery's storms, `stormDue`);
-// - a general's progress entry was marked due, its holder's whole subtree having gone quiet
-//   through a turn that wasn't `operator`-only (route-turn.ts).
-// Other notes, an older build's `idle` and `restarted` entries never age out: they only ride along. Delivery
-// (create-delivery.ts) starts a wake for a due flush as for a waking entry, and § 6's "nothing
-// due" in a manager's own inbox counts one (subtree-quiet.ts, slice gap G13). Stateless: it reads
-// the stores each time, so a restart loses nothing.
+// - a progress entry (a general's, or that operator-only note) was marked due, its holder's whole
+//   subtree having gone quiet through a turn that wasn't `operator`-only (route-turn.ts).
+// Other notes, an older build's `idle` and `restarted` entries never age out: they only ride
+// along. Delivery (create-delivery.ts) starts a wake for a due flush as for a waking entry, and a
+// due flush below keeps a subtree from being quiet (subtree-quiet.ts, slice gap G13). Stateless:
+// it reads the stores each time, so a restart loses nothing.
 
 export interface DigestFlush {
   // A flush has become due in the manager's inbox.
