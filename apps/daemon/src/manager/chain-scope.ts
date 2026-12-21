@@ -5,17 +5,18 @@ import { DaemonError } from '../daemon-error.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 
 // A `chain` manager's reach (ADR 0042 § 2), checked against the persisted tree on every verb. A
-// general lists, reads, sends to, closes and answers only its descendants. The field marshal (no
-// parent) keeps the fleet-wide list and read; its send, close and answer cover its subtree and the
+// general lists, reads, sends to, archives and answers only its descendants. The field marshal (no
+// parent) keeps the fleet-wide list and read; its send, archive and answer cover its subtree and the
 // parentless sessions. A plain 0025 manager is not narrowed. Only the chain gate makes a session
 // `chain`, so with it off every check here passes and nothing changes.
 
-type ScopedVerb = 'read' | 'send' | 'close' | 'answer';
+type ScopedVerb = 'read' | 'send' | 'archive' | 'answer';
 
 // The targeted requests and the verb each is; `events.read` with a target is a read.
 const verbOf = {
   'session.send': 'send',
-  'session.close': 'close',
+  // Only an archiving update is scoped here: a rename has its own, narrower rule.
+  'session.update': 'archive',
   'session.read': 'read',
   'session.answer': 'answer',
   'events.read': 'read',

@@ -25,7 +25,7 @@ export interface RouterSinks {
 }
 
 export interface RouterOverride {
-  // `by`: the manager that closed it (flux_session_close), absent for the operator's archive.
+  // `by`: the manager that closed it (`flux_update` with `archive`), absent for the operator's archive.
   archived: (session: string, by?: string) => void;
   detaching: (session: string, parent: string | null) => void;
   switched: (on: boolean) => void;
