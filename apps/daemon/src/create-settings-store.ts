@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
+import { denyDefault } from './compaction-guard/deny-default.ts';
 import { contextLevel } from './context-level.ts';
 import { DaemonError } from './daemon-error.ts';
 import { helpAgentSpec } from './help-agent-spec.ts';
@@ -71,6 +72,9 @@ const askToolKey = 'ask_tool';
 // The shared folder (ADR 0063 § 9), its own row like the thresholds, so a rolled-back daemon
 // never meets the key in the `flux` row.
 const sharedKey = 'shared_folder';
+// The compaction guard's deny mark (ADR 0063 § 6.5), its own row: a rolled-back daemon would
+// refuse the whole thresholds row for a key it does not know, and lose high and red with it.
+const denyKey = 'compaction_deny';
 // The quiet-push settings (ADR 0060 § 3), their own row for the same reason as the thresholds.
 const quietKey = 'quiet_pushes';
 const quietDefaults = {
@@ -125,19 +129,25 @@ const parseQuiet = (value: unknown): Partial<FluxSettings> => {
   };
 };
 
-// The `flux` row in exactly the shape every daemon reads; the thresholds and the quiet-push
-// settings go in rows of their own.
+// The `flux` row in exactly the shape every daemon reads; the thresholds, the deny mark, the
+// quiet-push settings and the shared folder go in rows of their own.
 const split = (
   next: FluxSettings,
-): { flux: string; thresholds: string; quiet: string; shared: string } => {
-  const { contextHighTokens, contextRedTokens, sharedFolder, ...rest } = next;
+): { flux: string; thresholds: string; quiet: string; shared: string; deny: string } => {
+  const { contextHighTokens, contextRedTokens, contextDenyTokens, sharedFolder, ...rest } = next;
   const { quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes, ...flux } = rest;
   return {
     flux: JSON.stringify(flux),
     thresholds: JSON.stringify({ contextHighTokens, contextRedTokens }),
     quiet: JSON.stringify({ quietHours, mutedUntil, activeWindowMinutes, pushDelayMinutes }),
     shared: JSON.stringify({ sharedFolder }),
+    deny: JSON.stringify({ contextDenyTokens }),
   };
+};
+
+const parseDeny = (value: unknown): Partial<FluxSettings> => {
+  const { contextDenyTokens } = parse(value);
+  return contextDenyTokens === undefined ? {} : { contextDenyTokens };
 };
 
 const parseShared = (value: unknown): Partial<FluxSettings> => {
@@ -168,7 +178,7 @@ const parseChainAgents = (value: unknown): string[] => {
 };
 
 // Field by field, so a stored row from another build carries nothing unknown into the result.
-const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings => ({
+const fields = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings => ({
   reposDir: patch.reposDir ?? base.reposDir,
   defaultHarness: patch.defaultHarness ?? base.defaultHarness,
   notifyOnAsk: patch.notifyOnAsk ?? base.notifyOnAsk,
@@ -189,22 +199,47 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
     : { sharedFolder: patch.sharedFolder ?? base.sharedFolder }),
 });
 
+// The deny mark left unset follows amber and red (deny-default.ts), so it is never stored by
+// a save that did not set it.
+const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings => {
+  const high = patch.contextHighTokens ?? base.contextHighTokens ?? contextLevel.defaults.high;
+  const red = patch.contextRedTokens ?? base.contextRedTokens ?? contextLevel.defaults.red;
+  return {
+    ...fields(base, patch),
+    contextDenyTokens: patch.contextDenyTokens ?? base.contextDenyTokens ?? denyDefault(high, red),
+  };
+};
+
 // The floors keep both levels meaningful: high at least 50k, red above high and at least 120k
 // (so a manager's later compaction trigger, red less 20k, never falls below 100k). A patch that
-// sets one is judged against the stored value of the other (ADR 0042 § 20).
+// sets one is judged against the stored value of the other (ADR 0042 § 20). The guard's deny
+// mark need only be above high (ADR 0063 § 6.5); it is not tied to red.
 const minHigh = 50_000;
 const minRed = 120_000;
 
 const checkThresholds = (stored: FluxSettings, patch: Partial<FluxSettings>): void => {
   const high = patch.contextHighTokens ?? stored.contextHighTokens ?? contextLevel.defaults.high;
   const red = patch.contextRedTokens ?? stored.contextRedTokens ?? contextLevel.defaults.red;
+  const deny = patch.contextDenyTokens ?? stored.contextDenyTokens ?? denyDefault(high, red);
   if (high < minHigh)
     throw new DaemonError('bad_params', 'contextHighTokens must be at least 50000');
   if (red < minRed) throw new DaemonError('bad_params', 'contextRedTokens must be at least 120000');
   if (red <= high) {
     throw new DaemonError('bad_params', 'contextRedTokens must be above contextHighTokens');
   }
+  if (deny <= high) {
+    throw new DaemonError('bad_params', 'contextDenyTokens must be above contextHighTokens');
+  }
 };
+
+// A deny mark equal to the one amber and red give (an unchanged form sending it back) stays
+// unstored, so it keeps following them.
+const followsLevels = (next: FluxSettings): boolean =>
+  next.contextDenyTokens ===
+  denyDefault(
+    next.contextHighTokens ?? contextLevel.defaults.high,
+    next.contextRedTokens ?? contextLevel.defaults.red,
+  );
 
 const isDirectory = (path: string): boolean => {
   try {
@@ -283,31 +318,52 @@ const read = (base: FluxSettings, value: (row: string) => unknown): FluxSettings
     ...parseThresholds(value(thresholdsKey)),
     ...parseQuiet(value(quietKey)),
     ...parseShared(value(sharedKey)),
+    ...parseDeny(value(denyKey)),
   });
+
+// The stored settings with the deny mark only when one was saved, so a save that moves amber or
+// red moves an unset mark with them.
+const fluxRows = (
+  base: FluxSettings,
+  value: (row: string) => unknown,
+  upsert: StatementSync,
+): Pick<SettingsStore, 'get' | 'check' | 'set'> => {
+  const get = (): FluxSettings => read(base, value);
+  const stored = (): FluxSettings => {
+    const { contextDenyTokens: _derived, ...rest } = get();
+    const deny = parseDeny(value(denyKey)).contextDenyTokens;
+    return deny === undefined ? rest : { ...rest, contextDenyTokens: deny };
+  };
+  return {
+    get,
+    check: (patch) => {
+      clean(patch);
+      checkThresholds(stored(), patch);
+    },
+    set: (patch) => {
+      const now = stored();
+      checkThresholds(now, patch);
+      const next = merge(now, clean(patch));
+      const rows = split(next);
+      upsert.run(key, rows.flux);
+      upsert.run(thresholdsKey, rows.thresholds);
+      upsert.run(quietKey, rows.quiet);
+      upsert.run(sharedKey, rows.shared);
+      if (now.contextDenyTokens !== undefined || !followsLevels(next))
+        upsert.run(denyKey, rows.deny);
+      return next;
+    },
+  };
+};
 
 export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
   const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
   const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
   const base = defaults(options.reposDir, options.sharedFolder ?? defaultShared());
   const value = (row: string): unknown => select.get(row)?.['value'];
-  const get = (): FluxSettings => read(base, value);
   const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
   return {
-    get,
-    check: (patch) => {
-      clean(patch);
-      checkThresholds(get(), patch);
-    },
-    set: (patch) => {
-      checkThresholds(get(), patch);
-      const next = merge(get(), clean(patch));
-      const rows = split(next);
-      upsert.run(key, rows.flux);
-      upsert.run(thresholdsKey, rows.thresholds);
-      upsert.run(quietKey, rows.quiet);
-      upsert.run(sharedKey, rows.shared);
-      return next;
-    },
+    ...fluxRows(base, value, upsert),
     getAgents,
     setAgents: (agents) => {
       upsert.run(agentsKey, JSON.stringify(agents));

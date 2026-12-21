@@ -23,3 +23,14 @@ test('high at least 50k, red at least 120k and above high', () => {
   expect(t.problem(60_000, 119_000)).toBe('Red must be at least 120k.');
   expect(t.problem(200_000, 200_000)).toBe('Red must be above amber.');
 });
+
+// ADR 0063 § 6.5: the mark that stops tool calls is above amber, not tied to red, and not judged
+// for a box that does not send it.
+test('the stop mark is above amber only, and skipped when the box has none', () => {
+  expect(t.problem(150_000, 300_000, 200_000)).toBeNull();
+  expect(t.problem(150_000, 300_000, 400_000)).toBeNull();
+  expect(t.problem(150_000, 300_000)).toBeNull();
+  expect(t.problem(150_000, 300_000, 150_000)).toBe('Stop tools must be above amber.');
+  expect(t.problem(150_000, 300_000, null)).toBe('Enter where tools stop in thousands of tokens.');
+  expect(t.problem(150_000, 140_000, 100_000)).toBe('Red must be above amber.');
+});

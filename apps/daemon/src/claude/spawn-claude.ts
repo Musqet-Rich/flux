@@ -54,8 +54,8 @@ export interface SpawnClaudeOptions {
   // `compile-claude-tools.ts`; unset (or mode `all`) leaves the full toolset. The Flux tools stay
   // available in every mode (§ 5).
   tools?: AgentTools;
-  // The report gate's Stop hook (ADR 0042 § 19, report-gate/stop-hook-settings.ts), passed as
-  // `--settings`, which adds to the operator's own settings; unset for every session it doesn't cover.
+  // The agent hooks (agent-hook-settings.ts: the compaction guard's PreToolUse hook and the report
+  // gate's Stop hook), passed as `--settings`, which adds to the operator's own settings.
   settings?: string;
   env?: NodeJS.ProcessEnv;
   close?: CloseChildOptions;

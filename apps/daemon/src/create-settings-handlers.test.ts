@@ -40,12 +40,19 @@ test('a threshold change re-levels every session; anything else does not', async
   await handlers['settings.set']({ flux: { notifyOnIdle: false } }, peer);
   await handlers['settings.set']({ flux: { contextHighTokens: 150_000 } }, peer);
   expect(relevels).toEqual([]);
-  const result = await handlers['settings.set']({ flux: { contextHighTokens: 200_000 } }, peer);
-  expect(result.flux).toMatchObject({ contextHighTokens: 200_000, contextRedTokens: 300_000 });
+  const result = await handlers['settings.set']({ flux: { contextHighTokens: 180_000 } }, peer);
+  expect(result.flux).toMatchObject({
+    contextHighTokens: 180_000,
+    contextRedTokens: 300_000,
+    contextDenyTokens: 200_000,
+  });
   await handlers['settings.set']({ flux: { contextRedTokens: 350_000 } }, peer);
   expect(relevels).toHaveLength(2);
+  // The deny mark changes no level, so moving it re-levels nothing.
+  await handlers['settings.set']({ flux: { contextDenyTokens: 250_000 } }, peer);
+  expect(relevels).toHaveLength(2);
   await expect(
-    handlers['settings.set']({ flux: { contextRedTokens: 190_000 } }, peer),
+    handlers['settings.set']({ flux: { contextRedTokens: 170_000 } }, peer),
   ).rejects.toMatchObject({ code: 'bad_params' });
   expect(relevels).toHaveLength(2);
 });

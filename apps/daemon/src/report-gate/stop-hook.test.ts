@@ -8,7 +8,7 @@ import type { ControlRequest, ControlSocket } from '../create-control-socket.ts'
 import { createControlSocket } from '../create-control-socket.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import { openDatabase } from '../open-database.ts';
-import { stopHookSettings } from './stop-hook-settings.ts';
+import { agentHookSettings } from '../agent-hook-settings.ts';
 
 // The report gate's Stop hook end to end (ADR 0063 § 4.1): the `--settings` a gated spawn gets,
 // its command run through the shell as Claude runs it (the real flux-mcp entry), against a real
@@ -54,12 +54,14 @@ const store = () => {
 };
 
 interface Settings {
-  hooks: { Stop: [{ hooks: [{ type: string; command: string }] }] };
+  hooks: { Stop?: [{ hooks: [{ type: string; command: string }] }] };
 }
 
+const stopOf = (settings: string | undefined) =>
+  (JSON.parse(String(settings)) as Settings).hooks.Stop;
+
 const commandOf = (settings: string | undefined): string => {
-  const parsed: Settings = JSON.parse(String(settings));
-  return parsed.hooks.Stop[0].hooks[0].command;
+  return String(stopOf(settings)?.[0].hooks[0].command);
 };
 
 const hookInput = (over: Record<string, unknown> = {}): string =>
@@ -73,7 +75,7 @@ const hookInput = (over: Record<string, unknown> = {}): string =>
 
 // Runs the hook once; resolves with its exit code and its stdout.
 const run = (input: string): Promise<{ code: number | null; out: string }> => {
-  const command = commandOf(stopHookSettings(socketPath, true)(store(), 'cap'));
+  const command = commandOf(agentHookSettings(socketPath, true)(store(), 'cap'));
   const child = spawn('sh', ['-c', command], { stdio: ['pipe', 'pipe', 'inherit'] });
   let out = '';
   child.stdout.on('data', (chunk: Buffer) => {
@@ -89,13 +91,14 @@ const run = (input: string): Promise<{ code: number | null; out: string }> => {
 
 test('the gate covers managed sessions only, and only with the chain gate on (the default)', () => {
   const sessions = store();
-  expect(commandOf(stopHookSettings(socketPath, true)(sessions, 'lead'))).toContain(
+  const settings = agentHookSettings(socketPath, true);
+  expect(commandOf(settings(sessions, 'lead'))).toContain(
     "'--stop-hook' '--session' 'lead' '--socket'",
   );
-  expect(commandOf(stopHookSettings(socketPath)(sessions, 'cap'))).toContain("'--session' 'cap'");
-  expect(stopHookSettings(socketPath, true)(sessions, 'dir')).toBeUndefined();
-  expect(stopHookSettings(socketPath, true)(sessions, 'solo')).toBeUndefined();
-  expect(stopHookSettings(socketPath, false)(sessions, 'lead')).toBeUndefined();
+  expect(commandOf(agentHookSettings(socketPath)(sessions, 'cap'))).toContain("'--session' 'cap'");
+  expect(stopOf(settings(sessions, 'dir'))).toBeUndefined();
+  expect(stopOf(settings(sessions, 'solo'))).toBeUndefined();
+  expect(stopOf(agentHookSettings(socketPath, false)(sessions, 'lead'))).toBeUndefined();
 });
 
 test("a block from the daemon is Claude's block decision; the hook sends only the session", async () => {

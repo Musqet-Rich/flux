@@ -151,6 +151,7 @@ const fields = [
   'notifyOnDone',
   'contextHighTokens',
   'contextRedTokens',
+  'contextDenyTokens',
   'routing',
   'askTool',
   'quietHours',
@@ -185,10 +186,13 @@ const changed = computed((): Partial<FluxSettings> => {
   const diff: Partial<FluxSettings> = Object.fromEntries(
     fields.filter((field) => !same(current[field], base[field])).map((f) => [f, current[f]]),
   );
-  // The box judges each threshold against the stored other, so both go together.
+  // The box judges each threshold against the stored others, so amber and red go together. The
+  // stop mark goes only when changed: one the operator never set follows amber and red on the box,
+  // and an older box refuses the key.
   const { contextHighTokens, contextRedTokens } = current;
-  const either = 'contextHighTokens' in diff || 'contextRedTokens' in diff;
-  if (!either || contextHighTokens === undefined || contextRedTokens === undefined) return diff;
+  const any =
+    'contextHighTokens' in diff || 'contextRedTokens' in diff || 'contextDenyTokens' in diff;
+  if (!any || contextHighTokens === undefined || contextRedTokens === undefined) return diff;
   return { ...diff, contextHighTokens, contextRedTokens };
 });
 const dirty = computed(() => Object.keys(changed.value).length > 0);
@@ -287,9 +291,11 @@ const save = async (): Promise<void> => {
         <ContextThresholds
           :high="form.contextHighTokens"
           :red="form.contextRedTokens"
+          :deny="form.contextDenyTokens"
           :disabled="busy"
           @update:high="form.contextHighTokens = $event"
           @update:red="form.contextRedTokens = $event"
+          @update:deny="form.contextDenyTokens = $event"
           @problem="thresholdProblem = $event"
         />
       </div>

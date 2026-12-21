@@ -158,6 +158,8 @@ export interface SessionSupervisor {
   holds: (seq: number) => boolean;
   holdsOperator: () => boolean;
   refusal: (tool: SequenceTool) => string | null;
+  // A tool call the compaction guard checks (ADR 0063 § 6.5, compaction-guard/check-tool.ts).
+  toolCalled: () => { sinceWarning: number | null; overDeny: boolean };
   // A manager's `/compact` (ADR 0042 § 20), with its focus: tagged `self`, refused with `conflict`
   // unless the session is idle with nothing waiting, and sent as a compaction step, so writes that
   // arrive during it are held until it ends. Returns the row's seq.

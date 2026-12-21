@@ -37,6 +37,7 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
   holds: (seq) => fake.holding.includes(seq),
   holdsOperator: () => fake.operator,
   refusal: () => fake.refusal,
+  toolCalled: () => ({ sinceWarning: null, overDeny: false }),
   resume: () => Promise.resolve(),
   provenance: () => [],
   interrupted: () => false,

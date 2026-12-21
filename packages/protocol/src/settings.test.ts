@@ -41,6 +41,8 @@ test.each([
   ],
   [{ flux: { ...flux, contextHighTokens: 0 }, env, harnessConfig }, false],
   [{ flux: { ...flux, contextRedTokens: '300k' }, env, harnessConfig }, false],
+  [{ flux: { ...flux, contextDenyTokens: 200_000 }, env, harnessConfig }, true],
+  [{ flux: { ...flux, contextDenyTokens: '200k' }, env, harnessConfig }, false],
   // `askTool` is optional, so a daemon from before it still passes.
   [{ flux: { ...flux, askTool: false }, env, harnessConfig }, true],
   [{ flux: { ...flux, askTool: 'off' }, env, harnessConfig }, false],
@@ -111,6 +113,8 @@ test.each([
   [{ flux: { contextHighTokens: 200_000, contextRedTokens: 400_000 } }, true],
   [{ flux: { contextRedTokens: 1.5 } }, false],
   [{ flux: { contextHighTokens: -1 } }, false],
+  [{ flux: { contextDenyTokens: 250_000 } }, true],
+  [{ flux: { contextDenyTokens: 0 } }, false],
   [{ flux: { askTool: false } }, true],
   [{ flux: { askTool: 0 } }, false],
   [{ flux: { sharedFolder: '/srv/files' } }, true],

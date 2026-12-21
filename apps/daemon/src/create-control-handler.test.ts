@@ -31,6 +31,7 @@ const recording = () => {
     holds: () => false,
     holdsOperator: () => false,
     refusal: () => null,
+    toolCalled: () => ({ sinceWarning: null, overDeny: guardDue }),
     resume: () => Promise.resolve(),
     provenance: () => [],
     interrupted: () => false,
@@ -42,6 +43,9 @@ const recording = () => {
 };
 
 // `gate` is the chain gate the handler's `chainOpen` reports (ADR 0042 § 1).
+// What the stub supervisor's compaction guard reads: the deny mark passed, or not.
+let guardDue = false;
+
 const setup = (gate = false, askTool?: AskToolSpawns) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
@@ -152,6 +156,19 @@ test('stop.check lets an archived session stop', async () => {
   const { handle, sessions } = gatedTurn(true);
   sessions.setArchived('cap', true);
   expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({});
+});
+
+test('tool.check denies a due call, but allows an archived or ended session its call', async () => {
+  const { handle, sessions } = gatedTurn(true);
+  guardDue = true;
+  const check = { type: 'tool.check', session: 'cap', tool: 'Bash' } as const;
+  expect(await handle(check)).toEqual({ deny: expect.stringMatching(/^compaction due/u) });
+  sessions.setArchived('cap', true);
+  expect(await handle(check)).toEqual({});
+  sessions.setArchived('cap', false);
+  sessions.setState('cap', 'ended');
+  expect(await handle(check)).toEqual({});
+  guardDue = false;
 });
 
 test("the PR tools' verbs are not this handler's: attach-control.ts sends them elsewhere", async () => {

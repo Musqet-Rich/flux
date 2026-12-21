@@ -104,7 +104,7 @@ const entries: readonly SettingsEntry[] = [
   field(
     'flux',
     'flux-context',
-    'context size marks thresholds amber red above k tokens compact nudge warn window large',
+    'context size marks thresholds amber red stop tools deny guard above k tokens compact nudge warn window large',
   ),
   field(
     'flux',

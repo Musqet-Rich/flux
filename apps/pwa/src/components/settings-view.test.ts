@@ -27,6 +27,7 @@ const open = async (
           ...settingsFixture().flux,
           contextHighTokens: 150_000,
           contextRedTokens: 300_000,
+          contextDenyTokens: 200_000,
           ...(askTool ? { askTool: true } : {}),
           ...(quiet
             ? {

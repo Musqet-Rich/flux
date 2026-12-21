@@ -80,7 +80,7 @@ A Builder sees 2 tools (`flux_report`, `flux_pr`), a Lead 6, the Director 7 (`fl
 2. **Warn at 150k.** Once a session's context passes 150k, the daemon tells it that it will be compacted at the end of this turn and to prepare (save its notes to `.flux/state.md`).
 3. **Report first, then compact.** At the turn end the report (for a managed session) is logged first; then the daemon compacts. No separate post-compaction report is needed.
 4. **Wake at once.** When compaction ends the daemon starts a `self` turn: "compacted; resume from `.flux/state.md`". That turn reports and routes like any other, so a silent stop after compaction wakes the manager under § 5.2.
-5. **Guard against a turn that never ends.** From the warning, a PreToolUse hook lets a grace number of tool calls through, then denies every tool except `flux_report` with "compaction due: report and end your turn". At 200k it denies at once. A top-level session, which has no `flux_report`, is denied every tool and ends its turn with a reply. The session stops cleanly at a tool boundary and is never killed mid-work.
+5. **Guard against a turn that never ends.** From the warning, a PreToolUse hook lets a grace number of tool calls through, then denies every tool except `flux_report` with "compaction due: report and end your turn". At 200k it denies at once. A top-level session, which has no `flux_report`, is denied every tool and ends its turn with a reply. The session stops cleanly at a tool boundary and is never killed mid-work. As built (slice 13), the guard acts only while a warning is pending, and the notes file's read and write always pass, so the turn can still save its notes; `docs/architecture.md` has the detail.
 
 ### 7. PR subscription
 

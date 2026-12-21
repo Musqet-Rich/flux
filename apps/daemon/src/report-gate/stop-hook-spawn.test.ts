@@ -8,11 +8,11 @@ import { createGitService } from '../create-git-service.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import { createSupervisorPool } from '../create-supervisor-pool.ts';
 import { openDatabase } from '../open-database.ts';
-import { stopHookSettings } from './stop-hook-settings.ts';
+import { agentHookSettings } from '../agent-hook-settings.ts';
 
 // The report gate is installed at spawn (ADR 0063 § 4.1): through the real pool, a managed session
 // starts with the Stop hook in `--settings`; a top-level session, the Director included, and every
-// session with the chain gate off start exactly as before. The fake agent records its argv.
+// session with the chain gate off start with no Stop hook. The fake agent records its argv.
 
 const fakeClaude = join(import.meta.dirname, '../../test/fake-claude.ts');
 const fixture = join(import.meta.dirname, '../../test/fixtures/claude/session-two-turns.jsonl');
@@ -49,7 +49,7 @@ const argv = async (session: string, gate?: boolean): Promise<string[]> => {
     git: createGitService(),
     claudeCommand: fakeClaude,
     claudeDir: `${worktree}-claude`,
-    stopHook: stopHookSettings(`${worktree}-control.sock`, gate),
+    hookSettings: agentHookSettings(`${worktree}-control.sock`, gate),
     emit: () => {},
     emitEphemeral: () => {},
     closeGraceMs: 200,
@@ -67,15 +67,21 @@ test('a Builder under a Lead spawns with the Stop hook in --settings', async () 
   expect(args[args.indexOf('--settings') + 1]).toContain("'--stop-hook' '--session' 'cap'");
 });
 
-test('a top-level session, the Director included, spawns without --settings', async () => {
-  expect(await argv('solo', true)).not.toContain('--settings');
-  expect(await argv('fm', true)).not.toContain('--settings');
+// Every Claude session has the compaction guard's hook (ADR 0063 § 6.5); only the Stop hook is
+// the gate's.
+const settingsOf = (args: string[]): string => args[args.indexOf('--settings') + 1] ?? '';
+
+test('a top-level session, the Director included, spawns without the Stop hook', async () => {
+  const solo = settingsOf(await argv('solo', true));
+  expect(solo).toContain("'--tool-hook' '--session' 'solo'");
+  expect(solo).not.toContain("'--stop-hook'");
+  expect(settingsOf(await argv('fm', true))).not.toContain("'--stop-hook'");
 });
 
-test('with the chain gate off, even a Lead spawns without --settings', async () => {
-  expect(await argv('lead', false)).not.toContain('--settings');
+test('with the chain gate off, even a Lead spawns without the Stop hook', async () => {
+  expect(settingsOf(await argv('lead', false))).not.toContain("'--stop-hook'");
 });
 
-test('with the chain gate unset it is on: a Lead spawns with --settings', async () => {
-  expect(await argv('lead')).toContain('--settings');
+test('with the chain gate unset it is on: a Lead spawns with the Stop hook', async () => {
+  expect(settingsOf(await argv('lead'))).toContain("'--stop-hook'");
 });

@@ -455,16 +455,17 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
 };
 
 // The compaction sequence's side of the supervisor (ADR 0063 § 6); with no sequence, nothing is
-// held or refused.
+// held, refused or guarded.
 const sequenceMethods = (
   ctx: Context,
 ): Pick<
   SessionSupervisor,
-  'holds' | 'holdsOperator' | 'refusal' | 'managerCompact' | 'resume'
+  'holds' | 'holdsOperator' | 'refusal' | 'toolCalled' | 'managerCompact' | 'resume'
 > => ({
   holds: (seq) => ctx.sequence?.holds(seq) ?? false,
   holdsOperator: () => ctx.sequence?.holdsOperator() ?? false,
   refusal: (tool) => ctx.sequence?.refusal(tool) ?? null,
+  toolCalled: () => ctx.sequence?.toolCalled() ?? { sinceWarning: null, overDeny: false },
   managerCompact: (text, manager) =>
     send(ctx, {
       text,

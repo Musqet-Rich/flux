@@ -2,6 +2,7 @@ import type { ContextLevel, Ephemeral, FluxSettings } from '@flux/protocol';
 
 import type { Thresholds } from './context-level.ts';
 import type { AutoCompact } from './auto-compact/create-auto-compact.ts';
+import { denyDefault } from './compaction-guard/deny-default.ts';
 import { contextLevel } from './context-level.ts';
 import { contextRearm } from './context-rearm.ts';
 import type { ContextState, SessionStore } from './create-session-store.ts';
@@ -42,6 +43,9 @@ export interface ContextTracker {
   // A turn-starting write now would be nudged first: the level is above `nudged`, and no
   // compaction's first reading is still pending.
   nudgeDue: (session: string) => boolean;
+  // The size is over the deny threshold (ADR 0063 § 6.5), so the compaction guard denies the
+  // running turn's tool calls; never while a compaction's first reading is still pending.
+  overDeny: (session: string) => boolean;
   // A nudge sequence's compaction step ended (create-context-sequence.ts).
   sequenceEnded: (session: string, end: SequenceEnd) => void;
   // A turn ended: the size to stamp on its `turn.ended`, and a frame for open devices.
@@ -297,6 +301,22 @@ const nudgeDue = (tr: Tracker, session: string): boolean => {
   return c.held === null && contextLevel.rank(c.level) > contextLevel.rank(c.nudged);
 };
 
+// `flux.contextDenyTokens`, capped like the levels when the model's window is known (85% of it,
+// between amber's 75% and red's 90%), so a small window still reaches its compaction.
+const overDeny = (tr: Tracker, session: string): boolean => {
+  const c = tr.options.sessions.context(session);
+  if (c.held !== null || c.tokens === null) return false;
+  const flux = tr.options.settings.get();
+  const deny =
+    flux.contextDenyTokens ??
+    denyDefault(
+      flux.contextHighTokens ?? contextLevel.defaults.high,
+      flux.contextRedTokens ?? contextLevel.defaults.red,
+    );
+  const cap = c.window === null ? deny : Math.min(deny, Math.floor(c.window * 0.85));
+  return c.tokens > cap;
+};
+
 export const createContextTracker = (options: ContextTrackerOptions): ContextTracker => {
   const tr: Tracker = {
     options,
@@ -319,6 +339,7 @@ export const createContextTracker = (options: ContextTrackerOptions): ContextTra
       if (options.sessions.context(session).held !== null) tr.estimates.set(session, estimate);
     },
     nudgeDue: (session) => nudgeDue(tr, session),
+    overDeny: (session) => overDeny(tr, session),
     sequenceEnded: (session, end) => {
       sequenceEnded(tr, session, end);
     },

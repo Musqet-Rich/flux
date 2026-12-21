@@ -7,6 +7,8 @@ import { operatorCall } from './operator-call.ts';
 import { logReport } from './log-report.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
 import { managerControl } from './manager-control.ts';
+import type { ToolCheck } from './compaction-guard/check-tool.ts';
+import { checkTool } from './compaction-guard/check-tool.ts';
 import type { StopCheck } from './report-gate/check-stop.ts';
 import { checkStop } from './report-gate/check-stop.ts';
 
@@ -16,7 +18,8 @@ import { checkStop } from './report-gate/check-stop.ts';
 // top-level session's flux_choices and flux_push (operator-call.ts, § 3); `pair` mints a
 // pairing URL; `devices.rm` revokes a device; the manager verbs (ADR 0025)
 // list/open/send/close/read/answer other sessions, each authorised against the caller's
-// persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0063 § 4.1).
+// persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0063 § 4.1),
+// and `tool.check` the compaction guard's PreToolUse hook (§ 6.5).
 
 export interface ControlHandlerOptions extends ManagerControlOptions {
   pairingUrl: () => string;
@@ -88,6 +91,14 @@ const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
   const supervisor = (session: string) => options.supervisor(options.sessions.get(session));
   const provenance = (session: string): string[] => supervisor(session).provenance();
   return checkStop({ ...options, provenance, ...(gate === undefined ? {} : { gate }) }, request);
+};
+
+// The compaction guard (ADR 0063 § 6.5). A late hook from an archived or ended session allows the
+// call without making it a fresh supervisor.
+const toolCheck = (options: ControlHandlerOptions, request: ToolCheck) => {
+  const record = options.sessions.get(request.session);
+  if (record.archived || record.state === 'ended') return {};
+  return checkTool({ sessions: options.sessions, supervisor: options.supervisor(record) }, request);
 };
 
 // Throws when the session's agent has no flux_ask, so a call that reaches the box anyway is
@@ -174,6 +185,7 @@ export const createControlHandler = (
     if (managerControl.is(request)) return managerControl.handle(options, request);
     // The report gate (ADR 0063 § 4.1) only reads; a nudge sequence's own turns are `self`, exempt.
     if (request.type === 'stop.check') return stopCheck(options, request);
+    if (request.type === 'tool.check') return toolCheck(options, request);
     // attach-control.ts sends flux_pr's `pr.status` to pr-control.ts, and a script's verbs to
     // script-send.ts, script-wait.ts and script-sessions.ts, instead.
     if (
