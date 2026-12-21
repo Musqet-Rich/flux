@@ -160,8 +160,16 @@ const warn = async (s: Seq): Promise<void> => {
   // Folded into the running turn it leaves that turn's sources as they were; run as a turn of its
   // own it is the daemon's (turn-provenance.ts).
   if (await host.deliver(text, [], 'other', false)) {
-    s.warned = { notes, sources: [], carried: false };
+    s.warned = { notes, sources: [], carried: false, calls: 0 };
   }
+};
+
+// One tool call the compaction guard checks (ADR 0063 § 6.5), counted against the warning.
+const toolCalled = (s: Seq): { sinceWarning: number | null; overDeny: boolean } => {
+  if (s.limits.warns !== true || managed(s)) return { sinceWarning: null, overDeny: false };
+  if (s.warned !== null) s.warned.calls += 1;
+  const overDeny = s.host.tracker.overDeny(s.host.session);
+  return { sinceWarning: s.warned?.calls ?? null, overDeny };
 };
 
 // The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is
@@ -311,6 +319,7 @@ export const createContextSequence = (
     exited: (cause) => exited(s, cause),
     refusal: (tool) => refusal(s.run, tool),
     reading: () => warn(s),
+    toolCalled: () => toolCalled(s),
     managerReady: () => s.run === null && eligible(s),
     managerCompact: (sent) => sequenceSteps.managerCompact(s, sent),
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),

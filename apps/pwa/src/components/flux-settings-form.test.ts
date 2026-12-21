@@ -232,6 +232,73 @@ test('the context thresholds show only for a box that takes them, and save as a 
   box.store.stop();
 });
 
+// ADR 0063 § 6.5: the stop mark sits beside the pair, is judged against amber, and goes with them;
+// a box that sends none shows no field and is never sent one.
+test('the stop mark shows when the box sends it and saves with the thresholds', async () => {
+  let current: Settings = settingsFixture({
+    flux: {
+      ...settingsFixture().flux,
+      contextHighTokens: 150_000,
+      contextRedTokens: 300_000,
+      contextDenyTokens: 200_000,
+    },
+  });
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    'settings.get': () => current,
+    'settings.set': (p) => {
+      current = { ...current, flux: { ...current.flux, ...p.flux } };
+      return current;
+    },
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await until(() => box.store.state.contextSettings);
+  await box.store.refreshSettings();
+  await flushPromises();
+  const deny = wrapper.find<HTMLInputElement>('#flux-context-deny');
+  const submit = wrapper.find('button[type=submit]');
+  expect(deny.element.value).toBe('200');
+  await deny.setValue('150');
+  expect(wrapper.find('.problem').text()).toBe('Stop tools must be above amber.');
+  expect(submit.attributes('disabled')).toBeDefined();
+  expect(deny.attributes('aria-invalid')).toBe('true');
+  await deny.setValue('');
+  expect(wrapper.find('.problem').text()).toBe('Enter where tools stop in thousands of tokens.');
+  await deny.setValue('250');
+  expect(wrapper.find('.problem').exists()).toBe(false);
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([
+    { flux: { contextHighTokens: 150_000, contextRedTokens: 300_000, contextDenyTokens: 250_000 } },
+  ]);
+  await flushPromises();
+  expect(wrapper.find<HTMLInputElement>('#flux-context-deny').element.value).toBe('250');
+  box.store.stop();
+});
+
+test('a box that sends no stop mark shows no field and a threshold change goes without it', async () => {
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    'settings.get': () =>
+      settingsFixture({
+        flux: { ...settingsFixture().flux, contextHighTokens: 150_000, contextRedTokens: 300_000 },
+      }),
+    'settings.set': () => settingsFixture(),
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await until(() => box.store.state.contextSettings);
+  await box.store.refreshSettings();
+  await flushPromises();
+  expect(wrapper.find('#flux-context-deny').exists()).toBe(false);
+  await wrapper.find('#flux-context-red').setValue('350');
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([
+    { flux: { contextHighTokens: 150_000, contextRedTokens: 350_000 } },
+  ]);
+  box.store.stop();
+});
+
 test('a box from before context tracking shows no thresholds and never sends them', async () => {
   const box = await pairedStore([], {
     'settings.get': () => settingsFixture(),

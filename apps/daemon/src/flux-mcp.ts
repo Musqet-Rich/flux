@@ -8,7 +8,7 @@ import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
 import { mcpProgress } from './mcp-progress.ts';
 import { prTools } from './pr-tools.ts';
-import { runStopHook } from './report-gate/run-stop-hook.ts';
+import { runAgentHook } from './run-agent-hook.ts';
 import { tierTools } from './tier-tools.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
@@ -24,7 +24,8 @@ import { tierTools } from './tier-tools.ts';
 // Started with --managed (a session with a parent) its floor also lists flux_report (ADR 0063 § 4);
 // without it, a top-level session's, flux_choices and flux_push (§ 3) instead (tier-tools.ts).
 // Started with --stop-hook it is instead the report gate's Stop hook (ADR 0063 § 4.1,
-// report-gate/run-stop-hook.ts), run once per stop and exiting.
+// report-gate/run-stop-hook.ts), run once per stop and exiting; with --tool-hook, the compaction
+// guard's PreToolUse hook (§ 6.5, compaction-guard/run-tool-hook.ts), run once per tool call.
 
 const { isString, isRecord, isArrayOf, isOneOf } = guards;
 
@@ -258,5 +259,6 @@ const serve = (): void => {
   });
 };
 
-if (process.argv.includes('--stop-hook')) await runStopHook(process.argv.slice(2));
-else serve();
+const hook = runAgentHook(process.argv.slice(2));
+if (hook === null) serve();
+else await hook;

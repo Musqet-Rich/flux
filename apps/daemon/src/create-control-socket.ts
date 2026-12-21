@@ -15,7 +15,8 @@ import { prControl } from './pr-control.ts';
 // The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `choices` and
 // `push` (flux_choices and flux_push, § 3) and
 // `pr.status` (flux_pr, ADR 0063 § 7)
-// on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0063 § 4.1); `flux pair` calls `pair` and `flux devices rm` calls
+// on it from inside an agent session, its Stop hook mode `stop.check` (ADR 0063 § 4.1) and its
+// PreToolUse hook mode `tool.check` (§ 6.5); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
 // (ADR 0059). Nothing here is reachable from outside the box, and the socket is 0600, so only the
 // daemon's own user can reach it.
@@ -95,6 +96,9 @@ export type ControlRequest =
   // The report gate's Stop hook (ADR 0063 § 4.1): may the running turn end? An older hook's
   // `tail` (its last assistant message) is accepted and ignored.
   | { type: 'stop.check'; session: string }
+  // The compaction guard's PreToolUse hook (ADR 0063 § 6.5): may the running turn make this call?
+  // `path` is the call's `file_path`, when it names one.
+  | { type: 'tool.check'; session: string; tool: string; path?: string }
   // flux_pr (pr-control.ts, ADR 0063 § 7): one PR's last polled state, subscribing the caller.
   // `repo` is `owner/name`; `timeoutMs` (held to 90 seconds) bounds the wait for a first read.
   | { type: 'pr.status'; session: string; repo: string; number: number; timeoutMs?: number }
@@ -228,6 +232,8 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return isBroadcast(v);
     case 'stop.check':
       return filled(v['session']);
+    case 'tool.check':
+      return filled(v['session']) && filled(v['tool']) && isOptional(v['path'], isString);
     case 'pair':
       return true;
     case 'devices.rm':

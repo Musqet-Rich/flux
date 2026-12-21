@@ -23,6 +23,7 @@ const supervisorWith = (refusal: string | null): Supervisor => ({
   holds: () => false,
   holdsOperator: () => false,
   refusal: () => refusal,
+  toolCalled: () => ({ sinceWarning: null, overDeny: false }),
   resume: () => Promise.resolve(),
   provenance: () => [],
   interrupted: () => false,

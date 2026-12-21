@@ -52,7 +52,7 @@ const claudeSpawn =
   (options: SpawnOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const role = spawnInputs.appended(options, record);
-    const settings = options.stopHook?.(options.sessions, request.session);
+    const settings = options.hookSettings?.(options.sessions, request.session);
     options.claudeAccount?.(request.session);
     const ask = spawnInputs.hasAsk(options, request.session);
     return spawnClaude({

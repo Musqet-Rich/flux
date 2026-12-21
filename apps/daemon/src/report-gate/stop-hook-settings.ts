@@ -1,22 +1,20 @@
 import type { SessionStore } from '../create-session-store.ts';
-import { fluxMcpEntry } from '../flux-mcp-entry.ts';
+import type { HookGroup } from '../agent-hook-settings.ts';
+import { agentHookCommand } from '../agent-hook-command.ts';
 import { isGated } from './is-gated.ts';
 
-// The `--settings` value that installs the report gate's Stop hook (ADR 0063 § 4.1), or undefined
-// when the gate does not cover the session, which then spawns exactly as before. Checked at every
-// spawn and resume. The hook is the installed flux-mcp entry with `--stop-hook`, run by the
-// daemon's own Node, so no new release asset is needed and a self-update replaces it in place.
-// `--settings` adds it alongside the operator's own hooks (fixtures/claude/README-routing.md).
-
-// Claude runs a hook command through the shell; a data dir may hold a space.
-const quoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\''`)}'`;
+// The report gate's Stop hook (ADR 0063 § 4.1), or none when the gate does not cover the session.
+// Checked at every spawn and resume, as part of the session's `--settings` (agent-hook-settings.ts).
 
 export const stopHookSettings =
   (controlSocket: string, gate?: boolean) =>
-  (sessions: Pick<SessionStore, 'get'>, session: string): string | undefined => {
-    if (!isGated(sessions, sessions.get(session), gate)) return undefined;
-    const words = [process.execPath, fluxMcpEntry(), '--stop-hook'];
-    const flags = ['--session', session, '--socket', controlSocket];
-    const command = [...words, ...flags].map((word) => quoted(word)).join(' ');
-    return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } });
-  };
+  (sessions: Pick<SessionStore, 'get'>, session: string): HookGroup[] | undefined =>
+    isGated(sessions, sessions.get(session), gate)
+      ? [
+          {
+            hooks: [
+              { type: 'command', command: agentHookCommand('--stop-hook', controlSocket, session) },
+            ],
+          },
+        ]
+      : undefined;

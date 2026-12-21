@@ -3,28 +3,41 @@ import { computed, ref, watch } from 'vue';
 
 import { contextThresholds as t } from './context-thresholds.ts';
 
-// The two context thresholds in the Flux settings form (ADR 0042 § 20): a session's tab is
-// marked amber above the first and red above the second, and the box nudges it to save its
-// notes and compact at each. Typed in thousands of tokens. The text is kept as typed, so a field
-// mid-edit is not rewritten under the caret; each valid number goes up as tokens, and `problem`
-// tells the form why the pair would be refused, so its Save stays off meanwhile.
+// The context marks in the Flux settings form (ADR 0042 § 20, ADR 0063 § 6.5): a session's tab
+// is marked amber above the first and red above the second; the box warns the session at amber
+// and compacts it at the turn's end, and stops its tool calls above the third. Typed in
+// thousands of tokens. The text is kept as typed, so a field mid-edit is not rewritten under the
+// caret; each valid number goes up as tokens, and `problem` tells the form why the marks would be
+// refused, so its Save stays off meanwhile.
 
-// A box that has not stored a threshold sends none; the field then shows the box's default.
+// A box that has not stored a threshold sends none; the field then shows the box's default. A
+// box that does not take the stop mark sends no `deny`, and its field is not shown.
 const props = withDefaults(
-  defineProps<{ high?: number | undefined; red?: number | undefined; disabled: boolean }>(),
+  defineProps<{
+    high?: number | undefined;
+    red?: number | undefined;
+    deny?: number | undefined;
+    disabled: boolean;
+  }>(),
   {
     high: t.defaults.high,
     red: t.defaults.red,
+    deny: undefined,
   },
 );
 const emit = defineEmits<{
   'update:high': [tokens: number];
   'update:red': [tokens: number];
+  'update:deny': [tokens: number];
   problem: [problem: string | null];
 }>();
 
-const highText = ref(String(t.toThousands(props.high)));
-const redText = ref(String(t.toThousands(props.red)));
+type Mark = 'high' | 'red' | 'deny';
+const shown = (tokens: number | undefined): string =>
+  tokens === undefined ? '' : String(t.toThousands(tokens));
+const highText = ref(shown(props.high));
+const redText = ref(shown(props.red));
+const denyText = ref(shown(props.deny));
 // The box's value changing under an untouched field (another device saved) shows here.
 watch(
   () => props.high,
@@ -38,26 +51,39 @@ watch(
     if (t.fromThousands(redText.value) !== tokens) redText.value = String(t.toThousands(tokens));
   },
 );
+watch(
+  () => props.deny,
+  (tokens) => {
+    if (tokens !== undefined && t.fromThousands(denyText.value) !== tokens) {
+      denyText.value = shown(tokens);
+    }
+  },
+);
 
 // A field left as the box sent it stands for the box's own number, not its rounding, so a value
 // another device set off the thousand (200,400 against 200,600) never reads as a refusal.
 const tokensOf = (text: string, stored: number): number | null =>
   text === String(t.toThousands(stored)) ? stored : t.fromThousands(text);
 const problem = computed(() =>
-  t.problem(tokensOf(highText.value, props.high), tokensOf(redText.value, props.red)),
+  t.problem(
+    tokensOf(highText.value, props.high),
+    tokensOf(redText.value, props.red),
+    props.deny === undefined ? undefined : tokensOf(denyText.value, props.deny),
+  ),
 );
 const invalid = computed(() => problem.value !== null);
 watch(problem, (p) => emit('problem', p), { immediate: true });
 
-const typed = (which: 'high' | 'red', text: string): void => {
-  if (which === 'high') highText.value = text;
-  else redText.value = text;
+const texts = { high: highText, red: redText, deny: denyText };
+const typed = (which: Mark, text: string): void => {
+  texts[which].value = text;
   const tokens = t.fromThousands(text);
   if (tokens === null) return;
   if (which === 'high') emit('update:high', tokens);
-  else emit('update:red', tokens);
+  else if (which === 'red') emit('update:red', tokens);
+  else emit('update:deny', tokens);
 };
-const onInput = (which: 'high' | 'red', event: Event): void => {
+const onInput = (which: Mark, event: Event): void => {
   if (event.target instanceof HTMLInputElement) typed(which, event.target.value);
 };
 </script>
@@ -94,6 +120,22 @@ const onInput = (which: 'high' | 'red', event: Event): void => {
         :aria-invalid="invalid"
         :aria-describedby="invalid ? 'flux-context-problem' : undefined"
         @input="onInput('red', $event)"
+      />
+      <span class="unit">k tokens</span>
+    </label>
+    <label v-if="deny !== undefined" class="level">
+      <span class="name">Stop tools above</span>
+      <input
+        id="flux-context-deny"
+        type="number"
+        inputmode="numeric"
+        min="51"
+        step="1"
+        :value="denyText"
+        :disabled="disabled"
+        :aria-invalid="invalid"
+        :aria-describedby="invalid ? 'flux-context-problem' : undefined"
+        @input="onInput('deny', $event)"
       />
       <span class="unit">k tokens</span>
     </label>

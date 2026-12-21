@@ -7,7 +7,7 @@ import type { SupervisorPoolOptions } from './create-supervisor-pool.ts';
 import { detectAgents } from './detect-agents.ts';
 import { createOpencodeConfig } from './opencode/create-opencode-config.ts';
 import { piExtensionPath } from './pi/pi-extension-path.ts';
-import { stopHookSettings } from './report-gate/stop-hook-settings.ts';
+import { agentHookSettings } from './agent-hook-settings.ts';
 
 // Everything about the harness binaries (not their config files, that is create-harness-config.ts) the daemon resolves once at start: which ones exist, and
 // the spawn-time options the supervisor pool needs for each (ADR 0007, ADR 0008, ADR 0016).
@@ -30,7 +30,7 @@ export interface AgentCommands {
   agents: HarnessKind[];
   pool: Pick<
     SupervisorPoolOptions,
-    'claudeCommand' | 'claudeDir' | 'pi' | 'opencode' | 'mcpConfig' | 'stopHook' | 'env'
+    'claudeCommand' | 'claudeDir' | 'pi' | 'opencode' | 'mcpConfig' | 'hookSettings' | 'env'
   >;
   // Drops what the agent kept for a session once it is archived: pi's session file (Claude's
   // transcript stays; ADR 0007 reads it as a source).
@@ -67,7 +67,7 @@ export const createAgentCommands = (input: AgentCommandsInput): AgentCommands =>
     ...(input.claudeCommand === undefined ? {} : { claudeCommand: input.claudeCommand }),
     claudeDir: input.claudeDir,
     mcpConfig: createMcpConfig({ dataDir: input.dataDir, controlSocket: input.controlSocket }),
-    stopHook: stopHookSettings(input.controlSocket, input.chainGate),
+    hookSettings: agentHookSettings(input.controlSocket, input.chainGate),
     pi: {
       sessionDir: join(input.dataDir, 'pi-sessions'),
       extension: piExtensionPath(),

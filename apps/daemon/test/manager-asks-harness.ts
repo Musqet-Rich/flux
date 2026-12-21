@@ -44,6 +44,7 @@ const fakeSupervisor =
     holds: () => holds,
     holdsOperator: () => false,
     refusal: () => null,
+    toolCalled: () => ({ sinceWarning: null, overDeny: false }),
     resume: () => Promise.resolve(),
     provenance: () => [],
     interrupted: () => false,

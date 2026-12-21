@@ -72,9 +72,10 @@ export interface SupervisorPoolOptions {
     ask?: boolean,
     managed?: boolean,
   ) => string;
-  // The `--settings` that installs the report gate's Stop hook (ADR 0063 § 4.1), decided from the
-  // store at each Claude spawn and resume; undefined leaves the spawn as it always was.
-  stopHook?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;
+  // The `--settings` that installs a Claude session's agent hooks (agent-hook-settings.ts: the
+  // compaction guard's and the report gate's), decided from the store at each spawn and resume;
+  // undefined leaves the spawn as it always was.
+  hookSettings?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;
   // Records the account Claude Code is logged in as for the session, at each Claude spawn and
   // resume (account/create-account-usage.ts); absent in tests that skip it.
   claudeAccount?: (session: string) => void;

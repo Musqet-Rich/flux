@@ -164,7 +164,7 @@ test('a clear forgets the size and re-arms red', () => {
 test('a threshold change re-levels every session silently and sends each its mark', () => {
   const { tracker, settings, frames, sessions, summary } = setup();
   tracker.reading('s1', 170_000);
-  settings.set({ contextHighTokens: 200_000 });
+  settings.set({ contextHighTokens: 200_000, contextDenyTokens: 250_000 });
   tracker.relevelAll();
   expect(summary('s1')?.contextLevel).toBe('ok');
   // s2 has no size, so it is not sent.

@@ -86,6 +86,11 @@ export interface ContextSequence {
   refusal: (tool: SequenceTool) => string | null;
   // A main-agent reading was taken: the running turn may be due its warning (ADR 0063 § 6.2).
   reading: () => Promise<void>;
+  // The compaction guard is checking a tool call the running turn is about to make (ADR 0063 §
+  // 6.5): the calls since the warning, this one counted (null when none is pending), and whether
+  // the context is over the deny threshold. A `chain` manager, and a box with warnings off, are
+  // never guarded.
+  toolCalled: () => { sinceWarning: number | null; overDeny: boolean };
   // Whether a manager's `/compact` can run now: no sequence under way, and a session that can run
   // one (Claude, not archived, its worktree there).
   managerReady: () => boolean;
@@ -144,6 +149,8 @@ export interface Warned {
   notes: NotesStamp | null;
   sources: (readonly string[])[];
   carried: boolean;
+  // Tool calls the compaction guard has checked since the warning went (ADR 0063 § 6.5).
+  calls: number;
 }
 
 export interface Seq {

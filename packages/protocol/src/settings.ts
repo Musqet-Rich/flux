@@ -19,6 +19,11 @@ export interface FluxSettings {
   // whichever it leaves out (`bad_params` otherwise).
   contextHighTokens?: number;
   contextRedTokens?: number;
+  // Above this many tokens the box's compaction guard denies every tool call but `flux_report`
+  // at once (ADR 0063 § 6.5); default 200k. Optional so a new device's guard passes against an
+  // older daemon; the daemon that has it always sends it. A patch needs it above
+  // `contextHighTokens`, judged against the stored value if it leaves that out.
+  contextDenyTokens?: number;
   // The routing kill switch (ADR 0042 § 15), on by default: off returns the box to flat
   // notifications. Sent, and accepted in a patch, only once `chain` can be set.
   routing?: boolean;
@@ -161,6 +166,7 @@ const fluxKeys = [
   'notifyOnDone',
   'contextHighTokens',
   'contextRedTokens',
+  'contextDenyTokens',
   'routing',
   'askTool',
   'quietHours',
@@ -215,6 +221,7 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isBoolean(v['notifyOnDone']) &&
   isOptional(v['contextHighTokens'], isTokenCount) &&
   isOptional(v['contextRedTokens'], isTokenCount) &&
+  isOptional(v['contextDenyTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
   isOptional(v['askTool'], isBoolean) &&
   isOptional(v['sharedFolder'], isString) &&
@@ -230,6 +237,7 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['notifyOnDone'], isBoolean) &&
   isOptional(v['contextHighTokens'], isTokenCount) &&
   isOptional(v['contextRedTokens'], isTokenCount) &&
+  isOptional(v['contextDenyTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
   isOptional(v['askTool'], isBoolean) &&
   isOptional(v['sharedFolder'], isString) &&

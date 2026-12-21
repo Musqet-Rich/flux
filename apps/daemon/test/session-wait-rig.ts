@@ -46,6 +46,7 @@ const fakeSupervisor =
     holds: () => false,
     holdsOperator: () => false,
     refusal: () => null,
+    toolCalled: () => ({ sinceWarning: null, overDeny: false }),
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => queued.has(record.session),
