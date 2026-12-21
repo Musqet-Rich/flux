@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { VNode } from 'vue';
 
-import { renderMarkdown } from '../markdown/render-markdown.ts';
+import { sharedLinks } from '../markdown/shared-links.ts';
 
 // The main agent's bubble in progress, at the end of the timeline's rows: the reply as it streams, or the
 // thinking indicator before any text, and the indeterminate Compacting indicator while a
@@ -10,8 +10,9 @@ import { renderMarkdown } from '../markdown/render-markdown.ts';
 const props = defineProps<{ streaming: string; thinking: string | null; compacting: boolean }>();
 
 // The delta buffer renders through the same Markdown pass as the final message, so an open
-// fence is a code block from its first line and the bubble never flickers back to raw text.
-const Streaming = (): VNode => renderMarkdown(props.streaming);
+// fence is a code block from its first line and the bubble never flickers back to raw text; a
+// path into the shared folder links as it will in the final message (shared-links.ts).
+const Streaming = (): VNode => sharedLinks.render(props.streaming);
 </script>
 
 <template>

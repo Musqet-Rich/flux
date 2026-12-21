@@ -4,15 +4,15 @@ import type { VNode } from 'vue';
 import { computed, ref } from 'vue';
 
 import { sharedLinks } from '../markdown/shared-links.ts';
-import type { HeldState } from '../store/held-writes.ts';
 import { describeEvent } from './describe-event.ts';
-import type { FetchFile } from './event-view.ts';
+import EventCard from './EventCard.vue';
+import type { FetchFile, HeldState } from './event-view.ts';
 import FileOffer from './FileOffer.vue';
 import Icon from './Icon.vue';
 import MessageBody from './MessageBody.vue';
 import MessageMenu from './MessageMenu.vue';
 
-// One entry of the session timeline. Every event type renders as one of ten shapes
+// One entry of the session timeline. Every event type renders as one of eleven shapes
 // (describe-event.ts, event-view.ts) so the template stays a switch on `kind`; the detail (tool
 // input/output) opens on tap, a `link` opens in a new tab, a `warning` keeps its text (hook
 // stderr) behind a disclosure, a `divider` rules across the timeline where the agent's context
@@ -20,8 +20,9 @@ import MessageMenu from './MessageMenu.vue';
 // subagent's final report (what the parent actually read) behind a disclosure, rendered as
 // Markdown like any reply. A message bubble carries a menu (MessageMenu) and, when it answers an
 // earlier message, that message's first line as a chip (`quote`, looked up by the parent) that
-// scrolls to it. A signal row (a task, a PR, a failed hook, a compaction) opens with its icon. A
-// notify that asked to ring the phone ends with a quiet mark: pushed, or not pushed (ADR 0061). A
+// scrolls to it; a message a manager sent names it above the text. A signal row (a task, a PR, a failed hook, a compaction) opens with its icon. A
+// `card` is a report or an open (EventCard, ADR 0063). A push, or a notify that asked to ring
+// the phone, ends with a quiet mark: pushed, held, or not pushed (ADR 0061, ADR 0063 § 3). A
 // `offered` row is a file the agent offered (ADR 0036), drawn as a download card (FileOffer) when
 // the parent passes the fetch it needs, and as a plain note of its name otherwise. The card is
 // keyed by the file: rows are keyed by `seq`, which is per session, so without it a card switched
@@ -64,14 +65,6 @@ const detail = computed(() => (expanded.value && hasDetail.value ? json(view.val
 const toggle = (): void => {
   expanded.value = !expanded.value;
 };
-// The push mark's longer reading, for a pointer that hovers it (ADR 0061 § 1). A push logged in
-// quiet hours or a mute is held until they end, and a later one can replace it, so "pushed" does
-// not promise the phone rang yet.
-const pushTitle = computed(() =>
-  view.value.pushed === true
-    ? 'Pushed to your phone, or held until quiet hours or a mute ends'
-    : 'The agent asked for a push, but none was sent to your phone',
-);
 const isMessage = computed(() => view.value.kind === 'user' || view.value.kind === 'assistant');
 const offered = computed(() => (view.value.kind === 'offered' ? (view.value.file ?? null) : null));
 const offeredThumb = computed(() =>
@@ -101,6 +94,7 @@ const quoteLine = computed(
     >
       <Icon name="reply" /> {{ quoteLine }}
     </button>
+    <span v-if="view.sender !== undefined" class="sender">{{ view.sender }}</span>
     <MessageBody
       v-if="isMessage"
       :text="view.text"
@@ -118,6 +112,7 @@ const quoteLine = computed(
       :fetch-file="fetchFile"
     />
     <span v-else-if="offered !== null" class="note">{{ offeredName }}</span>
+    <EventCard v-else-if="view.kind === 'card' && view.card !== undefined" :card="view.card" />
     <template v-else-if="view.kind === 'tool'">
       <button type="button" class="summary" :disabled="!hasDetail" @click="toggle">
         {{ view.text }}
@@ -158,8 +153,9 @@ const quoteLine = computed(
     >
     <span v-else class="note"
       ><template v-if="view.icon !== undefined"><Icon :name="view.icon" /> </template>{{ view.text
-      }}<span v-if="view.pushed !== undefined" class="pushed" :title="pushTitle"
-        ><template v-if="view.pushed"> · <Icon name="bell" /> pushed</template
+      }}<span v-if="view.push !== undefined" class="pushed" :title="view.push.title"
+        ><template v-if="view.push.state === 'pushed'"> · <Icon name="bell" /> pushed</template
+        ><template v-else-if="view.push.state === 'held'"> · <Icon name="held" /> held</template
         ><template v-else> · not pushed</template></span
       ></span
     >
@@ -231,6 +227,20 @@ const quoteLine = computed(
   opacity: 0.7;
   outline: 1px dashed currentcolor;
   outline-offset: -3px;
+}
+
+/* A manager's message names its sender above the text (a broadcast's text says it is one). */
+.sender {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  opacity: 0.85;
+}
+
+/* A card spans the timeline, up to a readable width. */
+.card {
+  align-self: center;
+  width: min(100%, 36rem);
 }
 
 /* A file the agent offered sits on the agent's side, as wide as a reply may be. */

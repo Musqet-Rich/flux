@@ -113,6 +113,16 @@ const send = async (): Promise<void> => {
   if (props.reply !== null) emit('unreply');
 };
 
+// A quick reply goes as a message of its own: the draft stays in the box, and the box keeps
+// the focus (QuickReplies), taking it back from a button pressed from the keyboard; a tap leaves
+// it, or the phone's keyboard would open. A history walk in the box ends, as a send ends it.
+const sendChoice = (text: string, keyboard: boolean): Promise<boolean> => {
+  recall.done();
+  if (keyboard) box.value?.focus();
+  emit('sent');
+  return props.store.sendChoice(props.session, text);
+};
+
 // Dismissed here, an offer is gone from this device; resent from anywhere, from all. One restored
 // into the box is hidden while the box holds it, and back if the draft is lost (a reload, or
 // the box emptied), since the draft lives in memory only.
@@ -209,8 +219,9 @@ const nav = (event: KeyboardEvent): boolean => {
 
 // Up and Down at the edge of the text recall the session's past messages (useCommandHistory),
 // after the slash list has had the arrows and before the send key has the Enter.
+const events = computed(() => props.store.state.logs[props.session]?.events ?? []);
 const recall = useCommandHistory(
-  () => props.store.state.logs[props.session]?.events ?? [],
+  () => events.value,
   () => draft.value,
   box,
 );
@@ -265,6 +276,8 @@ const sendHint = computed(
       :attachments="draft.attachments"
       :offers="shownOffers"
       :restoring="restoring"
+      :events="events"
+      :send-choice="sendChoice"
       @restore="restore"
       @dismiss="store.dismissDraft(session, $event)"
       @remove-comment="remove"

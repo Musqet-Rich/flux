@@ -1,13 +1,14 @@
 import type { FluxEvent, KnownEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
+import { describeCards } from './describe-cards.ts';
 import { describePrChange } from './describe-pr-change.ts';
 import { describeRouting } from './describe-routing.ts';
 import { dropReason } from './drop-reason.ts';
 import type { EventView } from './event-view.ts';
 
 // What one timeline event looks like (EventItem.vue draws it): every event type becomes one of
-// the ten `kind`s of EventView, with its one line of text, what a tap opens, its tone, and for
+// the `kind`s of EventView, with its one line of text, what a tap opens, its tone, and for
 // Claude Code's own signals (a task, a PR, a failed hook, a compaction) the icon that marks the
 // row (ADR 0029). Pure, so the mapping is testable without mounting the component. Chains of
 // `if` rather than a switch on `type`: the type-aware exhaustiveness rule wants every one of the
@@ -60,12 +61,18 @@ const droppedNote = (payload: WriteDropped): EventView => {
 
 // A notify; an urgent `blocked` (ADR 0060 § 4) is marked so, and one the box took as a plain
 // `blocked` because the session had just had an urgent push says it was demoted. Whether it rang
-// the phone (ADR 0061 § 1) rides along as `pushed`: true for an urgent or `push: true`, false for
-// `notPushed` (the agent asked and the box did not ring), absent when nobody asked.
+// the phone (ADR 0061 § 1) rides along as its push mark: pushed for an urgent or `push: true`,
+// unsent for `notPushed` (the agent asked and the box did not ring), absent when nobody asked.
+// Only an older box logs one now (ADR 0063 § 2); it still renders.
 type Notify = Extract<KnownEvent, { type: 'notify' }>['payload'];
-const pushMark = ({ urgent, push, notPushed }: Notify): Pick<EventView, 'pushed'> => {
-  if (urgent === true || push === true) return { pushed: true };
-  return notPushed === true ? { pushed: false } : {};
+// A notify cannot tell a held push from a rung one, so `pushed` says both.
+const pushMark = ({ urgent, push, notPushed }: Notify): Pick<EventView, 'push'> => {
+  if (urgent === true || push === true) {
+    const title = 'Pushed to your phone, or held until quiet hours or a mute ends';
+    return { push: { state: 'pushed', title } };
+  }
+  const title = 'The agent asked for a push, but none was sent to your phone';
+  return notPushed === true ? { push: { state: 'unsent', title } } : {};
 };
 const notifyNote = (payload: Notify): EventView => {
   const { level, summary, urgent, demoted } = payload;
@@ -218,12 +225,14 @@ export const describeEvent = (event: FluxEvent, self = false): EventView => {
   if (!fluxEvent.isKnown(event) || event.type === 'raw') return opaque(event.type, event.payload);
   if (event.type === 'msg.user' && self) return fromBox(event.payload.text);
   if (event.type === 'msg.user') {
-    const { text, replyTo, attachments } = event.payload;
+    const { text, replyTo, attachments, from } = event.payload;
+    const manager = from?.startsWith('manager:') === true ? from.slice('manager:'.length) : null;
     return {
       kind: 'user',
       text,
       detail: undefined,
       tone: null,
+      ...(manager === null ? {} : { sender: `From manager session ${manager}` }),
       ...(replyTo === undefined ? {} : { replyTo }),
       ...(attachments === undefined ? {} : { attachments }),
     };
@@ -245,5 +254,5 @@ export const describeEvent = (event: FluxEvent, self = false): EventView => {
     const { summary, output, ok } = event.payload;
     return { kind: 'tool', text: summary, detail: output, tone: ok ? 'ok' : 'error' };
   }
-  return describeSignal(event) ?? describeNote(event);
+  return describeSignal(event) ?? describeCards(event) ?? describeNote(event);
 };
