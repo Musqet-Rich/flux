@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { expect, test, vi } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
+import { until } from '../../test/until.ts';
 import type { RouterHistory } from '../router/create-router.ts';
 import { createRouter } from '../router/create-router.ts';
 import DaemonPicker from './DaemonPicker.vue';
@@ -36,6 +37,7 @@ const stubs = {
   ArchivedSessions: true,
   StatusBar: true,
   CommandRunner: true,
+  SpendView: true,
 };
 
 const helpSummary = {
@@ -73,6 +75,31 @@ test('the command-runner button opens the runner view (ADR 0026)', async () => {
   await button.trigger('click');
   expect(router.current.route).toMatchObject({ name: 'runner' });
   expect(wrapper.find('command-runner-stub').exists()).toBe(true);
+  box.store.stop();
+});
+
+test('the Spend button shows once the box answers spend.read and opens the page', async () => {
+  const since = { today: '2026-12-21T00:00:00Z', week: '2026-12-15T00:00:00Z' };
+  const box = await pairedStore([], {
+    'spend.read': () => ({ accounts: [], leads: [], unmanaged: [], since }),
+  });
+  const router = createRouter(memoryHistory());
+  const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
+  await until(() => box.store.state.spend !== null);
+  await flushPromises();
+  await wrapper.get('button[aria-label="Spend"]').trigger('click');
+  expect(router.current.route).toEqual({ name: 'spend' });
+  expect(wrapper.find('spend-view-stub').exists()).toBe(true);
+  box.store.stop();
+});
+
+test('a daemon without spend.read shows no Spend button', async () => {
+  const box = await pairedStore([]);
+  const router = createRouter(memoryHistory());
+  const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
+  await until(() => box.store.state.spend === 'none');
+  await flushPromises();
+  expect(wrapper.find('button[aria-label="Spend"]').exists()).toBe(false);
   box.store.stop();
 });
 
