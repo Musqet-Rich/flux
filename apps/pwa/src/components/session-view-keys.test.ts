@@ -7,7 +7,7 @@ import SessionView from './SessionView.vue';
 
 // The session screen's keyboard: Esc is the Stop button from the keyboard, only while the agent
 // runs, once per press, never for an IME's Escape, and not for one something open has already
-// taken (a menu, the slash list, the help modal, the Rename…/Delete… forms, the image overlay),
+// taken (a menu, the slash list, the Rename…/Delete… forms, the image overlay),
 // nor for one pressed in the pane beside the chat on a wide screen (ADR 0033).
 
 const escapeKey = 'Escape';

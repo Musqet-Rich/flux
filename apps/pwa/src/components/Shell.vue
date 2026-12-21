@@ -15,10 +15,11 @@ import TreeSidebar from './TreeSidebar.vue';
 // routed screen in the middle with the session tree's sidebar beside it from 48rem
 // (TreeSidebar), status at the bottom.
 
-// Loaded on demand: the runner and the Spend page are rarely-opened screens, and this also keeps
-// Shell within its dependency budget (a static import would make it one over).
+// Loaded on demand: the runner, the Spend page and the Help page are rarely-opened screens, and
+// this also keeps Shell within its dependency budget (a static import would make it one over).
 const CommandRunner = defineAsyncComponent(() => import('./CommandRunner.vue'));
 const SpendView = defineAsyncComponent(() => import('./SpendView.vue'));
+const HelpView = defineAsyncComponent(() => import('./HelpView.vue'));
 
 const props = defineProps<{ store: Store; router: Router }>();
 
@@ -76,6 +77,7 @@ const enablePush = (): void => {
     @runner="go({ name: 'runner' })"
     @settings="go({ name: 'settings' })"
     @spend="go({ name: 'spend' })"
+    @help="go({ name: 'help' })"
   />
   <div class="frame">
     <TreeSidebar
@@ -110,6 +112,12 @@ const enablePush = (): void => {
         v-else-if="route.name === 'spend'"
         :store="store"
         @back="go({ name: 'sessions' })"
+      />
+      <HelpView
+        v-else-if="route.name === 'help'"
+        :store="store"
+        @back="go({ name: 'sessions' })"
+        @created="openSession($event.session)"
       />
       <SessionScreens v-else :store="store" :route="route" @go="go" />
     </main>

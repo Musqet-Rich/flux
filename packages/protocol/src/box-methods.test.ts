@@ -32,6 +32,8 @@ const params: [keyof BoxMethods, unknown, boolean][] = [
     true,
   ],
   ['pwa.sample', { level: 'amber', cause: 'change' }, false],
+  ['manual.read', {}, true],
+  ['manual.read', { x: 1 }, false],
 ];
 
 test.each(params)('%s params %j accepted=%s', (method, value, expected) => {

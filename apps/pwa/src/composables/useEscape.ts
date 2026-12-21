@@ -4,10 +4,10 @@ import { onScopeDispose, watch } from 'vue';
 import { escapeStack } from '../components/escape-stack.ts';
 
 // Escape closes a sheet, a modal or a popup from wherever the focus is: a button, the composer
-// behind it or, in the help modal, nowhere while its textarea is disabled during a send. So the
-// closers listen on the document, one listener among them (components/escape-stack.ts), and the one
-// registered last, the thing on top (the help modal over a rename sheet, the menu reopened over
-// it), is the only one an Escape closes. Consumed (`preventDefault`), so the session screen's
+// behind it or nowhere, as when a sheet's only field is disabled during a send. So the closers
+// listen on the document, one listener among them (components/escape-stack.ts), and the one
+// registered last, the thing on top (the menu reopened over a rename sheet), is the only one an
+// Escape closes. Consumed (`preventDefault`), so the session screen's
 // Esc, which stops the agent (SessionView), lets it pass; and an Escape already consumed below,
 // by the composer's slash list, or cancelling an IME composition, closes nothing. A closer is
 // live for the component's life, or, given `open`, while that is true (useDismiss); registered
