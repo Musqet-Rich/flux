@@ -49,12 +49,29 @@ export interface SettingsStoreOptions {
 // as it stands, and judged as it is.
 const oldHelpDeny = ['Bash', 'Edit', 'Write'];
 
+// The seeded role before ADR 0063 § 10 removed flux_help, so a saved Help Agent still holding it
+// word for word is upgraded at start; one the operator edited is kept.
+const oldHelpRole =
+  "You are the flux help agent. Answer the operator's natural-language questions about flux " +
+  'plainly and briefly. Use the flux_help tool to look things up in the manual rather than ' +
+  "guessing. If the flux_help tool doesn't cover the question, consult the project's public " +
+  'repository at https://github.com/Musqet-Rich/flux — use WebFetch to read a specific file or ' +
+  'page there, and WebSearch only to find where something lives — then answer plainly. You ' +
+  'cannot change their machine.';
+
+// Likewise its role from before flux_help was removed (ADR 0063 § 10): upgraded only while it is
+// still the seeded text word for word.
 const upgradeHelpAgent = (agent: AgentSpec): AgentSpec => {
+  if (agent.name !== helpAgentSpec.name) return agent;
   const list = agent.tools?.mode === 'deny' ? (agent.tools.list ?? []) : [];
   const old = list.length === oldHelpDeny.length && oldHelpDeny.every((t) => list.includes(t));
-  return agent.name === helpAgentSpec.name && old
-    ? { ...agent, tools: helpAgentSpec.tools }
-    : agent;
+  const staleRole = agent.role === oldHelpRole;
+  if (!old && !staleRole) return agent;
+  return {
+    ...agent,
+    ...(old ? { tools: helpAgentSpec.tools } : {}),
+    ...(staleRole ? { role: helpAgentSpec.role } : {}),
+  };
 };
 
 const key = 'flux';

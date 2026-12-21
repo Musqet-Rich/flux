@@ -3,14 +3,14 @@ import { semver } from '@flux/protocol';
 import type { ManualSection } from './manual.ts';
 import type { WhatsNewSection } from './whats-new.ts';
 
-// Two readings of the what's-new source (whats-new.ts, ADR 0051): the `flux_help` topic and the
+// Two readings of the what's-new source (whats-new.ts, ADR 0051): the `flux help` topic and the
 // short note appended to the message after a self-update. The third, the release notes' section,
 // is whats-new-release.ts, kept apart so the release script's plain-Node import stays small.
 // `Unreleased` is never shown as a version: it is on main, not in a release.
 
 // Released versions the topic shows: the running one and a few before it.
 const TOPIC_VERSIONS = 4;
-// Bullets the note after an update carries before it points to `flux_help`.
+// Bullets the note after an update carries before it points to `flux help`.
 const NOTE_BULLETS = 5;
 
 const released = (sections: readonly WhatsNewSection[]): WhatsNewSection[] =>
@@ -60,7 +60,7 @@ const since = (
   return [
     heading(from, shown),
     list(bullets.slice(0, NOTE_BULLETS)),
-    ...(more > 0 ? [`And ${more} more: call flux_help with "what's new".`] : []),
+    ...(more > 0 ? [`And ${more} more: run \`flux help what's new\` on the box.`] : []),
   ].join('\n');
 };
 

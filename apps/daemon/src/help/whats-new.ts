@@ -1,5 +1,5 @@
 // What's new in each release, for agents and the operator (ADR 0051). The one maintained source:
-// it is BUNDLED INTO THE BINARY like manual.ts (docs/ does not ship), so `flux_help` and the
+// it is BUNDLED INTO THE BINARY like manual.ts (docs/ does not ship), so `flux help` and the
 // message after a self-update read it, and the release workflow reads it through
 // scripts/whats-new.mjs for the release notes. Newest first.
 //
@@ -33,6 +33,7 @@ export const whatsNew: WhatsNewSection[] = [
       'flux_send replaces flux_session_send and flux_session_broadcast: `to` is a session id, a list of ids, or "children". A send to several sessions reaches each labelled as a broadcast, not to be relayed.',
       'flux_read replaces flux_sessions_list, flux_session_read and flux_events_read. No target lists your children with each last report in full; a target gives its digest; full: true gives the logged events in full.',
       'A merge conflict on a watched PR now shows in its session as its own row.',
+      "flux_help is gone. Every session's prompt carries a short role card naming its role, its tools and how it reports, and the manual it points to is a Markdown file the daemon writes to manual.md in its data directory at each start.",
       'With many sessions, the session list scrolls on its own: New session and Archived stay in reach, and the open session is scrolled into view when the list opens.',
       'A session you delete from now on no longer stays under Archived. One deleted before this update, or whose worktree was removed by hand, is still listed until you delete it.',
     ],

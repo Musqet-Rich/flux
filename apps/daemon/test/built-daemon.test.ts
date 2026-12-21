@@ -316,5 +316,7 @@ test('a second flux daemon on the same data dir refuses with exit 3; SIGTERM sto
   expect(exit.code).toBe(0);
   expect(exit.stderr).toContain('SIGTERM, stopping');
   await expect(access(join(dir, 'daemon.lock'))).rejects.toThrow('ENOENT');
+  // ADR 0063 § 10: the built daemon wrote the manual every role card names, from its own bundle.
+  expect(await readFile(join(dir, 'manual.md'), 'utf8')).toContain('\n## Reusing a Builder\n');
   await rm(dir, { recursive: true, force: true });
 });

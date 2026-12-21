@@ -28,17 +28,13 @@ test('a session outside the tree, or unknown, gets nothing appended', () => {
   expect(chainPrompt(sessions, 'gone')).toBeUndefined();
 });
 
-test('a captain gets its depth, the report format and the PR-wait line, not the manager lines', () => {
+// The report rule itself is on the role card (role-card.test.ts, ADR 0063 § 10.2).
+test('a captain gets its depth, its manager and the PR-wait line, not the manager lines', () => {
   const text = prompt('cap');
   expect(text).toContain('You are at depth 2 of the Flux command chain');
   expect(text).toContain('You report to manager session gen.');
-  // ADR 0049: a child cannot tell its manager's send from the operator's, so it always reports,
-  // and ADR 0063 § 5.1: with flux_report, whose two typed fields alone wake its manager.
-  expect(text).toContain('End every turn with one flux_report, replies to the operator included');
-  expect(text).toContain('Nothing in status or next is read for that');
   expect(text).not.toContain('flux_notify');
   expect(text).not.toContain('your reply is the status');
-  expect(text).toContain('Your reply still carries the same status.');
   // § 22's line last, pointing at the PR subscription rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
@@ -56,10 +52,8 @@ test('a general reports to the marshal, and learns how wakes work and its role l
   expect(text).toContain('You report to manager session fm.');
   expect(text).not.toMatch(/flux_ask|flux_notify/u);
   expect(text).toContain("Answer a child's question with flux_send.");
-  expect(text).toContain(
-    'A message labelled "Broadcast from <session> to N sessions" went to several sessions at ' +
-      'once: act on it yourself and do not relay it to the sessions under you.',
-  );
+  // The broadcast rule is on the Lead's role card (role-card.test.ts).
+  expect(text).not.toContain('Broadcast from');
   expect(text).toContain('How wakes work');
   expect(text).toContain('any needs other than none');
   expect(text).toContain('a restart');
