@@ -23,9 +23,9 @@ import { tierTools } from './tier-tools.ts';
 // Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env. Started
 // with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
 // carries both servers so a release needs no extra asset.
-// Started with --managed (a session with a manager) its floor also lists flux_report (ADR 0063 § 4);
+// Started with --managed (a session with a parent) its floor also lists flux_report (ADR 0063 § 4);
 // without it, a top-level session's, flux_choices and flux_push (§ 3) instead (tier-tools.ts).
-// Started with --stop-hook it is instead the report gate's Stop hook (ADR 0042 § 19,
+// Started with --stop-hook it is instead the report gate's Stop hook (ADR 0063 § 4.1,
 // report-gate/run-stop-hook.ts), run once per stop and exiting.
 
 const { isString, isRecord, isArrayOf, isOneOf } = guards;

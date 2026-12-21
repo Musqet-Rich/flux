@@ -16,7 +16,7 @@ import { prControl } from './pr-control.ts';
 // The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `choices` and
 // `push` (flux_choices and flux_push, § 3), `compact` and
 // `pr.status`/`pr.wait` (the PR tools, ADR 0045)
-// on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0042 § 19); `flux pair` calls `pair` and `flux devices rm` calls
+// on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0063 § 4.1); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
 // (ADR 0059). Nothing here is reachable from outside the box, and the socket is 0600, so only the
 // daemon's own user can reach it.
@@ -92,9 +92,9 @@ export type ControlRequest =
       children: true;
       report?: ReportMode;
     }
-  // The report gate's Stop hook (ADR 0042 § 19): may the running turn end? `tail` is the hook's
-  // last assistant message.
-  | { type: 'stop.check'; session: string; tail?: string }
+  // The report gate's Stop hook (ADR 0063 § 4.1): may the running turn end? An older hook's
+  // `tail` (its last assistant message) is accepted and ignored.
+  | { type: 'stop.check'; session: string }
   // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
   // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
   // A status's `timeoutMs` (held to its 90 seconds) bounds one re-issued after a restart.
@@ -245,7 +245,7 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'session.broadcast':
       return isBroadcast(v);
     case 'stop.check':
-      return filled(v['session']) && isOptional(v['tail'], isString);
+      return filled(v['session']);
     case 'pair':
       return true;
     case 'devices.rm':

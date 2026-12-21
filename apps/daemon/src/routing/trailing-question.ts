@@ -9,7 +9,8 @@ type Notify = EventPayloads['notify'];
 // mid-text never trips it; trailing `*`, `_` and backticks are stripped first. It counts only when
 // the turn has no ask after its last notify and no notify whose `needs:` is other than `none`,
 // since then the question is already structured.
-// Returns the question line, which the daemon treats as the turn's `needs:`, or null.
+// Returns the question line, which the router treats as the turn's `needs:`, or null. The report
+// gate no longer reads it (ADR 0063 § 4.1); it goes with the typed wake rules (build slice 6).
 
 export interface TrailingInput {
   // The assistant text after the turn's last notify (the whole reply when it has none).
