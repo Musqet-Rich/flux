@@ -109,7 +109,8 @@ export const escalationSides = (o: Options, edges: EscalationEdges): EscalationS
       const head = `"${titleOf(o, manager)}" is down: its wake turn crashed. Send to it to bring it back.`;
       const lines = waiting.join('; ');
       const more = `${String(waiting.length)} waiting for you: ${lines}`;
-      const summary = waiting.length === 0 ? head : entryText.clip(`${head} ${more}`);
+      // The lines are entry text, escaped already, and only the operator reads a push: cut alone.
+      const summary = waiting.length === 0 ? head : entryText.cut(`${head} ${more}`, entryText.cap);
       send({ session: manager, type: 'notify', summary });
     },
     rateLimited: (held) => {

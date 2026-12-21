@@ -124,6 +124,15 @@ test("two children's wakes gone up stay two entries, beside the manager's own re
   ]);
 });
 
+test('paused and stuck entries about one child never fold into each other or a report', () => {
+  const h = busy();
+  h.add({ id: 'p1', kind: 'paused', text: 'one' });
+  h.add({ id: 'p2', kind: 'paused', text: 'two' });
+  h.add({ id: 's1', kind: 'stuck', text: 'three' });
+  h.add({ id: 'd1', text: 'four' });
+  expect(h.states()).toEqual({ p1: 'queued', p2: 'queued', s1: 'queued', d1: 'queued' });
+});
+
 test('a wake taken runs no clock, a ride or a paced wake', () => {
   const ride = deliveryHarness();
   ride.add({ id: 'r1' });
