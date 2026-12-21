@@ -70,11 +70,11 @@ const tool = (name: string, input: Record<string, unknown>): Promise<unknown> =>
 test('a chain manager’s tools are a plain manager’s, with no report', async () => {
   const chain = await listed(['--manager']);
   expect(paramsOf(chain, 'flux_open')).not.toContain('report');
-  // ADR 0063 slice 16: no `fresh` until slice 21 builds its refusals.
-  expect(paramsOf(chain, 'flux_send')).toEqual(['to', 'text']);
+  // ADR 0063 slice 21: `fresh`, with its refusals (manager/reuse-gate.ts).
+  expect(paramsOf(chain, 'flux_send')).toEqual(['to', 'text', 'fresh']);
   expect(paramsOf(chain, 'flux_read')).toEqual(['target', 'full']);
   const plain = await listed(['--manager']);
-  expect(paramsOf(plain, 'flux_send')).toEqual(['to', 'text']);
+  expect(paramsOf(plain, 'flux_send')).toEqual(['to', 'text', 'fresh']);
   expect(paramsOf(plain, 'flux_read')).toEqual(['target', 'full']);
 });
 

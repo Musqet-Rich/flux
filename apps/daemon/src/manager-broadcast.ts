@@ -14,7 +14,7 @@ import { textLines } from './manager/text-lines.ts';
 // that gets one acts on it rather than relaying it as a fresh order of its own. The tool side is
 // manager-send-tool.ts.
 
-const { isRecord, isInteger } = guards;
+const { isRecord, isInteger, isArrayOf, isString } = guards;
 
 type Broadcast = Extract<ControlRequest, { type: 'session.broadcast' }>;
 type Send = Extract<ManagerRequest, { type: 'session.send' }>;
@@ -27,6 +27,11 @@ interface Outcome {
   reason?: string;
   // A `/compact` kept for a busy session (ADR 0056), counted as held.
   queued?: true;
+  // Builder reuse (ADR 0063 § 13): cleared first, or unarchived to take it.
+  fresh?: true;
+  revived?: true;
+  // Who sent each held write the clear dropped (manager/reuse-gate.ts).
+  dropped?: string[];
 }
 
 // Enough for a manager's own children several times over; a bigger fan-out is a mistake.
@@ -84,13 +89,19 @@ const outcomeOf = (target: string, result: unknown): Outcome => {
   const record = isRecord(result) ? result : {};
   if (record['queued'] === 'compact') return { target, outcome: 'held', queued: true };
   const seq = isInteger(record['seq']) ? { seq: record['seq'] } : {};
-  if (record['deferred'] !== 'context') return { target, outcome: 'sent', ...seq };
+  const reuse = {
+    ...(record['fresh'] === true ? { fresh: true as const } : {}),
+    ...(record['revived'] === true ? { revived: true as const } : {}),
+    ...(isArrayOf(record['dropped'], isString) ? { dropped: record['dropped'] } : {}),
+  };
+  if (record['deferred'] !== 'context') return { target, outcome: 'sent', ...seq, ...reuse };
   const tokens = record['contextTokens'];
   return {
     target,
     outcome: 'held',
     ...seq,
     ...(isInteger(tokens) ? { contextTokens: tokens } : {}),
+    ...reuse,
   };
 };
 
@@ -106,6 +117,7 @@ const sendOne = async (
       session: request.session,
       target,
       text: request.text,
+      ...(request.fresh === true ? { fresh: true as const } : {}),
       ...(label === undefined ? {} : { label }),
     });
     return outcomeOf(target, result);
