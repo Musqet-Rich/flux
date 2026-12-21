@@ -150,14 +150,7 @@ test('the build is flux, flux-mcp and the pi extension, resolved beside each oth
     },
   });
   // No FLUX_REPORT_TOOL: a top-level session's, with flux_choices and flux_push (ADR 0063 § 3).
-  expect(names).toEqual([
-    'flux_ask',
-    'flux_notify',
-    'flux_choices',
-    'flux_push',
-    'flux_pr',
-    'flux_pr_wait',
-  ]);
+  expect(names).toEqual(['flux_ask', 'flux_notify', 'flux_choices', 'flux_push', 'flux_pr']);
 });
 
 test('flux daemon rejects an insecure FLUX_RELAY_URL', async () => {

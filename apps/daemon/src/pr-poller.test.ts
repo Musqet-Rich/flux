@@ -205,7 +205,7 @@ test('the PR tools: `polled` resolves true at the next poll, fetched or failed, 
   expect(await h.poller.polled()).toBe(false);
 });
 
-// A cancelled flux_pr_wait (its MCP call cancelled, its control connection closed) must not sit
+// A cancelled flux_pr (its MCP call cancelled, its control connection closed) must not sit
 // in the list until the next poll, which under a backoff may be half an hour away.
 test('the PR tools: a `polled` whose signal aborts leaves the list and is never woken', async () => {
   const h = prPollerHarness();

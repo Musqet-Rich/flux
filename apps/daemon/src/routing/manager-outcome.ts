@@ -18,9 +18,6 @@ export interface ManagerFacts {
   nothingDue: boolean;
   // The turn has no `operator` provenance, so § 19's report gate applied to it.
   gated: boolean;
-  // The manager waits on a PR (ADR 0058 § 5): its quiet-subtree `stopped` is digest, since the
-  // wait's own send will wake it.
-  waiting?: boolean;
 }
 
 // `wake`: the turn's provenance includes `wake`, so a passing `info` is the manager's progress.
@@ -32,9 +29,8 @@ const of = (o: TurnOutcome, t: TurnTally, m: ManagerFacts, wake: boolean): TurnO
       t.reply?.text ?? '',
       t.notifies.map((n) => n.summary),
     );
-    // A `stopped` asks nothing (classify-turn.ts), so it wakes, but not while it waits on a PR,
-    // whose own send will wake it.
-    return { ...o, kind: 'stopped', waking: m.waiting !== true, text };
+    // A `stopped` asks nothing (classify-turn.ts), so it wakes.
+    return { ...o, kind: 'stopped', waking: true, text };
   }
   return o.kind === 'info' && wake ? o : null;
 };

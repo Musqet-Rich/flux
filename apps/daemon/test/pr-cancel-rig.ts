@@ -33,7 +33,6 @@ const serve = (
   signal: AbortSignal,
 ): Promise<unknown> => {
   if (request.type === 'pr.status') return prControl.status(options, request, signal);
-  if (request.type === 'pr.wait') return prControl.wait(options, request, signal);
   return Promise.reject(new DaemonError('bad_params', `${request.type} is not a PR verb`));
 };
 

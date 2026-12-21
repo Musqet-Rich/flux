@@ -108,7 +108,7 @@ const read = (sessions: Sessions, event: FluxEvent, now: number): boolean => {
 const lapse = (s: Session): number =>
   s.held ?? (s.idleSince === null ? Infinity : s.idleSince + lapseMs);
 
-// A turn that runs is busy whatever it is doing, a long tool call (a `flux_pr_wait`) included.
+// A turn that runs is busy whatever it is doing, a long tool call included.
 const isBusy = (s: Session, now: number, pending: boolean): boolean =>
   s.state === 'running' ||
   s.warned === 'sent' ||

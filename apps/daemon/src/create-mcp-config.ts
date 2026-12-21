@@ -24,7 +24,7 @@ const serverEntry = (args: string[], socket: string, session: string) => ({
 // so a Builder (ADR 0063 § 1), which tree/place-session.ts never makes a manager, gets none.
 // When false the config is byte-identical to a non-manager build (a single `flux` server).
 // `chain` (ADR 0042 § 3) starts both servers with --chain: the floor drops flux_ask and the manager
-// tools gain `report` and `brief`; when false neither server's arguments change. `ask` false (the
+// tools gain `report`; when false neither server's arguments change. `ask` false (the
 // operator's ask-tool switch off) starts the `flux` server with --no-ask, which drops flux_ask from
 // the floor; a chain manager's --chain already does, so it is not repeated there. `managed` (the
 // session has a parent, ADR 0063 § 4) starts the `flux` server with --managed, which lists

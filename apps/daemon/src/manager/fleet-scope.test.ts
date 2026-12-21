@@ -8,7 +8,7 @@ import { listFleet } from './list-fleet.ts';
 import type { FleetFilter } from './fleet-filter.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
-// `flux_sessions_list`'s scope and filters (ADR 0046 § 4). The default scope, also named by
+// `flux_read`'s list scope and filters (ADR 0046 § 4). The default scope, also named by
 // `children: true`, is the caller's children by opener or parent. `mgr` works in /r/app and opened
 // `kid` (idle, /r/other), `run` (running, /r/app) and `old` (archived, /r/app). `mate` (idle,
 // /r/app) and `busy` (running, /r/other) are someone else's, and so is `gone` (archived, /r/other).

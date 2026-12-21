@@ -21,8 +21,8 @@ const setup = (holds = false) => {
   return h;
 };
 
-const brief = (h: ReturnType<typeof setup>, session: string, target: string) =>
-  h.handle({ type: 'session.read', session, target, brief: true });
+const read = (h: ReturnType<typeof setup>, session: string, target: string) =>
+  h.handle({ type: 'session.read', session, target });
 
 test('a chain manager gets no flux_ask: the box refuses it before logging any question', async () => {
   const h = setup();
@@ -65,30 +65,6 @@ test('a broadcast records its sender on every copy', async () => {
   ]);
 });
 
-test('a brief read returns the state and the last report only, cut at 600 characters', async () => {
-  const h = setup();
-  const read = async (): Promise<string> => {
-    const result = (await h.handle({
-      type: 'session.read',
-      session: 'fm',
-      target: 'cap',
-      brief: true,
-    })) as { digest: string };
-    return result.digest;
-  };
-  await expect(read()).resolves.toBe('cap is idle; no report yet');
-  h.log.append('cap', { type: 'notify', payload: { level: 'info', summary: 'early' } });
-  const summary = `status: done\nneeds: none / next: ${'x'.repeat(700)}`;
-  const { seq } = h.log.append('cap', { type: 'notify', payload: { level: 'done', summary } });
-  const digest = await read();
-  expect(digest).toMatch(
-    new RegExp(`^cap is idle; last report \\(done, seq ${String(seq)}\\): status: done needs`, 'u'),
-  );
-  expect(digest).toMatch(/x… \(\d+ more characters\)$/u);
-  expect(digest.length).toBeLessThanOrEqual(600);
-  expect(digest).not.toContain('early');
-});
-
 test('a captain under a chain manager keeps flux_ask: its question is logged and answerable', async () => {
   const h = setup();
   const { askId, answered } = h.ask('cap', 'Which base?');
@@ -97,14 +73,10 @@ test('a captain under a chain manager keeps flux_ask: its question is logged and
   await expect(answered).resolves.toMatchObject({ answer: 'main' });
 });
 
-test('brief is refused for a plain manager and outside a general’s reach', async () => {
+test('a read outside a general’s reach is refused; the field marshal reads its general', async () => {
   const h = setup();
-  await expect(brief(h, 'mgr', 'kid')).rejects.toThrow(/brief is only for chain managers/u);
-  await expect(brief(h, 'gen', 'cap')).rejects.toThrow(/outside your reach/u);
-  await expect(brief(h, 'fm', 'gen')).resolves.toMatchObject({
-    digest: 'gen is idle; no report yet',
-    count: 0,
-  });
+  await expect(read(h, 'gen', 'cap')).rejects.toThrow(/outside your reach/u);
+  await expect(read(h, 'fm', 'gen')).resolves.toMatchObject({ count: 0 });
 });
 
 test('a send held while its target compacts still records its sender row', async () => {
@@ -118,31 +90,4 @@ test('a send held while its target compacts still records its sender row', async
     }),
   ).resolves.toMatchObject({ deferred: 'context' });
   expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm' });
-});
-
-// A brief of a report that is all four-byte emoji after `lead`.
-const emojiBrief = async (lead: string): Promise<string> => {
-  const h = setup();
-  const summary = `${lead}${'🚀'.repeat(400)}`;
-  h.log.append('cap', { type: 'notify', payload: { level: 'info', summary } });
-  return ((await brief(h, 'fm', 'cap')) as { digest: string }).digest;
-};
-
-test('a brief cut never splits a surrogate pair', async () => {
-  // One of the two lands its cut between the halves of a pair, whatever the prefix's length.
-  const digests = [await emojiBrief(''), await emojiBrief('x')];
-  expect(digests.map((d) => d.isWellFormed())).toEqual([true, true]);
-  expect(Math.max(...digests.map((d) => d.length))).toBeLessThanOrEqual(600);
-});
-
-test('with the chain gate shut, even a chain session may not name brief', async () => {
-  const h = managerAsksHarness({ gate: false });
-  h.sessions.create({
-    ...row,
-    session: 'fm',
-    worktree: '/w/fm',
-    manager: true,
-    chain: true,
-  });
-  await expect(brief(h, 'fm', 'own')).rejects.toThrow(/brief is only for chain managers/u);
 });

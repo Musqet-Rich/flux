@@ -57,8 +57,6 @@ export interface LateOptions extends DigestFlushOptions {
   // run only while the gate is open and routing on, and `forget` cancels one.
   tasks: Pick<OpenTasks, 'lapsesAt'>;
   schedule: (run: () => void, ms: number) => Timer;
-  // The manager waits on a PR (ADR 0058 § 5): its late `stopped` is digest; a late `done` wakes.
-  waiting: (session: string) => boolean;
   marks: {
     late: (session: string) => string | null;
     setLate: (session: string, json: string | null) => void;
@@ -96,7 +94,7 @@ const draftOf = (o: LateOptions, r: TurnRecord, parent: string, manager: string)
   const held = o.inbox
     .entries(parent, ['queued', 'in_flight'])
     .some((e) => e.child === manager && e.waking);
-  return { ...base, kind: 'stopped', waking: !r.repeat && !held && !o.waiting(manager) };
+  return { ...base, kind: 'stopped', waking: !r.repeat && !held };
 };
 
 const cancel = (st: State, manager: string): void => {

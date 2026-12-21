@@ -9,8 +9,8 @@ import { openDatabase } from '../open-database.ts';
 import { createAttention } from './create-attention.ts';
 import { lastReport } from './last-report.ts';
 
-// Each session's last report with its kind (ADR 0046 § 2): the rule over the notify level and the
-// ask, the summary it keeps, and the row that keeps it across a restart.
+// Each session's last report with its kind (ADR 0046 § 2): the rule over a flux_report, the notify
+// level and the ask, the summary it keeps, and the row that keeps it across a restart.
 
 const notify = (level: 'info' | 'done' | 'blocked', summary: string): KnownEvent => ({
   session: 's1',
@@ -40,31 +40,30 @@ test.each([
   expect(lastReport.of(notify(level, summary))).toEqual({ kind, summary: line });
 });
 
-test('an ask is a question, its first line the summary', () => {
-  expect(lastReport.of(ask)).toEqual({
-    kind: 'question',
-    summary: 'Merge it now?',
+// ADR 0063 § 2: a flux_report is kept whole, however long, for `flux_read` to show in full.
+test.each([
+  ['done', 'done'],
+  ['blocked', 'blocked'],
+  ['question', 'question'],
+  ['progress', 'progress'],
+  ['later', 'progress'],
+] as const)('a %s flux_report is a %s report, kept whole', (given, kind) => {
+  const status = `PR #210 merged\n${long}`;
+  const event: KnownEvent = {
+    session: 's1',
+    seq: 7,
+    ts: '2026-12-05T10:02:00.000Z',
+    type: 'report',
+    payload: { kind: given, status, needs: 'manager', next: 'pick the next slice' },
+  };
+  expect(lastReport.of(event)).toEqual({
+    kind,
+    summary: `${status} / needs: manager / next: pick the next slice`,
   });
 });
 
-const reportEvent = (kind: string, status: string): KnownEvent => ({
-  session: 's1',
-  seq: 7,
-  ts: 'x',
-  type: 'report',
-  payload: { kind, status, needs: 'none', next: '' },
-});
-// ADR 0063 § 4: a flux_report carries its kind and status typed; a kind a later box might send
-// reads as progress, and the status is clipped to one line like any summary.
-test('a flux_report is its own kind, its status the summary', () => {
-  expect(lastReport.of(reportEvent('blocked', ' no key '))).toEqual({
-    kind: 'blocked',
-    summary: 'no key',
-  });
-  expect(lastReport.of(reportEvent('later', 'x'))).toEqual({
-    kind: 'progress',
-    summary: 'x',
-  });
+test('an ask is a question, its first line the summary', () => {
+  expect(lastReport.of(ask)).toEqual({ kind: 'question', summary: 'Merge it now?' });
 });
 
 test("a subagent's notify and any other event are no report", () => {

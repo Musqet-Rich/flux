@@ -137,27 +137,25 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the eight manager tools and forwards list and open', async () => {
+test('advertises the six manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
   const list = await server.call('tools/list');
   const tools = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
   expect(tools).toEqual([
-    'flux_sessions_list',
+    'flux_read',
     'flux_open',
     'flux_session_send',
     'flux_update',
-    'flux_session_read',
     'flux_session_answer',
-    'flux_events_read',
     'flux_session_broadcast',
   ]);
-  const listed = await server.call('tools/call', { name: 'flux_sessions_list', arguments: {} });
+  const listed = await server.call('tools/call', { name: 'flux_read', arguments: {} });
   // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
   // count the default scope hid closes the list.
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden. Pass all: true to list them.)',
+    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden.)',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_open',
@@ -223,8 +221,8 @@ test('forwards send, update, read and answer to the control socket with readable
   });
   expect(text(closed)).toBe('Archived s2 (reversible; the operator can reopen it)');
   const read = await server.call('tools/call', {
-    name: 'flux_session_read',
-    arguments: { target: 's2', limit: 5 },
+    name: 'flux_read',
+    arguments: { target: 's2' },
   });
   expect(text(read)).toBe('user: hi');
   const answered = await server.call('tools/call', {
@@ -240,7 +238,7 @@ test('forwards send, update, read and answer to the control socket with readable
   expect(requests).toEqual([
     { type: 'session.send', session: 'm1', target: 's2', text: 'go' },
     { type: 'session.update', session: 'm1', target: 's2', archive: true },
-    { type: 'session.read', session: 'm1', target: 's2', limit: 5 },
+    { type: 'session.read', session: 'm1', target: 's2' },
     { type: 'session.answer', session: 'm1', target: 's2', askId: 'a1', answer: 'yes' },
   ]);
   server.close();
@@ -319,78 +317,31 @@ test('a daemon-side rejection is surfaced as an error result, not a crash', asyn
   server.close();
 });
 
-test('flux_events_read forwards only the given filters, lowers a limit past the cap', async () => {
+test('flux_read with full reads the events, of the target or of the whole reach', async () => {
   const server = start();
-  const all = await server.call('tools/call', { name: 'flux_events_read', arguments: {} });
+  const all = await server.call('tools/call', { name: 'flux_read', arguments: { full: true } });
   expect(text(all)).toBe('Events (…): 0');
-  await server.call('tools/call', {
-    name: 'flux_events_read',
-    arguments: {
-      session: 's2',
-      kinds: ['notify', 'reply'],
-      level: 'blocked',
-      since: '2026-12-04T09:00:00Z',
-      limit: 500,
-    },
-  });
+  // A model sends null for an optional it leaves out, and false for full means the digest.
+  await server.call('tools/call', { name: 'flux_read', arguments: { target: 's2', full: true } });
+  await server.call('tools/call', { name: 'flux_read', arguments: { target: null, full: false } });
   expect(requests).toEqual([
     { type: 'events.read', session: 'm1' },
-    {
-      type: 'events.read',
-      session: 'm1',
-      target: 's2',
-      kinds: ['notify', 'reply'],
-      level: 'blocked',
-      since: '2026-12-04T09:00:00Z',
-      limit: 200,
-    },
+    { type: 'events.read', session: 'm1', target: 's2' },
+    { type: 'sessions.list', session: 'm1' },
   ]);
   server.close();
 });
 
 // A bad argument gets a message saying what is wanted, and nothing reaches the daemon.
-test('flux_sessions_list forwards only the given filters, one state as a list (ADR 0046 § 4)', async () => {
+test('flux_read refuses bad arguments before any request', async () => {
   const server = start();
-  const calls = [
-    { repo: 'flux', state: 'idle', children: true },
-    { state: ['running', 'waiting_user'], all: true, children: false },
-  ];
-  await Promise.all(
-    calls.map((args) => server.call('tools/call', { name: 'flux_sessions_list', arguments: args })),
-  );
-  expect(requests.toSorted((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual([
-    { type: 'sessions.list', session: 'm1', repo: 'flux', state: ['idle'], children: true },
-    { type: 'sessions.list', session: 'm1', state: ['running', 'waiting_user'], all: true },
-  ]);
-  const bad = [
-    { state: 'asleep' },
-    { state: [] },
-    { repo: '' },
-    { all: 'yes' },
-    { children: true, all: true },
-  ];
+  const bad = [{ target: '' }, { target: 3 }, { full: 'yes' }];
   const replies = await Promise.all(
-    bad.map((args) => server.call('tools/call', { name: 'flux_sessions_list', arguments: args })),
+    bad.map((args) => server.call('tools/call', { name: 'flux_read', arguments: args })),
   );
   for (const reply of replies) {
     expect(reply['result']).toMatchObject({ isError: true });
-    expect(text(reply)).toMatch(/^flux_sessions_list wants: /u);
-  }
-  expect(requests).toHaveLength(2);
-  server.close();
-});
-
-test('flux_events_read refuses bad arguments before any request', async () => {
-  const server = start();
-  const bad = [{ kinds: ['tool'] }, { kinds: [] }, { level: 'urgent' }, { since: 'yesterday' }];
-  const replies = await Promise.all(
-    [...bad, { limit: 0 }, { session: '' }].map((args) =>
-      server.call('tools/call', { name: 'flux_events_read', arguments: args }),
-    ),
-  );
-  for (const reply of replies) {
-    expect(reply['result']).toMatchObject({ isError: true });
-    expect(text(reply)).toMatch(/^flux_events_read wants: /u);
+    expect(text(reply)).toMatch(/^flux_read wants: /u);
   }
   expect(requests).toEqual([]);
   server.close();

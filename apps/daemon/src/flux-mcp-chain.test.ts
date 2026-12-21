@@ -80,30 +80,20 @@ test('--no-ask (the ask-tool switch off) drops flux_ask from the floor and keeps
 });
 
 // The `report: each | batch` modes are gone (ADR 0063 § 5.1): no manager tool takes them.
-test('a chain manager’s read takes brief and no tool takes report; a plain manager’s are unchanged', async () => {
+test('a chain manager’s tools are a plain manager’s, with no report', async () => {
   const chain = await listed(['--manager', '--chain']);
   expect(paramsOf(chain, 'flux_open')).not.toContain('report');
   expect(paramsOf(chain, 'flux_session_send')).toEqual(['target', 'text']);
   expect(paramsOf(chain, 'flux_session_broadcast')).not.toContain('report');
-  expect(paramsOf(chain, 'flux_session_read')).toContain('brief');
+  expect(paramsOf(chain, 'flux_read')).toEqual(['target', 'full']);
   const plain = await listed(['--manager']);
   expect(paramsOf(plain, 'flux_session_send')).toEqual(['target', 'text']);
-  expect(paramsOf(plain, 'flux_session_read')).toEqual(['target', 'limit']);
+  expect(paramsOf(plain, 'flux_read')).toEqual(['target', 'full']);
 });
 
-test('brief is forwarded to the box; an old report argument is not', async () => {
-  await tool('flux_session_send', {
-    target: 'c1',
-    text: 'go',
-    report: 'batch',
-  });
-  await tool('flux_open', {
-    repo: '/r',
-    branch: 'b',
-    harness: 'claude',
-    report: 'batch',
-  });
-  await tool('flux_session_read', { target: 'c1', brief: true });
+test('an old report argument is not forwarded to the box', async () => {
+  await tool('flux_session_send', { target: 'c1', text: 'go', report: 'batch' });
+  await tool('flux_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
   await tool('flux_session_broadcast', { text: 'go', targets: ['c1'], report: 'each' });
   expect(requests).toEqual([
     { type: 'session.send', session: 'fm', target: 'c1', text: 'go' },
@@ -114,7 +104,6 @@ test('brief is forwarded to the box; an old report argument is not', async () =>
       branch: 'b',
       harness: 'claude',
     },
-    { type: 'session.read', session: 'fm', target: 'c1', brief: true },
     { type: 'session.broadcast', session: 'fm', text: 'go', targets: ['c1'] },
   ]);
 });

@@ -24,9 +24,8 @@ export interface Judge {
   repeat: (question: Question) => boolean;
   // § 6's structural completion: a `chain` manager's turn that left its subtree quiet.
   completion: boolean;
-  // The session waits on a PR (ADR 0058 § 5): a missing report, its quiet-subtree `stopped` and
-  // its idle are digest (classify-turn.ts, manager-outcome.ts, route-drafts.ts).
-  waiting?: boolean;
+  // The session is subscribed to a PR (turn-sources.ts): its idle is digest (route-drafts.ts).
+  subscribed?: boolean;
 }
 
 export interface TurnOutcome {
@@ -68,14 +67,7 @@ const classify = (t: TurnTally, wake: boolean, judge: Judge) => {
       ? 'repeat'
       : null;
   const { completion } = judge;
-  const waiting = judge.waiting === true;
-  const c = classifyTurn({
-    notifies,
-    wake,
-    completion,
-    paused: t.paused,
-    waiting,
-  });
+  const c = classifyTurn({ notifies, wake, completion, paused: t.paused });
   return { c, asked };
 };
 

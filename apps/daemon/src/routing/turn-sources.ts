@@ -29,8 +29,9 @@ export interface PartsOptions extends QuietParts {
   newId: () => string;
   tree: () => TreeIndex;
   covers: (manager: string, session: string) => boolean;
-  // The session has a pending background `flux_pr_wait` (ADR 0058 § 5): its quiet is digest.
-  waiting: (session: string) => boolean;
+  // The session is subscribed to a PR (a `pr_watch` row, ADR 0063 § 7): ending its turn idle is
+  // how it waits, so its idle alone wakes no one. Its turns are judged as any other's.
+  subscribed: (session: string) => boolean;
 }
 
 // A write's sender: its `report_sends` row's manager, or the operator; null for neither (a nudge

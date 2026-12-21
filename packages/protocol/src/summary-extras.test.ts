@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { SessionSummary } from './rpc-methods.ts';
 import { rpcResults } from './rpc-results.ts';
 
-// The session's account and usage, its manager flag, "was under" hint and background PR wait, on
+// The session's account and usage, its manager flag, "was under" hint and PR subscription, on
 // `SessionSummary`, as the device's guard takes them: all optional, `kind` loose so a later kind
 // still passes, the windows checked as `rate_limit`'s are.
 

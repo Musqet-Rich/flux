@@ -3,17 +3,13 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
 
-import { prControlRig } from '../test/pr-control-rig.ts';
 import { controlRestartRig } from '../test/control-restart-rig.ts';
 import { controlLost } from './control-lost.ts';
-import type { PrAnswer } from './pr-control.ts';
-import { prToolsText } from './pr-tools-text.ts';
+import { prTools } from './pr-tools.ts';
 
 // A daemon restart under a call to the real flux-mcp binary: its control socket closes mid-call
-// and listens again at the same path. A wait (flux_pr_wait)
-// reconnects, asks again with the time it has left and returns the real answer; a call with an
-// effect is told the daemon went and may not have done it, and is not made again. The waits'
-// "not back in time" path runs on a fake clock in wait-again.test.ts.
+// and listens again at the same path. No call is made again: one with an effect is told the daemon
+// went and may not have done it, and flux_pr, a read, is told to read again.
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 
@@ -39,41 +35,16 @@ const mcp = (socketPath: string, args: string[], session: string) => {
   return { call };
 };
 
-const result = (id: number, text: string) => ({
-  jsonrpc: '2.0',
-  id,
-  result: { content: [{ type: 'text', text }] },
-});
-
 const failure = (id: number, text: string) => ({
   jsonrpc: '2.0',
   id,
   result: { content: [{ type: 'text', text }], isError: true },
 });
 
-test('flux_pr_wait cut off by a restart asks the next daemon again and returns its answer', async () => {
-  const { h, daemon } = await controlRestartRig.prDaemon();
-  const args = { pr: 'o/r#7', until: 'merged', sha: 'abc1234', timeoutMinutes: 20 };
-  const replied = mcp(daemon.path, [], 's1').call(1, 'flux_pr_wait', args);
-  const first = await daemon.arrival(0);
-  await daemon.stop();
-  expect(await first.answer).toMatchObject({ outcome: 'timeout' });
-  await daemon.start();
-  const second = await daemon.arrival(1);
-  await prControlRig.settle();
-  await h.poller.tick();
-  // The same wait, sha and all, with no more than the time it had left, from its first start.
-  expect(second.request).toMatchObject({ ...first.request, timeoutMs: expect.any(Number) });
-  expect(Number(Reflect.get(second.request, 'timeoutMs'))).toBeLessThanOrEqual(20 * 60_000);
-  expect(first.request).not.toHaveProperty('since');
-  expect(second.request).toHaveProperty('since', expect.any(Number));
-  h.github.set('o/r#7', { state: 'MERGED' });
-  await prControlRig.settle();
-  await h.poller.tick();
-  const answer = (await second.answer) as PrAnswer;
-  expect(answer.outcome).toBe('met');
-  expect(await replied).toEqual(result(1, prToolsText(answer, 'merged')));
-  await daemon.stop();
+const result = (id: number, text: string) => ({
+  jsonrpc: '2.0',
+  id,
+  result: { content: [{ type: 'text', text }] },
 });
 
 test.each([
@@ -93,3 +64,14 @@ test.each([
     await daemon.stop();
   },
 );
+
+test('flux_pr cut off by a restart says to read again, as a result, and is not retried', async () => {
+  const daemon = await controlRestartRig.daemon(() => new Promise(() => {}));
+  const replied = mcp(daemon.path, [], 's1').call(1, 'flux_pr', { pr: 'o/r#7' });
+  await daemon.arrival(0);
+  await daemon.stop();
+  expect(await replied).toEqual(result(1, prTools.reread));
+  await daemon.start();
+  expect(daemon.count()).toBe(1);
+  await daemon.stop();
+});

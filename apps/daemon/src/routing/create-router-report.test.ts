@@ -112,3 +112,18 @@ test("a Lead's progress report is digest, and late completion never judges that 
   t.append('c', 'session.state', { state: 'idle' });
   expect(t.entries('fm').map((e) => [e.child, e.kind, e.waking])).toEqual([['g', 'info', false]]);
 });
+
+// ADR 0063 § 7: a PR subscription changes nothing for a typed report. Its progress is digest with
+// no idle flag, its done still wakes, and its unreported turn still wakes once.
+test("a subscribed Builder's reports wake by the table alone", () => {
+  const rig = quietRig.create();
+  const t = routerHarness(true, { ...rig.options, subscribed: () => true });
+  reported(t, 'c', fromG(t), { kind: 'progress', needs: 'none' });
+  reported(t, 'c', fromG(t), { kind: 'done', needs: 'none' });
+  t.turn('c', fromG(t));
+  expect(shape(t, 'g')).toEqual([
+    ['c', 'info', false, false],
+    ['c', 'done', true, false],
+    ['c', 'stopped', true, true],
+  ]);
+});

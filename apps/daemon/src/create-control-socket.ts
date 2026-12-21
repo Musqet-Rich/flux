@@ -8,13 +8,12 @@ import { createInterface } from 'node:readline';
 import { managerEvents } from './manager-events.ts';
 import type { FleetFilter } from './manager/fleet-filter.ts';
 import { fleetFilter } from './manager/fleet-filter.ts';
-import type { PrUntil } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
 // The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `choices` and
 // `push` (flux_choices and flux_push, § 3), `compact` and
-// `pr.status`/`pr.wait` (the PR tools, ADR 0045)
+// `pr.status` (flux_pr, ADR 0063 § 7)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0063 § 4.1); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
 // (ADR 0059). Nothing here is reachable from outside the box, and the socket is 0600, so only the
@@ -41,7 +40,8 @@ export type ControlRequest =
   // `flux_choices` and `flux_push` (ADR 0063 § 3, operator-tools.ts): a top-level session's calls.
   | ({ type: 'choices'; session: string } & ChoicesPayload)
   | { type: 'push'; session: string; text: string }
-  // `flux_sessions_list` (ADR 0046 § 4): the filters, each optional (manager/fleet-filter.ts).
+  // `flux_read` with no target (ADR 0063 § 2); the filters (ADR 0046 § 4), each optional, are
+  // the box's, no tool sends them now (manager/fleet-filter.ts).
   | ({ type: 'sessions.list'; session: string } & FleetFilter)
   | {
       type: 'session.open';
@@ -58,16 +58,17 @@ export type ControlRequest =
   | { type: 'session.send'; session: string; target: string; text: string }
   // `flux_update` (ADR 0063 § 2): a new title, an archive, or both (manager/update-target.ts).
   | { type: 'session.update'; session: string; target: string; title?: string; archive?: true }
-  // `brief` (ADR 0042 § 8): the target's last report only.
-  | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
+  // `flux_read` with a target (ADR 0063 § 2, manager/read-target.ts).
+  | { type: 'session.read'; session: string; target: string; limit?: number }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
   | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
-  // `flux_events_read`: logged events of one session (`target`) or all, filtered (manager-events.ts).
+  // `flux_read` with `full` (ADR 0063 § 2): logged events of one session (`target`) or all,
+  // filtered (manager-events.ts).
   | {
       type: 'events.read';
       session: string;
       target?: string;
-      kinds?: ('notify' | 'reply' | 'state')[];
+      kinds?: ('report' | 'notify' | 'reply' | 'state')[];
       level?: 'info' | 'done' | 'blocked';
       since?: string;
       limit?: number;
@@ -79,24 +80,9 @@ export type ControlRequest =
   // The report gate's Stop hook (ADR 0063 § 4.1): may the running turn end? An older hook's
   // `tail` (its last assistant message) is accepted and ignored.
   | { type: 'stop.check'; session: string }
-  // The Flux PR tools (pr-control.ts, ADR 0045): one PR's last polled state, or a wait on it.
-  // `repo` is `owner/name`; `sha` names the head a `checks` or `clean` wait is for.
-  // A status's `timeoutMs` (held to its 90 seconds) bounds one re-issued after a restart.
+  // flux_pr (pr-control.ts, ADR 0063 § 7): one PR's last polled state, subscribing the caller.
+  // `repo` is `owner/name`; `timeoutMs` (held to 90 seconds) bounds the wait for a first read.
   | { type: 'pr.status'; session: string; repo: string; number: number; timeoutMs?: number }
-  | {
-      type: 'pr.wait';
-      session: string;
-      repo: string;
-      number: number;
-      until: PrUntil;
-      sha?: string;
-      timeoutMs?: number;
-      // One re-issued after a restart (wait-again.ts): when the first began, epoch ms.
-      since?: number;
-      // ADR 0058: answered at once, the daemon keeping the wait and sending the session its end
-      // (create-pr-wakes.ts); its `timeoutMs` is held to a day, not an hour.
-      background?: true;
-    }
   | { type: 'pair' }
   | { type: 'devices.rm'; deviceId: string }
   // `flux send` (ADR 0059): a local script's message to `target`, written as the `script` source.
@@ -168,8 +154,7 @@ const isUpdate = (v: Record<string, unknown>): boolean =>
 const isRead = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['target']) &&
-  isOptional(v['limit'], (n): n is number => isInteger(n, 1)) &&
-  isOptional(v['brief'], (b): b is boolean => typeof b === 'boolean');
+  isOptional(v['limit'], (n): n is number => isInteger(n, 1));
 
 const isNotify = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&

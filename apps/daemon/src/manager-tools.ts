@@ -1,10 +1,8 @@
 import { guards } from '@flux/protocol';
 
-import { chainTools } from './chain-floor/chain-tools.ts';
 import { DaemonError } from './daemon-error.ts';
 import { managerBroadcast } from './manager-broadcast.ts';
-import { managerEventsTool } from './manager-events-tool.ts';
-import { managerListTool } from './manager-list-tool.ts';
+import { managerReadTool } from './manager-read-tool.ts';
 import type { Control } from './mcp-control.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
@@ -18,7 +16,7 @@ import type { Control } from './mcp-control.ts';
 const { isString, isRecord, isInteger, isOneOf } = guards;
 
 const tools = [
-  managerListTool.tool,
+  managerReadTool.tool,
   {
     name: 'flux_open',
     description:
@@ -88,25 +86,9 @@ const tools = [
     },
   },
   {
-    name: 'flux_session_read',
-    description:
-      "Read a bounded digest of ANOTHER session's recent activity (roles and short text of its last N events), followed by its newest assistant message in full (up to 20,000 characters), then any question it is waiting on (askId and question in full), enough to supervise it without its whole history. It opens with what the session is doing: its state and, while it works, the message its turn is on (seq, sender, how long ago it was delivered) or the notes or compaction step it is on, then any message held while it compacts, queued behind the turn, or waiting for a turn; then its context size, level (ok, high or red) and last compaction when known. The last assistant message is labelled when it came before the message the turn is on, or when a newer message came after it. `target` is that session's id; `limit` defaults to 40.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        target: { type: 'string', description: "The other session's id." },
-        limit: {
-          type: 'number',
-          description: 'How many recent events to digest (default 40).',
-        },
-      },
-      required: ['target'],
-    },
-  },
-  {
     name: 'flux_session_answer',
     description:
-      "Answer a question ANOTHER session is waiting on (its flux_ask). You may answer only sessions you opened; for any other, tell the operator. `target` is that session's id, `askId` the ask's id from flux_sessions_list or flux_session_read, `answer` your reply (one of the options, if it gave some). The first answer wins: if the operator, a timeout or anything else settled it first, you get already_answered.",
+      "Answer a question ANOTHER session is waiting on (its flux_ask). You may answer only sessions you opened; for any other, tell the operator. `target` is that session's id, `askId` the ask's id from flux_read, `answer` your reply (one of the options, if it gave some). The first answer wins: if the operator, a timeout or anything else settled it first, you get already_answered.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -117,7 +99,6 @@ const tools = [
       required: ['target', 'askId', 'answer'],
     },
   },
-  managerEventsTool.tool,
   {
     name: 'flux_session_broadcast',
     description:
@@ -260,7 +241,7 @@ const callTool =
   (control: Control, session: string) =>
   async (name: unknown, args: unknown): Promise<string> => {
     const input = isRecord(args) ? args : {};
-    if (name === 'flux_sessions_list') return managerListTool.call(control, session, input);
+    if (name === 'flux_read') return managerReadTool.call(control, session, input);
     if (name === 'flux_open') return openSession(control, session, input);
     if (name === 'flux_session_send' && isString(input['target']) && isString(input['text'])) {
       const result = await control({
@@ -273,28 +254,12 @@ const callTool =
     }
     if (name === 'flux_update') return updateSession(control, session, input);
     if (name === 'flux_session_answer') return answerAsk(control, session, input);
-    if (name === 'flux_events_read') return managerEventsTool.call(control, session, input);
     if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);
-    if (name === 'flux_session_read' && isString(input['target'])) {
-      const limit = isInteger(input['limit'], 1) ? { limit: input['limit'] } : {};
-      const result = await control({
-        type: 'session.read',
-        session,
-        target: input['target'],
-        ...limit,
-        ...(input['brief'] === true ? { brief: true } : {}),
-      });
-      return isRecord(result) && isString(result['digest']) ? result['digest'] : '(no digest)';
-    }
     throw new DaemonError('bad_params', `unknown or malformed tool ${String(name)}`);
   };
 
 // One value export per file (engineering.md § Code style).
-// `listed(chain)`: the tools as served, with a `chain` manager's extra parameters (ADR 0042).
-const listed = (chain: boolean): typeof tools => chainTools.listed(tools, chain);
-
 export const managerTools: {
   tools: typeof tools;
-  listed: typeof listed;
   callTool: typeof callTool;
-} = { tools, listed, callTool };
+} = { tools, callTool };

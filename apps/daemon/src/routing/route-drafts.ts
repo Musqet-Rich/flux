@@ -119,10 +119,10 @@ const copyOf = (f: TurnFacts, base: TurnOutcome, manager: string, extra: Extra):
   };
   if (!f.idle) return flushed(f, draft);
   // R4: waking, a § 19 repeat's too, since the repeat holds back the question, not the idle news,
-  // but for a `wake` turn's progress to an ancestor. A session waiting on a PR (ADR 0058 § 5) is
-  // idle by choice: its idle wakes no one.
+  // but for a `wake` turn's progress to an ancestor. A session subscribed to a PR is idle by
+  // choice, the PR's change waking it (ADR 0063 § 7): its idle wakes no one.
   const each =
-    f.judge.waiting !== true && (f.plan.kind === 'senders' || !f.provenance.includes('wake'));
+    f.judge.subscribed !== true && (f.plan.kind === 'senders' || !f.provenance.includes('wake'));
   const woke = each && !waking ? { idleWoke: true } : {};
   return flushed(f, { ...draft, idle: true, waking: waking || each, ...woke });
 };

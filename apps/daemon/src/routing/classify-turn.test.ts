@@ -55,12 +55,6 @@ test.each<[string, Partial<TurnFacts>, TurnKind, boolean, boolean]>([
   ['no report at all', {}, 'none', true, true],
   // A turn the agent paused to compact reports after it (ADR 0055).
   ['no report, paused to compact', { paused: true }, 'none', false, true],
-  // A session waiting on a PR is woken by the wait's end (ADR 0058 § 5); a blocked, a done and an
-  // unparseable report still wake.
-  ['no report, waiting on a PR', { waiting: true }, 'none', false, true],
-  ['a blocked, waiting on a PR', { waiting: true, notifies: [blocked] }, 'blocked', true, false],
-  ['a done, waiting on a PR', { waiting: true, notifies: [done] }, 'done', true, false],
-  ['an unparseable info, waiting', { waiting: true, notifies: [garbled] }, 'info', true, true],
   ['an unparseable info', { notifies: [garbled], wake: true }, 'info', true, true],
   ['an unparseable done', { notifies: [garbledDone], wake: true }, 'done', true, false],
   ['an unparseable blocked', { notifies: [n('blocked', 'help')] }, 'blocked', true, false],

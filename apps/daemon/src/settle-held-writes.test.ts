@@ -106,7 +106,7 @@ test("a PR wait's news and a script's message held are dropped and logged, never
   ]);
   expect(logged.mock.calls).toEqual([
     [
-      "flux daemon: session s3: a background PR wait's news or a local script's message " +
+      "flux daemon: session s3: a PR's news or a local script's message " +
         'dropped by the restart',
     ],
   ]);

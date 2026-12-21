@@ -42,8 +42,8 @@ export interface IdleWatchOptions {
   write: (child: string, drafts: Drafts) => void;
   now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
-  // The session waits on a PR (ADR 0058 § 5): its late `idle` is digest.
-  waiting: (session: string) => boolean;
+  // The session is subscribed to a PR (turn-sources.ts): its late `idle` is digest.
+  subscribed: (session: string) => boolean;
   marks: {
     setIdlePending: (session: string, pending: boolean) => void;
     idleSessions: () => string[];
@@ -93,8 +93,9 @@ const writeIdle = (o: IdleWatchOptions, session: string, p: Pending, waking = tr
   const manager = routePlan.nearestLive(o.tree(), session);
   if (manager === null) return;
   const text = p.ended === true ? restartText : '';
-  // One waiting on a PR is idle by choice, so its `idle` is digest (ADR 0058 § 5).
-  const woken = waking && !o.waiting(session);
+  // One subscribed to a PR is idle by choice, the PR's change waking it (ADR 0063 § 7), so its
+  // `idle` is digest.
+  const woken = waking && !o.subscribed(session);
   const draft = { manager, kind: 'idle', waking: woken, text };
   o.write(session, { copies: [draft], notes: [] });
 };
