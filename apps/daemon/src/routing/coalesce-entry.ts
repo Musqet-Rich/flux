@@ -1,4 +1,5 @@
 import type { InboxEntry } from './inbox-entry.ts';
+import { upKinds } from './up-kinds.ts';
 
 // § 7's coalescing, pure. For each child a manager's inbox keeps its open asks, its notes, and
 // one `queued` state entry: the newest. So a state entry supersedes the child's other queued state
@@ -9,7 +10,7 @@ import type { InboxEntry } from './inbox-entry.ts';
 
 // A `stuck` or `paused` entry (ADR 0063 § 8: a managed manager's untaken wake or tripped breaker,
 // gone up) is one too: each carries its own need, so two never fold into one.
-const notes = new Set(['context-high', 'write.dropped', 'note', 'stuck', 'paused']);
+const notes = new Set(['context-high', 'write.dropped', 'note', ...upKinds]);
 
 const isState = (kind: string): boolean => kind !== 'ask' && !notes.has(kind);
 

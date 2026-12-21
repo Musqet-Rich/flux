@@ -305,9 +305,10 @@ const signals = (
 // The session supervisor pool, with an optional close-grace override folded in (the object spread
 // keeps `exactOptionalPropertyTypes` happy when the config leaves it unset). Each Claude spawn
 // records its account (a no-op until `signals` connects the reader). Every agent exit reaches the
-// self-update too, since the exit takes the session's tasks with it (ADR 0048).
+// self-update too, since the exit takes the session's tasks with it (ADR 0048), and the notifier,
+// whose crash page reads it (crash-page.ts).
 const buildSupervisors = (
-  services: Services & { update: Pick<DaemonUpdate, 'exited'> },
+  services: Services & { update: Pick<DaemonUpdate, 'exited'>; crashes: Notifier['exited'] },
   pool: ReturnType<typeof createAgentCommands>['pool'],
   emit: (event: FluxEvent) => void,
   emitEphemeral: (data: Ephemeral) => void,
@@ -321,6 +322,7 @@ const buildSupervisors = (
       exited: (session, caused) => {
         services.router.exited(session, caused);
         services.update.exited(session, caused);
+        services.crashes(session, caused);
       },
     },
     emit,
@@ -423,7 +425,8 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     ctx: () => ctx,
   });
   const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
-  const supervisors = buildSupervisors(sinks, pool, emit, emitEphemeral, config.closeGraceMs);
+  const exits = { ...sinks, crashes: notifier.exited };
+  const supervisors = buildSupervisors(exits, pool, emit, emitEphemeral, config.closeGraceMs);
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
   connectPrWakes(services, () => supervisors);
   const ctx = daemonContext(services, config, {
