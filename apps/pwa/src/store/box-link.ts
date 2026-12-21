@@ -324,10 +324,10 @@ const onContext = (
       : { tokens: contextTokens, window: view.context?.window ?? null };
 };
 
-// The two live tree frames (ADR 0042 § 17) move the session list, so the tree's rows follow
+// The two live tree frames (ADR 0042 § 17, and ADR 0063 § 13's `archived`) move the session list
 // without a refetch. Each restates its whole set of fields, an absent one meaning none, so it is
 // deleted rather than left stale. One for a session not listed is dropped: the next list has it.
-const treeFields = ['parent', 'chain', 'down', 'wasUnder', 'tier'] as const;
+const treeFields = ['parent', 'chain', 'down', 'wasUnder', 'tier', 'archived'] as const;
 const onTree = (
   i: StoreInternals,
   data: Extract<Ephemeral, { type: 'session.attention' | 'session.parent' }>,

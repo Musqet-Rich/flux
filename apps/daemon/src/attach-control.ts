@@ -47,12 +47,11 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
   const { dataDir, ctx, prPoller, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
-  // Builder reuse (ADR 0063 § 13) reads the worktree and the PRs, and re-watches them on a revive.
+  // A fresh send's check (ADR 0063 § 13) reads the worktree and the PRs.
   const reuse = reuseOps({
     git: () => ctx().git,
     log: options.log,
     prPoller,
-    unarchive: managerOps.unarchiveSession,
   });
   const managed = { ...handler, ...managerOps, ...reuse };
   const handle = createControlHandler(managed);
