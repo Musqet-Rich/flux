@@ -164,6 +164,7 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
 
 1. **PWA: every assistant text block in a turn.**
    - Scope: a turn with several text blocks between tool calls shows all of them, in order. Today `apps/pwa/src/components/fold-wake-turns.ts` keeps only the last `msg.assistant` row of a notified wake turn (`findLast`); check `SessionTimeline.vue`, `LiveBubble.vue` and `useSessionTimeline.ts` for the same cut.
+   - Amended 2026-12-21 by operator decision: a wake turn keeps every text row out of its fold whether or not it was notified (`docs/design/manager-hierarchy.md` § 7, Rendering).
    - Depends on: nothing.
    - Checks: a turn of text, tool, text, tool, text renders three text rows in order in a live turn, a folded wake turn and a reloaded log; a single-block turn is unchanged.
 2. **PWA: the sidebar scrolls on its own (F1).**
