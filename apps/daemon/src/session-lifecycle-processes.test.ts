@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 
@@ -12,20 +12,24 @@ import { sessionLifecycle } from './session-lifecycle.ts';
 // the session's processes once the agent is closed, a clear and a restart never do, and a failed
 // stop does not keep the session from its archive.
 
-const setup = async (stopSession: (session: string) => Promise<void>) => {
+const setup = async (
+  stopSession: (session: string) => Promise<void>,
+  onClose: (worktree: string) => Promise<void> = () => Promise.resolve(),
+) => {
   const { root, repo } = await tempRepo();
   const worktreesDir = join(root, 'data', 'worktrees');
   await mkdir(worktreesDir, { recursive: true });
   const stores = openStores(openDatabase(':memory:'), root, join(root, 'data', 'attachments'));
   const git = createGitService();
   const order: string[] = [];
+  const worktree = join(worktreesDir, 's1');
   const ctx = {
     ...stores,
     git,
     worktreesDir,
     closeSupervisor: (session: string) => {
       order.push(`close ${session}`);
-      return Promise.resolve();
+      return onClose(worktree);
     },
     forgetAgentSession: () => {},
     processes: {
@@ -35,7 +39,6 @@ const setup = async (stopSession: (session: string) => Promise<void>) => {
       },
     },
   };
-  const worktree = join(worktreesDir, 's1');
   await git.addWorktree(repo, worktree, 'flux/s1', 'main');
   const base = await git.revParse(repo, 'main');
   stores.sessions.create({
@@ -64,6 +67,18 @@ test('a delete stops them before the worktree goes', async () => {
   await sessionLifecycle.archive(ctx, { session: 's1', removeWorktree: true, discard: true });
   expect(order).toEqual(['close s1', 'stop s1']);
   expect(ctx.sessions.get('s1').archived).toBe(true);
+});
+
+test('a delete refused after the close, the agent having written a file, leaves them running', async () => {
+  const { ctx, order } = await setup(
+    () => Promise.resolve(),
+    (worktree) => writeFile(join(worktree, 'late.txt'), 'written while closing\n'),
+  );
+  await expect(
+    sessionLifecycle.archive(ctx, { session: 's1', removeWorktree: true }),
+  ).rejects.toThrow(/uncommitted file/u);
+  expect(order).toEqual(['close s1']);
+  expect(ctx.sessions.get('s1').archived).toBe(false);
 });
 
 test('a failed stop is logged and the archive goes on', async () => {
