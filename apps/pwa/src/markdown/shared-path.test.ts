@@ -105,6 +105,13 @@ test('a closing ’ ends the path; one before a letter is the name’s', () => {
   ]);
 });
 
+test('a ’ before a digit stays in the name', () => {
+  expect(targets('~/.flux/files/’90s.md and ~/.flux/files/rock’n’roll’99.md')).toEqual([
+    '’90s.md',
+    'rock’n’roll’99.md',
+  ]);
+});
+
 test('text with no path is one plain run, empty text included', () => {
   expect(sharedPath.split('nothing here', place)).toEqual([{ text: 'nothing here' }]);
   expect(sharedPath.split('', place)).toEqual([{ text: '' }]);

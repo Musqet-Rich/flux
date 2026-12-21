@@ -25,7 +25,8 @@ export interface SharedPlace {
 }
 
 // `’` is an apostrophe inside a name (`Kim’s.md`) when a letter follows it, else a closing quote.
-const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/(?:[^\s`"‘’“”<>[\]{}]|’(?=\p{L}))+/gu;
+const candidate =
+  /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/(?:[^\s`"‘’“”<>[\]{}]|’(?=[\p{L}\p{N}]))+/gu;
 // A file's extension: a dot, then letters and digits with at least one letter, so `v1.2` has
 // none.
 const extension = String.raw`\.\p{N}*\p{L}[\p{L}\p{N}]*`;
