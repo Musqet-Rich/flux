@@ -34,33 +34,27 @@ const tool = (name: string): Tool =>
   tools()[name] ?? expect.unreachable(`${name} is not registered`);
 
 // A status of a PR not read yet waits (at most 90 seconds) for the poll that reads it.
-test.each([
-  ['flux_pr_wait', 'timeout'],
-  ['flux_pr', 'pending'],
-] as const)(
-  "aborting pi's turn during %s ends the daemon-side wait, with no waiter or timer left",
-  async (name, outcome) => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { path, socket, started } = await prCancelRig.daemon();
-    process.env['FLUX_CONTROL_SOCKET'] = path;
-    process.env['FLUX_SESSION'] = 's1';
-    const turn = new AbortController();
-    const call = tool(name).execute('t', { pr: 'o/r#7', until: 'merged' }, turn.signal);
-    const { answer, signal } = await started;
-    // The wait's timeout is the only timer running while it waits on the next poll.
-    expect(vi.getTimerCount()).toBe(1);
-    // And two listen on the connection: the wait itself, and its place among the poller's waiters.
-    expect(getEventListeners(signal, 'abort')).toHaveLength(2);
-    turn.abort();
-    await expect(call).rejects.toThrow('aborted by the operator');
-    expect(await answer).toMatchObject({ outcome });
-    expect(signal.aborted).toBe(true);
-    expect(vi.getTimerCount()).toBe(0);
-    // Nothing listens on the gone connection: the wait and its place among the poller's waiters.
-    expect(getEventListeners(signal, 'abort')).toHaveLength(0);
-    await socket.close();
-  },
-);
+test("aborting pi's turn during flux_pr ends the daemon-side wait, with no waiter or timer left", async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const { path, socket, started } = await prCancelRig.daemon();
+  process.env['FLUX_CONTROL_SOCKET'] = path;
+  process.env['FLUX_SESSION'] = 's1';
+  const turn = new AbortController();
+  const call = tool('flux_pr').execute('t', { pr: 'o/r#7' }, turn.signal);
+  const { answer, signal } = await started;
+  // The wait's timeout is the only timer running while it waits on the next poll.
+  expect(vi.getTimerCount()).toBe(1);
+  // And two listen on the connection: the wait itself, and its place among the poller's waiters.
+  expect(getEventListeners(signal, 'abort')).toHaveLength(2);
+  turn.abort();
+  await expect(call).rejects.toThrow('aborted by the operator');
+  expect(await answer).toMatchObject({ outcome: 'pending' });
+  expect(signal.aborted).toBe(true);
+  expect(vi.getTimerCount()).toBe(0);
+  // Nothing listens on the gone connection: the wait and its place among the poller's waiters.
+  expect(getEventListeners(signal, 'abort')).toHaveLength(0);
+  await socket.close();
+});
 
 test("aborting pi's turn during flux_ask settles the ask as aborted; a late answer is refused", async () => {
   const { path, socket, harness, started } = await askCancelRig.daemon();

@@ -22,7 +22,6 @@ const floorNames = [
   'flux_compact',
   'flux_help',
   'flux_pr',
-  'flux_pr_wait',
   // A server started without --managed is a top-level session's (ADR 0063 § 3).
   'flux_choices',
   'flux_push',
@@ -42,7 +41,6 @@ beforeEach(async () => {
       }
       if (request.type === 'ask') return Promise.resolve({ answer: 'ship it', by: 'device' });
       if (request.type === 'pr.status') return Promise.resolve(prAnswer);
-      if (request.type === 'pr.wait') return Promise.resolve({ ...prAnswer, outcome: 'timeout' });
       return Promise.resolve({});
     },
   });
@@ -232,7 +230,7 @@ test('unknown tools and methods are reported, not fatal', async () => {
   server.close();
 });
 
-test('the PR tools forward to the daemon and read its answer back as text', async () => {
+test('flux_pr forwards to the daemon and reads its answer back as text', async () => {
   const server = start();
   const text = async (name: string, args: unknown): Promise<unknown> =>
     (await server.call('tools/call', { name, arguments: args }))['result'];
@@ -241,38 +239,11 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
       { type: 'text', text: expect.stringContaining('has not read o/r#7 from GitHub yet') },
     ],
   });
-  expect(
-    await text('flux_pr_wait', {
-      pr: 'o/r#7',
-      until: 'checks',
-      sha: 'abc1234',
-      timeoutMinutes: 25,
-    }),
-  ).toEqual({
-    content: [
-      { type: 'text', text: expect.stringContaining('the time ran out before every check') },
-    ],
-  });
-  expect(await text('flux_pr_wait', { pr: 'o/r#7', until: 'soon' })).toMatchObject({
-    isError: true,
-  });
-  // A blocking wait stops at 25 minutes; a longer one is the background's (ADR 0058).
-  expect(await text('flux_pr_wait', { pr: 'o/r#7', until: 'checks', timeoutMinutes: 90 })).toEqual({
-    content: [{ type: 'text', text: expect.stringContaining('pass `background: true`') }],
+  // flux_pr_wait is gone (ADR 0063 slice 11): a call to it reaches no daemon.
+  expect(await text('flux_pr_wait', { pr: 'o/r#7', until: 'checks' })).toMatchObject({
     isError: true,
   });
   expect(await text('flux_pr', { pr: 'seven' })).toMatchObject({ isError: true });
-  expect(requests).toEqual([
-    { type: 'pr.status', session: 's1', repo: 'o/r', number: 7 },
-    {
-      type: 'pr.wait',
-      session: 's1',
-      repo: 'o/r',
-      number: 7,
-      until: 'checks',
-      sha: 'abc1234',
-      timeoutMs: 1_500_000,
-    },
-  ]);
+  expect(requests).toEqual([{ type: 'pr.status', session: 's1', repo: 'o/r', number: 7 }]);
   server.close();
 });

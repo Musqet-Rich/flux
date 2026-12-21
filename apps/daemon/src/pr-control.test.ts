@@ -3,22 +3,19 @@ import { expect, test } from 'vitest';
 import { prControlRig } from '../test/pr-control-rig.ts';
 import { prControl } from './pr-control.ts';
 
-// flux_pr's daemon side and the guard (ADR 0045); waits are in pr-control-wait.test.ts.
+// flux_pr's daemon side and the guard (ADR 0063 § 7).
 
-const { setup, status, wait, settle, pending } = prControlRig;
+const { setup, status, settle, pending } = prControlRig;
 
-test('the guard takes both verbs in their shapes and nothing else', () => {
+test('the guard takes a status in its shape and nothing else', () => {
   expect(prControl.is(status)).toBe(true);
-  expect(prControl.is(wait('checks', { sha: 'ABC1234', timeoutMs: 5 }))).toBe(true);
+  expect(prControl.is({ ...status, timeoutMs: 5 })).toBe(true);
+  expect(prControl.is({ ...status, timeoutMs: 0 })).toBe(false);
   expect(prControl.is({ ...status, number: 0 })).toBe(false);
   expect(prControl.is({ ...status, repo: '' })).toBe(false);
   expect(prControl.is({ ...status, session: '' })).toBe(false);
-  expect(prControl.is(wait('checks', { sha: 'not-a-sha' }))).toBe(false);
-  // ADR 0058's background wait, flagged only as true.
-  expect(prControl.is(wait('merged', { background: true, timeoutMs: 86_400_000 }))).toBe(true);
-  expect(prControl.is(wait('merged', { background: false }))).toBe(false);
-  expect(prControl.is(wait('checks', { timeoutMs: 0 }))).toBe(false);
-  expect(prControl.is({ ...wait('checks'), until: 'never' })).toBe(false);
+  // flux_pr_wait's verb is gone with the tool (ADR 0063 slice 11).
+  expect(prControl.is({ ...status, type: 'pr.wait', until: 'checks' })).toBe(false);
   expect(prControl.is({ type: 'notify', session: 's1' })).toBe(false);
 });
 
@@ -98,7 +95,6 @@ test('a fresh sighting that settles the PR answers without watching it', async (
   h.publish('s2', 'o/r', 7);
   await h.poller.tick();
   expect(await prControl.status(options, status)).toMatchObject({ outcome: 'known' });
-  expect(await prControl.wait(options, wait('checks'))).toMatchObject({ outcome: 'ended' });
   expect(h.poller.cache.refs()).toEqual([]);
   expect(h.changes('s1')).toEqual([]);
 });
@@ -109,16 +105,12 @@ test("a PR the session's log says merged is not polled again and is answered fro
   const payload = { repo: 'o/r', number: 7, url, change: 'merged', headSha: 'sha1' };
   h.log.append('s1', { type: 'pr.changed', payload });
   expect(await prControl.status(options, status)).toMatchObject({ outcome: 'told' });
-  expect(await prControl.wait(options, wait('merged'))).toMatchObject({ outcome: 'told' });
   expect(h.poller.cache.refs()).toEqual([]);
 });
 
 test('a reference that is not a GitHub PR is refused', async () => {
   const { options } = setup();
   await expect(prControl.status(options, { ...status, repo: 'not/a/repo' })).rejects.toThrow(
-    'not a GitHub pull request',
-  );
-  await expect(prControl.wait(options, { ...wait('checks'), repo: 'x y/z' })).rejects.toThrow(
     'not a GitHub pull request',
   );
 });

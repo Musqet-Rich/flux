@@ -26,34 +26,13 @@ test('past the cap the sighting seen longest ago goes first', () => {
   expect(known.get(ref(3))?.at).toBe('d');
 });
 
-// Just enough of a state for the head's date.
-const state = (headSha: string, labels: string[] = []) =>
-  ({ headSha, labels, checks: { state: null, runs: [] } }) as unknown as PrState;
+// Just enough of a state to keep.
+const state = { headSha: 'a', labels: [], checks: { state: null, runs: [] } } as unknown as PrState;
 
-test('a head is dated from the first read of it, and a new head starts again', () => {
+test("a read keeps its state and time, and a null one GitHub's refusal", () => {
   const known = prKnown();
-  known.see(ref(1), state('a'), 't1');
-  known.see(ref(1), state('a'), 't2');
-  expect(known.get(ref(1))).toMatchObject({ at: 't2', headSince: 't1' });
-  known.see(ref(1), state('b'), 't3');
-  expect(known.get(ref(1))?.headSince).toBe('t3');
-  // A null read in between (GitHub said gone) forgets it.
-  known.see(ref(1), null, 't4');
-  known.see(ref(1), state('b'), 't5');
-  expect(known.get(ref(1))?.headSince).toBe('t5');
-});
-
-test('a read is noted with its poll start, and one with new labels on the same head as relabelled', () => {
-  const known = prKnown();
-  known.see(ref(1), state('a', ['x']), 't1', { asked: 't0' });
-  expect(known.get(ref(1))).toMatchObject({ at: 't1', asked: 't0' });
-  expect(known.get(ref(1))?.relabelled).toBeUndefined();
-  known.see(ref(1), state('a', ['ci', 'x']), 't2');
-  expect(known.get(ref(1))?.relabelled).toBe(true);
-  // The same labels in another order are no change.
-  known.see(ref(1), state('a', ['x', 'ci']), 't3');
-  expect(known.get(ref(1))?.relabelled).toBeUndefined();
-  // A new head is a fresh start, whatever its labels.
-  known.see(ref(1), state('b', []), 't4');
-  expect(known.get(ref(1))?.relabelled).toBeUndefined();
+  known.see(ref(1), state, 't1', 'FORBIDDEN');
+  expect(known.get(ref(1))).toEqual({ state, at: 't1' });
+  known.see(ref(1), null, 't2', 'FORBIDDEN');
+  expect(known.get(ref(1))).toEqual({ state: null, at: 't2', refused: 'FORBIDDEN' });
 });

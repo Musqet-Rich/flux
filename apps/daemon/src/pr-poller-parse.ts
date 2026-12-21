@@ -53,8 +53,9 @@ export interface PrState {
   // another commit than the head (checksOf).
   checks: { state: string | null; runs: PrCheck[] };
   // When labels were last added to the PR (its last 5 labellings, oldest first), and the workflow
-  // runs on the head, as GitHub dates them: a labelling no run has answered yet may have armed CI
-  // GitHub has not listed yet (pr-arming.ts). Absent when GitHub names none.
+  // runs on the head, as GitHub dates them. Nothing reads them since ADR 0063 slice 11 removed the
+  // waits that did; they stay because the captured query fixture asks for them. Absent when GitHub
+  // names none.
   labellings?: string[];
   runs?: PrRun[];
 }

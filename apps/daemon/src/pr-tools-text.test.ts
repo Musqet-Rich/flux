@@ -4,7 +4,7 @@ import type { PrAnswer } from './pr-control.ts';
 import type { PrState } from './pr-poller-parse.ts';
 import { prToolsText } from './pr-tools-text.ts';
 
-// What an agent reads back from flux_pr and flux_pr_wait.
+// What an agent reads back from flux_pr.
 
 const at = '2026-12-05T10:00:00.000Z';
 
@@ -91,39 +91,9 @@ test('checks name what failed and what still runs; reviews the last three; label
   );
 });
 
-const first = (a: PrAnswer, until?: Parameters<typeof prToolsText>[1]): string =>
-  prToolsText(a, until).split('\n', 1).join('');
-
-test('a wait says first how it ended', () => {
-  expect(first(answer('met'), 'checks')).toBe(
-    'Done waiting: every check on the head has finished.',
-  );
-  expect(first(answer('met'))).toBe('Done waiting: answered.');
-  expect(first(answer('ended', state({ state: 'MERGED' })), 'review')).toBe(
-    'Stopped waiting: the PR is merged.',
-  );
-  expect(first(answer('ended', state({ state: 'CLOSED' })), 'review')).toBe(
-    'Stopped waiting: the PR is closed.',
-  );
-  expect(first(answer('stuck', state({ mergeStateStatus: 'DIRTY' })), 'clean')).toBe(
-    'Stopped waiting: it cannot become clean until you act: it has merge conflicts.',
-  );
-  expect(first(answer('stuck', state({ mergeStateStatus: 'DRAFT' })), 'clean')).toContain(
-    'it is a draft',
-  );
-  expect(first(answer('stuck', state({ mergeStateStatus: 'BEHIND' })), 'clean')).toContain(
-    'behind the base',
-  );
-  expect(first(answer('stuck'), 'clean')).toContain('checks failed on the head');
-  expect(first(answer('timeout'), 'merged')).toBe(
-    'Stopped waiting: the time ran out before it merged.',
-  );
-  expect(first(answer('timeout'))).toBe('Stopped waiting: the time ran out before an answer.');
-});
-
 test('with no state, the line alone', () => {
   expect(prToolsText({ ...answer('pending'), sighting: null })).toMatch(
-    /^The daemon's poller has not read o\/r#7 from GitHub yet .* flux_pr_wait\.$/u,
+    /^The daemon's poller has not read o\/r#7 from GitHub yet .* You are subscribed to it all the same/u,
   );
   expect(prToolsText(answer('gone', null))).toBe(
     'GitHub says o/r#7 does not exist, or this login cannot see it. It is not watched.',
@@ -150,23 +120,6 @@ test('a stale status says when it was read, before the state', () => {
   expect(prToolsText({ ...answer('stale'), sighting: null })).toContain('an unknown time');
 });
 
-test('a head moved past the named commit, and a PR no longer watched, say so', () => {
-  expect(first(answer('moved', state({ headSha: 'cccc3333dddd4444' })), 'checks')).toBe(
-    'Stopped waiting: the head moved to cccc3333dddd, not the commit you named, so its checks will never run on yours. Wait again on the new head if it is yours to wait on.',
-  );
-  expect(first({ ...answer('moved'), sighting: null }, 'checks')).toContain('another commit');
-  expect(first(answer('unwatched'), 'review')).toBe(
-    'Stopped waiting: o/r#7 is no longer watched (the sessions that owned it were archived, or stopped watching it: asked about over a day ago, or dropped past the cap on PRs one session asks about), so it will not be read again. This is the last state read; asking about it again watches it again.',
-  );
-});
-
-test('a head with no CI says so, naming the head', () => {
-  expect(first(answer('no_checks'), 'checks')).toBe(
-    `Stopped waiting: no check has been reported on head 0123456789ab in three minutes of waiting on it (last read ${at}), so no CI runs on this head (or none that reports to GitHub). There is nothing to wait for; if you expected CI, check its triggers.`,
-  );
-  expect(first({ ...answer('no_checks'), sighting: null }, 'checks')).toContain('head unknown');
-});
-
 test('a rollup with no state reads as none', () => {
   const odd = { state: '', runs: [{ name: 'test', conclusion: null }] };
   expect(prToolsText(answer('known', state({ checks: odd })))).toContain(
@@ -174,7 +127,7 @@ test('a rollup with no state reads as none', () => {
   );
 });
 
-test('every check skipped reads as none ran, and a wait ended on it says what to look at', () => {
+test('every check skipped reads as none ran', () => {
   const runs = [
     { name: 'lint', conclusion: 'SKIPPED' },
     { name: 'test', conclusion: 'SKIPPED' },
@@ -182,9 +135,6 @@ test('every check skipped reads as none ran, and a wait ended on it says what to
   const skipped = state({ checks: { state: 'SUCCESS', runs } });
   expect(prToolsText(answer('known', skipped))).toContain(
     'checks: SUCCESS, but every check was skipped (of 2): none ran',
-  );
-  expect(prToolsText(answer('no_checks', skipped), 'checks')).toMatch(
-    /^Stopped waiting: every check on head 0123456789ab was skipped for three minutes of waiting/u,
   );
   const ran = state({
     checks: { state: 'SUCCESS', runs: [...runs, { name: 'notes', conclusion: 'SUCCESS' }] },

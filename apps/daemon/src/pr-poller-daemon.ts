@@ -4,24 +4,24 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { EventLog } from './create-event-log.ts';
 import type { GitService } from './create-git-service.ts';
 import { createGitService } from './create-git-service.ts';
-import type { PrWakes, PrWakesOptions } from './create-pr-wakes.ts';
-import { createPrWakes } from './create-pr-wakes.ts';
 import { emittingLog } from './emitting-log.ts';
 import type { PrPoller, PrPollerOptions } from './pr-poller.ts';
 import { prPoller } from './pr-poller.ts';
 import type { PrWakeSend } from './pr-subscription.ts';
 import { prSubscription } from './pr-subscription.ts';
-import { prWakePin } from './pr-wake-pin.ts';
+import { prWakeUpgrade } from './pr-wake-upgrade.ts';
+import { prWatchChanges } from './pr-watch-changes.ts';
 import { prWatchStore } from './pr-watch-store.ts';
 
-// The daemon's GitHub-facing pair: the git service every git action uses, and the PR poller
-// (ADR 0045) that asks GitHub through that service's `gh`, so both run under one environment.
-// The poller's timer is a real one, unref'd so a poll waiting to run never holds the process
-// open, and its `pr.changed` appends reach the devices once the composition root connects the
-// emitter (the services open before the transport exists, as the context tracker's do). The
-// background PR waits (ADR 0058, create-pr-wakes.ts) wait on that poller. The PR subscription's
+// The daemon's GitHub-facing pair: the git service every git action uses, and the PR poller (ADR
+// 0045) that asks GitHub through that service's `gh`, so both run under one environment. The
+// poller's timer is a real one, unref'd so a poll waiting to run never holds the process open, and
+// its `pr.changed` appends reach the devices once the composition root connects the emitter (the
+// services open before the transport exists, as the context tracker's do). Its first start keeps an
+// older daemon's background PR waits as subscriptions (pr-wake-upgrade.ts). The PR subscription's
 // wakes (ADR 0063 § 7, pr-subscription.ts) go out through `connectWake`, connected once the
-// supervisors exist; one logged before that is in the log and wakes no one.
+// supervisors exist; one logged before that is in the log and wakes no one. A subscription made or
+// ended moves the tree rows' chip (pr-watch-changes.ts).
 
 export interface DaemonPrPoller extends PrPoller {
   connect: (emit: (event: FluxEvent) => void) => void;
@@ -31,7 +31,6 @@ export interface DaemonPrPoller extends PrPoller {
 export interface GitHubServices {
   git: GitService;
   prPoller: DaemonPrPoller;
-  prWakes: PrWakes;
 }
 
 // `env` is for tests, which put a fake `gh` first on PATH; the daemon runs under its own.
@@ -40,7 +39,7 @@ export const prPollerDaemon = (
     log: EventLog;
     sessions: PrPollerOptions['sessions'];
     db: DatabaseSync;
-    prWakeStore: PrWakesOptions['store'];
+    attention?: { treeChanged: () => void };
   },
   env?: NodeJS.ProcessEnv,
 ): GitHubServices => {
@@ -58,9 +57,8 @@ export const prPollerDaemon = (
       }
     }),
     sessions: stores.sessions,
-    store: prWatchStore(stores.db),
+    store: prWatchChanges.wrap(prWatchStore(stores.db), () => stores.attention?.treeChanged()),
     graphql: (query) => git.graphql(query),
-    pinned: prWakePin(stores.prWakeStore),
     told: waker.told,
     schedule: (run, ms) => {
       const timer = setTimeout(run, ms);
@@ -73,7 +71,12 @@ export const prPollerDaemon = (
   const connect = (emit: (event: FluxEvent) => void): void => {
     sink = emit;
   };
-  const prs = { prPoller: poller, log: stores.log, booted: Date.now() };
-  const prWakes = createPrWakes({ store: stores.prWakeStore, prs });
-  return { git, prPoller: { ...poller, connect, connectWake: waker.connect }, prWakes };
+  const start = (): void => {
+    poller.start();
+    prWakeUpgrade.run(stores.db, poller.watch);
+  };
+  return {
+    git,
+    prPoller: { ...poller, start, connect, connectWake: waker.connect },
+  };
 };

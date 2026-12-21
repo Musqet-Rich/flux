@@ -50,10 +50,6 @@ const publisher = (db: DatabaseSync) => (session: string, repo: string, number: 
     payload: publishedPayload(repo, number),
   });
 
-// `pinned` stands in for the pending background waits (ADR 0058) the daemon wires from pr_wake.
-type Pin = NonNullable<PrPollerOptions['pinned']>;
-const none: Pin = () => false;
-
 // What the poller hands out: the delays it schedules (and which are pending), and its `told`.
 const recorder = () => {
   const told: [string, PrChanged[]][] = [];
@@ -72,7 +68,7 @@ const recorder = () => {
   return { told, record, delays, timers, schedule };
 };
 
-export const prPollerHarness = (existing?: DatabaseSync, pinned: Pin = none): PrPollerHarness => {
+export const prPollerHarness = (existing?: DatabaseSync): PrPollerHarness => {
   const { db, log, sessions } = contextTrackerHarness(existing);
   const github = fakeGitHub();
   const clock = { ms: start };
@@ -85,7 +81,6 @@ export const prPollerHarness = (existing?: DatabaseSync, pinned: Pin = none): Pr
     graphql: github.graphql,
     schedule,
     now,
-    pinned,
     told: record,
   });
   const published = publisher(db);
