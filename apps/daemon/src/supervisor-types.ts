@@ -151,13 +151,12 @@ export interface SessionSupervisor {
   // The agent's group is SIGKILLed now, nothing awaited (a shutdown that cannot wait).
   kill: () => void;
   state: () => SessionState;
-  // The nudge sequence (ADR 0042 § 20): whether the message at `seq` is held, whether an operator
-  // write is, why a tool is refused now (null when it is not), whether a `flux_compact` was only
-  // recorded, and, after a self-update, delivering the writes a stopped daemon held.
+  // The compaction sequence (ADR 0063 § 6): whether the message at `seq` is held, whether an
+  // operator write is, why a tool is refused now (null when it is not), and, after a self-update,
+  // delivering the writes a stopped daemon held.
   holds: (seq: number) => boolean;
   holdsOperator: () => boolean;
   refusal: (tool: SequenceTool) => string | null;
-  compact: (focus?: string) => Promise<void>;
   // A manager's `/compact` (ADR 0042 § 20), with its focus: tagged `self`, refused with `conflict`
   // unless the session is idle with nothing waiting, and sent as a compaction step, so writes that
   // arrive during it are held until it ends. Returns the row's seq.
@@ -167,8 +166,6 @@ export interface SessionSupervisor {
   // (empty between turns), and whether any write sent is still waiting for a turn to take it.
   provenance: () => string[];
   unconsumed: () => boolean;
-  // Whether the agent called `flux_compact` in the running turn (ADR 0055).
-  compacting: () => boolean;
   // The writes the running turn is on and those queued behind it, for a manager's read (ADR 0046).
   inFlight: () => InFlight;
   // The operator interrupted the turn running now (ADR 0049: its end is no reply).

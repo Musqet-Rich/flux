@@ -15,6 +15,14 @@ import { openDatabase } from '../src/open-database.ts';
 // lines the test prints one by one, so a read can be taken between any two of them. The adapter
 // reads each line as the mapping it carries.
 
+// Nothing is sent to devices, and the held-write path is the one taken: the first turn ends over
+// the threshold unwarned (sequence-run.ts `warns`).
+const quiet = {
+  emit: () => {},
+  emitEphemeral: () => {},
+  sequenceLimits: { stepMs: 10 * 60_000, commandMs: 30_000 },
+};
+
 export interface ReadTurnRig {
   supervisor: ReturnType<typeof createSessionSupervisor>;
   log: ReturnType<typeof createEventLog>;
@@ -93,8 +101,7 @@ export const readTurnRig = async (worktree: string): Promise<ReadTurnRig> => {
     git: createGitService(),
     adapter: { mapLine: (line) => JSON.parse(line) as Mapped, reset: () => {} },
     spawn: () => stepped.agent,
-    emit: () => {},
-    emitEphemeral: () => {},
+    ...quiet,
     context: tracker,
     held,
   });

@@ -8,8 +8,9 @@ import { nudgeTexts } from './nudge-texts.ts';
 import type { ManagerSent, Run, Seq } from './sequence-run.ts';
 import { sequenceRun } from './sequence-run.ts';
 
-// A nudge sequence's steps (create-context-sequence.ts): the nudge, the compaction the daemon
-// sends itself, and the held writes after it.
+// A compaction sequence's steps (create-context-sequence.ts, ADR 0063 § 6): the notes turn when
+// the running turn was not warned, the compaction the daemon sends itself, and the held writes or
+// the resume turn after it.
 
 const { abandon, arm, armStep, clear, finish, levelNow, persist, skipTo, taken, waiting } =
   sequenceRun;
@@ -112,11 +113,13 @@ const managerCompact = (s: Seq, sent: ManagerSent): Promise<boolean> => {
   return Promise.resolve(true);
 };
 
-// The nudge, or for a session with no tool that writes a file the compaction at once.
+// The notes turn, or the compaction at once: for a turn already warned (its notes judged against
+// the warning's stamp), and for a session with no tool that writes a file.
 const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
   if (run.managerSent !== null) return sendManagerCompact(s, run, run.managerSent);
   run.waitTurn = false;
   if (run.auto) return sendCompact(s, run, nudgeTexts.managerFocus);
+  if (run.warned) return afterNudge(s, run);
   const record = s.host.record();
   if (notesFile.readOnly(record.tools)) return sendCompact(s, run, nudgeTexts.staleFocus);
   persist(s, run);
@@ -131,10 +134,18 @@ const begin = async (s: Seq, resume = false): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
   run.auto = sequenceRun.managed(s);
   run.resume = resume && !run.auto;
+  const warned = s.warned;
+  s.warned = null;
   s.run = run;
   const closes = s.host.closes();
-  if (!run.auto) await notesFile.exclude(s.host.worktree);
-  if (!run.auto) run.notes = await notesFile.stamp(s.host.worktree);
+  if (!run.auto && warned !== null) {
+    run.warned = true;
+    run.notes = warned.notes;
+    run.senders = warned.senders;
+  } else if (!run.auto) {
+    await notesFile.exclude(s.host.worktree);
+    run.notes = await notesFile.stamp(s.host.worktree);
+  }
   if (s.host.closes() !== closes || s.run !== run) {
     abandon(s, run);
     return false;
@@ -148,13 +159,13 @@ const begin = async (s: Seq, resume = false): Promise<boolean> => {
   return true;
 };
 
-// The notes turn ended (or ran past its limit): the compaction goes out whatever the turn did,
-// with the focus it recorded only if it wrote its notes.
+// The notes turn ended (or ran past its limit), or a warned turn did: the compaction goes out
+// whatever the turn did, told to read the notes only if they were written since.
 const afterNudge = async (s: Seq, run: Run): Promise<boolean> => {
   skipTo(s, run, s.host.lastSeq());
   const after = await notesFile.stamp(s.host.worktree);
   const focus = notesFile.changed(run.notes, after)
-    ? (run.focus ?? nudgeTexts.defaultFocus)
+    ? nudgeTexts.defaultFocus
     : nudgeTexts.staleFocus;
   return sendCompact(s, run, focus);
 };
@@ -205,12 +216,16 @@ const afterCommand = async (s: Seq, run: Run): Promise<void> => {
   if (!(await deliverNext(s, run)) && s.host.closes() === closes) s.host.idle();
 };
 
-// The resume turn after a compaction the session's own turn set off, with nothing held: its turn
-// runs as a batch, so its end is the exchange's end and writes meanwhile pass (#135).
+// The resume turn after a compaction a turn's end set off, with nothing held: its turn runs as a
+// batch, so its end is the exchange's end and writes meanwhile pass (#135). It is for whoever the
+// warned turn was for, so a managed session reports it and a silent stop wakes the manager (ADR
+// 0063 § 6.4); with no such sender it is the daemon's own.
 const sendResume = async (s: Seq, run: Run): Promise<boolean> => {
   run.phase = 'batch';
-  s.host.logUser(nudgeTexts.resume);
-  return sendOrEnd(s, run, { prompt: nudgeTexts.resume, files: [], from: 'other' }, true);
+  const { seq } = s.host.logUser(nudgeTexts.resume);
+  const senders = run.senders.length > 0 ? { senders: run.senders, seqs: [seq] } : {};
+  const out = { prompt: nudgeTexts.resume, files: [], from: 'other' as const, ...senders };
+  return sendOrEnd(s, run, out, true);
 };
 
 type Outcome = 'succeeded' | 'failed' | 'errored';

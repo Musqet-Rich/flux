@@ -21,7 +21,6 @@ interface Fake {
   holding: number[];
   operator: boolean;
   refusal: string | null;
-  compacts: (string | undefined)[];
   sends: unknown[][];
 }
 
@@ -38,15 +37,10 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
   holds: (seq) => fake.holding.includes(seq),
   holdsOperator: () => fake.operator,
   refusal: () => fake.refusal,
-  compact: (focus) => {
-    fake.compacts.push(focus);
-    return Promise.resolve();
-  },
   resume: () => Promise.resolve(),
   provenance: () => [],
   interrupted: () => false,
   unconsumed: () => false,
-  compacting: () => false,
   inFlight: () => ({ turn: [], queued: [] }),
   managerCompact: () => Promise.resolve(0),
 });
@@ -84,7 +78,6 @@ const setup = () => {
       holding: [],
       operator: false,
       refusal: null,
-      compacts: [],
       sends: [],
     };
     fakes.set(session, made);
@@ -194,8 +187,6 @@ test("the agent's ask and notify are refused in its notes turn; flux_compact is 
     code: 'conflict',
   });
   expect(h.log.read('s2', 0).events).toEqual([]);
-  await h.handle({ type: 'compact', session: 's2', focus: 'read .flux/state.md first' });
-  expect(h.fake('s2').compacts).toEqual(['read .flux/state.md first']);
 });
 
 test('a read skips the nudge and compact turns, and its last reply is the last real one', async () => {

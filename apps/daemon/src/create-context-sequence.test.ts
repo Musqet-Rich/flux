@@ -85,17 +85,12 @@ test('the refusals follow the step: all in the notes turn, the ask until the bat
   expect(h.sequence.refusal('ask')).toBeNull();
 });
 
-test('flux_compact in the sequence only records its focus, once, used if the notes were written', async () => {
+test('a notes turn that wrote its notes sends the compaction told to read them first', async () => {
   const h = await started();
-  expect(h.sequence.compact('read .flux/state.md first, then the plan')).toBe(true);
-  expect(h.sequence.compact('a second one')).toBe(true);
   await mkdir(join(h.host.worktree, '.flux'));
   await writeFile(join(h.host.worktree, '.flux', 'state.md'), 'next: the tests\n');
   await h.sequence.turnEnded(ended);
-  expect(h.delivered[1]?.prompt).toBe('/compact read .flux/state.md first, then the plan');
-  // After the compaction step a flux_compact is not the sequence's to record.
-  await compactTurn(h);
-  expect(h.sequence.compact()).toBe(false);
+  expect(h.delivered[1]?.prompt).toBe(`/compact ${nudgeTexts.defaultFocus}`);
 });
 
 test('a turn with a model call and no compaction lines ran ahead of the compaction: it waits', async () => {

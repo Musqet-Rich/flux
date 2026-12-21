@@ -56,7 +56,6 @@ export interface Outgoing {
   from: SendFrom;
   draftOf?: number;
   ride?: () => RideAlong | null;
-  compact?: boolean;
   // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
   step?: { manager: string };
 }

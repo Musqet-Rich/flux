@@ -12,7 +12,7 @@ import { reportTool } from './report-tool.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
-// flux_compact, flux_help and the PR tools flux_pr and
+// flux_help and the PR tools flux_pr and
 // flux_pr_wait (pr-tools.ts, ADR 0045) to the agent. All but flux_help forward to
 // the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
 // (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
@@ -28,6 +28,9 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // report-gate/run-stop-hook.ts), run once per stop and exiting.
 
 const { isString, isRecord, isArrayOf, isOneOf } = guards;
+
+const compactRemoved =
+  'flux_compact was removed in Flux 2.0: Flux compacts your context itself at the end of a turn. When it warns you, save your notes to .flux/state.md and finish your turn as usual.';
 
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
@@ -85,20 +88,6 @@ const floorTools = [
     },
   },
   {
-    name: 'flux_compact',
-    description:
-      'Compact your own context at a clean boundary between large phases of work. Returns immediately; the compaction runs after the current turn ends. CALL THIS LAST IN YOUR TURN — do nothing after it — or the queued compaction runs before you finish what you are doing.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        focus: {
-          type: 'string',
-          description: 'Optional instruction passed to /compact, e.g. what to preserve.',
-        },
-      },
-    },
-  },
-  {
     name: 'flux_help',
     description:
       'Look something up in the flux operator manual and get back just the relevant slice, so you need not hold the whole manual in context. Answers locally and instantly. Omit the query for an overview and the list of topics; ask for "what\'s new" for recent changes.',
@@ -152,12 +141,8 @@ const callFloorTool = async (
     });
     return 'noted';
   }
-  if (name === 'flux_compact') {
-    const focus =
-      isString(input['focus']) && input['focus'] !== '' ? { focus: input['focus'] } : {};
-    await control({ type: 'compact', session, ...focus });
-    return 'Compaction queued; it runs after this turn ends. This must be the last action in your turn.';
-  }
+  // Removed in 2.0 (ADR 0063 § 6.1): the daemon compacts, so an agent on an old prompt is told why.
+  if (name === 'flux_compact') throw new DaemonError('bad_params', compactRemoved);
   if (name === reportTool.definition.name && managed)
     return reportTool.call(control, session)(input);
   if (isString(name) && prTools.names.includes(name))

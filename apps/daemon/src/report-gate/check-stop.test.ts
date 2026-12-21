@@ -50,16 +50,10 @@ const setup = () => {
   const fold = (session: string, source: string): void => {
     live.set(session, [...new Set(live.get(session)), source]);
   };
-  // Sessions whose agent called flux_compact this turn.
-  const compacting = new Set<string>();
-  const compact = (session: string): void => {
-    compacting.add(session);
-  };
   const base = {
     log,
     sessions,
     provenance: (id: string) => [...new Set(live.get(id))],
-    compacting: (id: string) => compacting.has(id),
   };
   // What the agent is told, or `pass`; the gate on, unset (its constant) or off.
   const said = (gate?: boolean) => (request: StopCheck) =>
@@ -69,7 +63,6 @@ const setup = () => {
     sessions,
     turn,
     fold,
-    compact,
     check: said(true),
     unset: said(),
     off: said(false),
@@ -155,14 +148,6 @@ test('only the running turn counts: a report in an earlier turn does not pass th
   expect(check({ session: 'cap' })).toBe('pass');
   turn('cap', ['manager:lead'], [reply('more')]);
   expect(check({ session: 'cap' })).toBe(gateMessage);
-});
-
-test('a turn pausing to compact passes with no report', () => {
-  const { turn, compact, check } = setup();
-  turn('cap', ['manager:lead'], [reply('Compacting before the next item.')]);
-  expect(check({ session: 'cap' })).toBe(gateMessage);
-  compact('cap');
-  expect(check({ session: 'cap' })).toBe('pass');
 });
 
 test('a subagent report does not pass the turn', () => {
