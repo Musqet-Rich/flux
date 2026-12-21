@@ -37,6 +37,9 @@ export interface SessionActions extends AttachmentActions {
   // ready; `replyTo` is the seq of the message it answers. The composer draft is cleared once
   // the box has the message.
   send: (session: string, text: string, replyTo?: number) => Promise<boolean>;
+  // A quick reply (`flux_choices`, ADR 0063 § 3): the option's text alone. The composer's draft,
+  // comments and files stay where they are, for the operator's own next message.
+  sendChoice: (session: string, text: string) => Promise<boolean>;
   // A dropped write offered back as a draft (ADR 0042 § 20): `restoreDraft` puts it in the
   // composer, marked so its send clears the offer everywhere, and says whether it did (not while
   // the composer already holds a restored write); `dismissDraft` stops offering it on this
@@ -153,6 +156,8 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
   return {
     ...files,
     send: (session, text, replyTo) => send(i, files, session, text, replyTo),
+    sendChoice: (session, text) =>
+      boxLink.attempt(i, () => boxLink.call(i, 'agent.send', { session, text })),
     restoreDraft: (session, offer) => droppedDrafts.restore(files.composer(session), offer),
     dismissDraft: (session, seq) =>
       boxLink.attempt(i, () => droppedDrafts.dismiss(i, session, seq)),
