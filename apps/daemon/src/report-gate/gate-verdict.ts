@@ -2,8 +2,7 @@
 // Any kind passes, `progress` included, and nothing in the report's text is read: what a report
 // wakes is routing's call, never the gate's. Until flux_notify is removed (ADR 0063 build slice
 // 9) a notify counts as a report too, since a managed agent's instructions and the flux_report
-// description still end its turn with one, and a session moved under a manager keeps the tools it
-// spawned with. The hook blocks once only (Claude's `stop_hook_active`), so the message is said at
+// description still end its turn with one. The hook blocks once only (Claude's `stop_hook_active`), so the message is said at
 // most once a turn.
 
 export interface GateFacts {
@@ -16,7 +15,10 @@ export interface GateVerdict {
   block?: string;
 }
 
+// Until the wake rules read reports (ADR 0063 build slice 6) the router still wakes on a notify,
+// and the flux_report description says so; the message asks for both, so a blocked agent neither
+// loses its routed report nor is told the opposite of its tool's text. Slice 9 drops the notify.
 const message =
-  'Before you stop: call flux_report with what this turn did (any kind; progress if you are still working), then end your turn.';
+  'Before you stop: report to your manager. Call flux_report (any kind; progress if you are still working) and, until Flux 2.0, flux_notify as your instructions say; then end your turn.';
 
 export const gateVerdict = (f: GateFacts): GateVerdict => (f.reports > 0 ? {} : { block: message });
