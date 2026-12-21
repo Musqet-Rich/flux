@@ -42,8 +42,8 @@ export interface InboxStore {
   settle: (manager: string, wakeSeq: number, outcome: WakeOutcome) => InboxEntry[];
   // One entry, in any state; null when there is none.
   find: (manager: string, id: string) => InboxEntry | null;
-  // § 11's storm: `child`'s queued waking entries other than asks drop to digest, in every inbox.
-  // Returns those demoted.
+  // § 11's storm: `child`'s queued waking entries other than asks, `stuck` and `paused`
+  // (up-kinds.ts) drop to digest, in every inbox. Returns those demoted.
   demote: (child: string) => InboxEntry[];
   // The entry went to the phone; false when it was no longer `queued` or `in_flight`.
   escalate: (manager: string, id: string) => boolean;
@@ -150,7 +150,8 @@ const overrideStatements = (db: DatabaseSync) => ({
   find: db.prepare('SELECT * FROM inbox WHERE manager = ? AND id = ?'),
   demote: db.prepare(
     `UPDATE inbox SET waking = 0, updated_at = ?
-      WHERE child = ? AND state = 'queued' AND waking = 1 AND kind <> 'ask' RETURNING *`,
+      WHERE child = ? AND state = 'queued' AND waking = 1
+        AND kind NOT IN ('ask', 'stuck', 'paused') RETURNING *`,
   ),
   drop: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND id = ? AND ${open}`,

@@ -178,3 +178,17 @@ test('a relay whose wake turn rang with flux_push never pushes "everything has s
     push('always', 'notify', `Everything has stopped. ${reply}`),
   );
 });
+
+// A crash in a wake turn the operator joined is delivery's to page (manager-down.ts): its end is
+// judged as today, marked `wake` so the notifier's crash page (crash-page.ts) stays quiet. The
+// top manager's `self` turn (a resume after a compaction) is no wake turn: plain flat.
+test('a joined wake turn’s crash is marked `wake`; a `self` turn’s is plain flat', () => {
+  const t = routerHarness();
+  relayed(t);
+  const ids = t.inbox.entries('fm', ['queued']).map((e) => e.id);
+  t.wake('fm', ids);
+  t.turn('fm', { provenance: ['wake', 'operator'], end: 'crash' });
+  expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat', wake: true });
+  t.turn('fm', { provenance: ['self'], end: 'crash' });
+  expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
+});

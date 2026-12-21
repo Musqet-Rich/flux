@@ -1,6 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
 import { base64url, fluxEvent } from '@flux/protocol';
 
+import { crashPage } from './crash-page.ts';
 import type { PushStore } from './create-push-store.ts';
 import type { ReplyPush } from './operator-reply.ts';
 import { operatorReply } from './operator-reply.ts';
@@ -20,7 +21,8 @@ import { sendPush } from './web-push/send-push.ts';
 // whether the toggles let it through; the push schedule (create-push-schedule.ts) decides when it
 // goes out. Since ADR 0061 the agent chooses: the one "needs you" push an agent makes is a
 // top-level session's `flux_push` (ADR 0063 § 3), under `notifyOnAsk`; a reply ending on a
-// question is not pushed. `notifyOnDone` and `notifyOnIdle` gate progress. The box's own notices
+// question is not pushed. A top-level session's crash outside a wake turn pages once, "needs you"
+// too (crash-page.ts). `notifyOnDone` and `notifyOnIdle` gate progress. The box's own notices
 // (`push`, box-push.ts) still push themselves. An `ask` or `notify` event, which only an older
 // build logs, is never pushed.
 
@@ -36,6 +38,9 @@ export interface Notifier {
   // A push that is not an event's, sent as given; the caller has already applied its own rule for
   // whether to send. open-notifier.ts puts the box's own pushes through the schedule here.
   push: (message: PushMessage) => Promise<void>;
+  // The session's process exited, before its `ended` is logged; `caused` by a close or an
+  // operator interrupt (crash-page.ts).
+  exited: (session: string, caused: boolean) => void;
   // base64url of the raw VAPID public key, handed to devices in `hello`.
   vapidPublicKey: string;
 }
@@ -145,6 +150,12 @@ const ruledFor = (
   return on.some((kind) => enabled(kind)) ? { message, cls: 'progress' } : null;
 };
 
+// What came before the event: whether its session was running, and whether it is a crash.
+interface Was {
+  running: boolean;
+  crashed: boolean;
+}
+
 interface Judges {
   rule: PhoneRule;
   enabled: (kind: NotifyKind) => boolean;
@@ -160,20 +171,31 @@ const chosenOf = (event: FluxEvent, j: Judges): Pushed | null => {
   return { message, cls: 'needs', chosen: true };
 };
 
+// A crash the phone rule leaves flat, outside a wake turn: the one page (crash-page.ts).
+const crashOf = (event: FluxEvent, verdict: PhoneVerdict, j: Judges): Pushed | null => {
+  if (verdict.kind !== 'flat' || verdict.wake === true || !j.enabled('ask')) return null;
+  if (!fluxEvent.isKnown(event) || event.type !== 'session.state') return null;
+  const summary = crashPage.summary(event.payload.reason);
+  return { message: { session: event.session, type: event.type, summary }, cls: 'needs' };
+};
+
 // The push an event is worth, and the phone rule's verdict on it. An agent's flux_push goes
-// first, whatever the verdict. An operator turn's reply at its idle (`reply`, judged eligible at the turn's end) goes next, whatever the
+// first, whatever the verdict; then a crash's page. An operator turn's reply at its idle (`reply`, judged eligible at the turn's end) goes next, whatever the
 // idle's own verdict: the `{self}` turns that may run before it mute their idle for the field
 // marshal. When its toggles keep it back, the idle is judged as without it: the phone rule's, or
 // today's when the rule leaves it flat.
-const pushFor = (event: FluxEvent, was: boolean, j: Judges, reply: ReplyPush | null) => {
+const pushFor = (event: FluxEvent, was: Was, j: Judges, reply: ReplyPush | null) => {
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
   const chosen = chosenOf(event, j);
   if (chosen !== null) return { pushed: chosen, verdict };
-  const told = reply === null || !was ? null : replyMessage(event.session, reply, j.enabled);
+  const crash = was.crashed ? crashOf(event, verdict, j) : null;
+  if (crash !== null) return { pushed: crash, verdict };
+  const told =
+    reply === null || !was.running ? null : replyMessage(event.session, reply, j.enabled);
   if (told !== null) return { pushed: told, verdict };
   const pushed =
     verdict.kind === 'flat'
-      ? messageFor(event, () => was, j.enabled)
+      ? messageFor(event, () => was.running, j.enabled)
       : ruledFor(event.session, verdict, j.enabled);
   return { pushed, verdict };
 };
@@ -230,13 +252,14 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
     offer: (pushed) => send(pushed.message),
   };
   const track = runningTracker();
+  const crashes = crashPage.watch();
   return {
     vapidPublicKey: base64url.encode(vapid.publicKey),
     // A failure to judge or to send is logged, never thrown into the event path: the event is
     // still broadcast, unstamped when it could not be judged.
     notify: (event) => {
       try {
-        const was = track(event);
+        const was = { running: track(event), crashed: crashes.crashed(event) };
         // Taken at every idle, so a reply never rides a later one; none for a session in view.
         const taken = isIdle(event) ? replies.take(event.session) : null;
         const reply = taken !== null && viewing(event.session) ? null : taken;
@@ -252,5 +275,6 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
       }
     },
     push: send,
+    exited: crashes.exited,
   };
 };
