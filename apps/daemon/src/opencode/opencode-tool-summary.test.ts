@@ -13,11 +13,11 @@ test('start summaries name the tool and its salient argument', () => {
   expect(opencodeToolSummary.start('grep', { pattern: 'router' }, cwd)).toBe('grep router');
   expect(opencodeToolSummary.start('glob', { pattern: '**/*.ts' }, cwd)).toBe('glob **/*.ts');
   expect(opencodeToolSummary.start('list', { path: '/w/src' }, cwd)).toBe('list src');
-  expect(opencodeToolSummary.start('flux_ask', { question: 'ship it?' }, cwd)).toBe(
-    'ask: ship it?',
+  expect(opencodeToolSummary.start('flux_choices', { options: ['Ship', 'Wait'] }, cwd)).toBe(
+    'choices: Ship / Wait',
   );
-  expect(opencodeToolSummary.start('flux_notify', { level: 'done', summary: 'built' }, cwd)).toBe(
-    'notify done: built',
+  expect(opencodeToolSummary.start('flux_push', { text: 'prod is down' }, cwd)).toBe(
+    'push: prod is down',
   );
   expect(opencodeToolSummary.start('webfetch', {}, cwd)).toBe('webfetch');
 });

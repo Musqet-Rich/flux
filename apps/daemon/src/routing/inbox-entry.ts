@@ -21,7 +21,8 @@ export interface NewEntry {
   // The session it is about.
   child: string;
   // `ask`; a note (`context-high`, `write.dropped`, `note`); or a state entry: a turn report
-  // (`done`, `blocked`, `needs`, `info`, `stopped`), `crashed`, `restarted`, `idle`, …
+  // (`done`, `blocked`, `needs`, `info`, `stopped`), `crashed`, `restarted`, or an older build's
+  // `idle`, …
   kind: string;
   waking: boolean;
   // The entry's line, already flattened, escaped and capped (routing/entry-text.ts).
@@ -38,10 +39,6 @@ export interface NewEntry {
   stuckExempt?: boolean;
   // The other managers a copy of it went to (§ 5), which its line names; absent when none.
   also?: string[];
-  // § 22's idle lane: the child was quiet when the turn ended ("idle, nothing queued").
-  idle?: boolean;
-  // The flag alone made it waking: a § 19 repeat's entry (route-drafts.ts).
-  idleWoke?: boolean;
   // § 6's digest flush for a digest entry (digest-flush.ts): a general's progress, flushing with
   // a quiet subtree as well as by age.
   digest?: 'progress';
@@ -58,11 +55,6 @@ export interface InboxEntry {
   askId: string | null;
   operator: string | null;
   also: string[];
-  idle: boolean;
-  // The child got new work while it was in flight (create-inbox-store.ts `unidle`).
-  stale: boolean;
-  // Waking only by the idle flag (`inbox.idle` bit 4), so digest once the flag goes.
-  idleWoke: boolean;
   // § 6: a general's progress entry, `due` once its flush has become due; null for any other.
   progress: 'waiting' | 'due' | null;
   operatorPushed: boolean;

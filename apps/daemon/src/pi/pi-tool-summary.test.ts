@@ -17,11 +17,11 @@ test('start summaries name the tool and its main argument, relative to the workt
   expect(piToolSummary.start('find', { pattern: '*.ts' }, cwd)).toBe('find *.ts');
   expect(piToolSummary.start('ls', { path: '/work/src' }, cwd)).toBe('ls src');
   expect(piToolSummary.start('ls', {}, cwd)).toBe('ls ?');
-  expect(piToolSummary.start('flux_ask', { question: 'Red or blue?' }, cwd)).toBe(
-    'ask: Red or blue?',
+  expect(piToolSummary.start('flux_choices', { options: ['Red', 'Blue'] }, cwd)).toBe(
+    'choices: Red / Blue',
   );
-  expect(piToolSummary.start('flux_notify', { level: 'done', summary: 'All green' }, cwd)).toBe(
-    'notify done: All green',
+  expect(piToolSummary.start('flux_push', { text: 'prod is down' }, cwd)).toBe(
+    'push: prod is down',
   );
   expect(piToolSummary.start('flux_pr', { pr: 'o/r#7' }, cwd)).toBe('pr o/r#7');
   expect(piToolSummary.start('custom_tool', 'not an object', cwd)).toBe('custom_tool');
@@ -34,7 +34,7 @@ test('end summaries count lines for bash and read and say ok or failed', () => {
   expect(piToolSummary.end('read', true, result('one line'))).toBe('read ok, 1 line');
   expect(piToolSummary.end('read', false, null)).toBe('read failed, 0 lines');
   expect(piToolSummary.end('write', true, result('ok'))).toBe('write ok');
-  expect(piToolSummary.end('flux_ask', false, result('x'))).toBe('flux_ask failed');
+  expect(piToolSummary.end('flux_push', false, result('x'))).toBe('flux_push failed');
 });
 
 test('output joins the text blocks of a result and tolerates other shapes', () => {
@@ -49,7 +49,7 @@ test('output joins the text blocks of a result and tolerates other shapes', () =
 
 test('write, edit and bash may change the worktree', () => {
   expect(['write', 'edit', 'bash'].map((n) => piToolSummary.writes(n))).toEqual([true, true, true]);
-  expect(['read', 'grep', 'find', 'ls', 'flux_ask'].map((n) => piToolSummary.writes(n))).toEqual([
+  expect(['read', 'grep', 'find', 'ls', 'flux_push'].map((n) => piToolSummary.writes(n))).toEqual([
     false,
     false,
     false,
