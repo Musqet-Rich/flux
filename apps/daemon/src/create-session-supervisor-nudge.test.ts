@@ -154,9 +154,9 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   const seq = await h.supervisor.send('carry on', [ref], [commentId], null, [], 'operator');
   h.comments.markSent([commentId], seq);
   await until(() => h.sent().length === 2);
-  // The notes turn: the agent may not ask, notify or report.
-  expect(h.supervisor.refusal('ask')).toBe(nudgeTexts.notNow);
-  expect(h.supervisor.refusal('notify')).toBe(nudgeTexts.notNow);
+  // The notes turn: the agent may not report or push.
+  expect(h.supervisor.refusal('report')).toBe(nudgeTexts.notNow);
+  expect(h.supervisor.refusal('push')).toBe(nudgeTexts.notNow);
   h.supervisor.interrupt();
   await until(() => states(h.emitted).at(-1) === 'ended');
   const dropped = ofType(h.emitted, 'write.dropped');
@@ -164,7 +164,7 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   expect(h.comments.pending('s1').map((c) => c.commentId)).toEqual([commentId]);
   expect(h.held.held('s1')).toEqual([]);
   expect(h.held.skipNudge('s1')).toBe(true);
-  expect(h.supervisor.refusal('ask')).toBeNull();
+  expect(h.supervisor.refusal('report')).toBeNull();
   // "Send my message now, compact later": the operator's next send goes straight through, once.
   const again = await h.supervisor.send('carry on', [], [], null, [], 'operator');
   expect(h.log.read('s1', again - 1, 1).events[0]?.payload).toEqual({

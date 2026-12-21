@@ -15,10 +15,9 @@ import SessionView from './SessionView.vue';
 
 const ref = { path: 'a.ts', rev: 'worktree', range: { startLine: 1, endLine: 1 } };
 
-test('renders the log, streams, answers asks, sends with pending comments', async () => {
+test('renders the log and an older build’s ask, streams, sends with pending comments', async () => {
   const box = await pairedStore([], {
     'agent.send': () => ({ seq: 5 }),
-    'agent.answer': () => ({}),
   });
   const { store, relay, event } = box;
   const wrapper = mount(SessionView, { props: { store, session: 's1' } });
@@ -35,9 +34,8 @@ test('renders the log, streams, answers asks, sends with pending comments', asyn
   expect(wrapper.findAll('.item').length).toBe(3);
   expect(wrapper.find('.streaming').text()).toBe('thinking');
   expect(wrapper.find('.where').text()).toBe('/repos/r (flux/one)');
-  await wrapper.find('.ask .options button').trigger('click');
-  await until(() => box.calls('agent.answer').length === 1);
-  expect(box.calls('agent.answer')).toEqual([{ session: 's1', askId: 'q', answer: 'yes' }]);
+  // Nothing answers it: the ask card went with flux_ask (ADR 0063 slice 9).
+  expect(wrapper.find('.ask').exists()).toBe(false);
   expect(wrapper.find('.tray .where').text()).toBe('a.ts:1');
   await wrapper.find('textarea').setValue('do it');
   await wrapper.find('form.row').trigger('submit');
@@ -73,15 +71,9 @@ test('raw, rate_limit and files.changed are kept in the log but not shown', asyn
 
 test('a failed action keeps the draft and surfaces the box error', async () => {
   const box = await pairedStore([]);
-  const { store, relay, event } = box;
+  const { store } = box;
   const wrapper = mount(SessionView, { props: { store, session: 's1' } });
   await until(() => store.state.logs['s1'] !== undefined);
-  await relay.emit(event(1, 'ask', { askId: 'q', question: 'Go?', timeoutAt: 'x' }));
-  await until(() => store.state.logs['s1']?.lastSeq === 1);
-  await flushPromises();
-  await wrapper.find('.ask input').setValue('later');
-  await wrapper.find('.ask form').trigger('submit');
-  await until(() => store.state.error?.message === 'no agent.answer');
   await wrapper.find('textarea').setValue('keep me');
   await wrapper.find('form.row').trigger('submit');
   await until(() => store.state.error?.message === 'no agent.send');

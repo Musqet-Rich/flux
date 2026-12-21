@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { openDatabase } from './open-database.ts';
 import { openStores } from './open-stores.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
@@ -39,7 +38,6 @@ const setup = () => {
     ...stores,
     worktreesDir: '/r/w',
     git: { pruneWorktrees: () => Promise.resolve() },
-    asks: createAskRegistry(),
     closeSupervisor: () => Promise.resolve(),
     forgetAgentSession: () => {},
   } as unknown as Parameters<typeof sessionLifecycle.archive>[0];

@@ -9,13 +9,10 @@ import type { SettingsEntry } from './settings-index.ts';
 import { settingsIndex } from './settings-index.ts';
 import SettingsView from './SettingsView.vue';
 
-const open = async (
-  askTool = true,
-  quiet = true,
-): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
+const open = async (quiet = true): Promise<{ wrapper: VueWrapper; stop: () => void }> => {
   const box = await pairedStore([], {
-    // A box that takes the context thresholds, the tree calls, the ask-tool switch and quiet
-    // pushes, so their fields are on screen.
+    // A box that takes the context thresholds, the tree calls and quiet pushes, so their fields
+    // are on screen.
     hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true, hierarchy: true }),
     'devices.list': () => [
       { deviceId: 'dev-1', name: 'phone', pairedAt: '2026-01-01T00:00:00Z', current: true },
@@ -28,7 +25,6 @@ const open = async (
           contextHighTokens: 150_000,
           contextRedTokens: 300_000,
           contextDenyTokens: 200_000,
-          ...(askTool ? { askTool: true } : {}),
           ...(quiet
             ? {
                 quietHours: { from: '22:00', to: '07:00' },
@@ -219,21 +215,8 @@ test('opened while the box is away, fetches its settings once it is back', async
   box.store.stop();
 });
 
-// The ask-tool switch is on screen only from a box that sends `askTool`, so a search for it finds
-// nothing from an older one.
-test('a search for the ask tool finds it only from a box that sends askTool', async () => {
-  const older = await open(false);
-  await older.wrapper.find('input[type="search"]').setValue('flux_ask');
-  expect(shown(older.wrapper).settings).toEqual([]);
-  older.stop();
-  const current = await open();
-  await current.wrapper.find('input[type="search"]').setValue('flux_ask');
-  expect(shown(current.wrapper).settings).toEqual(['flux', 'flux-ask-tool']);
-  current.stop();
-});
-
 test('a search for quiet hours or the mute finds them only from a box that sends them', async () => {
-  const older = await open(true, false);
+  const older = await open(false);
   await older.wrapper.find('input[type="search"]').setValue('box time');
   expect(shown(older.wrapper).settings).toEqual([]);
   await older.wrapper.find('input[type="search"]').setValue('mute 2h');

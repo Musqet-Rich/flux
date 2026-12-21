@@ -29,12 +29,7 @@ export interface GuardVerdict {
 // fixed rather than a setting (ADR 0063, resolved question 3).
 const grace = 5;
 
-const reportTools = new Set([
-  'mcp__flux__flux_report',
-  // Until flux_notify goes (ADR 0063 build slice 9) a managed agent's instructions may still end
-  // its turn with one, so the guard lets it through as it does a report.
-  'mcp__flux__flux_notify',
-]);
+const reportTools = new Set(['mcp__flux__flux_report']);
 
 const managedText = 'compaction due: report and end your turn';
 const topLevelText = 'compaction due: end your turn with a reply';

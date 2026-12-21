@@ -60,4 +60,4 @@ The Settings screen edits what the box lets you change while it runs: the reposi
 
 ### Notifications
 
-The daemon sends Web Push straight to the browser's push service, encrypted per RFC 8291 (`docs/adr/0013`). It fires when an agent asks a question (`flux_ask`), reports done or blocked (`flux_notify`), or goes idle after working. If you dismissed the permission prompt, the status bar offers **Enable notifications**. iOS needs the app installed to the home screen for push.
+The daemon sends Web Push straight to the browser's push service, encrypted per RFC 8291 (`docs/adr/0013`). It fires when an agent needs you now (`flux_push`), or, if you turn them on, when it answers your message or goes idle after working. If you dismissed the permission prompt, the status bar offers **Enable notifications**. iOS needs the app installed to the home screen for push.

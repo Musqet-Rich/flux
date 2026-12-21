@@ -19,6 +19,8 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
+      'flux_ask, flux_notify, flux_session_answer and the Ask tool setting are gone. A session asks in its reply and rings the phone with flux_push; a session with a manager ends each turn with flux_report.',
+      'flux send --wait --json no longer has an asks field.',
       'A flux_report wakes the manager when its kind is done, blocked or question, or its needs is not none. Progress with needs none waits in the digest, at most 60 minutes. Its text is never read for this.',
       'The report: each and batch options on opening, sending and broadcasting are gone.',
       "A session's tree row shows its last flux_report's status.",

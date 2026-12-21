@@ -22,7 +22,7 @@ export interface LogReportOptions {
 type ReportRequest = Extract<ControlRequest, { type: 'report' }>;
 
 const topLevelRefusal =
-  'flux_report is only for a session with a manager. This session is top-level: put your status and any question in your reply instead.';
+  'flux_report is only for a session with a manager. This session has none now (it is top-level, or its manager was archived): put your status and any question in your reply instead.';
 
 export const logReport = (options: LogReportOptions, request: ReportRequest): void => {
   if (!hasManager(options.sessions, request.session)) {

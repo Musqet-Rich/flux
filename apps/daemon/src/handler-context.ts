@@ -80,7 +80,6 @@ export interface HandlerContext {
   compacts?: Services['compacts'];
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
-  asks: Services['asks'];
   git: Services['git'];
   supervisor: (record: SessionRecord) => SessionSupervisor;
   closeSupervisor: (session: string) => Promise<void>;

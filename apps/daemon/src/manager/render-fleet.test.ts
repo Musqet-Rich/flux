@@ -52,31 +52,17 @@ test('a last report with line breaks stays on its line, and a very long one is c
   );
 });
 
-test('the report comes before the asks, and the hidden count closes the list', () => {
-  const asking = {
-    ...session,
-    state: 'waiting_user',
-    lastReport: { kind: 'question', summary: 'Which region?', seq: 3, at: '2026-12-05T11:59:00Z' },
-    asks: [{ askId: 'a1', question: 'Which region?' }],
-  };
-  expect(renderFleet({ sessions: [asking], hidden: 3, hiddenArchived: 41 }, now)).toBe(
-    [
-      's2  waiting_user  claude  b  Worker',
-      '    last: question 1m ago: Which region?',
-      '    waiting on ask a1: Which region?',
-      '(3 not under you and 41 archived hidden.)',
-    ].join('\n'),
-  );
-});
-
-test('a question whose ask is no longer open reads as settled', () => {
+test('a question report reads as it was sent, and the hidden count closes the list', () => {
   const asked = {
     ...session,
-    lastReport: { kind: 'question', summary: 'Which region?', seq: 3, at: '2026-12-05T11:55:00Z' },
-    asks: [],
+    lastReport: { kind: 'question', summary: 'Which region?', seq: 3, at: '2026-12-05T11:59:00Z' },
   };
-  expect(renderFleet({ sessions: [asked], hidden: 0 }, now)).toBe(
-    's2  idle  claude  b  Worker\n    last: question (settled) 5m ago: Which region?',
+  expect(renderFleet({ sessions: [asked], hidden: 3, hiddenArchived: 41 }, now)).toBe(
+    [
+      's2  idle  claude  b  Worker',
+      '    last: question 1m ago: Which region?',
+      '(3 not under you and 41 archived hidden.)',
+    ].join('\n'),
   );
 });
 

@@ -58,7 +58,7 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
       if (request.type === 'script.send') return scriptSend.send(options, request);
       if (request.type === 'script.wait') return scriptWait.wait(managed, request, signal);
       if (request.type === 'script.sessions') return scriptSessions.list(options, request);
-      return handle(request, signal);
+      return handle(request);
     },
   });
   return { path, ...socket };

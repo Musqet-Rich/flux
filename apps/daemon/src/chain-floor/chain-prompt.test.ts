@@ -47,17 +47,15 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
   ).toBe(true);
   expect(text).not.toContain('flux_ask');
   expect(text).not.toContain('How wakes work');
-  expect(text).not.toContain('push: true');
+  expect(text).not.toContain('flux_push');
 });
 
-test('a general reports to the marshal and gets no flux_ask, how wakes work and its role lines', () => {
+test('a general reports to the marshal, and learns how wakes work and its role lines', () => {
   const text = prompt('gen');
   expect(text).toContain('depth 1');
   expect(text).toContain('You report to manager session fm.');
-  expect(text).toContain('You have no flux_ask');
-  // The off decision line above it says how to raise a question (ADR 0050); this does not repeat it.
-  expect(text).not.toContain('whatever the text above says');
-  expect(text).toContain('is answered by an ordinary message');
+  expect(text).not.toMatch(/flux_ask|flux_notify/u);
+  expect(text).toContain("Answer a child's question with flux_session_send");
   expect(text).toContain('How wakes work');
   expect(text).toContain('any needs other than none');
   expect(text).toContain('a restart');
@@ -70,36 +68,35 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).not.toContain('never ages out');
 });
 
-test('the field marshal reports to nobody and notifies only on the turns nobody watches', () => {
+test('the field marshal reports to nobody, and its reply is its status on every turn', () => {
   const text = prompt('fm');
   expect(text).toContain('depth 0');
-  // ADR 0049: the chain line comes after the reply-is-status line, so it must not contradict it.
   expect(text).toContain(
-    'on wakes and unattended work, where nobody is watching, reach the operator through ' +
-      "flux_notify; when you answer the operator's own message, your reply is the status.",
+    'your reply is your status to the operator, on wakes and unattended work as on their own ' +
+      'messages',
   );
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are the field marshal');
   expect(text).toContain('it flushes when your whole subtree goes quiet, or after 60 minutes');
-  expect(text).toContain('You have no flux_ask');
+  expect(text).not.toMatch(/flux_ask|flux_notify/u);
 });
 
 // ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field
 // marshal, an orphaned general) pushes what needs the operator; a routed general and a captain,
 // whose pushes are never sent, are told nothing of the kind.
 const ring =
-  'Unlike other sessions, send every blocked notify, and any notify whose `needs:` is not ' +
-  'exactly `none`, with push: true, not only a showstopper.';
+  'Unlike other sessions, call flux_push whenever you are blocked or need the operator to ' +
+  'decide, not only for a showstopper.';
 
 test.each(['fm', 'orph'])(
-  'top-level manager %s sends blocked and needs notifies with push',
+  'top-level manager %s pushes whenever it is blocked or needs the operator',
   (s) => {
     expect(prompt(s)).toContain(ring);
   },
 );
 
 test.each(['gen', 'cap'])('routed session %s is not told to push', (s) => {
-  expect(prompt(s)).not.toContain('push: true');
+  expect(prompt(s)).not.toContain('flux_push');
 });
 
 test('an orphaned general keeps the manager lines but reports to no archived marshal', () => {

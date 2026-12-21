@@ -51,7 +51,6 @@ const handlers: RpcHandlers = {
   'sessions.setPreview': unimplemented,
   'sessions.restart': unimplemented,
   'agent.send': (params) => Promise.resolve({ seq: params.text.length }),
-  'agent.answer': unimplemented,
   'agent.interrupt': unimplemented,
   'comments.add': unimplemented,
   'comments.remove': unimplemented,

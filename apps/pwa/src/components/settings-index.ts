@@ -97,10 +97,14 @@ const entries: readonly SettingsEntry[] = [
   field(
     'flux',
     'flux-notify',
-    'notify me when push notifications an agent decides it needs me the agent asks a question goes idle reports done blocked progress pushes (off by default) restart storm escalation urgent',
+    'notify me when push notifications an agent decides it needs me the agent asks a question goes idle reports done blocked progress pushes (off by default) restart storm escalation',
   ),
-  field('flux', 'flux-mute', 'mute 2h two hours unmute muted until silence quiet pushes urgent'),
-  field('flux', 'flux-quiet', 'quiet pushes hours: only urgent from to box time zone night sleep'),
+  field('flux', 'flux-mute', 'mute 2h two hours unmute muted until silence quiet pushes'),
+  field(
+    'flux',
+    'flux-quiet',
+    'quiet pushes hours: wait until they end held from to box time zone night sleep',
+  ),
   field(
     'flux',
     'flux-context',
@@ -110,11 +114,6 @@ const entries: readonly SettingsEntry[] = [
     'flux',
     'flux-routing',
     'route routing tree chain sessions to their managers instead of telling you inbox wake kill switch flat off',
-  ),
-  field(
-    'flux',
-    'flux-ask-tool',
-    'ask tool (flux_ask) flux_ask questions decisions blocked needs operator answer',
   ),
   field('flux', 'flux-versions', 'daemon version app version build release'),
   field(

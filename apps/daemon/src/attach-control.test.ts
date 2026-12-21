@@ -7,7 +7,6 @@ import { afterEach, expect, test } from 'vitest';
 import { prPollerHarness } from '../test/pr-poller-harness.ts';
 import type { AttachedControl } from './attach-control.ts';
 import { attachControl } from './attach-control.ts';
-import { createAskRegistry } from './create-ask-registry.ts';
 import { DaemonError } from './daemon-error.ts';
 
 // The control socket as the daemon wires it: flux_pr's `pr.status` reaches the PR poller (ADR 0063
@@ -31,7 +30,6 @@ const attach = async () => {
     dataDir: await mkdtemp(join(tmpdir(), 'flux-attach-')),
     log: h.log,
     sessions: h.sessions,
-    asks: createAskRegistry(),
     supervisor: unused,
     emit: () => {},
     pairingUrl: () => 'https://pair',

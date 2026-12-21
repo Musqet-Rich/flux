@@ -1,10 +1,8 @@
-import type { FluxEvent } from '@flux/protocol';
+import type { EventPayloads, FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import { clipLine } from '../clip-line.ts';
 import type { SessionRecord } from '../create-session-store.ts';
-import { managerAsks } from '../manager-asks.ts';
-import { chainScope } from './chain-scope.ts';
 import { readTurn } from './read-turn.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { sessionContext } from './session-context.ts';
@@ -18,6 +16,20 @@ const readCap = 40;
 // One line of a target's activity, roles and short text, for the read digest; null for events that
 // do not belong in a supervision summary. If-chains, not a switch, keep the union narrowing without
 // listing every event type the daemon knows.
+type Answered = EventPayloads['ask.answered'];
+
+// How an older build's ask was settled, then the answer when there was one.
+const settledBy = ({ by, manager }: Answered): string => {
+  if (manager !== undefined) return `answered by manager ${manager}`;
+  if (by === 'device') return 'answered by the operator';
+  return by === 'timeout' ? 'settled by its timeout' : 'aborted';
+};
+
+const answeredLine = (answered: Answered): string => {
+  const { answer } = answered;
+  return `ask ${settledBy(answered)}${answer === '' ? '' : `: ${clipLine(answer)}`}`;
+};
+
 const digestLine = (event: FluxEvent): string | null => {
   if (!fluxEvent.isKnown(event)) return null;
   if (event.type === 'msg.user') return `user: ${clipLine(event.payload.text)}`;
@@ -31,8 +43,9 @@ const digestLine = (event: FluxEvent): string | null => {
     const { kind, status, needs, next } = event.payload;
     return `report (${kind}): ${wholeLine(`${status} / needs: ${needs} / next: ${next}`)}`;
   }
+  // An `ask` and its answer, which only an older build logs (flux_ask was removed in 2.0).
   if (event.type === 'ask') return `ask: ${clipLine(event.payload.question)}`;
-  if (event.type === 'ask.answered') return managerAsks.answeredLine(event);
+  if (event.type === 'ask.answered') return answeredLine(event.payload);
   if (event.type === 'manager.answered') {
     const { actor, askId, detail } = event.payload;
     return `manager ${actor} answered ask ${askId}: ${detail}`;
@@ -68,13 +81,7 @@ export const readTarget = (
     readTurn.lines(options.log, target, turn, Date.now()) +
     sessionContext.line(target) +
     (lines.length === 0 ? readTurn.empty(turn) : lines.join('\n')) +
-    readTurn.lastReply(options.log, target.session, skipped, turn) +
-    managerAsks.readSection(
-      options.asks,
-      request.session,
-      target,
-      chainScope.answers(options.sessions, options.sessions.get(request.session), target),
-    );
+    readTurn.lastReply(options.log, target.session, skipped, turn);
   audit(target.session, 'read', `read ${lines.length} of the last ${events.length} events`);
   const { state, pending } = turn;
   return { digest, count: lines.length, state, pending, ...sessionContext.of(target) };

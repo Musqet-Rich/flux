@@ -13,7 +13,7 @@ const warning = (tokens: number): string =>
 // The notes turn, for a compaction due with no warning sent (a write arriving while the session is
 // over the threshold, or a turn that ended before one could be): the turn is the daemon's own.
 const nudge = (tokens: number): string =>
-  `Flux: your context is ${thousands(tokens)} tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md, then end your turn. Don't call flux_ask, flux_notify or flux_report in this turn.`;
+  `Flux: your context is ${thousands(tokens)} tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md, then end your turn. Don't call flux_report or flux_push in this turn.`;
 
 const defaultFocus = 'read .flux/state.md first';
 
@@ -33,14 +33,9 @@ const staleFocus =
 // campaign state in a notes file, which carries what the compaction drops.
 const managerFocus = 'keep the campaign state; read your notes file first';
 
-// Refused during the notes and compact turns: the agent's ask, notify and report, and a plain
+// Refused during the notes and compact turns: the agent's report, choices and push, and a plain
 // manager's send, open and close.
 const notNow = 'not now: write your notes to .flux/state.md and end your turn; Flux compacts then';
-
-// Refused in a turn the harness started inside the sequence, and in one that starts after the
-// compaction but before the held writes go out: only the ask, so no open ask sits behind them.
-const notNowAsk =
-  'not now: a compaction is under way; put the question in a notify, or ask after it';
 
 // Commands that change a setting or only show something: never nudged, never the start of a
 // sequence. `/compact` and `/clear` compact or empty the context. Any other slash command (a
@@ -93,7 +88,6 @@ export const nudgeTexts: {
   staleFocus: string;
   managerFocus: string;
   notNow: string;
-  notNowAsk: string;
   isCommand: typeof isCommand;
   kindOf: typeof kindOf;
   isSetting: typeof isSetting;
@@ -106,7 +100,6 @@ export const nudgeTexts: {
   staleFocus,
   managerFocus,
   notNow,
-  notNowAsk,
   isCommand,
   kindOf,
   isSetting,

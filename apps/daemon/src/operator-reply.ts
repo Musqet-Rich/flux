@@ -3,7 +3,7 @@ import type { EventPayloads, KnownEvent } from '@flux/protocol';
 import { entryText } from './routing/entry-text.ts';
 import { replyQuestion } from './reply-question.ts';
 
-// ADR 0049: a turn that answered the operator's own message needs no flux_notify; its reply is
+// ADR 0049: a turn that answered the operator's own message needs no report; its reply is
 // its status. A turn the operator's write started or joined, and did not interrupt (`answering`,
 // read live at its `turn.ended`, since a write that joined a running turn is not in its logged
 // `turn.started`), that ends with a reply, leaves a push for the idle after it:

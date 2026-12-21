@@ -28,14 +28,14 @@ test('over the deny threshold the first non-report call is denied', () => {
   expect(decide(facts({ overDeny: true })).deny).toBe(guardVerdict.managed);
 });
 
-test('flux_report always passes, and flux_notify until it goes', () => {
-  for (const tool of ['mcp__flux__flux_report', 'mcp__flux__flux_notify']) {
-    expect(decide(facts({ tool, overDeny: true, sinceWarning: 99 }))).toEqual({});
-  }
+test('flux_report always passes, and nothing else does', () => {
+  const late = { overDeny: true, sinceWarning: 99 };
+  expect(decide(facts({ tool: 'mcp__flux__flux_report', ...late }))).toEqual({});
+  expect(decide(facts({ tool: 'mcp__flux__flux_push', ...late })).deny).toBe(guardVerdict.managed);
 });
 
 test('a top-level session is denied every tool, the Flux ones included', () => {
-  for (const tool of ['Bash', 'mcp__flux__flux_notify', 'mcp__flux__flux_report']) {
+  for (const tool of ['Bash', 'mcp__flux__flux_push', 'mcp__flux__flux_report']) {
     expect(decide(facts({ tool, managed: false, overDeny: true }))).toEqual({
       deny: 'compaction due: end your turn with a reply',
     });

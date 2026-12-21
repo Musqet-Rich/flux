@@ -128,12 +128,11 @@ test('what the restart stops is every session whose process is alive, with every
     {
       session: 'c',
       tasks: [{ description: 'task t1', agentType: 'Explore' }],
-      asking: false,
       idle: false,
       running: true,
     },
-    { session: 'q', tasks: [], asking: true, idle: false, running: false },
-    { session: 'i', tasks: [], asking: false, idle: true, running: false },
+    { session: 'q', tasks: [], idle: false, running: false },
+    { session: 'i', tasks: [], idle: true, running: false },
   ]);
 });
 
@@ -164,9 +163,7 @@ test('a session inside a long tool call is busy, and stopped mid-turn', () => {
   a.observe(state('w', 'running'));
   a.observe(event('w', 'tool.start', { toolUseId: 'u', name: 'mcp__flux__flux_pr' }));
   expect(a.busy()).toEqual(['w']);
-  expect(a.stopping()).toEqual([
-    { session: 'w', tasks: [], asking: false, idle: false, running: true },
-  ]);
+  expect(a.stopping()).toEqual([{ session: 'w', tasks: [], idle: false, running: true }]);
 });
 
 // ADR 0042 § 20: a nudge sequence may carry on past a crash nobody caused, the session kept
@@ -177,9 +174,7 @@ test('a crash a sequence carries past leaves the session running and alive, its 
   a.observe(started('s', 't1', true));
   a.exited('s', false);
   expect(a.busy()).toEqual(['s']);
-  expect(a.stopping()).toEqual([
-    { session: 's', tasks: [], asking: false, idle: false, running: true },
-  ]);
+  expect(a.stopping()).toEqual([{ session: 's', tasks: [], idle: false, running: true }]);
   // Not carried past: the supervisor logs it ended.
   a.observe(state('s', 'ended'));
   expect(a.busy()).toEqual([]);

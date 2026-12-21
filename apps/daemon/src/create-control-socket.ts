@@ -11,8 +11,8 @@ import { fleetFilter } from './manager/fleet-filter.ts';
 import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
-// The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `choices` and
-// `push` (flux_choices and flux_push, § 3) and
+// The Flux MCP server calls `report` (flux_report, ADR 0063 § 4), `choices` and `push`
+// (flux_choices and flux_push, § 3) and
 // `pr.status` (flux_pr, ADR 0063 § 7)
 // on it from inside an agent session, its Stop hook mode `stop.check` (ADR 0063 § 4.1) and its
 // PreToolUse hook mode `tool.check` (§ 6.5); `flux pair` calls `pair` and `flux devices rm` calls
@@ -24,17 +24,6 @@ import { prControl } from './pr-control.ts';
 // against that session's persisted `manager` flag. The mutating verbs also carry `target`, the
 // acted-on session.
 export type ControlRequest =
-  | { type: 'ask'; session: string; question: string; options?: string[]; timeoutMs?: number }
-  | {
-      type: 'notify';
-      session: string;
-      summary: string;
-      level: 'info' | 'done' | 'blocked';
-      // ADR 0060 § 4: kept only on `blocked`.
-      urgent?: boolean;
-      // ADR 0061 § 1: push this notify to the phone, on any level.
-      push?: boolean;
-    }
   // `flux_report` (ADR 0063 § 4, report-tool.ts): a managed session's turn-end report.
   | ({ type: 'report'; session: string } & ReportFields)
   // `flux_choices` and `flux_push` (ADR 0063 § 3, operator-tools.ts): a top-level session's calls.
@@ -60,8 +49,6 @@ export type ControlRequest =
   | { type: 'session.update'; session: string; target: string; title?: string; archive?: true }
   // `flux_read` with a target (ADR 0063 § 2, manager/read-target.ts).
   | { type: 'session.read'; session: string; target: string; limit?: number }
-  // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
-  | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
   // `flux_read` with `full` (ADR 0063 § 2): logged events of one session (`target`) or all,
   // filtered (manager-events.ts).
   | {
@@ -91,7 +78,7 @@ export type ControlRequest =
   // `flux send` (ADR 0059): a local script's message to `target`, written as the `script` source.
   // It carries no caller: the socket's 0600 mode is the check (script-send.ts).
   | { type: 'script.send'; target: string; text: string }
-  // `flux send --wait` (script-wait.ts): blocks until `target` is idle with nothing pending, asks,
+  // `flux send --wait` (script-wait.ts): blocks until `target` is idle with nothing pending,
   // ends or is archived, then says how the turns after `after` (the send's seq) went. Read-only,
   // no caller, as for `script.send`; `timeoutMs` is held to an hour.
   | { type: 'script.wait'; target: string; after: number; timeoutMs?: number }
@@ -130,12 +117,6 @@ const isOpen = (v: Record<string, unknown>): boolean =>
   isOptional(v['base'], filled) &&
   isOptional(v['title'], isString);
 
-const isAsk = (v: Record<string, unknown>): boolean =>
-  isString(v['session']) &&
-  isString(v['question']) &&
-  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString)) &&
-  isOptional(v['timeoutMs'], (n): n is number => isInteger(n, 1));
-
 // `session.broadcast` carries exactly one of a list of targets and `children: true`.
 const isBroadcast = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
@@ -159,13 +140,6 @@ const isRead = (v: Record<string, unknown>): boolean =>
   filled(v['target']) &&
   isOptional(v['limit'], (n): n is number => isInteger(n, 1));
 
-const isNotify = (v: Record<string, unknown>): boolean =>
-  isString(v['session']) &&
-  isString(v['summary']) &&
-  isOneOf(v['level'], ['info', 'done', 'blocked']) &&
-  isOptional(v['urgent'], isBoolean) &&
-  isOptional(v['push'], isBoolean);
-
 // A local script's verbs (ADR 0059): a send, and the read-only wait and list.
 const isScript = (v: Record<string, unknown>): boolean => {
   if (v['type'] === 'script.sessions') return isOptional(v['archived'], isBoolean);
@@ -180,10 +154,6 @@ const isScript = (v: Record<string, unknown>): boolean => {
 const isRequest = (v: unknown): v is ControlRequest => {
   if (!isRecord(v)) return false;
   switch (v['type']) {
-    case 'ask':
-      return isAsk(v);
-    case 'notify':
-      return isNotify(v);
     case 'report':
       return filled(v['session']) && reportPayload.typed(v) && v.status.trim() !== '';
     case 'choices':
@@ -200,10 +170,6 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return isUpdate(v);
     case 'session.read':
       return isRead(v);
-    case 'session.answer':
-      return (
-        filled(v['session']) && filled(v['target']) && filled(v['askId']) && filled(v['answer'])
-      );
     case 'session.broadcast':
       return isBroadcast(v);
     case 'stop.check':
@@ -268,7 +234,8 @@ const serve = (socket: Socket, handle: ControlSocketOptions['handle']): void => 
 };
 
 export const createControlSocket = (options: ControlSocketOptions): ControlSocket => {
-  // Open connections are agents blocked in `ask`; `server.close` alone would wait for them.
+  // Open connections are agents waiting on a call (flux_pr's first read, a script's wait);
+  // `server.close` alone would wait for them.
   const open = new Set<Socket>();
   const server: Server = createServer((socket) => {
     open.add(socket);

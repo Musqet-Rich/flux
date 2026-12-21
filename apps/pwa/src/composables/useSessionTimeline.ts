@@ -1,4 +1,4 @@
-import type { EventPayloads, FluxEvent } from '@flux/protocol';
+import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import type { ComputedRef, Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
@@ -6,7 +6,6 @@ import { computed, ref, watch } from 'vue';
 import type { DraftOffer, HeldState } from '../store/held-writes.ts';
 import { heldWrites } from '../store/held-writes.ts';
 import type { LogFold } from '../store/log-fold.ts';
-import { openAsk } from '../store/open-ask.ts';
 import type { PendingComment } from '../store/pending-comments.ts';
 import { pendingComments } from '../store/pending-comments.ts';
 import type { SessionTask } from '../store/session-tasks.ts';
@@ -19,7 +18,7 @@ import { useMessageReply } from './useMessageReply.ts';
 
 // What the session screen derives from its log: the subagent tasks and the strip's cut of
 // them (the current ones, plus the open chat's own row so Back has somewhere to be), which chat
-// is open (`main`, or a task's Agent call id), that chat's rows, and the agent's open question.
+// is open (`main`, or a task's Agent call id), and that chat's rows.
 // Main shows top-level rows only; a subagent's chat shows the rows whose `parent` is its call.
 // Either chat renders a window of its rows, not all of them: a day's session runs to thousands,
 // and every row is a Markdown tree in the DOM. `trim` cuts the window to the last `windowSize`
@@ -37,7 +36,7 @@ import { useMessageReply } from './useMessageReply.ts';
 // No virtualisation: the rows in the window are all in the DOM. The reply state
 // (useMessageReply) rides along so the screen has one object for what its log means.
 // Everything here is a fold over the log (store/log-fold, useLogFold): the chats' rows, the
-// tasks, the open ask and the compact flag are each kept up an event at a time, so an incoming
+// tasks and the compact flag are each kept up an event at a time, so an incoming
 // event costs a step per fold and a copy of the window, whatever the log's length; only the
 // tasks are walked again when one of them changes, and a session runs tens, not thousands.
 
@@ -123,7 +122,6 @@ export interface SessionTimeline extends MessageReply, RowWindow, BoxTurns {
   view: Ref<string | null>;
   // The open task's row, null on main or once the task is gone (a cleared context).
   task: ComputedRef<SessionTask | null>;
-  ask: ComputedRef<EventPayloads['ask'] | null>;
   // A /compact turn with no boundary yet; the screen shows an indeterminate "Compacting…"
   // indicator while this and `running` hold.
   awaitingCompaction: ComputedRef<boolean>;
@@ -180,7 +178,6 @@ export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionT
   const strip = computed(() => tasks.value.filter((t) => t.current || t.toolUseId === view.value));
   const chats = useLogFold(events, chatsFold);
   const rowWindow = windowOver(() => chats.value.byView.get(view.value) ?? emptyChat);
-  const ask = useLogFold(events, openAsk);
   const awaitingCompaction = useLogFold(events, awaitingCompactFold);
   const pending = useLogFold(events, pendingComments);
   const comments = computed(() => [...pending.value.added.values()]);
@@ -194,7 +191,6 @@ export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionT
     strip,
     view,
     task,
-    ask,
     awaitingCompaction,
     comments,
     heldOf: (event) =>

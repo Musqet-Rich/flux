@@ -154,7 +154,6 @@ export const rpcResults: ResultGuards = {
   'sessions.setMeter': isEmpty,
   'sessions.setPreview': isEmpty,
   'agent.send': (v): v is { seq: number } => isRecord(v) && isInteger(v['seq'], 1),
-  'agent.answer': isEmpty,
   'agent.interrupt': isEmpty,
   'comments.add': (v): v is { commentId: string } => isRecord(v) && isString(v['commentId']),
   'comments.remove': isEmpty,

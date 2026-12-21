@@ -39,15 +39,10 @@ const listReply = {
       session: 's2',
       title: 'Worker',
       harness: 'claude',
-      state: 'waiting_user',
+      state: 'idle',
       repo: '/r',
       branch: 'b',
-      asks: [
-        { askId: 'a1', question: 'Deploy now?\nIt is late.' },
-        { askId: 'a2', question: 'Which region?', options: ['eu', 'us'] },
-      ],
     },
-    // A row with no asks, as an older daemon's list would carry it.
     { session: 's3', title: 'Idle', harness: 'pi', state: 'idle', repo: '/r', branch: 'c' },
     {
       session: 's4',
@@ -137,7 +132,7 @@ const text = (reply: Record<string, unknown>): string => {
   return result.content[0]?.text ?? '';
 };
 
-test('advertises the six manager tools and forwards list and open', async () => {
+test('advertises the five manager tools and forwards list and open', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
@@ -148,14 +143,13 @@ test('advertises the six manager tools and forwards list and open', async () => 
     'flux_open',
     'flux_session_send',
     'flux_update',
-    'flux_session_answer',
     'flux_session_broadcast',
   ]);
   const listed = await server.call('tools/call', { name: 'flux_read', arguments: {} });
   // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
   // count the default scope hid closes the list.
   expect(text(listed)).toBe(
-    's2  waiting_user  claude  b  Worker\n    waiting on ask a1: Deploy now? It is late.\n    waiting on ask a2: Which region? [options: eu | us]\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden.)',
+    's2  idle  claude  b  Worker\ns3  idle  pi  c  Idle\ns4  running  claude  d  Big  ctx 312k red\n(3 not under you hidden.)',
   );
   const opened = await server.call('tools/call', {
     name: 'flux_open',
@@ -208,7 +202,7 @@ test('a /compact queued for a busy session says so, and that it need not be rese
   server.close();
 });
 
-test('forwards send, update, read and answer to the control socket with readable results', async () => {
+test('forwards send, update and read to the control socket with readable results', async () => {
   const server = start();
   const sent = await server.call('tools/call', {
     name: 'flux_session_send',
@@ -225,21 +219,10 @@ test('forwards send, update, read and answer to the control socket with readable
     arguments: { target: 's2' },
   });
   expect(text(read)).toBe('user: hi');
-  const answered = await server.call('tools/call', {
-    name: 'flux_session_answer',
-    arguments: { target: 's2', askId: 'a1', answer: 'yes' },
-  });
-  expect(text(answered)).toBe('Answered ask a1 on s2');
-  const malformed = await server.call('tools/call', {
-    name: 'flux_session_answer',
-    arguments: { target: 's2', askId: 'a1' },
-  });
-  expect(malformed['result']).toMatchObject({ isError: true });
   expect(requests).toEqual([
     { type: 'session.send', session: 'm1', target: 's2', text: 'go' },
     { type: 'session.update', session: 'm1', target: 's2', archive: true },
     { type: 'session.read', session: 'm1', target: 's2' },
-    { type: 'session.answer', session: 'm1', target: 's2', askId: 'a1', answer: 'yes' },
   ]);
   server.close();
 });
@@ -279,32 +262,6 @@ test('flux_update renames, archives or both, and says back the trimmed title', a
     { type: 'session.update', session: 'm1', target: 's3', title: 'Done', archive: true },
     { type: 'session.update', session: 'm1', target: 's2', archive: true },
   ]);
-  server.close();
-});
-
-// An empty or blank answer is refused by the tool with a clear message, never sent.
-test('flux_session_answer refuses an empty or blank answer before any request', async () => {
-  const server = start();
-  const refusal = {
-    content: [
-      {
-        type: 'text',
-        text: 'answer must not be empty: give the session a reply (one of its options, if it offered some)',
-      },
-    ],
-    isError: true,
-  };
-  const empty = await server.call('tools/call', {
-    name: 'flux_session_answer',
-    arguments: { target: 's2', askId: 'a1', answer: '' },
-  });
-  expect(empty['result']).toEqual(refusal);
-  const blank = await server.call('tools/call', {
-    name: 'flux_session_answer',
-    arguments: { target: 's2', askId: 'a1', answer: '   ' },
-  });
-  expect(blank['result']).toEqual(refusal);
-  expect(requests).toEqual([]);
   server.close();
 });
 

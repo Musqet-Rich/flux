@@ -17,8 +17,6 @@ let socketPath: string;
 let control: ControlSocket;
 let requests: ControlRequest[];
 const floorNames = [
-  'flux_ask',
-  'flux_notify',
   'flux_help',
   'flux_pr',
   // A server started without --managed is a top-level session's (ADR 0063 § 3).
@@ -34,11 +32,6 @@ beforeEach(async () => {
     path: socketPath,
     handle: (request) => {
       requests.push(request);
-      // A question naming a manager is answered by one (ADR 0042 § 9).
-      if (request.type === 'ask' && request.question === 'manager?') {
-        return Promise.resolve({ answer: 'go', by: 'device', manager: 'm1' });
-      }
-      if (request.type === 'ask') return Promise.resolve({ answer: 'ship it', by: 'device' });
       if (request.type === 'pr.status') return Promise.resolve(prAnswer);
       return Promise.resolve({});
     },
@@ -56,8 +49,8 @@ interface Server {
   close: () => void;
 }
 
-const start = (): Server => {
-  const child = spawn(process.execPath, [binary], {
+const start = (args: string[] = []): Server => {
+  const child = spawn(process.execPath, [binary, ...args], {
     env: { ...process.env, FLUX_CONTROL_SOCKET: socketPath, FLUX_SESSION: 's1' },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
@@ -83,7 +76,7 @@ const start = (): Server => {
   };
 };
 
-test('initializes, lists the flux tools, and forwards ask/notify to the control socket', async () => {
+test('initializes, lists the flux tools, and answers a ping', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({
@@ -94,64 +87,38 @@ test('initializes, lists the flux tools, and forwards ask/notify to the control 
   const list = await server.call('tools/list');
   const tools = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
   expect(tools).toEqual(floorNames);
-  const asked = await server.call('tools/call', {
-    name: 'flux_ask',
-    arguments: { question: 'deploy?', options: ['yes', 'no'] },
-  });
-  expect(asked['result']).toEqual({ content: [{ type: 'text', text: 'ship it' }] });
-  const notified = await server.call('tools/call', {
-    name: 'flux_notify',
-    arguments: { summary: 'all green', level: 'done' },
-  });
-  expect(notified['result']).toEqual({ content: [{ type: 'text', text: 'noted' }] });
-  await server.call('tools/call', {
-    name: 'flux_notify',
-    arguments: { summary: 'prod down', level: 'blocked', urgent: true },
-  });
-  expect(requests).toEqual([
-    { type: 'ask', session: 's1', question: 'deploy?', options: ['yes', 'no'] },
-    { type: 'notify', session: 's1', summary: 'all green', level: 'done' },
-    { type: 'notify', session: 's1', summary: 'prod down', level: 'blocked', urgent: true },
-  ]);
   expect(await server.call('ping')).toMatchObject({ result: {} });
   server.close();
 });
 
-// ADR 0061 § 1: flux_notify's `push` is forwarded only when exactly true.
-test('flux_notify forwards push: true, and drops any other value', async () => {
-  const server = start();
-  const notify = (push: unknown) =>
-    server.call('tools/call', {
-      name: 'flux_notify',
-      arguments: { summary: 'still stuck', level: 'blocked', push },
+// flux_ask and flux_notify are gone (ADR 0063 §§ 2, 12.2): neither is listed, a call is told what
+// replaces it for the session's tier, and nothing reaches the control socket.
+test.each(['flux_ask', 'flux_notify'])(
+  '%s is not listed and calling it names its replacement',
+  async (name) => {
+    const top = start();
+    const managed = start(['--managed']);
+    const params = { name, arguments: { question: 'deploy?', summary: 'done', level: 'done' } };
+    expect((await top.call('tools/call', params))['result']).toEqual({
+      content: [
+        {
+          type: 'text',
+          text: `${name} was removed in Flux 2.0: ask in your reply, and call flux_push only if you need the operator now.`,
+        },
+      ],
+      isError: true,
     });
-  await notify(true);
-  await notify('yes');
-  expect(requests).toEqual([
-    { type: 'notify', session: 's1', summary: 'still stuck', level: 'blocked', push: true },
-    { type: 'notify', session: 's1', summary: 'still stuck', level: 'blocked' },
-  ]);
-  server.close();
-});
-
-// A manager's answer (ADR 0042 § 9) is prefixed so the agent knows the operator did not give it;
-// an operator's answer reads exactly as before.
-test('flux_ask says when a manager session answered rather than the operator', async () => {
-  const server = start();
-  const byManager = await server.call('tools/call', {
-    name: 'flux_ask',
-    arguments: { question: 'manager?' },
-  });
-  expect(byManager['result']).toEqual({
-    content: [{ type: 'text', text: 'Answered by manager session m1, not the operator: go' }],
-  });
-  const byOperator = await server.call('tools/call', {
-    name: 'flux_ask',
-    arguments: { question: 'operator?' },
-  });
-  expect(byOperator['result']).toEqual({ content: [{ type: 'text', text: 'ship it' }] });
-  server.close();
-});
+    expect((await managed.call('tools/call', params))['result']).toEqual({
+      content: [
+        { type: 'text', text: `${name} was removed in Flux 2.0: end your turn with flux_report.` },
+      ],
+      isError: true,
+    });
+    expect(requests).toEqual([]);
+    top.close();
+    managed.close();
+  },
+);
 
 // flux_compact is gone (ADR 0063 § 6.1): an agent on an old prompt is told the daemon compacts,
 // and nothing reaches the control socket.

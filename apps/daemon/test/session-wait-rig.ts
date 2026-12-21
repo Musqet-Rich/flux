@@ -1,7 +1,6 @@
-import type { FluxEvent, SessionState } from '@flux/protocol';
+import type { FluxEvent, ReportKind, SessionState } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
-import { createAskRegistry } from '../src/create-ask-registry.ts';
 import type { ControlHandlerOptions } from '../src/create-control-handler.ts';
 import { createControlHandler } from '../src/create-control-handler.ts';
 import type { SessionRecord } from '../src/create-session-store.ts';
@@ -13,14 +12,14 @@ import { waitTarget } from '../src/manager/wait-target.ts';
 import { sessionWaitParts } from './session-wait-parts.ts';
 
 // The daemon's session wait (manager/wait-target.ts, behind `flux send --wait`), over real stores
-// (the log, the session store, the ask registry, the held store, the last reports) and the real
+// (the log, the session store, the held store, the last reports) and the real
 // waits registry on the rig's own event fan-out. Only the supervisor is a stand-in: a test says
 // which writes wait for a turn (`queued`, its `inFlight()`), and its send starts a turn as the real
 // one's does, setting the session running before it returns. `mgr` is a manager that opened `kid`.
 
 const unused = (): Promise<never> => Promise.reject(new Error('unused'));
 
-export type WaitUntil = 'idle' | 'question' | 'done' | 'blocked';
+export type WaitUntil = 'idle' | 'done' | 'blocked';
 
 // A wait in flight: `answer` resolves with the daemon's answer; `settled` says whether it has.
 export interface Waiting {
@@ -34,9 +33,6 @@ const fakeSupervisor =
     send: () => {
       state(record.session, 'running');
       return Promise.resolve(1);
-    },
-    waiting: (on) => {
-      state(record.session, on ? 'waiting_user' : 'running');
     },
     interrupt: () => {},
     interrupted: () => false,
@@ -58,7 +54,6 @@ const fakeSupervisor =
 const setup = () => {
   const s = sessionWaitParts.stores();
   const waits = createSessionWaits();
-  const asks = createAskRegistry();
   const queued = new Map<string, WriteRef[]>();
   const emitted: FluxEvent[] = [];
   const watching = { count: 0 };
@@ -81,7 +76,6 @@ const setup = () => {
   };
   const options: ControlHandlerOptions = {
     ...s,
-    asks,
     waits: { watch },
     supervisor: fakeSupervisor(queued, state),
     emit,
@@ -102,7 +96,7 @@ const setup = () => {
     getAgents: () => [],
   };
   const handle = createControlHandler(options);
-  return { ...s, asks, waits, queued, emitted, watching, emit, state, handle, options };
+  return { ...s, waits, queued, emitted, watching, emit, state, handle, options };
 };
 
 type Rig = ReturnType<typeof setup>;
@@ -128,9 +122,11 @@ const wait = (
   return track(waitTarget(rig.options, { until, ...rest }, kid, signal));
 };
 
-// The session's agent reports, as flux_notify does.
-const notify = async (rig: Rig, level: 'info' | 'done' | 'blocked', summary: string) => {
-  await rig.handle({ type: 'notify', session: 'kid', level, summary });
+// The session's agent reports, as flux_report logs it: `status` is the report's status line.
+const report = (rig: Rig, kind: ReportKind, status: string): Promise<void> => {
+  const payload = { kind, status, needs: 'none', next: 'none' };
+  rig.emit(rig.log.append('kid', { type: 'report', payload }));
+  return Promise.resolve();
 };
 
 // Lets every queued microtask and I/O callback run, so a woken wait has looked.
@@ -139,4 +135,4 @@ const settle = (): Promise<void> =>
     setImmediate(resolve);
   });
 
-export const sessionWaitRig = { setup, wait, notify, settle };
+export const sessionWaitRig = { setup, wait, report, settle };

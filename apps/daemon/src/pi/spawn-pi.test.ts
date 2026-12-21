@@ -80,7 +80,7 @@ test('passes the rpc, session, trust and extension arguments and replays one run
     '--extension',
     '/ext/flux-pi-extension.ts',
     '--append-system-prompt',
-    expect.stringContaining('flux_ask'),
+    expect.stringContaining('flux_push'),
   ]);
 });
 
@@ -129,7 +129,7 @@ test('appends role after the flux prompt in --append-system-prompt, never replac
   await first;
   const args = JSON.parse(readFileSync(argsFile, 'utf8')) as string[];
   const prompt = args[args.indexOf('--append-system-prompt') + 1];
-  expect(prompt).toMatch(/flux_ask/u);
+  expect(prompt).toMatch(/flux_push/u);
   expect(prompt).toMatch(/\n\nYou write terse TypeScript\.$/u);
   expect(await agent.close()).toBe(0);
 });

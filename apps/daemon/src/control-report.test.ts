@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
@@ -14,7 +13,6 @@ type Supervisor = ReturnType<Parameters<typeof createControlHandler>[0]['supervi
 
 const supervisorWith = (refusal: string | null): Supervisor => ({
   send: () => Promise.reject(new Error('unused')),
-  waiting: () => {},
   interrupt: () => {},
   close: () => Promise.resolve(),
   kill: () => {},
@@ -52,7 +50,6 @@ const setup = (refusal: string | null = null) => {
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
     supervisor: () => supervisorWith(refusal),
     emit: (event) => {
       emitted.push(event.type);
@@ -89,7 +86,7 @@ test('a managed session logs one report with its typed fields, and it is broadca
 test('a top-level session is refused with a clear message, and nothing is logged', async () => {
   const { handle, emitted, types } = setup();
   await expect(handle({ type: 'report', session: 'd', ...fields })).rejects.toThrow(
-    'flux_report is only for a session with a manager. This session is top-level: put your status and any question in your reply instead.',
+    'flux_report is only for a session with a manager. This session has none now (it is top-level, or its manager was archived): put your status and any question in your reply instead.',
   );
   expect(types('d')).toEqual([]);
   expect(emitted).toEqual([]);

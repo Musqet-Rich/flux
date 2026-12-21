@@ -15,7 +15,6 @@ export const deviceWrites = (
   return {
     ...handlers,
     'agent.send': (p, peer) => after(p.session, handlers['agent.send'](p, peer)),
-    'agent.answer': (p, peer) => after(p.session, handlers['agent.answer'](p, peer)),
     'agent.interrupt': (p, peer) => after(p.session, handlers['agent.interrupt'](p, peer)),
     'sessions.clear': (p, peer) => after(p.session, handlers['sessions.clear'](p, peer)),
     'sessions.restart': (p, peer) => after(p.session, handlers['sessions.restart'](p, peer)),

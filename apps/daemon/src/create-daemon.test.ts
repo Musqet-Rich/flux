@@ -297,7 +297,6 @@ test('settings: runtime values persist, env is read-only, harness config files a
       contextRedTokens: 300_000,
       contextDenyTokens: 200_000,
       routing: true,
-      askTool: true,
       quietHours: null,
       mutedUntil: null,
       activeWindowMinutes: 10,

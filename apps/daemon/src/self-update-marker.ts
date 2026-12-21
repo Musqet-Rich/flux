@@ -18,8 +18,9 @@ export interface StoppedTask {
 export interface StoppedSession {
   session: string;
   tasks: StoppedTask[];
-  // It was waiting on a `flux_ask`, which the restart answered `aborted` (ADR 0017).
-  asking: boolean;
+  // It was waiting on a `flux_ask`, which the restart answered `aborted`. Only a daemon from before
+  // ADR 0063 slice 9 writes it: the one this build updates from.
+  asking?: true;
   // It was idle with nothing open: only a timer it had set may be lost.
   idle: boolean;
   // Its turn was running: a tool call it was in failed as the daemon stopped.
@@ -57,8 +58,16 @@ const taskOf = (v: unknown): StoppedTask[] => {
 const sessionOf = (v: unknown): StoppedSession[] => {
   if (!isRecord(v) || typeof v['session'] !== 'string') return [];
   const tasks = Array.isArray(v['tasks']) ? v['tasks'].flatMap(taskOf) : [];
-  const flags = { asking: v['asking'] === true, idle: v['idle'] === true };
-  return [{ session: v['session'], tasks, ...flags, running: v['running'] === true }];
+  const asking = v['asking'] === true ? { asking: true as const } : {};
+  return [
+    {
+      session: v['session'],
+      tasks,
+      ...asking,
+      idle: v['idle'] === true,
+      running: v['running'] === true,
+    },
+  ];
 };
 
 // The time it was written and what it says; a bare time (a marker from before ADR 0048), or a

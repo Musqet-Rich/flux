@@ -206,7 +206,7 @@ test('Mute 2h saves at once, shows until when, and the same button unmutes', asy
   await until(() => typeof box.store.state.settings?.flux.mutedUntil === 'string');
   await flushPromises();
   expect(box.calls('settings.set')).toEqual([{ flux: { mutedUntil: '2026-12-12T12:00:00.000Z' } }]);
-  expect(wrapper.find('.muted').text()).toMatch(/^Pushes muted until .+, except urgent ones$/u);
+  expect(wrapper.find('.muted').text()).toMatch(/^Pushes muted until .+$/u);
   expect(button.text()).toBe('Unmute');
   expect(button.attributes('aria-label')).toBe('Unmute pushes');
   // The form has nothing unsaved: the mute is not one of its fields.

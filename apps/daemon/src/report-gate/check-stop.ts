@@ -13,9 +13,9 @@ import { gateVerdict } from './gate-verdict.ts';
 // warning folds into keeps its other sources and still reports before the compaction runs. Who
 // the turn is for is the supervisor's live provenance,
 // since a write folded into a running turn joins it without logging anything; the log only says
-// where the turn started. The turn's facts are its `report` and `notify` events since it started:
-// both arrive on the control socket and are logged before the tool call returns, so the hook,
-// which runs after the agent's last tool call, never races them.
+// where the turn started. The turn's facts are its `report` events since it started: each arrives
+// on the control socket and is logged before the tool call returns, so the hook, which runs after
+// the agent's last tool call, never races them.
 
 export interface StopCheck {
   session: string;
@@ -34,7 +34,7 @@ const exempt = (sources: readonly string[]): boolean =>
   sources.includes('operator') ||
   (sources.length > 0 && sources.every((source) => source === 'self'));
 
-const reportTypes = ['report', 'notify'] as const;
+const reportTypes = ['report'] as const;
 
 export const checkStop = (options: CheckStopOptions, request: StopCheck): GateVerdict => {
   const record = options.sessions.get(request.session);

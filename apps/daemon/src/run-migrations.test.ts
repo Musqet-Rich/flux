@@ -16,6 +16,7 @@ const openEvents = (): DatabaseSync => {
   db.exec(
     'CREATE TABLE sessions (session TEXT PRIMARY KEY, opener TEXT, report_kind TEXT, report_summary TEXT, report_seq INTEGER, report_at TEXT)',
   );
+  db.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
   return db;
 };
 
@@ -40,7 +41,7 @@ test('migration 001 rescues a pre-harness row the event log would otherwise reje
   runMigrations(db);
   // Now it reads as a valid `session.created` with `harness` and no `agent`.
   expect(log.read('s', 0).events[0]?.payload).toEqual(newRow);
-  expect(userVersion(db)).toBe(4);
+  expect(userVersion(db)).toBe(5);
 });
 
 test('running migrations twice is a no-op and leaves the version at the latest', () => {
@@ -52,7 +53,7 @@ test('running migrations twice is a no-op and leaves the version at the latest',
   const afterSecond = db.prepare('SELECT payload FROM events WHERE seq = 1').get()?.['payload'];
   expect(afterSecond).toBe(afterFirst);
   expect(JSON.parse(String(afterSecond))).toEqual(newRow);
-  expect(userVersion(db)).toBe(4);
+  expect(userVersion(db)).toBe(5);
 });
 
 test('a row already at the new shape is left untouched', () => {
@@ -60,13 +61,13 @@ test('a row already at the new shape is left untouched', () => {
   insert(db, 1, newRow);
   runMigrations(db);
   expect(createEventLog({ db }).read('s', 0).events[0]?.payload).toEqual(newRow);
-  expect(userVersion(db)).toBe(4);
+  expect(userVersion(db)).toBe(5);
 });
 
 test('a fresh db migrates to the latest and round-trips a new session.created event', () => {
   const db = openDatabase(':memory:');
   // openDatabase already ran the migrations on this handle.
-  expect(userVersion(db)).toBe(4);
+  expect(userVersion(db)).toBe(5);
   const log = createEventLog({ db });
   log.append('s', {
     type: 'session.created',
@@ -225,5 +226,20 @@ test('migration 004 drops the report modes and keeps who sent each write', () =>
   db.exec('PRAGMA user_version = 3');
   runMigrations(db);
   expect(columnsOf(db, 'report_sends')).toEqual(['session', 'seq', 'manager']);
-  expect(userVersion(db)).toBe(4);
+  expect(userVersion(db)).toBe(5);
+});
+
+test('migration 005 drops the ask-tool switch and keeps every other setting', () => {
+  const db = openEvents();
+  const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
+  put.run('ask_tool', 'off');
+  put.run('flux', '{"routing":false}');
+  put.run('chain_agents', '["marshal"]');
+  runMigrations(db);
+  const rows = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
+  expect(rows.map((r) => [r['key'], r['value']])).toEqual([
+    ['chain_agents', '["marshal"]'],
+    ['flux', '{"routing":false}'],
+  ]);
+  expect(userVersion(db)).toBe(5);
 });

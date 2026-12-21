@@ -54,36 +54,33 @@ const setup = async (
   return { push, posted, notifier };
 };
 
-// ADR 0061: an ask or a plain `blocked` no longer pushes by itself; a notify with `push: true`
-// does, on any level.
-test('pushes done, push: true notifies and running→idle to every subscription', async () => {
+// ADR 0063: an older build's ask or notify never pushes; a flux_push does.
+test('pushes a flux_push and running→idle to every subscription', async () => {
   const { posted, notifier } = await setup(() => 201);
   expect(notifier.vapidPublicKey).toMatch(/^B[\w-]{86}$/u);
   await notifier.notify(event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' })).sent;
-  await notifier.notify(event('notify', { level: 'blocked', summary: 'stuck' })).sent;
-  await notifier.notify(event('notify', { level: 'info', summary: 'progress' })).sent;
-  await notifier.notify(event('notify', { level: 'info', summary: 'look', push: true })).sent;
+  await notifier.notify(event('notify', { level: 'blocked', summary: 'stuck', push: true })).sent;
   await notifier.notify(event('notify', { level: 'done', summary: 'finished' })).sent;
+  await notifier.notify(event('push', { text: 'look' })).sent;
   await notifier.notify(event('session.state', { state: 'idle' })).sent;
   await notifier.notify(event('session.state', { state: 'running' })).sent;
   await notifier.notify(event('session.state', { state: 'idle' })).sent;
   await notifier.notify(event('msg.user', { text: 'hi' })).sent;
-  expect(posted).toHaveLength(6);
+  expect(posted).toHaveLength(4);
 });
 
 test('a muted trigger sends nothing while the others still do', async () => {
   const { posted, notifier } = await setup(() => 201, ['idle', 'done']);
   await notifier.notify(event('session.state', { state: 'running' })).sent;
   await notifier.notify(event('session.state', { state: 'idle' })).sent;
-  await notifier.notify(event('notify', { level: 'done', summary: 'finished' })).sent;
   expect(posted).toHaveLength(0);
-  await notifier.notify(event('notify', { level: 'done', summary: 'ok', push: true })).sent;
+  await notifier.notify(event('push', { text: 'ok' })).sent;
   expect(posted).toHaveLength(2);
 });
 
 test('forgets subscriptions the push service reports gone', async () => {
   const { push, posted, notifier } = await setup(goneOnTwo);
-  await notifier.notify(event('notify', { level: 'blocked', summary: 'stuck', push: true })).sent;
+  await notifier.notify(event('push', { text: 'stuck' })).sent;
   expect(posted).toHaveLength(2);
   expect(push.all().map((s) => s.endpoint)).toEqual(['https://push.example/1']);
 });
@@ -102,7 +99,7 @@ test('judges each event at once, subscribed or not', async () => {
   push.remove('https://push.example/2');
   const judged = [
     event('ask', { askId: 'a', question: 'ship?', timeoutAt: 'x' }),
-    event('notify', { level: 'blocked', summary: 'stuck', push: true }),
+    event('push', { text: 'stuck' }),
     event('notify', { level: 'done', summary: 'finished' }),
     event('session.state', { state: 'running' }),
     event('session.state', { state: 'idle' }),
@@ -157,7 +154,7 @@ test('a failure to judge or to send is logged, never thrown', async () => {
   const db = openDatabase(':memory:');
   await createDeviceStore({ db }).identity();
   const push = createPushStore(db);
-  const ask = event('notify', { level: 'blocked', summary: 'ship?', push: true });
+  const ask = event('push', { text: 'ship?' });
   const unjudged = await createNotifier({
     push,
     subject: 'mailto:ops@example.com',

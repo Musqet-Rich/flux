@@ -67,10 +67,9 @@ const use = (args: string[], name: string, input: Record<string, unknown>): Prom
   call(args, 'tools/call', { name, arguments: input }) as Promise<Result>;
 
 test('only a top-level session lists flux_choices and flux_push, never with flux_report', async () => {
-  const top = await names(['--chain']);
-  expect(top).toEqual(expect.arrayContaining(['flux_notify', 'flux_choices', 'flux_push']));
+  const top = await names([]);
+  expect(top).toEqual(expect.arrayContaining(['flux_choices', 'flux_push']));
   expect(top).not.toContain('flux_report');
-  expect(await names([])).toContain('flux_push');
   const managed = await names(['--managed']);
   expect(managed).not.toContain('flux_choices');
   expect(managed).not.toContain('flux_push');
@@ -85,7 +84,7 @@ test('choices and a push are forwarded, and the push says whether it rang', asyn
   expect(night.content[0]?.text).toBe(
     'Held for quiet hours; it will ring when they end, and it is on the feed.',
   );
-  const shown = await use(['--chain'], 'flux_choices', { options: ['Yes', 'No'] });
+  const shown = await use([], 'flux_choices', { options: ['Yes', 'No'] });
   expect(shown.content[0]?.text).toBe('Choices shown.');
   expect(requests).toEqual([
     { type: 'push', session: 'd', text: 'prod is down' },

@@ -1,7 +1,6 @@
 import type { AgentSpec, RpcMethods, SessionSummary } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { createEventLog } from './create-event-log.ts';
@@ -32,7 +31,6 @@ const fakeSupervisor =
       sends.push({ target: record.session, text });
       return Promise.resolve(42);
     },
-    waiting: () => {},
     interrupt: () => {},
     close: () => Promise.resolve(),
     kill: () => {},
@@ -87,11 +85,9 @@ const setup = (agents: AgentSpec[] = [], chainOpen?: boolean) => {
   const opened: OpenParams[] = [];
   const archived: string[] = [];
   const cleared: string[] = [];
-  const asks = createAskRegistry();
   const handle = createControlHandler({
     log,
     sessions,
-    asks,
     supervisor: fakeSupervisor(sends),
     emit: (e) => {
       emitted.push({ type: e.type, payload: e.payload, session: e.session });
@@ -114,23 +110,22 @@ const setup = (agents: AgentSpec[] = [], chainOpen?: boolean) => {
     getAgents: () => agents,
     ...(chainOpen === undefined ? {} : { chainOpen: () => chainOpen }),
   });
-  return { db, handle, log, sessions, asks, emitted, sends, opened, archived, cleared };
+  return { db, handle, log, sessions, emitted, sends, opened, archived, cleared };
 };
 
 const acted = (emitted: { type: string }[]): number =>
   emitted.filter((e) => e.type === 'manager.acted').length;
 
-// Each of the six verbs, once, built with the given caller session.
+// Each of the five verbs, once, built with the given caller session.
 const verbs = (caller: string): ControlRequest[] => [
   { type: 'sessions.list', session: caller },
   { type: 'session.open', session: caller, repo: '/r', branch: 'x', harness: 'claude' },
   { type: 'session.send', session: caller, target: 's2', text: 'hi' },
   { type: 'session.update', session: caller, target: 's2', archive: true },
   { type: 'session.read', session: caller, target: 's2' },
-  { type: 'session.answer', session: caller, target: 's2', askId: 'a1', answer: 'yes' },
 ];
 
-test('a non-manager caller is rejected on every one of the six verbs', async () => {
+test('a non-manager caller is rejected on every one of the five verbs', async () => {
   const { handle, emitted } = setup();
   await Promise.all(
     verbs('plain').map((request) => expect(handle(request)).rejects.toThrow(/not a manager/u)),

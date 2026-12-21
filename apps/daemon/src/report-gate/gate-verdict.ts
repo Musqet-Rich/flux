@@ -1,12 +1,10 @@
 // The report gate's verdict (ADR 0063 § 4.1), pure: a managed turn may end once it has reported.
 // Any kind passes, `progress` included, and nothing in the report's text is read: what a report
-// wakes is routing's call, never the gate's (routing/wake-rule.ts). Until flux_notify is removed
-// (ADR 0063 build slice 9) a notify counts as a report too, since an agent on older instructions
-// still ends its turn with one and routing still reads it. The hook blocks once only (Claude's
-// `stop_hook_active`), so the message is said at most once a turn.
+// wakes is routing's call, never the gate's (routing/wake-rule.ts). The hook blocks once only
+// (Claude's `stop_hook_active`), so the message is said at most once a turn.
 
 export interface GateFacts {
-  // How many `report` and `notify` events the turn logged.
+  // How many `report` events the turn logged.
   reports: number;
 }
 

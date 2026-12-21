@@ -22,7 +22,7 @@ beforeEach(async () => {
     handle: (request, signal) => {
       seen.push(request);
       signals.push(signal);
-      if (request.type === 'ask') return Promise.resolve({ answer: `re: ${request.question}` });
+      if (request.type === 'push') return Promise.resolve({ held: `re: ${request.text}` });
       if (request.type === 'pair') return Promise.reject(new Error('no daemon'));
       return Promise.resolve({});
     },
@@ -54,14 +54,14 @@ const roundTrip = (lines: string[]): Promise<string[]> =>
 
 const parse = (line: string): unknown => JSON.parse(line);
 
-test('handles ask, notify and pair requests and reports handler errors', async () => {
+test('handles push, choices and pair requests and reports handler errors', async () => {
   const replies = await roundTrip([
-    JSON.stringify({ type: 'ask', session: 's', question: 'deploy?', options: ['y', 'n'] }),
-    JSON.stringify({ type: 'notify', session: 's', summary: 'done', level: 'done' }),
+    JSON.stringify({ type: 'push', session: 's', text: 'deploy?' }),
+    JSON.stringify({ type: 'choices', session: 's', options: ['y', 'n'] }),
     JSON.stringify({ type: 'pair' }),
   ]);
   expect(replies.map((r) => parse(r))).toEqual([
-    { ok: true, result: { answer: 're: deploy?' } },
+    { ok: true, result: { held: 're: deploy?' } },
     { ok: true, result: {} },
     { ok: false, error: 'no daemon' },
   ]);
@@ -71,40 +71,20 @@ test('handles ask, notify and pair requests and reports handler errors', async (
 test('rejects malformed lines without dropping the connection', async () => {
   const replies = await roundTrip([
     'not json',
-    JSON.stringify({ type: 'ask', session: 's' }),
-    JSON.stringify({ type: 'notify', session: 's', summary: 'x', level: 'loud' }),
-    JSON.stringify({ type: 'other' }),
+    // flux_ask's and flux_notify's verbs are gone (ADR 0063 slice 9).
+    JSON.stringify({ type: 'ask', session: 's', question: 'deploy?' }),
     JSON.stringify({ type: 'notify', session: 's', summary: 'x', level: 'info' }),
+    JSON.stringify({ type: 'other' }),
+    JSON.stringify({ type: 'push', session: 's', text: 'x' }),
   ]);
   expect(replies.map((r) => parse(r))).toEqual([
     { ok: false, error: 'bad request' },
     { ok: false, error: 'bad request' },
     { ok: false, error: 'bad request' },
     { ok: false, error: 'bad request' },
-    { ok: true, result: {} },
+    { ok: true, result: { held: 're: x' } },
   ]);
   expect(seen).toHaveLength(1);
-});
-
-// ADR 0060 § 4 and ADR 0061 § 1: a notify's `urgent` and `push` are booleans or absent.
-test("a notify's urgent and push pass as booleans and nothing else does", async () => {
-  const notify = { type: 'notify', session: 's', summary: 'x', level: 'blocked' };
-  const good = [
-    { ...notify, push: true },
-    { ...notify, push: false, urgent: true },
-  ];
-  const bad = [
-    { ...notify, push: 'yes' },
-    { ...notify, push: 1 },
-    { ...notify, urgent: 'yes' },
-  ];
-  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
-  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
-  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
-  expect(rejected.map((r) => parse(r))).toEqual(
-    bad.map(() => ({ ok: false, error: 'bad request' })),
-  );
-  expect(seen).toEqual(good);
 });
 
 // ADR 0063 § 4: a report's `kind` and `needs` are closed sets; `status` and `next` are text.
@@ -148,7 +128,10 @@ test('choices and a push pass within their limits, and nothing else does', async
     { ...push, session: '' },
   ];
   const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
-  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  expect(accepted.map((r) => parse(r))).toEqual([
+    { ok: true, result: {} },
+    { ok: true, result: { held: 're: down' } },
+  ]);
   const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
   expect(rejected.map((r) => parse(r))).toEqual(
     bad.map(() => ({ ok: false, error: 'bad request' })),
@@ -188,11 +171,10 @@ test('accepts the manager verbs with valid shapes (ADR 0025)', async () => {
     { type: 'session.update', session: 'm', target: 's2', title: 'Fix login' },
     { type: 'session.update', session: 'm', target: 's2', title: 'Fix login', archive: true },
     { type: 'session.read', session: 'm', target: 's2', limit: 5 },
-    { type: 'session.answer', session: 'm', target: 's2', askId: 'a1', answer: 'yes' },
   ];
   const replies = await roundTrip(requests.map((r) => JSON.stringify(r)));
   expect(replies.map((r) => parse(r))).toEqual(requests.map(() => ({ ok: true, result: {} })));
-  expect(seen).toHaveLength(10);
+  expect(seen).toHaveLength(9);
 });
 
 test('rejects manager verbs with a blank/missing session or target or wrong harness', async () => {
@@ -214,9 +196,14 @@ test('rejects manager verbs with a blank/missing session or target or wrong harn
     JSON.stringify({ type: 'session.update', session: 'm', target: 's2' }),
     JSON.stringify({ type: 'session.update', session: 'm', target: 's2', archive: false }),
     JSON.stringify({ type: 'session.read', session: 'm', target: 's2', limit: 0 }),
-    JSON.stringify({ type: 'session.answer', session: 'm', target: 's2', askId: '', answer: 'y' }),
-    JSON.stringify({ type: 'session.answer', session: 'm', target: 's2', askId: 'a1', answer: '' }),
-    JSON.stringify({ type: 'session.answer', session: 'm', askId: 'a1', answer: 'y' }),
+    // flux_session_answer's verb is gone (ADR 0063 slice 9).
+    JSON.stringify({
+      type: 'session.answer',
+      session: 'm',
+      target: 's2',
+      askId: 'a1',
+      answer: 'y',
+    }),
   ]);
   expect(replies.map((r) => parse(r))).toEqual(
     replies.map(() => ({ ok: false, error: 'bad request' })),
@@ -299,7 +286,7 @@ test('a client that hangs up mid-request aborts the handler signal', async () =>
   await new Promise<void>((resolve) => {
     client.on('connect', resolve);
   });
-  client.write(`${JSON.stringify({ type: 'ask', session: 's', question: 'still there?' })}\n`);
+  client.write(`${JSON.stringify({ type: 'push', session: 's', text: 'still there?' })}\n`);
   const signal = await untilSignal();
   const aborted = new Promise<void>((resolve) => {
     signal.addEventListener(
@@ -317,7 +304,7 @@ test('a client that hangs up mid-request aborts the handler signal', async () =>
 
 // A connection still open at close is an agent waiting for an answer that will not come;
 // waiting for it to hang up would hold the daemon's shutdown.
-// `close()` resolving is the proof: with the ask connection still open, `server.close` alone
+// `close()` resolving is the proof: with the client's connection still open, `server.close` alone
 // would wait for it for ever, so a resolved close is a destroyed connection.
 test('close destroys open connections instead of waiting for them', async () => {
   const client = connect(path);
@@ -325,7 +312,7 @@ test('close destroys open connections instead of waiting for them', async () => 
   await new Promise<void>((resolve) => {
     client.on('connect', resolve);
   });
-  client.write(`${JSON.stringify({ type: 'ask', session: 's', question: 'anyone?' })}\n`);
+  client.write(`${JSON.stringify({ type: 'push', session: 's', text: 'anyone?' })}\n`);
   await untilSignal();
   await socket.close();
   socket = createControlSocket({ path, handle: () => Promise.resolve({}) });

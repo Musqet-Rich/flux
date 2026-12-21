@@ -111,10 +111,10 @@ test('the report text is never read: a needs report or a trailing question still
   expect(check({ session: 'cap' })).toBe('pass');
 });
 
-test('a notify still passes until flux_notify is removed, parseable or not', () => {
+test('an older build’s notify is not a report, so the turn is still held', () => {
   const { turn, check } = setup();
   turn('cap', ['manager:lead'], [notify('info', 'still working')]);
-  expect(check({ session: 'cap' })).toBe('pass');
+  expect(check({ session: 'cap' })).toMatch(/^Before you stop: report to your manager\./u);
 });
 
 test('a turn with the operator in it, or only self, is exempt; any other turn is not', () => {

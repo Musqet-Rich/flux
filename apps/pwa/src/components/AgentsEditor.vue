@@ -225,7 +225,7 @@ const save = async (): Promise<void> => {
               />
               <span class="hint">e.g. Bash, Edit, Write, Read, Glob, Grep, WebFetch</span>
             </label>
-            <p class="tools-note">flux_ask and flux_notify stay available in every mode.</p>
+            <p class="tools-note">The Flux tools stay available in every mode.</p>
           </div>
           <label class="manager-label">
             <input v-model="row.manager" type="checkbox" class="agent-manager" :disabled="busy" />

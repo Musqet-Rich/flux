@@ -43,9 +43,8 @@ test.each([
   [{ flux: { ...flux, contextRedTokens: '300k' }, env, harnessConfig }, false],
   [{ flux: { ...flux, contextDenyTokens: 200_000 }, env, harnessConfig }, true],
   [{ flux: { ...flux, contextDenyTokens: '200k' }, env, harnessConfig }, false],
-  // `askTool` is optional, so a daemon from before it still passes.
+  // The ask-tool switch is gone (ADR 0063 slice 9); a daemon from before that still sends it.
   [{ flux: { ...flux, askTool: false }, env, harnessConfig }, true],
-  [{ flux: { ...flux, askTool: 'off' }, env, harnessConfig }, false],
   [{ flux: { ...flux, sharedFolder: '/srv/files' }, env, harnessConfig }, true],
   [{ flux: { ...flux, sharedFolder: 1 }, env, harnessConfig }, false],
   [{ flux: { ...flux, quietHours: null, activeWindowMinutes: 10 }, env, harnessConfig }, true],
@@ -115,8 +114,8 @@ test.each([
   [{ flux: { contextHighTokens: -1 } }, false],
   [{ flux: { contextDenyTokens: 250_000 } }, true],
   [{ flux: { contextDenyTokens: 0 } }, false],
-  [{ flux: { askTool: false } }, true],
-  [{ flux: { askTool: 0 } }, false],
+  // A patch names only the settings there are: the ask-tool switch is gone.
+  [{ flux: { askTool: false } }, false],
   [{ flux: { sharedFolder: '/srv/files' } }, true],
   [{ flux: { sharedFolder: false } }, false],
   // Quiet pushes (ADR 0060 § 3): null clears quiet hours and a mute; windows are 0 to 120.

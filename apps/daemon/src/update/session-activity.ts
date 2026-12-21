@@ -120,7 +120,6 @@ const stopped = (session: string, s: Session): StoppedSession => ({
   tasks: [...s.tasks.values()].map(({ description, agentType }) =>
     agentType === undefined ? { description } : { description, agentType },
   ),
-  asking: s.state === 'waiting_user',
   idle: s.state === 'idle' && s.tasks.size === 0,
   running: s.state === 'running',
 });

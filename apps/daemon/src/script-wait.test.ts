@@ -6,7 +6,7 @@ import { scriptWait } from './script-wait.ts';
 // `flux send --wait` (script-wait.ts): the daemon's session wait on the target, then what the turns
 // after the send logged, over the real stores and waits registry.
 
-const { setup, notify, settle } = sessionWaitRig;
+const { setup, report, settle } = sessionWaitRig;
 
 type Rig = ReturnType<typeof setup>;
 
@@ -32,7 +32,7 @@ test('waits for the turn to end, then gives its last reply and report', async ()
   const answer = waitFrom(rig);
   say(rig, 'looking');
   say(rig, 'done: the disk is cleared');
-  await notify(rig, 'done', 'status: cleared / needs: none / next: nothing');
+  await report(rig, 'done', 'cleared');
   ended(rig);
   await settle();
   rig.state('kid', 'idle');
@@ -40,8 +40,7 @@ test('waits for the turn to end, then gives its last reply and report', async ()
     outcome: 'met',
     state: 'idle',
     reply: 'done: the disk is cleared',
-    report: { level: 'done', summary: 'status: cleared / needs: none / next: nothing' },
-    asks: [],
+    report: { level: 'done', summary: 'cleared' },
     error: false,
     dropped: false,
   });
@@ -49,19 +48,11 @@ test('waits for the turn to end, then gives its last reply and report', async ()
 
 test('a turn that ended on an error says so; nothing logged before the send counts', async () => {
   const rig = setup();
-  await notify(rig, 'blocked', 'an old report');
+  await report(rig, 'blocked', 'an old report');
   const answer = waitFrom(rig);
   ended(rig, true);
   rig.state('kid', 'idle');
   expect(await answer).toMatchObject({ outcome: 'met', reply: null, report: null, error: true });
-});
-
-test('a question ends the wait with the question', async () => {
-  const rig = setup();
-  const answer = waitFrom(rig);
-  void rig.handle({ type: 'ask', session: 'kid', question: 'delete the logs?', timeoutMs: 60_000 });
-  expect(await answer).toMatchObject({ outcome: 'asked', asks: ['delete the logs?'] });
-  rig.asks.close();
 });
 
 test('an archived or unknown target ends or is refused', async () => {

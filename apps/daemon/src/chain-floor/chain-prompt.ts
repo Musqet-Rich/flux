@@ -6,8 +6,7 @@ import { treeIndex } from '../tree/tree-index.ts';
 // 0042 §§ 1, 3, 6, 8, 18, 22), after the Flux prompt and before its Agent's role. A routed child
 // (one whose parent is a live session) learns its depth and the report format; a captain also
 // learns to end its turn on CI or a review, its PR subscription waking it (§ 22, ADR 0063
-// § 7). A `chain` manager learns that it has no `flux_ask`, how wakes work and the § 18 role
-// lines for its rank. A session outside the tree gets nothing, so with the chain gate off every
+// § 7). A `chain` manager learns how wakes work and the § 18 role lines for its rank. A session outside the tree gets nothing, so with the chain gate off every
 // prompt is what it was.
 
 // ADR 0063 §§ 4, 5.1: the report is the typed flux_report, and its two fields alone wake.
@@ -30,22 +29,12 @@ const watch =
   'Your report decides whether your manager is woken, and a turn that ends with no report ' +
   'always wakes it.';
 
-// The Flux prompt above already gives a chain manager the off decision line (flux-prompt.ts:
-// raise it in the reply, then report it), so this keeps only what is a manager's own.
-const noAsk =
-  'You have no flux_ask: a manager waiting on an answer would stop its whole subtree. A ' +
-  'question you raise in your reply is answered by an ordinary message from your parent or the ' +
-  'operator.';
-
-// ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field
-// marshal, an orphaned general) decides when the phone rings, so what needs the operator from it
-// always asks to push. The line is chosen at spawn and a prompt is never rewritten: a general
-// spawned under a live manager does not get it, and keeps only the Flux prompt's push line even
-// if every manager above it later goes down and it decides for itself.
+// ADR 0061 § 5: a manager with no live manager above it (the field marshal, an orphaned general)
+// decides when the phone rings, so what needs the operator from it rings, not only a showstopper.
 const ring =
   "You decide when the operator's phone rings, for yourself and the sessions under you. Unlike " +
-  'other sessions, send every blocked notify, and any notify whose `needs:` is not exactly ' +
-  '`none`, with push: true, not only a showstopper.';
+  'other sessions, call flux_push whenever you are blocked or need the operator to decide, not ' +
+  'only for a showstopper.';
 
 const wakes = [
   'How wakes work: reports from the sessions under you arrive as messages from the daemon, not ' +
@@ -57,7 +46,7 @@ const wakes = [
     'next wake, or wakes you once the oldest such entry is 60 minutes old. Wakes are at least 2 ' +
     'minutes apart, and anything else pending rides along with the next one. A report that ' +
     'needs the operator is for you to carry up.',
-  "Answer a child's flux_ask with flux_session_answer. Delivery can repeat: record the entry ids " +
+  "Answer a child's question with flux_session_send. Delivery can repeat: record the entry ids " +
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
 ].join('\n');
 
@@ -74,9 +63,9 @@ const discipline = [
 ].join('\n');
 
 const marshal =
-  'You are the field marshal, the root of the chain: on wakes and unattended work, where nobody ' +
-  "is watching, reach the operator through flux_notify; when you answer the operator's own " +
-  'message, your reply is the status.';
+  'You are the field marshal, the root of the chain: your reply is your status to the operator, ' +
+  'on wakes and unattended work as on their own messages, and flux_push rings their phone when ' +
+  'something needs them now.';
 
 const general = [
   'You are a general under the field marshal.',
@@ -114,6 +103,6 @@ export const chainPrompt = (
   const rank = isMarshal ? marshal : general;
   const block = isMarshal ? `${wakes}\n${marshalWakes}` : wakes;
   const top = parent === undefined ? [ring] : [];
-  const lines = manager ? [noAsk, ...top, block, discipline, rank] : [watch];
+  const lines = manager ? [...top, block, discipline, rank] : [watch];
   return [depth, ...reports, ...lines].join('\n\n');
 };

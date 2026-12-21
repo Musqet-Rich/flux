@@ -10,15 +10,14 @@ import { createSessionStore } from './create-session-store.ts';
 import { createSupervisorPool } from './create-supervisor-pool.ts';
 import { openDatabase } from './open-database.ts';
 
+// The operator-reply line (flux-prompt.ts), as a session with no live parent gets it.
+const operatorReply =
+  'Your reply is your status, whether or not the operator is watching: say in it when the task ' +
+  'is complete or you cannot proceed. No tool call is needed to end a turn.';
+
 // A spawn reads the session's place in the tree (ADR 0042): `fm` and `fm2` are `chain` managers,
 // `cap` a captain under `fm`, `solo` outside the tree. The fake agents record their argv, so the
 // appended prompt is seen as the agent gets it; opencode's is what its config is written with.
-
-// The operator-reply line (flux-prompt.ts), as a session with no live parent gets it.
-const operatorReply =
-  "When you are answering the operator's own message, your reply is the status: you need no " +
-  'flux_notify, and a question in it reaches the operator. Use flux_notify on the turns nobody ' +
-  'is watching.';
 
 const fakeClaude = join(import.meta.dirname, '../test/fake-claude.ts');
 const fakePi = join(import.meta.dirname, '../test/fake-pi.ts');
@@ -57,8 +56,8 @@ const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
         return `${worktree}-opencode.json`;
       },
     },
-    mcpConfig: (id, manager, chain, ask) => {
-      configs.push(`${id} manager=${String(manager)} chain=${String(chain)} ask=${String(ask)}`);
+    mcpConfig: (id, manager, managed) => {
+      configs.push(`${id} manager=${String(manager)} managed=${String(managed)}`);
       return `${worktree}-mcp.json`;
     },
     emit: () => {},
@@ -75,26 +74,25 @@ const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
   return { db, sessions, pool, configs, prompt, argsFile };
 };
 
-test('a captain spawns with the chain lines before its role, and keeps flux_ask', async () => {
+test('a captain spawns with the chain lines before its role, and lists flux_report', async () => {
   const { sessions, pool, configs, prompt } = await setup();
   await pool.get(sessions.get('cap')).send('go');
-  expect(await prompt()).toMatch(
-    /call flux_ask[^]*You report to manager session fm\.[^]*\n\nROLE$/u,
-  );
-  expect(await prompt()).not.toContain(operatorReply);
-  expect(configs).toEqual(['cap manager=false chain=false ask=true']);
+  const text = await prompt();
+  expect(text).toMatch(/flux_report[^]*You report to manager session fm\.[^]*\n\nROLE$/u);
+  expect(text).not.toContain(operatorReply);
+  expect(text).not.toMatch(/flux_ask|flux_notify/u);
+  expect(configs).toEqual(['cap manager=false managed=true']);
   await pool.closeAll();
 });
 
-test('a chain manager spawns with its servers told it is chain', async () => {
+test('a chain manager spawns with its manager server and the reply-is-status prompt', async () => {
   const { sessions, pool, configs, prompt } = await setup();
   await pool.get(sessions.get('fm')).send('go');
   const text = await prompt();
   expect(text).toContain('You are the field marshal');
-  // It never gets flux_ask, so its prompt has the off decision line (ADR 0050).
-  expect(text).toContain('do not guess: raise it in your reply');
-  expect(text).not.toContain('call flux_ask');
-  expect(configs).toEqual(['fm manager=true chain=true ask=false']);
+  expect(text).toContain('do not guess: ask in your reply');
+  expect(text).not.toMatch(/flux_ask|flux_notify/u);
+  expect(configs).toEqual(['fm manager=true managed=false']);
   await pool.closeAll();
 });
 
@@ -121,7 +119,7 @@ test('a pi session outside the tree gets the operator-reply line, then its role'
   const { sessions, pool, prompt } = await setup('pi');
   await pool.get(sessions.get('solo')).send('go');
   expect(await prompt()).toMatch(/\n\nROLE$/u);
-  expect(await prompt()).toContain(`Otherwise, you decide.\n\n${operatorReply}\n\nROLE`);
+  expect(await prompt()).toContain(`as well.\n\n${operatorReply}\n\nROLE`);
   await pool.closeAll();
 });
 

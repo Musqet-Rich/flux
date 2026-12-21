@@ -100,7 +100,7 @@ const startMcp = (socketPath: string): Mcp => {
   };
 };
 
-const notify = { name: 'flux_notify', arguments: { summary: 'x', level: 'info' } };
+const push = { name: 'flux_push', arguments: { text: 'x' } };
 
 beforeAll(async () => {
   outDir = await mkdtemp(join(tmpdir(), 'flux-dist-'));
@@ -150,7 +150,7 @@ test('the build is flux, flux-mcp and the pi extension, resolved beside each oth
     },
   });
   // No FLUX_REPORT_TOOL: a top-level session's, with flux_choices and flux_push (ADR 0063 § 3).
-  expect(names).toEqual(['flux_ask', 'flux_notify', 'flux_choices', 'flux_push', 'flux_pr']);
+  expect(names).toEqual(['flux_choices', 'flux_push', 'flux_pr']);
 });
 
 test('flux daemon rejects an insecure FLUX_RELAY_URL', async () => {
@@ -236,7 +236,7 @@ test('flux-mcp initializes and reports a missing, silent or rubbish daemon per c
   mcp.send({ id: 1, method: 'initialize', params: {} });
   expect(await mcp.next()).toMatchObject({ id: 1, result: { serverInfo: { name: 'flux' } } });
 
-  mcp.send({ id: 2, method: 'tools/call', params: notify });
+  mcp.send({ id: 2, method: 'tools/call', params: push });
   expect(await mcp.next()).toMatchObject({
     id: 2,
     result: { isError: true, content: [{ text: expect.stringContaining('unreachable') }] },
@@ -245,7 +245,7 @@ test('flux-mcp initializes and reports a missing, silent or rubbish daemon per c
   const hangsUp = await fakeDaemon(socketPath, (socket) => {
     socket.end();
   });
-  mcp.send({ id: 3, method: 'tools/call', params: notify });
+  mcp.send({ id: 3, method: 'tools/call', params: push });
   expect(await mcp.next()).toMatchObject({
     id: 3,
     result: {
@@ -258,7 +258,7 @@ test('flux-mcp initializes and reports a missing, silent or rubbish daemon per c
   const rubbish = await fakeDaemon(socketPath, (socket) => {
     socket.end('not json\n');
   });
-  mcp.send({ id: 4, method: 'tools/call', params: notify });
+  mcp.send({ id: 4, method: 'tools/call', params: push });
   expect(await mcp.next()).toMatchObject({
     id: 4,
     result: { isError: true, content: [{ text: 'flux daemon sent an unreadable reply' }] },

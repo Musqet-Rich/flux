@@ -50,7 +50,6 @@ const boxHandlers = (): Handlers => ({
   'events.sync': (p) => ({ events: boxLog.filter((e) => e.seq > p.since), complete: true }),
   'pair.request': () => ({ deviceId: 'dev-1' }),
   'agent.send': () => ({ seq: 9 }),
-  'agent.answer': () => ({}),
   'comments.add': () => ({ commentId: 'c9' }),
   'comments.remove': () => ({}),
   'push.subscribe': () => ({}),
@@ -355,12 +354,6 @@ test('sends messages with pending comments, answers asks, adds and removes comme
   await until(() => store.state.logs['s1']?.lastSeq === 6);
   await store.send('s1', 'again');
   expect(called('agent.send')[1]?.params).toEqual({ session: 's1', text: 'again' });
-  expect(await store.answer('s1', 'ask-1', 'yes')).toBe(true);
-  expect(called('agent.answer')[0]?.params).toEqual({
-    session: 's1',
-    askId: 'ask-1',
-    answer: 'yes',
-  });
   expect(await store.removeComment('s1', 'c1')).toBe(true);
   expect(called('comments.remove')[0]?.params).toEqual({ session: 's1', commentId: 'c1' });
   expect(await store.interrupt('s1')).toBe(false);

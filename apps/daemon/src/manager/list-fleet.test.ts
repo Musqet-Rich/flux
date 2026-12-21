@@ -2,7 +2,6 @@ import { expect, test } from 'vitest';
 
 import { createAccountUsage } from '../account/create-account-usage.ts';
 import { lastReport } from '../attention/last-report.ts';
-import { createAskRegistry } from '../create-ask-registry.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import { openDatabase } from '../open-database.ts';
 import { renderAccountUsage } from './render-account-usage.ts';
@@ -26,7 +25,7 @@ test('the list carries the account and usage, and the line shows them', async ()
   usage.record('c1', account);
   const windows = [{ name: 'five_hour', utilisation: 0.42, resetsAt: '2026-12-04T22:10:00.000Z' }];
   usage.observe({ seq: 1, ts: 'x', session: 'mgr', type: 'rate_limit', payload: { windows } });
-  const options = { sessions, asks: createAskRegistry() } as unknown as ManagerControlOptions;
+  const options = { sessions } as unknown as ManagerControlOptions;
   const listed = (await listFleet(options, sessions.get('mgr'), { all: true })) as {
     sessions: { session: string }[];
   };
@@ -49,8 +48,7 @@ test("each session's last report rides along; one that never reported carries no
   const ts = '2026-12-05T11:48:00.000Z';
   const payload = { level: 'done', summary } as const;
   lastReports.fold({ seq: 7, ts, session: 'c1', type: 'notify', payload });
-  const asks = createAskRegistry();
-  const options = { sessions, asks, lastReports } as unknown as ManagerControlOptions;
+  const options = { sessions, lastReports } as unknown as ManagerControlOptions;
   const listed = (await listFleet(options, sessions.get('mgr'), { all: true })) as {
     sessions: { session: string }[];
   };

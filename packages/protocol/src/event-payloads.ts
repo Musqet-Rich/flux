@@ -150,6 +150,8 @@ export interface EventPayloads extends RoutingPayloads {
   // Logged when either changes, so the latest row is the current spec; distinct from the
   // configured `model`/`effort` on `SessionSummary`, which are what the session was asked for.
   'agent.spec': { model: string; effort?: string };
+  // `ask`, `ask.answered`, `notify` and `manager.answered` are flux_ask's, flux_notify's and
+  // flux_session_answer's, gone since ADR 0063 § 2: only an older build logs them.
   ask: { askId: string; question: string; options?: string[]; timeoutAt: string };
   // `manager` is the manager session that answered through `flux_session_answer` (ADR 0042 § 9);
   // `by` stays `device` then, so a device that predates the field still reads a valid answer.

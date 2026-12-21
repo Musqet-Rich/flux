@@ -16,11 +16,10 @@ const updated = {
         { description: 'Build the login form', agentType: 'builder' },
         { description: 'npm run dev' },
       ],
-      asking: false,
       idle: false,
       running: false,
     },
-    { session: 'b', tasks: [], asking: true, idle: false, running: false },
+    { session: 'b', tasks: [], asking: true as const, idle: false, running: false },
   ],
 };
 
@@ -41,11 +40,13 @@ test('each stopped session is sent one message naming the versions and its stopp
   expect(a?.text).toContain('Re-arm any timer');
   expect(a?.text).not.toContain('flux_ask');
   expect(b?.text).toContain('No background task or subagent of yours was open.');
-  expect(b?.text).toContain('Your open question (flux_ask) was cancelled');
+  expect(b?.text).toContain(
+    'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, ask it in your reply.',
+  );
 });
 
 test('the extra section is appended last, and a marker without versions still reads', () => {
-  const stopped = { session: 'a', tasks: [], asking: false, idle: false, running: false };
+  const stopped = { session: 'a', tasks: [], idle: false, running: false };
   const to = { from: null, to: '1.6.0' };
   const text = updateTexts.restarted(to, stopped, false, "What's new: x");
   expect(text.startsWith('Flux: Flux was updated to 1.6.0,')).toBe(true);
@@ -65,11 +66,10 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
       {
         session: 'w',
         tasks: [{ description: 'Explore the repo' }],
-        asking: false,
         idle: false,
         running: false,
       },
-      { session: 'i', tasks: [], asking: false, idle: true, running: false },
+      { session: 'i', tasks: [], idle: true, running: false },
     ],
   };
   // No notes: the real what's-new section for 1.6.0 would put its own wording in the message.
@@ -105,7 +105,7 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
 test('a session stopped mid-turn is told to call its interrupted tool again, unless routed', () => {
   const versions = { from: '1.5.0', to: '1.6.0' };
   const line = 'was interrupted with an error such as "Connection closed"; call it again.';
-  const mid = { session: 'a', tasks: [], asking: false, idle: false, running: true };
+  const mid = { session: 'a', tasks: [], idle: false, running: true };
   expect(updateTexts.restarted(versions, mid, false)).toContain(
     `Any tool call you were in when the daemon stopped (for example flux_pr or another Flux tool) ${line}`,
   );

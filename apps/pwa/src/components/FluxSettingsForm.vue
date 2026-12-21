@@ -22,8 +22,6 @@ const show = (id: string): boolean => settingsIndex.isShown(props.visible, id);
 // The routing kill switch (ADR 0042 § 15) only from a box that takes the tree calls
 // (`hello.hierarchy`): an older one, or one with its chain gate closed, refuses the key.
 const routing = computed(() => props.store.state.hierarchy);
-// The ask-tool switch only from a box that sends it: an older one's patch guard refuses the key.
-const askTool = computed(() => props.store.state.settings?.flux.askTool !== undefined);
 // Quiet hours and the mute (ADR 0060 § 3) only from a box that sends them, for the same reason.
 // The active window and the push delay are unread since ADR 0061 § 4, so never shown or sent.
 const quiet = computed(() => props.store.state.settings?.flux.quietHours !== undefined);
@@ -32,8 +30,7 @@ const formShown = computed(
   () =>
     ['flux-repos', 'flux-harness', 'flux-notify', 'flux-context'].some((id) => show(id)) ||
     (show('flux-routing') && routing.value) ||
-    (show('flux-quiet') && quiet.value) ||
-    (show('flux-ask-tool') && askTool.value),
+    (show('flux-quiet') && quiet.value),
 );
 // The context thresholds (ADR 0042 § 20) only from a box that takes them (`hello.context`): an
 // older one's patch guard refuses the keys.
@@ -153,7 +150,6 @@ const fields = [
   'contextRedTokens',
   'contextDenyTokens',
   'routing',
-  'askTool',
   'quietHours',
 ] as const;
 // Quiet hours is an object, so fields compare by value.
@@ -308,22 +304,6 @@ const save = async (): Promise<void> => {
         <input v-model="form.routing" type="checkbox" class="routing" :disabled="busy" />
         <span>Route tree sessions to their managers instead of telling you</span>
       </label>
-      <div v-if="askTool" v-show="show('flux-ask-tool')" data-setting="flux-ask-tool" class="field">
-        <label class="trigger">
-          <input
-            v-model="form.askTool"
-            type="checkbox"
-            class="ask-tool"
-            aria-describedby="flux-ask-tool-hint"
-            :disabled="busy"
-          />
-          <span>Ask tool (flux_ask)</span>
-        </label>
-        <p id="flux-ask-tool-hint" class="hint ask-tool-hint">
-          On: agents ask material questions with flux_ask. Off: they raise decisions in their reply
-          and mark the turn blocked. Applies to sessions started or restarted after the change.
-        </p>
-      </div>
       <button v-show="formShown" type="submit" :disabled="!dirty || busy || blocked">
         <Icon name="save" /> {{ dirty ? 'Save changes' : 'Saved' }}
       </button>
@@ -435,11 +415,6 @@ h2 {
 
 .ask-hint {
   margin: 0 0 0 1.4rem;
-  font-size: 0.85rem;
-}
-
-.ask-tool-hint {
-  margin: 0;
   font-size: 0.85rem;
 }
 

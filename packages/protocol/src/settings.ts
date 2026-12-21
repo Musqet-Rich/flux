@@ -27,15 +27,10 @@ export interface FluxSettings {
   // The routing kill switch (ADR 0042 § 15), on by default: off returns the box to flat
   // notifications. Sent, and accepted in a patch, only once `chain` can be set.
   routing?: boolean;
-  // Whether new sessions get the `flux_ask` tool, on by default. Off: sessions spawned after the
-  // change raise decisions in their reply and mark the turn blocked instead. Optional so a new
-  // device's guard passes against a daemon from before it shipped; the daemon that has it always
-  // sends it, chain gate or not.
-  askTool?: boolean;
   // Quiet pushes (ADR 0060 § 3), each optional so a new device's guard passes against an older
   // daemon; the daemon that has them always sends them. `quietHours` is `HH:MM` to `HH:MM` in
-  // the box's time zone, or null; `mutedUntil` an ISO time, or null. Inside either only an urgent
-  // push goes out. The two windows are whole minutes, 0 to 120; since ADR 0061 § 4 the box no
+  // the box's time zone, or null; `mutedUntil` an ISO time, or null. Inside either nothing rings:
+  // a "needs you" push is held until it ends, and progress is dropped. The two windows are whole minutes, 0 to 120; since ADR 0061 § 4 the box no
   // longer reads them, and they stay so an older device that sends them is not refused.
   quietHours?: QuietHours | null;
   mutedUntil?: string | null;
@@ -69,7 +64,7 @@ export interface HarnessConfig {
 // An Agent's tool policy (ADR 0023 § 4/§ 5). `all` is today's behaviour (the full toolset, no
 // tools flag). `allow`/`deny` carry a non-empty `list` of loose tool names (built-ins like `Bash`,
 // `Edit`; suggested, not an enum). `none` removes every non-Flux tool. `list` is omitted for
-// `all`/`none`. The Flux tools (`flux_ask`/`flux_notify`) stay available in every mode — the box
+// `all`/`none`. The Flux tools (`flux_help`, `flux_pr`, and `flux_report` or `flux_choices`/`flux_push`) stay available in every mode — the box
 // keeps them out of any denylist and they survive `none` (they ride on `--mcp-config`, § 5).
 export type ToolsMode = 'all' | 'allow' | 'deny' | 'none';
 
@@ -168,7 +163,6 @@ const fluxKeys = [
   'contextRedTokens',
   'contextDenyTokens',
   'routing',
-  'askTool',
   'quietHours',
   'mutedUntil',
   'activeWindowMinutes',
@@ -223,7 +217,6 @@ const isFlux = (v: unknown): v is FluxSettings =>
   isOptional(v['contextRedTokens'], isTokenCount) &&
   isOptional(v['contextDenyTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
-  isOptional(v['askTool'], isBoolean) &&
   isOptional(v['sharedFolder'], isString) &&
   isQuiet(v);
 
@@ -239,7 +232,6 @@ const isFluxPatch = (v: unknown): v is Partial<FluxSettings> =>
   isOptional(v['contextRedTokens'], isTokenCount) &&
   isOptional(v['contextDenyTokens'], isTokenCount) &&
   isOptional(v['routing'], isBoolean) &&
-  isOptional(v['askTool'], isBoolean) &&
   isOptional(v['sharedFolder'], isString) &&
   isQuiet(v);
 

@@ -2,7 +2,6 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 
 import { tempRepo } from '../test/temp-repo.ts';
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createGitService } from './create-git-service.ts';
 import { openDatabase } from './open-database.ts';
 import { openStores } from './open-stores.ts';
@@ -23,7 +22,6 @@ const setup = async () => {
   const db = openDatabase(':memory:');
   const stores = openStores(db, root, `${root}/data/attachments`);
   const git = createGitService();
-  const asks = createAskRegistry();
   const worktree = `${worktreesDir}/s1`;
   await git.addWorktree(repo, worktree, 'flux/s1', 'main');
   const base = await git.revParse(repo, 'main');
@@ -41,7 +39,6 @@ const setup = async () => {
       cancel: (s: string) => cancelled.push(s),
     },
     git,
-    asks,
     worktreesDir,
     closeSupervisor: () => {
       closes.count += 1;
@@ -51,7 +48,6 @@ const setup = async () => {
   };
   const options = {
     ...stores,
-    asks,
     supervisor: () => ({ inFlight: () => ({ turn: [], queued: [] }) }),
   } as unknown as WaitOptions;
   const request = { until: 'done' } as const;

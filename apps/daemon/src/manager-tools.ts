@@ -54,7 +54,7 @@ const tools = [
   {
     name: 'flux_session_send',
     description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting: sent while it is busy, it is queued for then, a later `/compact` replacing it (any message sent during the compaction waits until it ends). `target` is that session's id. Refused while that session is waiting on an answer to a question: answer it with flux_session_answer if you opened the session, otherwise tell the operator. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
+      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting: sent while it is busy, it is queued for then, a later `/compact` replacing it (any message sent during the compaction waits until it ends). `target` is that session's id. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -83,20 +83,6 @@ const tools = [
         },
       },
       required: ['target'],
-    },
-  },
-  {
-    name: 'flux_session_answer',
-    description:
-      "Answer a question ANOTHER session is waiting on (its flux_ask). You may answer only sessions you opened; for any other, tell the operator. `target` is that session's id, `askId` the ask's id from flux_read, `answer` your reply (one of the options, if it gave some). The first answer wins: if the operator, a timeout or anything else settled it first, you get already_answered.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        target: { type: 'string', description: "The other session's id." },
-        askId: { type: 'string', description: 'The id of the ask to answer.' },
-        answer: { type: 'string', description: 'Your answer.' },
-      },
-      required: ['target', 'askId', 'answer'],
     },
   },
   {
@@ -159,25 +145,6 @@ const openSession = async (
   const title = isRecord(result) && isString(result['title']) ? result['title'] : '';
   const repo = isRecord(result) && isString(result['repo']) ? ` in ${result['repo']}` : '';
   return `Opened session ${id}${title === '' ? '' : ` (${title})`}${repo}`;
-};
-
-const answerAsk = async (
-  control: Control,
-  session: string,
-  input: Record<string, unknown>,
-): Promise<string> => {
-  const { target, askId, answer } = input;
-  if (!isString(target) || !isString(askId) || !isString(answer)) {
-    throw new DaemonError('bad_params', 'target, askId and answer are required');
-  }
-  if (answer.trim() === '') {
-    throw new DaemonError(
-      'bad_params',
-      'answer must not be empty: give the session a reply (one of its options, if it offered some)',
-    );
-  }
-  await control({ type: 'session.answer', session, target, askId, answer });
-  return `Answered ask ${askId} on ${target}`;
 };
 
 // The title as the daemon stored it (the op trims it), and whether it was archived.
@@ -253,7 +220,6 @@ const callTool =
       return sentText(input['target'], result);
     }
     if (name === 'flux_update') return updateSession(control, session, input);
-    if (name === 'flux_session_answer') return answerAsk(control, session, input);
     if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);
     throw new DaemonError('bad_params', `unknown or malformed tool ${String(name)}`);
   };

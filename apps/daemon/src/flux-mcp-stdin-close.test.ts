@@ -16,13 +16,13 @@ import { createControlSocket } from './create-control-socket.ts';
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 
-// A flux_notify held on the daemon until a flux_pr's connection drops at the stdin close,
+// A flux_push held on the daemon until a flux_pr's connection drops at the stdin close,
 // then released: by the time it completes, stdin has closed.
-const notifyAfterClose = async (beforeRelease: (child: ReturnType<typeof spawn>) => void) => {
+const pushAfterClose = async (beforeRelease: (child: ReturnType<typeof spawn>) => void) => {
   const dir = await mkdtemp(join(tmpdir(), 'flux-mcp-'));
   const path = join(dir, 'control.sock');
   const arrived = {
-    notify: Promise.withResolvers<AbortSignal>(),
+    push: Promise.withResolvers<AbortSignal>(),
     'pr.status': Promise.withResolvers<AbortSignal>(),
   };
   const release = Promise.withResolvers<unknown>();
@@ -51,8 +51,8 @@ const notifyAfterClose = async (beforeRelease: (child: ReturnType<typeof spawn>)
     const params = { name, arguments: args };
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params })}\n`);
   };
-  call(1, 'flux_notify', { summary: 'shipped', level: 'done' });
-  await arrived.notify.promise;
+  call(1, 'flux_push', { text: 'shipped' });
+  await arrived.push.promise;
   call(2, 'flux_pr', { pr: 'o/r#7' });
   const dropped = once(await arrived['pr.status'].promise, 'abort');
   child.stdin.end();
@@ -64,16 +64,16 @@ const notifyAfterClose = async (beforeRelease: (child: ReturnType<typeof spawn>)
   return { closed: await closed, lines };
 };
 
-test('a flux_notify that completes after stdin closes is answered; a wait it cut off is not', async () => {
-  const { closed, lines } = await notifyAfterClose(() => {});
+test('a flux_push that completes after stdin closes is answered; a wait it cut off is not', async () => {
+  const { closed, lines } = await pushAfterClose(() => {});
   expect(closed).toEqual([0, null]);
   expect(lines).toEqual([
-    { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'noted' }] } },
+    { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'Pushed.' }] } },
   ]);
 });
 
 test('a reply written after the agent stopped reading is dropped, and the server exits cleanly', async () => {
-  const { closed, lines } = await notifyAfterClose((child) => {
+  const { closed, lines } = await pushAfterClose((child) => {
     child.stdout?.destroy();
   });
   expect(closed).toEqual([0, null]);

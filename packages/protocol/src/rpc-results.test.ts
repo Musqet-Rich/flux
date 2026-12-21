@@ -75,7 +75,6 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   ],
   'sessions.release': [{}, null],
   'agent.send': [{ seq: 3 }, { seq: 0 }],
-  'agent.answer': [{}, []],
   'agent.interrupt': [{}, 1],
   'comments.add': [{ commentId: 'c' }, { commentId: 1 }],
   'comments.remove': [{}, undefined],

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { managerAsksHarness } from '../test/manager-asks-harness.ts';
+import { controlHarness } from '../test/control-harness.ts';
 import { emittingLog } from './emitting-log.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
 
@@ -15,7 +15,7 @@ const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claud
 const chain = { manager: true, chain: true };
 
 const setup = () => {
-  const h = managerAsksHarness({
+  const h = controlHarness({
     rename: (sessions, log, emit) => (session, title, by) => {
       sessionLifecycle.rename({ sessions, log: emittingLog(log, emit) }, session, title, by);
       return sessions.get(session).title;

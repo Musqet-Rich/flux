@@ -12,7 +12,6 @@ const finished: ScriptWaitAnswer = {
   state: 'idle',
   reply: 'cleared',
   report: { level: 'done', summary: 'status: cleared / needs: none / next: nothing' },
-  asks: [],
   error: false,
   dropped: false,
 };
@@ -67,9 +66,7 @@ test.each([
   ['an ended session', { outcome: 'ended', state: 'ended' }, 1],
   ['an archived one', { outcome: 'archived' }, 1],
   ['a timeout', { outcome: 'timeout', state: 'running' }, 1],
-  ['a question', { outcome: 'asked', state: 'waiting_user', asks: ['delete?'] }, 2],
   ['a blocked report', { report: { level: 'blocked', summary: 'needs: a key' } }, 2],
-  ['a question still open when it went idle', { asks: ['delete?'] }, 2],
   ['a message that never ran', { dropped: true, reply: null }, 1],
 ] as const)('%s exits %i', async (_, change, code) => {
   const r = rig({ 'script.wait': { ...finished, ...change } });
@@ -77,9 +74,10 @@ test.each([
 });
 
 test('--json prints the whole answer and nothing on stderr', async () => {
-  const r = rig({ 'script.wait': { ...finished, asks: ['delete?'], outcome: 'asked' } });
+  const blocked = { level: 'blocked', summary: 'needs: a key' };
+  const r = rig({ 'script.wait': { ...finished, report: blocked } });
   expect(await scriptCli.send(['--wait', '--json', 's1', 'go'], r.io)).toBe(2);
-  expect(JSON.parse(r.out.join(''))).toMatchObject({ outcome: 'asked', asks: ['delete?'], seq: 9 });
+  expect(JSON.parse(r.out.join(''))).toMatchObject({ outcome: 'met', report: blocked, seq: 9 });
   expect(r.err).toEqual([]);
 });
 

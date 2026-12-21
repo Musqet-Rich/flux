@@ -55,16 +55,6 @@ const push = (cls: PushClass, summary: string, session = 's1', seq = 1) => ({
 // Quiet hours around noon, so the start is inside them.
 const quietNoon = { quietHours: { from: '11:00', to: '13:00' } };
 
-// The per-session urgent limit is taken at log time (push-slots.test.ts).
-test('urgent goes at once, every time, even in quiet hours or a mute', async () => {
-  const quiet = setup(quietNoon);
-  await quiet.schedule.offer(push('urgent', 'u1'));
-  await quiet.schedule.offer(push('urgent', 'u2', 's1', 2));
-  const muted = setup({ mutedUntil: new Date(noon + minute).toISOString() });
-  await muted.schedule.offer(push('urgent', 'u3'));
-  expect([quiet.sent, muted.sent]).toEqual([['u1', 'u2'], ['u3']]);
-});
-
 test('progress goes at once, and is dropped, not delayed, in quiet hours or a mute', async () => {
   const open = setup();
   await open.schedule.offer(push('progress', 'p1'));
@@ -159,21 +149,16 @@ test('a session holds at most one push: a later one replaces it', async () => {
   expect(sent.toSorted()).toEqual(['other', 'second']);
 });
 
-// ADR 0061 § 1.4: the plain limit is its own, apart from urgent's.
-test('one plain push slot per session per 5 minutes, apart from the urgent slot', () => {
+// ADR 0061 § 1.4: one plain push slot per session per 5 minutes.
+test('one plain push slot per session per 5 minutes', () => {
   const { schedule, clock } = setup();
-  expect(schedule.urgentSlot('s1')).not.toBeNull();
   expect([schedule.pushSlot('s1'), schedule.pushSlot('s1')].map((s) => s !== null)).toEqual([
     true,
     false,
   ]);
   clock.now = noon + 5 * minute;
-  expect([schedule.pushSlot('s1'), schedule.urgentSlot('s1')].map((s) => s !== null)).toEqual([
-    true,
-    false,
-  ]);
+  expect(schedule.pushSlot('s1')).not.toBeNull();
 });
-
 // ADR 0061 § 1.5 and ADR 0042 § 22: no plain slot, and none taken, while notifyOnAsk is off or for
 // a routed child, so its notify is logged notPushed.
 test('no plain push slot while notifyOnAsk is off or for a routed child', () => {
@@ -305,15 +290,6 @@ test('a live chosen push leaves a held box notice for the tick', async () => {
   await schedule.offer({ ...push('needs', 'P2', 's1', 2), chosen: true });
   await at(schedule, minute + 20_000);
   expect(sent).toEqual(['P2', 'storm']);
-});
-
-// An urgent push rings even in quiet hours, and drops the agent's older held push with it.
-test('an urgent push drops the agent’s held push, so it never rings after it', async () => {
-  const { schedule, sent, at } = setup(quietNoon);
-  await schedule.offer({ ...push('needs', 'P1'), chosen: true });
-  await schedule.offer({ ...push('urgent', 'prod down', 's1', 2), chosen: true });
-  await at(schedule, 60 * minute);
-  expect(sent).toEqual(['prod down']);
 });
 
 const message = (session: string) => ({ session, type: 'notify', summary: 'x' });

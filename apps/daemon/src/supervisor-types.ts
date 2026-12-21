@@ -93,8 +93,8 @@ export interface AttachedRecord {
 export type SendFrom = 'operator' | 'other' | 'wake' | 'pr' | 'script' | { manager: string };
 
 // What the control handler may be refused during a nudge sequence (ADR 0042 § 20): the agent's
-// ask, notify, report, choices and push, and a plain manager's send, open and close.
-export type SequenceTool = 'ask' | 'notify' | 'report' | 'choices' | 'push' | 'manager';
+// report, choices and push, and a plain manager's send, open and close.
+export type SequenceTool = 'report' | 'choices' | 'push' | 'manager';
 
 // Queued inbox entries riding along with an operator write (ADR 0042 § 7): their wake text, and
 // what settles them when the write fails before it reaches the agent.
@@ -145,8 +145,6 @@ export interface SessionSupervisor {
     draftOf?: number,
     ride?: () => RideAlong | null,
   ) => Promise<number>;
-  // A flux_ask in flight: waiting_user while true, back to running when answered.
-  waiting: (on: boolean) => void;
   interrupt: () => void;
   close: () => Promise<void>;
   // The agent's group is SIGKILLed now, nothing awaited (a shutdown that cannot wait).

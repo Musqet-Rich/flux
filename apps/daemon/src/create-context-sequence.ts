@@ -13,7 +13,7 @@ import type {
 } from './sequence-run.ts';
 import { sequenceRun } from './sequence-run.ts';
 import { sequenceSteps } from './sequence-steps.ts';
-import type { Mapped, SendFrom, SequenceTool, StepRef } from './supervisor-types.ts';
+import type { Mapped, SendFrom, StepRef } from './supervisor-types.ts';
 
 export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from './sequence-run.ts';
 
@@ -229,13 +229,10 @@ const exited = async (
   return false;
 };
 
-// Before the nudge goes (a harness turn running first), only the ask is refused, as in any
-// harness-started turn inside the sequence.
-const refusal = (run: Run | null, tool: SequenceTool): string | null => {
-  if (run === null || run.phase === 'batch') return null;
-  if (run.phase === 'nudge' && run.step !== 0) return nudgeTexts.notNow;
-  return tool === 'ask' ? nudgeTexts.notNowAsk : null;
-};
+// Refused only in the sequence's own notes and compact turns; a harness turn running before the
+// nudge goes, and any turn after the compaction, may call anything.
+const refusal = (run: Run | null): string | null =>
+  run !== null && run.phase === 'nudge' && run.step !== 0 ? nudgeTexts.notNow : null;
 
 const admit = (s: Seq, text: string, from: SendFrom, startsTurn: boolean): Admission => {
   if (s.run !== null && s.run.phase !== 'batch') return 'hold';
@@ -326,7 +323,7 @@ export const createContextSequence = (
     },
     turnEnded: (end) => (s.run === null ? selfStart(s, end) : turnEnded(s, s.run, end)),
     exited: (cause) => exited(s, cause),
-    refusal: (tool) => refusal(s.run, tool),
+    refusal: () => refusal(s.run),
     reading: () => warn(s),
     toolCalled: () => toolCalled(s),
     managerReady: () => s.run === null && eligible(s),

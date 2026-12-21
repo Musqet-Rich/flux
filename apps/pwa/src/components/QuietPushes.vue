@@ -51,7 +51,7 @@ watch([on, from, to], () => {
     <legend>Quiet pushes</legend>
     <label class="row">
       <input v-model="on" type="checkbox" class="quiet-on" :disabled="disabled" />
-      <span>Quiet hours: only urgent pushes</span>
+      <span>Quiet hours: pushes wait until they end</span>
     </label>
     <div v-if="on" class="row">
       <label class="row">

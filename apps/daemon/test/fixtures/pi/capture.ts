@@ -35,7 +35,7 @@ const server = createServer((client) => {
     if (end === -1) return;
     const request = JSON.parse(buffer.slice(0, end)) as { type: string };
     console.error('control:', buffer.slice(0, end));
-    const result = request.type === 'ask' ? { answer: 'blue' } : {};
+    const result = request.type === 'push' ? { pushed: true } : {};
     client.end(`${JSON.stringify({ ok: true, result })}\n`);
   });
 });
@@ -63,7 +63,7 @@ const scenarios: Record<string, Scenario> = {
   'flux-tools': {
     args: [],
     prompt:
-      "Call flux_notify with summary 'starting' and level 'info'. Then call flux_ask with question 'Red or blue?' and options ['red','blue']. Reply with just the answer you received.",
+      "Call flux_choices with options ['red','blue']. Then call flux_push with text 'starting'. Then reply with just the word: done",
     sessionId: '33333333-3333-4333-8333-333333333333',
   },
   interrupt: {

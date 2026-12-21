@@ -54,7 +54,6 @@ const claudeSpawn =
     const role = spawnInputs.appended(options, record);
     const settings = options.hookSettings?.(options.sessions, request.session);
     options.claudeAccount?.(request.session);
-    const ask = spawnInputs.hasAsk(options, request.session);
     const managed = spawnInputs.isManaged(options, request.session);
     return spawnClaude({
       cwd: request.cwd,
@@ -63,18 +62,11 @@ const claudeSpawn =
       ...(options.mcpConfig === undefined
         ? {}
         : {
-            mcpConfig: options.mcpConfig(
-              request.session,
-              record.manager === true,
-              spawnInputs.isChain(options, request.session),
-              ask,
-              managed,
-            ),
+            mcpConfig: options.mcpConfig(request.session, record.manager === true, managed),
           }),
       ...(record.model === undefined ? {} : { model: record.model }),
       ...(request.effort === undefined ? {} : { effort: request.effort }),
       ...(role === undefined ? {} : { role }),
-      ask,
       managed,
       ...(record.tools === undefined ? {} : { tools: record.tools }),
       ...(settings === undefined ? {} : { settings }),
@@ -89,8 +81,7 @@ const piSpawn =
   (request: SpawnRequest): AgentProcess => {
     const model = record.model ?? pi.model;
     const role = spawnInputs.appended(options, record);
-    const ask = spawnInputs.hasAsk(options, request.session);
-    const env = spawnInputs.piEnv(options, request.session, ask);
+    const env = spawnInputs.piEnv(options, request.session);
     return spawnPi({
       cwd: request.cwd,
       session: request.session,
@@ -101,7 +92,6 @@ const piSpawn =
       ...(model === undefined ? {} : { model }),
       ...(request.effort === undefined ? {} : { thinking: request.effort }),
       ...(role === undefined ? {} : { role }),
-      ask,
       managed: spawnInputs.isManaged(options, request.session),
       env,
       close: closing(options, request.session),
@@ -116,14 +106,8 @@ const opencodeSpawn =
   (options: SpawnOptions, opencode: OpencodeOptions, record: SessionRecord) =>
   (request: SpawnRequest): AgentProcess => {
     const base = options.env === undefined ? process.env : options.env(request.session);
-    const ask = spawnInputs.hasAsk(options, request.session);
     const managed = spawnInputs.isManaged(options, request.session);
-    const config = opencode.config(
-      request.session,
-      spawnInputs.appended(options, record),
-      ask,
-      managed,
-    );
+    const config = opencode.config(request.session, spawnInputs.appended(options, record), managed);
     return spawnOpencode({
       cwd: request.cwd,
       env: { ...base, OPENCODE_CONFIG: config },

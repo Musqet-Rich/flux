@@ -3,12 +3,10 @@ import type { SessionSummary } from '@flux/protocol';
 import { fluxPrompt } from './flux-prompt.ts';
 import { treeIndex } from './tree/tree-index.ts';
 
-// ADR 0049's line, appended after the Flux prompt at each spawn, only for a session with no live
-// parent: a flat session, the field marshal, or one whose parent is archived. Its only input that
-// is not the operator's is a wake, which says so in its prefix, so it can tell when it is
-// answering the operator. A session with a live parent cannot tell its manager's send from the
-// operator's message (both arrive as plain text), so it keeps reporting through flux_notify on
-// every turn; the report gate never blocks the operator's turns anyway.
+// ADR 0049's line, as ADR 0063 § 3 widens it, appended after the Flux prompt at each spawn, only
+// for a session with no live parent: a flat session, the field marshal, or one whose parent is
+// archived. Its reply is its status on every turn. A session with a live parent reports through
+// flux_report instead (ADR 0063 § 4).
 export const operatorPrompt = (
   sessions: { list: () => SessionSummary[] },
   session: string,

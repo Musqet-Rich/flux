@@ -1,4 +1,3 @@
-import { connect } from 'node:net';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
@@ -54,68 +53,6 @@ const { device, call, untilEvent, pair } = daemonDevice({
   daemon: () => daemon,
   relay: () => relay,
   frames: () => frames,
-});
-
-// What flux-mcp does for flux_ask: one line to the control socket, then it waits for the reply.
-const controlAsk = (session: string) => {
-  const client = connect(daemon.controlSocket, () => {
-    client.write(`${JSON.stringify({ type: 'ask', session, question: 'go on?' })}\n`);
-  });
-  const reply = new Promise<unknown>((resolve) => {
-    client.once('data', (chunk: Buffer) => {
-      resolve(JSON.parse(chunk.toString()));
-    });
-  });
-  return { reply, end: () => client.end() };
-};
-
-test('stop answers an ask in flight as aborted on its connection and in the log', async () => {
-  const { repo, dataDir } = await setup();
-  const d = await device();
-  await pair(d);
-  await call(d, 'hello', { protocol: 1 });
-  const created = (await call(d, 'sessions.create', { repo, branch: 'b', harness: 'claude' })) as {
-    session: string;
-  };
-  const asked = controlAsk(created.session);
-  await untilEvent(d, 'ask');
-  await daemon.stop();
-  expect(await asked.reply).toEqual({ ok: true, result: { answer: '', by: 'aborted' } });
-  asked.end();
-  const log = createEventLog({ db: openDatabase(join(dataDir, 'flux.sqlite')) });
-  const tail = log.read(created.session, 0).events.slice(-4);
-  expect(tail.map((e) => [e.type, e.payload])).toEqual([
-    ['session.state', { state: 'waiting_user' }],
-    ['session.state', { state: 'running' }],
-    ['ask.answered', { askId: expect.any(String), answer: '', by: 'aborted' }],
-    ['session.state', { state: 'idle', reason: 'agent closed' }],
-  ]);
-});
-
-// sessions.clear mid-ask (ADR 0018): the ask is answered on its connection and in the log
-// before the marker, once; the connection drop that follows adds nothing after it.
-test('clear answers an ask in flight as aborted, logged before the marker', async () => {
-  const { repo, dataDir } = await setup();
-  const d = await device();
-  await pair(d);
-  await call(d, 'hello', { protocol: 1 });
-  const created = (await call(d, 'sessions.create', { repo, branch: 'b', harness: 'claude' })) as {
-    session: string;
-  };
-  const asked = controlAsk(created.session);
-  await untilEvent(d, 'ask');
-  await call(d, 'sessions.clear', { session: created.session });
-  expect(await asked.reply).toEqual({ ok: true, result: { answer: '', by: 'aborted' } });
-  asked.end();
-  await daemon.stop();
-  const log = createEventLog({ db: openDatabase(join(dataDir, 'flux.sqlite')) });
-  const tail = log.read(created.session, 0).events.slice(-4);
-  expect(tail.map((e) => [e.type, e.payload])).toEqual([
-    ['session.state', { state: 'waiting_user' }],
-    ['ask.answered', { askId: expect.any(String), answer: '', by: 'aborted' }],
-    ['session.state', { state: 'idle', reason: 'agent closed' }],
-    ['session.cleared', {}],
-  ]);
 });
 
 // A bare `/clear` typed as a message is the same clear (ADR 0034): the agent closed, no

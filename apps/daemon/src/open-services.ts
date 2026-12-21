@@ -5,8 +5,6 @@ import type { HarnessConfigFiles } from './create-harness-config.ts';
 import { createHarnessConfig } from './create-harness-config.ts';
 import type { SkillsStore } from './create-skills-store.ts';
 import { createSkillsStore } from './create-skills-store.ts';
-import type { AskRegistry } from './create-ask-registry.ts';
-import { createAskRegistry } from './create-ask-registry.ts';
 import type { DaemonLock } from './acquire-daemon-lock.ts';
 import { acquireDaemonLock } from './acquire-daemon-lock.ts';
 import { openDatabase } from './open-database.ts';
@@ -28,7 +26,6 @@ export interface Services extends Stores {
   harnessConfig: HarnessConfigFiles;
   // Box-side skills under `<claudeDir>/skills` (protocol.md § 7 `skills.*`).
   skills: SkillsStore;
-  asks: AskRegistry;
   git: GitHubServices['git'];
   // Watches the sessions' pull requests on GitHub (ADR 0045); started and stopped with the daemon.
   prPoller: GitHubServices['prPoller'];
@@ -75,7 +72,6 @@ export const openServices = (options: ServicesOptions): Services => {
   const worktreesDir = join(options.dataDir, 'worktrees');
   mkdirSync(worktreesDir, { recursive: true });
   const db = openDatabase(join(options.dataDir, 'flux.sqlite'));
-  const asks = createAskRegistry();
   const attachmentsDir = join(options.dataDir, 'attachments');
   const stores = openStores(db, options.reposDir, attachmentsDir, options.sharedFolder);
   const { git, prPoller } = prPollerDaemon({ ...stores, db });
@@ -84,7 +80,6 @@ export const openServices = (options: ServicesOptions): Services => {
     worktreesDir,
     harnessConfig: createHarnessConfig(options.claudeDir),
     skills: createSkillsStore(join(options.claudeDir, 'skills')),
-    asks,
     git,
     prPoller,
     lock: () => acquireDaemonLock(options.dataDir),
@@ -92,7 +87,6 @@ export const openServices = (options: ServicesOptions): Services => {
       push === undefined ? settleOrphans(stores) : settle(stores, options.dataDir, push),
     close: () => {
       prPoller.stop();
-      asks.close();
       db.close();
     },
   };

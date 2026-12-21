@@ -40,6 +40,10 @@ const rearm = 'Re-arm any timer or scheduled wake-up you had set; Flux cannot se
 const interruptedCall =
   'Any tool call you were in when the daemon stopped (for example flux_pr or another Flux tool) was interrupted with an error such as "Connection closed"; call it again.';
 
+// A question an older daemon's `flux_ask` was waiting on when it stopped to update.
+const askCancelled =
+  'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, ask it in your reply.';
+
 // An unrouted session that was at work: it carries on by itself.
 const resumeParts = (stopped: StoppedSession): string[] => [
   ...(stopped.running ? [interruptedCall] : []),
@@ -47,9 +51,7 @@ const resumeParts = (stopped: StoppedSession): string[] => [
     ? 'No background task or subagent of yours was open.'
     : `${taskList(stopped)}\nStart again the ones you still need.`,
   rearm,
-  ...(stopped.asking
-    ? ['Your open question (flux_ask) was cancelled: ask again if you still need the answer.']
-    : []),
+  ...(stopped.asking === true ? [askCancelled] : []),
   'Check your work is saved, then carry on with the task you were on. If you had finished it, end your turn.',
 ];
 
