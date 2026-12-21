@@ -208,3 +208,20 @@ test('a reply ending on a question is left to the idle; any other reply is progr
   expect(await replied('Merged. Deploy it too?', ['idle'])).toBeNull();
   expect(await replied('Merged.', ['done', 'idle'])).toBeNull();
 });
+
+// ADR 0063 § 3: a top-level session's flux_push is a "needs you" push the agent chose, under
+// notifyOnAsk, whatever the phone rule says; one logged `notPushed` (past its 5 minutes) is not.
+test('a flux_push is "needs you" under notifyOnAsk; a notPushed one goes to the feed only', async () => {
+  const { judge, offered } = await setup([], () => ({ kind: 'mute' }));
+  expect(judge(event('push', { text: 'prod is down' }, 4))).toBe('needs');
+  expect(offered[0]).toEqual({
+    session: 's1',
+    seq: 4,
+    cls: 'needs',
+    message: { session: 's1', type: 'push', summary: 'prod is down' },
+    chosen: true,
+  });
+  expect(judge(event('push', { text: 'again', notPushed: true }, 5))).toBeNull();
+  const off = await setup(['ask']);
+  expect(off.judge(event('push', { text: 'prod is down' }))).toBeNull();
+});

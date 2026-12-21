@@ -61,6 +61,8 @@ const isWorkerScope = (v: unknown): v is WorkerScope =>
 const titles: Record<string, string> = {
   ask: 'Agent needs you',
   notify: 'Agent update',
+  // A top-level session's `flux_push` (ADR 0063 § 3): it needs the operator now.
+  push: 'Agent needs you now',
   'session.state': 'Agent finished',
   'context-red': 'Context needs attention',
   restarted: 'Messages not delivered',

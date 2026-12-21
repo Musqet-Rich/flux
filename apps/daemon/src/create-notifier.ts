@@ -21,7 +21,7 @@ import { sendPush } from './web-push/send-push.ts';
 // and whether the toggles let it through; the push schedule (create-push-schedule.ts) decides
 // when it goes out. Since ADR 0061 the agent chooses: a "needs you" event (an ask, a `blocked`, a
 // report with a `needs:`, a reply ending on a question) is pushed only when its notify carries
-// `push: true`, under `notifyOnAsk`. `notifyOnDone` and `notifyOnIdle` gate progress, and nothing
+// `push: true`, under `notifyOnAsk`, as is a top-level session's `flux_push` (ADR 0063 § 3). `notifyOnDone` and `notifyOnIdle` gate progress, and nothing
 // gates urgent. The box's own notices (`push`, box-push.ts) still push themselves.
 
 // Whether the event qualified, and the push under way when it did.
@@ -175,8 +175,17 @@ interface Judges {
 // notify the agent asked to push (ADR 0061 § 1, logged `push`) is "needs you" under
 // `notifyOnAsk`, whatever the phone rule says but a routed child's mute (ADR 0042 § 22): its
 // manager decides for it. Each flag counts only when it is exactly `true`.
+//
+// A top-level session's `flux_push` (ADR 0063 § 3) is the same "needs you" push the agent chose,
+// unless the box logged it `notPushed` (operator-call.ts): no manager mutes it, as it has none.
 const chosenOf = (event: FluxEvent, verdict: PhoneVerdict, j: Judges): Pushed | null => {
-  if (!fluxEvent.isKnown(event) || event.type !== 'notify') return null;
+  if (!fluxEvent.isKnown(event)) return null;
+  if (event.type === 'push') {
+    if (event.payload.notPushed === true || !j.enabled('ask')) return null;
+    const message = { session: event.session, type: 'push', summary: event.payload.text };
+    return { message, cls: 'needs', chosen: true };
+  }
+  if (event.type !== 'notify') return null;
   const { level, summary, urgent, push } = event.payload;
   const message = { session: event.session, type: 'notify', summary };
   if (level === 'blocked' && urgent === true) return { message, cls: 'urgent', chosen: true };

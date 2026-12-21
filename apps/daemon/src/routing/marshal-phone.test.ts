@@ -287,3 +287,28 @@ test("a relay's end never pushes again a done the agent pushed itself", () => {
   woken(t, { notifies: [pushedDone] });
   expect(last(t, 'fm', 'turn.ended')).toEqual(push(['idle'], 'session.state', 'Agent finished'));
 });
+
+// ADR 0063 § 3: a flux_push the box rang or held is the agent's own push too, so "everything has
+// stopped" goes to the feed only; one the box did not ring leaves the notice to ring.
+test('a relay whose wake turn rang with flux_push never pushes "everything has stopped"', () => {
+  const rang = routerHarness();
+  relayed(rang);
+  const ids = rang.inbox.entries('fm', ['queued']).map((e) => e.id);
+  rang.wake('fm', ids);
+  rang.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
+  rang.append('fm', 'push', { text: 'prod is down' });
+  rang.finish('fm');
+  expect(last(rang, 'fm', 'turn.ended')).toEqual(mute);
+  const fed = routerHarness();
+  relayed(fed);
+  fed.wake(
+    'fm',
+    fed.inbox.entries('fm', ['queued']).map((e) => e.id),
+  );
+  fed.turn('fm', { provenance: ['wake'], notifies: [note('done')], end: 'open' });
+  fed.append('fm', 'push', { text: 'prod is down', notPushed: true });
+  fed.finish('fm');
+  expect(last(fed, 'fm', 'turn.ended')).toEqual(
+    push('always', 'notify', `Everything has stopped. ${report('none')}`),
+  );
+});
