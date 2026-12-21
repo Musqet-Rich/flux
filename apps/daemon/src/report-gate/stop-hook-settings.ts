@@ -1,8 +1,8 @@
 import type { SessionStore } from '../create-session-store.ts';
 import { fluxMcpEntry } from '../flux-mcp-entry.ts';
-import { gateRole } from './gate-role.ts';
+import { isGated } from './is-gated.ts';
 
-// The `--settings` value that installs the report gate's Stop hook (ADR 0042 § 19), or undefined
+// The `--settings` value that installs the report gate's Stop hook (ADR 0063 § 4.1), or undefined
 // when the gate does not cover the session, which then spawns exactly as before. Checked at every
 // spawn and resume. The hook is the installed flux-mcp entry with `--stop-hook`, run by the
 // daemon's own Node, so no new release asset is needed and a self-update replaces it in place.
@@ -14,7 +14,7 @@ const quoted = (word: string): string => `'${word.replaceAll("'", String.raw`'\'
 export const stopHookSettings =
   (controlSocket: string, gate?: boolean) =>
   (sessions: Pick<SessionStore, 'get'>, session: string): string | undefined => {
-    if (gateRole(sessions, sessions.get(session), gate) === null) return undefined;
+    if (!isGated(sessions, sessions.get(session), gate)) return undefined;
     const words = [process.execPath, fluxMcpEntry(), '--stop-hook'];
     const flags = ['--session', session, '--socket', controlSocket];
     const command = [...words, ...flags].map((word) => quoted(word)).join(' ');
