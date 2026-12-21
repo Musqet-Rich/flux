@@ -20,7 +20,7 @@ import { wakeQuestion } from './wake-question.ts';
 //   nothing.
 
 // What § 6's digest flush reads too: a flush due below keeps the tree from being quiet.
-export interface MarshalOptions extends DigestFlushOptions {
+export interface DirectorOptions extends DigestFlushOptions {
   inbox: InboxStore;
   marks: RoutingMarks;
   // § 4's quiet test beyond running and asking: holds and open tasks (subtree-quiet.ts).
@@ -43,7 +43,7 @@ const idle = (sources: readonly string[]): PhoneVerdict => {
 };
 
 // A wake turn's end with no operator in it.
-const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
+const wakeEnd = (o: DirectorOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
   const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
   const relay = relayMarks.carried(o.marks, tree, session, carried);
@@ -66,7 +66,7 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
 // The frame that ends the turn: a wake turn's stamp; any other turn's end is judged as today. A
 // wake turn the operator joined has the operator's answer already: its relay is spent, and it is
 // judged as today.
-const ended = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
+const ended = (o: DirectorOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
   const { sources } = turn;
   if (!sources.includes('wake')) return flat;
   if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn);
@@ -74,4 +74,4 @@ const ended = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTu
   return flat;
 };
 
-export const marshalPhone: { idle: typeof idle; ended: typeof ended } = { idle, ended };
+export const directorPhone: { idle: typeof idle; ended: typeof ended } = { idle, ended };

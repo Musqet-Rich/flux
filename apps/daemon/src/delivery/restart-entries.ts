@@ -20,8 +20,8 @@ import { treeIndex } from '../tree/tree-index.ts';
 // own rows (an update's, ADR 0048, or an adoption note, #226, folded into the running turn) are
 // not such a send: they are `self`, and known by their text. Its nearest live manager is named,
 // and with `write` gets a `restarted` entry, waking after
-// a self-update, or, for a `chain` manager, which resumes its own captains from its own entries,
-// a digest note, so no two levels resume one captain. The interrupted managers are named too.
+// a self-update, or, for a `chain` manager, which resumes its own Builders from its own entries,
+// a digest note, so no two levels resume one Builder. The interrupted managers are named too.
 
 export interface EntriesOptions {
   log: EventLog;
@@ -37,7 +37,7 @@ export interface Interrupted {
   inFlight: ReadonlySet<string>;
 }
 
-const noteText = 'restarted; resuming its own captains';
+const noteText = 'restarted; resuming its own Builders';
 
 const unrouted = new Set(['operator', 'self']);
 

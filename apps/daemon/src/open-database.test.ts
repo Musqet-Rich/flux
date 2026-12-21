@@ -17,7 +17,7 @@ test('creates the schema and is idempotent on reopen', async () => {
   first.close();
   const second = openDatabase(path);
   const tables = second
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
     .all()
     .map((row) => row['name']);
   expect(tables).toEqual([

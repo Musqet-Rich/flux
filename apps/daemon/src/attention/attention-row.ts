@@ -95,7 +95,7 @@ const latchesAfter = (
   };
   const context = {
     routed: record.parent !== undefined,
-    marshal: record.chain === true && record.parent === undefined,
+    director: record.chain === true && record.parent === undefined,
     parent: record.parent,
     inTurn: run.inTurn,
     interrupted: run.interrupted,

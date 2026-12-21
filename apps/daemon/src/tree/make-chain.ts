@@ -10,7 +10,7 @@ import { treeRules } from './tree-rules.ts';
 import { treeTarget } from './tree-target.ts';
 
 // An idle plain 0025 manager made `chain` (ADR 0042 § 1), by `sessions.setChain` (parentless, so
-// the field marshal) or `sessions.setParent` (under `parent`, so a general). Only a manager on
+// the Director) or `sessions.setParent` (under `parent`, so a Lead). Only a manager on
 // Claude may be `chain` (§ 19's Stop hook), and the tree rules must pass with it in place. The
 // writes are synchronous after the rules, so no other call lands between them; then it adopts
 // the sessions it opened, and its agent is closed as `sessions.restart` closes one. Every refusal

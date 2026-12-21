@@ -5,13 +5,13 @@ import type { RoutingMarks } from './create-routing-marks.ts';
 import type { InboxEntry } from './inbox-entry.ts';
 import { routePlan } from './route-plan.ts';
 
-// § 13's relays (ADR 0042): when a field marshal turn with `operator` provenance sends to session
+// § 13's relays (ADR 0042): when a Director turn with `operator` provenance sends to session
 // X, its next wake turn that carries an entry from X's subtree is `operator`-involved, so an
 // answer the operator asked for always comes back to them. The send marks X (`relayed_by` in
 // `routing_marks`, kept across a restart); the wake turn that carries it spends the mark.
 
 // A manager the phone hears from itself: a `chain` session with no live `chain` ancestor, the
-// field marshal or an orphan (§ 15).
+// Director or an orphan (§ 15).
 const top = (tree: TreeIndex, session: string): boolean =>
   tree.get(session)?.chain === true && routePlan.nearestLive(tree, session) === null;
 

@@ -21,7 +21,7 @@ export interface RepoNameSources {
   // The repositories the box knows: what `repos.list` shows, and every session's own (archived
   // included). Only asked for when the path itself is not a repository.
   known: () => Promise<string[]>;
-  // The repositories the caller may see, when that is fewer than the box knows: a general's list
+  // The repositories the caller may see, when that is fewer than the box knows: a Lead's list
   // is bounded by its chain reach (ADR 0046 § 4), so a refusal names only these (#232). It only
   // narrows what a refusal lists; a name still resolves as the open resolves it, so a filter on a
   // real repository past the reach lists nothing rather than being refused.

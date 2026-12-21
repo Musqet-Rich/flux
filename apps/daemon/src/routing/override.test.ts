@@ -4,8 +4,8 @@ import type { RouterHarness } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
 import { DaemonError } from '../daemon-error.ts';
 
-// ADR 0042 § 15's override, end to end over the real stores: archiving a captain, a general and
-// the field marshal, a detach and a re-parent, and § 20's drop rule on `contextNotified`. Tree:
+// ADR 0042 § 15's override, end to end over the real stores: archiving a Builder, a Lead and
+// the Director, a detach and a re-parent, and § 20's drop rule on `contextNotified`. Tree:
 // fm > g, g2; g > c, c2, o; f flat.
 
 const blocked = { kind: 'blocked' as const, needs: 'manager' as const, status: 's', next: 'n' };
@@ -28,8 +28,8 @@ const archive = (t: RouterHarness, session: string): void => {
   t.router.archived(session);
 };
 
-// A captain under `fm` itself, a v1.8.0 shape (ADR 0063 § 1), for the field marshal's own captains.
-const captain = (t: RouterHarness, session: string): void => {
+// A Builder under `fm` itself, a v1.8.0 shape (ADR 0063 § 1), for the Director's own Builders.
+const builder = (t: RouterHarness, session: string): void => {
   t.sessions.create({
     session,
     title: session,
@@ -42,7 +42,7 @@ const captain = (t: RouterHarness, session: string): void => {
   });
 };
 
-test('archiving a captain drops the entries about it with a note, and re-arms its context', () => {
+test('archiving a Builder drops the entries about it with a note, and re-arms its context', () => {
   const t = routerHarness();
   t.turn('c', { reports: [blocked] });
   red(t, 'c');
@@ -60,7 +60,7 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
 // Under the tiers (ADR 0063 § 1) a Lead's heir is the Director, which takes no Builder: they go to
 // Unassigned with their entries dropped, and a re-armed context, as one with no room always did;
 // the Director gets a note for each, carrying what was dropped, so no report goes unread.
-test('archiving a general moves its inbox to the field marshal and its captains to Unassigned', () => {
+test('archiving a Lead moves its inbox to the Director and its Builders to Unassigned', () => {
   const t = routerHarness();
   t.turn('c', { reports: [blocked] });
   t.turn('g', { provenance: ['wake'], reports: [done] });
@@ -90,9 +90,9 @@ test('archiving a general moves its inbox to the field marshal and its captains 
   expect(t.sessions.list().find((s) => s.session === 'o')).not.toHaveProperty('wasUnder');
 });
 
-test('archiving the field marshal escalates its inbox and orphans its generals', () => {
+test('archiving the Director escalates its inbox and orphans its Leads', () => {
   const t = routerHarness();
-  captain(t, 'k');
+  builder(t, 'k');
   t.turn('g', { provenance: ['wake'], reports: [done] });
   t.router.contextHigh('k', 'red', 310_000);
   red(t, 'k');
@@ -114,7 +114,7 @@ test('archiving the field marshal escalates its inbox and orphans its generals',
     'g',
   ]);
   expect(notified(t, 'k')).toBe('high');
-  // Its own captain, sent to Unassigned with no ancestor, was under the field marshal.
+  // Its own Builder, sent to Unassigned with no ancestor, was under the Director.
   expect(t.sessions.get('k').wasUnder).toBe('fm');
 });
 
@@ -145,7 +145,7 @@ test('with the chain gate closed nothing moves', () => {
   expect([parentOf(t, 'c'), rows(t, 'fm')]).toEqual(['g', []]);
 });
 
-test('archiving the field marshal re-arms a captain whose context-high it held, once', () => {
+test('archiving the Director re-arms a Builder whose context-high it held, once', () => {
   const t = routerHarness();
   t.setDown('g');
   t.router.contextHigh('c', 'red', 310_000);
@@ -158,7 +158,7 @@ test('archiving the field marshal re-arms a captain whose context-high it held, 
   ]);
 });
 
-test('archiving an orphaned general sends its captains to Unassigned and its inbox to the phone', () => {
+test('archiving an orphaned Lead sends its Builders to Unassigned and its inbox to the phone', () => {
   const t = routerHarness();
   archive(t, 'fm');
   t.turn('c', { reports: [blocked] });
@@ -181,9 +181,9 @@ test('a fault in the override is logged, not thrown', () => {
   expect(logged).toHaveBeenCalledWith(expect.stringMatching(/archive c.*store gone/u));
 });
 
-test("the field marshal's own captain holding a context-high is re-armed once, not twice", () => {
+test("the Director's own Builder holding a context-high is re-armed once, not twice", () => {
   const t = routerHarness();
-  captain(t, 'k');
+  builder(t, 'k');
   t.router.contextHigh('k', 'red', 310_000);
   red(t, 'k');
   archive(t, 'fm');
@@ -194,17 +194,17 @@ test("the field marshal's own captain holding a context-high is re-armed once, n
 // another by its title (not its id, friction 8(i)), and one no longer known by its id.
 test.each([
   ['g', 'archived by you'],
-  ['fm', 'archived by Field marshal'],
+  ['fm', 'archived by Director'],
   ['gone', 'archived by gone'],
-])("a captain closed by %s leaves the note '%s'", (by, words) => {
+])("a Builder closed by %s leaves the note '%s'", (by, words) => {
   const t = routerHarness();
-  t.sessions.setTitle('fm', 'Field marshal');
+  t.sessions.setTitle('fm', 'Director');
   t.sessions.setArchived('c', true);
   t.router.archived('c', by);
   expect(t.entries('g')[0]?.text).toBe(words);
 });
 
-test('a general the field marshal closed moves its inbox to it as "archived by you"', () => {
+test('a Lead the Director closed moves its inbox to it as "archived by you"', () => {
   const t = routerHarness();
   t.sessions.setArchived('g', true);
   t.router.archived('g', 'fm');

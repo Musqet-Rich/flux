@@ -8,7 +8,7 @@ import { sessionLifecycle } from '../session-lifecycle.ts';
 import { treeIndex } from './tree-index.ts';
 
 // Unarchiving back into the manager tree (ADR 0042 § 15), through the real unarchive: `fm` is the
-// field marshal, `old` an archived one, and `full` a general with 8 live children. Every row's
+// Director, `old` an archived one, and `full` a Lead with 8 live children. Every row's
 // worktree is this directory, so the unarchive finds it on disk.
 
 const row = {
@@ -49,7 +49,7 @@ test('a second root comes back as a non-chain session', async () => {
   expect(back).not.toHaveProperty('chain');
 });
 
-test('a root comes back as the field marshal when there is no other', async () => {
+test('a root comes back as the Director when there is no other', async () => {
   const { sessions, unarchive } = setup(true);
   sessions.setArchived('fm', true);
   await expect(unarchive('fm')).resolves.toMatchObject({ chain: true });
@@ -76,23 +76,23 @@ test('a child whose parent has no room or wrong tier goes to Unassigned; one tha
   await expect(unarchive('cap')).resolves.not.toHaveProperty('parent');
 });
 
-test('a second root back as non-chain sends its live children to Unassigned, generals non-chain', async () => {
+test('a second root back as non-chain sends its live children to Unassigned, Leads non-chain', async () => {
   const { add, sessions, unarchive } = setup(true);
   add('orph', { ...chain, parent: 'old' });
   add('cap', { parent: 'old' }, true);
   add('kid', { parent: 'old' });
   await expect(unarchive('old')).resolves.not.toHaveProperty('chain');
-  // The general goes to Unassigned non-chain, so `fm` stays the one root; the captain just moves.
+  // The Lead goes to Unassigned non-chain, so `fm` stays the one root; the Builder just moves.
   const orph = sessions.get('orph');
   expect(orph).not.toHaveProperty('parent');
   expect(orph).not.toHaveProperty('chain');
   expect(sessions.get('kid')).not.toHaveProperty('parent');
   expect(treeIndex(sessions).roots()).toHaveLength(1);
-  // `old` is live again but not `chain`, so a captain of it comes back Unassigned.
+  // `old` is live again but not `chain`, so a Builder of it comes back Unassigned.
   await expect(unarchive('cap')).resolves.not.toHaveProperty('parent');
 });
 
-test('a general stripped of chain takes its own captains to Unassigned too', async () => {
+test('a Lead stripped of chain takes its own Builders to Unassigned too', async () => {
   const { add, sessions, unarchive } = setup(true);
   add('g1', { ...chain, parent: 'old' });
   add('k', { parent: 'g1' });
@@ -104,7 +104,7 @@ test('a general stripped of chain takes its own captains to Unassigned too', asy
   expect(sessions.get('k')).not.toHaveProperty('parent');
 });
 
-test('a general back in Unassigned is non-chain even with no live root', async () => {
+test('a Lead back in Unassigned is non-chain even with no live root', async () => {
   const { add, sessions, unarchive } = setup(true);
   sessions.setArchived('fm', true);
   add('gen', { ...chain, parent: 'old' }, true);

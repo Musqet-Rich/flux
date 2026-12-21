@@ -7,7 +7,7 @@ import { wakeRule } from './wake-rule.ts';
 // A finished turn as an entry's content, pure (ADR 0063 § 5). A crash is `crashed`, waking. A
 // turn that called `flux_report` is judged by § 5.1's typed rule alone (wake-rule.ts): no text is
 // read. A turn with no report is § 5.2's silence: a waking `stopped` with the reply's tail, once
-// per turn, a `chain` manager's as a captain's. An older build's `notify` counts for nothing, so a
+// per turn, a `chain` manager's as a Builder's. An older build's `notify` counts for nothing, so a
 // turn from before the upgrade that only notified is silent.
 
 export interface TurnOutcome {

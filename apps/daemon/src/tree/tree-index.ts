@@ -15,7 +15,7 @@ export interface TreeIndex {
   isDescendant: (session: string, ancestor: string) => boolean;
   // Its non-archived children.
   liveChildren: (session: string) => SessionSummary[];
-  // The non-archived `chain` managers with no parent: the field marshal, at most one.
+  // The non-archived `chain` managers with no parent: the Director, at most one.
   roots: () => SessionSummary[];
 }
 

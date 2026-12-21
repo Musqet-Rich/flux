@@ -14,8 +14,8 @@ const crash = (h: DeliveryHarness, session = 'm'): void => {
 
 const down = (h: DeliveryHarness, session = 'm'): boolean => h.sessions.get(session).down === true;
 
-// A general `g` under the root `m`, with a captain `k`, and a wake in flight on `g`.
-const general = (): DeliveryHarness => {
+// A Lead `g` under the root `m`, with a Builder `k`, and a wake in flight on `g`.
+const lead = (): DeliveryHarness => {
   const h = deliveryHarness();
   const base = { repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
   h.sessions.create({ ...base, session: 'g', title: 'G', worktree: '/w/g', parent: 'm' });
@@ -46,7 +46,7 @@ test("a root manager's crashed wake marks it down, its entries go to the phone, 
       session: 'm',
       type: 'notify',
       summary:
-        '"m" is down: its wake turn crashed. Send to it to bring it back. 1 waiting for you: done from "Captain": blocked on review',
+        '"m" is down: its wake turn crashed. Send to it to bring it back. 1 waiting for you: done from "Builder": blocked on review',
     },
   ]);
   // The context-high is dropped and its session re-armed, never pushed (§ 20).
@@ -68,8 +68,8 @@ test('a root manager with nothing queued still pages once when it goes down', ()
   ]);
 });
 
-test("a general's crashed wake hands its inbox to the next live ancestor, with a crashed entry", () => {
-  const h = general();
+test("a Lead's crashed wake hands its inbox to the next live ancestor, with a crashed entry", () => {
+  const h = lead();
   crash(h, 'g');
   expect(down(h, 'g')).toBe(true);
   expect(inboxOf(h, 'g')).toEqual([]);
@@ -85,7 +85,7 @@ test("a general's crashed wake hands its inbox to the next live ancestor, with a
 });
 
 test('a crashed entry the router already left the ancestor makes the hand-over a note', () => {
-  const h = general();
+  const h = lead();
   h.add({ id: 'x1', child: 'g', kind: 'crashed' });
   crash(h, 'g');
   expect(inboxOf(h, 'm').map(([child, kind]) => `${String(child)} ${String(kind)}`)).toEqual([
@@ -132,7 +132,7 @@ test('no manager is marked while routing is off', () => {
 });
 
 test('a held entry moves to the heir and is released there', () => {
-  const h = general();
+  const h = lead();
   h.add({ id: 'h1', manager: 'g', child: 'k', kind: 'context-high', stuckExempt: true });
   crash(h, 'g');
   h.inbox.release('k', true);
@@ -154,7 +154,7 @@ test('with no live ancestor, a routed session with no entry is re-armed, a flat 
 });
 
 test('a turn from the operator or the parent that ends cleanly clears the mark', () => {
-  const h = general();
+  const h = lead();
   crash(h, 'g');
   h.append('g', 'turn.started', { provenance: ['manager:x'] });
   h.append('g', 'turn.ended', {});

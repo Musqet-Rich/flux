@@ -8,8 +8,8 @@ import { treeRules } from './tree-rules.ts';
 import type { Placement } from './tree-rules.ts';
 
 // The tree rules (ADR 0042 § 1, tiers by ADR 0063 § 1) on a hand-built tree, including the shapes only a re-parent can
-// reach: `fm` is the field marshal, `gen` a general under it, `cap` a captain under `gen`, `old` an
-// archived marshal whose general `orph` is orphaned, `loose` a parentless session, and `sick` a down general.
+// reach: `fm` is the Director, `gen` a Lead under it, `cap` a Builder under `gen`, `old` an
+// archived Director whose Lead `orph` is orphaned, `loose` a parentless session, and `sick` a down Lead.
 
 const row = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary => ({
   session,
@@ -35,8 +35,8 @@ const fleet = [
 ];
 
 const tree = treeIndex({ list: () => fleet });
-const captain = { manager: false, chain: false };
-const general = { manager: true, chain: true };
+const builder = { manager: false, chain: false };
+const lead = { manager: true, chain: true };
 
 // The rules applied to one placement, as a thunk for `expect`.
 const place = (t: TreeIndex, placement: Placement) => (): void => {
@@ -44,29 +44,29 @@ const place = (t: TreeIndex, placement: Placement) => (): void => {
 };
 
 test('a Builder goes under a Lead, never straight under the Director', () => {
-  expect(place(tree, { ...captain, parent: 'gen' })).not.toThrow();
-  expect(place(tree, { ...captain, session: 'loose', parent: 'gen' })).not.toThrow();
+  expect(place(tree, { ...builder, parent: 'gen' })).not.toThrow();
+  expect(place(tree, { ...builder, session: 'loose', parent: 'gen' })).not.toThrow();
   // An orphaned Lead is still at depth 1, so it takes Builders too.
-  expect(place(tree, { ...captain, parent: 'orph' })).not.toThrow();
-  expect(place(tree, { ...captain, parent: 'fm' })).toThrow(/opens Leads only/u);
+  expect(place(tree, { ...builder, parent: 'orph' })).not.toThrow();
+  expect(place(tree, { ...builder, parent: 'fm' })).toThrow(/opens Leads only/u);
 });
 
 test('the parent must be a live chain manager', () => {
   for (const parent of ['old', 'sick', 'cap', 'ghost']) {
-    expect(place(tree, { ...captain, parent })).toThrow(/not a live chain manager/u);
+    expect(place(tree, { ...builder, parent })).toThrow(/not a live chain manager/u);
   }
 });
 
 test('a session cannot go under itself or its own descendant', () => {
-  expect(place(tree, { ...general, session: 'gen', parent: 'gen' })).toThrow(/cycle/u);
-  expect(place(tree, { ...general, session: 'fm', parent: 'gen' })).toThrow(/cycle/u);
+  expect(place(tree, { ...lead, session: 'gen', parent: 'gen' })).toThrow(/cycle/u);
+  expect(place(tree, { ...lead, session: 'fm', parent: 'gen' })).toThrow(/cycle/u);
 });
 
 test('a Lead goes under the Director only, and nothing goes under a chain manager at depth 2', () => {
-  expect(place(tree, { ...general, parent: 'fm' })).not.toThrow();
-  expect(place(tree, { ...general, parent: 'gen' })).toThrow(/opens Builders only/u);
+  expect(place(tree, { ...lead, parent: 'fm' })).not.toThrow();
+  expect(place(tree, { ...lead, parent: 'gen' })).toThrow(/opens Builders only/u);
   const deep = treeIndex({ list: () => [...fleet, row('g2', { chain: true, parent: 'gen' })] });
-  expect(place(deep, { ...captain, parent: 'g2' })).toThrow(/a Builder opens nothing/u);
+  expect(place(deep, { ...builder, parent: 'g2' })).toThrow(/a Builder opens nothing/u);
 });
 
 test('a plain manager cannot join the tree at either tier', () => {
@@ -85,25 +85,25 @@ test('the Director takes 8 live Leads; a v1.8.0 Builder under it holds no place'
   const gone = row('l8', { chain: true, parent: 'fm', archived: true });
   const legacy = row('w1', { parent: 'fm' });
   const full = treeIndex({ list: () => [director, ...leads, gone, legacy] });
-  expect(place(full, { ...general, parent: 'fm' })).toThrow(
+  expect(place(full, { ...lead, parent: 'fm' })).toThrow(
     expect.objectContaining({ code: 'conflict', message: expect.stringMatching(/8 live Leads/u) }),
   );
-  expect(place(full, { ...general, session: 'fm0', parent: 'fm' })).not.toThrow();
+  expect(place(full, { ...lead, session: 'fm0', parent: 'fm' })).not.toThrow();
   const seven = treeIndex({ list: () => [director, ...leads.slice(1), legacy] });
-  expect(place(seven, { ...general, parent: 'fm' })).not.toThrow();
+  expect(place(seven, { ...lead, parent: 'fm' })).not.toThrow();
 });
 
 test('a Lead takes 8 live Builders, not counting the one being moved', () => {
   const builders = kids('gen', {});
   const gone = row('b8', { parent: 'gen', archived: true });
   const full = treeIndex({ list: () => [...fleet.slice(0, 2), ...builders, gone] });
-  expect(place(full, { ...captain, parent: 'gen' })).toThrow(
+  expect(place(full, { ...builder, parent: 'gen' })).toThrow(
     expect.objectContaining({
       code: 'conflict',
       message: expect.stringMatching(/8 live Builders/u),
     }),
   );
-  expect(place(full, { ...captain, session: 'gen0', parent: 'gen' })).not.toThrow();
+  expect(place(full, { ...builder, session: 'gen0', parent: 'gen' })).not.toThrow();
 });
 
 const tierOf = (s: string) => tiers.roleOf(tree.get(s) ?? row(s));
@@ -127,13 +127,13 @@ test('the summary’s tier is sent only for a session in the tree', () => {
   expect([tiers.field({}), tiers.field({ manager: true, parent: 'gen' })]).toEqual([{}, {}]);
 });
 
-test('there is one root, and an orphaned general is not a second one', () => {
-  expect(place(tree, general)).toThrow(/already the field marshal/u);
-  expect(place(tree, { ...general, session: 'fm' })).not.toThrow();
+test('there is one root, and an orphaned Lead is not a second one', () => {
+  expect(place(tree, lead)).toThrow(/already the Director/u);
+  expect(place(tree, { ...lead, session: 'fm' })).not.toThrow();
   const orphans = treeIndex({ list: () => fleet.slice(3) });
-  expect(place(orphans, general)).not.toThrow();
+  expect(place(orphans, lead)).not.toThrow();
   // A parentless non-chain session is simply outside the tree.
-  expect(place(tree, captain)).not.toThrow();
+  expect(place(tree, builder)).not.toThrow();
 });
 
 test('a cycle in the stored data never hangs a walk', () => {

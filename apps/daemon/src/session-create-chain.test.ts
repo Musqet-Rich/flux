@@ -20,12 +20,12 @@ const context = (chainGate: boolean) => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const settings = createSettingsStore({ db, reposDir: '/r' });
   settings.setAgents([
-    { name: 'marshal', manager: true },
+    { name: 'director', manager: true },
     { name: 'boss', manager: true },
     { name: 'worker' },
   ]);
   // Written straight to the store, stale: `worker` has manager off, which settings.set would drop.
-  settings.setChainAgents(['marshal', 'worker']);
+  settings.setChainAgents(['director', 'worker']);
   const worktrees: string[] = [];
   const removed: string[] = [];
   const branches: string[] = [];
@@ -67,7 +67,7 @@ const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claud
 
 test('with the gate on a chain manager Agent makes a persisted chain session; others are not', async () => {
   const { ctx, sessions } = context(true);
-  const chain = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const chain = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' });
   const plain = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'worker' });
   expect(chain.chain).toBe(true);
   expect(sessions.get(chain.session)).toMatchObject({ manager: true, chain: true });
@@ -80,7 +80,7 @@ test('with the gate on a chain manager Agent makes a persisted chain session; ot
 test('with the gate on a plain manager opening a chain Agent is refused before a worktree', () => {
   const { ctx, sessions, worktrees } = context(true);
   sessions.create({ ...row, session: 'boss', worktree: '/w/boss', manager: true });
-  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, 'boss')).toThrow(
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }, 'boss')).toThrow(
     /only the Director opens a chain agent/u,
   );
   expect(worktrees).toEqual([]);
@@ -95,12 +95,16 @@ const opens = (ctx: HandlerContext, session: string) =>
 
 test('the role follows the depth: the Director opens Leads, a Lead opens Builders', async () => {
   const { ctx, sessions, worktrees } = context(true);
-  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' });
   // No Agent named, yet under the Director it is a Lead, with the manager tools.
   const lead = await sessionCreateOps.fromParams(ctx, params, fm.session);
   expect(lead).toMatchObject({ chain: true, manager: true, parent: fm.session, tier: 'lead' });
   // A chain manager Agent named, yet under a Lead it is a Builder, with none.
-  const cap = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, lead.session);
+  const cap = await sessionCreateOps.fromParams(
+    ctx,
+    { ...params, agent: 'director' },
+    lead.session,
+  );
   expect(cap).toMatchObject({ parent: lead.session, tier: 'builder' });
   expect(sessions.get(cap.session)).not.toHaveProperty('manager');
   expect(sessions.get(cap.session)).not.toHaveProperty('chain');
@@ -120,16 +124,16 @@ test('the role follows the depth: the Director opens Leads, a Lead opens Builder
   expect(worktrees).toHaveLength(made);
 });
 
-test('a second field marshal is refused until the first is archived', async () => {
+test('a second Director is refused until the first is archived', async () => {
   const { ctx, sessions, worktrees } = context(true);
-  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
-  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' })).toThrow(
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' });
+  expect(() => sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' })).toThrow(
     expect.objectContaining({ code: 'conflict' }),
   );
   expect(worktrees).toHaveLength(1);
   sessions.setArchived(fm.session, true);
   await expect(
-    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }),
   ).resolves.toMatchObject({ chain: true });
 });
 
@@ -138,7 +142,7 @@ const nth = (opened: SessionSummary[], i: number): string => opened[i]?.session 
 
 test('the ninth live Lead and the ninth live Builder are refused, and an archive frees a place', async () => {
   const { ctx, sessions } = context(true);
-  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' });
   const under = (parent: string) => (): Promise<SessionSummary> =>
     sessionCreateOps.fromParams(ctx, params, parent);
   const leads = await Promise.all(Array.from({ length: 8 }, under(fm.session)));
@@ -157,7 +161,7 @@ test('the ninth live Lead and the ninth live Builder are refused, and an archive
 // and so is any `parent` with the gate off, before a worktree is made.
 test('the operator’s create with a parent places it by the tree rules', async () => {
   const { ctx, worktrees } = context(true);
-  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const fm = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' });
   const gen = await sessionCreateOps.fromParams(ctx, { ...params, parent: fm.session });
   expect(gen).toMatchObject({ chain: true, parent: fm.session, tier: 'lead' });
   // The operator's open is an info card on the parent too, with no `by`.
@@ -195,7 +199,7 @@ test('the operator’s create with a parent places it by the tree rules', async 
 test('with the gate off a manager’s open sets no parent', async () => {
   const { ctx, sessions } = context(false);
   sessions.create({ ...row, session: 'boss', worktree: '/w/boss', manager: true });
-  const summary = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }, 'boss');
+  const summary = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }, 'boss');
   expect(summary).not.toHaveProperty('parent');
   expect(summary).not.toHaveProperty('chain');
 });
@@ -204,17 +208,21 @@ test('with the gate on a chain session on another harness is refused before a wo
   const { ctx, worktrees } = context(true);
   // Thrown while resolving, as an unknown Agent name is, before the create starts.
   expect(() =>
-    sessionCreateOps.fromParams(ctx, { ...params, harness: 'pi', agent: 'marshal' }),
+    sessionCreateOps.fromParams(ctx, { ...params, harness: 'pi', agent: 'director' }),
   ).toThrow(expect.objectContaining({ code: 'bad_params' }));
   expect(worktrees).toEqual([]);
 });
 
 test('with the gate off a listed Agent opens an ordinary session, on any harness', async () => {
   const { ctx, sessions } = context(false);
-  const summary = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' });
+  const summary = await sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' });
   expect(summary).not.toHaveProperty('chain');
   expect(sessions.get(summary.session)).not.toHaveProperty('chain');
-  const pi = await sessionCreateOps.fromParams(ctx, { ...params, harness: 'pi', agent: 'marshal' });
+  const pi = await sessionCreateOps.fromParams(ctx, {
+    ...params,
+    harness: 'pi',
+    agent: 'director',
+  });
   expect(pi).not.toHaveProperty('chain');
 });
 
@@ -224,13 +232,13 @@ test.each([
   { existing: [], deleted: ['feat'] },
   { existing: ['feat'], deleted: [] },
 ])(
-  'two concurrent field marshal creates make one root and one conflict (branches $existing)',
+  'two concurrent Director creates make one root and one conflict (branches $existing)',
   async ({ existing, deleted }) => {
     const { ctx, sessions, worktrees, removed, branches } = context(true);
     branches.push(...existing);
     const results = await Promise.allSettled([
-      sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
-      sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+      sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }),
+      sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }),
     ]);
     expect(results.map((r) => r.status).toSorted()).toEqual(['fulfilled', 'rejected']);
     expect(results).toContainEqual(
@@ -246,8 +254,8 @@ test('a failed cleanup step is logged, the next still runs, and the caller gets 
   const { ctx, worktrees, removed, removeFails } = context(true);
   removeFails.on = true;
   const results = await Promise.allSettled([
-    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
-    sessionCreateOps.fromParams(ctx, { ...params, agent: 'marshal' }),
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }),
+    sessionCreateOps.fromParams(ctx, { ...params, agent: 'director' }),
   ]);
   expect(results[1]).toMatchObject({ reason: { code: 'conflict' } });
   expect(removed).toEqual([worktrees[1], 'feat']);

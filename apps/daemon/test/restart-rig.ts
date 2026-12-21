@@ -46,7 +46,7 @@ const midWake = (): DeliveryHarness => {
 const heldPush: PushMessage = {
   session: 'c',
   type: 'restarted',
-  summary: 'Flux restarted; these held messages were not delivered: your message to Captain.',
+  summary: 'Flux restarted; these held messages were not delivered: your message to Builder.',
 };
 
 export const restartRig = {

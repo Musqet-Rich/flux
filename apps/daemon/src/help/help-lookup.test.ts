@@ -6,7 +6,7 @@ import { helpManual } from './help-manual.ts';
 import { manualSections as manual } from './manual-sections.ts';
 
 const sample: ManualSection[] = [
-  { title: 'Overview', body: 'a general intro about the whole tool' },
+  { title: 'Overview', body: 'a Lead intro about the whole tool' },
   { title: 'Widgets', keywords: ['gadget'], body: 'a widget spins' },
   { title: 'Sprockets', body: 'a sprocket mentions a widget in passing' },
 ];

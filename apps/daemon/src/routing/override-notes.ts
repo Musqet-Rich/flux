@@ -59,7 +59,7 @@ const dropped = (
 
 // § 15's "drops entries about it, and leaves a note": the note goes, digest, to the nearest live
 // ancestor it had, and the session stops being routed (§ 20's drop rule). With no live ancestor
-// (a `down` manager's captain) the entries still go, with no note. Returns the entries dropped.
+// (a `down` manager's Builder) the entries still go, with no note. Returns the entries dropped.
 const leaving = (o: OverrideOptions, tree: TreeIndex, session: string, words: string) => {
   const entries = dropAbout(o, session);
   const manager = routePlan.nearestLive(tree, session);

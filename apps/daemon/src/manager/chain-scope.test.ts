@@ -4,8 +4,8 @@ import { controlHarness } from '../../test/control-harness.ts';
 import type { FleetFilter } from './fleet-filter.ts';
 
 // A `chain` manager's reach (ADR 0042 § 2), through the real control handler. On top of the
-// harness's plain managers: `fm` is the field marshal, `gen` a general under it, `cap` a captain
-// `gen` opened, `old` an archived marshal whose general `orph` is orphaned; `own` is parentless.
+// harness's plain managers: `fm` is the Director, `gen` a Lead under it, `cap` a Builder
+// `gen` opened, `old` an archived Director whose Lead `orph` is orphaned; `own` is parentless.
 
 const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
 const chain = { manager: true, chain: true };
@@ -39,7 +39,7 @@ const listed = async (
 const acted = (h: ReturnType<typeof setup>): number =>
   h.emitted.filter((e) => e.type === 'manager.acted').length;
 
-test('a general lists only its subtree; the field marshal and a plain manager list everything', async () => {
+test('a Lead lists only its subtree; the Director and a plain manager list everything', async () => {
   const h = setup();
   // `all: true` widens the scope, never the reach.
   expect(await listed(h, 'gen', { all: true })).toEqual(['cap']);
@@ -53,7 +53,7 @@ test("a manager's default scope is its children, by parent or by opener", async 
   const h = setup();
   // Moved under `fm` by the operator: its child by parent, though `fm` never opened it.
   h.sessions.create({ ...row, session: 'moved', worktree: '/w/moved', parent: 'fm' });
-  // A captain `fm` opened, re-parented to `gen` (an archive cascade, or a new general put over
+  // A Builder `fm` opened, re-parented to `gen` (an archive cascade, or a new Lead put over
   // it): the heir sees it, though its opener is still `fm`.
   h.sessions.create({ ...row, session: 'heir', worktree: '/w/heir', parent: 'gen', opener: 'fm' });
   expect(await listed(h, 'fm', {})).toEqual(['gen', 'heir', 'moved']);
@@ -61,7 +61,7 @@ test("a manager's default scope is its children, by parent or by opener", async 
   expect(await listed(h, 'mgr', {})).toEqual(['kid']);
 });
 
-test("a general's reach bounds every scope and filter, not only all: true", async () => {
+test("a Lead's reach bounds every scope and filter, not only all: true", async () => {
   const h = setup();
   // `gen` opened `stray`, but it sits outside `gen`'s subtree, in another repository.
   const stray = { ...row, repo: '/elsewhere', session: 'stray', worktree: '/w/stray' };
@@ -74,7 +74,7 @@ test("a general's reach bounds every scope and filter, not only all: true", asyn
   expect(await listed(h, 'gen', { state: ['idle'] })).toEqual(['cap']);
 });
 
-test('a general may not read, send to or close outside its subtree', async () => {
+test('a Lead may not read, send to or close outside its subtree', async () => {
   const h = setup();
   const outside = /outside your reach: you may \w+ only your subtree$/u;
   await expect(h.handle({ type: 'session.read', session: 'gen', target: 'own' })).rejects.toThrow(
@@ -90,7 +90,7 @@ test('a general may not read, send to or close outside its subtree', async () =>
   expect(h.sends).toEqual([]);
 });
 
-test('the field marshal reads anything, but sends only in its subtree and to parentless sessions', async () => {
+test('the Director reads anything, but sends only in its subtree and to parentless sessions', async () => {
   const h = setup();
   await expect(
     h.handle({ type: 'session.read', session: 'fm', target: 'orph' }),
@@ -106,7 +106,7 @@ test('the field marshal reads anything, but sends only in its subtree and to par
   ).rejects.toThrow(/outside your reach/u);
 });
 
-test('a general’s broadcast is refused for a sibling and sent inside its subtree', async () => {
+test('a Lead’s broadcast is refused for a sibling and sent inside its subtree', async () => {
   const h = setup();
   h.sessions.create({ ...row, session: 'gen2', worktree: '/w/gen2', ...chain, parent: 'fm' });
   const result = await h.handle({
@@ -127,8 +127,8 @@ test('a general’s broadcast is refused for a sibling and sent inside its subtr
   ]);
 });
 
-// One notify from each session named, in order, with a second captain `cap2` under `gen` and an
-// empty general `gen2` under `fm`; `read` reads as the given manager.
+// One notify from each session named, in order, with a second Builder `cap2` under `gen` and an
+// empty Lead `gen2` under `fm`; `read` reads as the given manager.
 const notified = () => {
   const h = setup();
   h.sessions.create({ ...row, session: 'cap2', worktree: '/w/cap2', parent: 'gen' });
@@ -151,11 +151,11 @@ const notified = () => {
   return { h, read };
 };
 
-test('a general’s events read covers only itself and its subtree', async () => {
+test('a Lead’s events read covers only itself and its subtree', async () => {
   const { read } = notified();
   const text = await read('gen');
   expect(text).toContain('your subtree');
-  // Both captains and itself, oldest first, and nothing from outside, its marshal included.
+  // Both Builders and itself, oldest first, and nothing from outside, its Director included.
   expect(text).toMatch(/from cap\n[^]*from cap2[^]*from gen/u);
   expect(text).not.toContain('from own');
   expect(text).not.toContain('from fm');
@@ -165,7 +165,7 @@ test('a general’s events read covers only itself and its subtree', async () =>
   await expect(read('gen', 'fm')).rejects.toThrow(/outside your reach/u);
 });
 
-test('a general’s merged read keeps the newest under its limit and says older ones match', async () => {
+test('a Lead’s merged read keeps the newest under its limit and says older ones match', async () => {
   const { read } = notified();
   const text = await read('gen', undefined, 2);
   expect(text).toMatch(/from cap2[^]*from gen/u);
@@ -173,12 +173,12 @@ test('a general’s merged read keeps the newest under its limit and says older 
   expect(text).toContain('Older events match too');
 });
 
-test('a general with an empty subtree gets no events, not the fleet’s', async () => {
+test('a Lead with an empty subtree gets no events, not the fleet’s', async () => {
   const { read } = notified();
   await expect(read('gen2')).resolves.toContain('No matching events.');
 });
 
-test('the field marshal and a plain manager read every session’s events', async () => {
+test('the Director and a plain manager read every session’s events', async () => {
   const { read } = notified();
   const texts = await Promise.all([read('fm'), read('mgr')]);
   for (const text of texts) {

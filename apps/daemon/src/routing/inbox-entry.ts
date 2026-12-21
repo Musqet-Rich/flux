@@ -39,7 +39,7 @@ export interface NewEntry {
   stuckExempt?: boolean;
   // The other managers a copy of it went to (§ 5), which its line names; absent when none.
   also?: string[];
-  // § 6's digest flush for a digest entry (digest-flush.ts): a general's progress, flushing with
+  // § 6's digest flush for a digest entry (digest-flush.ts): a Lead's progress, flushing with
   // a quiet subtree as well as by age.
   digest?: 'progress';
 }
@@ -55,7 +55,7 @@ export interface InboxEntry {
   askId: string | null;
   operator: string | null;
   also: string[];
-  // § 6: a general's progress entry, `due` once its flush has become due; null for any other.
+  // § 6: a Lead's progress entry, `due` once its flush has become due; null for any other.
   progress: 'waiting' | 'due' | null;
   operatorPushed: boolean;
   stuckExempt: boolean;

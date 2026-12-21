@@ -5,7 +5,7 @@ import { fluxPrompt } from './flux-prompt.ts';
 import { operatorPrompt } from './operator-prompt.ts';
 
 // ADR 0049: only a session with no live parent is told its reply to the operator is the status.
-// `fm` the field marshal, `gen` a general, `cap` its captain, `orph` a general whose marshal
+// `fm` the Director, `gen` a Lead, `cap` its Builder, `orph` a Lead whose Director
 // `old` is archived, `lost` a session whose parent is gone, `flat` outside the tree.
 const row = (session: string, extra: Partial<SessionSummary> = {}): SessionSummary =>
   ({ session, title: session, state: 'idle', ...extra }) as SessionSummary;
@@ -22,7 +22,7 @@ const sessions = {
   ],
 };
 
-test('a flat session, the field marshal and an orphan get the line; a child never does', () => {
+test('a flat session, the Director and an orphan get the line; a child never does', () => {
   const told = ['fm', 'orph', 'lost', 'flat'].map((s) => operatorPrompt(sessions, s));
   expect(told).toEqual(Array.from({ length: 4 }, () => fluxPrompt.operatorReply));
   expect(operatorPrompt(sessions, 'gen')).toBeUndefined();

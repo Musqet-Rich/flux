@@ -14,7 +14,7 @@ const report = (kind: ReportFields['kind'], needs: ReportFields['needs'] = 'none
 const kinds = (t: RouterHarness, manager: string) =>
   t.entries(manager).map((e) => [e.child, e.kind, e.waking]);
 
-test("a general's done wakes its parent, its subtree quiet or busy", () => {
+test("a Lead's done wakes its parent, its subtree quiet or busy", () => {
   const t = routerHarness();
   t.turn('g', { provenance: ['wake'], reports: report('done') });
   t.escalate('fm', 'e1');
@@ -27,7 +27,7 @@ test("a general's done wakes its parent, its subtree quiet or busy", () => {
 });
 
 // § 5.2: a silent turn wakes once whatever the subtree is doing, and plain progress is digest.
-test("a general's progress is digest, and its silent turn a waking stopped, busy or not", () => {
+test("a Lead's progress is digest, and its silent turn a waking stopped, busy or not", () => {
   const t = routerHarness();
   t.setState('c', 'running');
   t.turn('g', { provenance: ['wake'], reports: report('progress') });

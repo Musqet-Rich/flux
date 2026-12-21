@@ -10,8 +10,8 @@ import { treeTarget } from './tree-target.ts';
 import { unchain } from './unchain.ts';
 
 // `sessions.setChain` (ADR 0042 § 1). On: an idle plain manager becomes `chain`, the field
-// marshal when parentless (make-chain.ts). Off: it loses `chain` as an unarchived second root does
-// (§ 15, unchain.ts): its live children go to Unassigned, a general among them losing `chain` too,
+// Director when parentless (make-chain.ts). Off: it loses `chain` as an unarchived second root does
+// (§ 15, unchain.ts): its live children go to Unassigned, a Lead among them losing `chain` too,
 // and it leaves its own parent, since a plain manager never sits under a `chain` one. Every
 // session losing `chain` must be idle, and each has its agent closed. Setting what is already set
 // changes nothing.

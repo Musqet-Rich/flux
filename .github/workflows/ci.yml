@@ -134,6 +134,8 @@ jobs:
         run: sh .github/scripts/test-fonts.sh
       - name: check-adr-numbers catches two ADRs on one number, a row listed twice and a file with no row
         run: sh .github/scripts/test-adr-numbers.sh
+      - name: check-retired-terms catches a retired role name or a banned term outside docs/adr/, skips captured fixtures, font licences and binaries
+        run: sh .github/scripts/test-retired-terms.sh
 
   diff:
     name: diff (dependency changes are ledgered, no secret shapes, code style on added lines)

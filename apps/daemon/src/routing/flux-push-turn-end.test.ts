@@ -9,7 +9,7 @@ import { createPushSchedule } from '../create-push-schedule.ts';
 import { createPushStore } from '../create-push-store.ts';
 import { openDatabase } from '../open-database.ts';
 
-// ADR 0061 § 2.2 with ADR 0063 § 3: a field marshal's wake turn that rang with flux_push never
+// ADR 0061 § 2.2 with ADR 0063 § 3: a Director's wake turn that rang with flux_push never
 // rings again at its end. Its events, judged by the real phone rule (router-harness.ts), go
 // through the real notifier, so what reaches the push schedule is what would ring. Tree: fm > g,
 // g2; g > c, c2, o.

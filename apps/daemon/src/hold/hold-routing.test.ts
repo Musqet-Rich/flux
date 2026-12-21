@@ -5,7 +5,7 @@ import { openDatabase } from '../open-database.ts';
 import { openStores } from '../open-stores.ts';
 
 // The operator hold wired into the routing core (ADR 0042 § 5, routing/open-routing.ts), over the
-// real stores: a held captain's turn routes as any other, and the hold's end writes the owed note
+// real stores: a held Builder's turn routes as any other, and the hold's end writes the owed note
 // through the router; an interrupt's hold is the `held` chip.
 
 const row = { repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
@@ -38,7 +38,7 @@ const setup = () => {
   return { stores, append };
 };
 
-test("a held captain's turn routes as any other; the hold's end notes its manager", () => {
+test("a held Builder's turn routes as any other; the hold's end notes its manager", () => {
   const { stores, append } = setup();
   const { seq } = stores.log.append('c', {
     type: 'msg.user',

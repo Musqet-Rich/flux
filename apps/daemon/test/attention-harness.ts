@@ -10,7 +10,7 @@ import { openDatabase } from '../src/open-database.ts';
 import type { InboxStore } from '../src/routing/create-inbox-store.ts';
 import { createInboxStore } from '../src/routing/create-inbox-store.ts';
 
-// The attention tracker over a real database and log: a `chain` field marshal `m`, its child `c`,
+// The attention tracker over a real database and log: a `chain` Director `m`, its child `c`,
 // and a flat session `p`. Each append goes through the tracker as the daemon's emitter would.
 
 const seeded = [

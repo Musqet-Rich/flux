@@ -16,7 +16,7 @@ import type { InboxEntry } from '../src/routing/inbox-entry.ts';
 import type { SendFrom } from '../src/supervisor-types.ts';
 
 // The router (ADR 0042 § 5) over a real database, fed every event appended through `append`, its
-// emits collected. Tree: field marshal `fm` > generals `g`, `g2`; `g` > captains `c`, `c2`; `f` is
+// emits collected. Tree: Director `fm` > Leads `g`, `g2`; `g` > Builders `c`, `c2`; `f` is
 // flat; `o`, under `g`, runs on opencode.
 // Entry ids are `e1`, `e2`, … in order.
 

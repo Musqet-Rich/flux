@@ -4,17 +4,17 @@ import { parseReport } from '../routing/parse-report.ts';
 
 // How one logged event moves a session's latched "needs you" and "crashed" (ADR 0042 § 17), pure.
 // Set by what reached the operator: a `blocked` or a crash of a session that is not routed, a
-// field-marshal `done` whose `needs:` is not exactly `none` (unparseable counts: when unsure,
+// Director `done` whose `needs:` is not exactly `none` (unparseable counts: when unsure,
 // wake), and anything escalated to the phone (§ 10). Cleared by the session's next `operator`
 // turn or an operator message joining a running one (create-attention.ts, ADR 0057), its next
-// `done` or `blocked`, a field marshal's `info` with `needs: none` (ADR 0057), for a routed one its manager's next send, and for a crash
+// `done` or `blocked`, a Director's `info` with `needs: none` (ADR 0057), for a routed one its manager's next send, and for a crash
 // its next `running`, which clears only the "needs you" that crash set. An open ask is not
 // latched: the chip reads it off `waiting_user`, and an escalated one stops needing the operator
 // once answered, so leaving `waiting_user` clears what that escalation set. Anything else that
 // sets or clears the latch drops both markers, so a later exit never clears another cause.
 // A `flux_report` (ADR 0063 § 4) moves it by its typed fields alone: a `blocked` or a `question`
 // is a `blocked` and a `done` clears it, as a notify's would (only a managed session reports, never
-// the field marshal), and `progress` leaves it. A `flux_push` (§ 3), only ever a top-level
+// the Director), and `progress` leaves it. A `flux_push` (§ 3), only ever a top-level
 // session's, sets it whether or not the push rang: the session said it needs the operator now.
 
 export interface Latches {
@@ -27,9 +27,9 @@ export interface Latches {
 }
 
 export interface FoldContext {
-  // It reports to a `chain` manager; `marshal` is a `chain` manager with no parent.
+  // It reports to a `chain` manager; `Director` is a `chain` manager with no parent.
   routed: boolean;
-  marshal: boolean;
+  director: boolean;
   parent: string | undefined;
   // It was in a turn when this event came, and the operator had interrupted that turn.
   inTurn: boolean;
@@ -46,16 +46,16 @@ const latched = (l: Latches, needsYou: boolean): Latches => ({
   askNeeds: false,
 });
 
-// A field marshal's `info` with `needs: none` says it needs nothing now (ADR 0057), so it clears
+// A Director's `info` with `needs: none` says it needs nothing now (ADR 0057), so it clears
 // what its reports set; an escalated ask still open keeps its own.
 const notified = (l: Latches, level: string, summary: string, c: FoldContext): Latches => {
   if (level === 'blocked') return latched(l, !c.routed);
   if (level === 'info') {
-    const clears = c.marshal && l.needsYou && !l.askNeeds;
+    const clears = c.director && l.needsYou && !l.askNeeds;
     return clears && parseReport(summary)?.needsNone === true ? latched(l, false) : l;
   }
   if (level !== 'done') return l;
-  return latched(l, c.marshal && parseReport(summary)?.needsNone !== true);
+  return latched(l, c.director && parseReport(summary)?.needsNone !== true);
 };
 
 const reported = (l: Latches, kind: string, c: FoldContext): Latches => {

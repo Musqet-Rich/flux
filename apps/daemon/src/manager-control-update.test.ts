@@ -8,8 +8,8 @@ import { sessionLifecycle } from './session-lifecycle.ts';
 // create-manager-ops.ts wires it: a manager renames only its own children, by parent or by
 // opener, and the `session.renamed` it logs names the manager as `by`; a rename and an archive go
 // in one call, and a refused archive leaves the title as it was. On top of the harness's
-// plain managers (`mgr` opened `kid`; `own` is the operator's): `fm` is a field marshal, `gen` a
-// general under it, `gen2` its sibling, `cap` a captain under `gen`.
+// plain managers (`mgr` opened `kid`; `own` is the operator's): `fm` is a Director, `gen` a
+// Lead under it, `gen2` its sibling, `cap` a Builder under `gen`.
 
 const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
 const chain = { manager: true, chain: true };

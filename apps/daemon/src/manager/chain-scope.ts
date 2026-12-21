@@ -5,7 +5,7 @@ import { DaemonError } from '../daemon-error.ts';
 import { treeIndex } from '../tree/tree-index.ts';
 
 // A `chain` manager's reach (ADR 0042 § 2), checked against the persisted tree on every verb. A
-// general lists, reads, sends to and archives only its descendants. The field marshal (no parent)
+// Lead lists, reads, sends to and archives only its descendants. The Director (no parent)
 // keeps the fleet-wide list and read; its send and archive cover its subtree and the parentless
 // sessions. A plain 0025 manager is not narrowed. Only the chain gate makes a session
 // `chain`, so with it off every check here passes and nothing changes.
@@ -23,7 +23,7 @@ const verbOf = {
 
 export type ScopedRequest = keyof typeof verbOf;
 
-const isMarshal = (caller: SessionRecord): boolean => caller.parent === undefined;
+const isDirector = (caller: SessionRecord): boolean => caller.parent === undefined;
 
 const reaches = (
   sessions: SessionStore,
@@ -33,7 +33,7 @@ const reaches = (
 ): boolean => {
   if (caller.chain !== true) return true;
   if (treeIndex(sessions).isDescendant(target.session, caller.session)) return true;
-  return isMarshal(caller) && (verb === 'read' || target.parent === undefined);
+  return isDirector(caller) && (verb === 'read' || target.parent === undefined);
 };
 
 const refuseOutside = (
@@ -44,7 +44,7 @@ const refuseOutside = (
 ): void => {
   const verb = verbOf[request];
   if (reaches(sessions, caller, target, verb)) return;
-  const reach = isMarshal(caller) ? 'your subtree and parentless sessions' : 'your subtree';
+  const reach = isDirector(caller) ? 'your subtree and parentless sessions' : 'your subtree';
   throw new DaemonError(
     'bad_params',
     `session ${target.session} is outside your reach: you may ${verb} only ${reach}`,
@@ -56,20 +56,20 @@ const refuseOutside = (
 const covers = (sessions: SessionStore, manager: string, session: string): boolean =>
   reaches(sessions, sessions.get(manager), sessions.get(session), 'send');
 
-// A general's descendants, the most it may read; undefined for anyone else, who reads everything.
+// A Lead's descendants, the most it may read; undefined for anyone else, who reads everything.
 const subtree = (all: SessionSummary[], caller: SessionRecord): SessionSummary[] | undefined => {
-  if (caller.chain !== true || isMarshal(caller)) return undefined;
+  if (caller.chain !== true || isDirector(caller)) return undefined;
   const tree = treeIndex({ list: () => all });
   return all.filter((s) => tree.isDescendant(s.session, caller.session));
 };
 
-// The sessions the caller's list shows: a general's descendants, else all of them.
+// The sessions the caller's list shows: a Lead's descendants, else all of them.
 const listed = (sessions: SessionStore, caller: SessionRecord): SessionSummary[] => {
   const all = sessions.list();
   return subtree(all, caller) ?? all;
 };
 
-// The session ids an untargeted read is narrowed to: a general itself and its descendants, else
+// The session ids an untargeted read is narrowed to: a Lead itself and its descendants, else
 // undefined. Its own events are its own to read, as a plain manager's are.
 const readable = (sessions: SessionStore, caller: SessionRecord): string[] | undefined => {
   const below = subtree(sessions.list(), caller);

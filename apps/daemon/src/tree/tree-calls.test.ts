@@ -10,8 +10,8 @@ import { setParent } from './set-parent.ts';
 import { treeIndex } from './tree-index.ts';
 
 // The operator's tree calls (ADR 0042 § 1) on real stores, the supervisor pool stood in for by
-// a list of the sessions whose agent was closed. `fm` is the field marshal, `gen` a general under
-// it with captain `cap`, `boss` an idle plain manager, and `w` a session nobody manages. Rows are
+// a list of the sessions whose agent was closed. `fm` is the Director, `gen` a Lead under
+// it with Builder `cap`, `boss` an idle plain manager, and `w` a session nobody manages. Rows are
 // created a second apart, so "oldest first" is well defined.
 
 const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', worktree: '/w' };
@@ -65,7 +65,7 @@ test('with the chain gate off both calls refuse and nothing changes', () => {
   expect(tree(ctx)('boss')).toEqual({ parent: undefined, chain: false });
 });
 
-test('setChain on makes a parentless plain manager the field marshal, adopting what it opened', async () => {
+test('setChain on makes a parentless plain manager the Director, adopting what it opened', async () => {
   const { ctx, sessions, add, closed } = setup();
   sessions.setArchived('fm', true);
   for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8]) add(`o${String(i)}`, { opener: 'boss' });
@@ -88,9 +88,7 @@ test('setChain on makes a parentless plain manager the field marshal, adopting w
 
 test('setChain on refuses a second root, a non-manager, another harness and a busy manager', () => {
   const { ctx, add, state } = setup();
-  expect(() => setChain(ctx, { session: 'boss', chain: true })).toThrow(
-    /already the field marshal/u,
-  );
+  expect(() => setChain(ctx, { session: 'boss', chain: true })).toThrow(/already the Director/u);
   expect(() => setChain(ctx, { session: 'w', chain: true })).toThrow(/not a manager/u);
   add('piboss', { manager: true }, 'pi');
   expect(() => setChain(ctx, { session: 'piboss', chain: true })).toThrow(/must run on claude/u);
@@ -99,7 +97,7 @@ test('setChain on refuses a second root, a non-manager, another harness and a bu
   expect(tree(ctx)('boss').chain).toBe(false);
 });
 
-test('setChain off unassigns the subtree, generals losing chain, and closes each changed agent', async () => {
+test('setChain off unassigns the subtree, Leads losing chain, and closes each changed agent', async () => {
   const { ctx, add, closed } = setup();
   add('cap2', { parent: 'fm' });
   const change = await setChain(ctx, { session: 'fm', chain: false });
@@ -115,7 +113,7 @@ test('setChain off unassigns the subtree, generals losing chain, and closes each
   expect(treeIndex(ctx.sessions).roots()).toEqual([]);
 });
 
-test('setChain off on a general takes it to Unassigned; a busy general below refuses it all', async () => {
+test('setChain off on a Lead takes it to Unassigned; a busy Lead below refuses it all', async () => {
   const { ctx, state } = setup();
   state('gen', 'waiting_user');
   expect(() => setChain(ctx, { session: 'fm', chain: false })).toThrow(/waiting on an ask/u);
@@ -144,7 +142,7 @@ test('setParent moves a session under a live chain manager, by the tree rules', 
   expect(() => setParent(ctx, { session: 'gen', parent: 'gen' })).toThrow(/a cycle/u);
 });
 
-test('setParent on a plain manager makes it a general, adopting what it opened', async () => {
+test('setParent on a plain manager makes it a Lead, adopting what it opened', async () => {
   const { ctx, add, closed } = setup();
   add('o', { opener: 'boss' });
   const change = await setParent(ctx, { session: 'boss', parent: 'fm' });
@@ -157,7 +155,7 @@ test('setParent on a plain manager makes it a general, adopting what it opened',
   expect(() => setParent(ctx, { session: 'boss2', parent: 'gen' })).toThrow(/opens Builders only/u);
 });
 
-test('setParent null unassigns a session, but never detaches a general', async () => {
+test('setParent null unassigns a session, but never detaches a Lead', async () => {
   const { ctx, sessions } = setup();
   await setParent(ctx, { session: 'cap', parent: null });
   expect(tree(ctx)('cap').parent).toBeUndefined();
@@ -180,7 +178,7 @@ test('a failed close after the change is saved still answers with what moved', a
   });
 });
 
-test('an orphaned general is re-parented under a new field marshal', async () => {
+test('an orphaned Lead is re-parented under a new Director', async () => {
   const { ctx, sessions } = setup();
   sessions.setArchived('fm', true);
   await setChain(ctx, { session: 'boss', chain: true });
@@ -189,7 +187,7 @@ test('an orphaned general is re-parented under a new field marshal', async () =>
   expect(tree(ctx)('cap').parent).toBe('gen');
 });
 
-test('the field marshal is never moved under an orphaned general', () => {
+test('the Director is never moved under an orphaned Lead', () => {
   const { ctx, add } = setup();
   add('old', chain);
   add('orph', { ...chain, parent: 'old' });
@@ -211,7 +209,7 @@ test('setParent obeys the tiers and counts a full Lead, but never the session ag
   expect(tree(ctx)('w').parent).toBeUndefined();
 });
 
-test('setParent null on the field marshal changes nothing', async () => {
+test('setParent null on the Director changes nothing', async () => {
   const { ctx } = setup();
   await expect(setParent(ctx, { session: 'fm', parent: null })).resolves.toEqual({
     adopted: [],

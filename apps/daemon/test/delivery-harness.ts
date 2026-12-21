@@ -65,7 +65,7 @@ const all = ['queued', 'in_flight', 'delivered', 'escalated', 'superseded', 'dro
 
 const record = (session: string, parent?: string) => ({
   session,
-  title: session === 'c' ? 'Captain' : session,
+  title: session === 'c' ? 'Builder' : session,
   repo: '/r',
   worktree: `/w/${session}`,
   branch: 'b',

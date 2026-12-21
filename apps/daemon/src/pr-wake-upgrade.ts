@@ -12,7 +12,7 @@ import { prPollerRef } from './pr-poller-ref.ts';
 // a wait lost costs a missed wake, never the daemon's start.
 
 const exists = (db: DatabaseSync): boolean =>
-  db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pr_wake'").get() !==
+  db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'pr_wake'").get() !==
   undefined;
 
 const upgrade = (db: DatabaseSync, watch: (session: string, ref: PrRef) => void): number => {

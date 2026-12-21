@@ -4,7 +4,7 @@ import type { DigestFlushOptions } from './digest-flush.ts';
 import type { QuietProbe } from './subtree-quiet.ts';
 import { subtreeQuiet } from './subtree-quiet.ts';
 
-// § 6's progress flush (ADR 0042): a general's progress entry flushes when its holder's whole
+// § 6's progress flush (ADR 0042): a Lead's progress entry flushes when its holder's whole
 // subtree goes quiet through a turn that wasn't `operator`-only. The router notes, per session,
 // whether its last turn that wasn't `self` counts (`ended`); the mark is made only once the
 // session is at rest (`atRest`, its `idle` or `ended`), so a turn a § 20 sequence or a folded

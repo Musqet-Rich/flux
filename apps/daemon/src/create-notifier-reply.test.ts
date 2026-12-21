@@ -117,13 +117,13 @@ const replayed = async (t: RouterHarness, session: string): Promise<number> => {
   );
 };
 
-test("the field marshal's operator turn pushes its reply at the idle the rule left flat", async () => {
+test("the Director's operator turn pushes its reply at the idle the rule left flat", async () => {
   const t = routerHarness();
   t.turn('fm', { provenance: op, writes: [t.op('merge it')], replies: ['Merged.'] });
   expect(await replayed(t, 'fm')).toBe(1);
 });
 
-test("the field marshal's reply survives an auto-compaction's turn, whose idle the rule mutes", async () => {
+test("the Director's reply survives an auto-compaction's turn, whose idle the rule mutes", async () => {
   const t = routerHarness();
   t.turn('fm', { provenance: op, writes: [t.op('merge it')], replies: ['Merged.'], end: 'open' });
   t.append('fm', 'turn.ended', {});

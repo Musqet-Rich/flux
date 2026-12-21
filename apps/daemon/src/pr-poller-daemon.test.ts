@@ -118,7 +118,7 @@ test("the first start keeps an older daemon's background PR waits as subscriptio
   prPoller.stop();
   const ref = { owner: 'Acme-Acme', name: 'flux', number: 104 };
   expect(prPoller.cache.owners(ref).map(([session]) => session)).toEqual(['s1']);
-  expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'pr_wake'").get()).toBeUndefined();
+  expect(db.prepare("SELECT name FROM sqlite_schema WHERE name = 'pr_wake'").get()).toBeUndefined();
   await Promise.resolve();
   expect(changed).toBe(1);
 });

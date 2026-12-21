@@ -216,7 +216,7 @@ test('migration 004 drops the report modes and keeps who sent each write', () =>
     INSERT INTO inbox VALUES ('g', 'e1', 0, 1);
     PRAGMA user_version = 3;`);
   runMigrations(db);
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE name = 'report_defaults'").all();
+  const tables = db.prepare("SELECT name FROM sqlite_schema WHERE name = 'report_defaults'").all();
   expect(tables).toEqual([]);
   expect(columnsOf(db, 'report_sends')).toEqual(['session', 'seq', 'manager']);
   expect(columnsOf(db, 'inbox')).toEqual(['manager', 'id', 'progress']);
@@ -234,11 +234,11 @@ test('migration 005 drops the ask-tool switch and keeps every other setting', ()
   const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
   put.run('ask_tool', 'off');
   put.run('flux', '{"routing":false}');
-  put.run('chain_agents', '["marshal"]');
+  put.run('chain_agents', '["director"]');
   runMigrations(db);
   const rows = db.prepare('SELECT key, value FROM settings ORDER BY key').all();
   expect(rows.map((r) => [r['key'], r['value']])).toEqual([
-    ['chain_agents', '["marshal"]'],
+    ['chain_agents', '["director"]'],
     ['flux', '{"routing":false}'],
   ]);
   expect(userVersion(db)).toBe(5);

@@ -101,7 +101,7 @@ test("a managed manager's wake not taken goes up to its manager, and nothing is 
       child: 'm',
       kind: 'stuck',
       waking: true,
-      text: 'a wake it has not taken: done from "Captain": blocked on review',
+      text: 'a wake it has not taken: done from "Builder": blocked on review',
     },
   ]);
   expect(notes(h)).toContain('done entry e1 escalated to "Top" at 10:30 (stuck)');
@@ -119,7 +119,7 @@ test("two children's wakes gone up stay two entries, beside the manager's own re
   const top = h.inbox.entries('top', ['queued', 'in_flight']).map((e) => [e.kind, e.text]);
   expect(top).toEqual([
     ['blocked', 'mine'],
-    ['stuck', 'a wake it has not taken: done from "Captain": builder one blocked'],
+    ['stuck', 'a wake it has not taken: done from "Builder": builder one blocked'],
     ['stuck', 'a wake it has not taken: done from "c2": builder two blocked'],
   ]);
 });

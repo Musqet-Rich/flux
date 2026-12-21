@@ -60,17 +60,17 @@ test('a threshold change re-levels every session; anything else does not', async
 // ADR 0042 § 1: `chainAgents` is refused while the chain gate is off, and kept to saved manager
 // Agents once it is on.
 
-const marshal = { name: 'marshal', manager: true };
-const general = { name: 'general', harness: 'claude' as const, manager: true };
+const director = { name: 'director', manager: true };
+const lead = { name: 'lead', harness: 'claude' as const, manager: true };
 
 test('with the chain gate off a non-empty chain list is refused and settings.get omits it', async () => {
   const { handlers } = setup();
-  await handlers['settings.set']({ agents: [marshal] }, peer);
+  await handlers['settings.set']({ agents: [director] }, peer);
   await expect(
-    handlers['settings.set']({ agents: [marshal, general], chainAgents: ['marshal'] }, peer),
+    handlers['settings.set']({ agents: [director, lead], chainAgents: ['director'] }, peer),
   ).rejects.toMatchObject({ code: 'bad_params' });
   // Refused whole: the Agents in the same patch are not written either.
-  expect((await handlers['settings.get']({}, peer)).agents).toEqual([marshal]);
+  expect((await handlers['settings.get']({}, peer)).agents).toEqual([director]);
   const result = await handlers['settings.set']({ chainAgents: [] }, peer);
   expect(result).not.toHaveProperty('chainAgents');
   expect(await handlers['settings.get']({}, peer)).not.toHaveProperty('chainAgents');
@@ -79,14 +79,14 @@ test('with the chain gate off a non-empty chain list is refused and settings.get
 test('with the gate on the list is saved, and drops a manager-off, renamed or deleted Agent', async () => {
   const { handlers } = setup(true);
   const saved = await handlers['settings.set'](
-    { agents: [marshal, general, { name: 'plain' }], chainAgents: ['marshal', 'general', 'plain'] },
+    { agents: [director, lead, { name: 'plain' }], chainAgents: ['director', 'lead', 'plain'] },
     peer,
   );
   // `plain` has manager off, so it is dropped rather than refused.
-  expect(saved.chainAgents).toEqual(['marshal', 'general']);
+  expect(saved.chainAgents).toEqual(['director', 'lead']);
   // A device that predates `chain` turns manager off, renames or deletes an Agent.
   const edited = await handlers['settings.set'](
-    { agents: [{ name: 'marshal' }, { ...general, name: 'colonel' }] },
+    { agents: [{ name: 'director' }, { ...lead, name: 'colonel' }] },
     peer,
   );
   expect(edited.chainAgents).toEqual([]);
@@ -95,15 +95,15 @@ test('with the gate on the list is saved, and drops a manager-off, renamed or de
 
 test('with the gate on a chain Agent pinned to another harness is refused, saving nothing', async () => {
   const { handlers } = setup(true);
-  await handlers['settings.set']({ agents: [marshal], chainAgents: ['marshal'] }, peer);
+  await handlers['settings.set']({ agents: [director], chainAgents: ['director'] }, peer);
   await expect(
-    handlers['settings.set']({ agents: [{ ...marshal, harness: 'pi' }] }, peer),
+    handlers['settings.set']({ agents: [{ ...director, harness: 'pi' }] }, peer),
   ).rejects.toMatchObject({ code: 'bad_params' });
   const kept = await handlers['settings.get']({}, peer);
-  expect(kept).toMatchObject({ agents: [marshal], chainAgents: ['marshal'] });
+  expect(kept).toMatchObject({ agents: [director], chainAgents: ['director'] });
   // A flux-only patch leaves the list alone.
   await handlers['settings.set']({ flux: { notifyOnAsk: false } }, peer);
-  expect((await handlers['settings.get']({}, peer)).chainAgents).toEqual(['marshal']);
+  expect((await handlers['settings.get']({}, peer)).chainAgents).toEqual(['director']);
 });
 
 // ADR 0042 § 15: `routing` is refused and unsent with the gate off; with it on, a change is saved

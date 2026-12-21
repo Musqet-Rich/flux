@@ -13,6 +13,6 @@ These are the real `claude` runs that the design note's § 4 and § 19 prerequis
 
 ## Not captured here
 
-1. **pi:** `pi` is not installed on this box, so this is unverified. The daemon sends every pi prompt with `streamingBehavior: 'followUp'` (`src/pi/spawn-pi.ts`), so a write sent mid-turn waits for the run to finish and then starts a run of its own. Per § 4, its provenance therefore goes to the turn it starts. Capture it on a box with pi before routing pi captains relies on it.
-2. **opencode:** `opencode run` hangs after `init` when it has no TTY (see the opencode fixtures). It is one process per turn, so it has no mid-turn writes, and its captains wait in the foreground too.
+1. **pi:** `pi` is not installed on this box, so this is unverified. The daemon sends every pi prompt with `streamingBehavior: 'followUp'` (`src/pi/spawn-pi.ts`), so a write sent mid-turn waits for the run to finish and then starts a run of its own. Per § 4, its provenance therefore goes to the turn it starts. Capture it on a box with pi before routing pi Builders relies on it.
+2. **opencode:** `opencode run` hangs after `init` when it has no TTY (see the opencode fixtures). It is one process per turn, so it has no mid-turn writes, and its Builders wait in the foreground too.
 3. **A turn that ends on a tool call with no text** (a notify-only turn): `stop-hook-tasks` asked for one, but `claude-haiku-4-5` wrote text after the tool call in both runs, so whether `last_assistant_message` then carries an earlier turn's text (slice gap G8) is unverified. The Stop hook passes it to `stop.check` as the tail, so at worst one extra block.
