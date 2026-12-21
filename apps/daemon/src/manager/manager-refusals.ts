@@ -15,7 +15,7 @@ const refuseInSequence = (
   if (refused !== null) throw new DaemonError('conflict', refused);
 };
 
-// Only the operator can drop the operator's words (ADR 0042 § 20): a manager's close or `/clear`
+// Only the operator can drop the operator's words (ADR 0042 § 20): a manager's archive or `/clear`
 // of a session holding an operator write is refused.
 const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecord): void => {
   if (!options.supervisor(target).holdsOperator()) return;
@@ -25,8 +25,8 @@ const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecor
   );
 };
 
-// While the operator holds the target (ADR 0042 § 5), any manager's send, close or answer is
-// refused with `operator_active`, a plain manager's included, and so is its archive; a read is not.
+// While the operator holds the target (ADR 0042 § 5), any manager's send, archive or answer
+// is refused with `operator_active`, a plain manager's included; a read is not.
 const refuseOperatorActive = (
   options: ManagerControlOptions,
   caller: string,

@@ -268,9 +268,18 @@ test('flux_update renames, archives or both, and says back the trimmed title', a
   expect(text(await call({ target: 's2', archive: false }))).toBe(
     'give a title, archive: true, or both',
   );
+  // A null is an omitted field; an archive that is not a boolean is refused, not ignored.
+  expect(text(await call({ target: 's2', title: null, archive: true }))).toBe(
+    'Archived s2 (reversible; the operator can reopen it)',
+  );
+  expect(text(await call({ target: 's2', title: 'x', archive: 'true' }))).toBe(
+    'archive must be true or false',
+  );
+  expect(text(await call({ target: 's2', title: 3 }))).toBe('title must be a string');
   expect(requests).toEqual([
     { type: 'session.update', session: 'm1', target: 's2', title: '  Fix login ' },
     { type: 'session.update', session: 'm1', target: 's3', title: 'Done', archive: true },
+    { type: 'session.update', session: 'm1', target: 's2', archive: true },
   ]);
   server.close();
 });

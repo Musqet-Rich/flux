@@ -112,7 +112,10 @@ const setup = () => {
       cleared.push(`${session} by ${String(by)}`);
       return Promise.resolve({ seq: 7 });
     },
-    renameSession: (_session, title) => title,
+    renameSession: (session, title) => {
+      sessions.setTitle(session, title);
+      return title;
+    },
     getAgents: () => [],
   });
   return { log, sessions, held, fake, cleared, handle, fail, clock };
@@ -147,6 +150,13 @@ test("only the operator can drop the operator's held write: a manager's close an
     message: expect.stringMatching(/^operator_write_held/u),
   });
   expect(h.cleared).toEqual([]);
+  // With a title in the same call, the refusal comes before the rename, so nothing changes.
+  h.sessions.create({ ...base, session: 's4', worktree: '/w/s4', opener: 'mgr' });
+  h.fake('s4').operator = true;
+  await expect(
+    h.handle({ type: 'session.update', session: 'mgr', target: 's4', title: 'x', archive: true }),
+  ).rejects.toMatchObject({ code: 'conflict' });
+  expect(h.sessions.get('s4').title).toBe('t');
   h.fake('s2').operator = false;
   await h.handle({ type: 'session.send', session: 'mgr', target: 's2', text: '/clear' });
   await h.handle({ type: 'session.update', session: 'mgr', target: 's2', archive: true });
@@ -157,17 +167,18 @@ test("only the operator can drop the operator's held write: a manager's close an
 test('a manager saving its own notes may not send, open or archive', async () => {
   const h = setup();
   h.fake('mgr').refusal = nudgeTexts.notNow;
+  h.sessions.create({ ...base, session: 's3', worktree: '/w/s3', opener: 'mgr' });
   const refused = { code: 'conflict', message: nudgeTexts.notNow };
   await Promise.all(
     [
       { type: 'session.send', session: 'mgr', target: 's2', text: 'go' },
       { type: 'session.update', session: 'mgr', target: 's2', archive: true },
+      { type: 'session.update', session: 'mgr', target: 's3', title: 'x', archive: true },
       { type: 'session.open', session: 'mgr', repo: '/r', branch: 'x', harness: 'claude' },
     ].map((request) => expect(h.handle(request as never)).rejects.toMatchObject(refused)),
   );
   // Reading and listing stay open to it, and so does a rename: only the label changes.
   await expect(h.handle({ type: 'sessions.list', session: 'mgr' })).resolves.toBeDefined();
-  h.sessions.create({ ...base, session: 's3', worktree: '/w/s3', opener: 'mgr' });
   await expect(
     h.handle({ type: 'session.update', session: 'mgr', target: 's3', title: 'x' }),
   ).resolves.toEqual({ session: 's3', title: 'x' });

@@ -8,7 +8,9 @@ type UpdateRequest = Extract<ManagerRequest, { type: 'session.update' }>;
 
 // `flux_update` (ADR 0063 § 2): a new title, an archive, or both in one call. Every refusal for
 // the parts asked for runs before anything changes, so a refused archive leaves the old title.
-// The rename goes first, so the archive's audit names the new title.
+// The rename goes first, so the archive's audit names the new title. An archive that fails after
+// its refusals passed (the agent's close throwing) keeps the new title: that is an error, not a
+// refusal, and the caller is told.
 
 // A manager renames only its own children, those directly under it or, for a plain ADR 0025
 // manager (whose sessions have an opener but may have no parent), those it opened that sit under

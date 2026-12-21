@@ -38,7 +38,8 @@ const tools = [
         harness: { type: 'string', enum: ['claude', 'pi', 'opencode'] },
         agent: {
           type: 'string',
-          description: 'Name of a saved Agent to seed model/effort/role.',
+          description:
+            'Name of a saved Agent to seed the model, effort and prompt. It never sets the tier.',
         },
         model: { type: 'string' },
         effort: { type: 'string' },
@@ -216,11 +217,16 @@ const updateSession = async (
   session: string,
   input: Record<string, unknown>,
 ): Promise<string> => {
-  const { target, title } = input;
-  const archive = input['archive'] === true;
+  const { target } = input;
+  // A model filling optional fields sends null for one it means to leave out.
+  const title = input['title'] ?? undefined;
+  const flag = input['archive'] ?? undefined;
   if (!isString(target) || target === '') throw new DaemonError('bad_params', 'target is required');
   if (title !== undefined && !isString(title))
     throw new DaemonError('bad_params', 'title must be a string');
+  if (flag !== undefined && typeof flag !== 'boolean')
+    throw new DaemonError('bad_params', 'archive must be true or false');
+  const archive = flag === true;
   if (title === undefined && !archive) {
     throw new DaemonError('bad_params', 'give a title, archive: true, or both');
   }
