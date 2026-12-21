@@ -3,14 +3,16 @@ import type { FluxEvent } from '@flux/protocol';
 import type { LogFold } from './log-fold.ts';
 import { logFold } from './log-fold.ts';
 
-// The messages the box sent the agent itself (ADR 0042 §§ 4, 20): a nudge sequence's notes nudge
-// and `/compact`, the resume after a compaction, the agent's own `flux_compact` and a manager's
-// `/compact`. Each is logged as a `msg.user`, so the log shows exactly what the agent read, and
-// the `turn.started` of the turn it starts says `["self"]`; the screen shows those rows as the
-// box's, not as the operator's bubbles.
+// The messages the box sent the agent itself (ADR 0042 §§ 4, 20, ADR 0063 § 6): a compaction
+// sequence's warning, notes nudge and `/compact`, the resume after a compaction, a manager's
+// `/compact` and, in logs from before 2.0, the agent's own `flux_compact`. Each is logged as a
+// `msg.user`; the screen shows those rows as the box's, not as the operator's bubbles. A row
+// whose `from` is `self` is the box's wherever it sits: the warning folded into a running turn,
+// and a resume turn that carries the warned turn's senders. An older row with no `from` is told
+// by the `turn.started` of the turn it starts saying `["self"]`.
 //
-// A `turn.started` follows its own message straight away, except the agent's own `/compact`,
-// logged while the turn that called it runs and taken by the next turn. So a `self` turn takes
+// A `turn.started` follows its own message straight away, except the agent's own `/compact`
+// (before 2.0), logged while the turn that called it runs and taken by the next turn. So a `self` turn takes
 // a top-level message no turn has followed yet: the latest `/compact` (a write folded into the
 // calling turn may be logged after it), else the earliest one in the box's voice (`Flux:`), else
 // the latest. A held write (`deferred`) is never the box's own.
@@ -53,7 +55,7 @@ const fold: LogFold<SelfTurns> = {
 };
 
 const isSelfRow = (acc: SelfTurns, event: FluxEvent): boolean =>
-  event.type === 'msg.user' && acc.rows.has(event.seq);
+  logFold.isOf(event, 'msg.user') && (event.payload.from === 'self' || acc.rows.has(event.seq));
 
 export const selfTurns: { fold: typeof fold; isSelfRow: typeof isSelfRow } = {
   fold,

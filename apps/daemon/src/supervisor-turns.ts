@@ -77,9 +77,7 @@ const armSettle = (ctx: TurnState): void => {
 const idle = (ctx: TurnState): boolean =>
   ctx.state !== 'running' && ctx.state !== 'waiting_user' && ctx.queued.length === 0;
 
-// Idle, and no compaction's own turn runs: that turn began with the session idle, but a write sent
-// during it is read after it, as the next turn.
-const startsTurn = (ctx: TurnState): boolean => idle(ctx) && !turnProvenance.inCompaction(ctx);
+const startsTurn = (ctx: TurnState): boolean => idle(ctx);
 
 // Every write's id, shared with the provenance (turn-provenance.ts), so an echo the binder matches
 // marks that same write there, not another with the same text.
@@ -122,8 +120,7 @@ const echoed = (ctx: TurnState, text: string): number | null => {
     ctx.ownEcho = null;
     return null;
   }
-  // A compaction's own turn folds nothing in: an echo read in it is the next turn's write's.
-  if (!ctx.started || turnProvenance.inCompaction(ctx)) return null;
+  if (!ctx.started) return null;
   const at = ctx.queued.findIndex((w) => w.text === text);
   const [write] = at === -1 ? [] : ctx.queued.splice(at, 1);
   if (write === undefined) return null;

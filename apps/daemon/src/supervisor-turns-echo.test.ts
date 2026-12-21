@@ -41,7 +41,7 @@ const replay = (keep: (raw: string) => boolean) => {
   const t = fresh();
   const pending: Pending = { tools: new Map(), thinking: null, agents: new Map() };
   const own = supervisorTurns.markWrite(t, 'operator', true, first);
-  turnProvenance.wrote(t, ['operator'], true, false, [1], own);
+  turnProvenance.wrote(t, ['operator'], true, [1], own);
   t.state = 'running';
   turnProvenance.edge(t);
   const echoes: string[] = [];
@@ -60,7 +60,7 @@ const replay = (keep: (raw: string) => boolean) => {
         supervisorTurns.startsTurn(t),
         second,
       );
-      turnProvenance.wrote(t, [{ manager: 'm1' }], false, false, [2], id);
+      turnProvenance.wrote(t, [{ manager: 'm1' }], false, [2], id);
     }
     if (mapped.echoed !== undefined) {
       echoes.push(mapped.echoed);

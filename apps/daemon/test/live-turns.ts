@@ -54,7 +54,6 @@ const moves = (t: RouterHarness, session: string, folds: boolean) => {
       ctx,
       held.map((h) => h.from),
       starts,
-      false,
       seqs,
     );
   };

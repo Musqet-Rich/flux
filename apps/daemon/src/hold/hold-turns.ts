@@ -5,7 +5,7 @@ import type { KnownEvent } from '@flux/protocol';
 // send's hold waits on stands. A turn takes it when its `turn.started.writes` lists it; one that
 // lists no writes takes it when it starts after the write naming `operator`, as the batch a nudge
 // sequence held it for does (held writes aren't listed). A `{self}` turn (the sequence's notes and
-// compact turns, or `flux_compact`'s) never takes it, nor does a harness turn with no sender. A
+// compact turns, and a manager's `/compact`) never takes it, nor does a harness turn with no sender. A
 // write sent while any turn runs rides on that turn: Claude may fold it in or run it as its own
 // turn next (opencode always does), and the turn binder's settle window only starts at that
 // turn's end. A later write sent into the same turn rides on it too, so a turn the operator

@@ -28,6 +28,11 @@ const states = (emitted: FluxEvent[]): string[] =>
 const ofType = (emitted: FluxEvent[], type: string): FluxEvent[] =>
   emitted.filter((e) => e.type === type);
 
+const provenance = (emitted: FluxEvent[]): (string[] | undefined)[] =>
+  emitted.flatMap((e) =>
+    fluxEvent.isKnown(e) && e.type === 'turn.started' ? [e.payload.provenance] : [],
+  );
+
 // `interruptGraceMs`: how long an interrupt of a turn the fake hangs before its first line waits.
 const setup = async (name: string, env: NodeJS.ProcessEnv = {}, interruptGraceMs?: number) => {
   const times = interruptGraceMs === undefined ? {} : { interruptGraceMs };
@@ -149,10 +154,9 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   const seq = await h.supervisor.send('carry on', [ref], [commentId], null, [], 'operator');
   h.comments.markSent([commentId], seq);
   await until(() => h.sent().length === 2);
-  // The notes turn: the agent may not ask, notify or offer, and its flux_compact only records.
+  // The notes turn: the agent may not ask, notify or report.
   expect(h.supervisor.refusal('ask')).toBe(nudgeTexts.notNow);
   expect(h.supervisor.refusal('notify')).toBe(nudgeTexts.notNow);
-  await h.supervisor.compact('read .flux/state.md first');
   h.supervisor.interrupt();
   await until(() => states(h.emitted).at(-1) === 'ended');
   const dropped = ofType(h.emitted, 'write.dropped');
@@ -170,5 +174,33 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   expect(h.held.skipNudge('s1')).toBe(false);
   await until(() => h.sent().at(-1) === 'carry on');
   expect(h.sent()).toEqual(['go', nudgeTexts.nudge(19_535), 'carry on']);
+  await h.supervisor.close();
+});
+
+// ADR 0063 § 6 end to end: the warning reaches the agent in the turn that crossed the threshold,
+// the compaction follows that turn's end with no notes turn of the daemon's own, and the resume
+// turn after it is for the manager the warned turn was for.
+test("a manager's turn over the threshold is warned, compacted at its end, then resumed", async () => {
+  const limits = { stepMs: 600_000, commandMs: 30_000, warns: true };
+  const h = await nudgeHarness('compact-manual', {}, undefined, { limits });
+  await h.supervisor.send('Reply with the single word ok.', [], [], null, [], {
+    manager: 'm1',
+  });
+  await until(() => h.sent().includes(nudgeTexts.resume));
+  await until(() => h.supervisor.state() === 'idle');
+  const sent = h.sent();
+  expect(sent[0]).toBe('Reply with the single word ok.');
+  expect(sent[1]).toBe(nudgeTexts.warning(19_535));
+  expect(sent.slice(2)).toEqual([`/compact ${nudgeTexts.staleFocus}`, nudgeTexts.resume]);
+  // The capture's reading is its turn's last, so the warning missed that turn and ran as one of
+  // its own, the daemon's (`self`, so the gate passes it); then the compaction, then the resume
+  // turn, the manager's again.
+  expect(provenance(h.emitted)).toEqual([
+    ['manager:m1'],
+    ['self'],
+    ['self'],
+    ['manager:m1', 'self'],
+  ]);
+  expect(states(h.emitted)).toEqual(['running', 'idle', 'running', 'idle']);
   await h.supervisor.close();
 });

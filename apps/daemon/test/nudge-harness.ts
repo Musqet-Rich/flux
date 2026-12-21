@@ -9,6 +9,7 @@ import type { ContextTracker } from '../src/create-context-tracker.ts';
 import { createContextTracker } from '../src/create-context-tracker.ts';
 import { createHeldStore } from '../src/create-held-store.ts';
 import type { SequenceLimits } from '../src/sequence-run.ts';
+import { sequenceRun } from '../src/sequence-run.ts';
 import type { SessionHarness } from './session-harness.ts';
 import { sessionHarness } from './session-harness.ts';
 
@@ -78,7 +79,8 @@ export const nudgeHarness = async (
       held: createHeldStore(db),
       comments: createCommentStore(db),
       settings: { get: () => settings },
-      ...(times.limits === undefined ? {} : { sequenceLimits: times.limits }),
+      // Unwarned unless a test asks (sequence-run.ts `warns`): most cases test the held-write path.
+      sequenceLimits: times.limits ?? { ...sequenceRun.defaultLimits, warns: false },
       ...(times.settleMs === undefined ? {} : { settleMs: times.settleMs }),
       ...(times.interruptGraceMs === undefined ? {} : { interruptGraceMs: times.interruptGraceMs }),
     }),

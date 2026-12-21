@@ -113,7 +113,7 @@ export interface EventPayloads extends RoutingPayloads {
     // same offer (ADR 0042 § 20).
     draftOf?: number;
     // Who sent it, as a `turn.started` provenance names a source: `operator`, `manager:<session>`,
-    // `wake`, `pr`, `script` or `self` (the box's own, the agent's `flux_compact` among them). An
+    // `wake`, `pr`, `script` or `self` (the box's own; before 2.0 the agent's `flux_compact` too). An
     // open set; absent on a row an older daemon logged, and on one the harness itself reported.
     from?: string;
   };

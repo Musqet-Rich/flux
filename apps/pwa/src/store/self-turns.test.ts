@@ -81,3 +81,19 @@ test('a turn that also carries another source, or none, marks nothing', () => {
   expect(selfRows(log)).toEqual([]);
   expect(selfRows(nested)).toEqual([]);
 });
+
+// ADR 0063 § 6: the warning is read inside a running turn, and the resume turn carries the warned
+// turn's senders, so no `self` turn takes either; their `from` says they are the box's.
+test("a row from `self` is the box's wherever it sits; the operator's is not", () => {
+  const log = [
+    user(1, 'go'),
+    turn(2, 'manager:m1'),
+    ev(3, 'msg.user', { text: 'Flux: your context is 160k tokens.', from: 'self' }),
+    ev(4, 'msg.user', { text: 'also this', from: 'operator' }),
+    user(5, '/compact read .flux/state.md first'),
+    turn(6, 'self'),
+    ev(7, 'msg.user', { text: 'Flux: you have compacted.', from: 'self' }),
+    turn(8, 'manager:m1', 'self'),
+  ];
+  expect(selfRows(log)).toEqual([3, 5, 7]);
+});

@@ -55,6 +55,9 @@ export interface SequenceHost {
 export interface SequenceLimits {
   stepMs: number;
   commandMs: number;
+  // Whether a running turn is warned (ADR 0063 § 6.2). The daemon's own limits set it; tests of
+  // the held-write path leave it out, so their turns end over the threshold unwarned.
+  warns?: boolean;
 }
 
 export interface TurnEnd {
@@ -63,6 +66,8 @@ export interface TurnEnd {
   errored: boolean;
   // The turn's provenance was `{self}` alone: it never makes a manager's compaction due (§ 12).
   self?: boolean;
+  // The turn's sources (turn-provenance.ts), for the resume turn after a warned compaction.
+  sources?: readonly string[];
 }
 
 export type Admission = 'pass' | 'hold' | 'start';
@@ -79,7 +84,8 @@ export interface ContextSequence {
   // `unstarted`: the process never started, so nothing it was sent reached an agent.
   exited: (cause: 'close' | 'interrupt' | 'unstarted' | 'other') => Promise<boolean>;
   refusal: (tool: SequenceTool) => string | null;
-  compact: (focus?: string) => boolean;
+  // A main-agent reading was taken: the running turn may be due its warning (ADR 0063 § 6.2).
+  reading: () => Promise<void>;
   // Whether a manager's `/compact` can run now: no sequence under way, and a session that can run
   // one (Claude, not archived, its worktree there).
   managerReady: () => boolean;
@@ -104,9 +110,9 @@ export interface Run {
   phase: 'nudge' | 'compact' | 'deliver' | 'batch';
   seen: ContextLevel;
   landed: boolean;
-  focus: string | null;
-  focusRecorded: boolean;
   notes: NotesStamp | null;
+  // The running turn was warned (ADR 0063 § 6.2), so its notes are written and no notes turn runs.
+  warned: boolean;
   // Where the current step's skipped range starts (0 when none is open), and its own `msg.user`.
   from: number;
   step: number;
@@ -116,9 +122,10 @@ export interface Run {
   // agent that never started can drop them; and whether the nudge waits for a turn already running.
   inFlight: number[];
   waitTurn: boolean;
-  // Started by the session's own turn, so a successful compaction with nothing held sends a
-  // resume turn (#135).
+  // Started by a turn's end, so a successful compaction with nothing held sends a resume turn
+  // (#135), for the senders the warned turn was for (ADR 0063 § 6.4), or the daemon's own if none.
   resume: boolean;
+  senders: SendFrom[] | null;
   // A manager's `/compact` (ADR 0042 § 20): a compaction step on its own, with no nudge before it, whose end raises no level and pushes nothing, since the manager
   // sent it and reads the outcome. Null for a nudge sequence.
   managerSent: ManagerSent | null;
@@ -133,25 +140,36 @@ export interface Run {
   gen: number;
 }
 
+export interface Warned {
+  notes: NotesStamp | null;
+  sources: (readonly string[])[];
+  carried: boolean;
+}
+
 export interface Seq {
   host: SequenceHost;
   limits: SequenceLimits;
   run: Run | null;
+  // The compaction warning sent into a running turn (ADR 0063 § 6.2), with the notes file as it
+  // stood then; null until one is sent, and again once a sequence takes it or the process goes.
+  // `sources` holds each turn it has seen end (the warned turn's, then the one it waited for);
+  // `carried` once it has waited past a turn's end, after which the next end drops it.
+  warned: Warned | null;
 }
 
 const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   phase,
   seen,
   landed: false,
-  focus: null,
-  focusRecorded: false,
   notes: null,
+  warned: false,
   from: 0,
   step: 0,
   exclude: [],
   inFlight: [],
   waitTurn: false,
   resume: false,
+  senders: null,
   managerSent: null,
   auto: false,
   compacting: false,
@@ -249,7 +267,7 @@ const taken = (s: Seq, run: Run): void => {
   run.inFlight = [];
 };
 
-const defaultLimits: SequenceLimits = { stepMs: 10 * 60_000, commandMs: 30_000 };
+const defaultLimits: SequenceLimits = { stepMs: 10 * 60_000, commandMs: 30_000, warns: true };
 
 export const sequenceRun: {
   defaultLimits: SequenceLimits;

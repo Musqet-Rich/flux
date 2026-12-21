@@ -156,31 +156,13 @@ test('choices and a push pass within their limits, and nothing else does', async
   expect(seen).toEqual(good);
 });
 
-test('accepts valid compact requests, with and without focus', async () => {
+// ADR 0063 § 6.1: the daemon compacts; `compact` is no longer a request, focus or none.
+test('rejects a compact request', async () => {
   const replies = await roundTrip([
     JSON.stringify({ type: 'compact', session: 's' }),
     JSON.stringify({ type: 'compact', session: 's', focus: 'keep the shape' }),
   ]);
   expect(replies.map((r) => parse(r))).toEqual([
-    { ok: true, result: {} },
-    { ok: true, result: {} },
-  ]);
-  expect(seen).toEqual([
-    { type: 'compact', session: 's' },
-    { type: 'compact', session: 's', focus: 'keep the shape' },
-  ]);
-});
-
-test('rejects a compact request with a blank/missing session or non-string focus', async () => {
-  const replies = await roundTrip([
-    JSON.stringify({ type: 'compact', session: '' }),
-    JSON.stringify({ type: 'compact' }),
-    JSON.stringify({ type: 'compact', session: 's', focus: '' }),
-    JSON.stringify({ type: 'compact', session: 's', focus: 7 }),
-  ]);
-  expect(replies.map((r) => parse(r))).toEqual([
-    { ok: false, error: 'bad request' },
-    { ok: false, error: 'bad request' },
     { ok: false, error: 'bad request' },
     { ok: false, error: 'bad request' },
   ]);

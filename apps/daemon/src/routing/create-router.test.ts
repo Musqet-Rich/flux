@@ -51,20 +51,13 @@ test('a turn with no report is a waking stopped carrying the reply tail', () => 
   ]);
 });
 
-test('a turn its agent paused to compact is a digest stopped; a /compact in its own turn is not one', () => {
+// Since 2.0 no `/compact` pauses a turn (ADR 0063 § 6): a silent stop wakes the sender even with
+// the box's own `/compact` among its writes.
+test("a turn that stops silently wakes its sender, a /compact of the box's among its writes", () => {
   const t = routerHarness();
-  t.from('g', 'go')('c');
-  t.setState('c', 'running');
-  t.append('c', 'turn.started', { provenance: ['manager:g'] });
-  // The agent's `flux_compact` (ADR 0055): its `/compact` row is logged inside the turn.
-  t.self('/compact keep the plan')('c');
-  t.finish('c');
   t.turn('c', { provenance: ['self'] });
   t.turn('c', { ...fromG(t, 'each'), writes: [t.from('g', 'again'), t.self('/compact')] });
-  expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
-    ['stopped', false],
-    ['stopped', true],
-  ]);
+  expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([['stopped', true]]);
 });
 
 test('a sender that is not the nearest ancestor gets the entry and the ancestor a digest note', () => {

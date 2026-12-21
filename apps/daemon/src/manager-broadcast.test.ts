@@ -42,12 +42,10 @@ const fakeSupervisor = (
   holds: () => fake.holding,
   holdsOperator: () => fake.operator,
   refusal: () => fake.refusal,
-  compact: () => Promise.resolve(),
   resume: () => Promise.resolve(),
   provenance: () => [],
   interrupted: () => false,
   unconsumed: () => false,
-  compacting: () => false,
   inFlight: () => ({ turn: [], queued: [] }),
   managerCompact: () =>
     fake.busy === true

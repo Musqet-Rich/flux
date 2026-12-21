@@ -44,12 +44,10 @@ const fakeSupervisor =
     holds: () => holds,
     holdsOperator: () => false,
     refusal: () => null,
-    compact: () => Promise.resolve(),
     resume: () => Promise.resolve(),
     provenance: () => [],
     interrupted: () => false,
     unconsumed: () => false,
-    compacting: () => false,
     inFlight: () => ({ turn: [], queued: [] }),
     managerCompact: () => Promise.resolve(0),
   });

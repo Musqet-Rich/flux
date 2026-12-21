@@ -46,11 +46,9 @@ const fakeSupervisor =
     holds: () => false,
     holdsOperator: () => false,
     refusal: () => null,
-    compact: () => Promise.resolve(),
     resume: () => Promise.resolve(),
     provenance: () => [],
     unconsumed: () => queued.has(record.session),
-    compacting: () => false,
     inFlight: () => ({ turn: [], queued: queued.get(record.session) ?? [] }),
     managerCompact: () => Promise.resolve(0),
   });

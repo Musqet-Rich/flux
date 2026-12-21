@@ -2,12 +2,19 @@ import { expect, test } from 'vitest';
 
 import { nudgeTexts } from './nudge-texts.ts';
 
-// ADR 0042 § 20: the nudge's words, which writes are commands, and the input estimate.
+// ADR 0063 § 6: the warning's and the nudge's words, which writes are commands, and the input
+// estimate.
 
-test('the nudge names the size in thousands and the notes file', () => {
-  expect(nudgeTexts.nudge(312_400)).toBe(
-    "Flux: your context is 312k tokens. Write what you need to carry on, including any question you are waiting on, to .flux/state.md, then call flux_compact with focus 'read .flux/state.md first'. Don't call flux_ask or flux_notify in this turn.",
+test('the warning and the nudge name the size in thousands and the notes file, and no tool', () => {
+  expect(nudgeTexts.warning(312_400)).toBe(
+    'Flux: your context is 312k tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md now, then finish the turn as usual.',
   );
+  expect(nudgeTexts.nudge(312_400)).toBe(
+    "Flux: your context is 312k tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md, then end your turn. Don't call flux_ask, flux_notify or flux_report in this turn.",
+  );
+  for (const text of [nudgeTexts.warning(1), nudgeTexts.nudge(1), nudgeTexts.notNow]) {
+    expect(text).not.toContain('flux_compact');
+  }
 });
 
 test.each([

@@ -1,5 +1,6 @@
 import { contextLevel } from './context-level.ts';
 import { dropHeldWrites } from './drop-held-writes.ts';
+import { notesFile } from './notes-file.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 import type {
   Admission,
@@ -16,14 +17,17 @@ import type { Mapped, SendFrom, SequenceTool, StepRef } from './supervisor-types
 
 export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from './sequence-run.ts';
 
-// The nudge before the next write (ADR 0042 § 20), one per supervisor. When a write would start a
-// Claude session's next turn while its level is above `nudged`, the write is held and the session
-// is sent one message asking it to save its notes to `.flux/state.md` and compact; when that turn
-// ends the daemon sends `/compact` itself, and when the compaction ends the held writes go out
-// (any held slash command alone first, then the rest as one turn). A turn the session started
-// itself that ends over a threshold runs the same sequence at once, with nothing held. The
+// The daemon's compaction (ADR 0063 § 6), one sequence per supervisor; no agent tool compacts.
+// Once a Claude session's level rises above `nudged` while a turn runs, the daemon sends one
+// warning into that turn: save the notes to `.flux/state.md`, then finish (and, managed, report) as
+// usual. When a turn ends over the threshold the daemon sends `/compact` itself, and when the
+// compaction ends the held writes go out (any held slash command alone first, then the rest as one
+// turn), or, with nothing held, a `self` resume turn. A compaction due with no warning sent (a
+// write that would start the next turn while the level is above `nudged`, which is then held, or
+// a turn that ended before a warning could go) runs a notes turn of the daemon's own first. The
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
-// there is one idle, with its push and ring. A manager's `/compact` runs as the compaction step
+// there is one idle, with its push and ring; a warning that missed its turn leaves one more, at
+// that turn's end, before the warning's own turn runs. A manager's `/compact` runs as the compaction step
 // alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end. A
 // `chain` manager is never nudged: its due auto-compact (ADR 0042 § 12) runs as that step alone.
 
@@ -109,14 +113,55 @@ const autoStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
 const afterExchange = (s: Seq, end: TurnEnd): Promise<boolean> =>
   s.run === null && managed(s) ? autoStart(s, end) : Promise.resolve(false);
 
-// A turn the session started itself, ending over a threshold with nothing pending behind it,
-// runs the sequence at once.
+// A warned turn, or one the session started itself, ending over a threshold with nothing pending
+// behind it runs the sequence at once, so the compaction follows the turn's report (ADR 0063 §
+// 6.3); a warning still waiting for its own turn is that turn's to act on first. An unwarned turn
+// a write started leaves the compaction to the next turn-starting write, as before.
 const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
   if (managed(s)) return autoStart(s, end);
-  if (end.fromSend || end.unconsumed || !eligible(s)) return false;
-  if (!s.host.tracker.nudgeDue(s.host.session)) return false;
-  if (heldNow(s) > 0) return false;
-  return begin(s, true);
+  const warned = s.warned;
+  if (end.fromSend && warned === null) return false;
+  if (warned !== null && end.sources !== undefined) warned.sources.push(end.sources);
+  if (!s.host.tracker.nudgeDue(s.host.session)) {
+    s.warned = null;
+    return false;
+  }
+  if (!end.unconsumed && eligible(s) && heldNow(s) === 0)
+    return begin(s, true, warned === null ? end.sources : undefined);
+  carry(s);
+  return false;
+};
+
+// A warning not acted on at its turn's end waits for one more turn (the warning's own, when it
+// came after the turn's last call), then goes: a later turn over the threshold is warned afresh.
+const carry = (s: Seq): void => {
+  if (s.warned === null) return;
+  if (s.warned.carried) s.warned = null;
+  else s.warned.carried = true;
+};
+
+// A reading in a running turn that leaves the level above `nudged` sends the warning into that turn
+// (ADR 0063 § 6.2), once: not inside a sequence, not to a `chain` manager (its auto-compact runs
+// instead, § 12 of ADR 0042), and not to a session with no tool that writes a file. The notes file
+// is stamped first, so the compaction can tell whether the turn wrote it.
+const warn = async (s: Seq): Promise<void> => {
+  const { host } = s;
+  if (s.limits.warns !== true || s.run !== null || s.warned !== null) return;
+  if (!host.started() || managed(s) || !eligible(s)) return;
+  const record = host.record();
+  if (notesFile.readOnly(record.tools) || !host.tracker.nudgeDue(host.session)) return;
+  const closes = host.closes();
+  await notesFile.exclude(host.worktree);
+  const notes = await notesFile.stamp(host.worktree);
+  if (host.closes() !== closes || s.run !== null || !host.started()) return;
+  const text = nudgeTexts.warning(record.contextTokens ?? 0);
+  const row = host.logUser(text);
+  host.held.addSkip(host.session, row.seq, row.seq);
+  // Folded into the running turn it leaves that turn's sources as they were; run as a turn of its
+  // own it is the daemon's (turn-provenance.ts).
+  if (await host.deliver(text, [], 'other', false)) {
+    s.warned = { notes, sources: [], carried: false };
+  }
 };
 
 // The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is
@@ -133,6 +178,7 @@ const exited = async (
   cause: 'close' | 'interrupt' | 'unstarted' | 'other',
 ): Promise<boolean> => {
   const run = s.run;
+  s.warned = null;
   if (run === null) return false;
   clear(run);
   if (cause === 'close') {
@@ -241,7 +287,7 @@ export const createContextSequence = (
   host: SequenceHost,
   limits: SequenceLimits = sequenceRun.defaultLimits,
 ): ContextSequence => {
-  const s: Seq = { host, limits, run: null };
+  const s: Seq = { host, limits, run: null, warned: null };
   const inSequence = (): boolean => s.run?.phase === 'nudge' || s.run?.phase === 'compact';
   return {
     admit: (text, from, startsTurn) => admit(s, text, from, startsTurn),
@@ -264,14 +310,7 @@ export const createContextSequence = (
     turnEnded: (end) => (s.run === null ? selfStart(s, end) : turnEnded(s, s.run, end)),
     exited: (cause) => exited(s, cause),
     refusal: (tool) => refusal(s.run, tool),
-    // Before the nudge goes, a harness turn's flux_compact records its focus without locking it,
-    // so the notes turn's own call still counts; it never compacts by itself in the sequence.
-    compact: (focus) => {
-      if (!inSequence() || s.run === null) return false;
-      if (!s.run.focusRecorded) s.run.focus = focus ?? null;
-      if (s.run.phase !== 'nudge' || s.run.step !== 0) s.run.focusRecorded = true;
-      return true;
-    },
+    reading: () => warn(s),
     managerReady: () => s.run === null && eligible(s),
     managerCompact: (sent) => sequenceSteps.managerCompact(s, sent),
     holds: (seq) => host.held.held(host.session).some((w) => w.seq === seq),

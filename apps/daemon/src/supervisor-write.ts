@@ -56,14 +56,13 @@ export interface Outgoing {
   from: SendFrom;
   draftOf?: number;
   ride?: () => RideAlong | null;
-  compact?: boolean;
   // A manager's `/compact`, sent as a compaction step (ADR 0042 § 20): the manager that sent it.
   step?: { manager: string };
 }
 
 // The write's `msg.user` payload; `deferred` when a nudge sequence holds it (ADR 0042 § 20).
 // `from` names the sender: a manager's `/compact` runs as a `{self}` turn (ADR 0042 § 20) but is
-// the manager's, not the agent's own, which pauses a turn (ADR 0055).
+// the manager's.
 const payloadOf = (out: Outgoing, deferred: boolean) => ({
   text: out.text,
   ...(out.refs.length === 0 ? {} : { refs: out.refs }),
