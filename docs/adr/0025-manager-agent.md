@@ -17,7 +17,7 @@ Flux runs many sessions; today only the operator, through the PWA over the wire 
    - `flux_session_close` → archive a session. (sessions.archive)
    - `flux_session_read` → a bounded text digest of a target session's recent activity (last N events/messages), enough to supervise without streaming its whole history. (reads the event log)
 
-3. **No destructive power.** A manager may archive (reversible) but never permanently delete a session, its worktree, or its history — deletion stays operator-only, consistent with Flux's global safety posture. `sessions.clear`, `sessions.restart`, `sessions.rename` and device revocation are **not** exposed to managers in this ADR.
+3. **No destructive power.** A manager may archive (reversible) but never permanently delete a session, its worktree, or its history. Amended by ADR 0063 slice 32: an archive of merged work, with nothing uncommitted or unpushed, removes the worktree, and an unarchive re-creates it from the kept branch, so the archive stays reversible — deletion stays operator-only, consistent with Flux's global safety posture. `sessions.clear`, `sessions.restart`, `sessions.rename` and device revocation are **not** exposed to managers in this ADR.
 
 4. **Every manager action is audited to the operator.** Each successful mutating verb appends a `manager.acted` event (a new FluxEvent: actor session, action, target session, one-line detail) to the **target** session's log, which the operator sees in that session's timeline; the manager's own tool result records what it did. There are no silent fleet changes: the operator can always reconstruct what the manager did and to which sessions.
 

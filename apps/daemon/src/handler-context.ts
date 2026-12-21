@@ -98,6 +98,9 @@ export interface HandlerContext {
   // The process registry (ADR 0063 § 14): `process.*`, and an archive or delete stops the
   // session's processes; absent in tests that skip it.
   processes?: Services['processes'];
+  // Whether a plain archive may remove the session's worktree, its work merged (ADR 0063 slice 32,
+  // housekeeping/merged-worktree.ts); absent in tests that skip it, which then keep every worktree.
+  mergedWorktree?: (record: SessionRecord) => Promise<boolean>;
   // Operator command runner (ADR 0026): one-off, ephemeral shell execution, keyed per device.
   shell: ShellRunner;
   // A test's override of the chain gate (ADR 0042 § 1); read through `chainGate.open`, never

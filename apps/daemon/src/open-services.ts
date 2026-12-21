@@ -10,7 +10,8 @@ import { acquireDaemonLock } from './acquire-daemon-lock.ts';
 import { openDatabase } from './open-database.ts';
 import type { Stores } from './open-stores.ts';
 import { openStores } from './open-stores.ts';
-import { openProcessRegistry } from './processes/open-process-registry.ts';
+import type { Upkeep } from './housekeeping/open-upkeep.ts';
+import { openUpkeep } from './housekeeping/open-upkeep.ts';
 import type { GitHubServices } from './pr-poller-daemon.ts';
 import { prPollerDaemon } from './pr-poller-daemon.ts';
 import type { Settled, SettleOrphansOptions } from './settle-orphans.ts';
@@ -22,7 +23,7 @@ import { settleOrphans } from './settle-orphans.ts';
 // left in it (`settle`) are the daemon's to call on start, not `flux devices`', which opens
 // the same directory beside a running daemon.
 
-export interface Services extends Stores {
+export interface Services extends Stores, Upkeep {
   worktreesDir: string;
   harnessConfig: HarnessConfigFiles;
   // Box-side skills under `<claudeDir>/skills` (protocol.md § 7 `skills.*`).
@@ -30,9 +31,8 @@ export interface Services extends Stores {
   git: GitHubServices['git'];
   // Watches the sessions' pull requests on GitHub (ADR 0045); started and stopped with the daemon.
   prPoller: GitHubServices['prPoller'];
-  // What each session's agent started (ADR 0063 § 14); sampled from the start until the stop.
-  processes: ReturnType<typeof openProcessRegistry>;
-  // Refuses (`conflict`) while another daemon holds the directory (ADR 0017).
+  // Refuses (`conflict`) while another daemon holds the directory (ADR 0017); the lock taken
+  // first (`lockFirst`) is handed over by the first call.
   lock: () => DaemonLock;
   // `push` sends the one `restarted` push a start makes (ADR 0042 §§ 12, 20).
   settle: (push?: Push) => Settled;
@@ -49,6 +49,10 @@ export interface ServicesOptions {
   sharedFolder?: string;
   // The agents' close grace (close-child.ts), which a stopped process is given too.
   closeGraceMs?: number;
+  // `flux daemon`'s: own the directory before anything in it is opened, so a second daemon is
+  // refused (`conflict`) before it migrates the database or writes a file. `flux devices` opens
+  // the directory beside a running daemon and takes no lock.
+  lockFirst?: boolean;
 }
 
 type Push = NonNullable<SettleOrphansOptions['heldWrites']>['push'];
@@ -73,13 +77,34 @@ const settle = (stores: Stores, dataDir: string, push: Push): Settled => {
   return { ...settled, restarted };
 };
 
+const lockFirst = (options: ServicesOptions): DaemonLock | null => {
+  if (options.lockFirst !== true) return null;
+  mkdirSync(options.dataDir, { recursive: true });
+  return acquireDaemonLock(options.dataDir);
+};
+
 export const openServices = (options: ServicesOptions): Services => {
+  let held = lockFirst(options);
+  try {
+    return open(options, () => {
+      const lock = held ?? acquireDaemonLock(options.dataDir);
+      held = null;
+      return lock;
+    });
+  } catch (error) {
+    held?.release();
+    throw error;
+  }
+};
+
+const open = (options: ServicesOptions, lock: () => DaemonLock): Services => {
   const worktreesDir = join(options.dataDir, 'worktrees');
   mkdirSync(worktreesDir, { recursive: true });
   const db = openDatabase(join(options.dataDir, 'flux.sqlite'));
   const attachmentsDir = join(options.dataDir, 'attachments');
   const stores = openStores(db, options.reposDir, attachmentsDir, options.sharedFolder);
   const { git, prPoller } = prPollerDaemon({ ...stores, db });
+  const grace = options.closeGraceMs;
   return {
     ...stores,
     worktreesDir,
@@ -87,8 +112,8 @@ export const openServices = (options: ServicesOptions): Services => {
     skills: createSkillsStore(join(options.claudeDir, 'skills')),
     git,
     prPoller,
-    processes: openProcessRegistry(stores.sessions, options.closeGraceMs),
-    lock: () => acquireDaemonLock(options.dataDir),
+    ...openUpkeep({ ...stores, db, git, prPoller, closeGraceMs: grace }),
+    lock,
     settle: (push) =>
       push === undefined ? settleOrphans(stores) : settle(stores, options.dataDir, push),
     close: () => {

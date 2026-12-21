@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 
@@ -160,4 +161,30 @@ test('abandon releases the lock synchronously, so a new daemon can start', async
   await next.start();
   await next.stop();
   await daemon.stop();
+});
+
+// `flux daemon` takes the lock before anything opens the directory (open-services.ts): a second
+// one is refused at the build, and the first keeps that lock through its start and drops it at the
+// stop.
+test('a daemon that locks first is refused while another holds the directory, and starts after', async () => {
+  const { dataDir } = await setup();
+  const config = {
+    dataDir,
+    relayUrl: relay.url,
+    reposDir: dataDir,
+    daemonName: 'flux@next',
+    pushSubject: 'mailto:ops@example.com',
+    claudeDir: dataDir,
+    home: dataDir,
+    lockFirst: true,
+  };
+  await expect(createDaemon(config)).rejects.toThrow('another flux daemon');
+  await daemon.stop();
+  const next = await createDaemon(config);
+  const lock = join(dataDir, 'daemon.lock');
+  expect(await readFile(lock, 'utf8')).toBe(`${process.pid}\n`);
+  await next.start();
+  expect(await readFile(lock, 'utf8')).toBe(`${process.pid}\n`);
+  await next.stop();
+  await expect(readFile(lock, 'utf8')).rejects.toThrow('ENOENT');
 });

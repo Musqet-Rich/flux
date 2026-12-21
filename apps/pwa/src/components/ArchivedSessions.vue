@@ -7,8 +7,9 @@ import type { DeleteOptions } from '../store/session-actions.ts';
 import DeleteConfirm from './DeleteConfirm.vue';
 import Icon from './Icon.vue';
 
-// The archived sessions, folded away at the bottom of the list screen. Each can be reopened
-// (not when its worktree is gone from the box: there is nothing to come back to) or deleted.
+// The archived sessions, folded away at the bottom of the list screen. Each can be reopened or
+// deleted; one whose worktree is gone is re-created from its branch, and the box says when it
+// cannot be.
 // A deleted session is not listed, nor counted: nothing is left to do with it (ADR 0063).
 // One whose worktree went by hand still is, since it can still be deleted.
 
@@ -25,7 +26,7 @@ const confirming = ref<string | null>(null);
 const dirty = ref<string | null>(null);
 const busy = ref(false);
 
-const goneHint = 'The worktree is gone from the box; the session cannot be reopened.';
+const goneHint = 'The worktree is gone from the box; reopening re-creates it from the branch.';
 
 const reopen = async (session: string): Promise<void> => {
   busy.value = true;
@@ -64,7 +65,7 @@ const remove = async (options: DeleteOptions): Promise<void> => {
         <button
           type="button"
           class="secondary"
-          :disabled="busy || s.worktreeExists === false"
+          :disabled="busy"
           :title="s.worktreeExists === false ? goneHint : undefined"
           @click="reopen(s.session)"
         >

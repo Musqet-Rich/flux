@@ -30,7 +30,8 @@ const refuseRename = (caller: SessionRecord, target: SessionRecord): void => {
   );
 };
 
-// An archive is reversible and never deletes anything. It is refused while the caller compacts,
+// An archive is reversible and deletes nothing that cannot come back: a merged worktree it removes
+// is re-created from the branch at the unarchive. It is refused while the caller compacts,
 // outside a `chain` caller's reach, while the operator holds the target, and while the target
 // holds an operator write that only the operator can drop.
 const refuseArchive = (

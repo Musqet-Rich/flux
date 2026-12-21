@@ -70,6 +70,9 @@ export interface DaemonConfig {
   // Tests only: what runs the push schedule's periodic tick (create-push-schedule.ts `every`);
   // absent, every 30 seconds.
   pushEvery?: PushEvery;
+  // `flux daemon` takes the data directory's lock before anything opens it (open-services.ts);
+  // absent, the start takes it, as `flux devices` never does.
+  lockFirst?: boolean;
 }
 
 export interface Daemon {
@@ -149,6 +152,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     // Starting the poller also turns any background PR waits a v1 daemon kept into subscriptions.
     parts.services.prPoller.start();
     parts.services.processes.start();
+    parts.services.housekeeping.start();
     // The pushes the last daemon left waiting; any due while it was down go now, once.
     parts.pushes.start();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
@@ -171,6 +175,7 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   state.stopped = true;
   parts.pushes.stop();
   parts.services.processes.stop();
+  parts.services.housekeeping.stop();
   // Halted, not stopped: a PR published while the agents wind down is still watched, and
   // `services.close` stops it before the database closes.
   parts.services.prPoller.halt();
@@ -218,6 +223,7 @@ const servicesOptions = (config: DaemonConfig): ServicesOptions => ({
   reposDir: config.reposDir,
   sharedFolder: `${config.home}/.flux/files`,
   ...(config.closeGraceMs === undefined ? {} : { closeGraceMs: config.closeGraceMs }),
+  ...(config.lockFirst === undefined ? {} : { lockFirst: config.lockFirst }),
 });
 
 const env = (config: DaemonConfig) => ({

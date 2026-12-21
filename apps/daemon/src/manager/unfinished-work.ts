@@ -64,13 +64,17 @@ const standing = (sources: UnfinishedSources, events: FluxEvent[], ref: PrRef): 
 const name = (ref: PrRef): string => `${prPollerRef.repoOf(ref)}#${String(ref.number)}`;
 const names = (refs: PrRef[]): string => refs.map((r) => name(r)).join(', ');
 
-// Each cause in words, none when the Builder may be cleared. A worktree gone from disk (a deleted
-// session) has nothing to check and cannot come back: refused as the unarchive would refuse it.
+// Each cause in words, none when the Builder may be cleared. A worktree gone from disk with the
+// session archived, not deleted, was removed with its merged work (ADR 0063 slice 32): it holds no
+// file, and the revive re-creates it. Any other is refused as the unarchive would refuse it.
+const files = async (sources: UnfinishedSources, record: SessionRecord) => {
+  if (await exists(record.worktree)) return sources.git.status(record.worktree);
+  if (record.archived && record.deleted !== true) return [];
+  throw new DaemonError('not_found', `worktree ${record.worktree} is gone`);
+};
+
 const causes = async (sources: UnfinishedSources, record: SessionRecord): Promise<string[]> => {
-  if (!(await exists(record.worktree))) {
-    throw new DaemonError('not_found', `worktree ${record.worktree} is gone`);
-  }
-  const files = await sources.git.status(record.worktree);
+  const changed = await files(sources, record);
   const events = sources.log.prHistory(record.session);
   const published = publishedIn(events).map((ref) => ({ ref, is: standing(sources, events, ref) }));
   const open = published.filter((p) => p.is === 'open').map((p) => p.ref);
@@ -78,7 +82,9 @@ const causes = async (sources: UnfinishedSources, record: SessionRecord): Promis
   const refused = published.filter((p) => p.is === 'refused').map((p) => p.ref);
   for (const ref of unconfirmed) sources.watch(ref);
   return [
-    ...(files.length > 0 ? [`its worktree has ${plural(files.length, 'uncommitted change')}`] : []),
+    ...(changed.length > 0
+      ? [`its worktree has ${plural(changed.length, 'uncommitted change')}`]
+      : []),
     ...(open.length > 0 ? [`it published ${plural(open.length, 'open PR')}: ${names(open)}`] : []),
     ...(unconfirmed.length > 0
       ? [

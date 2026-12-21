@@ -6,7 +6,9 @@ import { DaemonError } from './daemon-error.ts';
 // One daemon per data directory (ADR 0017). `<dataDir>/daemon.lock` holds the pid of the daemon
 // that owns the directory; a second `flux daemon` on the same directory refuses to start while
 // that pid is alive, and replaces the file when it is not (a crash, a SIGKILL). Taken before
-// the control socket is bound, because binding unlinks whatever socket file is there.
+// the control socket is bound, because binding unlinks whatever socket file is there, and by
+// `flux daemon` before anything opens the directory at all (index.ts): a second daemon refused it
+// must not have migrated the database, seeded settings or rewritten the running one's files.
 
 export interface DaemonLock {
   path: string;
@@ -76,7 +78,10 @@ export const acquireDaemonLock = (dataDir: string): DaemonLock => {
   if (!create(path)) {
     const pid = holder(path);
     if (pid !== null && alive(pid)) {
-      throw new DaemonError('conflict', `another flux daemon (pid ${pid}) holds ${path}`);
+      throw new DaemonError(
+        'conflict',
+        `another flux daemon (pid ${pid}) holds ${path}: one is already running on this data directory; stop it first, or set FLUX_DATA_DIR to run another`,
+      );
     }
     retire(path);
     if (!create(path)) throw new DaemonError('conflict', `another flux daemon just took ${path}`);
