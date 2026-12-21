@@ -1,6 +1,6 @@
 # 0046: Fleet triage for managers: a session wait, each session's last report, a read that shows the turn in flight, and list filters
 
-Status: accepted, 2026-12-05.
+Status: accepted, 2026-12-05. Amended by 0063 (Flux 2.0): the session wait (point 1) and the list filters and `all` scope (point 4) are gone, and the last report comes from `flux_report`; `flux_read` keeps the turn in flight, the children-only list and its hidden count.
 
 ## Context
 
