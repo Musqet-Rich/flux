@@ -138,7 +138,7 @@ test('flux_ask is refused for an agent spawned without it, judged by its spawn',
   expect(spawns.withheld('s1')).toBe(false);
 });
 
-// ADR 0042 § 19: the report gate's check follows the chain gate through `chainOpen`, and only reads.
+// ADR 0063 § 4.1: the report gate's check follows the chain gate through `chainOpen`, and only reads.
 const gatedTurn = (gate: boolean) => {
   const { handle, log, sessions } = setup(gate);
   const row = { title: 't', repo: '/r', worktree: '/w', branch: 'b', base: 'HEAD' } as const;

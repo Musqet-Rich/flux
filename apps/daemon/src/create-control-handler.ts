@@ -15,7 +15,7 @@ import { checkStop } from './report-gate/check-stop.ts';
 // agent as a queued user turn (self-compaction, ADR 0008); `pair` mints a pairing URL;
 // `devices.rm` revokes a device; the manager verbs
 // (ADR 0025) list/open/send/close/read/answer other sessions, each authorised against the caller's
-// persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0042 § 19).
+// persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0063 § 4.1).
 
 export interface ControlHandlerOptions extends ManagerControlOptions {
   pairingUrl: () => string;
@@ -76,7 +76,7 @@ const ask = async (
   return answer;
 };
 
-// The report gate (ADR 0042 § 19), with the chain gate and each session's live turn provenance.
+// The report gate (ADR 0063 § 4.1), with the chain gate and each session's live turn provenance.
 // A late hook from an archived or ended session passes without making it a fresh supervisor.
 const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
   const record = options.sessions.get(request.session);
@@ -155,7 +155,7 @@ export const createControlHandler = (
     }
     // The manager verbs authorise the caller themselves (ADR 0025 §5) before touching any session.
     if (managerControl.is(request)) return managerControl.handle(options, request);
-    // The report gate (ADR 0042 § 19) only reads; a nudge sequence's own turns are `self`, exempt.
+    // The report gate (ADR 0063 § 4.1) only reads; a nudge sequence's own turns are `self`, exempt.
     if (request.type === 'stop.check') return stopCheck(options, request);
     // attach-control.ts sends the PR tools' verbs to pr-control.ts, and a script's verbs to
     // script-send.ts, script-wait.ts and script-sessions.ts, instead.

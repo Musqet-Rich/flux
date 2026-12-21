@@ -2,7 +2,7 @@ import { guards } from '@flux/protocol';
 
 import { mcpControl } from '../mcp-control.ts';
 
-// The report gate's Stop hook (ADR 0042 § 19): `flux-mcp --stop-hook --session <id> --socket
+// The report gate's Stop hook (ADR 0063 § 4.1): `flux-mcp --stop-hook --session <id> --socket
 // <path>`, run by Claude at each stop with the hook input on stdin. A second stop
 // (`stop_hook_active`) always passes, so the hook blocks a turn once at most. Otherwise it asks
 // the daemon, within 2 seconds, and prints `{"decision":"block","reason":…}` when told to block.
@@ -38,12 +38,7 @@ const decide = async (args: readonly string[], text: string): Promise<string> =>
   if (!isRecord(input) || input['stop_hook_active'] === true || session === '' || socket === '') {
     return '';
   }
-  const last = input['last_assistant_message'];
-  const reply = await mcpControl(socket)({
-    type: 'stop.check',
-    session,
-    ...(isString(last) ? { tail: last } : {}),
-  });
+  const reply = await mcpControl(socket)({ type: 'stop.check', session });
   const reason = isRecord(reply) ? reply['block'] : undefined;
   return isString(reason) ? JSON.stringify({ decision: 'block', reason }) : '';
 };

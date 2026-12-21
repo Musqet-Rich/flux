@@ -10,7 +10,7 @@ import { createSessionStore } from '../create-session-store.ts';
 import { openDatabase } from '../open-database.ts';
 import { stopHookSettings } from './stop-hook-settings.ts';
 
-// The report gate's Stop hook end to end (ADR 0042 § 19): the `--settings` a gated spawn gets,
+// The report gate's Stop hook end to end (ADR 0063 § 4.1): the `--settings` a gated spawn gets,
 // its command run through the shell as Claude runs it (the real flux-mcp entry), against a real
 // control socket in a directory with a space in its name. The hook input is shaped as captured in
 // fixtures/claude/stop-hook.hook-input.jsonl.
@@ -45,8 +45,10 @@ afterEach(async () => {
 const store = () => {
   const sessions = createSessionStore({ db: openDatabase(':memory:'), lastSeq: () => 0 });
   const row = { title: 't', repo: '/r', worktree: '/w', branch: 'b', base: 'HEAD' } as const;
-  sessions.create({ ...row, session: 'fm', harness: 'claude', manager: true, chain: true });
-  sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'fm' });
+  const manager = { harness: 'claude', manager: true, chain: true } as const;
+  sessions.create({ ...row, ...manager, session: 'dir' });
+  sessions.create({ ...row, ...manager, session: 'lead', parent: 'dir' });
+  sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'lead' });
   sessions.create({ ...row, session: 'solo', harness: 'claude' });
   return sessions;
 };
@@ -85,22 +87,23 @@ const run = (input: string): Promise<{ code: number | null; out: string }> => {
   });
 };
 
-test('the gate covers a chain manager and its captain only, and only with the chain gate on (the default)', () => {
+test('the gate covers managed sessions only, and only with the chain gate on (the default)', () => {
   const sessions = store();
-  expect(commandOf(stopHookSettings(socketPath, true)(sessions, 'fm'))).toContain(
-    "'--stop-hook' '--session' 'fm' '--socket'",
+  expect(commandOf(stopHookSettings(socketPath, true)(sessions, 'lead'))).toContain(
+    "'--stop-hook' '--session' 'lead' '--socket'",
   );
-  expect(stopHookSettings(socketPath, true)(sessions, 'solo')).toBeUndefined();
   expect(commandOf(stopHookSettings(socketPath)(sessions, 'cap'))).toContain("'--session' 'cap'");
-  expect(stopHookSettings(socketPath, false)(sessions, 'fm')).toBeUndefined();
+  expect(stopHookSettings(socketPath, true)(sessions, 'dir')).toBeUndefined();
+  expect(stopHookSettings(socketPath, true)(sessions, 'solo')).toBeUndefined();
+  expect(stopHookSettings(socketPath, false)(sessions, 'lead')).toBeUndefined();
 });
 
-test("a block from the daemon is Claude's block decision; the hook sends no background tasks", async () => {
+test("a block from the daemon is Claude's block decision; the hook sends only the session", async () => {
   answer = () => Promise.resolve({ block: 'Report first.' });
   const result = await run(hookInput({ background_tasks: [{ id: 't1' }] }));
   expect(result.code).toBe(0);
   expect(JSON.parse(result.out)).toEqual({ decision: 'block', reason: 'Report first.' });
-  expect(requests).toEqual([{ type: 'stop.check', session: 'cap', tail: 'ok' }]);
+  expect(requests).toEqual([{ type: 'stop.check', session: 'cap' }]);
 });
 
 test('a pass prints nothing', async () => {

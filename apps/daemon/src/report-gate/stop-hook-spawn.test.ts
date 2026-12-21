@@ -10,9 +10,9 @@ import { createSupervisorPool } from '../create-supervisor-pool.ts';
 import { openDatabase } from '../open-database.ts';
 import { stopHookSettings } from './stop-hook-settings.ts';
 
-// The report gate is installed at spawn (ADR 0042 § 19): through the real pool, a captain under a
-// `chain` manager starts with the Stop hook in `--settings`, a flat session and every session with
-// the chain gate off start exactly as before. The fake agent records its argv.
+// The report gate is installed at spawn (ADR 0063 § 4.1): through the real pool, a managed session
+// starts with the Stop hook in `--settings`; a top-level session, the Director included, and every
+// session with the chain gate off start exactly as before. The fake agent records its argv.
 
 const fakeClaude = join(import.meta.dirname, '../../test/fake-claude.ts');
 const fixture = join(import.meta.dirname, '../../test/fixtures/claude/session-two-turns.jsonl');
@@ -33,7 +33,15 @@ const argv = async (session: string, gate?: boolean): Promise<string[]> => {
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   const row = { title: 't', repo: worktree, worktree, branch: 'b', base: 'HEAD' } as const;
   sessions.create({ ...row, session: 'fm', harness: 'claude', manager: true, chain: true });
-  sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'fm' });
+  sessions.create({
+    ...row,
+    session: 'lead',
+    harness: 'claude',
+    manager: true,
+    chain: true,
+    parent: 'fm',
+  });
+  sessions.create({ ...row, session: 'cap', harness: 'claude', parent: 'lead' });
   sessions.create({ ...row, session: 'solo', harness: 'claude' });
   const pool = createSupervisorPool({
     log,
@@ -54,19 +62,20 @@ const argv = async (session: string, gate?: boolean): Promise<string[]> => {
   return args;
 };
 
-test('a captain under a chain manager spawns with the Stop hook in --settings', async () => {
+test('a Builder under a Lead spawns with the Stop hook in --settings', async () => {
   const args = await argv('cap', true);
   expect(args[args.indexOf('--settings') + 1]).toContain("'--stop-hook' '--session' 'cap'");
 });
 
-test('a flat session spawns without --settings', async () => {
+test('a top-level session, the Director included, spawns without --settings', async () => {
   expect(await argv('solo', true)).not.toContain('--settings');
+  expect(await argv('fm', true)).not.toContain('--settings');
 });
 
-test('with the chain gate off, even a chain manager spawns without --settings', async () => {
-  expect(await argv('fm', false)).not.toContain('--settings');
+test('with the chain gate off, even a Lead spawns without --settings', async () => {
+  expect(await argv('lead', false)).not.toContain('--settings');
 });
 
-test('with the chain gate unset it is on: a chain manager spawns with --settings', async () => {
-  expect(await argv('fm')).toContain('--settings');
+test('with the chain gate unset it is on: a Lead spawns with --settings', async () => {
+  expect(await argv('lead')).toContain('--settings');
 });
