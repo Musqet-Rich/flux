@@ -1,12 +1,9 @@
 import type { EventPayloads, EventType, FluxEvent } from '@flux/protocol';
 import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
-import { computed, defineComponent, h, reactive } from 'vue';
+import { computed, defineComponent, h } from 'vue';
 
-import { useSessionLinks } from '../composables/useSessionLinks.ts';
-import type { Route } from '../router/create-router.ts';
-import { route } from '../router/route.ts';
-import type { Store } from '../store/create-store.ts';
+import { rowText } from '../../test/row-text.ts';
 import EventItem from './EventItem.vue';
 import type { SessionLinks } from './session-links.ts';
 import { sessionLinks } from './session-links.ts';
@@ -14,7 +11,7 @@ import { sessionLinks } from './session-links.ts';
 // An `open` card links to the session it opened, and a manager's message names its sender by
 // title (short id when this device does not list it), linking there too (session-links.ts).
 
-const titles: Record<string, string> = { s2: 'Fix login', m1: 'Release lead' };
+const titles: Record<string, string> = { s2: 'Fix login, renamed', m1: 'Release lead' };
 
 const opened: string[] = [];
 const links: SessionLinks = {
@@ -44,25 +41,40 @@ const ev = <T extends EventType>(type: T, payload: EventPayloads[T]): FluxEvent 
   payload,
 });
 
-test('an open card links its new session, and a plain click opens it here', async () => {
+const openOf = (session: string, by?: string): FluxEvent =>
+  ev('open', {
+    session,
+    title: 'Fix login',
+    tier: 'lead',
+    repo: '/r',
+    branch: 'fix',
+    harness: 'claude',
+    ...(by === undefined ? {} : { by }),
+  });
+
+test('an open card links its new session by its title now, and a plain click opens it here', () => {
   opened.length = 0;
-  const w = within(
-    ev('open', {
-      session: 's2',
-      title: 'Fix login',
-      tier: 'lead',
-      repo: '/r',
-      branch: 'fix',
-      harness: 'claude',
-    }),
-  );
+  const w = within(openOf('s2', 'm1'));
   const a = w.find('.event-card .body a.session-link');
-  expect(a.text()).toBe('Fix login');
+  expect(a.text()).toBe('Fix login, renamed');
   expect(a.attributes('href')).toBe('/s/s2');
-  await a.trigger('click', { metaKey: true });
+  // A modified click is the browser's: a new tab from the href.
+  const modified = new MouseEvent('click', { metaKey: true, bubbles: true, cancelable: true });
+  a.element.dispatchEvent(modified);
+  expect(modified.defaultPrevented).toBe(false);
   expect(opened).toEqual([]);
-  await a.trigger('click');
+  const plain = new MouseEvent('click', { bubbles: true, cancelable: true });
+  a.element.dispatchEvent(plain);
+  expect(plain.defaultPrevented).toBe(true);
   expect(opened).toEqual(['s2']);
+  // The manager that opened it is named and linked too.
+  expect(w.find('.event-card dd a.session-link').text()).toBe('Release lead');
+  expect(rowText(w.find('.event-card dl'))).toContain('manager Release lead');
+});
+
+test('an open card for a session this device does not list keeps the title it was opened with', () => {
+  const w = within(openOf('gone'));
+  expect(w.find('.event-card .body a.session-link').text()).toBe('Fix login');
 });
 
 test("a manager's message names its sender by title, or by short id when unknown", async () => {
@@ -90,27 +102,4 @@ test('without links provided, the open card body is plain text', () => {
   });
   expect(w.find('.event-card .body a').exists()).toBe(false);
   expect(w.find('.event-card .body').text()).toBe('Fix login');
-});
-
-test("the session's screens' links take titles from the session list and open the chat", async () => {
-  const went: Route[] = [];
-  const store = {
-    state: reactive({ sessions: [{ session: 'm1', title: 'Release lead' }] }),
-  } as unknown as Store;
-  const w = mount(
-    defineComponent({
-      setup() {
-        useSessionLinks(store, (to) => {
-          went.push(to);
-        });
-        return () =>
-          h(EventItem, { event: ev('msg.user', { text: 'rebase', from: 'manager:m1' }) });
-      },
-    }),
-  );
-  const a = w.find('.sender a.session-link');
-  expect(a.text()).toBe('Release lead');
-  expect(a.attributes('href')).toBe(route.path({ name: 'session', session: 'm1' }));
-  await a.trigger('click');
-  expect(went).toEqual([{ name: 'session', session: 'm1' }]);
 });

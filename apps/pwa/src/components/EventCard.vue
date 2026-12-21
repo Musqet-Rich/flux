@@ -22,13 +22,16 @@ const { RichText, SessionLink } = chatLinks;
     </header>
     <RichText v-if="card.rich" class="body" :text="card.body" />
     <p v-else-if="card.session !== undefined" class="body plain">
-      <SessionLink :session="card.session" :label="card.body" />
+      <SessionLink :session="card.session" :fallback="card.body" />
     </p>
     <p v-else class="body plain">{{ card.body }}</p>
     <dl v-if="card.lines.length > 0" class="lines">
       <template v-for="line in card.lines" :key="line.label">
         <dt>{{ line.label }}</dt>
         <dd v-if="card.rich"><RichText :text="line.text" /></dd>
+        <dd v-else-if="line.session !== undefined" class="plain">
+          {{ line.text }} <SessionLink :session="line.session" />
+        </dd>
         <dd v-else class="plain">{{ line.text }}</dd>
       </template>
     </dl>

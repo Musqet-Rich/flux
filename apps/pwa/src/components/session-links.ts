@@ -5,7 +5,8 @@ import { computed, inject, provide } from 'vue';
 // manager's message's sender) without every component between the session's screens and the
 // row passing the session list down: the session's screens provide them (useSessionLinks.ts),
 // the row injects them. `title` is undefined for a session this device does not list (archived,
-// or not loaded yet), which is then named by its short id. Null wherever none are provided.
+// or not loaded yet), which is then named by what the row knows of it, else its short id. Null
+// wherever none are provided.
 
 export interface SessionLinks {
   title: (session: string) => string | undefined;
@@ -20,11 +21,11 @@ const none = computed((): SessionLinks | null => null);
 export const sessionLinks: {
   provide: (links: ComputedRef<SessionLinks | null>) => void;
   use: () => ComputedRef<SessionLinks | null>;
-  name: (links: SessionLinks | null, session: string) => string;
+  name: (links: SessionLinks | null, session: string, fallback?: string) => string;
 } = {
   provide: (links) => {
     provide(key, links);
   },
   use: () => inject(key, none),
-  name: (links, session) => links?.title(session) ?? session.slice(0, 8),
+  name: (links, session, fallback) => links?.title(session) ?? fallback ?? session.slice(0, 8),
 };

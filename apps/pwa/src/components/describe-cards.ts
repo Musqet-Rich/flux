@@ -1,6 +1,6 @@
 import type { KnownEvent } from '@flux/protocol';
 
-import type { EventView, PushMark } from './event-view.ts';
+import type { CardLine, EventView, PushMark } from './event-view.ts';
 
 // The v2 calls a session makes to the operator, as EventItem.vue draws them (ADR 0063 § 3, § 4,
 // § 1.4): a managed session's `flux_report` is a card with its kind, need, status and next step;
@@ -49,12 +49,15 @@ type Open = Extract<KnownEvent, { type: 'open' }>['payload'];
 const openCard = (own: string, open: Open): EventView => {
   const { session, tier, title, repo, branch, harness, by } = open;
   const role = named(tiers, tier);
-  const opener = by === undefined ? 'you' : by === own ? 'this session' : `manager session ${by}`;
-  const lines = [
+  const opener: CardLine =
+    by === undefined || by === own
+      ? { label: 'Opened by', text: by === undefined ? 'you' : 'this session' }
+      : { label: 'Opened by', text: 'manager', session: by };
+  const lines: CardLine[] = [
     { label: 'Branch', text: branch },
     { label: 'Repo', text: repo },
     { label: 'Agent', text: harness },
-    { label: 'Opened by', text: opener },
+    opener,
   ];
   const card = { title: `Opened ${role}`, rich: false, badges: [], body: title, session, lines };
   return {

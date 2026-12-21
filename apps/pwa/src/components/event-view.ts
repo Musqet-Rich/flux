@@ -60,12 +60,21 @@ export interface PushMark {
 // A card: its heading, the marks beside it (a report's kind and need), its body and labelled
 // lines under it. `rich` text (a report's, the agent's own words) renders as Markdown with the
 // shared folder's paths as links, as a reply does; the rest (an open's names) as plain text.
-// `session` makes the body a link to that session (an open's new session).
+// `session` makes the body a link to that session (an open's new session), its text the name
+// to fall back on.
 export interface CardView {
   title: string;
   rich: boolean;
   badges: string[];
   body: string;
   session?: string;
-  lines: { label: string; text: string }[];
+  lines: CardLine[];
+}
+
+// A card's labelled line; with `session`, its text leads a link naming that session (an open's
+// manager).
+export interface CardLine {
+  label: string;
+  text: string;
+  session?: string;
 }

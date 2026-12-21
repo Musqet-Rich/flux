@@ -7,13 +7,14 @@ import { sessionLinks } from './session-links.ts';
 // Functional components for a timeline row's links, so each tree is built inside its own render,
 // where the links inject: `RichText` is the agent's Markdown with the shared folder's paths as
 // links (shared-links.ts); `SessionLink` names a session by its title and opens it
-// (session-links.ts), plain text where no links are provided.
+// (session-links.ts), plain text where no links are provided. Its title is the session list's,
+// so a rename shows; `fallback` names one this device does not list, else its short id.
 
 const RichText = (p: { text: string }): VNode => sharedLinks.render(p.text);
 
-const SessionLink = (p: { session: string; label?: string }): VNode => {
+const SessionLink = (p: { session: string; fallback?: string }): VNode => {
   const links = sessionLinks.use().value;
-  const text = p.label ?? sessionLinks.name(links, p.session);
+  const text = sessionLinks.name(links, p.session, p.fallback);
   if (links === null) return h('span', { class: 'session-link' }, text);
   return h(
     'a',

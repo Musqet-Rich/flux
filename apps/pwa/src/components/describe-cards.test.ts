@@ -87,7 +87,7 @@ test('an open is one info card naming the role, title, branch and who opened it'
       { label: 'Branch', text: 'fix' },
       { label: 'Repo', text: '/r' },
       { label: 'Agent', text: 'claude' },
-      { label: 'Opened by', text: 'manager session s9' },
+      { label: 'Opened by', text: 'manager', session: 's9' },
     ],
   });
   const byYou = describeEvent(ev('open', { ...opened, tier: 'builder' }));

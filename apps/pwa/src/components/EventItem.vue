@@ -283,7 +283,8 @@ const quoteLine = computed(
 }
 
 .user :deep(.markdown a),
-.user :deep(.markdown blockquote) {
+.user :deep(.markdown blockquote),
+.user :deep(a.session-link) {
   color: inherit;
 }
 
