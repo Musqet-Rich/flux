@@ -1,14 +1,18 @@
-// The SQL behind a manager's flux_events_read (manager-events.ts): two partial indexes over just
-// the rows it reads (top-level notify, reply and state events, a sliver of a busy log) and the two
-// queries they serve, kept in one place because a partial index is only used by a query that
-// repeats its WHERE terms. Additive, so no migration (ADR 0024 § 5): IF NOT EXISTS builds them
-// once, on an older database's first boot after the update.
+// The SQL behind a manager's `flux_read` with `full` (manager-events.ts): two partial indexes over
+// just the rows it reads (top-level report, notify, reply and state events, a sliver of a busy
+// log) and the two queries they serve, kept in one place because a partial index is only used by
+// a query that repeats its WHERE terms. Additive, so no migration (ADR 0024 § 5): IF NOT EXISTS builds them
+// once, on an older database's first boot after the update. A partial index's WHERE cannot change
+// in place, so `report` joining the set (ADR 0063 § 2) built the `_v2` pair and dropped the first.
 
-const readable = "type IN ('notify', 'msg.assistant', 'session.state') AND parent IS NULL";
+const readable =
+  "type IN ('report', 'notify', 'msg.assistant', 'session.state') AND parent IS NULL";
 
 const indexes = `
-  CREATE INDEX IF NOT EXISTS events_read_fleet ON events (type, ts) WHERE ${readable};
-  CREATE INDEX IF NOT EXISTS events_read_session ON events (session, type, ts) WHERE ${readable};
+  DROP INDEX IF EXISTS events_read_fleet;
+  DROP INDEX IF EXISTS events_read_session;
+  CREATE INDEX IF NOT EXISTS events_read_fleet_v2 ON events (type, ts) WHERE ${readable};
+  CREATE INDEX IF NOT EXISTS events_read_session_v2 ON events (session, type, ts) WHERE ${readable};
 `;
 
 // A row with no `payload.level` (a reply, a state change) passes a level filter untouched.

@@ -216,7 +216,7 @@ const finish = (s: Seq, run: Run): void => {
   s.run = null;
 };
 
-// The step's own rows so far, up to `to`, are skipped by `flux_session_read` (ADR 0042 § 20). A
+// The step's own rows so far, up to `to`, are skipped by `flux_read` (ADR 0042 § 20). A
 // step's range starts at its own `msg.user`; a write held during it is cut out, and a turn the
 // harness started inside it is left out (create-context-sequence.ts `waitOn`), so those stay
 // readable.

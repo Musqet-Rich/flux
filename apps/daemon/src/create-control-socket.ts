@@ -42,7 +42,8 @@ export type ControlRequest =
   // `flux_choices` and `flux_push` (ADR 0063 § 3, operator-tools.ts): a top-level session's calls.
   | ({ type: 'choices'; session: string } & ChoicesPayload)
   | { type: 'push'; session: string; text: string }
-  // `flux_sessions_list` (ADR 0046 § 4): the filters, each optional (manager/fleet-filter.ts).
+  // `flux_read` with no target (ADR 0063 § 2); the filters (ADR 0046 § 4), each optional, are
+  // the box's, no tool sends them now (manager/fleet-filter.ts).
   | ({ type: 'sessions.list'; session: string } & FleetFilter)
   | {
       type: 'session.open';
@@ -61,16 +62,17 @@ export type ControlRequest =
   | { type: 'session.send'; session: string; target: string; text: string; report?: ReportMode }
   // `flux_update` (ADR 0063 § 2): a new title, an archive, or both (manager/update-target.ts).
   | { type: 'session.update'; session: string; target: string; title?: string; archive?: true }
-  // `brief` (ADR 0042 § 8): the target's last report only.
-  | { type: 'session.read'; session: string; target: string; limit?: number; brief?: boolean }
+  // `flux_read` with a target (ADR 0063 § 2, manager/read-target.ts).
+  | { type: 'session.read'; session: string; target: string; limit?: number }
   // `flux_session_answer` (ADR 0042 § 9): answers the target's open ask `askId`.
   | { type: 'session.answer'; session: string; target: string; askId: string; answer: string }
-  // `flux_events_read`: logged events of one session (`target`) or all, filtered (manager-events.ts).
+  // `flux_read` with `full` (ADR 0063 § 2): logged events of one session (`target`) or all,
+  // filtered (manager-events.ts).
   | {
       type: 'events.read';
       session: string;
       target?: string;
-      kinds?: ('notify' | 'reply' | 'state')[];
+      kinds?: ('report' | 'notify' | 'reply' | 'state')[];
       level?: 'info' | 'done' | 'blocked';
       since?: string;
       limit?: number;
@@ -174,7 +176,7 @@ const isBroadcast = (v: Record<string, unknown>): boolean =>
   ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
     (v['children'] === true && v['targets'] === undefined));
 
-// `report` (ADR 0042 § 6) on a send, `brief` (§ 8) on a read.
+// `report` (ADR 0042 § 6) on a send.
 const isSend = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['target']) &&
@@ -192,8 +194,7 @@ const isUpdate = (v: Record<string, unknown>): boolean =>
 const isRead = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['target']) &&
-  isOptional(v['limit'], (n): n is number => isInteger(n, 1)) &&
-  isOptional(v['brief'], (b): b is boolean => typeof b === 'boolean');
+  isOptional(v['limit'], (n): n is number => isInteger(n, 1));
 
 const isNotify = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&

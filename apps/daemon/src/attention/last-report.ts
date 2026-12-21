@@ -4,9 +4,10 @@ import type { DatabaseSync } from 'node:sqlite';
 import { clipLine } from '../clip-line.ts';
 import { parseReport } from '../routing/parse-report.ts';
 
-// Each session's last report, with a kind (ADR 0046 § 2), so `flux_sessions_list` can say what
-// every session last reported without a read per session. It comes from the session's own
-// top-level events only, since a subagent's are the agent's work, not its outcomes: a `notify` at
+// Each session's last report, with a kind (ADR 0046 § 2), so `flux_read` with no target can say
+// what every session last reported without a read per session. It comes from the session's own
+// top-level events only, since a subagent's are the agent's work, not its outcomes: a `report`
+// (ADR 0063 § 4) is its own kind, kept whole as `status / needs: … / next: …`; a `notify` at
 // `done` or `blocked` is that kind, any other `notify` is `progress`, and an `ask` is `question`.
 // Kept on the session row for every session, chain or not, so it survives a restart; the tree
 // rows' `last_status` (§ 17) stays as it is beside it.
@@ -36,16 +37,22 @@ const summaryOf = (text: string): string => {
   return clipLine(line.trim());
 };
 
+const kinds: ReadonlySet<unknown> = new Set(['done', 'blocked', 'question', 'progress']);
+const isKind = (v: unknown): v is ReportKind => kinds.has(v);
+
 const of = (event: KnownEvent): Pick<LastReport, 'kind' | 'summary'> | null => {
   if (event.parent !== undefined) return null;
+  if (event.type === 'report') {
+    const { kind, status, needs, next } = event.payload;
+    // A kind a later box adds reads as progress rather than hiding the report.
+    const summary = `${status} / needs: ${needs} / next: ${next}`;
+    return { kind: isKind(kind) ? kind : 'progress', summary };
+  }
   if (event.type === 'ask') return { kind: 'question', summary: summaryOf(event.payload.question) };
   if (event.type !== 'notify') return null;
   const { level, summary } = event.payload;
   return { kind: level === 'info' ? 'progress' : level, summary: summaryOf(summary) };
 };
-
-const kinds: ReadonlySet<unknown> = new Set(['done', 'blocked', 'question', 'progress']);
-const isKind = (v: unknown): v is ReportKind => kinds.has(v);
 
 const rowOf = (row: Record<string, unknown> | undefined): LastReport | null => {
   if (row === undefined) return null;
