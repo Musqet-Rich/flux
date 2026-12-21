@@ -78,6 +78,7 @@ const blank = (i: StoreInternals): void => {
   s.spend = null;
   s.manual = null;
   s.sharedRoot = null;
+  s.processes = {};
   s.runner = { runs: [], activeRunId: null };
 };
 

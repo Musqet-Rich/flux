@@ -8,7 +8,7 @@ import { deviceChoices } from './device-choices.ts';
 import { logCache } from './log-cache.ts';
 import type { Pairing } from './pairings.ts';
 import { pairings } from './pairings.ts';
-import { accountUsage } from './account-usage.ts';
+import { sessionFrames } from './session-frames.ts';
 import { storeErrors } from './store-errors.ts';
 import type { ErrorKind, LogView, SessionLog, StoreInternals } from './store-state.ts';
 
@@ -234,7 +234,7 @@ const onEvent = (i: StoreInternals, event: FluxEvent, alert: boolean): void => {
   if (i.connection === null) return;
   if (fluxEvent.isKnown(event) && event.type === 'rate_limit') {
     i.state.rateWindows = event.payload.windows;
-    accountUsage.fold(i.state.sessions, event.session, event.payload.windows);
+    sessionFrames.rateLimit(i.state.sessions, event.session, event.payload.windows);
   }
   const wasRunning = i.state.sessions.find((s) => s.session === event.session)?.state === 'running';
   deviceChoices.sound.onEvent(i, event, wasRunning, alert);
@@ -398,8 +398,8 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void =
     onTree(i, data);
     return;
   }
-  if (data.type === 'session.account') {
-    accountUsage.frame(i.state.sessions, data);
+  if (data.type === 'session.account' || data.type === 'process') {
+    sessionFrames.on(i, data);
     return;
   }
   const log = i.logs.get(data.session);
