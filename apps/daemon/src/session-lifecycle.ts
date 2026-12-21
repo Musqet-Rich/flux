@@ -5,6 +5,7 @@ import type { SessionRecord } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
 import { dropHeldWrites } from './drop-held-writes.ts';
 import type { HandlerContext } from './handler-context.ts';
+import { restoreWorktree } from './housekeeping/restore-worktree.ts';
 import { inside } from './inside.ts';
 import { rejoinTree } from './tree/rejoin-tree.ts';
 import { tellAdopted } from './tree/tell-adopted.ts';
@@ -12,7 +13,8 @@ import { tellAdopted } from './tree/tell-adopted.ts';
 // Ending a session and coming back (protocol.md § 7: `sessions.archive`, `sessions.unarchive`,
 // `sessions.clear`, `sessions.restart`), and renaming it. Archiving always closes the agent;
 // removing the worktree is the operator's call, refused while it holds work that exists nowhere
-// else unless they say to discard it, or the daemon's once that work is merged (ADR 0063 slice 32).
+// else unless they say to discard it, or the daemon's once that work is merged (ADR 0063 slice 32),
+// when an unarchive re-creates it from the branch.
 
 export interface ArchiveParams {
   session: string;
@@ -159,7 +161,7 @@ const removeWorktree = async (
 
 // A plain archive of merged work takes its worktree too (ADR 0063 slice 32) and nothing else: the
 // log, the branch and the attachments stay, and the session stays under Archived, where the
-// operator can still delete it. Without `--force` git refuses a dirty worktree on its own as well.
+// operator can still delete it, and an unarchive re-creates the worktree (restore-worktree.ts). Without `--force` git refuses a dirty worktree on its own as well.
 // Any failure leaves the worktree as it was, and the archive stands. A worktree the daemon did not
 // make (outside its directory) is never a candidate, so it is passed over without a word.
 const ours = (ctx: Ctx, worktree: string): boolean => {
@@ -259,9 +261,8 @@ const archiveNow = async (
 
 const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, never>> => {
   const record = ctx.sessions.get(session);
-  if (!(await exists(record.worktree))) {
-    throw new DaemonError('not_found', `worktree ${record.worktree} is gone`);
-  }
+  // Removed with merged work at the archive, it is re-created from the branch (slice 32).
+  if (!(await exists(record.worktree))) await restoreWorktree(ctx, record);
   // Back into the manager tree without breaking its rules (ADR 0042 § 15).
   rejoinTree(ctx, record);
   ctx.sessions.setArchived(session, false);

@@ -2,6 +2,7 @@ import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { gitIn } from '../test/git-in.ts';
 import { tempRepo } from '../test/temp-repo.ts';
 import { createGitService } from './create-git-service.ts';
 import { openDatabase } from './open-database.ts';
@@ -10,7 +11,8 @@ import { sessionLifecycle } from './session-lifecycle.ts';
 
 // A plain archive of merged work takes the worktree (ADR 0063 slice 32) on real git: the log,
 // the branch and the listing under Archived stay. A dirty worktree is never removed, merged or
-// not, and the archive stands either way.
+// not, and the archive stands either way. An unarchive re-creates a removed worktree from the
+// branch, from origin's when the box's is gone, and is refused when neither is there.
 
 const there = (path: string): Promise<boolean> =>
   access(path)
@@ -84,4 +86,42 @@ test('a delete does not ask: the operator already chose', async () => {
   expect(asked).toEqual([]);
   expect(await there(worktree)).toBe(false);
   expect(ctx.sessions.get('s1').deleted).toBe(true);
+});
+
+test('an unarchive re-creates the removed worktree from the kept branch', async () => {
+  const { ctx, worktree } = await setup(true);
+  await writeFile(join(worktree, 'done.txt'), 'merged\n');
+  gitIn(worktree, ['add', '-A']);
+  gitIn(worktree, ['-c', 'user.email=t@x', '-c', 'user.name=t', 'commit', '-qm', 'done']);
+  await sessionLifecycle.archive(ctx, { session: 's1' });
+  expect(await there(worktree)).toBe(false);
+  await sessionLifecycle.unarchive(ctx, 's1');
+  expect(await there(join(worktree, 'done.txt'))).toBe(true);
+  expect(gitIn(worktree, ['branch', '--show-current']).trim()).toBe('flux/s1');
+  expect(ctx.sessions.get('s1').archived).toBe(false);
+});
+
+test("with the box's branch gone it comes back from origin's", async () => {
+  const { ctx, repo, worktree } = await setup(true);
+  const origin = `${repo}-origin.git`;
+  gitIn(repo, ['clone', '-q', '--bare', repo, origin]);
+  gitIn(repo, ['remote', 'add', 'origin', origin]);
+  gitIn(worktree, ['push', '-q', 'origin', 'flux/s1']);
+  await sessionLifecycle.archive(ctx, { session: 's1' });
+  gitIn(repo, ['branch', '-D', 'flux/s1']);
+  gitIn(repo, ['update-ref', '-d', 'refs/remotes/origin/flux/s1']);
+  await sessionLifecycle.unarchive(ctx, 's1');
+  expect(gitIn(worktree, ['branch', '--show-current']).trim()).toBe('flux/s1');
+});
+
+test('with the branch on neither the box nor origin the unarchive is refused', async () => {
+  const { ctx, repo, worktree } = await setup(true);
+  await sessionLifecycle.archive(ctx, { session: 's1' });
+  gitIn(repo, ['branch', '-D', 'flux/s1']);
+  await expect(sessionLifecycle.unarchive(ctx, 's1')).rejects.toMatchObject({
+    code: 'not_found',
+    message: expect.stringMatching(/neither the box nor origin/u),
+  });
+  expect(await there(worktree)).toBe(false);
+  expect(ctx.sessions.get('s1').archived).toBe(true);
 });

@@ -39,15 +39,15 @@ const setup = async () => {
   return { ...box, wrapper };
 };
 
-test('lists archived sessions folded away; reopen only when the worktree is there', async () => {
+test('lists archived sessions folded away; each can be reopened, its worktree there or not', async () => {
   const { wrapper, calls, store } = await setup();
   expect(wrapper.find('summary').text()).toBe('Archived (2)');
   const rows = wrapper.findAll('.row');
   expect(rows.map((r) => r.find('.title').text())).toEqual(['T b', 'T c']);
   const reopen = rows.map((r) => r.findAll('button')[0]);
   expect(reopen[0]?.attributes('disabled')).toBeUndefined();
-  expect(reopen[1]?.attributes('disabled')).toBeDefined();
-  expect(reopen[1]?.attributes('title')).toMatch(/worktree is gone/u);
+  expect(reopen[1]?.attributes('disabled')).toBeUndefined();
+  expect(reopen[1]?.attributes('title')).toMatch(/re-creates it from the branch/u);
   expect(rows[1]?.classes()).toContain('gone');
   await reopen[0]?.trigger('click');
   await until(() => calls('sessions.unarchive').length === 1);
