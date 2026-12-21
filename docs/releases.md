@@ -105,7 +105,7 @@ The operator will forget between releases. Follow these steps in order.
 
 1. **Bump the version and name the what's new.** Set the root `package.json` `version` to `X.Y.Z`,
    rename the `Unreleased` section of `apps/daemon/src/help/whats-new.ts` to `X.Y.Z` (read its
-   bullets over: they are what the release notes, `flux_help` and every agent after the update will
+   bullets over: they are what the release notes, `flux help` and every agent after the update will
    see), and commit both together. The build stamps the version into the daemon, and the workflow
    refuses to run if it disagrees with the tag or has no what's-new section for it.
 2. **Tag and push.**
@@ -162,7 +162,7 @@ release, do not roll it out.
 `apps/daemon/src/help/whats-new.ts` (ADR 0051) is the one maintained list of what changed in each
 version, for agents and the operator: a few short, plain bullets per version, newest first, in
 British English with no em-dashes. It ships inside the daemon, so the box reads it offline:
-`flux_help` has a "What's new" topic (the running version and the three before it), and the message
+`flux help` has a "What's new" topic (the running version and the three before it), and the message
 each session gets after a self-update ends with what is new since the version it replaced, at most
 five bullets.
 

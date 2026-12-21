@@ -65,7 +65,7 @@ const report = (args: string[], input: Record<string, unknown>): Promise<Result>
 const done = { kind: 'done', status: 'merged #12', needs: 'none', next: 'nothing' };
 
 test('only a managed session lists flux_report, beside the rest of the floor', async () => {
-  expect(await names(['--managed'])).toEqual(expect.arrayContaining(['flux_report', 'flux_help']));
+  expect(await names(['--managed'])).toEqual(expect.arrayContaining(['flux_report', 'flux_pr']));
   expect(await names([])).not.toContain('flux_report');
 });
 

@@ -5,6 +5,7 @@ import { expect, test } from 'vitest';
 
 import { createSettingsStore } from './create-settings-store.ts';
 import { DaemonError } from './daemon-error.ts';
+import { helpAgentSpec } from './help-agent-spec.ts';
 import { openDatabase } from './open-database.ts';
 
 const defaults = {
@@ -248,7 +249,7 @@ test('seedDefaults adds the Help Agent once, never duplicates, and survives a re
     {
       name: 'Help',
       harness: 'claude',
-      role: expect.stringContaining('flux help agent'),
+      role: expect.stringContaining('Read the Flux manual'),
       tools: { mode: 'deny', list: ['Bash', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'] },
     },
   ]);
@@ -307,6 +308,39 @@ test('seedDefaults upgrades a Help Agent still on the old deny list, and only th
   store.setAgents([{ name: 'Help', tools: edited }]);
   store.seedDefaults();
   expect(store.getAgents()).toEqual([{ name: 'Help', tools: edited }]);
+});
+
+// ADR 0063 § 10: a saved Help Agent still on the seeded role that named flux_help gets the role
+// that reads the manual file instead; a role the operator wrote is kept.
+const oldHelpRole =
+  "You are the flux help agent. Answer the operator's natural-language questions about flux " +
+  'plainly and briefly. Use the flux_help tool to look things up in the manual rather than ' +
+  "guessing. If the flux_help tool doesn't cover the question, consult the project's public " +
+  'repository at https://github.com/Musqet-Rich/flux — use WebFetch to read a specific file or ' +
+  'page there, and WebSearch only to find where something lives — then answer plainly. You ' +
+  'cannot change their machine.';
+
+test('seedDefaults upgrades a Help Agent still on the old seeded role, and only that', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({
+    db,
+    reposDir: defaults.reposDir,
+    sharedFolder: defaults.sharedFolder,
+  });
+  store.seedDefaults();
+  store.setAgents([
+    { name: 'Help', harness: 'claude', role: oldHelpRole, tools: helpAgentSpec.tools },
+    { name: 'Other', role: oldHelpRole },
+  ]);
+  store.seedDefaults();
+  expect(store.getAgents()).toEqual([
+    { name: 'Help', harness: 'claude', role: helpAgentSpec.role, tools: helpAgentSpec.tools },
+    { name: 'Other', role: oldHelpRole },
+  ]);
+  expect(helpAgentSpec.role).not.toContain('flux_help');
+  store.setAgents([{ name: 'Help', role: 'mine' }]);
+  store.seedDefaults();
+  expect(store.getAgents()).toEqual([{ name: 'Help', role: 'mine' }]);
 });
 
 // ADR 0060 § 3: the quiet-push settings live in a row of their own, so the `flux` row keeps the

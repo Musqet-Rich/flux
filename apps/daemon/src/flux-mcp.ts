@@ -3,7 +3,6 @@ import { guards } from '@flux/protocol';
 import { createInterface } from 'node:readline';
 
 import { DaemonError } from './daemon-error.ts';
-import { runHelp } from './help/run-help.ts';
 import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
 import { mcpProgress } from './mcp-progress.ts';
@@ -11,10 +10,9 @@ import { prTools } from './pr-tools.ts';
 import { runAgentHook } from './run-agent-hook.ts';
 import { tierTools } from './tier-tools.ts';
 
-// The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_help and flux_pr
-// (pr-tools.ts, ADR 0063 § 7) to the agent, with the tier's own tools (tier-tools.ts). All but
-// flux_help forward to the daemon over the control socket; flux_help answers LOCALLY from the
-// bundled manual (help/manual.ts) with no round-trip. A call the client cancels (MCP
+// The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_pr (pr-tools.ts, ADR
+// 0063 § 7) to the agent, with the tier's own tools (tier-tools.ts). Each forwards to the daemon
+// over the control socket. A call the client cancels (MCP
 // `notifications/cancelled`) gets no response; flux_pr's also drops its control connection, so the
 // daemon's side ends too (the wait for a first read stops). A daemon restart under a
 // call is told apart from a refusal (control-lost.ts): the tool says the call may not have
@@ -28,6 +26,10 @@ import { tierTools } from './tier-tools.ts';
 // guard's PreToolUse hook (§ 6.5, compaction-guard/run-tool-hook.ts), run once per tool call.
 
 const { isString, isRecord } = guards;
+
+// ADR 0063 § 10.1: the manual is a file every role card names, read with the agent's own tools.
+const helpRemoved =
+  'flux_help was removed in Flux 2.0: read the Flux manual at the path in the role card of your prompt.';
 
 const compactRemoved =
   'flux_compact was removed in Flux 2.0: Flux compacts your context itself at the end of a turn. When it warns you, save your notes to .flux/state.md and finish your turn as usual.';
@@ -48,24 +50,6 @@ const manager = process.argv.slice(2).includes('--manager');
 const managed = process.argv.slice(2).includes('--managed');
 const control = mcpControl(socketPath);
 
-const floorTools = [
-  {
-    name: 'flux_help',
-    description:
-      'Look something up in the flux operator manual and get back just the relevant slice, so you need not hold the whole manual in context. Answers locally and instantly. Omit the query for an overview and the list of topics; ask for "what\'s new" for recent changes.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        query: {
-          type: 'string',
-          description: "What to look up, e.g. 'how do I pair a device'.",
-        },
-      },
-    },
-  },
-  ...prTools.definitions,
-];
-
 // `signal` aborts when the client cancels the call. The PR tools pass it on, so the daemon's side
 // ends too: the wait stops.
 const callFloorTool = async (
@@ -76,20 +60,17 @@ const callFloorTool = async (
   const input = isRecord(args) ? args : {};
   // Removed in 2.0 (ADR 0063 § 6.1): the daemon compacts, so an agent on an old prompt is told why.
   if (name === 'flux_compact') throw new DaemonError('bad_params', compactRemoved);
+  if (name === 'flux_help') throw new DaemonError('bad_params', helpRemoved);
   const removed = removedTool(name, managed);
   if (removed !== null) throw new DaemonError('bad_params', removed);
   const tiered = tierTools.call(control, session, managed)(name, input);
   if (tiered !== null) return tiered;
   if (isString(name) && prTools.names.includes(name))
     return prTools.call(control, session)(name, input, signal);
-  // Answered locally from the bundled manual: no control-socket round-trip, no daemon needed.
-  if (name === 'flux_help') {
-    return runHelp(isString(input['query']) ? input['query'] : '');
-  }
   throw new DaemonError('bad_params', `unknown tool ${String(name)}`);
 };
 
-const floor = [...floorTools, ...tierTools.listed(managed)];
+const floor = [...prTools.definitions, ...tierTools.listed(managed)];
 const tools = manager ? managerTools.tools : floor;
 const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<string> = manager
   ? managerTools.callTool(control, session)

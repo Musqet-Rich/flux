@@ -3,20 +3,12 @@ import type { SessionSummary } from '@flux/protocol';
 import { treeIndex } from '../tree/tree-index.ts';
 
 // The lines a session in the manager tree gets appended to its system prompt at each spawn (ADR
-// 0042 §§ 1, 3, 6, 8, 18, 22), after the Flux prompt and before its Agent's role. A routed child
-// (one whose parent is a live session) learns its depth and the report format; a captain also
+// 0042 §§ 1, 3, 6, 8, 18, 22), after the role card (role-card.ts, ADR 0063 § 10.2, which carries
+// the report rule and the broadcast rule) and before its Agent's role. A routed child (one whose
+// parent is a live session) learns its depth and its manager's id; a captain also
 // learns to end its turn on CI or a review, its PR subscription waking it (§ 22, ADR 0063
 // § 7). A `chain` manager learns how wakes work and the § 18 role lines for its rank. A session outside the tree gets nothing, so with the chain gate off every
 // prompt is what it was.
-
-// ADR 0063 §§ 4, 5.1: the report is the typed flux_report, and its two fields alone wake.
-const report =
-  'End every turn with one flux_report, replies to the operator included: kind done when your ' +
-  'task is complete, blocked when you cannot go on, question when you need an answer, progress ' +
-  'otherwise; needs none, manager, or operator when the operator must decide. A done, blocked ' +
-  'or question report, or any needs other than none, wakes your manager; plain progress with ' +
-  'needs none waits in its digest. Nothing in status or next is read for that, so say what ' +
-  'you need in the fields. Your reply still carries the same status.';
 
 // § 22: a captain that ends its turn with nothing running while it waits is reported idle. Its PR
 // subscription (ADR 0063 § 7) is its watch: it ends the turn, and the daemon wakes it when the PR
@@ -73,8 +65,6 @@ const general = [
     'own, rather than ending your turn with nothing running.',
   'Send done only when a phase is complete, not after each dispatch.',
   "Relay the operator's answer to a captain's question promptly.",
-  'A message labelled "Broadcast from <session> to N sessions" went to several sessions at ' +
-    'once: act on it yourself and do not relay it to the sessions under you.',
 ].join('\n');
 
 // Its parent, unless archived: the manager its reports go to. A `down` parent still counts, since
@@ -99,8 +89,7 @@ export const chainPrompt = (
   const manager = self.chain === true;
   if (parent === undefined && !manager) return undefined;
   const depth = `You are at depth ${String(tree.depth(session))} of the Flux command chain (the field marshal is 0).`;
-  const reports =
-    parent === undefined ? [] : [`You report to manager session ${parent.session}. ${report}`];
+  const reports = parent === undefined ? [] : [`You report to manager session ${parent.session}.`];
   const isMarshal = self.parent === undefined;
   const rank = isMarshal ? marshal : general;
   const block = isMarshal ? `${wakes}\n${marshalWakes}` : wakes;

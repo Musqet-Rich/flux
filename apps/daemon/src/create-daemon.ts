@@ -104,6 +104,8 @@ interface Parts {
   push: Notifier['push'];
   // Tells each session a self-update stopped, after its start (ADR 0048).
   update: Pick<DaemonUpdate, 'tell'>;
+  // Writes the manual every role card names (help/manual-file.ts), before any agent spawns.
+  writeManual: () => void;
   // The push schedule's tick (ADR 0060 § 2), run from the start until the stop.
   pushes: Pick<PushSchedule, 'start' | 'stop'>;
 }
@@ -130,6 +132,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
   try {
     // First-run seed of the default Agents (Help); idempotent, daemon-only (ADR 0008).
     parts.services.settings.seedDefaults();
+    // Under the lock, so a second daemon refused it never rewrites the running one's manual.
+    parts.writeManual();
     // Settling, then ADR 0042 § 12's routing work, before any held write is resumed.
     const settled = parts.services.settle(parts.push);
     // Writes a self-update left held are delivered once settling is done (ADR 0042 § 20).
@@ -412,7 +416,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);
-  const sinks = { ...services, update, ...pushSlots(pushes) };
+  const sinks = { ...services, update, crashes: notifier.exited, ...pushSlots(pushes) };
   const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({
     ...sinks,
@@ -424,9 +428,9 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     // A getter for `ctx` (declared below), so the manager ops (ADR 0025) resolve it lazily.
     ctx: () => ctx,
   });
-  const { agents, pool, forget } = createAgentCommands({ ...config, controlSocket: control.path });
-  const exits = { ...sinks, crashes: notifier.exited };
-  const supervisors = buildSupervisors(exits, pool, emit, emitEphemeral, config.closeGraceMs);
+  const commands = createAgentCommands({ ...config, controlSocket: control.path });
+  const { agents, pool, forget, writeManual } = commands;
+  const supervisors = buildSupervisors(sinks, pool, emit, emitEphemeral, config.closeGraceMs);
   connectDelivery(services, { emit, supervisor: supervisors.get, push: notifier.push }, config);
   connectPrWakes(services, () => supervisors);
   const ctx = daemonContext(services, config, {
@@ -449,6 +453,6 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     onChannelGone: presence.gone,
   });
   const parts = { services, supervisors, transport, control, gate, agents, shell, update, pushes };
-  const daemon = assemble({ ...parts, push: notifier.push });
+  const daemon = assemble({ ...parts, push: notifier.push, writeManual });
   return daemon;
 };

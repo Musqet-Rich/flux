@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { helpLookup } from './help-lookup.ts';
 import type { ManualSection } from './manual.ts';
 import { helpManual } from './help-manual.ts';
-import { manual } from './manual.ts';
+import { manualSections as manual } from './manual-sections.ts';
 
 const sample: ManualSection[] = [
   { title: 'Overview', body: 'a general intro about the whole tool' },

@@ -10,7 +10,11 @@ import { hasManager } from './tree/has-manager.ts';
 
 // The text after the Flux prompt (appended-prompt.ts).
 const appended = (options: SpawnOptions, record: SessionRecord): string | undefined =>
-  appendedPrompt(options.sessions, record, options.settings?.get().sharedFolder);
+  appendedPrompt(options.sessions, record, {
+    sharedFolder: options.settings?.get().sharedFolder,
+    manual: options.manual,
+    chainGate: options.chainGate,
+  });
 
 // Whether the session has a manager now (tree/has-manager.ts): it gets flux_report (ADR 0063
 // § 4), decided afresh at each spawn, respawn and resume, so a move in or out of the tree lands at

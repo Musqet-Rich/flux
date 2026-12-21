@@ -15,6 +15,15 @@ const operatorReply =
   'Your reply is your status, whether or not the operator is watching: say in it when the task ' +
   'is complete or you cannot proceed. No tool call is needed to end a turn.';
 
+// The role card a top-level session that opens nothing gets (chain-floor/role-card.ts); the pool
+// here names no manual, so the card has no manual line.
+const soloCard = [
+  'Your role: a top-level session: the operator manages you directly. You open nothing.',
+  'Your tools: flux_pr, flux_choices, flux_push.',
+  'You have no report tool: your reply is your status to the operator, and flux_push rings ' +
+    'their phone when they are needed now.',
+].join('\n');
+
 // A spawn reads the session's place in the tree (ADR 0042): `fm` and `fm2` are `chain` managers,
 // `cap` a captain under `fm`, `solo` outside the tree. The fake agents record their argv, so the
 // appended prompt is seen as the agent gets it; opencode's is what its config is written with.
@@ -28,7 +37,10 @@ afterEach(() => {
   delete process.env['FLUX_FAKE_FIXTURE'];
 });
 
-const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
+const setup = async (
+  solo: 'claude' | 'pi' | 'opencode' = 'claude',
+  gate: { chainGate?: boolean } = {},
+) => {
   const worktree = await tempWorktree();
   const argsFile = `${worktree}-args.json`;
   process.env['FLUX_FAKE_ARGS_FILE'] = argsFile;
@@ -63,6 +75,7 @@ const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
     emit: () => {},
     emitEphemeral: () => {},
     closeGraceMs: 200,
+    ...gate,
   });
   // The argv the agent was last started with, waiting for this start's write.
   const prompt = async (): Promise<string> => {
@@ -96,6 +109,17 @@ test('a chain manager spawns with its manager server and the reply-is-status pro
   await pool.closeAll();
 });
 
+test("the pool's chain gate reaches the role card: closed, the Director gets a plain manager's", async () => {
+  const open = await setup();
+  await open.pool.get(open.sessions.get('fm')).send('go');
+  expect(await open.prompt()).toContain('\n\nYour role: Director,');
+  await open.pool.closeAll();
+  const closed = await setup('claude', { chainGate: false });
+  await closed.pool.get(closed.sessions.get('fm')).send('go');
+  expect(await closed.prompt()).toContain('\n\nYour role: a manager outside the tiers.');
+  await closed.pool.closeAll();
+});
+
 test('a re-parented captain respawns with its new parent, from the same supervisor', async () => {
   const { db, sessions, pool, prompt, argsFile } = await setup();
   const supervisor = pool.get(sessions.get('cap'));
@@ -115,11 +139,12 @@ test('a re-parented captain respawns with its new parent, from the same supervis
 });
 
 // ADR 0049: a session with no live parent is told its reply to the operator is the status.
-test('a pi session outside the tree gets the operator-reply line, then its role', async () => {
+// ADR 0063 § 10.2: its role card comes first.
+test('a pi session outside the tree gets its card, the operator-reply line, then its role', async () => {
   const { sessions, pool, prompt } = await setup('pi');
   await pool.get(sessions.get('solo')).send('go');
   expect(await prompt()).toMatch(/\n\nROLE$/u);
-  expect(await prompt()).toContain(`as well.\n\n${operatorReply}\n\nROLE`);
+  expect(await prompt()).toContain(`as well.\n\n${soloCard}\n\n${operatorReply}\n\nROLE`);
   await pool.closeAll();
 });
 
@@ -129,6 +154,6 @@ test('an opencode session outside the tree writes its config with the line befor
     .get(sessions.get('solo'))
     .send('go')
     .catch(() => {});
-  expect(configs).toEqual([`solo role=${operatorReply}\n\nROLE`]);
+  expect(configs).toEqual([`solo role=${soloCard}\n\n${operatorReply}\n\nROLE`]);
   await pool.closeAll();
 });

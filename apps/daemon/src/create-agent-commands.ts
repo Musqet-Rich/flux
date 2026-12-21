@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createMcpConfig } from './create-mcp-config.ts';
 import type { SupervisorPoolOptions } from './create-supervisor-pool.ts';
 import { detectAgents } from './detect-agents.ts';
+import { manualFile } from './help/manual-file.ts';
 import { createOpencodeConfig } from './opencode/create-opencode-config.ts';
 import { piExtensionPath } from './pi/pi-extension-path.ts';
 import { agentHookSettings } from './agent-hook-settings.ts';
@@ -30,11 +31,22 @@ export interface AgentCommands {
   agents: HarnessKind[];
   pool: Pick<
     SupervisorPoolOptions,
-    'claudeCommand' | 'claudeDir' | 'pi' | 'opencode' | 'mcpConfig' | 'hookSettings' | 'env'
+    | 'claudeCommand'
+    | 'claudeDir'
+    | 'pi'
+    | 'opencode'
+    | 'mcpConfig'
+    | 'hookSettings'
+    | 'env'
+    | 'manual'
+    | 'chainGate'
   >;
   // Drops what the agent kept for a session once it is archived: pi's session file (Claude's
   // transcript stays; ADR 0007 reads it as a source).
   forget: (session: string) => void;
+  // Writes the manual the pool's `manual` names (help/manual-file.ts); the daemon calls it at
+  // each start, under its lock, before any agent spawns.
+  writeManual: () => void;
 }
 
 // pi names session files `<timestamp>_<id>.jsonl` under one directory per cwd; the Flux session
@@ -63,11 +75,16 @@ export const createAgentCommands = (input: AgentCommandsInput): AgentCommands =>
   forget: (session) => {
     forgetPiSession(join(input.dataDir, 'pi-sessions'), session);
   },
+  writeManual: () => {
+    manualFile.write(input.dataDir);
+  },
   pool: {
     ...(input.claudeCommand === undefined ? {} : { claudeCommand: input.claudeCommand }),
     claudeDir: input.claudeDir,
     mcpConfig: createMcpConfig({ dataDir: input.dataDir, controlSocket: input.controlSocket }),
     hookSettings: agentHookSettings(input.controlSocket, input.chainGate),
+    manual: manualFile.path(input.dataDir),
+    ...(input.chainGate === undefined ? {} : { chainGate: input.chainGate }),
     pi: {
       sessionDir: join(input.dataDir, 'pi-sessions'),
       extension: piExtensionPath(),

@@ -64,7 +64,7 @@ export interface HarnessConfig {
 // An Agent's tool policy (ADR 0023 § 4/§ 5). `all` is today's behaviour (the full toolset, no
 // tools flag). `allow`/`deny` carry a non-empty `list` of loose tool names (built-ins like `Bash`,
 // `Edit`; suggested, not an enum). `none` removes every non-Flux tool. `list` is omitted for
-// `all`/`none`. The Flux tools (`flux_help`, `flux_pr`, and `flux_report` or `flux_choices`/`flux_push`) stay available in every mode — the box
+// `all`/`none`. The Flux tools (`flux_pr`, and `flux_report` or `flux_choices`/`flux_push`) stay available in every mode — the box
 // keeps them out of any denylist and they survive `none` (they ride on `--mcp-config`, § 5).
 export type ToolsMode = 'all' | 'allow' | 'deny' | 'none';
 

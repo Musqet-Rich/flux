@@ -1,8 +1,7 @@
 import type { ManualSection } from './manual.ts';
 
-// A pure, dependency-free lookup over the bundled manual (manual.ts). Shared by every help surface:
-// the `flux help` CLI, the `flux_help` MCP tool and the seeded Help Agent all call it, so the answer
-// is identical wherever it is asked. No query returns an overview plus the list of topics; a query
+// A pure, dependency-free lookup over the bundled manual's sections (manual.ts), for the `flux help`
+// CLI (run-help.ts). Agents read the manual file instead (manual-file.ts). No query returns an overview plus the list of topics; a query
 // ranks sections by a transparent scorer — a match in the title outweighs a keyword match, which
 // outweighs a body match — and returns the best few as plain text. Deterministic, no fuzzy search.
 

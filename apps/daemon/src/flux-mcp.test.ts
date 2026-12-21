@@ -17,7 +17,6 @@ let socketPath: string;
 let control: ControlSocket;
 let requests: ControlRequest[];
 const floorNames = [
-  'flux_help',
   'flux_pr',
   // A server started without --managed is a top-level session's (ADR 0063 § 3).
   'flux_choices',
@@ -145,20 +144,13 @@ test('flux_file_send is not listed and calling it is an unknown tool', async () 
   server.close();
 });
 
-test('flux_help answers locally from the bundled manual and makes no control request', async () => {
+test('flux_help is gone and names the manual, with no control request (ADR 0063 § 10.1)', async () => {
   const server = start();
-  const helped = await server.call('tools/call', {
-    name: 'flux_help',
-    arguments: { query: 'how do I pair a device' },
+  const called = await server.call('tools/call', { name: 'flux_help', arguments: {} });
+  expect(called['result']).toMatchObject({
+    isError: true,
+    content: [{ type: 'text', text: expect.stringContaining('read the Flux manual') }],
   });
-  expect(helped['result']).toMatchObject({
-    content: [{ type: 'text', text: expect.stringContaining('Pairing a device') }],
-  });
-  const overview = await server.call('tools/call', { name: 'flux_help', arguments: {} });
-  expect(overview['result']).toMatchObject({
-    content: [{ type: 'text', text: expect.stringContaining('Topics') }],
-  });
-  // The whole point: it is answered in-process, so nothing reached the control socket.
   expect(requests).toEqual([]);
   server.close();
 });
