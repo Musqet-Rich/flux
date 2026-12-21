@@ -98,7 +98,7 @@ export type ControlRequest =
   | { type: 'stop.check'; session: string }
   // The compaction guard's PreToolUse hook (ADR 0063 § 6.5): may the running turn make this call?
   // `path` is the call's `file_path`, when it names one.
-  | { type: 'tool.check'; session: string; tool: string; path?: string }
+  | { type: 'tool.check'; session: string; tool: string; path?: string; subagent?: boolean }
   // flux_pr (pr-control.ts, ADR 0063 § 7): one PR's last polled state, subscribing the caller.
   // `repo` is `owner/name`; `timeoutMs` (held to 90 seconds) bounds the wait for a first read.
   | { type: 'pr.status'; session: string; repo: string; number: number; timeoutMs?: number }
@@ -233,7 +233,12 @@ const isRequest = (v: unknown): v is ControlRequest => {
     case 'stop.check':
       return filled(v['session']);
     case 'tool.check':
-      return filled(v['session']) && filled(v['tool']) && isOptional(v['path'], isString);
+      return (
+        filled(v['session']) &&
+        filled(v['tool']) &&
+        isOptional(v['path'], isString) &&
+        isOptional(v['subagent'], isBoolean)
+      );
     case 'pair':
       return true;
     case 'devices.rm':

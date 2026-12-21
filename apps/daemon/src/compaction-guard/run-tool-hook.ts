@@ -35,6 +35,7 @@ const decide = async (args: readonly string[], text: string): Promise<string> =>
     session,
     tool: input['tool_name'],
     ...(isString(path) ? { path } : {}),
+    ...(isString(input['agent_id']) ? { subagent: true } : {}),
   });
   const reason = isRecord(reply) ? reply['deny'] : undefined;
   return isString(reason) ? denial(reason) : '';

@@ -134,10 +134,15 @@ const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
 
 // A warning not acted on at its turn's end waits for one more turn (the warning's own, when it
 // came after the turn's last call), then goes: a later turn over the threshold is warned afresh.
+// The turn it waits for starts a fresh grace, so a turn the operator's write started is not
+// refused from its first call.
 const carry = (s: Seq): void => {
   if (s.warned === null) return;
   if (s.warned.carried) s.warned = null;
-  else s.warned.carried = true;
+  else {
+    s.warned.carried = true;
+    s.warned.calls = 0;
+  }
 };
 
 // A reading in a running turn that leaves the level above `nudged` sends the warning into that turn
@@ -164,12 +169,16 @@ const warn = async (s: Seq): Promise<void> => {
   }
 };
 
-// One tool call the compaction guard checks (ADR 0063 § 6.5), counted against the warning.
+// One tool call the compaction guard checks (ADR 0063 § 6.5), counted against the warning. The
+// guard acts only while a warning is pending, whose turn's end starts the compaction: over the
+// deny mark with none (a compaction that failed, an interrupted one, a nudge skipped) nothing
+// would compact, and a turn denied every tool would stay so.
 const toolCalled = (s: Seq): { sinceWarning: number | null; overDeny: boolean } => {
-  if (s.limits.warns !== true || managed(s)) return { sinceWarning: null, overDeny: false };
-  if (s.warned !== null) s.warned.calls += 1;
-  const overDeny = s.host.tracker.overDeny(s.host.session);
-  return { sinceWarning: s.warned?.calls ?? null, overDeny };
+  if (s.limits.warns !== true || managed(s) || s.warned === null) {
+    return { sinceWarning: null, overDeny: false };
+  }
+  s.warned.calls += 1;
+  return { sinceWarning: s.warned.calls, overDeny: s.host.tracker.overDeny(s.host.session) };
 };
 
 // The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is

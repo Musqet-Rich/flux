@@ -7,7 +7,7 @@ const { decide } = guardVerdict;
 
 const facts = (over: Partial<GuardFacts> = {}): GuardFacts => ({
   tool: 'Bash',
-  notesWrite: false,
+  notesCall: false,
   managed: true,
   sinceWarning: null,
   overDeny: false,
@@ -43,7 +43,7 @@ test('a top-level session is denied every tool, the Flux ones included', () => {
 });
 
 test('the notes write always passes, and nothing is denied when nothing is due', () => {
-  expect(decide(facts({ tool: 'Write', notesWrite: true, overDeny: true }))).toEqual({});
-  expect(decide(facts({ managed: false, notesWrite: true, sinceWarning: 9 }))).toEqual({});
+  expect(decide(facts({ tool: 'Write', notesCall: true, overDeny: true }))).toEqual({});
+  expect(decide(facts({ managed: false, notesCall: true, sinceWarning: 9 }))).toEqual({});
   expect(decide(facts())).toEqual({});
 });

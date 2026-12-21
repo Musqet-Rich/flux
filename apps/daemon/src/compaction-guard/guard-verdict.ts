@@ -2,14 +2,15 @@
 // running turn is about to make is denied, so a turn that never ends still reaches the
 // compaction at a tool boundary rather than being killed mid-work. From the compaction warning a
 // grace of 5 calls passes; past it, and at once over the deny threshold, every call is denied
-// but the report and the notes write. A top-level session has no `flux_report`, so it is denied
+// but the report and the notes write (with the read Claude needs before it). A top-level session has no `flux_report`, so it is denied
 // every tool but the notes write and ends its turn with a reply.
 
 export interface GuardFacts {
   // The tool's name as Claude gives it (`Bash`, `mcp__flux__flux_report`).
   tool: string;
-  // The call writes the session's notes file (`.flux/state.md`), which the compaction reads.
-  notesWrite: boolean;
+  // The call reads or writes the session's notes file (`.flux/state.md`), which the compaction
+  // reads.
+  notesCall: boolean;
   // The session has a manager, so it reports with `flux_report`.
   managed: boolean;
   // Calls checked since the warning went into the turn, this one included; null when no warning
@@ -43,7 +44,7 @@ const due = (f: GuardFacts): boolean =>
   f.overDeny || (f.sinceWarning !== null && f.sinceWarning > grace);
 
 const decide = (f: GuardFacts): GuardVerdict => {
-  if (f.notesWrite || !due(f)) return {};
+  if (f.notesCall || !due(f)) return {};
   if (!f.managed) return { deny: topLevelText };
   return reportTools.has(f.tool) ? {} : { deny: managedText };
 };

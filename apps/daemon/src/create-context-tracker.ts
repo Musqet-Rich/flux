@@ -306,7 +306,13 @@ const nudgeDue = (tr: Tracker, session: string): boolean => {
 const overDeny = (tr: Tracker, session: string): boolean => {
   const c = tr.options.sessions.context(session);
   if (c.held !== null || c.tokens === null) return false;
-  const deny = tr.options.settings.get().contextDenyTokens ?? denyDefault;
+  const flux = tr.options.settings.get();
+  const deny =
+    flux.contextDenyTokens ??
+    denyDefault(
+      flux.contextHighTokens ?? contextLevel.defaults.high,
+      flux.contextRedTokens ?? contextLevel.defaults.red,
+    );
   const cap = c.window === null ? deny : Math.min(deny, Math.floor(c.window * 0.85));
   return c.tokens > cap;
 };

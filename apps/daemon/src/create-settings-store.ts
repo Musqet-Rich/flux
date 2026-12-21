@@ -96,7 +96,6 @@ const defaults = (reposDir: string, sharedFolder: string): FluxSettings => ({
   notifyOnDone: false,
   contextHighTokens: contextLevel.defaults.high,
   contextRedTokens: contextLevel.defaults.red,
-  contextDenyTokens: denyDefault,
   ...quietDefaults,
 });
 
@@ -179,7 +178,7 @@ const parseChainAgents = (value: unknown): string[] => {
 };
 
 // Field by field, so a stored row from another build carries nothing unknown into the result.
-const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings => ({
+const fields = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings => ({
   reposDir: patch.reposDir ?? base.reposDir,
   defaultHarness: patch.defaultHarness ?? base.defaultHarness,
   notifyOnAsk: patch.notifyOnAsk ?? base.notifyOnAsk,
@@ -188,7 +187,6 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
   contextHighTokens:
     patch.contextHighTokens ?? base.contextHighTokens ?? contextLevel.defaults.high,
   contextRedTokens: patch.contextRedTokens ?? base.contextRedTokens ?? contextLevel.defaults.red,
-  contextDenyTokens: patch.contextDenyTokens ?? base.contextDenyTokens ?? denyDefault,
   // null is a value here (no quiet hours, not muted), so only an absent key keeps the base.
   quietHours: patch.quietHours === undefined ? (base.quietHours ?? null) : patch.quietHours,
   mutedUntil: patch.mutedUntil === undefined ? (base.mutedUntil ?? null) : patch.mutedUntil,
@@ -201,6 +199,17 @@ const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings =
     : { sharedFolder: patch.sharedFolder ?? base.sharedFolder }),
 });
 
+// The deny mark left unset follows amber and red (deny-default.ts), so it is never stored by
+// a save that did not set it.
+const merge = (base: FluxSettings, patch: Partial<FluxSettings>): FluxSettings => {
+  const high = patch.contextHighTokens ?? base.contextHighTokens ?? contextLevel.defaults.high;
+  const red = patch.contextRedTokens ?? base.contextRedTokens ?? contextLevel.defaults.red;
+  return {
+    ...fields(base, patch),
+    contextDenyTokens: patch.contextDenyTokens ?? base.contextDenyTokens ?? denyDefault(high, red),
+  };
+};
+
 // The floors keep both levels meaningful: high at least 50k, red above high and at least 120k
 // (so a manager's later compaction trigger, red less 20k, never falls below 100k). A patch that
 // sets one is judged against the stored value of the other (ADR 0042 § 20). The guard's deny
@@ -211,7 +220,7 @@ const minRed = 120_000;
 const checkThresholds = (stored: FluxSettings, patch: Partial<FluxSettings>): void => {
   const high = patch.contextHighTokens ?? stored.contextHighTokens ?? contextLevel.defaults.high;
   const red = patch.contextRedTokens ?? stored.contextRedTokens ?? contextLevel.defaults.red;
-  const deny = patch.contextDenyTokens ?? stored.contextDenyTokens ?? denyDefault;
+  const deny = patch.contextDenyTokens ?? stored.contextDenyTokens ?? denyDefault(high, red);
   if (high < minHigh)
     throw new DaemonError('bad_params', 'contextHighTokens must be at least 50000');
   if (red < minRed) throw new DaemonError('bad_params', 'contextRedTokens must be at least 120000');
@@ -222,6 +231,15 @@ const checkThresholds = (stored: FluxSettings, patch: Partial<FluxSettings>): vo
     throw new DaemonError('bad_params', 'contextDenyTokens must be above contextHighTokens');
   }
 };
+
+// A deny mark equal to the one amber and red give (an unchanged form sending it back) stays
+// unstored, so it keeps following them.
+const followsLevels = (next: FluxSettings): boolean =>
+  next.contextDenyTokens ===
+  denyDefault(
+    next.contextHighTokens ?? contextLevel.defaults.high,
+    next.contextRedTokens ?? contextLevel.defaults.red,
+  );
 
 const isDirectory = (path: string): boolean => {
   try {
@@ -303,30 +321,49 @@ const read = (base: FluxSettings, value: (row: string) => unknown): FluxSettings
     ...parseDeny(value(denyKey)),
   });
 
-export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
-  const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
-  const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
-  const base = defaults(options.reposDir, options.sharedFolder ?? defaultShared());
-  const value = (row: string): unknown => select.get(row)?.['value'];
+// The stored settings with the deny mark only when one was saved, so a save that moves amber or
+// red moves an unset mark with them.
+const fluxRows = (
+  base: FluxSettings,
+  value: (row: string) => unknown,
+  upsert: StatementSync,
+): Pick<SettingsStore, 'get' | 'check' | 'set'> => {
   const get = (): FluxSettings => read(base, value);
-  const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
+  const stored = (): FluxSettings => {
+    const { contextDenyTokens: _derived, ...rest } = get();
+    const deny = parseDeny(value(denyKey)).contextDenyTokens;
+    return deny === undefined ? rest : { ...rest, contextDenyTokens: deny };
+  };
   return {
     get,
     check: (patch) => {
       clean(patch);
-      checkThresholds(get(), patch);
+      checkThresholds(stored(), patch);
     },
     set: (patch) => {
-      checkThresholds(get(), patch);
-      const next = merge(get(), clean(patch));
+      const now = stored();
+      checkThresholds(now, patch);
+      const next = merge(now, clean(patch));
       const rows = split(next);
       upsert.run(key, rows.flux);
       upsert.run(thresholdsKey, rows.thresholds);
       upsert.run(quietKey, rows.quiet);
       upsert.run(sharedKey, rows.shared);
-      upsert.run(denyKey, rows.deny);
+      if (now.contextDenyTokens !== undefined || !followsLevels(next))
+        upsert.run(denyKey, rows.deny);
       return next;
     },
+  };
+};
+
+export const createSettingsStore = (options: SettingsStoreOptions): SettingsStore => {
+  const select = options.db.prepare('SELECT value FROM settings WHERE key = ?');
+  const upsert = options.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+  const base = defaults(options.reposDir, options.sharedFolder ?? defaultShared());
+  const value = (row: string): unknown => select.get(row)?.['value'];
+  const getAgents = (): AgentSpec[] => parseAgents(select.get(agentsKey)?.['value']);
+  return {
+    ...fluxRows(base, value, upsert),
     getAgents,
     setAgents: (agents) => {
       upsert.run(agentsKey, JSON.stringify(agents));

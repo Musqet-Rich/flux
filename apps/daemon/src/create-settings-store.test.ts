@@ -85,17 +85,14 @@ test('context thresholds have floors and red stays above high, against the store
   expect(store.get().contextHighTokens).toBe(200_000);
 });
 
-// ADR 0063 § 6.5: the deny mark need only be above high, judged against the stored high; it is
-// not tied to red, and a refused patch writes nothing.
+// ADR 0063 § 6.5: a set deny mark need only be above high, judged against the stored high; it is
+// not tied to red, and a refused patch writes nothing. An unset one follows amber and red.
 test('the deny mark stays above high, against the stored high, and survives a reopen', () => {
   const db = openDatabase(':memory:');
   const store = createSettingsStore({ db, reposDir: '/r' });
   expect(() => store.set({ contextDenyTokens: 150_000 })).toThrow(
     'contextDenyTokens must be above contextHighTokens',
   );
-  expect(() => {
-    store.check({ contextHighTokens: 200_000 });
-  }).toThrow('contextDenyTokens must be above contextHighTokens');
   expect(store.get().contextDenyTokens).toBe(200_000);
   // Below red is fine: the guard's mark is independent of the levels.
   expect(store.set({ contextHighTokens: 60_000, contextDenyTokens: 61_000 })).toMatchObject({
@@ -112,6 +109,21 @@ test('the deny mark stays above high, against the stored high, and survives a re
   });
   expect(createSettingsStore({ db, reposDir: '/r' }).get().contextDenyTokens).toBe(61_000);
   expect(() => store.set({ contextHighTokens: 61_000 })).toThrow('contextDenyTokens');
+});
+
+// A box whose amber was at or above 200k before the guard came keeps saving its settings: the
+// unset mark sits at red, moves with it, and is not stored by a save that only sends it back.
+test('an unset deny mark follows amber and red, and is never stored by a save', () => {
+  const db = openDatabase(':memory:');
+  const store = createSettingsStore({ db, reposDir: '/r' });
+  store.set({ contextHighTokens: 300_000, contextRedTokens: 400_000 });
+  expect(store.get().contextDenyTokens).toBe(400_000);
+  store.set({ notifyOnDone: true, contextDenyTokens: 400_000 });
+  store.set({ contextHighTokens: 100_000 });
+  expect(store.get().contextDenyTokens).toBe(200_000);
+  expect(
+    db.prepare('SELECT value FROM settings WHERE key = ?').get('compaction_deny'),
+  ).toBeUndefined();
 });
 
 // A daemon from before the thresholds rejects a `flux` row with keys it does not know and falls

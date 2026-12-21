@@ -53,10 +53,10 @@ interface Settings {
 const settingsOf = (session: string): Settings =>
   JSON.parse(String(agentHookSettings(socketPath, true)(store(), session))) as Settings;
 
-const fixture = async (): Promise<string[]> =>
+const fixture = async (name = 'pre-tool-hook'): Promise<string[]> =>
   (
     await readFile(
-      new URL('../../test/fixtures/claude/pre-tool-hook.hook-input.jsonl', import.meta.url),
+      new URL(`../../test/fixtures/claude/${name}.hook-input.jsonl`, import.meta.url),
       'utf8',
     )
   )
@@ -112,6 +112,16 @@ test('a write sends its file_path, and an allow prints nothing', async () => {
       tool: 'Write',
       path: expect.stringMatching(/\/\.flux\/state\.md$/u) as unknown as string,
     },
+  ]);
+});
+
+test("a subagent's call is sent as one; the main thread's is not", async () => {
+  const [main = '', sub = ''] = await fixture('subagent-tool-hook');
+  await run(main);
+  await run(sub);
+  expect(requests).toEqual([
+    { type: 'tool.check', session: 'solo', tool: 'Agent' },
+    { type: 'tool.check', session: 'solo', tool: 'Bash', subagent: true },
   ]);
 });
 
