@@ -47,12 +47,13 @@ const childrenOf = (sessions: SessionStore, caller: string): string[] =>
     .toSorted((a, b) => a.localeCompare(b));
 
 // ADR 0063 § 5.5's prefix. The sender is named as a wake line names a session, id then title, the
-// title on one line so it cannot start a line of its own.
+// title on one line so it cannot start a line of its own, and with no `"` to close the quote early.
 const labelOf = (sessions: SessionStore, caller: string, count: number): string => {
   const title = textLines(sessions.get(caller).title)
     .map((l) => l.trim())
     .filter((l) => l !== '')
-    .join(' ');
+    .join(' ')
+    .replaceAll('"', "'");
   const sender = title === '' ? caller : `${caller} "${title}"`;
   return `Broadcast from ${sender} to ${String(count)} sessions: act on it, do not relay it.`;
 };
@@ -121,9 +122,9 @@ const fan = async (
   send: (request: Send) => Promise<unknown>,
 ): Promise<unknown> => {
   const targets = targetsOf(sessions, request);
-  // One target is not a broadcast: it gets the text unchanged, as a single send would. A `/clear`
-  // or `/compact` is a command, run as written, so its copies never carry the label
-  // (manager/send-to-target.ts).
+  // One target is not a broadcast: it gets the text unchanged, as a single send would. A slash
+  // command is run as written, so its copies never carry the label (manager/send-to-target.ts).
+  // The count is the sessions it was addressed to, a refused one included.
   const label = targets.length > 1 ? labelOf(sessions, request.session, targets.length) : undefined;
   const results = await Promise.all(targets.map((target) => sendOne(send, request, target, label)));
   const count = (outcome: Outcome['outcome']): number =>

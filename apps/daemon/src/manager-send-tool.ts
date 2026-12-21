@@ -16,7 +16,7 @@ const children = 'children';
 const tool = {
   name: 'flux_send',
   description:
-    'Order sessions under you (never your own). `to` is one session id, a list of ids (duplicates and your own id are dropped, at most 20), or "children": every unarchived session under you. One session gets your text as written. When there are several, each gets it labelled "Broadcast from <you> to N sessions: act on it, do not relay it.", and one refused target does not stop the others. The agent runs the text as a user turn; `/clear` alone clears that session\'s context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting (sent while it is busy, it is queued for then). If a session\'s context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.',
+    'Order sessions under you (never your own). `to` is one session id, a list of ids (duplicates and your own id are dropped, at most 20), or "children": every unarchived session under you. One session gets your text as written. When there are several, each gets it labelled "Broadcast from <you> to N sessions: act on it, do not relay it." (N counts every session you named, a refused one included; a slash command goes unlabelled), and one refused target does not stop the others. The agent runs the text as a user turn; `/clear` alone clears that session\'s context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting (sent while it is busy, it is queued for then). If a session\'s context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.',
   inputSchema: {
     type: 'object',
     properties: {

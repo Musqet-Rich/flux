@@ -73,8 +73,8 @@ const general = [
     'own, rather than ending your turn with nothing running.',
   'Send done only when a phase is complete, not after each dispatch.',
   "Relay the operator's answer to a captain's question promptly.",
-  'A message that starts "Broadcast from" went to several sessions at once: act on it ' +
-    'yourself and do not relay it to the sessions under you.',
+  'A message labelled "Broadcast from <session> to N sessions" went to several sessions at ' +
+    'once: act on it yourself and do not relay it to the sessions under you.',
 ].join('\n');
 
 // Its parent, unless archived: the manager its reports go to. A `down` parent still counts, since

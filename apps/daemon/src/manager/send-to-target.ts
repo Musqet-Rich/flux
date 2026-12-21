@@ -1,6 +1,7 @@
 import { clipLine } from '../clip-line.ts';
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
+import { nudgeTexts } from '../nudge-texts.ts';
 import { sessionLifecycle } from '../session-lifecycle.ts';
 import { compactTarget } from './compact-target.ts';
 import { managerRefusals } from './manager-refusals.ts';
@@ -27,7 +28,10 @@ export const sendToTarget = async (
   if (compactTarget.isCompact(text))
     return compactTarget.compactTo(options, request, target, audit);
   const supervisor = options.supervisor(target);
-  const delivered = request.label === undefined ? text : `${request.label}\n\n${text}`;
+  // A broadcast's label goes before a message, never a slash command, which must stay one.
+  const { label } = request;
+  const delivered =
+    label === undefined || nudgeTexts.isCommand(text) ? text : `${label}\n\n${text}`;
   const seq = await supervisor.send(delivered, [], [], null, [], {
     manager: request.session,
   });
