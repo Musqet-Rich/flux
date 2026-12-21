@@ -132,7 +132,7 @@ test('the newest limit are shown, oldest first, and the result says more may mat
       'Events (kinds report, notify, reply, state; every session): 2, oldest first.',
       '--- 2026-12-04T09:00:01.000Z | s2 (Worker) | seq 2 | notify info\nn2',
       '--- 2026-12-04T09:00:02.000Z | s2 (Worker) | seq 3 | notify info\nn3',
-      '(Older events match too: the newest 2 are shown. The limit goes up to 200.)',
+      '(Older events match too: the newest 2 are shown.)',
     ].join('\n\n'),
   );
 });
@@ -142,7 +142,7 @@ test('exactly the limit matching says nothing of older events', async () => {
   log.append('s2', { type: 'notify', payload: { level: 'info', summary: 'only' } });
   expect(await read({ limit: 1 })).not.toContain('Older events');
   log.append('s2', { type: 'notify', payload: { level: 'info', summary: 'next' } });
-  expect(await read({ limit: 1 })).toContain('The limit goes up to 200.');
+  expect(await read({ limit: 1 })).toContain('Older events match too');
 });
 
 test('the oldest blocks past the output budget are left out, and the result says so', async () => {
@@ -159,7 +159,9 @@ test('the oldest blocks past the output budget are left out, and the result says
   );
   expect(text).not.toContain('| seq 1 |');
   expect(text).toContain('| seq 5 |');
-  expect(text).toContain('(1 older matching events left out to stay under 80000 characters;');
+  expect(text).toContain(
+    '(1 older matching events left out to stay under 80000 characters; read one session, with its target, to see further back.)',
+  );
 });
 
 test('the socket guard takes only well-formed requests', () => {

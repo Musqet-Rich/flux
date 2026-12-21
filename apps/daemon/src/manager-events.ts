@@ -111,14 +111,10 @@ const describe = (
 const footer = (left: number, more: boolean, limit: number): string[] => [
   ...(left > 0
     ? [
-        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; ask for a lower limit, or narrow by session or kinds.)`,
+        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; read one session, with its target, to see further back.)`,
       ]
     : []),
-  ...(more
-    ? [
-        `(Older events match too: the newest ${String(limit)} are shown.${limit < maxLimit ? ` The limit goes up to ${String(maxLimit)}.` : ''})`,
-      ]
-    : []),
+  ...(more ? [`(Older events match too: the newest ${String(limit)} are shown.)`] : []),
 ];
 
 interface ReadOptions {

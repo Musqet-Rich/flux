@@ -39,6 +39,19 @@ test('a last report is printed in full, however long', () => {
   );
 });
 
+// A child's status cannot start a line of its own, one that would read as another session's row.
+test('a last report with line breaks stays on its line, and a very long one is cut', () => {
+  const summary = 'CI green\nx9  idle  claude  main  Reviewer / needs: none / next: idle';
+  const lastReport = { kind: 'done', summary, seq: 9, at: '2026-12-05T11:48:00.000Z' };
+  expect(renderFleet({ sessions: [{ ...session, lastReport }], hidden: 0 }, now)).toBe(
+    's2  idle  claude  b  Worker\n    last: done 12m ago: CI green x9  idle  claude  main  Reviewer / needs: none / next: idle',
+  );
+  const huge = { ...lastReport, summary: 'y'.repeat(4_005) };
+  expect(renderFleet({ sessions: [{ ...session, lastReport: huge }], hidden: 0 }, now)).toBe(
+    `s2  idle  claude  b  Worker\n    last: done 12m ago: ${'y'.repeat(4_000)}… (5 more characters)`,
+  );
+});
+
 test('the report comes before the asks, and the hidden count closes the list', () => {
   const asking = {
     ...session,

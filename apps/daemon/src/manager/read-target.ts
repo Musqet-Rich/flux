@@ -8,19 +8,12 @@ import { chainScope } from './chain-scope.ts';
 import { readTurn } from './read-turn.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { sessionContext } from './session-context.ts';
+import { wholeLine } from './whole-line.ts';
 
 const readCap = 40;
 
 // A report, and a notify summary, which is often the child's report itself, is not clipped to 120
-// characters like the other digest lines: it is flattened to one line and kept whole up to this many characters.
-const notifyCap = 4_000;
-
-const notifyText = (summary: string): string => {
-  const flat = summary.replaceAll('\n', ' ');
-  return flat.length > notifyCap
-    ? `${flat.slice(0, notifyCap)}… (${String(flat.length - notifyCap)} more characters)`
-    : flat;
-};
+// characters like the other digest lines but kept whole on one line (whole-line.ts).
 
 // One line of a target's activity, roles and short text, for the read digest; null for events that
 // do not belong in a supervision summary. If-chains, not a switch, keep the union narrowing without
@@ -33,10 +26,10 @@ const digestLine = (event: FluxEvent): string | null => {
     return `tool: ${clipLine(event.payload.summary)}`;
   }
   if (event.type === 'notify')
-    return `notify (${event.payload.level}): ${notifyText(event.payload.summary)}`;
+    return `notify (${event.payload.level}): ${wholeLine(event.payload.summary)}`;
   if (event.type === 'report') {
     const { kind, status, needs, next } = event.payload;
-    return `report (${kind}): ${notifyText(`${status} / needs: ${needs} / next: ${next}`)}`;
+    return `report (${kind}): ${wholeLine(`${status} / needs: ${needs} / next: ${next}`)}`;
   }
   if (event.type === 'ask') return `ask: ${clipLine(event.payload.question)}`;
   if (event.type === 'ask.answered') return managerAsks.answeredLine(event);
