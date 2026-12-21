@@ -12,8 +12,8 @@ import { foldToolRuns } from './fold-tool-runs.ts';
 // stay outside it, after its row, and so does every reply it wrote: the agent logs each text
 // block as its own `msg.assistant` row, so a reply split by tool calls is several rows, and every
 // one is the manager talking to the operator. A turn with no notify or report (a Director's, or
-// one whose report lands in a later turn) still keeps them all: text is never folded, only the
-// wake text and tool calls are.
+// one whose report lands in a later turn) still keeps them all: text is never folded; tool calls
+// and the turn's other bookkeeping rows (its wake text, state changes) are.
 // Open, the row shows every row of the turn in log order. A message the turn did not take as its
 // own is the operator's: it is never folded, and the span ends at it, whatever the store said.
 // `keepFrom` is the caller's hold, as foldToolRuns': a span with a row from that seq on stays

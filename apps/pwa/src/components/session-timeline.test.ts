@@ -237,3 +237,23 @@ test("a wake turn's replies show under its fold before and after its notify", as
   expect(seqs(wrapper)).toEqual(['925', '928', '931', '932']);
   expect(replies(wrapper)).toEqual(['First.', 'Second.', 'Third.']);
 });
+
+// The reported case: a Director's wake turn makes a tool call, then writes its reply as the turn's
+// last text, and never reports. The reply shows below the fold's row.
+test("a wake turn's final text after tool calls shows with no report", async () => {
+  const log = [
+    at(ev('wake', { entries: ['e1'], superseded: [] }), 941),
+    at(ev('session.state', { state: 'running' }), 942),
+    at(ev('turn.started', { provenance: ['wake'], writes: [944] }), 943),
+    at(ev('msg.user', { text: '[flux wake] 1 entry' }), 944),
+    ...[...call(true), ...call(true)].map((row, i) => at(row, 945 + i)),
+    at(ev('msg.assistant', { text: 'Reply.' }), 949),
+    at(ev('session.state', { state: 'idle' }), 950),
+  ];
+  const wrapper = mountTimeline(log.filter((event) => event.type !== 'turn.started'));
+  await wrapper.setProps({ wakes: logFold.run(log, wakeTurns.fold).turns });
+  expect(wrapper.find('button.woke').exists()).toBe(true);
+  expect(seqs(wrapper)).toEqual(['949']);
+  expect(wrapper.findAll('details.fold')).toHaveLength(0);
+  expect(replies(wrapper)).toEqual(['Reply.']);
+});
