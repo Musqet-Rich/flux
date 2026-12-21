@@ -4,17 +4,16 @@ import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
-// `report: each | batch` on a `chain` manager's open and send (ADR 0042 § 6), and `brief` on its
-// read (§ 8). The modes are only stored here: the router reads them in a later slice. A plain 0025
-// manager's tools never offer either parameter, so one that names one anyway is refused rather
+// `report: each | batch` on a `chain` manager's open and send (ADR 0042 § 6). The modes are only stored here: the router reads them in a later slice. A plain 0025
+// manager's tools never offer the parameter, so one that names it anyway is refused rather
 // than silently ignored.
 
 // Whether the caller counts as a `chain` manager for these parameters: the gate is open and the
-// caller is `chain`. Every verb that takes `report` or `brief` asks this one helper.
+// caller is `chain`. Every verb that takes `report` asks this one helper.
 const chainCaller = (options: ManagerControlOptions, caller: SessionRecord): boolean =>
   (options.chainOpen?.() ?? chainGate.on) && caller.chain === true;
 
-const refusePlain = (chain: boolean, name: 'report' | 'brief', value: unknown): void => {
+const refusePlain = (chain: boolean, name: 'report', value: unknown): void => {
   if (value === undefined || chain) return;
   throw new DaemonError('bad_params', `${name} is only for chain managers`);
 };

@@ -9,9 +9,9 @@ import type { SessionSupervisor } from './create-session-supervisor.ts';
 import { managerEvents } from './manager-events.ts';
 import { openDatabase } from './open-database.ts';
 
-// flux_events_read through the real control handler and a real database: the caller's `manager`
-// flag gates it like every manager verb, it audits nothing, and it reads notify, reply and state
-// events with their payloads whole, filtered and bounded as asked.
+// flux_read with `full` through the real control handler and a real database: the caller's
+// `manager` flag gates it like every manager verb, it audits nothing, and it reads report, notify,
+// reply and state events with their payloads whole, filtered and bounded as asked.
 
 const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;
 
@@ -61,7 +61,7 @@ test('a non-manager or unknown caller is refused, and a manager read audits noth
   await expect(handle({ type: 'events.read', session: 'ghost' })).rejects.toThrow(/no session/u);
   await expect(read({ target: 'ghost' })).rejects.toThrow(/no session/u);
   expect(await read()).toBe(
-    'Events (kinds notify, reply, state; every session): 0, oldest first.\nNo matching events.',
+    'Events (kinds report, notify, reply, state; every session): 0, oldest first.\nNo matching events.',
   );
   expect(emitted).toEqual([]);
 });
@@ -74,13 +74,19 @@ test('reads every session oldest first, payloads whole, each under a header', as
   log.append('s3', { type: 'msg.assistant', payload: { text: 'Tests pass.\nAll 12.' } });
   log.append('s2', { type: 'notify', payload: { level: 'done', summary: report } });
   log.append('s3', { type: 'session.state', payload: { state: 'ended', reason: 'exit 1' } });
+  const next = `wait for CI ${'y'.repeat(3000)}`;
+  log.append('s2', {
+    type: 'report',
+    payload: { kind: 'done', status: 'PR #9 merged', needs: 'none', next },
+  });
   expect(await read()).toBe(
     [
-      'Events (kinds notify, reply, state; every session): 4, oldest first.',
+      'Events (kinds report, notify, reply, state; every session): 5, oldest first.',
       '--- 2026-12-04T09:00:00.000Z | s2 (Worker) | seq 1 | state running',
       '--- 2026-12-04T09:00:02.000Z | s3 (Tester) | seq 1 | reply\nTests pass.\nAll 12.',
       `--- 2026-12-04T09:00:03.000Z | s2 (Worker) | seq 3 | notify done\n${report}`,
       '--- 2026-12-04T09:00:04.000Z | s3 (Tester) | seq 2 | state ended: exit 1',
+      `--- 2026-12-04T09:00:05.000Z | s2 (Worker) | seq 4 | report done\nstatus: PR #9 merged\nneeds: none\nnext: ${next}`,
     ].join('\n\n'),
   );
 });
@@ -123,7 +129,7 @@ test('the newest limit are shown, oldest first, and the result says more may mat
   const text = await read({ limit: 2 });
   expect(text).toBe(
     [
-      'Events (kinds notify, reply, state; every session): 2, oldest first.',
+      'Events (kinds report, notify, reply, state; every session): 2, oldest first.',
       '--- 2026-12-04T09:00:01.000Z | s2 (Worker) | seq 2 | notify info\nn2',
       '--- 2026-12-04T09:00:02.000Z | s2 (Worker) | seq 3 | notify info\nn3',
       '(Older events match too: the newest 2 are shown. The limit goes up to 200.)',
@@ -148,7 +154,9 @@ test('the oldest blocks past the output budget are left out, and the result says
     });
   }
   const text = await read();
-  expect(text).toContain('Events (kinds notify, reply, state; every session): 4, oldest first.');
+  expect(text).toContain(
+    'Events (kinds report, notify, reply, state; every session): 4, oldest first.',
+  );
   expect(text).not.toContain('| seq 1 |');
   expect(text).toContain('| seq 5 |');
   expect(text).toContain('(1 older matching events left out to stay under 80000 characters;');

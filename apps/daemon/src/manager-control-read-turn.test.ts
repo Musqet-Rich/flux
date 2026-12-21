@@ -4,7 +4,7 @@ import { readTurnRig, until } from '../test/read-turn-rig.ts';
 import { tempWorktree } from '../test/temp-worktree.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 
-// The field report (ADR 0046): right after flux_session_send, flux_session_read said "(no recent
+// The field report (ADR 0046): right after flux_session_send, v1's flux_session_read said "(no recent
 // activity)" and showed the previous answer while the worker was on the new message. The send was
 // held while the worker saved its notes and compacted (ADR 0042 § 20): the notes turn's rows fill
 // the digest's window and are skipped, so the held write falls out of the window behind them, and

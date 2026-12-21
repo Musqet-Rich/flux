@@ -10,7 +10,7 @@ import { listFleet } from './list-fleet.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
 // The list a manager gets carries each session's Claude account and that account's usage, which
-// `flux_sessions_list` renders onto the session's line; a session with neither carries neither.
+// `flux_read`'s list renders onto the session's line; a session with neither carries neither.
 // It carries each session's last report too (ADR 0046 § 2).
 
 test('the list carries the account and usage, and the line shows them', async () => {

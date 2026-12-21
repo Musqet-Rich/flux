@@ -161,10 +161,10 @@ test('newest is served by the partial indexes, without a sort', () => {
       .map((row) => String(row['detail']));
   const params = { type: 'notify', after: '', level: null, limit: 5 };
   expect(plan(eventsReadSql.fleet, params)).toEqual([
-    'SEARCH events USING INDEX events_read_fleet (type=? AND ts>?)',
+    'SEARCH events USING INDEX events_read_fleet_v2 (type=? AND ts>?)',
   ]);
   expect(plan(eventsReadSql.session, { ...params, session: 's' })).toEqual([
-    'SEARCH events USING INDEX events_read_session (session=? AND type=? AND ts>?)',
+    'SEARCH events USING INDEX events_read_session_v2 (session=? AND type=? AND ts>?)',
   ]);
 });
 

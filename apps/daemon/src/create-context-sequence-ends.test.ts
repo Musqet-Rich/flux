@@ -55,7 +55,7 @@ const unused = (): Promise<never> => Promise.reject(new DaemonError('internal', 
 // The read asks the supervisor only what the turn is on (ADR 0046); the sequence here has no agent.
 const noTurn: Pick<SessionSupervisor, 'inFlight'> = { inFlight: () => ({ turn: [], queued: [] }) };
 
-// `flux_session_read` of s1 by s2, a manager, through the real handler.
+// `flux_read` of s1 by s2, a manager, through the real handler.
 const read = async (h: Harness): Promise<string> => {
   h.tracker.db.prepare("UPDATE sessions SET manager = 1 WHERE session = 's2'").run();
   const result = await managerControl.handle(

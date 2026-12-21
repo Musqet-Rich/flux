@@ -2,7 +2,7 @@ import { guards } from '@flux/protocol';
 
 import { formatRenewal } from './format-renewal.ts';
 
-// The tail `flux_sessions_list` gives a session's line for its Claude account and that account's
+// The tail `flux_read`'s list gives a session's line for its Claude account and that account's
 // usage: `  acct someone@example.com (Org) 5h 42% (resets 2h10m) weekly 12% (resets 3d)`. Only the
 // 5-hour and weekly windows are shown, and only while their reading is current: one past its reset
 // says nothing about the new window. Nothing at all for a session with neither (pi, opencode, or

@@ -5,9 +5,10 @@ import { renderAccountUsage } from './render-account-usage.ts';
 import type { ShownReport } from './report-line.ts';
 import { reportLine } from './report-line.ts';
 
-// What `flux_sessions_list` prints (ADR 0025, 0046): one line per session (an archived one marked
-// so), then an indented line for its last report and one per question it is waiting on, and a
-// closing line counting what the scope hid. Read from the control socket's reply, so every field is checked here.
+// What `flux_read` with no target prints (ADR 0025, 0046, 0063 § 2): one line per session (an
+// archived one marked so), then an indented line for its last report in full and one per
+// question it is waiting on, and a closing line counting what the scope hid. Read from the
+// control socket's reply, so every field is checked here.
 
 const { isString, isRecord, isInteger, isOptional, isArrayOf } = guards;
 
@@ -80,14 +81,14 @@ const renderSession = (s: ListedSession, now: number): string => {
   return [line, ...renderReport(s, now), ...asks].join('\n');
 };
 
-// `(3 not under you and 41 archived hidden. Pass all: true to list them.)`, a zero part left out.
+// `(3 not under you and 41 archived hidden.)`, a zero part left out.
 const hiddenLine = (hidden: number, archived: number): string[] => {
   const parts = [
     ...(hidden === 0 ? [] : [`${String(hidden)} not under you`]),
     ...(archived === 0 ? [] : [`${String(archived)} archived`]),
   ];
   if (parts.length === 0) return [];
-  return [`(${parts.join(' and ')} hidden. Pass all: true to list them.)`];
+  return [`(${parts.join(' and ')} hidden.)`];
 };
 
 const countOf = (result: unknown, key: string): number => {

@@ -34,7 +34,7 @@ export interface ScriptWaitAnswer {
 type Seen = Pick<ScriptWaitAnswer, 'reply' | 'report' | 'error' | 'dropped'>;
 
 // The turns a nudge sequence runs to save notes and compact (create-held-store.ts) are skipped,
-// as `flux_session_read` skips them, so their replies and errors are not the script's.
+// as `flux_read` skips them, so their replies and errors are not the script's.
 const read = (
   options: ManagerControlOptions,
   session: string,

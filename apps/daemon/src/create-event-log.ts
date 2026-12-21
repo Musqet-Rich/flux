@@ -35,7 +35,7 @@ export interface EventLog {
   // what it already logged about them, through its partial index (pr-poller-sql.ts).
   prHistory: (session?: string) => FluxEvent[];
   // The newest top-level events (no subagent's) of the given types, across every session or one,
-  // newest first: what a manager's flux_events_read reads (manager-events.ts).
+  // newest first: what a manager's `flux_read` with `full` reads (manager-events.ts).
   newest: (filter: EventFilter) => FluxEvent[];
   // A session's top-level events of the given types after `since`, oldest first: what the report
   // gate reads of the running turn (report-gate/check-stop.ts), without loading the rest.
@@ -44,7 +44,7 @@ export interface EventLog {
 
 export interface EventFilter {
   // Only these are indexed for it (events-read-sql.ts).
-  types: readonly ('notify' | 'msg.assistant' | 'session.state')[];
+  types: readonly ('report' | 'notify' | 'msg.assistant' | 'session.state')[];
   session?: string;
   // Exclusive lower bound on `ts`, an ISO timestamp as `toISOString` writes it.
   after?: string;

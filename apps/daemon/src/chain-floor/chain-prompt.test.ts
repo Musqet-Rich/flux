@@ -64,7 +64,7 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).toContain('a captain from an `each` send going idle');
   expect(text).toContain('still running or holding an open ask');
   expect(text).toContain('60 minutes old');
-  expect(text).toContain('flux_session_read with brief: true first');
+  expect(text).toContain('flux_read with no target first');
   expect(text).toContain('report: "batch"');
   expect(text).toContain('Hand external waits (CI, review bots) to a captain');
   expect(text).not.toContain('flux_pr_wait');

@@ -6,7 +6,7 @@ import { chainScope } from './chain-scope.ts';
 import type { FleetFilter } from './fleet-filter.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
-// Which sessions `flux_sessions_list` shows (ADR 0046 § 4). A scope is chosen and filters narrow
+// Which sessions `flux_read` with no target shows (ADR 0046 § 4). A scope is chosen and filters narrow
 // within it; nothing widens it silently. The scope is the caller's children (the sessions it
 // opened and its direct children in the tree), by default or with
 // `children: true`, or with `all: true` the whole fleet; a `chain` manager's reach (ADR 0042 § 2,

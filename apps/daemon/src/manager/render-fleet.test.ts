@@ -2,8 +2,9 @@ import { expect, test } from 'vitest';
 
 import { renderFleet } from './render-fleet.ts';
 
-// What `flux_sessions_list` prints (ADR 0046 §§ 2, 4): a session's last report under its line,
-// with how long ago, and the closing count of what the default scope hid.
+// What `flux_read` with no target prints (ADR 0046 §§ 2, 4; ADR 0063 § 2): a session's last
+// report in full under its line, with how long ago, and the closing count of what the default
+// scope hid.
 
 const now = Date.parse('2026-12-05T12:00:00.000Z');
 
@@ -30,6 +31,14 @@ test.each([
   );
 });
 
+test('a last report is printed in full, however long', () => {
+  const summary = `CI green ${'x'.repeat(400)} / needs: none / next: idle`;
+  const lastReport = { kind: 'done', summary, seq: 9, at: '2026-12-05T11:48:00.000Z' };
+  expect(renderFleet({ sessions: [{ ...session, lastReport }], hidden: 0 }, now)).toBe(
+    `s2  idle  claude  b  Worker\n    last: done 12m ago: ${summary}`,
+  );
+});
+
 test('the report comes before the asks, and the hidden count closes the list', () => {
   const asking = {
     ...session,
@@ -42,7 +51,7 @@ test('the report comes before the asks, and the hidden count closes the list', (
       's2  waiting_user  claude  b  Worker',
       '    last: question 1m ago: Which region?',
       '    waiting on ask a1: Which region?',
-      '(3 not under you and 41 archived hidden. Pass all: true to list them.)',
+      '(3 not under you and 41 archived hidden.)',
     ].join('\n'),
   );
 });
@@ -68,9 +77,9 @@ test('an archived session is marked on its line', () => {
 test('no report, no line; nothing listed but one hidden says so', () => {
   expect(renderFleet({ sessions: [session], hidden: 0 }, now)).toBe('s2  idle  claude  b  Worker');
   expect(renderFleet({ sessions: [], hidden: 1 }, now)).toBe(
-    'No sessions.\n(1 not under you hidden. Pass all: true to list them.)',
+    'No sessions.\n(1 not under you hidden.)',
   );
   expect(renderFleet({ sessions: [], hidden: 0, hiddenArchived: 2 }, now)).toBe(
-    'No sessions.\n(2 archived hidden. Pass all: true to list them.)',
+    'No sessions.\n(2 archived hidden.)',
   );
 });
