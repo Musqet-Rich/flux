@@ -216,16 +216,21 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   // Back into the manager tree without breaking its rules (ADR 0042 § 15).
   rejoinTree(ctx, record);
   ctx.sessions.setArchived(session, false);
-  // Its published PRs wake it again (ADR 0063 § 13): the poller let them go at the archive.
-  const { prPoller } = ctx;
-  if (prPoller !== undefined)
-    for (const event of ctx.log.prHistory(session)) prPoller.observe(event);
   // A question pending from before the archive is no repeat of anything now (ADR 0042 § 19).
   ctx.router?.forget(session);
   ctx.holds?.sweep();
   ctx.attention?.treeChanged();
   // A manager back from the archive is a live parent again to the children it left (#226).
   tellAdopted(ctx);
+  // Its published PRs wake it again (ADR 0063 § 13): the poller let them go at the archive. Last,
+  // so a failed read cannot leave the unarchive half done.
+  const { prPoller } = ctx;
+  try {
+    if (prPoller !== undefined)
+      for (const event of ctx.log.prHistory(session)) prPoller.observe(event);
+  } catch {
+    // The unarchive stands; those PRs go unwatched until the session publishes or asks again.
+  }
   return {};
 };
 

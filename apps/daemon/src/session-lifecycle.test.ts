@@ -476,18 +476,21 @@ test('rename trims the title, stores it and logs it; a blank or oversized title 
 });
 
 test('an unarchive watches the PRs the session published again, which the archive let go', async () => {
-  const { ctx, create, root, log } = await setup();
+  const { ctx, create, root, log, sessions } = await setup();
   await create('s1', join(root, 'data', 'worktrees', 's1'));
   const payload = { provider: 'github', url: 'u', repo: 'o/n', identifier: '4', action: 'created' };
   log.append('s1', { type: 'pr.published', payload });
   const observed: string[] = [];
   const prPoller = {
+    // The real poller drops a PR whose session is still archived, so the order is pinned here.
     observe: (event: { type: string; session: string }) => {
-      observed.push(`${event.session} ${event.type}`);
+      observed.push(
+        `${event.session} ${event.type} ${String(sessions.get(event.session).archived)}`,
+      );
     },
   };
   await sessionLifecycle.archive(ctx, { session: 's1' });
   expect(observed).toEqual([]);
   await sessionLifecycle.unarchive({ ...ctx, prPoller }, 's1');
-  expect(observed).toEqual(['s1 pr.published']);
+  expect(observed).toEqual(['s1 pr.published false']);
 });
