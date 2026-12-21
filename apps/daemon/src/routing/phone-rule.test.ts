@@ -141,35 +141,19 @@ test('a wake turn that leaves the whole tree quiet always qualifies: everything 
   ]);
 });
 
-// ADR 0061: a busy tree's wake turn's question or report is the agent's to push; a waking turn
-// that ends with neither pushes its reply tail, a notice of the box's own (§ 2.2).
-test("a busy tree's wake turn pushes only its silence: no report and no question", () => {
+// ADR 0063 § 8: a busy tree's wake turn's end is the agent's to push, by flux_push; the box adds
+// no notice of its own, a silent turn's included.
+test("a busy tree's wake turn pushes nothing at its end, silent or not", () => {
   const t = routerHarness();
   t.setState('c', 'running');
   t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which key?')] });
-  const asked = woken(t, { notifies: [note('blocked', 'which key?')] });
+  const from = woken(t, { notifies: [note('blocked', 'which key?')] });
   t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  const silent = woken(t, { replies: ['All waiting on CI.'] });
+  woken(t, { replies: ['All waiting on CI.'] });
   t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  const quiet = woken(t, { notifies: [note('info')] });
-  expect(ruled(t, 'fm', asked)[1]).toEqual(['turn.ended', mute]);
-  expect(ruled(t, 'fm', silent)[0]).toEqual([
-    'turn.ended',
-    push('always', 'notify', 'All waiting on CI.'),
-  ]);
-  expect(ruled(t, 'fm', quiet)[1]).toEqual(['turn.ended', mute]);
-});
-
-// A report alone, or a question alone in the reply, is the agent's to push: no silence notice.
-test("a waking turn's report, or its trailing question, keeps the silence notice back", () => {
-  const t = routerHarness();
-  t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  const reported = woken(t, { notifies: [note('done', 'review the diff')] });
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  const asked = woken(t, { replies: ['Shall I merge it now?'] });
-  const ends = (from: number) => ruled(t, 'fm', from).filter(([type]) => type === 'turn.ended');
-  expect([ends(reported)[0], ends(asked)[0]]).toEqual([
+  woken(t, { notifies: [note('info')] });
+  expect(ruled(t, 'fm', from).filter(([type]) => type === 'turn.ended')).toEqual([
+    ['turn.ended', mute],
     ['turn.ended', mute],
     ['turn.ended', mute],
   ]);
@@ -177,16 +161,6 @@ test("a waking turn's report, or its trailing question, keeps the silence notice
 
 // ADR 0061 § 2.2: a turn in which the agent pushed itself gets no box notice at its end.
 const pushedInfo = { level: 'info', summary: 'stuck on CI', push: true } as ReturnType<typeof note>;
-
-test('a silent waking turn whose agent pushed itself gets no silence notice', () => {
-  const t = routerHarness();
-  t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  const from = woken(t, { notifies: [pushedInfo], replies: ['All waiting on CI.'] });
-  expect(ruled(t, 'fm', from).filter(([type]) => type === 'turn.ended')).toEqual([
-    ['turn.ended', mute],
-  ]);
-});
 
 test('a wake turn that leaves the tree quiet after its agent pushed rings no everything stopped', () => {
   const t = routerHarness();
@@ -197,7 +171,7 @@ test('a wake turn that leaves the tree quiet after its agent pushed rings no eve
   ]);
 });
 
-// The tree quiet too: "everything has stopped" is the one push, never doubled with the silence.
+// The tree quiet: "everything has stopped" is the one push, carrying the reply tail.
 test('a silent wake turn that leaves the whole tree quiet pushes everything has stopped, once', () => {
   const t = routerHarness();
   t.turn('g', { provenance: ['wake'], notifies: [note('info')] });

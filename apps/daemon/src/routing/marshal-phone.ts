@@ -19,12 +19,10 @@ import { wakeQuestion } from './wake-question.ts';
 // - a notify on any other turn pushes nothing by itself; a wake turn's is held for the turn's end;
 // - a wake turn that carried a waking entry and leaves the whole tree quiet pushes "everything
 //   has stopped" (`always`), a notice of the box's own (ADR 0061 § 2.2), under `notifyOnAsk`;
-// - neither box notice rings for a turn in which the agent pushed itself (`push: true` or urgent);
+// - that notice does not ring for a turn in which the agent pushed itself (`push: true` or urgent);
 // - a relay (relay-marks.ts) is judged as today over its notifies, else as an idle;
-// - any other waking turn that ends with no report and no question pushes its reply tail
-//   (`always`), a notice of the box's own too;
-// - any other wake turn's end, and every wake turn's idle, push nothing. A wake turn the operator
-//   joined is judged as today, over the notifies it held back.
+// - any other wake turn's end (a silent one's too: ADR 0063 § 8), and every wake turn's idle, push
+//   nothing. A wake turn the operator joined is judged as today, over the notifies it held back.
 
 // What § 6's digest flush reads too: a flush due below keeps the tree from being quiet.
 export interface MarshalOptions extends DigestFlushOptions {
@@ -85,8 +83,7 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
   const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
   const relay = relayMarks.carried(o.marks, tree, session, carried);
-  const outcome = turn.outcome();
-  const text = outcome?.text ?? '';
+  const text = turn.outcome()?.text ?? '';
   // The agent pushed in this turn itself, by a notify or flux_push (ADR 0063 § 3): the box's own
   // notice for its end would ring twice, so it goes to the feed only (ADR 0061 § 2.2).
   const pushed = turn.pushed || turn.notifies.some(chosen);
@@ -101,12 +98,8 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
     const items = turn.notifies.map((n) => ({ n }));
     return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
   }
-  // A waking turn that ended with no report and no question, in a notify or ending its reply: the
-  // agent said nothing it could push, so the box tells the operator, with the reply tail (ADR 0061
-  // § 2.2).
-  if (outcome?.waking === true && !outcome.reported && outcome.asked === null && !turn.asks) {
-    return pushed ? mute : push('always', 'notify', text);
-  }
+  // Any other wake turn's end is the agent's to push, by flux_push (ADR 0063 § 8): the box adds
+  // no notice of its own, so a silent wake turn rings nothing.
   return mute;
 };
 
