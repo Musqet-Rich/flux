@@ -116,7 +116,7 @@ const interrupt = (): void => {
 };
 // Esc stops the agent as the Stop button does, from anywhere on the screen, the composer
 // included, so a turn going wrong is one key away. Whatever is open and closes on Escape (a
-// menu, the slash list, the help modal, the Rename…/Delete… forms, the image overlay) marks
+// menu, the slash list, the Rename…/Delete… forms, the image overlay) marks
 // the key consumed, and that one only closes it: this listens on the window, so theirs, on
 // elements and the document, have run first. A held key repeats, and one interrupt is all a
 // turn needs; an Escape that cancels an IME composition is the IME's. One pressed in the pane

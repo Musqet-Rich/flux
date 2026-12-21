@@ -1,18 +1,19 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 
+import type { ComponentPublicInstance } from 'vue';
+
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
 import type { RouterHistory } from '../router/create-router.ts';
 import { createRouter } from '../router/create-router.ts';
 import DaemonPicker from './DaemonPicker.vue';
-import HelpModal from './HelpModal.vue';
 import Shell from './Shell.vue';
 import TreeDrawer from './TreeDrawer.vue';
 import TreeSidebar from './TreeSidebar.vue';
 
-// Shell owns the ⓘ "Ask about Flux" entry point: it opens the help modal and, on a created help
-// session, navigates to it and closes the modal. It also groups the sessions screen into one
+// Shell owns the Help entry point: its button opens the Help page and, on a help session created
+// there, navigates to it. It also groups the sessions screen into one
 // container (the scroll itself is checked in e2e). The routed screens are stubbed so the test
 // stays on the shell's own wiring. Every mounted shell is unmounted after its test, so the
 // header's resource meter stops its timers before the file's DOM is torn down.
@@ -41,6 +42,7 @@ const stubs = {
   StatusBar: true,
   CommandRunner: true,
   SpendView: true,
+  HelpView: true,
 };
 
 const helpSummary = {
@@ -55,16 +57,20 @@ const helpSummary = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
-test('renders the help button before the gear and opens the help modal on click', async () => {
+test('renders the help button before the gear and opens the Help page on click', async () => {
   const box = await pairedStore([]);
   const router = createRouter(memoryHistory());
   const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
-  const info = wrapper.get('button[aria-label="Ask about Flux"]');
+  const info = wrapper.get('button[aria-label="Help"]');
   expect(info.find('svg').attributes('data-icon')).toBe('help');
-  expect(info.attributes('title')).toBe('Ask about Flux');
-  expect(wrapper.findComponent(HelpModal).exists()).toBe(false);
+  expect(info.attributes('title')).toBe('Help');
+  const buttons = wrapper.findAll('header button').map((b) => b.attributes('aria-label'));
+  expect(buttons.indexOf('Help')).toBe(buttons.indexOf('Settings') - 1);
+  expect(wrapper.find('help-view-stub').exists()).toBe(false);
   await info.trigger('click');
-  expect(wrapper.findComponent(HelpModal).exists()).toBe(true);
+  expect(router.current.route).toEqual({ name: 'help' });
+  expect(wrapper.find('help-view-stub').exists()).toBe(true);
+  expect(info.classes()).toContain('active');
   box.store.stop();
 });
 
@@ -120,15 +126,17 @@ test('a spend.read that fails for another reason leaves the Spend button showing
   box.store.stop();
 });
 
-test('navigates to a created help session and closes the modal', async () => {
+test('navigates to a help session created on the Help page', async () => {
   const box = await pairedStore([]);
   const router = createRouter(memoryHistory());
   const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
-  await wrapper.get('button[aria-label="Ask about Flux"]').trigger('click');
-  wrapper.findComponent(HelpModal).vm.$emit('created', helpSummary);
+  await wrapper.get('button[aria-label="Help"]').trigger('click');
+  (wrapper.findComponent({ name: 'HelpView' }).vm as ComponentPublicInstance).$emit(
+    'created',
+    helpSummary,
+  );
   await flushPromises();
   expect(router.current.route).toMatchObject({ name: 'session', session: 'help-1' });
-  expect(wrapper.findComponent(HelpModal).exists()).toBe(false);
   box.store.stop();
 });
 

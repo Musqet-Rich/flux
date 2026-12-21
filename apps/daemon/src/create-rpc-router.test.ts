@@ -80,6 +80,7 @@ const handlers: RpcHandlers = {
   'skills.delete': unimplemented,
   'spend.read': unimplemented,
   'spend.setStopLine': unimplemented,
+  'manual.read': unimplemented,
   'pwa.sample': unimplemented,
   'daemon.update': unimplemented,
   'daemon.checkUpdate': unimplemented,

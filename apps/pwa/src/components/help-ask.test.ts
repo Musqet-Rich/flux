@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
-import HelpModal from './HelpModal.vue';
+import HelpAsk from './HelpAsk.vue';
 
 const helpSummary = (question: string) => ({
   session: 'help-1',
@@ -21,7 +21,7 @@ const withHelp = () => pairedStore([], { 'sessions.createHelp': (p) => helpSumma
 
 test('Send is disabled until the question has non-whitespace text', async () => {
   const box = await withHelp();
-  const wrapper = mount(HelpModal, { props: { store: box.store } });
+  const wrapper = mount(HelpAsk, { props: { store: box.store } });
   const send = wrapper.findAll('button').find((b) => b.text() === 'Send');
   expect(send?.attributes('disabled')).toBeDefined();
   await wrapper.find('textarea').setValue('   ');
@@ -32,17 +32,17 @@ test('Send is disabled until the question has non-whitespace text', async () => 
   box.store.stop();
 });
 
-test('focuses the textarea on open', async () => {
+test('does not take the focus, so a phone keyboard leaves the manual in view', async () => {
   const box = await withHelp();
-  const wrapper = mount(HelpModal, { props: { store: box.store }, attachTo: document.body });
-  expect(document.activeElement).toBe(wrapper.find('textarea').element);
+  const wrapper = mount(HelpAsk, { props: { store: box.store }, attachTo: document.body });
+  expect(document.activeElement).not.toBe(wrapper.find('textarea').element);
   wrapper.unmount();
   box.store.stop();
 });
 
 test('Send opens a help session with the trimmed question and emits created', async () => {
   const box = await withHelp();
-  const wrapper = mount(HelpModal, { props: { store: box.store } });
+  const wrapper = mount(HelpAsk, { props: { store: box.store } });
   await wrapper.find('textarea').setValue('  How do I pair a device?  ');
   await wrapper
     .findAll('button')
@@ -64,7 +64,7 @@ const press = (el: Element, init: KeyboardEventInit): void => {
 
 test('Cmd/Ctrl+Enter submits', async () => {
   const box = await withHelp();
-  const wrapper = mount(HelpModal, { props: { store: box.store } });
+  const wrapper = mount(HelpAsk, { props: { store: box.store } });
   const ta = wrapper.find('textarea');
   const idle = (): Promise<void> => until(() => Reflect.get(wrapper.vm, 'busy') === false);
   await ta.setValue('go');
@@ -82,7 +82,7 @@ test('Cmd/Ctrl+Enter submits', async () => {
 test('with Enter as the send key a bare Enter submits and ⌘ Enter breaks the line', async () => {
   const box = await withHelp();
   await box.store.setSendKey('enter');
-  const wrapper = mount(HelpModal, { props: { store: box.store } });
+  const wrapper = mount(HelpAsk, { props: { store: box.store } });
   const ta = wrapper.find('textarea');
   // A bare Enter: its keydown, then the line break it produces.
   const breakLine = (): InputEvent => {
@@ -110,31 +110,9 @@ test('with Enter as the send key a bare Enter submits and ⌘ Enter breaks the l
   box.store.stop();
 });
 
-test('Escape and a backdrop tap close without submitting', async () => {
-  const box = await withHelp();
-  const esc = 'Escape';
-  const first = mount(HelpModal, { props: { store: box.store } });
-  await first.find('textarea').setValue('typed');
-  // From wherever the focus is: the document, not the textarea. Marked consumed, so the session
-  // screen's Esc (stop the agent) lets it pass.
-  const taken = new KeyboardEvent('keydown', { key: esc, cancelable: true });
-  document.dispatchEvent(taken);
-  expect(first.emitted('close')).toHaveLength(1);
-  expect(taken.defaultPrevented).toBe(true);
-  first.unmount();
-  expect(first.emitted('created')).toBeUndefined();
-
-  const second = mount(HelpModal, { props: { store: box.store } });
-  await second.find('.backdrop').trigger('click');
-  expect(second.emitted('close')).toHaveLength(1);
-  expect(box.calls('sessions.createHelp')).toHaveLength(0);
-  second.unmount();
-  box.store.stop();
-});
-
-test('an error keeps the modal open with the text intact and shows the message', async () => {
+test('an error keeps the text intact and shows the message', async () => {
   const box = await pairedStore([]);
-  const wrapper = mount(HelpModal, { props: { store: box.store } });
+  const wrapper = mount(HelpAsk, { props: { store: box.store } });
   await wrapper.find('textarea').setValue('why');
   await wrapper
     .findAll('button')

@@ -90,16 +90,27 @@ const inlineNode = (node: InlineNode, links: Links, inLink = false): VNodeChild 
 const inlines = (text: string, links: Links): VNodeChild[] =>
   inlineMarkdown(text).map((node) => inlineNode(node, links));
 
-// Line breaks inside a paragraph are kept: agents wrap by hand and the phone is narrow anyway.
-const lines = (texts: string[], links: Links): VNodeChild[] =>
-  texts.flatMap((text, i) => (i === 0 ? inlines(text, links) : [h('br'), ...inlines(text, links)]));
+// How a block's lines join. A message keeps its line breaks: agents wrap by hand and the phone is
+// narrow anyway. A document wrapped at a fixed width for its source (the manual, `soft`) joins
+// them with a space, so it reflows to the screen and a code span wrapped mid-way stays one span.
+interface Flow {
+  links: Links;
+  soft: boolean;
+}
 
-const listItem = (item: MarkdownListItem, links: Links): VNode =>
+const lines = (texts: string[], flow: Flow): VNodeChild[] =>
+  flow.soft
+    ? inlines(texts.join(' '), flow.links)
+    : texts.flatMap((text, i) =>
+        i === 0 ? inlines(text, flow.links) : [h('br'), ...inlines(text, flow.links)],
+      );
+
+const listItem = (item: MarkdownListItem, flow: Flow): VNode =>
   h(
     'li',
     item.nested === null
-      ? lines(item.lines, links)
-      : [...lines(item.lines, links), block(item.nested, links)],
+      ? lines(item.lines, flow)
+      : [...lines(item.lines, flow), block(item.nested, flow)],
   );
 
 // A block that is a component rather than a bare element: the Copy button keeps state.
@@ -129,23 +140,24 @@ const table = (node: MarkdownTable, links: Links): VNode => {
   ]);
 };
 
-const block = (node: MarkdownBlock, links: Links): VNode => {
-  if (node.kind === 'paragraph') return h('p', lines(node.lines, links));
+const block = (node: MarkdownBlock, flow: Flow): VNode => {
+  const { links } = flow;
+  if (node.kind === 'paragraph') return h('p', lines(node.lines, flow));
   if (node.kind === 'heading') {
     return h('p', { class: `heading h${node.level}` }, [h('strong', inlines(node.text, links))]);
   }
   if (node.kind === 'code') return codeBlock(node);
-  if (node.kind === 'quote') return h('blockquote', lines(node.lines, links));
+  if (node.kind === 'quote') return h('blockquote', lines(node.lines, flow));
   if (node.kind === 'table') return table(node, links);
   return h(
     node.ordered ? 'ol' : 'ul',
-    node.items.map((item) => listItem(item, links)),
+    node.items.map((item) => listItem(item, flow)),
   );
 };
 
-export const renderMarkdown = (text: string, links: Links = null): VNode =>
+export const renderMarkdown = (text: string, links: Links = null, soft = false): VNode =>
   h(
     'div',
     { class: 'markdown' },
-    tokeniseMarkdown(text).map((node) => block(node, links)),
+    tokeniseMarkdown(text).map((node) => block(node, { links, soft })),
   );

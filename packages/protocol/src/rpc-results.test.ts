@@ -132,6 +132,7 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
     { accounts: [], leads: [], unmanaged: [] },
   ],
   'spend.setStopLine': [{}, null],
+  'manual.read': [{ markdown: '# Flux' }, { markdown: 1 }],
 };
 
 test.each(Object.entries(cases))('%s result guard accepts and rejects', (method, [ok, bad]) => {

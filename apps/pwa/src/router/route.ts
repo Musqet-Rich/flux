@@ -12,6 +12,7 @@ export type Route =
   | { name: 'settings' }
   | { name: 'runner' }
   | { name: 'spend' }
+  | { name: 'help' }
   | { name: 'session'; session: string }
   | { name: 'changes'; session: string }
   | { name: 'preview'; session: string }
@@ -57,6 +58,7 @@ const parse = (pathname: string, search = ''): Route => {
   if (parts[0] === 'settings' && parts.length === 1) return { name: 'settings' };
   if (parts[0] === 'runner' && parts.length === 1) return { name: 'runner' };
   if (parts[0] === 'spend' && parts.length === 1) return { name: 'spend' };
+  if (parts[0] === 'help' && parts.length === 1) return { name: 'help' };
   const session = parts[1];
   if (parts[0] !== 's' || session === undefined) return { name: 'sessions' };
   const tail = parts[2];
@@ -78,6 +80,7 @@ const path = (r: Route): string => {
   if (r.name === 'settings') return '/settings';
   if (r.name === 'runner') return '/runner';
   if (r.name === 'spend') return '/spend';
+  if (r.name === 'help') return '/help';
   const base = `/s/${encodeURIComponent(r.session)}`;
   if (r.name === 'session') return base;
   if (r.name === 'changes') return `${base}/changes`;

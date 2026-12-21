@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 
 import { usePhone } from '../composables/usePhone.ts';
 import type { Store } from '../store/create-store.ts';
-import HelpModal from './HelpModal.vue';
 import Icon from './Icon.vue';
 import OldBox from './OldBox.vue';
 import ResourceMeter from './ResourceMeter.vue';
@@ -14,26 +13,25 @@ import UnknownDevice from './UnknownDevice.vue';
 // The bar above every screen: on a phone (ADR 0042 § 17) the tree button and the open
 // session's title (TreeDrawer), the daemon picker living in the tree's header; on a wider
 // screen nothing at its start, the tree being the sidebar's (TreeSidebar, which Shell places).
-// Then the resource meter (ADR 0063 § 15), the command runner, Spend (ADR 0063 § 11), help and
-// settings buttons; under it, the banners for an open daemon that no longer knows this device,
-// for an app older than the daemon and for a daemon older than the app (whose Update opens
-// settings). It owns the help modal its button opens, a created help session coming out as a
-// `select`. Its own component so Shell keeps its dependency budget; `screen` is the route name,
-// so the runner, Spend and
-// settings buttons can show which of them is open.
+// Then the resource meter (ADR 0063 § 15), the command runner, Spend (ADR 0063 § 11), Help
+// (ADR 0063 § 10) and settings buttons; under it, the banners for an open daemon that no longer
+// knows this device, for an app older than the daemon and for a daemon older than the app (whose
+// Update opens settings). Its own component so Shell keeps its dependency budget; `screen` is the
+// route name, so the runner, Spend, Help and settings buttons can show which of them is open.
 
 const props = defineProps<{
   store: Store;
   active: string | null;
   screen: string;
 }>();
-const emit = defineEmits<{
+defineEmits<{
   select: [session: string];
   create: [];
   archived: [];
   runner: [];
   settings: [];
   spend: [];
+  help: [];
 }>();
 
 // The Spend button hides only for a daemon that answered `not_found` to `spend.read`, which is
@@ -50,11 +48,6 @@ watch(
 const spendable = computed(() => props.store.state.spend !== 'none');
 
 const phone = usePhone();
-const helpOpen = ref(false);
-const onHelpCreated = (session: { session: string }): void => {
-  helpOpen.value = false;
-  emit('select', session.session);
-};
 </script>
 
 <template>
@@ -94,9 +87,10 @@ const onHelpCreated = (session: { session: string }): void => {
     <button
       type="button"
       class="gear icon-only"
-      aria-label="Ask about Flux"
-      title="Ask about Flux"
-      @click="helpOpen = true"
+      :class="{ active: screen === 'help' }"
+      aria-label="Help"
+      title="Help"
+      @click="$emit('help')"
     >
       <Icon name="help" />
     </button>
@@ -111,7 +105,6 @@ const onHelpCreated = (session: { session: string }): void => {
       <Icon name="settings" />
     </button>
   </header>
-  <HelpModal v-if="helpOpen" :store="store" @created="onHelpCreated" @close="helpOpen = false" />
   <UnknownDevice :store="store" />
   <StaleApp :store="store" />
   <OldBox :store="store" @update="$emit('settings')" />
