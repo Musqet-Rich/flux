@@ -23,12 +23,10 @@ const supervisorWith = (refusal: string | null): Supervisor => ({
   holds: () => false,
   holdsOperator: () => false,
   refusal: () => refusal,
-  compact: () => Promise.resolve(),
   resume: () => Promise.resolve(),
   provenance: () => [],
   interrupted: () => false,
   unconsumed: () => false,
-  compacting: () => false,
   inFlight: () => ({ turn: [], queued: [] }),
   managerCompact: () => Promise.resolve(0),
 });

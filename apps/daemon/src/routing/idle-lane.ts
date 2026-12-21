@@ -17,8 +17,7 @@ export interface IdleInput {
   crash: boolean;
   // The turn called `flux_report`.
   typed: boolean;
-  // The turn reported nothing at all and was not paused to compact: its own `stopped` already
-  // woke the manager (ADR 0063 § 5.2), so no later `idle` wakes it again.
+  // The turn reported nothing at all: its own `stopped` already woke the manager (ADR 0063 § 5.2), so no later `idle` wakes it again.
   silent: boolean;
   // A write is waiting that no turn has taken yet.
   unconsumed: boolean;

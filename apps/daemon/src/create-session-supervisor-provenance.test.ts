@@ -1,6 +1,5 @@
 import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 
 import { sessionHarness } from '../test/session-harness.ts';
@@ -26,10 +25,6 @@ const types = (emitted: FluxEvent[]): string[] => emitted.map((e) => e.type);
 
 // A settle window long enough to see a folded write still waiting after its turn's end.
 const settle = () => ({ settleMs: 300 });
-
-const compactFixture = fileURLToPath(
-  new URL('../test/fixtures/claude/compact-manual.jsonl', import.meta.url),
-);
 
 // Which turn each row is for is the table's (create-session-supervisor-provenance-turns.test.ts);
 // these are where a row sits and what the supervisor answers between them.
@@ -87,22 +82,6 @@ test("a local script's send is the `script` source", async () => {
   await h.supervisor.send('disk 91%', [], [], null, [], 'script');
   await until(() => types(h.emitted).includes('turn.ended'));
   expect(started(h.emitted)).toEqual([['script']]);
-  await h.supervisor.close();
-});
-
-test("the agent's own /compact adds nothing to the turn it is sent in, and its own is self", async () => {
-  const env = { FLUX_FAKE_FIXTURE: compactFixture, FLUX_FAKE_BY_KIND: '1' };
-  const h = await sessionHarness({ ...env, FLUX_FAKE_HANG_PREFIX: 'go' });
-  await h.supervisor.send('go', [], [], null, [], { manager: 'm1' });
-  await h.supervisor.compact('keep the plan');
-  expect(h.supervisor.provenance()).toEqual(['manager:m1']);
-  expect(h.supervisor.unconsumed()).toBe(true);
-  // The calling turn is pausing to compact, so the report gate passes it (ADR 0055).
-  expect(h.supervisor.compacting()).toBe(true);
-  // Its own lines take it (here inside the calling turn, which the fake leaves unanswered).
-  await until(() => types(h.emitted).includes('compact.boundary'));
-  await until(() => h.supervisor.state() === 'idle');
-  expect([h.supervisor.unconsumed(), h.supervisor.compacting()]).toEqual([false, false]);
   await h.supervisor.close();
 });
 

@@ -19,7 +19,6 @@ let requests: ControlRequest[];
 const floorNames = [
   'flux_ask',
   'flux_notify',
-  'flux_compact',
   'flux_help',
   'flux_pr',
   // A server started without --managed is a top-level session's (ADR 0063 § 3).
@@ -84,7 +83,7 @@ const start = (): Server => {
   };
 };
 
-test('initializes, lists the flux tools, and forwards ask/notify/compact to the control socket', async () => {
+test('initializes, lists the flux tools, and forwards ask/notify to the control socket', async () => {
   const server = start();
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({
@@ -105,30 +104,14 @@ test('initializes, lists the flux tools, and forwards ask/notify/compact to the 
     arguments: { summary: 'all green', level: 'done' },
   });
   expect(notified['result']).toEqual({ content: [{ type: 'text', text: 'noted' }] });
-  const compacted = await server.call('tools/call', {
-    name: 'flux_compact',
-    arguments: { focus: 'keep the API shape' },
-  });
-  expect(compacted['result']).toEqual({
-    content: [
-      {
-        type: 'text',
-        text: 'Compaction queued; it runs after this turn ends. This must be the last action in your turn.',
-      },
-    ],
-  });
   await server.call('tools/call', {
     name: 'flux_notify',
     arguments: { summary: 'prod down', level: 'blocked', urgent: true },
   });
-  const bareCompact = await server.call('tools/call', { name: 'flux_compact', arguments: {} });
-  expect(bareCompact['result']).toMatchObject({ content: [{ type: 'text' }] });
   expect(requests).toEqual([
     { type: 'ask', session: 's1', question: 'deploy?', options: ['yes', 'no'] },
     { type: 'notify', session: 's1', summary: 'all green', level: 'done' },
-    { type: 'compact', session: 's1', focus: 'keep the API shape' },
     { type: 'notify', session: 's1', summary: 'prod down', level: 'blocked', urgent: true },
-    { type: 'compact', session: 's1' },
   ]);
   expect(await server.call('ping')).toMatchObject({ result: {} });
   server.close();
@@ -167,6 +150,17 @@ test('flux_ask says when a manager session answered rather than the operator', a
     arguments: { question: 'operator?' },
   });
   expect(byOperator['result']).toEqual({ content: [{ type: 'text', text: 'ship it' }] });
+  server.close();
+});
+
+// flux_compact is gone (ADR 0063 § 6.1): an agent on an old prompt is told the daemon compacts,
+// and nothing reaches the control socket.
+test('flux_compact is not listed and calling it says why', async () => {
+  const server = start();
+  const called = await server.call('tools/call', { name: 'flux_compact', arguments: {} });
+  expect(called['result']).toMatchObject({ isError: true });
+  expect(JSON.stringify(called)).toContain('flux_compact was removed in Flux 2.0');
+  expect(requests).toEqual([]);
   server.close();
 });
 

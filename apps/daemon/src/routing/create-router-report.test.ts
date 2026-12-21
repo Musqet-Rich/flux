@@ -114,6 +114,19 @@ test('an unreported managed turn wakes its manager exactly once', () => {
   u.finish('c');
   rig.advance(2 * 60 * 60_000);
   expect(shape(u, 'g')).toEqual([['c', 'stopped', true, false]]);
+  // Nor does a compaction pause it (ADR 0063 § 6): the box's own `/compact` among the turn's
+  // writes, a task left open, still one waking `stopped` and no later `idle`.
+  const v = routerHarness(true, rig.options);
+  v.turn('c', { ...fromG(v), writes: [v.from('g', 'go'), v.self('/compact')], end: 'open' });
+  v.append('c', 'task.started', {
+    taskId: 'bg',
+    toolUseId: 'u',
+    description: 'CI',
+    background: true,
+  });
+  v.finish('c');
+  rig.advance(2 * 60 * 60_000);
+  expect(shape(v, 'g')).toEqual([['c', 'stopped', true, false]]);
 });
 
 // ADR 0063 § 5.1 on an operator-only turn: the table holds, with no armed ancestor needed. The

@@ -5,12 +5,14 @@ import type { ControlRequest } from './create-control-socket.ts';
 import type { EventFilter, EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { laterEvent } from './later-event.ts';
+import { textLines } from './manager/text-lines.ts';
 
 // `flux_read` with `full` (ADR 0063 § 2; ADR 0025's read surface, widened): a manager reads the
-// fleet's logged report, notify, reply and state events with their payloads in full, instead of querying the SQLite file
-// by hand. Read-only and not audited, like `sessions.list`; authorised against the caller's
-// persisted `manager` flag by manager-control.ts before it gets here. A notify summary is never
-// clipped (it is often the child's report); a reply is capped like the read digest's last reply.
+// fleet's logged report, notify, reply and state events with their payloads in full, instead of
+// querying the SQLite file by hand. Read-only and not audited, like `sessions.list`; authorised
+// against the caller's persisted `manager` flag by manager-control.ts before it gets here. A
+// notify summary is never clipped (it is often the child's report); a report's fields are kept
+// whole under their labels; a reply is capped like the read digest's last reply.
 
 type EventsRead = Extract<ControlRequest, { type: 'events.read' }>;
 type Kind = NonNullable<EventsRead['kinds']>[number];
@@ -58,6 +60,15 @@ const capped = (text: string): string =>
     ? `${text.slice(0, replyCap)}\n… (${String(text.length - replyCap)} more characters)`
     : text;
 
+// A report field under its label, every further line indented two more spaces (their own indents
+// and inner blank lines kept; the first line starts at the label), so a field with line breaks
+// reads as one and none of its lines can pose as a block's header. Notify summaries and replies
+// are printed as logged.
+const field = (label: string, text: string): string => {
+  const [first = '', ...rest] = textLines(text);
+  return [`${label}: ${first.trim()}`, ...rest.map((l) => `  ${l.trimEnd()}`)].join('\n');
+};
+
 // One event as a block: a header line an agent can scan (when, whose, which seq, what kind), then
 // the payload text in full. If-chains, not a switch, keep the union narrowing.
 const block = (event: FluxEvent, title: string | undefined): string | null => {
@@ -66,7 +77,12 @@ const block = (event: FluxEvent, title: string | undefined): string | null => {
   const head = `--- ${event.ts} | ${who} | seq ${String(event.seq)} | `;
   if (event.type === 'report') {
     const { kind, status, needs, next } = event.payload;
-    return `${head}report ${kind}\nstatus: ${status}\nneeds: ${needs}\nnext: ${next}`;
+    return [
+      `${head}report ${kind}`,
+      field('status', status),
+      field('needs', needs),
+      field('next', next),
+    ].join('\n');
   }
   if (event.type === 'notify')
     return `${head}notify ${event.payload.level}\n${event.payload.summary}`;
@@ -108,10 +124,13 @@ const describe = (
   return parts.join('; ');
 };
 
-const footer = (left: number, more: boolean, limit: number): string[] => [
+const narrow = '; read one session, with its target, to see further back';
+
+// The advice to narrow to one session goes only on a read that is not already one.
+const footer = (left: number, more: boolean, limit: number, targeted: boolean): string[] => [
   ...(left > 0
     ? [
-        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; read one session, with its target, to see further back.)`,
+        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters${targeted ? '' : narrow}.)`,
       ]
     : []),
   ...(more ? [`(Older events match too: the newest ${String(limit)} are shown.)`] : []),
@@ -168,7 +187,11 @@ const read = (
   const { kept, left } = fit(blocks);
   const head = `Events (${describe(request, wanted, only)}): ${String(kept.length)}, oldest first.`;
   if (kept.length === 0) return { text: `${head}\nNo matching events.`, count: 0 };
-  const text = [head, ...kept, ...footer(left, found.length > limit, limit)].join('\n\n');
+  const text = [
+    head,
+    ...kept,
+    ...footer(left, found.length > limit, limit, request.target !== undefined),
+  ].join('\n\n');
   return { text, count: kept.length };
 };
 

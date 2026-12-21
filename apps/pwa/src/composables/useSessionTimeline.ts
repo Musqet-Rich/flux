@@ -60,7 +60,7 @@ const hiddenTypes = new Set([
 ]);
 
 // A /compact turn is in flight when the latest top-level `msg.user` is `/compact` — bare, or with
-// a focus argument (a self-compaction via the flux_compact tool queues `/compact <focus>`) — and no
+// a focus argument (the daemon's compaction sends `/compact <focus>`, ADR 0063 § 6) — and no
 // `compact.boundary` has been logged since. The compaction is a black box with no incremental
 // progress, so the indicator it drives is indeterminate; the caller adds that the session is
 // `running` (architecture.md § Adapter, protocol.md § 5).

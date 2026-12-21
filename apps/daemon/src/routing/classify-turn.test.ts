@@ -53,8 +53,6 @@ test.each<[string, Partial<TurnFacts>, TurnKind, boolean, boolean]>([
   ],
   // Missing or unparseable reports wake.
   ['no report at all', {}, 'none', true, true],
-  // A turn the agent paused to compact reports after it (ADR 0055).
-  ['no report, paused to compact', { paused: true }, 'none', false, true],
   ['an unparseable info', { notifies: [garbled], wake: true }, 'info', true, true],
   ['an unparseable done', { notifies: [garbledDone], wake: true }, 'done', true, false],
   ['an unparseable blocked', { notifies: [n('blocked', 'help')] }, 'blocked', true, false],

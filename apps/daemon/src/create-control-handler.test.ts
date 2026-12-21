@@ -31,15 +31,10 @@ const recording = () => {
     holds: () => false,
     holdsOperator: () => false,
     refusal: () => null,
-    compact: (focus) => {
-      sends.push(focus === undefined ? '/compact' : `/compact ${focus}`);
-      return Promise.resolve();
-    },
     resume: () => Promise.resolve(),
     provenance: () => [],
     interrupted: () => false,
     unconsumed: () => false,
-    compacting: () => false,
     inFlight: () => ({ turn: [], queued: [] }),
     managerCompact: () => Promise.resolve(0),
   };
@@ -97,15 +92,6 @@ test('an ask whose connection drops is answered as aborted and the session stops
     type: 'ask.answered',
     payload: { askId: expect.any(String), answer: '', by: 'aborted' },
   });
-});
-
-test('compact sends /compact as a queued turn without touching the ask registry or waiting', async () => {
-  const { handle, log, waiting, sends } = setup();
-  expect(await handle({ type: 'compact', session: 's1' })).toEqual({});
-  expect(await handle({ type: 'compact', session: 's1', focus: 'keep the API shape' })).toEqual({});
-  expect(sends).toEqual(['/compact', '/compact keep the API shape']);
-  expect(waiting).toEqual([]);
-  expect(log.read('s1', 0).events).toEqual([]);
 });
 
 // The ask-tool switch: an agent spawned without flux_ask is refused, one spawned with it keeps it

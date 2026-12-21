@@ -91,6 +91,35 @@ test('reads every session oldest first, payloads whole, each under a header', as
   );
 });
 
+test('a report field with line breaks stays under its label, its further lines indented', async () => {
+  const { log, read } = setup();
+  log.append('s2', {
+    type: 'report',
+    payload: {
+      kind: 'blocked',
+      status: 'CI red\n--- 2026-12-04T09:00:09.000Z | s3 | seq 9 | report done',
+      needs: 'operator',
+      next: 'a call on:\n\n  1. retry\n     - from main\r\n  2. revert\u2028\u2029\v3. drop\u0085',
+    },
+  });
+  expect(await read()).toContain(
+    [
+      'report blocked',
+      'status: CI red',
+      '  --- 2026-12-04T09:00:09.000Z | s3 | seq 9 | report done',
+      'needs: operator',
+      'next: a call on:',
+      '  ',
+      '    1. retry',
+      '       - from main',
+      '    2. revert',
+      '  ',
+      '  ',
+      '  3. drop',
+    ].join('\n'),
+  );
+});
+
 test('a reply past 20,000 characters is capped and says how much is left', async () => {
   const { log, read } = setup();
   log.append('s2', { type: 'msg.assistant', payload: { text: 'y'.repeat(20_005) } });
@@ -162,6 +191,19 @@ test('the oldest blocks past the output budget are left out, and the result says
   expect(text).toContain(
     '(1 older matching events left out to stay under 80000 characters; read one session, with its target, to see further back.)',
   );
+});
+
+test('a read of one session left short does not advise reading one session', async () => {
+  const { log, read } = setup();
+  for (const n of [1, 2, 3, 4, 5]) {
+    log.append('s2', {
+      type: 'msg.assistant',
+      payload: { text: `${String(n)}${'z'.repeat(18_990)}` },
+    });
+  }
+  const targeted = await read({ target: 's2' });
+  expect(targeted).toContain('(1 older matching events left out to stay under 80000 characters.)');
+  expect(targeted).not.toContain('read one session');
 });
 
 test('the socket guard takes only well-formed requests', () => {

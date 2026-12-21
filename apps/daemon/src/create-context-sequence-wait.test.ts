@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { sequenceHarness } from '../test/sequence-host.ts';
@@ -54,22 +52,6 @@ test('a turn that ends while the notes file is prepared does not advance the seq
   expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
   await holding;
   expect(h.delivered.map((d) => d.prompt)).toEqual([nudgeTexts.nudge(200_000)]);
-});
-
-test("a harness turn's flux_compact before the nudge records its focus without locking it", async () => {
-  const h = sequenceHarness();
-  h.read(200_000);
-  h.setStarted(true);
-  await holdWrite(h, 'carry on', operator, true);
-  expect(h.sequence.compact('from the harness turn')).toBe(true);
-  await h.sequence.turnEnded({ ...ended, fromSend: false });
-  // The notes turn writes its notes, and its own call is the one that counts.
-  await mkdir(join(h.host.worktree, '.flux'), { recursive: true });
-  await writeFile(join(h.host.worktree, '.flux', 'state.md'), 'notes');
-  expect(h.sequence.compact('read .flux/state.md first')).toBe(true);
-  expect(h.sequence.compact('a second call')).toBe(true);
-  await h.sequence.turnEnded(ended);
-  expect(h.delivered.at(-1)?.prompt).toBe('/compact read .flux/state.md first');
 });
 
 test('the wait for a harness turn before the nudge is bounded by the step limit', async () => {

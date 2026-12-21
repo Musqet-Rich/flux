@@ -57,7 +57,7 @@ const elapse = async (t: TurnState, ms: number): Promise<void> => {
 test('a pending write is forgotten as folded only after 30 seconds with no turn, said in the log and to the waits', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   const t = pendingBehind();
-  turnProvenance.wrote(t, [{ manager: 'm1' }], false, false, [7]);
+  turnProvenance.wrote(t, [{ manager: 'm1' }], false, [7]);
   await elapse(t, 29_000);
   expect(supervisorTurns.startsTurn(t)).toBe(false);
   expect(told).toEqual([]);

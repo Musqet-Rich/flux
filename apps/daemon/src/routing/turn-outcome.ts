@@ -67,7 +67,7 @@ const classify = (t: TurnTally, wake: boolean, judge: Judge) => {
       ? 'repeat'
       : null;
   const { completion } = judge;
-  const c = classifyTurn({ notifies, wake, completion, paused: t.paused });
+  const c = classifyTurn({ notifies, wake, completion });
   return { c, asked };
 };
 

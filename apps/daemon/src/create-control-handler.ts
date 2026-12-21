@@ -13,8 +13,7 @@ import { checkStop } from './report-gate/check-stop.ts';
 // What the control socket does with each request: `ask` logs the question, parks the session in
 // waiting_user until an answer or the timeout, then logs the answer; `notify` logs; `report` logs
 // a managed session's flux_report (log-report.ts, ADR 0063 § 4); `choices` and `push` log a
-// top-level session's flux_choices and flux_push (operator-call.ts, § 3); `compact` sends
-// `/compact` to the agent as a queued user turn (self-compaction, ADR 0008); `pair` mints a
+// top-level session's flux_choices and flux_push (operator-call.ts, § 3); `pair` mints a
 // pairing URL; `devices.rm` revokes a device; the manager verbs (ADR 0025)
 // list/open/send/close/read/answer other sessions, each authorised against the caller's
 // persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0063 § 4.1).
@@ -88,9 +87,7 @@ const stopCheck = (options: ControlHandlerOptions, request: StopCheck) => {
   const gate = options.chainOpen?.();
   const supervisor = (session: string) => options.supervisor(options.sessions.get(session));
   const provenance = (session: string): string[] => supervisor(session).provenance();
-  const compacting = (session: string): boolean => supervisor(session).compacting();
-  const live = { provenance, compacting };
-  return checkStop({ ...options, ...live, ...(gate === undefined ? {} : { gate }) }, request);
+  return checkStop({ ...options, provenance, ...(gate === undefined ? {} : { gate }) }, request);
 };
 
 // Throws when the session's agent has no flux_ask, so a call that reaches the box anyway is
@@ -193,10 +190,6 @@ export const createControlHandler = (
     // pushed or rung while it saves its notes and compacts, and no open ask sits behind the held
     // writes.
     const supervisor = options.supervisor(record);
-    if (request.type === 'compact') {
-      await supervisor.compact(request.focus);
-      return {};
-    }
     const refused = supervisor.refusal(request.type);
     if (refused !== null) throw new DaemonError('conflict', refused);
     if (request.type === 'notify') {

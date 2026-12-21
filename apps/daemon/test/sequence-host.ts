@@ -28,6 +28,8 @@ export interface SequenceHarness {
   sequence: ContextSequence;
   host: SequenceHost;
   delivered: Delivered[];
+  // Each delivery's senders, when the sequence named them (a held batch, a resume turn).
+  senders: (SendFrom[] | undefined)[];
   interrupts: number[];
   idles: number[];
   emitted: FluxEvent[];
@@ -53,7 +55,10 @@ interface Flags {
   defer: boolean;
 }
 
-type Recorded = Pick<SequenceHarness, 'delivered' | 'interrupts' | 'idles' | 'emitted' | 'queued'>;
+type Recorded = Pick<
+  SequenceHarness,
+  'delivered' | 'senders' | 'interrupts' | 'idles' | 'emitted' | 'queued'
+>;
 
 const hostOf = (
   t: ReturnType<typeof contextTrackerHarness>,
@@ -71,13 +76,15 @@ const hostOf = (
     tracker: t.tracker,
     lastSeq: () => log.lastSeq('s1'),
     logUser: (text) => log.append('s1', { type: 'msg.user', payload: { text } }),
-    deliver: (prompt, _files, from, starts) => {
+    deliver: (prompt, _files, from, starts, senders) => {
       if (flags.fail) {
         flags.fail = false;
         return Promise.reject(new TypeError('spawn failed'));
       }
       rec.delivered.push({ prompt, from, starts });
-      flags.started = false;
+      rec.senders.push(senders);
+      // A write folded into the running turn leaves that turn running.
+      if (starts) flags.started = false;
       return Promise.resolve(true);
     },
     closes: () => flags.closes,
@@ -102,7 +109,14 @@ export const sequenceHarness = (
     .prepare('UPDATE sessions SET worktree = ?, tools = ? WHERE session = ?')
     .run(worktree, tools === undefined ? null : JSON.stringify(tools), 's1');
   const flags: Flags = { started: false, fail: false, closes: 0, defer: false };
-  const rec: Recorded = { delivered: [], interrupts: [], idles: [], emitted: [], queued: [] };
+  const rec: Recorded = {
+    delivered: [],
+    senders: [],
+    interrupts: [],
+    idles: [],
+    emitted: [],
+    queued: [],
+  };
   const host = hostOf(t, worktree, flags, rec);
   return {
     sequence: createContextSequence(host, limits ?? { stepMs: 600_000, commandMs: 30_000 }),

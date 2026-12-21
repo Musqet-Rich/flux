@@ -86,20 +86,22 @@ const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   interruption.ended(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
+  const sources = turnProvenance.current(ctx);
   turnProvenance.ended(ctx, unconsumed);
   if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
-  const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored, self })) ?? false;
+  // A write sent while `checkHead` ran is pending behind the turn too: nothing goes ahead of it.
+  const pending = unconsumed || ctx.queued.length > 0;
+  const end = { fromSend, unconsumed: pending, errored, self, sources };
+  const keep = (await ctx.sequence?.turnEnded(end)) ?? false;
   if (!keep) setState(ctx, 'idle');
 };
 
-// A turn's first line logs its `turn.started` when its edge could not (ADR 0042 § 4), and lets go
-// an interrupt that waited for the turn to open (supervisor-interrupt.ts).
-const opening = (ctx: Context, compacting: boolean): void => {
-  const running = ctx.state === 'running' || ctx.state === 'waiting_user';
-  const row = ctx.started ? null : turnProvenance.opened(ctx, compacting, running);
-  if (row !== null) turnStarted(ctx, row);
+// A turn's first line takes its writes (ADR 0042 § 4), and lets go an interrupt that waited for the
+// turn to open (supervisor-interrupt.ts).
+const opening = (ctx: Context): void => {
+  if (!ctx.started) turnProvenance.opened(ctx);
   supervisorTurns.started(ctx);
   interruption.opened(ctx);
 };
@@ -117,7 +119,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
     mapped.context !== undefined ||
     mapped.compacting === true
   ) {
-    opening(ctx, mapped.compacting === true);
+    opening(ctx);
   }
   supervisorTurns.heard(ctx, mapped);
   if (mapped.echoed !== undefined) interruption.read(ctx, mapped.echoed);
@@ -136,6 +138,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
   ctx.sequence?.line(mapped);
   observeContext(ctx, mapped);
   for (const event of mapped.events) append(ctx, stamped(ctx, event));
+  if (mapped.context !== undefined) await ctx.sequence?.reading();
   if (mapped.chosen !== undefined && mapped.chosen.effort !== ctx.effort) {
     ctx.effort = mapped.chosen.effort;
     ctx.sessions.setEffort(ctx.session, ctx.effort);
@@ -202,7 +205,7 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
 // One turn's input to the agent: a write as it arrived, or a nudge sequence's step or held writes.
 // Synchronous, so no other write's row comes between a write's row and its delivery. A `/model`
 // may move to another window (ADR 0042 § 20). Provenance (turn-provenance.ts) gets `senders` (a
-// held batch's every sender), `compact` (the agent's own `flux_compact`) and the binder's write id.
+// held batch's every sender) and the binder's write id.
 // A turn started while the session already shows running crosses no edge, so its `turn.started`
 // is logged here. The agent is spawned first: a spawn that throws leaves no write.
 const deliver = (
@@ -212,15 +215,15 @@ const deliver = (
   files: AttachedRecord[],
   from: SendFrom,
   starts: boolean,
-  extra: { senders?: SendFrom[]; compact?: boolean; seqs?: number[] } = {},
+  extra: { senders?: SendFrom[]; seqs?: number[] } = {},
 ): void => {
   const agent = ensureAgent(ctx);
-  const { senders = [from], compact, seqs = [] } = extra;
+  const { senders = [from], seqs = [] } = extra;
   const id = markWrite(ctx, from, starts, prompt);
   // A write that starts a turn starts it clear of any stop held for an earlier one's opening.
   if (starts) interruption.wrote(ctx, prompt, images.length > 0);
   interruption.sent(ctx, prompt);
-  turnProvenance.wrote(ctx, senders, starts, compact, seqs, id);
+  turnProvenance.wrote(ctx, senders, starts, seqs, id);
   if (starts && ctx.state === 'running') turnStarted(ctx, turnProvenance.sent(ctx));
   ctx.context?.sent(ctx.session, nudgeTexts.estimate(prompt, files));
   if (/^\/model\s+\S/u.test(prompt.trim())) ctx.context?.windowCleared(ctx.session);
@@ -290,12 +293,10 @@ const logAndSend = async (ctx: Context, out: Outgoing, w: Prepared): Promise<num
     return stepped(ctx, { text: prompt, seq: event.seq, manager: out.step.manager }, step);
   }
   if (admission === 'pass') {
-    const compact = out.compact === true ? { compact: true } : {};
     const rider = rode === null ? {} : { senders: ['wake', out.from] satisfies SendFrom[] };
     const ridden = rode === null ? prompt : `${rode.text}\n\n${prompt}`;
     const agentPrompt = meter.appended(ctx, text, ridden);
     deliver(ctx, agentPrompt, images, attachments, out.from, starts, {
-      ...compact,
       ...rider,
       seqs: [event.seq],
     });
@@ -453,31 +454,17 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
   };
 };
 
-// The nudge sequence's side of the supervisor (ADR 0042 § 20); with no sequence, nothing is held
-// or refused and a `flux_compact` is sent as it always was.
+// The compaction sequence's side of the supervisor (ADR 0063 § 6); with no sequence, nothing is
+// held or refused.
 const sequenceMethods = (
   ctx: Context,
 ): Pick<
   SessionSupervisor,
-  'holds' | 'holdsOperator' | 'refusal' | 'compact' | 'managerCompact' | 'resume'
+  'holds' | 'holdsOperator' | 'refusal' | 'managerCompact' | 'resume'
 > => ({
   holds: (seq) => ctx.sequence?.holds(seq) ?? false,
   holdsOperator: () => ctx.sequence?.holdsOperator() ?? false,
   refusal: (tool) => ctx.sequence?.refusal(tool) ?? null,
-  compact: async (focus) => {
-    turnProvenance.pausing(ctx);
-    if (ctx.sequence?.compact(focus) === true) return;
-    const text = focus === undefined ? '/compact' : `/compact ${focus}`;
-    await send(ctx, {
-      text,
-      refs: [],
-      commentIds: [],
-      reply: null,
-      attachments: [],
-      from: 'other',
-      compact: true,
-    });
-  },
   managerCompact: (text, manager) =>
     send(ctx, {
       text,
