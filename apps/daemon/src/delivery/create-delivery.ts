@@ -412,6 +412,19 @@ const coreOf = (options: DeliveryOptions): Core => {
   return { log, sessions, inbox, settings, flush, hold, now, schedule, storms, pause, ...state };
 };
 
+// The process's exit: a crash nobody caused during a started wake turn fails it, even if the turn
+// carries on; and whether a crash now is a paced wake's, which marks the manager `down`.
+const exitCalls = (c: Core): Pick<Delivery, 'exited' | 'pagesDown'> => ({
+  exited: (session, caused) => {
+    const b = c.paces.get(session)?.binding;
+    if (!caused && b?.started === true) b.crashed = true;
+  },
+  pagesDown: (session) => {
+    const b = c.paces.get(session)?.binding ?? null;
+    return isOpen(c) && b !== null && !b.ride;
+  },
+});
+
 export const createDelivery = (options: DeliveryOptions): Delivery => {
   const c = coreOf(options);
   return {
@@ -444,11 +457,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     },
     ...holdCalls(c),
     live: () => isOpen(c),
-    // A crash nobody caused during a started wake turn fails it, even if the turn carries on.
-    exited: (session, caused) => {
-      const b = c.paces.get(session)?.binding;
-      if (!caused && b?.started === true) b.crashed = true;
-    },
+    ...exitCalls(c),
     resumeAll: () => {
       resumeAll(c);
     },

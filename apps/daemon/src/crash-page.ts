@@ -3,13 +3,14 @@ import { fluxEvent } from '@flux/protocol';
 
 import { clipLine } from './clip-line.ts';
 
-// A top-level session's crash outside a wake turn pages once (ADR 0063 § 8), the notifier's to
-// send (create-notifier.ts): a flat session's, or a top manager's own or `self` turn's (the
-// Director's resume after a compaction). A crash is the process ending mid-turn (running or
+// A top-level session's crash outside a paced wake turn pages once (ADR 0063 § 8), the notifier's
+// to send (create-notifier.ts): a flat session's, or a top manager's own, ride-along or `self` turn
+// (the Director's resume after a compaction). A crash is the process ending mid-turn (running or
 // asking) with nobody causing it: not a close, which logs no `ended`, nor an operator interrupt,
-// the same test as the tree chip's (attention-fold.ts). A top manager's wake turn that crashes is
-// delivery's to page, as a down manager (manager-down.ts), so the phone rule marks its end `wake`
-// and this stays quiet. A session with a live `chain` ancestor never pages; its rule mutes it.
+// the same test as the tree chip's (attention-fold.ts). A crash in a paced wake turn is delivery's
+// to page, as a down manager (manager-down.ts, delivery-types.ts `pagesDown`), so this stays
+// quiet, as for a session a device shows. A session with a live `chain` ancestor never pages;
+// its rule mutes it.
 
 export interface CrashWatch {
   // The session's process exited; `caused` by a close or an operator interrupt.

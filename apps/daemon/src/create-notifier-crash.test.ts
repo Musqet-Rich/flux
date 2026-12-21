@@ -20,7 +20,19 @@ const state = (to: string, reason?: string): FluxEvent => {
 
 const flat: PhoneVerdict = { kind: 'flat' };
 
-const setup = async (verdict: PhoneVerdict = flat, muted: NotifyKind[] = []) => {
+interface Setup {
+  verdict?: PhoneVerdict;
+  muted?: NotifyKind[];
+  pagesDown?: boolean;
+  viewing?: boolean;
+}
+
+const setup = async ({
+  verdict = flat,
+  muted = [],
+  pagesDown = false,
+  viewing = false,
+}: Setup = {}) => {
   const db = openDatabase(':memory:');
   await createDeviceStore({ db }).identity();
   const offered: ScheduledPush[] = [];
@@ -33,6 +45,8 @@ const setup = async (verdict: PhoneVerdict = flat, muted: NotifyKind[] = []) => 
     subject: 'mailto:ops@example.com',
     enabled: (kind) => !muted.includes(kind),
     rule,
+    pagesDown: () => pagesDown,
+    viewing: () => viewing,
     timing: {
       offer: (push) => {
         offered.push(push);
@@ -87,16 +101,20 @@ test('an exit between turns is no crash, nor a second `ended` after one', async 
   expect(offered.map((p) => p.cls)).toEqual(['progress']);
 });
 
-test('a routed child’s crash and a joined wake turn’s stay quiet', async () => {
-  const child = await setup({ kind: 'mute', child: true });
+// A routed child's needs go to its manager; a paced wake's crash is delivery's down page; an
+// operator watching the session sees it crash.
+test('a routed child’s crash, a paced wake’s and one in view stay quiet', async () => {
+  const child = await setup({ verdict: { kind: 'mute', child: true } });
   expect(child.exits(false).alert).toBe(false);
-  const wake = await setup({ kind: 'flat', wake: true });
+  const wake = await setup({ pagesDown: true });
   expect(wake.exits(false).alert).toBe(false);
-  expect([...child.offered, ...wake.offered]).toEqual([]);
+  const seen = await setup({ viewing: true });
+  expect(seen.exits(false).alert).toBe(false);
+  expect([...child.offered, ...wake.offered, ...seen.offered]).toEqual([]);
 });
 
 test('with notifyOnAsk off the crash pages nothing', async () => {
-  const { offered, exits } = await setup(flat, ['ask']);
+  const { offered, exits } = await setup({ muted: ['ask'] });
   expect(exits(false).alert).toBe(false);
   expect(offered).toEqual([]);
 });

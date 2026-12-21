@@ -28,7 +28,6 @@ export interface MarshalOptions extends DigestFlushOptions {
 }
 
 const flat: PhoneVerdict = { kind: 'flat' };
-const wakeFlat: PhoneVerdict = { kind: 'flat', wake: true };
 const mute: PhoneVerdict = { kind: 'mute' };
 
 const push = (on: readonly ('idle' | 'done')[] | 'always', type: string, summary: string) =>
@@ -66,13 +65,13 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
 
 // The frame that ends the turn: a wake turn's stamp; any other turn's end is judged as today. A
 // wake turn the operator joined has the operator's answer already: its relay is spent, and it is
-// judged as today, marked `wake` so a crash in it is left to delivery's down page.
+// judged as today.
 const ended = (o: MarshalOptions, tree: TreeIndex, session: string, turn: OpenTurn) => {
   const { sources } = turn;
   if (!sources.includes('wake')) return flat;
   if (!sources.includes('operator')) return wakeEnd(o, tree, session, turn);
   relayMarks.carried(o.marks, tree, session, wakeQuestion.latest(o.inbox, session));
-  return wakeFlat;
+  return flat;
 };
 
 export const marshalPhone: { idle: typeof idle; ended: typeof ended } = { idle, ended };

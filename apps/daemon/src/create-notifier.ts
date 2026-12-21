@@ -82,6 +82,9 @@ export interface NotifierOptions {
   // Whether a device shows the session now (`presence.set`): its reply needs no push.
   viewing?: (session: string) => boolean;
   timing?: PushTiming;
+  // A crash now is a paced wake's, which delivery pages as a down manager (delivery-types.ts
+  // `pagesDown`): no crash page of the notifier's too. Absent, none is.
+  pagesDown?: (session: string) => boolean;
   fetch?: typeof fetch;
 }
 
@@ -159,6 +162,8 @@ interface Was {
 interface Judges {
   rule: PhoneRule;
   enabled: (kind: NotifyKind) => boolean;
+  pagesDown: (session: string) => boolean;
+  viewing: (session: string) => boolean;
 }
 
 // A top-level session's `flux_push` (ADR 0063 § 3) is the "needs you" push the agent chose, under
@@ -171,10 +176,11 @@ const chosenOf = (event: FluxEvent, j: Judges): Pushed | null => {
   return { message, cls: 'needs', chosen: true };
 };
 
-// A crash the phone rule leaves flat, outside a wake turn: the one page (crash-page.ts).
+// A crash the phone rule leaves flat, outside a paced wake turn: the one page (crash-page.ts).
 const crashOf = (event: FluxEvent, verdict: PhoneVerdict, j: Judges): Pushed | null => {
-  if (verdict.kind !== 'flat' || verdict.wake === true || !j.enabled('ask')) return null;
+  if (verdict.kind !== 'flat' || !j.enabled('ask')) return null;
   if (!fluxEvent.isKnown(event) || event.type !== 'session.state') return null;
+  if (j.pagesDown(event.session) || j.viewing(event.session)) return null;
   const summary = crashPage.summary(event.payload.reason);
   return { message: { session: event.session, type: event.type, summary }, cls: 'needs' };
 };
@@ -245,6 +251,7 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
   const vapid: VapidKeys = await options.push.vapid();
   const enabled = options.enabled ?? ((): boolean => true);
   const rule = options.rule ?? ((): PhoneVerdict => ({ kind: 'flat' }));
+  const pagesDown = options.pagesDown ?? ((): boolean => false);
   const replies = operatorReply(options.answering ?? ((): boolean => false));
   const viewing = options.viewing ?? ((): boolean => false);
   const send = sender(options, vapid);
@@ -263,7 +270,12 @@ export const createNotifier = async (options: NotifierOptions): Promise<Notifier
         // Taken at every idle, so a reply never rides a later one; none for a session in view.
         const taken = isIdle(event) ? replies.take(event.session) : null;
         const reply = taken !== null && viewing(event.session) ? null : taken;
-        const { pushed, verdict } = pushFor(event, was, { rule, enabled }, reply);
+        const { pushed, verdict } = pushFor(
+          event,
+          was,
+          { rule, enabled, pagesDown, viewing },
+          reply,
+        );
         const judged = { alerted: pushed !== null, muted: verdict.kind === 'mute' };
         if (fluxEvent.isKnown(event)) replies.observe(event, judged);
         if (pushed === null) return { alert: false, sent: Promise.resolve() };
