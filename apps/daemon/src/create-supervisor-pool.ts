@@ -71,6 +71,8 @@ export interface SupervisorPoolOptions {
   // The manual file the daemon writes at start (help/manual-file.ts), named in each role card;
   // absent in tests that skip it.
   manual?: string;
+  // The chain gate's override (chain-gate.ts), for the role card.
+  chainGate?: boolean;
   emit: (event: FluxEvent) => void;
   emitEphemeral: (message: Ephemeral) => void;
   // Context size (ADR 0042 § 20), handed to every supervisor; absent in tests that skip it.

@@ -1,6 +1,7 @@
 import type { SessionSummary } from '@flux/protocol';
 
 import { managerTools } from '../manager-tools.ts';
+import { chainGate } from '../chain-gate.ts';
 import { prTools } from '../pr-tools.ts';
 import { tierTools } from '../tier-tools.ts';
 import { tiers } from '../tree/tiers.ts';
@@ -55,26 +56,30 @@ const reuse =
   'uncommitted changes or has a PR it published still open. A message labelled "Broadcast ' +
   'from …" is for you: act on it, do not relay it.';
 
-const roleOf = (self: SessionSummary, managed: boolean): Role => {
+// With the chain gate closed a Director or Lead opens plain sessions (tree/place-session.ts), as a
+// plain manager does, so it gets that card.
+const roleOf = (self: SessionSummary, managed: boolean, chainOpen: boolean): Role => {
   const tier = tiers.roleOf(self);
   if (tier === 'builder' && managed) return 'builder';
-  if (tier === 'director' || tier === 'lead') return tier;
+  if (chainOpen && (tier === 'director' || tier === 'lead')) return tier;
   return self.manager === true ? 'manager' : 'top';
 };
 
 // The card for `session`, or undefined when the store does not have it. `manual` is the path of
 // the manual the daemon wrote (help/manual-file.ts); omitted, the card has no manual line.
+// `chainOpen` is the chain gate (chain-gate.ts), open unless the daemon's config closes it.
 export const roleCard = (
   sessions: { list: () => SessionSummary[] },
   session: string,
   manual?: string,
+  chainOpen: boolean = chainGate.on,
 ): string | undefined => {
   const tree = treeIndex(sessions);
   const self = tree.get(session);
   if (self === undefined) return undefined;
   const parent = self.parent === undefined ? undefined : tree.get(self.parent);
   const managed = parent !== undefined && parent.archived !== true;
-  const role = roleOf(self, managed);
+  const role = roleOf(self, managed, chainOpen);
   const lines = [
     `Your role: ${who[role]}${caps[role] ?? '.'}`,
     `Your tools: ${toolsOf(managed, self.manager === true).join(', ')}.`,

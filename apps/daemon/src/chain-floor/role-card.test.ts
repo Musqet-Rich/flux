@@ -130,3 +130,16 @@ test('no manual path gives no manual line, and an unknown session no card', () =
   expect(roleCard(sessions, 'bld')).not.toContain('manual');
   expect(roleCard(sessions, 'nobody', manual)).toBeUndefined();
 });
+
+// With the chain gate closed a Director or Lead opens plain sessions (tree/place-session.ts), so
+// its card is a plain manager's: no tier, no reuse rule, the same tools.
+test.each(['dir', 'lead'])('with the chain gate closed, %s gets the plain manager card', (id) => {
+  const closed = String(roleCard(sessions, id, manual, false));
+  expect(closed).toMatch(/^Your role: a manager outside the tiers\. You open plain sessions/u);
+  expect(closed).not.toContain('Reuse a Builder');
+  expect(listed(closed)).toEqual(listed(card(id)));
+});
+
+test('with the chain gate closed, a Builder keeps its card', () => {
+  expect(roleCard(sessions, 'bld', manual, false)).toBe(card('bld'));
+});

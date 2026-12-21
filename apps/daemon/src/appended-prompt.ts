@@ -2,6 +2,7 @@ import type { SessionSummary } from '@flux/protocol';
 
 import { chainPrompt } from './chain-floor/chain-prompt.ts';
 import { roleCard } from './chain-floor/role-card.ts';
+import { chainGate } from './chain-gate.ts';
 import { fluxPrompt } from './flux-prompt.ts';
 import { operatorPrompt } from './operator-prompt.ts';
 
@@ -17,6 +18,8 @@ export interface AppendedOptions {
   sharedFolder?: string | undefined;
   // The manual file's path (help/manual-file.ts).
   manual?: string | undefined;
+  // The chain gate's override (chain-gate.ts), for the role card.
+  chainGate?: boolean | undefined;
 }
 
 export const appendedPrompt = (
@@ -25,8 +28,9 @@ export const appendedPrompt = (
   options: AppendedOptions = {},
 ): string | undefined => {
   const { sharedFolder, manual } = options;
+  const chainOpen = options.chainGate ?? chainGate.on;
   const parts = [
-    roleCard(sessions, record.session, manual),
+    roleCard(sessions, record.session, manual, chainOpen),
     sharedFolder === undefined ? undefined : fluxPrompt.files(sharedFolder),
     operatorPrompt(sessions, record.session),
     chainPrompt(sessions, record.session),

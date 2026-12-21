@@ -37,7 +37,10 @@ afterEach(() => {
   delete process.env['FLUX_FAKE_FIXTURE'];
 });
 
-const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
+const setup = async (
+  solo: 'claude' | 'pi' | 'opencode' = 'claude',
+  gate: { chainGate?: boolean } = {},
+) => {
   const worktree = await tempWorktree();
   const argsFile = `${worktree}-args.json`;
   process.env['FLUX_FAKE_ARGS_FILE'] = argsFile;
@@ -72,6 +75,7 @@ const setup = async (solo: 'claude' | 'pi' | 'opencode' = 'claude') => {
     emit: () => {},
     emitEphemeral: () => {},
     closeGraceMs: 200,
+    ...gate,
   });
   // The argv the agent was last started with, waiting for this start's write.
   const prompt = async (): Promise<string> => {
@@ -103,6 +107,17 @@ test('a chain manager spawns with its manager server and the reply-is-status pro
   expect(text).not.toMatch(/flux_ask|flux_notify/u);
   expect(configs).toEqual(['fm manager=true managed=false']);
   await pool.closeAll();
+});
+
+test("the pool's chain gate reaches the role card: closed, the Director gets a plain manager's", async () => {
+  const open = await setup();
+  await open.pool.get(open.sessions.get('fm')).send('go');
+  expect(await open.prompt()).toContain('\n\nYour role: Director,');
+  await open.pool.closeAll();
+  const closed = await setup('claude', { chainGate: false });
+  await closed.pool.get(closed.sessions.get('fm')).send('go');
+  expect(await closed.prompt()).toContain('\n\nYour role: a manager outside the tiers.');
+  await closed.pool.closeAll();
 });
 
 test('a re-parented captain respawns with its new parent, from the same supervisor', async () => {

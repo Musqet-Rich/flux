@@ -1,5 +1,6 @@
 import { chainPrompt } from '../chain-floor/chain-prompt.ts';
 import { roleCard } from '../chain-floor/role-card.ts';
+import { chainGate } from '../chain-gate.ts';
 import type { HandlerContext } from '../handler-context.ts';
 import { manualFile } from '../help/manual-file.ts';
 import { adoptedNote } from './adopted-note.ts';
@@ -13,7 +14,7 @@ import { adoptedNote } from './adopted-note.ts';
 // session a live parent (an archive only takes one away); it never throws into the change that
 // called it.
 
-type Ctx = Pick<HandlerContext, 'replyLapsed' | 'sessions'> &
+type Ctx = Pick<HandlerContext, 'replyLapsed' | 'sessions' | 'chainGate'> &
   Partial<Pick<HandlerContext, 'supervisor' | 'env'>>;
 
 type Supervisor = NonNullable<Ctx['supervisor']>;
@@ -24,7 +25,8 @@ const tell = async (ctx: Ctx, supervisor: Supervisor, session: string): Promise<
     if (record.archived) return;
     // A live parent always gives the tree's lines; the filter only satisfies the type.
     const manual = ctx.env === undefined ? undefined : manualFile.path(ctx.env.dataDir);
-    const lines = [roleCard(ctx.sessions, session, manual), chainPrompt(ctx.sessions, session)]
+    const card = roleCard(ctx.sessions, session, manual, chainGate.open(ctx));
+    const lines = [card, chainPrompt(ctx.sessions, session)]
       .filter((part): part is string => part !== undefined)
       .join('\n\n');
     await supervisor(record).send(adoptedNote.text(lines));

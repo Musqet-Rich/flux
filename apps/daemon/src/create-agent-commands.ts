@@ -39,6 +39,7 @@ export interface AgentCommands {
     | 'hookSettings'
     | 'env'
     | 'manual'
+    | 'chainGate'
   >;
   // Drops what the agent kept for a session once it is archived: pi's session file (Claude's
   // transcript stays; ADR 0007 reads it as a source).
@@ -83,6 +84,7 @@ export const createAgentCommands = (input: AgentCommandsInput): AgentCommands =>
     mcpConfig: createMcpConfig({ dataDir: input.dataDir, controlSocket: input.controlSocket }),
     hookSettings: agentHookSettings(input.controlSocket, input.chainGate),
     manual: manualFile.path(input.dataDir),
+    ...(input.chainGate === undefined ? {} : { chainGate: input.chainGate }),
     pi: {
       sessionDir: join(input.dataDir, 'pi-sessions'),
       extension: piExtensionPath(),

@@ -13,6 +13,7 @@ const appended = (options: SpawnOptions, record: SessionRecord): string | undefi
   appendedPrompt(options.sessions, record, {
     sharedFolder: options.settings?.get().sharedFolder,
     manual: options.manual,
+    chainGate: options.chainGate,
   });
 
 // Whether the session has a manager now (tree/has-manager.ts): it gets flux_report (ADR 0063
