@@ -51,7 +51,9 @@ type Ctx = Pick<
   | 'pushes'
   | 'prPoller'
 > &
-  Partial<Pick<HandlerContext, 'supervisor'>>;
+  Partial<Pick<HandlerContext, 'supervisor'>> & {
+    processes?: Pick<NonNullable<HandlerContext['processes']>, 'stopSession'>;
+  };
 
 const exists = (path: string): Promise<boolean> =>
   access(path)
@@ -74,6 +76,19 @@ const dropHeld = (ctx: Ctx, session: string, reason: 'archive' | 'restart' | 'cl
 
 const closeAgent = async (ctx: Ctx, session: string): Promise<void> => {
   await ctx.closeSupervisor(session);
+};
+
+// What the agent started goes with an archive or a delete (ADR 0063 § 14.2), and with nothing
+// else: an interrupt, a clear or a restart closes only the agent. A failed read of the process
+// table is logged and the archive goes on, as the processes are no reason to keep the session.
+const stopProcesses = async (ctx: Ctx, session: string): Promise<void> => {
+  try {
+    await ctx.processes?.stopSession(session);
+  } catch (error) {
+    console.error(
+      `flux daemon: session ${session}: stopping its processes failed: ${String(error)}`,
+    );
+  }
 };
 
 // The commits a refusal names, so the operator can judge them; the rest are counted.
@@ -178,6 +193,8 @@ const archiveNow = async (
   await refuseDirtyFirst(ctx, record, params);
   dropHeld(ctx, record.session, 'archive');
   await closeAgent(ctx, record.session);
+  // Once the agent can start no more, and before the worktree they may run in goes.
+  await stopProcesses(ctx, record.session);
   if (params.removeWorktree === true) {
     await removeWorktree(ctx, record, params.discard === true, params.deleteBranch === true);
     if (params.deleteBranch === true) await ctx.git.deleteBranch(record.repo, record.branch);

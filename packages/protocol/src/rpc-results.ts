@@ -1,4 +1,5 @@
 import type { Device, Skill } from './box-methods.ts';
+import { boxMethods } from './box-methods.ts';
 import type { HarnessKind, SessionState, TokenUsage } from './event-payloads.ts';
 import { fluxEvent } from './flux-event.ts';
 import { guards } from './guards.ts';
@@ -13,8 +14,6 @@ import type {
   SessionSummary,
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
-import { sharedMethods } from './shared-methods.ts';
-import { spendMethods } from './spend-methods.ts';
 import { summaryExtras } from './summary-extras.ts';
 import type { TreeChange } from './tree-methods.ts';
 
@@ -171,7 +170,7 @@ export const rpcResults: ResultGuards = {
   'fs.list': (v): v is { entries: DirEntry[] } =>
     isRecord(v) && isArrayOf(v['entries'], isDirEntry),
   'repos.list': (v): v is { repos: Repo[] } => isRecord(v) && isArrayOf(v['repos'], isRepo),
-  ...sharedMethods.results,
+  ...boxMethods.results,
   'pair.request': (v): v is { deviceId: string } => isRecord(v) && isString(v['deviceId']),
   'push.subscribe': isEmpty,
   'presence.set': isEmpty,
@@ -182,7 +181,6 @@ export const rpcResults: ResultGuards = {
   'skills.list': (v): v is { skills: Skill[] } => isRecord(v) && isArrayOf(v['skills'], isSkill),
   'skills.write': isEmpty,
   'skills.delete': isEmpty,
-  ...spendMethods.results,
   'pwa.sample': isEmpty,
   'manual.read': (v): v is { markdown: string } => isRecord(v) && isString(v['markdown']),
   'daemon.update': isEmpty,

@@ -207,5 +207,5 @@ test.each(cases)('%s params %j accepted=%s', (method, value, expected) => {
 });
 
 test('covers every method in protocol.md § 7', () => {
-  expect(Object.keys(rpcMethods)).toHaveLength(57);
+  expect(Object.keys(rpcMethods)).toHaveLength(59);
 });

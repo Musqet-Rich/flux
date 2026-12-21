@@ -91,6 +91,8 @@ const handlers: RpcHandlers = {
   'attach.delete': unimplemented,
   'shell.run': unimplemented,
   'shell.interrupt': unimplemented,
+  'process.list': unimplemented,
+  'process.stop': unimplemented,
 };
 
 const router = createRpcRouter(handlers);

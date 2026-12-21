@@ -95,6 +95,9 @@ export interface HandlerContext {
   revokeDevice: (deviceId: string) => Promise<void>;
   // Self-update (ADR 0022): validates a `daemon.update` target and kicks off the install.
   update: UpdateService;
+  // The process registry (ADR 0063 § 14): `process.*`, and an archive or delete stops the
+  // session's processes; absent in tests that skip it.
+  processes?: Services['processes'];
   // Operator command runner (ADR 0026): one-off, ephemeral shell execution, keyed per device.
   shell: ShellRunner;
   // A test's override of the chain gate (ADR 0042 § 1); read through `chainGate.open`, never

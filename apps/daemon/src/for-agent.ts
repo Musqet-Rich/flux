@@ -70,9 +70,18 @@ const claudeSpawn =
       managed,
       ...(record.tools === undefined ? {} : { tools: record.tools }),
       ...(settings === undefined ? {} : { settings }),
+      // `FLUX_SESSION` marks every process the agent starts (ADR 0063 § 14.1), as pi's and
+      // opencode's already were. The control socket stays in `.mcp.json` only: the shells need
+      // no way to reach it.
+      ...(options.env === undefined ? {} : { env: claudeEnv(options.env(request.session)) }),
       close: closing(options, request.session),
     });
   };
+
+const claudeEnv = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => {
+  const { FLUX_CONTROL_SOCKET: _socket, ...rest } = env;
+  return rest;
+};
 
 // The per-session model overrides pi's env default (`pi.model`); effort maps to `--thinking`.
 // With neither set, pi keeps today's behaviour (its `FLUX_PI_MODEL` default and own settings).

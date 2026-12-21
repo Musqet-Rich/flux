@@ -1,0 +1,36 @@
+{
+  "agent": "Claude Code",
+  "version": "2.1.353 (Claude Code)",
+  "platform": "darwin",
+  "capturedAt": "2026-12-21",
+  "daemonPid": 88257,
+  "fluxEntry": "/home/user/.flux/worktrees/a38d178d-b3b8-4f5f-83c8-36c523e599ae/apps/daemon/src/flux-mcp.ts",
+  "sessions": {
+    "a": "01ed465b-fe18-4b95-8ed8-c67565896bee",
+    "b": "df9bc97e-7f6c-454f-a298-8d64d82633ad"
+  },
+  "agents": {
+    "a": 88267,
+    "b": 88272
+  },
+  "jobs": {
+    "a": "setTimeout(() => {}, 120000)",
+    "b": "setTimeout(() => {}, 120001)"
+  },
+  "listingArgs": [
+    "-A",
+    "-ww",
+    "-o",
+    "pid=",
+    "-o",
+    "ppid=",
+    "-o",
+    "pgid=",
+    "-o",
+    "lstart=",
+    "-o",
+    "args="
+  ],
+  "environArgs": ["-A", "-ww", "-E", "-o", "pid=", "-o", "args="],
+  "source": "One `ps` listing and one `ps -E` run under LC_ALL=C on macOS while two real `claude` sessions ran (haiku, the daemon’s stream-json flags, a Flux MCP server from this package’s entry, FLUX_SESSION in the environment, each its own process group, this script as their parent). Rows kept: both sessions’ trees, every process marked with either session, one unmarked orphaned job, pid 1; of each environment only the FLUX_ variables. Captured by capture-ps.mjs, then scrubbed; nothing edited."
+}

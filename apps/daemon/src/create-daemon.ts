@@ -148,6 +148,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     parts.transport.start();
     // Starting the poller also turns any background PR waits a v1 daemon kept into subscriptions.
     parts.services.prPoller.start();
+    parts.services.processes.start();
     // The pushes the last daemon left waiting; any due while it was down go now, once.
     parts.pushes.start();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
@@ -169,6 +170,7 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
   parts.pushes.stop();
+  parts.services.processes.stop();
   // Halted, not stopped: a PR published while the agents wind down is still watched, and
   // `services.close` stops it before the database closes.
   parts.services.prPoller.halt();
@@ -215,6 +217,7 @@ const servicesOptions = (config: DaemonConfig): ServicesOptions => ({
   claudeDir: config.claudeDir,
   reposDir: config.reposDir,
   sharedFolder: `${config.home}/.flux/files`,
+  ...(config.closeGraceMs === undefined ? {} : { closeGraceMs: config.closeGraceMs }),
 });
 
 const env = (config: DaemonConfig) => ({
@@ -317,8 +320,8 @@ const buildSupervisors = (
   emit: (event: FluxEvent) => void,
   emitEphemeral: (data: Ephemeral) => void,
   closeGraceMs: number | undefined,
-): SupervisorPool =>
-  createSupervisorPool({
+): SupervisorPool => {
+  const supervisors = createSupervisorPool({
     ...services,
     ...pool,
     router: {
@@ -334,6 +337,10 @@ const buildSupervisors = (
     claudeAccount: services.accountUsage.spawned,
     ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
   });
+  // The process registry samples while any session has a supervisor (ADR 0063 § 14).
+  services.processes.connect({ emitEphemeral, active: supervisors.running });
+  return supervisors;
+};
 
 interface ContextExtra {
   notifier: { vapidPublicKey: string };
