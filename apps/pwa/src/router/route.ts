@@ -1,7 +1,10 @@
 // The PWA's screens as URL paths (ADR 0004: a hand-rolled route switch, no vue-router). The
 // fragment is reserved for pairing links (protocol.md § 1), so routes live in the path and query.
 // A renamed file's diff carries its old path as `from`, which is what the base revision has.
-// The editor takes the same `path` query and saves to the worktree.
+// The editor takes the same `path` query and saves to the worktree. The shared folder (ADR 0063
+// § 9) is the daemon's, not the session's, but it opens in the session's panel beside the repo
+// browser, so a path in the chat opens next to it: `path` is the folder shown and `file` the
+// file open in it, if any, both from the folder's root.
 
 export type Route =
   | { name: 'sessions' }
@@ -13,6 +16,7 @@ export type Route =
   | { name: 'changes'; session: string }
   | { name: 'preview'; session: string }
   | { name: 'files'; session: string; path: string }
+  | { name: 'shared'; session: string; path: string; file?: string }
   | { name: 'diff'; session: string; path: string; from?: string }
   | { name: 'edit'; session: string; path: string; dir?: string };
 
@@ -27,6 +31,23 @@ const file = (tail: string, session: string, search: string): Route | null => {
   if (tail === 'edit')
     return dir === null ? { name: 'edit', session, path } : { name: 'edit', session, path, dir };
   return from === null ? { name: 'diff', session, path } : { name: 'diff', session, path, from };
+};
+
+const shared = (session: string, search: string): Route => {
+  const query = new URLSearchParams(search);
+  const opened = query.get('file');
+  const path = query.get('path') ?? '';
+  return opened === null || opened === ''
+    ? { name: 'shared', session, path }
+    : { name: 'shared', session, path, file: opened };
+};
+
+const sharedPath = (base: string, r: Extract<Route, { name: 'shared' }>): string => {
+  const query = new URLSearchParams();
+  if (r.path !== '') query.set('path', r.path);
+  if (r.file !== undefined) query.set('file', r.file);
+  const tail = query.toString();
+  return tail === '' ? `${base}/shared` : `${base}/shared?${tail}`;
 };
 
 const parse = (pathname: string, search = ''): Route => {
@@ -45,6 +66,7 @@ const parse = (pathname: string, search = ''): Route => {
   if (tail === 'preview' && parts.length === 3) return { name: 'preview', session: id };
   if (tail === 'files' && parts.length === 3)
     return { name: 'files', session: id, path: new URLSearchParams(search).get('path') ?? '' };
+  if (tail === 'shared' && parts.length === 3) return shared(id, search);
   const isFile = (tail === 'diff' || tail === 'edit') && parts.length === 3;
   const target = isFile ? file(tail, id, search) : null;
   return target ?? { name: 'session', session: id };
@@ -64,6 +86,7 @@ const path = (r: Route): string => {
     return r.path === ''
       ? `${base}/files`
       : `${base}/files?${new URLSearchParams({ path: r.path }).toString()}`;
+  if (r.name === 'shared') return sharedPath(base, r);
   const query = new URLSearchParams({ path: r.path });
   if (r.name === 'edit') {
     if (r.dir !== undefined) query.set('dir', r.dir);

@@ -5,6 +5,8 @@ import CodeBlock from '../components/CodeBlock.vue';
 import InlineCode from '../components/InlineCode.vue';
 import type { InlineNode } from './inline-markdown.ts';
 import { inlineMarkdown } from './inline-markdown.ts';
+import type { SharedPlace, SharedTarget } from './shared-path.ts';
+import { sharedPath } from './shared-path.ts';
 import type {
   MarkdownBlock,
   MarkdownCode,
@@ -18,50 +20,98 @@ import { tokeniseMarkdown } from './tokenise-markdown.ts';
 // that builds VNodes with `h()` from the token tree. There is no `v-html` and no HTML string
 // anywhere, so text from the agent can only ever become text nodes. Links open in a new tab
 // with `noopener noreferrer`; only `http:`/`https:` URLs survive the inline pass.
+//
+// Given `links`, a path into the shared folder (ADR 0063 § 9.3, shared-path.ts) in plain text
+// or as a whole code span becomes an in-app link to that file: its text is unchanged, so what
+// the operator selects and copies is what the agent wrote. Outside a fenced block only; a path
+// in a code block stays code.
+
+export interface SharedLinks {
+  place: SharedPlace;
+  href: (target: SharedTarget) => string;
+  open: (target: SharedTarget) => void;
+}
+
+const linkTo = (links: SharedLinks, target: SharedTarget, children: VNodeChild[]): VNode =>
+  h(
+    'a',
+    {
+      class: 'shared-path',
+      href: links.href(target),
+      onClick: (event: MouseEvent) => {
+        // A modified click is the browser's (a new tab from the href); a plain one stays here.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        links.open(target);
+      },
+    },
+    children,
+  );
+
+type Links = SharedLinks | null;
+
+const plain = (value: string, links: Links, inLink: boolean): VNodeChild => {
+  if (links === null || inLink) return value;
+  const runs = sharedPath.split(value, links.place);
+  if (runs.every((run) => !('target' in run))) return value;
+  return runs.map((run) => ('target' in run ? linkTo(links, run.target, [run.text]) : run.text));
+};
 
 // Inline code copies on a tap (InlineCode.vue), except inside a link, where the tap is the
 // link's: a span that both copied and opened a tab would do neither reliably.
-const inlineNode = (node: InlineNode, inLink = false): VNodeChild => {
+const code = (value: string, links: Links, inLink: boolean): VNodeChild => {
+  if (inLink) return h('code', value);
+  const target = links === null ? null : sharedPath.match(value, links.place);
+  if (links === null || target === null) return h(InlineCode, { text: value });
+  return linkTo(links, target, [h('code', value)]);
+};
+
+const inlineNode = (node: InlineNode, links: Links, inLink = false): VNodeChild => {
   switch (node.kind) {
     case 'text':
-      return node.text;
+      return plain(node.text, links, inLink);
     case 'code':
-      return inLink ? h('code', node.text) : h(InlineCode, { text: node.text });
+      return code(node.text, links, inLink);
     case 'strong':
     case 'em':
       return h(
         node.kind,
-        node.children.map((child) => inlineNode(child, inLink)),
+        node.children.map((child) => inlineNode(child, links, inLink)),
       );
     case 'link':
       return h(
         'a',
         { href: node.href, rel: 'noopener noreferrer', target: '_blank' },
-        node.children.map((child) => inlineNode(child, true)),
+        node.children.map((child) => inlineNode(child, links, true)),
       );
   }
 };
 
-const inlines = (text: string): VNodeChild[] =>
-  inlineMarkdown(text).map((node) => inlineNode(node));
+const inlines = (text: string, links: Links): VNodeChild[] =>
+  inlineMarkdown(text).map((node) => inlineNode(node, links));
 
 // Line breaks inside a paragraph are kept: agents wrap by hand and the phone is narrow anyway.
-const lines = (texts: string[]): VNodeChild[] =>
-  texts.flatMap((text, i) => (i === 0 ? inlines(text) : [h('br'), ...inlines(text)]));
+const lines = (texts: string[], links: Links): VNodeChild[] =>
+  texts.flatMap((text, i) => (i === 0 ? inlines(text, links) : [h('br'), ...inlines(text, links)]));
 
-const listItem = (item: MarkdownListItem): VNode =>
-  h('li', item.nested === null ? lines(item.lines) : [...lines(item.lines), block(item.nested)]);
+const listItem = (item: MarkdownListItem, links: Links): VNode =>
+  h(
+    'li',
+    item.nested === null
+      ? lines(item.lines, links)
+      : [...lines(item.lines, links), block(item.nested, links)],
+  );
 
 // A block that is a component rather than a bare element: the Copy button keeps state.
-const code = (node: MarkdownCode): VNode =>
+const codeBlock = (node: MarkdownCode): VNode =>
   h(CodeBlock, { text: node.text, lang: node.lang, closed: node.closed });
 
 // Cell alignment from the delimiter row becomes a `style`, the only attribute the renderer sets
 // from the text, and it is one of three fixed values.
-const table = (node: MarkdownTable): VNode => {
+const table = (node: MarkdownTable, links: Links): VNode => {
   const cell = (tag: 'th' | 'td', text: string, column: number): VNode => {
     const align = node.align[column] ?? null;
-    return h(tag, align === null ? null : { style: { textAlign: align } }, inlines(text));
+    return h(tag, align === null ? null : { style: { textAlign: align } }, inlines(text, links));
   };
   const row = (tag: 'th' | 'td', texts: string[]): VNode =>
     h(
@@ -79,23 +129,23 @@ const table = (node: MarkdownTable): VNode => {
   ]);
 };
 
-const block = (node: MarkdownBlock): VNode => {
-  if (node.kind === 'paragraph') return h('p', lines(node.lines));
+const block = (node: MarkdownBlock, links: Links): VNode => {
+  if (node.kind === 'paragraph') return h('p', lines(node.lines, links));
   if (node.kind === 'heading') {
-    return h('p', { class: `heading h${node.level}` }, [h('strong', inlines(node.text))]);
+    return h('p', { class: `heading h${node.level}` }, [h('strong', inlines(node.text, links))]);
   }
-  if (node.kind === 'code') return code(node);
-  if (node.kind === 'quote') return h('blockquote', lines(node.lines));
-  if (node.kind === 'table') return table(node);
+  if (node.kind === 'code') return codeBlock(node);
+  if (node.kind === 'quote') return h('blockquote', lines(node.lines, links));
+  if (node.kind === 'table') return table(node, links);
   return h(
     node.ordered ? 'ol' : 'ul',
-    node.items.map((item) => listItem(item)),
+    node.items.map((item) => listItem(item, links)),
   );
 };
 
-export const renderMarkdown = (text: string): VNode =>
+export const renderMarkdown = (text: string, links: Links = null): VNode =>
   h(
     'div',
     { class: 'markdown' },
-    tokeniseMarkdown(text).map((node) => block(node)),
+    tokeniseMarkdown(text).map((node) => block(node, links)),
   );
