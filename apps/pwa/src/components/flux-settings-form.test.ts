@@ -232,8 +232,8 @@ test('the context thresholds show only for a box that takes them, and save as a 
   box.store.stop();
 });
 
-// ADR 0063 § 6.5: the stop mark sits beside the pair, is judged against amber, and goes with them;
-// a box that sends none shows no field and is never sent one.
+// ADR 0063 § 6.5: the stop mark sits beside the pair, is judged against amber once typed, and goes
+// only when changed; a box that sends none shows no field and is never sent one.
 test('the stop mark shows when the box sends it and saves with the thresholds', async () => {
   let current: Settings = settingsFixture({
     flux: {
@@ -273,6 +273,34 @@ test('the stop mark shows when the box sends it and saves with the thresholds', 
   ]);
   await flushPromises();
   expect(wrapper.find<HTMLInputElement>('#flux-context-deny').element.value).toBe('250');
+  box.store.stop();
+});
+
+test('an untouched stop mark neither blocks raising amber past it nor is sent', async () => {
+  const box = await pairedStore([], {
+    hello: () => ({ protocol: 1, daemon: 'box', sessions: [], context: true }),
+    'settings.get': () =>
+      settingsFixture({
+        flux: {
+          ...settingsFixture().flux,
+          contextHighTokens: 150_000,
+          contextRedTokens: 300_000,
+          contextDenyTokens: 200_000,
+        },
+      }),
+    'settings.set': () => settingsFixture(),
+  });
+  const wrapper = mount(FluxSettingsForm, { props: { store: box.store, visible: null } });
+  await until(() => box.store.state.contextSettings);
+  await box.store.refreshSettings();
+  await flushPromises();
+  await wrapper.find('#flux-context-high').setValue('210');
+  expect(wrapper.find('.problem').exists()).toBe(false);
+  await wrapper.find('form').trigger('submit');
+  await until(() => box.calls('settings.set').length === 1);
+  expect(box.calls('settings.set')).toEqual([
+    { flux: { contextHighTokens: 210_000, contextRedTokens: 300_000 } },
+  ]);
   box.store.stop();
 });
 

@@ -186,18 +186,14 @@ const changed = computed((): Partial<FluxSettings> => {
   const diff: Partial<FluxSettings> = Object.fromEntries(
     fields.filter((field) => !same(current[field], base[field])).map((f) => [f, current[f]]),
   );
-  // The box judges each threshold against the stored others, so they go together; the stop mark
-  // only when the box sent one, since an older box refuses the key.
-  const { contextHighTokens, contextRedTokens, contextDenyTokens } = current;
+  // The box judges each threshold against the stored others, so amber and red go together. The
+  // stop mark goes only when changed: one the operator never set follows amber and red on the box,
+  // and an older box refuses the key.
+  const { contextHighTokens, contextRedTokens } = current;
   const any =
     'contextHighTokens' in diff || 'contextRedTokens' in diff || 'contextDenyTokens' in diff;
   if (!any || contextHighTokens === undefined || contextRedTokens === undefined) return diff;
-  return {
-    ...diff,
-    contextHighTokens,
-    contextRedTokens,
-    ...(contextDenyTokens === undefined ? {} : { contextDenyTokens }),
-  };
+  return { ...diff, contextHighTokens, contextRedTokens };
 });
 const dirty = computed(() => Object.keys(changed.value).length > 0);
 const blocked = computed(

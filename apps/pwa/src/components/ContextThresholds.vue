@@ -64,12 +64,13 @@ watch(
 // another device set off the thousand (200,400 against 200,600) never reads as a refusal.
 const tokensOf = (text: string, stored: number): number | null =>
   text === String(t.toThousands(stored)) ? stored : t.fromThousands(text);
+// The stop mark is judged only once typed in: left as the box sent it, it follows amber and red
+// there when the operator never set it, and the form does not send it.
+const denyTouched = ref(false);
+const denyTyped = (): number | null | undefined =>
+  props.deny === undefined || !denyTouched.value ? undefined : tokensOf(denyText.value, props.deny);
 const problem = computed(() =>
-  t.problem(
-    tokensOf(highText.value, props.high),
-    tokensOf(redText.value, props.red),
-    props.deny === undefined ? undefined : tokensOf(denyText.value, props.deny),
-  ),
+  t.problem(tokensOf(highText.value, props.high), tokensOf(redText.value, props.red), denyTyped()),
 );
 const invalid = computed(() => problem.value !== null);
 watch(problem, (p) => emit('problem', p), { immediate: true });
@@ -77,6 +78,7 @@ watch(problem, (p) => emit('problem', p), { immediate: true });
 const texts = { high: highText, red: redText, deny: denyText };
 const typed = (which: Mark, text: string): void => {
   texts[which].value = text;
+  if (which === 'deny') denyTouched.value = true;
   const tokens = t.fromThousands(text);
   if (tokens === null) return;
   if (which === 'high') emit('update:high', tokens);
