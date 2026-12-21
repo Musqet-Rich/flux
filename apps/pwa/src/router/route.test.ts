@@ -8,6 +8,7 @@ const cases: [string, string, Route][] = [
   ['/new', '', { name: 'new' }],
   ['/settings', '', { name: 'settings' }],
   ['/runner', '', { name: 'runner' }],
+  ['/spend', '', { name: 'spend' }],
   ['/s/abc', '', { name: 'session', session: 'abc' }],
   ['/s/abc/changes', '', { name: 'changes', session: 'abc' }],
   ['/s/abc/preview', '', { name: 'preview', session: 'abc' }],

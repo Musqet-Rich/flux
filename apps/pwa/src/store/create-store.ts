@@ -9,6 +9,8 @@ import { sessionActions } from './session-actions.ts';
 import { sessionLogs } from './session-logs.ts';
 import type { SettingsActions } from './settings-actions.ts';
 import { settingsActions } from './settings-actions.ts';
+import type { SpendActions } from './spend-actions.ts';
+import { spendActions } from './spend-actions.ts';
 import type { StoreInternals, StoreOptions, StoreState } from './store-state.ts';
 import { storeState } from './store-state.ts';
 
@@ -26,7 +28,7 @@ export type PrParams = Omit<RpcMethods['git.pr']['params'], 'session'>;
 // not put in `state.error` like other failures.
 export type SaveOutcome = { ok: true; hash: string } | { ok: false; conflict: boolean };
 
-export interface Store extends SettingsActions, SessionActions {
+export interface Store extends SettingsActions, SessionActions, SpendActions {
   state: StoreState;
   // The device's scheme and text size (ADR 0030): Settings sets them, the editors read the
   // scheme when they are built.
@@ -240,6 +242,7 @@ export const createStore = (options: StoreOptions): Store => {
   return {
     ...settingsActions(i),
     ...sessionActions(i),
+    ...spendActions(i),
     state: i.state,
     appearance: options.appearance,
     ...daemonActions(i),

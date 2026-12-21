@@ -15,9 +15,10 @@ import TreeSidebar from './TreeSidebar.vue';
 // routed screen in the middle with the session tree's sidebar beside it from 48rem
 // (TreeSidebar), status at the bottom.
 
-// Loaded on demand: the runner is a rarely-opened screen, and this also keeps Shell within its
-// dependency budget (a static import would make it one over).
+// Loaded on demand: the runner and the Spend page are rarely-opened screens, and this also keeps
+// Shell within its dependency budget (a static import would make it one over).
 const CommandRunner = defineAsyncComponent(() => import('./CommandRunner.vue'));
+const SpendView = defineAsyncComponent(() => import('./SpendView.vue'));
 
 const props = defineProps<{ store: Store; router: Router }>();
 
@@ -74,6 +75,7 @@ const enablePush = (): void => {
     @archived="go({ name: 'sessions' })"
     @runner="go({ name: 'runner' })"
     @settings="go({ name: 'settings' })"
+    @spend="go({ name: 'spend' })"
   />
   <div class="frame">
     <TreeSidebar
@@ -101,6 +103,11 @@ const enablePush = (): void => {
       />
       <CommandRunner
         v-else-if="route.name === 'runner'"
+        :store="store"
+        @back="go({ name: 'sessions' })"
+      />
+      <SpendView
+        v-else-if="route.name === 'spend'"
         :store="store"
         @back="go({ name: 'sessions' })"
       />

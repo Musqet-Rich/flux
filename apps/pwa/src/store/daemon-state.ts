@@ -75,6 +75,7 @@ const blank = (i: StoreInternals): void => {
   s.devices = [];
   s.settings = null;
   s.skills = null;
+  s.spend = null;
   s.runner = { runs: [], activeRunId: null };
 };
 
