@@ -42,10 +42,12 @@ interface Setup {
   polled?: Record<number, string>;
   known?: Record<number, PrSighting>;
   worktree?: string;
+  // The record's own fields, over a live session's.
+  as?: Partial<SessionRecord>;
 }
 
 const causes = (
-  { files = 0, events = [], polled = {}, known = {}, worktree }: Setup,
+  { files = 0, events = [], polled = {}, known = {}, worktree, as = {} }: Setup,
   watched: number[] = [],
 ) =>
   unfinishedWork.causes(
@@ -67,7 +69,7 @@ const causes = (
         watched.push(ref.number);
       },
     },
-    worktree === undefined ? record : { ...record, worktree },
+    { ...record, archived: false, ...(worktree === undefined ? {} : { worktree }), ...as },
   );
 
 test('a clean worktree with no PR of its own refuses nothing', async () => {
@@ -120,6 +122,20 @@ test('a merged, closed or gone PR does not count, by the poller, GitHub’s last
 
 test('a worktree gone from disk is refused as the unarchive refuses it', async () => {
   await expect(causes({ worktree: '/nonexistent/flux-worktree' })).rejects.toMatchObject({
+    code: 'not_found',
+  });
+});
+
+test('an archived worktree removed with its merged work holds nothing: its PRs still count', async () => {
+  const gone = { worktree: '/nonexistent/flux-worktree', events: [published(1)] };
+  await expect(causes({ ...gone, as: { archived: true } })).resolves.toEqual([
+    'it published 1 PR not yet confirmed merged or closed: o/n#1 (being read now: send with fresh again in a minute)',
+  ]);
+  await expect(
+    causes({ ...gone, polled: { 1: 'MERGED' }, as: { archived: true } }),
+  ).resolves.toEqual([]);
+  // A deleted session's is gone for good.
+  await expect(causes({ ...gone, as: { archived: true, deleted: true } })).rejects.toMatchObject({
     code: 'not_found',
   });
 });

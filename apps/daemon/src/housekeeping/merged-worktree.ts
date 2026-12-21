@@ -12,7 +12,7 @@ import type { PrPoller } from '../pr-poller.ts';
 // is merged and nothing in the worktree exists only there. Merged means every PR the session
 // published is merged, as the poller last read it, and there is at least one; nothing in the
 // worktree means no uncommitted or untracked file, and HEAD either is a merged PR's head or has
-// no commit that no remote-tracking ref holds. Anything unknown (a PR not read, a failed git
+// no commit that no remote-tracking ref or other branch holds. Anything unknown (a PR not read, a failed git
 // call) answers no: the worktree stays, as it always did, and the operator can still delete it.
 
 export interface MergedSources {
@@ -38,7 +38,9 @@ const check = async (sources: MergedSources, record: SessionRecord): Promise<boo
   if (heads.size === 0) return false;
   if ((await sources.git.status(record.worktree)).length > 0) return false;
   if (heads.has(await sources.git.revParse(record.worktree, 'HEAD'))) return true;
-  return (await sources.git.unpushed(record.worktree, null)).commits.length === 0;
+  // The session's branch is no survivor of its own: a commit only it holds is one a later delete
+  // with the branch would lose, the worktree no longer there to refuse it.
+  return (await sources.git.unpushed(record.worktree, record.branch)).commits.length === 0;
 };
 
 const isMerged = async (sources: MergedSources, record: SessionRecord): Promise<boolean> => {

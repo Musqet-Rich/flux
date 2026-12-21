@@ -49,11 +49,15 @@ export const createHousekeeping = (
     if (deleted > 0) db.exec('VACUUM');
     return deleted;
   };
-  // A failed pass (a busy database, a full disk) is logged; the next day's tries again.
+  // A failed pass (a busy database, a full disk) is logged; the next day's tries again. The
+  // `VACUUM` runs on the daemon's one thread, so how long it held everything up is logged too.
   const pass = (): void => {
     try {
+      const started = now();
       const deleted = run();
-      if (deleted > 0) console.log(`flux daemon: pruned ${deleted} events of deleted sessions`);
+      const took = `${String(Math.round((now() - started) / 1000))} s`;
+      if (deleted > 0)
+        console.log(`flux daemon: pruned ${deleted} events of deleted sessions in ${took}`);
     } catch (error) {
       console.error(`flux daemon: pruning the event log failed: ${String(error)}`);
     }
