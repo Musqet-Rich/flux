@@ -18,7 +18,7 @@ import type { EscalationEdges, EscalationOptions } from './create-escalation.ts'
 
 export interface EscalationSides {
   escalate: (entry: InboxEntry, reason: string) => void;
-  // One entry alone to the phone, with no copies and no note (§ 10's `parent_down` for a down
+  // One entry to the phone, with no note (§ 10's `parent_down` for a down
   // manager, as § 15's does): `escalated` on the child's log, pushed unless the phone has it.
   alone: (entry: InboxEntry, reason: string) => void;
   // A `context-high` entry whose wakes keep failing (stuck-clock.ts `spent`): dropped, with its
