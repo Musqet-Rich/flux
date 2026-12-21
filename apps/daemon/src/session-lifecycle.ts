@@ -12,7 +12,7 @@ import { tellAdopted } from './tree/tell-adopted.ts';
 // Ending a session and coming back (protocol.md § 7: `sessions.archive`, `sessions.unarchive`,
 // `sessions.clear`, `sessions.restart`), and renaming it. Archiving always closes the agent;
 // removing the worktree is the operator's call, refused while it holds work that exists nowhere
-// else unless they say to discard it.
+// else unless they say to discard it, or the daemon's once that work is merged (ADR 0063 slice 32).
 
 export interface ArchiveParams {
   session: string;
@@ -53,6 +53,7 @@ type Ctx = Pick<
 > &
   Partial<Pick<HandlerContext, 'supervisor'>> & {
     processes?: Pick<NonNullable<HandlerContext['processes']>, 'stopSession'>;
+    mergedWorktree?: HandlerContext['mergedWorktree'];
   };
 
 const exists = (path: string): Promise<boolean> =>
@@ -156,6 +157,33 @@ const removeWorktree = async (
   await ctx.git.removeWorktree(record.repo, record.worktree, discard);
 };
 
+// A plain archive of merged work takes its worktree too (ADR 0063 slice 32) and nothing else: the
+// log, the branch and the attachments stay, and the session stays under Archived, where the
+// operator can still delete it. Without `--force` git refuses a dirty worktree on its own as well.
+// Any failure leaves the worktree as it was, and the archive stands. A worktree the daemon did not
+// make (outside its directory) is never a candidate, so it is passed over without a word.
+const ours = (ctx: Ctx, worktree: string): boolean => {
+  try {
+    inside(ctx.worktreesDir, worktree);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const removeMerged = async (ctx: Ctx, record: SessionRecord): Promise<void> => {
+  const merged = ctx.mergedWorktree;
+  if (merged === undefined || !ours(ctx, record.worktree)) return;
+  try {
+    if (!(await exists(record.worktree)) || !(await merged(record))) return;
+    await ctx.git.removeWorktree(record.repo, record.worktree, false);
+  } catch (error) {
+    console.error(
+      `flux daemon: session ${record.session}: removing its merged worktree failed: ${String(error)}`,
+    );
+  }
+};
+
 // A delete that would lose work is refused before anything is touched (#222): the agent is not
 // closed, no held write is dropped and no ask aborted. The check runs again after the close, as
 // the agent may write files in between, and before the processes are stopped, so a delete
@@ -205,6 +233,8 @@ const archiveNow = async (
     await ctx.attachments.removeSession(record.session);
     // And its settled inbox rows (ADR 0042 § 7, slice gap G3); the archive below moves open ones.
     ctx.inbox?.purge(record.session);
+  } else {
+    await removeMerged(ctx, record);
   }
   // Read again after the awaits, so of two archives that overlap only the first moves anything.
   const already = ctx.sessions.get(record.session).archived;

@@ -194,7 +194,16 @@ if (command === 'help') {
 // relay (defaultRelayUrl): a fresh install pairs with nothing to configure; override to self-host.
 const relayUrl = env['FLUX_RELAY_URL'] ?? defaultRelayUrl;
 
+// `flux daemon` owns the data directory before anything in it is opened (ADR 0017, ADR 0063
+// slice 32): a second one exits 3 with the reason, having migrated and written nothing.
+const refused = (error: unknown): never => {
+  if (!(error instanceof DaemonError) || error.code !== 'conflict') throw error;
+  console.error(`flux daemon: ${error.message}`);
+  process.exit(3);
+};
+
 const daemon = await createDaemon({
+  lockFirst: command === 'daemon',
   dataDir,
   relayUrl,
   reposDir: env['FLUX_REPOS_DIR'] ?? join(home, 'repos'),
@@ -214,7 +223,7 @@ const daemon = await createDaemon({
   // source checkout has no such bundle and self-update is refused.
   distDir: detectDistDir(process.argv[1] ?? '', { exists: existsSync }),
   ...(env['FLUX_RELEASE_REPO'] === undefined ? {} : { releaseRepo: env['FLUX_RELEASE_REPO'] }),
-});
+}).catch(refused);
 
 // SIGTERM stops the daemon within its budget (ADR 0017); a second signal, or the budget
 // running out, kills every agent's group and exits at once rather than let a stuck agent keep

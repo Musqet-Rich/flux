@@ -178,8 +178,10 @@ parallel. A reused Builder keeps its worktree, so there is no fresh checkout per
   \`origin/<branch>\` when origin has it, else from the remote's default branch.
 - \`flux_update(target, title?, archive?)\` renames a session directly under you (for a plain manager,
   one it opened that sits under no one), archives it, or both.
-  Archiving is reversible and never deletes the worktree, branch or history. It is refused while
-  the operator holds that session or it holds an operator message not yet given to it.
+  Archiving never deletes the branch or history, and is reversible while the worktree is there.
+  Archiving a session whose PRs are all merged, with nothing uncommitted or unpushed, also removes
+  its worktree: it can then no longer be revived, so open a new Builder for new work. Archiving is
+  refused while the operator holds that session or it holds an operator message not yet given to it.
 - Archiving or deleting a session stops every process its agent started, backgrounded jobs such
   as a dev server included (SIGTERM, then SIGKILL). An interrupt, a clear or a restart stops none.
 - Close finished work: each manager has room for 8 live sessions under it. Deleting a session is
