@@ -72,7 +72,7 @@ export interface SupervisorPoolOptions {
     ask?: boolean,
     managed?: boolean,
   ) => string;
-  // The `--settings` that installs the report gate's Stop hook (ADR 0042 § 19), decided from the
+  // The `--settings` that installs the report gate's Stop hook (ADR 0063 § 4.1), decided from the
   // store at each Claude spawn and resume; undefined leaves the spawn as it always was.
   stopHook?: (sessions: Pick<SessionStore, 'get'>, session: string) => string | undefined;
   // Records the account Claude Code is logged in as for the session, at each Claude spawn and
