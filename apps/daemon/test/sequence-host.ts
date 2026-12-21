@@ -34,8 +34,6 @@ export interface SequenceHarness {
   idles: number[];
   emitted: FluxEvent[];
   setStarted: (on: boolean) => void;
-  // The running turn's sources, as the supervisor's provenance would give them.
-  setSources: (sources: string[]) => void;
   // The next delivery throws, as a spawn that fails would.
   failNext: () => void;
   // Counts a close, as the supervisor's archive or restart does.
@@ -52,7 +50,6 @@ export interface SequenceHarness {
 // make the next delivery fail, or count a close.
 interface Flags {
   started: boolean;
-  sources: string[];
   fail: boolean;
   closes: number;
   defer: boolean;
@@ -79,7 +76,6 @@ const hostOf = (
     tracker: t.tracker,
     lastSeq: () => log.lastSeq('s1'),
     logUser: (text) => log.append('s1', { type: 'msg.user', payload: { text } }),
-    turnSources: () => flags.sources,
     deliver: (prompt, _files, from, starts, senders) => {
       if (flags.fail) {
         flags.fail = false;
@@ -112,7 +108,7 @@ export const sequenceHarness = (
   t.db
     .prepare('UPDATE sessions SET worktree = ?, tools = ? WHERE session = ?')
     .run(worktree, tools === undefined ? null : JSON.stringify(tools), 's1');
-  const flags: Flags = { started: false, sources: [], fail: false, closes: 0, defer: false };
+  const flags: Flags = { started: false, fail: false, closes: 0, defer: false };
   const rec: Recorded = {
     delivered: [],
     senders: [],
@@ -127,7 +123,6 @@ export const sequenceHarness = (
     host,
     ...rec,
     setStarted: (on) => void (flags.started = on),
-    setSources: (sources) => void (flags.sources = sources),
     failNext: () => void (flags.fail = true),
     close: () => void (flags.closes += 1),
     deferSerial: () => void (flags.defer = true),

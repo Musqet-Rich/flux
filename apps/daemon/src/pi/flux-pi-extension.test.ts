@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { operatorTools } from '../operator-tools.ts';
 import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
@@ -74,7 +75,13 @@ const tool = (name: string): Tool =>
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual(['flux_ask', 'flux_notify', 'flux_pr', 'flux_pr_wait']);
+  expect(Object.keys(registered)).toEqual([
+    'flux_ask',
+    'flux_notify',
+    'flux_choices',
+    'flux_push',
+    'flux_pr',
+  ]);
   expect(registered['flux_ask']?.parameters).toMatchObject({
     type: 'object',
     required: ['question'],
@@ -85,25 +92,19 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
     required: ['summary', 'level'],
   });
   expect(registered['flux_ask']?.promptGuidelines[0]).toContain('flux_ask');
-  // The PR tools carry flux-mcp.ts's names, descriptions and schemas (pr-tools.ts), plus pi's own.
-  const [status, wait] = prTools.definitions;
+  // flux_pr carries flux-mcp.ts's name, description and schema (pr-tools.ts), plus pi's own.
+  const [status] = prTools.definitions;
   expect(registered['flux_pr']).toMatchObject({
     description: status?.description,
     parameters: status?.inputSchema,
   });
-  expect(registered['flux_pr_wait']).toMatchObject({
-    description: wait?.description,
-    parameters: wait?.inputSchema,
-  });
   expect(registered['flux_pr']?.promptGuidelines[0]).toContain('flux_pr');
-  expect(registered['flux_pr_wait']?.promptGuidelines[0]).toContain('flux_pr_wait');
-  expect(registered['flux_pr_wait']?.promptGuidelines[1]).toContain('background: true');
-  expect(registered['flux_pr_wait']?.label).toBe('Wait on a pull request');
+  expect(registered['flux_pr']?.promptGuidelines[2]).toContain('end your turn');
 });
 
 test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
   process.env['FLUX_ASK_TOOL'] = 'off';
-  expect(Object.keys(tools())).toEqual(['flux_notify', 'flux_pr', 'flux_pr_wait']);
+  expect(Object.keys(tools())).toEqual(['flux_notify', 'flux_choices', 'flux_push', 'flux_pr']);
 });
 
 // ADR 0063 § 4: the daemon sets FLUX_REPORT_TOOL=on for a session with a manager (for-agent.ts).
@@ -117,6 +118,46 @@ test("with FLUX_REPORT_TOOL=on flux_report is registered with flux-mcp.ts's sche
     parameters: reportTool.definition.inputSchema,
   });
   expect(tool('flux_report').promptGuidelines[0]).toContain('flux_report');
+  // A managed session gets neither of a top-level one's calls to the operator (ADR 0063 § 3).
+  expect(Object.keys(tools())).not.toContain('flux_choices');
+  expect(Object.keys(tools())).not.toContain('flux_push');
+});
+
+// ADR 0063 § 3: a top-level session (no FLUX_REPORT_TOOL) gets flux_choices and flux_push, with
+// operator-tools.ts's names, descriptions and schemas.
+test('flux_choices and flux_push carry the shared definitions and forward their calls', async () => {
+  const [choices, push] = operatorTools.definitions;
+  expect(tool('flux_choices')).toMatchObject({
+    description: choices?.description,
+    parameters: choices?.inputSchema,
+    label: 'Offer quick replies',
+  });
+  expect(tool('flux_push')).toMatchObject({ description: push?.description });
+  expect(tool('flux_push').promptGuidelines[0]).toContain('flux_push');
+  process.env['FLUX_SESSION'] = 's1';
+  process.env['FLUX_CONTROL_SOCKET'] = await listen((request) =>
+    JSON.stringify({
+      ok: true,
+      result: { pushed: (request as { text?: string }).text !== 'again' },
+    }).concat('\n'),
+  );
+  const shown = await tool('flux_choices').execute('t1', { options: ['Yes', 'No'] });
+  expect(shown.content[0]?.text).toBe('Choices shown.');
+  expect((await tool('flux_push').execute('t2', { text: 'down' })).content[0]?.text).toBe(
+    'Pushed.',
+  );
+  const held = await tool('flux_push').execute('t3', { text: 'again' });
+  expect(held.content[0]?.text).toContain('Not pushed');
+  expect(seen).toEqual([
+    { type: 'choices', session: 's1', options: ['Yes', 'No'] },
+    { type: 'push', session: 's1', text: 'down' },
+    { type: 'push', session: 's1', text: 'again' },
+  ]);
+  await expect(tool('flux_choices').execute('t4', { options: [] })).rejects.toThrow('options must');
+  await expect(tool('flux_push').execute('t5', { text: '' })).rejects.toThrow(
+    'text is required, at most 500',
+  );
+  expect(seen).toHaveLength(3);
 });
 
 test('flux_report sends the typed report and refuses a bad kind before connecting', async () => {
@@ -228,13 +269,12 @@ test('aborting the signal while flux_ask waits hangs up on the daemon and fails 
   await closed;
 });
 
-// flux_pr and flux_pr_wait (ADR 0045) send the same `pr.status` and `pr.wait` lines as
-// flux-mcp.ts and read the daemon's answer back as the same text (pr-tools-text.ts).
-test('the PR tools forward to the daemon and read its answer back as text', async () => {
-  // The status finds the PR not read yet; the wait runs out of time.
-  const outcomes = ['pending', 'timeout'];
+// flux_pr (ADR 0063 § 7) sends the same `pr.status` line as flux-mcp.ts and reads the daemon's
+// answer back as the same text (pr-tools-text.ts).
+test('flux_pr forwards to the daemon and reads its answer back as text', async () => {
+  // The status finds the PR not read yet.
   process.env['FLUX_CONTROL_SOCKET'] = await listen(() => {
-    const result = { repo: 'o/r', number: 7, outcome: outcomes.shift(), sighting: null };
+    const result = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
     return `${JSON.stringify({ ok: true, result })}\n`;
   });
   process.env['FLUX_SESSION'] = 's1';
@@ -243,36 +283,15 @@ test('the PR tools forward to the daemon and read its answer back as text', asyn
     pr: 'https://github.com/o/r/pull/7',
   });
   expect(status?.content[0]?.text).toContain('has not read o/r#7 from GitHub yet');
-  const wait = await registered['flux_pr_wait']?.execute('t2', {
-    pr: 'o/r#7',
-    until: 'checks',
-    sha: 'abc1234',
-    timeoutMinutes: 25,
-  });
-  expect(wait?.content[0]?.text).toContain('the time ran out before every check');
-  await expect(
-    registered['flux_pr_wait']?.execute('t3', { pr: 'o/r#7', until: 'soon' }),
-  ).rejects.toThrow('until must be one of');
   await expect(registered['flux_pr']?.execute('t4', { pr: 'seven' })).rejects.toThrow(
     'pr must be a pull request URL',
   );
-  expect(seen).toEqual([
-    { type: 'pr.status', session: 's1', repo: 'o/r', number: 7 },
-    {
-      type: 'pr.wait',
-      session: 's1',
-      repo: 'o/r',
-      number: 7,
-      until: 'checks',
-      sha: 'abc1234',
-      timeoutMs: 1_500_000,
-    },
-  ]);
+  expect(seen).toEqual([{ type: 'pr.status', session: 's1', repo: 'o/r', number: 7 }]);
 });
 
-// A wait holds the socket open until the PR moves; aborting the turn must let go of it, which the
-// daemon reads as the waiter gone (attach-control.ts).
-test('aborting the signal while flux_pr_wait waits hangs up on the daemon and fails the call', async () => {
+// flux_pr on a PR not read yet holds the socket open for the first read; aborting the turn hangs
+// up, which the daemon reads as the waiter gone (attach-control.ts).
+test('aborting the signal while flux_pr waits hangs up on the daemon and fails the call', async () => {
   process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '');
   const controller = new AbortController();
   const closed = new Promise<void>((resolve) => {
@@ -282,23 +301,19 @@ test('aborting the signal while flux_pr_wait waits hangs up on the daemon and fa
       });
     });
   });
-  const waiting = tools()['flux_pr_wait']?.execute(
-    't',
-    { pr: 'o/r#7', until: 'merged' },
-    controller.signal,
-  );
+  const waiting = tools()['flux_pr']?.execute('t', { pr: 'o/r#7' }, controller.signal);
   controller.abort();
   await expect(waiting).rejects.toThrow('aborted by the operator');
   await closed;
 });
 
 // pi may pass a signal that is already aborted: the call fails at once, without asking the daemon.
-test('a flux_pr_wait whose signal is already aborted fails without connecting', async () => {
+test('a flux_pr whose signal is already aborted fails without connecting', async () => {
   process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '');
   const controller = new AbortController();
   controller.abort();
   await expect(
-    tools()['flux_pr_wait']?.execute('t', { pr: 'o/r#7', until: 'merged' }, controller.signal),
+    tools()['flux_pr']?.execute('t', { pr: 'o/r#7' }, controller.signal),
   ).rejects.toThrow('aborted by the operator');
   expect(seen).toEqual([]);
 });

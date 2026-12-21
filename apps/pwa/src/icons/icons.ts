@@ -12,6 +12,7 @@ import bell from '@phosphor-icons/core/regular/bell.svg?path';
 import broom from '@phosphor-icons/core/regular/broom.svg?path';
 import caretDown from '@phosphor-icons/core/regular/caret-down.svg?path';
 import caretRight from '@phosphor-icons/core/regular/caret-right.svg?path';
+import chartBar from '@phosphor-icons/core/regular/chart-bar.svg?path';
 import check from '@phosphor-icons/core/regular/check.svg?path';
 import checkCircle from '@phosphor-icons/core/regular/check-circle.svg?path';
 import circleFill from '@phosphor-icons/core/fill/circle-fill.svg?path';
@@ -99,6 +100,7 @@ export const icons = {
   send: paperPlaneRight,
   settings: gearSix,
   share: exportIcon,
+  spend: chartBar,
   stop,
   succeeded: checkCircle,
   task: robot,

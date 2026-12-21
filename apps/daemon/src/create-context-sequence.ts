@@ -118,13 +118,24 @@ const afterExchange = (s: Seq, end: TurnEnd): Promise<boolean> =>
 // a write started leaves the compaction to the next turn-starting write, as before.
 const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
   if (managed(s)) return autoStart(s, end);
-  if ((end.fromSend && s.warned === null) || end.unconsumed || !eligible(s)) return false;
+  const warned = s.warned;
+  if (end.fromSend && warned === null) return false;
+  if (warned !== null && end.sources !== undefined) warned.sources.push(end.sources);
   if (!s.host.tracker.nudgeDue(s.host.session)) {
     s.warned = null;
     return false;
   }
-  if (heldNow(s) > 0) return false;
-  return begin(s, true);
+  if (!end.unconsumed && eligible(s) && heldNow(s) === 0) return begin(s, true);
+  carry(s);
+  return false;
+};
+
+// A warning not acted on at its turn's end waits for one more turn (the warning's own, when it
+// came after the turn's last call), then goes: a later turn over the threshold is warned afresh.
+const carry = (s: Seq): void => {
+  if (s.warned === null) return;
+  if (s.warned.carried) s.warned = null;
+  else s.warned.carried = true;
 };
 
 // A reading in a running turn that leaves the level above `nudged` sends the warning into that turn
@@ -141,20 +152,15 @@ const warn = async (s: Seq): Promise<void> => {
   await notesFile.exclude(host.worktree);
   const notes = await notesFile.stamp(host.worktree);
   if (host.closes() !== closes || s.run !== null || !host.started()) return;
-  const senders = sendersOf(host.turnSources());
   const text = nudgeTexts.warning(record.contextTokens ?? 0);
   const row = host.logUser(text);
   host.held.addSkip(host.session, row.seq, row.seq);
-  if (await host.deliver(text, [], 'other', false)) s.warned = { notes, senders };
+  // Folded into the running turn it leaves that turn's sources as they were; run as a turn of its
+  // own it is the daemon's (turn-provenance.ts).
+  if (await host.deliver(text, [], 'other', false)) {
+    s.warned = { notes, sources: [], carried: false };
+  }
 };
-
-// The sources a resume turn carries on: the operator and managers only, so it is gated and routed
-// as the warned turn was, and settles no wake or PR wait of its own.
-const sendersOf = (sources: readonly string[]): SendFrom[] =>
-  sources.flatMap((source): SendFrom[] => {
-    if (source === 'operator') return ['operator'];
-    return source.startsWith('manager:') ? [{ manager: source.slice('manager:'.length) }] : [];
-  });
 
 // The agent's process went. A close (restart, clear, archive, a daemon stop) leaves what is
 // persisted to whoever closed it; an interrupt drops the held writes and skips the next nudge;

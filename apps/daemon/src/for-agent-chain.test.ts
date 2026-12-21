@@ -106,7 +106,11 @@ test('a re-parented captain respawns with its new parent, from the same supervis
   await supervisor.close();
   db.prepare('UPDATE sessions SET parent = ? WHERE session = ?').run('fm2', 'cap');
   process.env['FLUX_FAKE_ARGS_FILE'] = `${argsFile}.2`;
-  const respawned = vi.waitFor(async () => readFile(`${argsFile}.2`, 'utf8'));
+  // Parsed, as `prompt` does, so a file caught mid-write is read again rather than taken empty.
+  const respawned = vi.waitFor(async () => {
+    const args = JSON.parse(await readFile(`${argsFile}.2`, 'utf8')) as string[];
+    return args.join('\n');
+  });
   await supervisor.send('again');
   expect(await respawned).toContain('You report to manager session fm2.');
   await pool.closeAll();

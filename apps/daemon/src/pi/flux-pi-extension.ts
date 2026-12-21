@@ -1,14 +1,15 @@
 import { mcpControl } from '../mcp-control.ts';
+import { operatorTools } from '../operator-tools.ts';
 import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify, flux_report
-// for a session with a manager (ADR 0063 § 4) and the PR tools flux_pr and flux_pr_wait (ADR 0045,
-// 0063) are a pi extension loaded with `--extension`. Each call goes to the daemon over the control
-// socket exactly as flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built
-// file through jiti from the daemon's dist directory, outside any workspace resolution, so the
-// build bundles what it imports into this one file (tsdown.config.ts; test/built-daemon.test.ts
-// checks that nothing is left for jiti to resolve).
+// for a session with a manager (ADR 0063 § 4) or flux_choices and flux_push for one without
+// (§ 3), and flux_pr (§ 7) are a pi extension loaded with `--extension`. Each call goes to the
+// daemon over the control socket exactly as flux-mcp.ts does, through the same client
+// (mcp-control.ts). pi loads the built file through jiti from the daemon's dist directory, outside
+// any workspace resolution, so the build bundles what it imports into this one file
+// (tsdown.config.ts; test/built-daemon.test.ts checks that nothing is left for jiti to resolve).
 
 interface ToolResult {
   content: { type: 'text'; text: string }[];
@@ -51,9 +52,9 @@ class FluxPiError extends Error {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
 // The control-socket client flux-mcp.ts uses (mcp-control.ts), so a daemon restart reads the same
-// here: a wait carried across it (wait-again.ts), any other call told it may not have completed.
-// An abort hangs up the connection, which is what tells the daemon the call is over (an ask
-// settles as aborted, a PR wait ends); the model reads it as pi's abort, not the client's cancel.
+// here: the call is told it may not have completed. An abort hangs up the connection, which is what
+// tells the daemon the call is over (an ask settles as aborted, flux_pr stops waiting); the model
+// reads it as pi's abort, not the client's cancel.
 const aborted = async <T>(call: Promise<T>, signal?: AbortSignal): Promise<T> => {
   try {
     return await call;
@@ -122,20 +123,13 @@ const prLabels: Record<
     promptGuidelines: [
       'Use flux_pr instead of `gh pr view` or `gh pr checks` to read a pull request.',
       'Reading a PR with flux_pr subscribes you: you are sent a message when it has a review, finished checks, a conflict, or merges or closes.',
-    ],
-  },
-  flux_pr_wait: {
-    label: 'Wait on a pull request',
-    promptSnippet: 'Wait until a GitHub pull request finishes its checks, is reviewed or merges',
-    promptGuidelines: [
-      'Use flux_pr_wait instead of `gh pr checks --watch`, `gh run watch` or a sleep loop when waiting on CI, a review or a merge.',
-      'If you are waiting on CI, a review or a merge, pass background: true and end your turn: you are sent a message when it ends.',
+      'Waiting on CI, a review or a merge, end your turn instead of `gh pr checks --watch`, `gh run watch` or a sleep loop: the change wakes you.',
     ],
   },
 };
 
-// The PR tools parse, ask, carry a wait across a daemon restart and format exactly as flux-mcp.ts's
-// do; an abort hangs up and the daemon lets go of a wait, and one during a reconnect stops it.
+// flux_pr parses, asks and formats exactly as flux-mcp.ts's does; an abort hangs up, and the
+// daemon lets go of its wait for a first read.
 const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinition => ({
   name: definition.name,
   ...prLabels[definition.name],
@@ -149,8 +143,41 @@ const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinitio
 // that gets no flux_ask (for-agent.ts), read when pi loads the extension.
 const askOn = (): boolean => process.env['FLUX_ASK_TOOL'] !== 'off';
 
-// A session with a manager (ADR 0063 § 4): the daemon sets `FLUX_REPORT_TOOL=on` (for-agent.ts).
+// A session with a manager (ADR 0063 § 4): the daemon sets `FLUX_REPORT_TOOL=on` (for-agent.ts),
+// and drops any inherited value. Without it the session is top-level and gets flux_choices and
+// flux_push instead (§ 3), as flux-mcp.ts without `--managed` does.
 const reportOn = (): boolean => process.env['FLUX_REPORT_TOOL'] === 'on';
+
+// pi's own fields for flux_choices and flux_push; name, description and schema are
+// operator-tools.ts's.
+const operatorLabels: Record<
+  (typeof operatorTools.definitions)[number]['name'],
+  Pick<ToolDefinition, 'label' | 'promptSnippet' | 'promptGuidelines'>
+> = {
+  flux_choices: {
+    label: 'Offer quick replies',
+    promptSnippet: 'Offer the operator quick-reply buttons for the question in your reply',
+    promptGuidelines: [
+      'flux_choices is optional: ask the question in your reply, and add buttons only when a few short answers cover it.',
+    ],
+  },
+  flux_push: {
+    label: "Ring the operator's phone",
+    promptSnippet: "Ring the operator's phone in an emergency",
+    promptGuidelines: [
+      'Use flux_push only when you need the operator now; put the detail in your reply as well.',
+    ],
+  },
+};
+
+const operatorTool = (definition: (typeof operatorTools.definitions)[number]): ToolDefinition => ({
+  name: definition.name,
+  ...operatorLabels[definition.name],
+  description: definition.description,
+  parameters: definition.inputSchema,
+  execute: async (_id, params) =>
+    text(await operatorTools.call(control, session())(definition.name, params)),
+});
 
 // Same name, description and schema as flux-mcp.ts (report-tool.ts).
 const reportPiTool: ToolDefinition = {
@@ -224,6 +251,8 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
     execute: (_id, params) => notify(params),
   });
   if (reportOn()) pi.registerTool(reportPiTool);
+  else
+    for (const definition of operatorTools.definitions) pi.registerTool(operatorTool(definition));
   for (const definition of prTools.definitions) pi.registerTool(prTool(definition));
 };
 

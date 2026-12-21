@@ -86,11 +86,13 @@ const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   interruption.ended(ctx);
   const { fromSend, unconsumed } = supervisorTurns.ended(ctx);
   const self = turnProvenance.selfOnly(ctx);
+  const sources = turnProvenance.current(ctx);
   turnProvenance.ended(ctx, unconsumed);
   if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
-  const keep = (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored, self })) ?? false;
+  const keep =
+    (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored, self, sources })) ?? false;
   if (!keep) setState(ctx, 'idle');
 };
 
@@ -317,7 +319,6 @@ const sequenceOf = (ctx: Context): ContextSequence | null => {
       record: () => ctx.sessions.get(ctx.session),
       lastSeq: () => ctx.log.lastSeq(ctx.session),
       logUser: (text) => append(ctx, { type: 'msg.user', payload: { text, from: 'self' } }),
-      turnSources: () => turnProvenance.current(ctx),
       // Nothing is sent, and no agent spawned, if the session closed while the images were read.
       deliver: async (prompt, files, from, starts, senders, seqs) => {
         const { closes } = ctx;

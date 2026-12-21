@@ -38,7 +38,7 @@ const rearm = 'Re-arm any timer or scheduled wake-up you had set; Flux cannot se
 
 // A turn cut off mid-call: the agent saw only the transport fail.
 const interruptedCall =
-  'Any tool call you were in when the daemon stopped (for example flux_pr_wait or another Flux tool) was interrupted with an error such as "Connection closed"; call it again.';
+  'Any tool call you were in when the daemon stopped (for example flux_pr or another Flux tool) was interrupted with an error such as "Connection closed"; call it again.';
 
 // An unrouted session that was at work: it carries on by itself.
 const resumeParts = (stopped: StoppedSession): string[] => [

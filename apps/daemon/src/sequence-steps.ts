@@ -7,6 +7,7 @@ import { notesFile } from './notes-file.ts';
 import { nudgeTexts } from './nudge-texts.ts';
 import type { ManagerSent, Run, Seq } from './sequence-run.ts';
 import { sequenceRun } from './sequence-run.ts';
+import type { SendFrom } from './supervisor-types.ts';
 
 // A compaction sequence's steps (create-context-sequence.ts, ADR 0063 § 6): the notes turn when
 // the running turn was not warned, the compaction the daemon sends itself, and the held writes or
@@ -103,6 +104,8 @@ const sendManagerCompact = async (s: Seq, run: Run, sent: ManagerSent): Promise<
 // alone, its turn `self`. While a turn the harness started runs, it waits for that turn's end,
 // bounded like any step, as `begin` waits to send its nudge.
 const managerCompact = (s: Seq, sent: ManagerSent): Promise<boolean> => {
+  // A manager's `/compact` takes the place of a compaction a warning was waiting for.
+  s.warned = null;
   const run = sequenceRun.fresh('nudge', levelNow(s));
   run.managerSent = sent;
   s.run = run;
@@ -141,7 +144,7 @@ const begin = async (s: Seq, resume = false): Promise<boolean> => {
   if (!run.auto && warned !== null) {
     run.warned = true;
     run.notes = warned.notes;
-    run.senders = warned.senders;
+    run.senders = resumeSenders(warned.sources);
   } else if (!run.auto) {
     await notesFile.exclude(s.host.worktree);
     run.notes = await notesFile.stamp(s.host.worktree);
@@ -216,6 +219,20 @@ const afterCommand = async (s: Seq, run: Run): Promise<void> => {
   if (!(await deliverNext(s, run)) && s.host.closes() === closes) s.host.idle();
 };
 
+// Who a resume turn is for: the daemon's own only when every turn the warning saw end was `{self}`
+// alone. Otherwise the operator and the managers they name, so it is gated and routed as they
+// were; a turn with no sender, or one a wake, PR or script started, gives none, which still
+// reports and routes to the nearest live ancestor but settles no wake or PR of its own.
+const resumeSenders = (turns: readonly (readonly string[])[]): SendFrom[] | null => {
+  const own = turns.every((t) => t.length > 0 && t.every((source) => source === 'self'));
+  if (own) return null;
+  const sources = [...new Set(turns.flat())];
+  return sources.flatMap((source): SendFrom[] => {
+    if (source === 'operator') return ['operator'];
+    return source.startsWith('manager:') ? [{ manager: source.slice('manager:'.length) }] : [];
+  });
+};
+
 // The resume turn after a compaction a turn's end set off, with nothing held: its turn runs as a
 // batch, so its end is the exchange's end and writes meanwhile pass (#135). It is for whoever the
 // warned turn was for, so a managed session reports it and a silent stop wakes the manager (ADR
@@ -223,7 +240,9 @@ const afterCommand = async (s: Seq, run: Run): Promise<void> => {
 const sendResume = async (s: Seq, run: Run): Promise<boolean> => {
   run.phase = 'batch';
   const { seq } = s.host.logUser(nudgeTexts.resume);
-  const senders = run.senders.length > 0 ? { senders: run.senders, seqs: [seq] } : {};
+  // Its own row pairs with the daemon's source, last, so no read names it a sender's message.
+  const own = run.senders === null || run.senders.length === 0 ? [] : ['other' as const];
+  const senders = run.senders === null ? {} : { senders: [...run.senders, ...own], seqs: [seq] };
   const out = { prompt: nudgeTexts.resume, files: [], from: 'other' as const, ...senders };
   return sendOrEnd(s, run, out, true);
 };

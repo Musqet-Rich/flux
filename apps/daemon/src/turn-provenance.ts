@@ -1,9 +1,9 @@
 import type { InFlight, SendFrom, WriteRef } from './supervisor-types.ts';
 
 // Turn provenance (ADR 0042 § 4): who each turn is for. Every write is tagged with its sources,
-// `operator`, `manager:<session>`, `wake`, `pr` (a background PR wait's end, ADR 0058), `script` (a
-// local script's `flux send`, ADR 0059) or `self` (the daemon's own sends), and a turn's provenance
-// is the set of sources of the writes it takes, logged on its `turn.started`.
+// `operator`, `manager:<session>`, `wake`, `pr` (a subscribed PR's change, ADR 0063 § 7), `script`
+// (a local script's `flux send`, ADR 0059) or `self` (the daemon's own sends), and a turn's
+// provenance is the set of sources of the writes it takes, logged on its `turn.started`.
 //
 // A write that starts a turn gives it its sources. On a harness that folds a write sent while a
 // turn runs into that turn (Claude, fixtures/claude/README-routing.md; pi, whose `followUp` run
@@ -111,8 +111,12 @@ const wrote = (
     p.unconsumed = [own];
     return;
   }
+  // The daemon's own write joins no running turn (a compaction warning folded in, ADR 0063 §
+  // 6.2): it makes no turn the box's, so a turn with no sender still reports. Run as a turn of its
+  // own, that turn is `{self}`.
   const joins = p.folds && p.taken;
-  for (const source of joins ? sources : []) p.turn.add(source);
+  const joining = joins ? sources.filter((source) => source !== 'self') : [];
+  for (const source of joining) p.turn.add(source);
   p.unconsumed.push({ sources, kind: joins ? 'folded' : 'next', seqs, ...ref });
 };
 
@@ -135,7 +139,9 @@ const take = (p: Provenance): void => {
     const waits = write.kind === 'next' && !own;
     // On a harness that runs each queued write as its own turn, a waiting write's sources are its
     // own turn's, not this one's.
-    for (const source of waits && !p.folds ? [] : write.sources) p.turn.add(source);
+    // The daemon's own write waiting behind the turn makes it no more the box's (`wrote`).
+    const adds = waits ? write.sources.filter((source) => source !== 'self') : write.sources;
+    for (const source of waits && !p.folds ? [] : adds) p.turn.add(source);
     if (waits) kept.push(write);
     else p.own.push(...paired(write));
     if (write.kind === 'next') own = false;

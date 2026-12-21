@@ -100,14 +100,14 @@ test('a routed session is told not to resume, and an idle one only to re-arm its
   expect(updateTexts.isOwn('Flux: your context is 100k tokens.')).toBe(false);
 });
 
-// A turn the cap or the operator's now cut off: the tool call it was in (a `flux_pr_wait`) saw only
+// A turn the cap or the operator's now cut off: the tool call it was in (a `flux_pr`) saw only
 // its connection close.
 test('a session stopped mid-turn is told to call its interrupted tool again, unless routed', () => {
   const versions = { from: '1.5.0', to: '1.6.0' };
   const line = 'was interrupted with an error such as "Connection closed"; call it again.';
   const mid = { session: 'a', tasks: [], asking: false, idle: false, running: true };
   expect(updateTexts.restarted(versions, mid, false)).toContain(
-    `Any tool call you were in when the daemon stopped (for example flux_pr_wait or another Flux tool) ${line}`,
+    `Any tool call you were in when the daemon stopped (for example flux_pr or another Flux tool) ${line}`,
   );
   expect(updateTexts.restarted(versions, { ...mid, running: false }, false)).not.toContain(line);
   // A routed worker stands down: it must not call anything again.

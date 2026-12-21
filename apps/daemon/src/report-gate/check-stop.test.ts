@@ -167,3 +167,19 @@ test('where the session sits now decides: moved under a manager it is gated, its
   sessions.setArchived('lead', true);
   expect(check({ session: 'cap' })).toBe('pass');
 });
+
+// ADR 0063 § 3: flux_choices and flux_push are optional. A top-level turn never needs either to
+// end, and neither stands in for a managed turn's report.
+test('a turn ends without flux_choices or flux_push, and neither stands in for its report', () => {
+  const { turn, check } = setup();
+  const extras: EventInput[] = [
+    { type: 'choices', payload: { options: ['Yes', 'No'] } },
+    { type: 'push', payload: { text: 'help' } },
+  ];
+  turn('dir', ['wake'], [...extras, reply('Which one?')]);
+  expect(check({ session: 'dir' })).toBe('pass');
+  turn('cap', ['manager:lead'], [...extras]);
+  expect(check({ session: 'cap' })).toBe(gateMessage);
+  turn('cap', ['manager:lead'], [...extras, report('done')]);
+  expect(check({ session: 'cap' })).toBe('pass');
+});

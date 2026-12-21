@@ -370,6 +370,18 @@ test('read shows a notify summary whole on one line, capped at 4,000 characters'
   expect(digest).toContain(`notify (done): ${'x'.repeat(4_000)}… (10 more characters)`);
 });
 
+test('read shows a flux_report whole on one line, with its kind, needs and next', async () => {
+  const { handle, log } = setup();
+  const status = `CI green.\n${'detail '.repeat(40)}merged`;
+  const payload = { kind: 'done', status, needs: 'none', next: 'idle' };
+  log.append('s2', { type: 'report', payload });
+  const result = await handle({ type: 'session.read', session: 'mgr', target: 's2' });
+  const digest = (result as { digest: string }).digest;
+  expect(digest).toContain(
+    `report (done): ${status.replace('\n', ' ')} / needs: none / next: idle`,
+  );
+});
+
 // ADR 0042 § 20: a plain manager learns a session's size through its own tools.
 test('list and read carry the context size, level and last compaction when known', async () => {
   const { handle, sessions, log } = setup();

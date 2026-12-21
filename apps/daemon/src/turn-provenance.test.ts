@@ -42,6 +42,19 @@ test('on a folding harness a write mid-turn joins the turn, consumed at its end'
   expect(hasUnconsumed(s)).toBe(false);
 });
 
+// ADR 0063 § 6.2: the compaction warning folded into a turn with no sender (a background task's)
+// leaves it with none, so the report gate still asks it to report; run as its own turn, it is
+// the daemon's.
+test("the daemon's own write joins no running turn, and its own turn is `{self}`", () => {
+  const s = at();
+  edge(s);
+  wrote(s, ['other'], false);
+  expect(turnProvenance.current(s)).toEqual([]);
+  expect(turnProvenance.selfOnly(s)).toBe(false);
+  ended(s, true);
+  expect(edge(s)).toEqual(['self']);
+});
+
 test('a write the end of the turn overtook waits, and the next turn to open takes it', () => {
   const s = runningTurn();
   // Sent after the agent's `result` but before the supervisor read it: the binder still has it.

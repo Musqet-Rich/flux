@@ -2,9 +2,9 @@ import { DaemonError } from './daemon-error.ts';
 
 // A control call the daemon never answered because it went away (a restart, a crash, a
 // self-update): the connection closed or broke after it was made (`dropped`), or no daemon took
-// it at all (`unreachable`). A wait (wait-again.ts) reconnects and asks again; any other tool
-// says what happened instead of passing on a bare transport error, since a call with an effect
-// (an ask, a notify, a send) may or may not have landed and must not be repeated blind.
+// it at all (`unreachable`). A tool says what happened instead of passing on a bare transport
+// error, since a call with an effect (an ask, a notify, a send) may or may not have landed and
+// must not be repeated blind.
 
 // `unreachable` is a daemon not up yet (its socket gone or refusing); any other connect failure
 // (a path too long, no permission) is `broken`, which no wait outlasts.

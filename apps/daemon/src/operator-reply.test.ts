@@ -60,6 +60,21 @@ test('a done or a pushed report means no reply push, but its trailing question g
   expect(turn(true, [said('Ok.'), ended], new Map([[ended, pushed]])).take('s1')).toBeNull();
 });
 
+// ADR 0063 § 3: a flux_push that rang or is held already told the operator; one the box did not
+// ring did not, so the reply still goes.
+test('a flux_push means no reply push, unless the box did not ring it', () => {
+  const ended = event('turn.ended', {});
+  const rang = event('push', { text: 'prod is down' });
+  expect(turn(true, [rang, said('Rolled back.'), ended]).take('s1')).toBeNull();
+  const held = event('push', { text: 'prod is down', held: true });
+  expect(turn(true, [held, said('Rolled back.'), ended]).take('s1')).toBeNull();
+  const fed = event('push', { text: 'prod is down', notPushed: true });
+  expect(turn(true, [fed, said('Rolled back.'), ended]).take('s1')).toEqual({
+    question: false,
+    summary: 'Rolled back.',
+  });
+});
+
 test('a blocked is the question already: nothing more, whatever the reply ends on', () => {
   const blocked = notify('blocked', 'stuck on the key');
   expect(turn(true, [blocked, said('Which key?'), event('turn.ended', {})]).take('s1')).toBeNull();

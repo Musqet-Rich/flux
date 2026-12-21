@@ -7,8 +7,8 @@ import type { SessionState } from '@flux/protocol';
 // goes to its manager (§ 22 R1), so it shows as `with_manager` once the router has queued it.
 // `paused`: its breaker is tripped (§ 11). `paused_since_restart`: a `chain` manager while § 12's
 // box-wide deliveries pause is set, the row "resume all" shows on. `held`: an operator hold
-// started by an interrupt stands (§ 5). `waiting_on_pr`: a background PR wait is pending (ADR
-// 0058 § 6); a session at work still shows `running`, one sitting idle on the PR shows the wait.
+// started by an interrupt stands (§ 5). `waiting_on_pr`: the session is subscribed to a PR (ADR
+// 0063 § 7); a session at work still shows `running`, one sitting idle on the PR shows it.
 
 export interface ChipInputs {
   state: SessionState;

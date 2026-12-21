@@ -142,9 +142,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     }
     await parts.control.listen();
     parts.transport.start();
+    // Starting the poller also turns any background PR waits a v1 daemon kept into subscriptions.
     parts.services.prPoller.start();
-    // The background PR waits the last daemon kept, once the poller runs (ADR 0058 § 4).
-    parts.services.prWakes.resume();
     // The pushes the last daemon left waiting; any due while it was down go now, once.
     parts.pushes.start();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
@@ -166,8 +165,6 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
-  // The background PR waits let go first, their rows kept, so the halt ends none (ADR 0058 § 4).
-  parts.services.prWakes.stop();
   parts.pushes.stop();
   // Halted, not stopped: a PR published while the agents wind down is still watched, and
   // `services.close` stops it before the database closes.
@@ -390,17 +387,23 @@ const boxSessions = (services: Services, supervisors: () => SupervisorPool): Box
   pending: (session) => supervisors().get(services.sessions.get(session)).unconsumed(),
 });
 
-// A background PR wait's end is written as the `pr` source, an archived session left alone, and
-// a wait starting or ending moves the tree rows' chip (ADR 0058 §§ 3, 6).
-// The PR subscription's wakes (ADR 0063 § 7) go the same way.
+// The PR subscription's wakes (ADR 0063 § 7) are written as the `pr` source, an archived session
+// left alone.
 const connectPrWakes = (services: Services, supervisors: () => SupervisorPool): void => {
   const send = async (session: string, text: string): Promise<void> => {
     const record = services.sessions.get(session);
     if (!record.archived) await supervisors().get(record).send(text, [], [], null, [], 'pr');
   };
-  services.prWakes.connect({ send, changed: services.attention.treeChanged });
   services.prPoller.connectWake(send);
 };
+
+// The push schedule's limits the control handler reads (ADR 0060 § 4, ADR 0061 § 1.4), and
+// whether a push would be held now (ADR 0063 § 3).
+const pushSlots = (pushes: Awaited<ReturnType<typeof openNotifier>>['pushes']) => ({
+  urgentSlot: pushes.urgentSlot,
+  pushSlot: pushes.pushSlot,
+  pushHeld: pushes.holding,
+});
 
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { dataDir, relayUrl, pushSubject: subject } = config;
@@ -412,7 +415,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);
-  const sinks = { ...services, update, urgentSlot: pushes.urgentSlot, pushSlot: pushes.pushSlot };
+  const sinks = { ...services, update, ...pushSlots(pushes) };
   const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({
     ...sinks,

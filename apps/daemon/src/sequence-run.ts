@@ -26,8 +26,6 @@ export interface SequenceHost {
   tracker: ContextTracker;
   lastSeq: () => number;
   logUser: (text: string) => FluxEvent;
-  // The running turn's sources (turn-provenance.ts), empty between turns.
-  turnSources: () => string[];
   // Sends a turn's input; `startsTurn` when nothing is running, so the turn is this send's. False
   // when the session closed while the input was prepared, so nothing was sent. `senders` is every
   // sender a held batch carries, for the turn's provenance (ADR 0042 § 4).
@@ -68,6 +66,8 @@ export interface TurnEnd {
   errored: boolean;
   // The turn's provenance was `{self}` alone: it never makes a manager's compaction due (§ 12).
   self?: boolean;
+  // The turn's sources (turn-provenance.ts), for the resume turn after a warned compaction.
+  sources?: readonly string[];
 }
 
 export type Admission = 'pass' | 'hold' | 'start';
@@ -125,7 +125,7 @@ export interface Run {
   // Started by a turn's end, so a successful compaction with nothing held sends a resume turn
   // (#135), for the senders the warned turn was for (ADR 0063 § 6.4), or the daemon's own if none.
   resume: boolean;
-  senders: SendFrom[];
+  senders: SendFrom[] | null;
   // A manager's `/compact` (ADR 0042 § 20): a compaction step on its own, with no nudge before it, whose end raises no level and pushes nothing, since the manager
   // sent it and reads the outcome. Null for a nudge sequence.
   managerSent: ManagerSent | null;
@@ -140,13 +140,21 @@ export interface Run {
   gen: number;
 }
 
+export interface Warned {
+  notes: NotesStamp | null;
+  sources: (readonly string[])[];
+  carried: boolean;
+}
+
 export interface Seq {
   host: SequenceHost;
   limits: SequenceLimits;
   run: Run | null;
   // The compaction warning sent into a running turn (ADR 0063 § 6.2), with the notes file as it
   // stood then; null until one is sent, and again once a sequence takes it or the process goes.
-  warned: { notes: NotesStamp | null; senders: SendFrom[] } | null;
+  // `sources` holds each turn it has seen end (the warned turn's, then the one it waited for);
+  // `carried` once it has waited past a turn's end, after which the next end drops it.
+  warned: Warned | null;
 }
 
 const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
@@ -161,7 +169,7 @@ const freshRun = (phase: Run['phase'], seen: ContextLevel): Run => ({
   inFlight: [],
   waitTurn: false,
   resume: false,
-  senders: [],
+  senders: null,
   managerSent: null,
   auto: false,
   compacting: false,
@@ -226,7 +234,7 @@ const finish = (s: Seq, run: Run): void => {
   s.run = null;
 };
 
-// The step's own rows so far, up to `to`, are skipped by `flux_session_read` (ADR 0042 § 20). A
+// The step's own rows so far, up to `to`, are skipped by `flux_read` (ADR 0042 § 20). A
 // step's range starts at its own `msg.user`; a write held during it is cut out, and a turn the
 // harness started inside it is left out (create-context-sequence.ts `waitOn`), so those stay
 // readable.

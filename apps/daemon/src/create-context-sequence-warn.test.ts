@@ -10,13 +10,12 @@ import { nudgeTexts } from './nudge-texts.ts';
 // and the resume turn for whoever the warned turn was for.
 
 const limits = { stepMs: 600_000, commandMs: 30_000, warns: true };
-const ended = { fromSend: true, unconsumed: false, errored: false };
+const ended = { fromSend: true, unconsumed: false, errored: false, sources: ['manager:m1'] };
 const m1 = { manager: 'm1' };
 
 // A turn the manager's write started, running, read over the threshold.
 const warned = async (h = sequenceHarness(limits)) => {
   h.setStarted(true);
-  h.setSources(['manager:m1', 'self']);
   h.read(200_000);
   await h.sequence.reading();
   return h;
@@ -94,8 +93,9 @@ test("the compaction's end starts one resume turn for the warned turn's senders"
     from: 'other',
     starts: true,
   });
-  // The manager's, so the gate asks it to report and a silent stop wakes the manager.
-  expect(h.senders.at(-1)).toEqual([m1]);
+  // The manager's, so the gate asks it to report and a silent stop wakes the manager; its own row
+  // pairs with the daemon's source.
+  expect(h.senders.at(-1)).toEqual([m1, 'other']);
   // The resume turn's end is the exchange's: no second resume, and the warning is spent.
   expect(await h.sequence.turnEnded(ended)).toBe(false);
   expect(h.delivered.filter((d) => d.prompt === nudgeTexts.resume)).toHaveLength(1);
@@ -114,10 +114,25 @@ test("a turn of the daemon's own, warned, resumes as its own too", async () => {
   h.setStarted(true);
   h.read(200_000);
   await h.sequence.reading();
-  await end(h, { fromSend: false });
+  await end(h, { fromSend: false, sources: ['self'] });
   await compactTurn(h);
   expect(h.delivered.at(-1)?.prompt).toBe(nudgeTexts.resume);
   expect(h.senders.at(-1)).toBeUndefined();
+});
+
+// The senders of the resume after a warned turn with these sources.
+const resumed = async (sources: string[]) => {
+  const h = await warned();
+  await end(h, { fromSend: sources.length > 0, sources });
+  await compactTurn(h);
+  return h.senders.at(-1);
+};
+
+// A wake, PR or script turn, or one the harness started, names no manager, but its resume still
+// reports and routes to the nearest live ancestor rather than running as the daemon's own.
+test('a warned turn with no operator or manager resumes for no sender, not as the box', async () => {
+  const senders = await Promise.all([['pr'], ['wake'], []].map((sources) => resumed(sources)));
+  expect(senders).toEqual([[], [], []]);
 });
 
 test('a warning still waiting for its own turn is acted on there, not at the turn it missed', async () => {
@@ -125,8 +140,29 @@ test('a warning still waiting for its own turn is acted on there, not at the tur
   expect(await end(h, { unconsumed: true })).toBe(false);
   expect(h.delivered).toHaveLength(1);
   // Its own turn (the daemon's notes turn in effect) ends: the compaction goes, no notes turn.
-  expect(await end(h)).toBe(true);
+  expect(await end(h, { sources: ['self'] })).toBe(true);
   expect(h.delivered.at(-1)?.prompt).toMatch(/^\/compact /u);
+  await compactTurn(h);
+  expect(h.senders.at(-1)).toEqual([m1, 'other']);
+});
+
+test("a warning carried into an operator's turn resumes for both senders", async () => {
+  const h = await warned();
+  await end(h, { unconsumed: true });
+  await end(h, { sources: ['operator'] });
+  await compactTurn(h);
+  expect(h.senders.at(-1)).toEqual([m1, 'operator', 'other']);
+});
+
+test('a warning not acted on by the turn after its own goes, so a later turn is warned afresh', async () => {
+  const h = await warned();
+  expect(await end(h, { unconsumed: true })).toBe(false);
+  expect(await end(h, { unconsumed: true })).toBe(false);
+  await warned(h);
+  expect(h.delivered.map((d) => d.prompt)).toEqual([
+    nudgeTexts.warning(200_000),
+    nudgeTexts.warning(200_000),
+  ]);
 });
 
 test('a write arriving during the compaction is held and goes after it, in order', async () => {

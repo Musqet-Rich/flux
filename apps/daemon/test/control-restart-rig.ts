@@ -8,15 +8,11 @@ import type {
   ControlSocketOptions,
 } from '../src/create-control-socket.ts';
 import { createControlSocket } from '../src/create-control-socket.ts';
-import { DaemonError } from '../src/daemon-error.ts';
-import { prControl } from '../src/pr-control.ts';
-import type { PrPollerHarness } from './pr-poller-harness.ts';
-import { prControlRig } from './pr-control-rig.ts';
 
 // A daemon's control socket that a test takes down and brings back at the same path, as a restart
 // does, in front of one handler whose state (the stores, the poller) outlives it as the database
 // does. Every request that reaches it is an arrival, numbered from 0 across restarts, so a test
-// can await the wait a client re-issued and read what it carried.
+// can await a call and read what it carried, and see that no client made it again.
 
 export interface Arrival {
   request: ControlRequest;
@@ -73,17 +69,4 @@ const listen = async (handle: ControlSocketOptions['handle']): Promise<RestartDa
   };
 };
 
-// The PR tools' daemon side (pr-control-rig.ts) behind the socket, its GitHub showing `o/r#7` open,
-// for a PR wait cut off by a restart.
-const prDaemon = async (): Promise<{ h: PrPollerHarness; daemon: RestartDaemon }> => {
-  const { h, options } = prControlRig.setup();
-  h.github.set('o/r#7', {});
-  const daemon = await listen((request, signal) =>
-    request.type === 'pr.wait'
-      ? prControl.wait(options, request, signal)
-      : Promise.reject(new DaemonError('bad_params', `${request.type} is not a PR wait`)),
-  );
-  return { h, daemon };
-};
-
-export const controlRestartRig = { daemon: listen, prDaemon };
+export const controlRestartRig = { daemon: listen };

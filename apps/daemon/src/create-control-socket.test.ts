@@ -135,6 +135,27 @@ test('a report passes with every kind and needs, and nothing else does', async (
   expect(seen).toEqual(good);
 });
 
+// ADR 0063 § 3: choices and a push pass only within the box's limits (operator-payloads.ts).
+test('choices and a push pass within their limits, and nothing else does', async () => {
+  const choices = { type: 'choices', session: 's', options: ['Yes', 'No'] };
+  const push = { type: 'push', session: 's', text: 'down' };
+  const good = [choices, push];
+  const bad = [
+    { ...choices, options: [] },
+    { ...choices, options: ['Yes', 'Yes'] },
+    { ...choices, session: '' },
+    { ...push, text: ' ' },
+    { ...push, session: '' },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(rejected.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});
+
 // ADR 0063 § 6.1: the daemon compacts; `compact` is no longer a request, focus or none.
 test('rejects a compact request', async () => {
   const replies = await roundTrip([
@@ -312,24 +333,15 @@ test('close destroys open connections instead of waiting for them', async () => 
   expect(await roundTrip([JSON.stringify({ type: 'pair' })])).toEqual(['{"ok":true,"result":{}}']);
 });
 
-test("accepts the PR tools' verbs in their shapes and refuses the rest (ADR 0045)", async () => {
+test("accepts flux_pr's verb in its shape and refuses the rest (ADR 0063 § 7)", async () => {
   const good = [
     { type: 'pr.status', session: 's', repo: 'o/r', number: 7 },
-    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7, until: 'checks' },
-    {
-      type: 'pr.wait',
-      session: 's',
-      repo: 'o/r',
-      number: 7,
-      until: 'clean',
-      sha: 'abc1234',
-      timeoutMs: 9,
-    },
+    { type: 'pr.status', session: 's', repo: 'o/r', number: 7, timeoutMs: 9 },
   ];
   const bad = [
     { type: 'pr.status', session: 's', repo: 'o/r' },
-    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7 },
-    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7, until: 'checks', sha: 'xyz' },
+    // flux_pr_wait's verb is gone (ADR 0063 slice 11).
+    { type: 'pr.wait', session: 's', repo: 'o/r', number: 7, until: 'checks' },
   ];
   const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
   expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));

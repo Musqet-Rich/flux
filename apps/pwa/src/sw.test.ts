@@ -87,6 +87,7 @@ test.each([
   ['restarted', 'Messages not delivered'],
   ['storm', 'Agent looping or paused'],
   ['held', 'Session still held'],
+  ['push', 'Agent needs you now'],
   ['something-new', 'Flux'],
 ])('a %s push shows under %s', async (type, title) => {
   showNotification.mockClear();

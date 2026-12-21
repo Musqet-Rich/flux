@@ -2,7 +2,7 @@ import type { ReportMode } from './create-report-store.ts';
 
 // The manager tools' extra parameters for a `chain` manager (ADR 0042 §§ 6, 8), added to the
 // schemas only when flux-mcp runs with --chain, so a plain 0025 manager's tool list is unchanged:
-// `report` on open, send and broadcast, and `brief` on read. The tool side reads them back here.
+// `report` on open, send and broadcast. The tool side reads them back here.
 
 interface ToolSchema {
   name: string;
@@ -28,15 +28,6 @@ const added: Record<string, { properties: Record<string, unknown>; note: string 
   flux_session_broadcast: {
     properties: { report: report('each copy') },
     note: ' `report` applies to every copy.',
-  },
-  flux_session_read: {
-    properties: {
-      brief: {
-        type: 'boolean',
-        description: 'true for its last report only (at most 600 characters). Read this first.',
-      },
-    },
-    note: ' With `brief: true`, only its state and last report.',
   },
 };
 

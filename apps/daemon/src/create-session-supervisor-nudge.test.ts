@@ -195,7 +195,12 @@ test("a manager's turn over the threshold is warned, compacted at its end, then 
   // The capture's reading is its turn's last, so the warning missed that turn and ran as one of
   // its own, the daemon's (`self`, so the gate passes it); then the compaction, then the resume
   // turn, the manager's again.
-  expect(provenance(h.emitted)).toEqual([['manager:m1'], ['self'], ['self'], ['manager:m1']]);
+  expect(provenance(h.emitted)).toEqual([
+    ['manager:m1'],
+    ['self'],
+    ['self'],
+    ['manager:m1', 'self'],
+  ]);
   expect(states(h.emitted)).toEqual(['running', 'idle', 'running', 'idle']);
   await h.supervisor.close();
 });

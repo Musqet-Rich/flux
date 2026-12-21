@@ -13,7 +13,7 @@ import { dropHeldWrites } from './drop-held-writes.ts';
 // (the operator stopping the daemon, a crash, a reboot) nothing is delivered, the operator's
 // writes included, since a restarted box resumes only on a message sent after it: each is dropped
 // with a `write.dropped`, and one `restarted` push names them, "needs you" under `notifyOnAsk` (ADR 0060 § 1)
-// (a background PR wait's news and a local script's message are dropped too, but logged on the
+// (a subscribed PR's news and a local script's message are dropped too, but logged on the
 // console, not pushed).
 
 export interface SettleHeldOptions {
@@ -45,15 +45,14 @@ const whose = (sessions: SettleHeldOptions['sessions'], write: HeldWrite): strin
 const summary = (lines: string[]): string =>
   `Flux restarted; these held messages were not delivered: ${lines.join('; ')}. Send again to continue.`;
 
-// A background PR wait's news (ADR 0058, the `pr` source) and a local script's message (ADR 0059,
-// `script`) are no one's to send again, so the push leaves them out; the wait's pr_wake row is
-// already gone, and the session's log still has the PR's `pr.changed` rows and the script's
-// `msg.user`.
+// A subscribed PR's news (ADR 0063 § 7, the `pr` source) and a local script's message (ADR 0059,
+// `script`) are no one's to send again, so the push leaves them out; the session's log still has
+// the PR's `pr.changed` rows and the script's `msg.user`.
 const unresendable: ReadonlySet<string> = new Set(['pr', 'script']);
 
 const unsent = (session: string): void => {
   console.error(
-    `flux daemon: session ${session}: a background PR wait's news or a local script's message ` +
+    `flux daemon: session ${session}: a PR's news or a local script's message ` +
       'dropped by the restart',
   );
 };

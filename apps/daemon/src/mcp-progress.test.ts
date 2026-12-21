@@ -27,7 +27,7 @@ const progress = (progressToken: string | number, n: number): string =>
 test('a call with a token ticks once a minute, counting up, until it settles', () => {
   const lines: string[] = [];
   const stop = mcpProgress.start(
-    { name: 'flux_pr_wait', _meta: { progressToken: 'tok' } },
+    { name: 'flux_pr', _meta: { progressToken: 'tok' } },
     collect(lines),
     new AbortController().signal,
   );

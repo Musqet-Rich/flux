@@ -87,9 +87,9 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
   const relay = relayMarks.carried(o.marks, tree, session, carried);
   const outcome = turn.outcome();
   const text = outcome?.text ?? '';
-  // The agent pushed in this turn itself: the box's own notice for its end would ring twice, so
-  // it goes to the feed only (ADR 0061 § 2.2).
-  const pushed = turn.notifies.some(chosen);
+  // The agent pushed in this turn itself, by a notify or flux_push (ADR 0063 § 3): the box's own
+  // notice for its end would ring twice, so it goes to the feed only (ADR 0061 § 2.2).
+  const pushed = turn.pushed || turn.notifies.some(chosen);
   if (
     carried.some((e) => e.waking) &&
     subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o })
