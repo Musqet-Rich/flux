@@ -30,6 +30,14 @@ export interface ManagerControlOptions {
   // The shared clear op (session-lifecycle.ts), for a `/clear` sent as text (ADR 0034); `by` as
   // for the archive.
   clearSession: (session: string, by?: string) => Promise<{ seq: number }>;
+  // A revive's unarchive (ADR 0063 § 13.3): the shared op (session-lifecycle.ts), refused with
+  // `conflict` when its parent is at the cap (tree/tiers.ts). Absent in tests that skip it, where
+  // a send to an archived session is refused (manager/reuse-gate.ts).
+  unarchiveSession?: (session: string) => Promise<void>;
+  // What a fresh send would refuse on (ADR 0063 § 13.4, manager/unfinished-work.ts), each cause in
+  // words, none when it may be cleared. Absent in tests that skip it, where a fresh send is refused.
+  // A PR it cannot confirm is asked about for `caller`, so the next poll reads it.
+  unfinished?: (target: SessionRecord, caller: string) => Promise<string[]>;
   // The shared rename op (session-lifecycle.ts), logging `session.renamed` with `by`, the manager
   // renaming it, as its audit; returns the title as stored, trimmed.
   renameSession: (session: string, title: string, by: string) => string;
