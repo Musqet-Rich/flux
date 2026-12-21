@@ -22,9 +22,11 @@ export type PhoneVerdict =
 export type PhoneRule = (event: KnownEvent) => PhoneVerdict;
 
 // A session's open turn as the rule reads it (route-parts.ts): its sources, its notifies so far,
-// and its outcome were it to end now.
+// whether the agent rang with flux_push in it (turn-tally.ts `pushed`), and its outcome were it to
+// end now.
 export interface OpenTurn {
   sources: string[];
   notifies: readonly EventPayloads['notify'][];
+  pushed: boolean;
   outcome: () => TurnOutcome | undefined;
 }

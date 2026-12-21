@@ -80,6 +80,8 @@ test('lists every event type from protocol.md § 5', () => {
       'manager.acted',
       'open',
       'report',
+      'choices',
+      'push',
       'manager.answered',
       'write.dropped',
       'routed',

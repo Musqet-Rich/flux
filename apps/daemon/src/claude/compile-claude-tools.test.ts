@@ -36,6 +36,8 @@ test('deny never disallows the Flux tools (the floor)', () => {
       'flux_ask',
       'flux_notify',
       'flux_report',
+      'flux_choices',
+      'flux_push',
       'flux_compact',
       'flux_help',
       'mcp__flux__flux_ask',

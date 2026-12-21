@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { operatorTools } from '../operator-tools.ts';
 import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 import type { PiExtensionApi } from './flux-pi-extension.ts';
@@ -74,7 +75,14 @@ const tool = (name: string): Tool =>
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual(['flux_ask', 'flux_notify', 'flux_pr', 'flux_pr_wait']);
+  expect(Object.keys(registered)).toEqual([
+    'flux_ask',
+    'flux_notify',
+    'flux_choices',
+    'flux_push',
+    'flux_pr',
+    'flux_pr_wait',
+  ]);
   expect(registered['flux_ask']?.parameters).toMatchObject({
     type: 'object',
     required: ['question'],
@@ -103,7 +111,13 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
 
 test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
   process.env['FLUX_ASK_TOOL'] = 'off';
-  expect(Object.keys(tools())).toEqual(['flux_notify', 'flux_pr', 'flux_pr_wait']);
+  expect(Object.keys(tools())).toEqual([
+    'flux_notify',
+    'flux_choices',
+    'flux_push',
+    'flux_pr',
+    'flux_pr_wait',
+  ]);
 });
 
 // ADR 0063 § 4: the daemon sets FLUX_REPORT_TOOL=on for a session with a manager (for-agent.ts).
@@ -117,6 +131,46 @@ test("with FLUX_REPORT_TOOL=on flux_report is registered with flux-mcp.ts's sche
     parameters: reportTool.definition.inputSchema,
   });
   expect(tool('flux_report').promptGuidelines[0]).toContain('flux_report');
+  // A managed session gets neither of a top-level one's calls to the operator (ADR 0063 § 3).
+  expect(Object.keys(tools())).not.toContain('flux_choices');
+  expect(Object.keys(tools())).not.toContain('flux_push');
+});
+
+// ADR 0063 § 3: a top-level session (no FLUX_REPORT_TOOL) gets flux_choices and flux_push, with
+// operator-tools.ts's names, descriptions and schemas.
+test('flux_choices and flux_push carry the shared definitions and forward their calls', async () => {
+  const [choices, push] = operatorTools.definitions;
+  expect(tool('flux_choices')).toMatchObject({
+    description: choices?.description,
+    parameters: choices?.inputSchema,
+    label: 'Offer quick replies',
+  });
+  expect(tool('flux_push')).toMatchObject({ description: push?.description });
+  expect(tool('flux_push').promptGuidelines[0]).toContain('flux_push');
+  process.env['FLUX_SESSION'] = 's1';
+  process.env['FLUX_CONTROL_SOCKET'] = await listen((request) =>
+    JSON.stringify({
+      ok: true,
+      result: { pushed: (request as { text?: string }).text !== 'again' },
+    }).concat('\n'),
+  );
+  const shown = await tool('flux_choices').execute('t1', { options: ['Yes', 'No'] });
+  expect(shown.content[0]?.text).toBe('Choices shown.');
+  expect((await tool('flux_push').execute('t2', { text: 'down' })).content[0]?.text).toBe(
+    'Pushed.',
+  );
+  const held = await tool('flux_push').execute('t3', { text: 'again' });
+  expect(held.content[0]?.text).toContain('Not pushed');
+  expect(seen).toEqual([
+    { type: 'choices', session: 's1', options: ['Yes', 'No'] },
+    { type: 'push', session: 's1', text: 'down' },
+    { type: 'push', session: 's1', text: 'again' },
+  ]);
+  await expect(tool('flux_choices').execute('t4', { options: [] })).rejects.toThrow('options must');
+  await expect(tool('flux_push').execute('t5', { text: '' })).rejects.toThrow(
+    'text is required, at most 500',
+  );
+  expect(seen).toHaveLength(3);
 });
 
 test('flux_report sends the typed report and refuses a bad kind before connecting', async () => {

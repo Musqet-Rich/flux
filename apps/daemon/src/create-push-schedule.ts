@@ -42,6 +42,8 @@ export interface PushSchedule extends PushTiming, PushActivity {
   // The same for a plain push, one per 5 minutes; null too while `notifyOnAsk` is off or the
   // session is a routed child, when no slot is taken.
   pushSlot: (session: string) => GiveBack | null;
+  // Whether a "needs you" push offered now is held, not sent: quiet hours or a mute.
+  holding: () => boolean;
   // Sends every waiting push that is due now.
   tick: () => Promise<void>;
   // Ticks once at once, then periodically until `stop`.
@@ -165,6 +167,7 @@ export const createPushSchedule = (o: PushScheduleOptions): PushSchedule => {
       return plain.holds(session) ? null : () => {};
     },
     cancel,
+    holding: () => quietHours(o.settings(), s.now()),
     tick: () => tick(s, plain),
     start: () => {
       run(s, plain);
