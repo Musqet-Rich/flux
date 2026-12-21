@@ -1,16 +1,21 @@
-import type { ReportMode, TurnClass, TurnNotify } from './classify-turn.ts';
+import type { ReportFields } from '@flux/protocol';
+
+import type { TurnClass, TurnNotify } from './classify-turn.ts';
 import { classifyTurn } from './classify-turn.ts';
 import { entryText } from './entry-text.ts';
 import { parseReport } from './parse-report.ts';
 import type { RepeatInput } from './report-repeat.ts';
-import { trailingQuestion } from './trailing-question.ts';
 import type { TurnTally } from './turn-tally.ts';
+import { wakeRule } from './wake-rule.ts';
 
-// A finished turn as an entry's content (ADR 0042 §§ 5, 6, 19), pure. A crash is `crashed`,
-// waking. Otherwise the turn is classified (classify-turn.ts) with its sender's `report` mode:
-// `stopped` with no `done` or `blocked`, except a parseable `info` with exactly `needs: none`,
-// which is digest progress (ADR 0047).
-// Each question is judged by § 19's repeat rule (`Judge`, from the router's marks).
+// A finished turn as an entry's content, pure. A crash is `crashed`, waking. A turn that called
+// `flux_report` is judged by ADR 0063 § 5.1's typed rule alone (wake-rule.ts): no text is read,
+// no § 19 repeat or `report` mode applies, and the router's idle lane and late completion leave
+// its verdict as it is (`typed`). A turn with no report but a `flux_notify` keeps ADR 0042's
+// rules (classify-turn.ts) until that tool goes (ADR 0063 slice 9): `stopped` with no `done` or
+// `blocked`, except a parseable `info` with exactly `needs: none`, which is digest progress (ADR
+// 0047), each question judged by § 19's repeat rule (`Judge`, from the router's marks). A turn
+// with neither is § 5.2's silence: a waking `stopped`, once.
 
 export type Question = RepeatInput['question'];
 
@@ -33,12 +38,13 @@ export interface TurnOutcome {
   asked: 'new' | 'repeat' | null;
   // § 5's `stopped` before the router's manager rules: no `done`, `blocked` or `needs:`.
   stopped: boolean;
-  // A real report: a `done`, a `blocked` or a parseable `info` (any notify passes the § 19 gate,
-  // ADR 0055, but an unparseable one is still no report here).
+  // A real report: a `flux_report`, or a `done`, a `blocked` or a parseable `info` notify (an
+  // unparseable one is still no report here).
   reported: boolean;
+  // Decided by the typed rule (ADR 0063 § 5.1): nothing after it changes whether it wakes.
+  typed?: boolean;
 }
 
-// A new trailing question stays `needs` (waking), where § 19 calls it a waking `stopped`.
 const kindOf = (c: TurnClass): string => {
   if (c.stopped) return c.kind === 'info' && !c.waking ? 'info' : 'stopped';
   return c.kind === 'repeat' ? 'needs' : c.kind;
@@ -50,18 +56,12 @@ const questionOf = (n: TurnNotify): Question | null => {
   return n.level === 'info' && report !== null && !report.needsNone ? 'needs' : null;
 };
 
-const classify = (t: TurnTally, sends: readonly ReportMode[], wake: boolean, judge: Judge) => {
+const classify = (t: TurnTally, wake: boolean, judge: Judge) => {
   const notifies = t.notifies.map((n) => {
     const question = questionOf({ ...n, repeat: false });
     return { ...n, repeat: question !== null && judge.repeat(question) };
   });
-  const { after: text, askAfterLastNotify } = t;
-  const question = trailingQuestion({ text, askAfterLastNotify, notifies: t.notifies });
-  const trailing = question === null ? null : { text: question, repeat: judge.repeat('trailing') };
-  const asks = [
-    ...notifies.filter((n) => questionOf(n) !== null).map((n) => n.repeat),
-    ...(trailing === null ? [] : [trailing.repeat]),
-  ];
+  const asks = notifies.filter((n) => questionOf(n) !== null).map((n) => n.repeat);
   const asked: TurnOutcome['asked'] = asks.includes(false)
     ? 'new'
     : asks.length > 0
@@ -71,8 +71,6 @@ const classify = (t: TurnTally, sends: readonly ReportMode[], wake: boolean, jud
   const waiting = judge.waiting === true;
   const c = classifyTurn({
     notifies,
-    trailing,
-    sends,
     wake,
     completion,
     paused: t.paused,
@@ -82,15 +80,29 @@ const classify = (t: TurnTally, sends: readonly ReportMode[], wake: boolean, jud
 };
 
 const reportedOf = (t: TurnTally): boolean =>
+  t.reports.length > 0 ||
   t.notifies.some((n) => n.level !== 'info' || parseReport(n.summary) !== null);
 
-const of = (
-  t: TurnTally,
-  sends: readonly ReportMode[],
-  wake: boolean,
-  crash: boolean,
-  judge: Judge,
+// § 5.1: the deciding report's kind, waking by the table; a question or a need is a new one.
+const typedOf = (
+  reports: readonly [ReportFields, ...ReportFields[]],
+  after: string,
+  reply: Pick<TurnOutcome, 'replySeq'>,
 ): TurnOutcome => {
+  const asks = reports.some((r) => wakeRule.entryKind(r) === 'needs' || r.kind === 'blocked');
+  return {
+    kind: wakeRule.entryKind(wakeRule.top(reports)),
+    waking: reports.some((r) => wakeRule.wakes(r)),
+    text: wakeRule.text(reports, after),
+    asked: asks ? 'new' : null,
+    stopped: false,
+    reported: true,
+    typed: true,
+    ...reply,
+  };
+};
+
+const of = (t: TurnTally, wake: boolean, crash: boolean, judge: Judge): TurnOutcome => {
   const reply = t.reply === null ? {} : { replySeq: t.reply.seq };
   const summaries = t.notifies.map((n) => n.summary);
   const reported = reportedOf(t);
@@ -98,7 +110,9 @@ const of = (
     const text = entryText.stopped(t.reply?.text ?? '', summaries);
     return { kind: 'crashed', waking: true, text, asked: null, stopped: false, reported, ...reply };
   }
-  const { c, asked } = classify(t, sends, wake, judge);
+  const [first, ...rest] = t.reports;
+  if (first !== undefined) return typedOf([first, ...rest], t.after, reply);
+  const { c, asked } = classify(t, wake, judge);
   const kind = kindOf(c);
   const text =
     kind === 'stopped'

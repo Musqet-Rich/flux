@@ -29,3 +29,34 @@ test('leaving waiting_user clears a stored ask marker the tracker never saw open
     askNeeds: false,
   });
 });
+
+const reportOf = (kind: string): KnownEvent => ({
+  seq: 3,
+  ts: '2026-12-21T10:00:00.000Z',
+  session: 'c',
+  type: 'report',
+  payload: { kind, status: 'needs: none', needs: 'none', next: '' },
+});
+const reportContext = (routed: boolean) => ({
+  routed,
+  marshal: false,
+  parent: 'm',
+  inTurn: true,
+  interrupted: false,
+  asking: false,
+});
+// ADR 0063 § 4: a `flux_report` moves the latch by its kind alone, as a notify at that level would.
+test('a report latches by its kind: blocked and question for an unrouted session, done clears', () => {
+  const clear = {
+    needsYou: false,
+    crashed: false,
+    crashNeeds: false,
+    askNeeds: false,
+  };
+  const set = { ...clear, needsYou: true };
+  expect(attentionFold(clear, reportOf('blocked'), reportContext(false))).toEqual(set);
+  expect(attentionFold(clear, reportOf('question'), reportContext(false))).toEqual(set);
+  expect(attentionFold(clear, reportOf('question'), reportContext(true))).toEqual(clear);
+  expect(attentionFold(set, reportOf('done'), reportContext(false))).toEqual(clear);
+  expect(attentionFold(set, reportOf('progress'), reportContext(false))).toBe(set);
+});

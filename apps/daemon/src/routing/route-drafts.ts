@@ -1,6 +1,5 @@
 import type { EventPayloads } from '@flux/protocol';
 
-import type { ReportMode } from './classify-turn.ts';
 import { entryText } from './entry-text.ts';
 import type { NewEntry } from './inbox-entry.ts';
 import type { ManagerFacts } from './manager-outcome.ts';
@@ -18,8 +17,7 @@ export type Draft = Omit<NewEntry, 'id' | 'child'>;
 export interface Drafts {
   copies: Draft[];
   notes: Draft[];
-  // The turn's outcome before any target's `report` mode, when it has one (route-parts.ts keeps
-  // § 19's marks from it), and whether an `operator`-only turn's note spent its ancestor's arm.
+  // The turn's outcome, when it has one (route-parts.ts keeps § 19's marks from it), and whether an `operator`-only turn's note spent its ancestor's arm.
   outcome?: TurnOutcome;
   spent?: boolean;
 }
@@ -29,7 +27,6 @@ export interface TurnFacts {
   tally: TurnTally;
   provenance: readonly string[];
   crash: boolean;
-  modeOf: (manager: string) => ReportMode;
   // The operator's message, clipped, for § 5's `operator involved`.
   message: string;
   judge: Judge;
@@ -37,12 +34,9 @@ export interface TurnFacts {
   manager: ManagerFacts | null;
   // The `operator` plan's ancestor is armed: its next `done` note wakes it, once (§ 5).
   armed: boolean;
-  // § 22's idle lane (idle-lane.ts): a routed captain's turn that left it quiet, waking from an
-  // `each` send (`idleWoke` when only the flag made it so, for when new work takes it back).
+  // § 22's idle lane (idle-lane.ts): a routed captain's turn that left it quiet, waking (`idleWoke`
+  // when only the flag made it so, for when new work takes it back).
   idle: boolean;
-  // A turn with no sender that follows one whose `idle` waits, from `batch` sends only (the turn a
-  // task's end starts): judged as from a `batch` send (R4: a batch child's idle is digest).
-  batchIdle: boolean;
 }
 
 type Extra = Pick<Draft, 'replySeq' | 'operator' | 'askId'>;
@@ -70,12 +64,11 @@ const sideNote = (plan: RoutePlan, words: string, line: string, extra: Extra): D
     ? []
     : [noteOf(plan.note, false, `${words}, sent to ${plan.targets.join(', ')}`, line, extra)];
 
-// The outcome for one target's `report` modes, after a manager's own rules; null for none.
-const outcomeOf = (f: TurnFacts, sends: readonly ReportMode[]): TurnOutcome | null => {
-  const wake = f.provenance.includes('wake');
-  const o = turnOutcome.of(f.tally, sends, wake, f.crash, f.judge);
-  return f.manager === null ? o : managerOutcome.of(o, f.tally, f.manager, wake);
-};
+// The outcome after a manager's own rules; null for none.
+const outcomeOf = (f: TurnFacts, raw: TurnOutcome): TurnOutcome | null =>
+  f.manager === null
+    ? raw
+    : managerOutcome.of(raw, f.tally, f.manager, f.provenance.includes('wake'));
 
 // A turn a nudge sequence's step limit killed (§ 20): the daemon cut the work short, so a turn
 // that reported no `done` or `blocked` is a waking `stopped`; one that did keeps its report. Both
@@ -105,25 +98,39 @@ const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => 
   return { copies: [], notes, outcome: base, spent };
 };
 
-// The `report` modes a target's outcome is judged by (`batchIdle`, above).
-const sendsOf = (f: TurnFacts, manager: string): ReportMode[] => {
-  if (f.plan.kind === 'senders') return [f.modeOf(manager)];
-  return f.batchIdle ? ['batch'] : [];
-};
-
-// § 6's flush for a digest copy (digest-flush.ts): a `batch` send's goes with its batch, a `wake`
-// turn's `done` or passing `info` is a general's progress. Anything else only rides along.
+// § 6's flush for a digest copy (digest-flush.ts): a `wake` turn's `done` or passing `info` is a
+// general's progress, which also flushes with a quiet subtree. Any digest ages out (60 minutes).
 const flushed = (f: TurnFacts, d: Draft): Draft => {
   if (d.waking) return d;
-  if (sendsOf(f, d.manager).includes('batch')) return { ...d, digest: 'batch' };
   const progress = f.provenance.includes('wake') && (d.kind === 'done' || d.kind === 'info');
   return progress ? { ...d, digest: 'progress' } : d;
+};
+
+// One target's copy of the outcome, with § 22's idle flag when the turn left the captain quiet.
+const copyOf = (f: TurnFacts, base: TurnOutcome, manager: string, extra: Extra): Draft => {
+  const { kind, waking, text } = f.tally.limited ? limitedOf(base) : base;
+  const draft = {
+    manager,
+    kind,
+    waking,
+    text,
+    ...extra,
+    ...others(f.plan.targets, manager),
+  };
+  if (!f.idle) return flushed(f, draft);
+  // R4: waking, a § 19 repeat's too, since the repeat holds back the question, not the idle news,
+  // but for a `wake` turn's progress to an ancestor. A session waiting on a PR (ADR 0058 § 5) is
+  // idle by choice: its idle wakes no one.
+  const each =
+    f.judge.waiting !== true && (f.plan.kind === 'senders' || !f.provenance.includes('wake'));
+  const woke = each && !waking ? { idleWoke: true } : {};
+  return flushed(f, { ...draft, idle: true, waking: waking || each, ...woke });
 };
 
 const turn = (f: TurnFacts): Drafts => {
   const { plan, tally } = f;
   if (plan.kind === 'self') return none;
-  const raw = turnOutcome.of(tally, [], f.provenance.includes('wake'), f.crash, f.judge);
+  const raw = turnOutcome.of(tally, f.provenance.includes('wake'), f.crash, f.judge);
   // Nothing routed, but the field marshal's own question still goes pending (§ 19).
   if (plan.kind === 'flat') return { ...none, outcome: raw };
   // § 22 R2: the reply goes back to the manager that sent the turn (or woke it), never a child's
@@ -143,25 +150,9 @@ const turn = (f: TurnFacts): Drafts => {
   }
   // Checked before the limit, so an `operator`-only turn's entry stays a note (§ 22 R1).
   if (plan.kind === 'operator') return operatorNote(f, raw, extra);
-  const base = outcomeOf(f, []);
-  const copies = plan.targets.flatMap((manager): Draft[] => {
-    const found = outcomeOf(f, sendsOf(f, manager));
-    if (found === null) return [];
-    const { kind, waking, text } = tally.limited ? limitedOf(found) : found;
-    const draft = { manager, kind, waking, text, ...extra, ...others(plan.targets, manager) };
-    if (!f.idle) return [flushed(f, draft)];
-    // R4: waking from an `each` send, a § 19 repeat's too, since the repeat holds back the question,
-    // not the idle news. An ancestor's outcome counts as `each`, but for a `wake` turn's progress.
-    // A session waiting on a PR (ADR 0058 § 5) is idle by choice: its idle wakes no one.
-    const each =
-      f.judge.waiting !== true &&
-      (plan.kind === 'senders'
-        ? f.modeOf(manager) === 'each'
-        : !f.batchIdle && !f.provenance.includes('wake'));
-    const woke = each && !waking ? { idleWoke: true } : {};
-    return [flushed(f, { ...draft, idle: true, waking: waking || each, ...woke })];
-  });
-  if (base === null) return { copies, notes: [], outcome: raw };
+  const base = outcomeOf(f, raw);
+  if (base === null) return { copies: [], notes: [], outcome: raw };
+  const copies = plan.targets.map((manager) => copyOf(f, base, manager, extra));
   const words = tally.limited ? `${limitedOf(base).kind}, ${limitWords}` : base.kind;
   return { copies, notes: sideNote(plan, words, base.text, extra), outcome: raw };
 };

@@ -35,7 +35,6 @@ const base: RepeatInput = {
 test.each<[string, Partial<RepeatInput>, boolean, boolean]>([
   ['a manager restating its needs', {}, true, false],
   ['a manager restating its blocked', { question: 'blocked' }, true, false],
-  ['a manager restating a trailing question', { question: 'trailing' }, true, false],
   ['a manager asking once cleared', { clearedAt: 11 }, false, true],
   ['a manager asking for the first time', { raisedAt: null }, false, true],
   ['a manager whose wake brought a new question', { wakeCarriedNewQuestion: true }, false, true],

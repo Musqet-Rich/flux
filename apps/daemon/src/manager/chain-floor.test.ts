@@ -1,9 +1,6 @@
-import type { SessionSummary } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { managerAsksHarness } from '../../test/manager-asks-harness.ts';
-import type { ManagerControlOptions } from './manager-types.ts';
-import { openTarget } from './open-target.ts';
 
 // The chain floor through the real control handler (ADR 0042 §§ 3, 6, 8): `fm` is the field
 // marshal and `cap` a captain under it; `mgr` (the harness's) is a plain 0025 manager.
@@ -35,45 +32,36 @@ test('a chain manager gets no flux_ask: the box refuses it before logging any qu
   expect(h.emitted.filter((e) => e.type === 'ask')).toEqual([]);
 });
 
-test('a chain send records its report mode, else the child’s default, else each', async () => {
+test('a chain send records its sender; a plain manager’s records nothing', async () => {
   const h = setup();
   await h.handle({
     type: 'session.send',
     session: 'fm',
     target: 'cap',
     text: 'go',
-    report: 'batch',
   });
-  expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm', report: 'batch' });
-  await h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'go' });
-  expect(h.reports.sendOf('own', 1)).toEqual({ manager: 'fm', report: 'each' });
-  h.reports.setDefault('fm', 'own', 'batch');
-  await h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'again' });
-  expect(h.reports.sendOf('own', 1)).toEqual({ manager: 'fm', report: 'batch' });
-});
-
-test('a plain manager’s send records nothing, and naming report is refused', async () => {
-  const h = setup();
-  await h.handle({ type: 'session.send', session: 'mgr', target: 'kid', text: 'go' });
+  expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm' });
+  await h.handle({
+    type: 'session.send',
+    session: 'mgr',
+    target: 'kid',
+    text: 'go',
+  });
   expect(h.reports.sendOf('kid', 1)).toBeUndefined();
-  await expect(
-    h.handle({ type: 'session.send', session: 'mgr', target: 'kid', text: 'go', report: 'each' }),
-  ).rejects.toThrow(/report is only for chain managers/u);
-  expect(h.sends).toEqual(['kid: go']);
+  expect(h.sends).toEqual(['cap: go', 'kid: go']);
 });
 
-test('a broadcast’s report applies to every copy', async () => {
+test('a broadcast records its sender on every copy', async () => {
   const h = setup();
   await h.handle({
     type: 'session.broadcast',
     session: 'fm',
     text: 'status?',
     targets: ['cap', 'own'],
-    report: 'batch',
   });
   expect([h.reports.sendOf('cap', 1), h.reports.sendOf('own', 1)]).toEqual([
-    { manager: 'fm', report: 'batch' },
-    { manager: 'fm', report: 'batch' },
+    { manager: 'fm' },
+    { manager: 'fm' },
   ]);
 });
 
@@ -101,34 +89,6 @@ test('a brief read returns the state and the last report only, cut at 600 charac
   expect(digest).not.toContain('early');
 });
 
-// The open verb alone, with the create op faked: it returns the child it made.
-const opener = (h: ReturnType<typeof setup>, caller: string) => {
-  const options = {
-    sessions: h.sessions,
-    reports: h.reports,
-    chainOpen: () => true,
-    getAgents: () => [],
-    openSession: () =>
-      Promise.resolve({ session: 'new', title: 'n', repo: '/r' } as SessionSummary),
-  } as unknown as ManagerControlOptions;
-  const request = { type: 'session.open', session: caller, repo: '/r', branch: 'b' } as const;
-  return (report?: 'each' | 'batch') =>
-    openTarget(
-      options,
-      { ...request, harness: 'claude', ...(report === undefined ? {} : { report }) },
-      () => {},
-    );
-};
-
-test('a chain open sets the child’s default report; a plain manager may not name one', async () => {
-  const h = setup();
-  await opener(h, 'fm')('batch');
-  expect(h.reports.defaultOf('fm', 'new')).toBe('batch');
-  // The default is the opener's: another manager sending to the child does not inherit it.
-  expect(h.reports.defaultOf('gen', 'new')).toBeUndefined();
-  await expect(opener(h, 'mgr')('batch')).rejects.toThrow(/only for chain managers/u);
-});
-
 test('a captain under a chain manager keeps flux_ask: its question is logged and answerable', async () => {
   const h = setup();
   const { askId, answered } = h.ask('cap', 'Which base?');
@@ -147,26 +107,17 @@ test('brief is refused for a plain manager and outside a general’s reach', asy
   });
 });
 
-test('a send held while its target compacts still records its report row', async () => {
+test('a send held while its target compacts still records its sender row', async () => {
   const h = setup(true);
   await expect(
-    h.handle({ type: 'session.send', session: 'fm', target: 'cap', text: 'go', report: 'batch' }),
-  ).resolves.toMatchObject({ deferred: 'context' });
-  expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm', report: 'batch' });
-});
-
-test('a plain manager’s broadcast naming report is refused once, before any copy is sent', async () => {
-  const h = setup();
-  await expect(
     h.handle({
-      type: 'session.broadcast',
-      session: 'mgr',
+      type: 'session.send',
+      session: 'fm',
+      target: 'cap',
       text: 'go',
-      targets: ['kid', 'own'],
-      report: 'batch',
     }),
-  ).rejects.toThrow(/report is only for chain managers/u);
-  expect(h.sends).toEqual([]);
+  ).resolves.toMatchObject({ deferred: 'context' });
+  expect(h.reports.sendOf('cap', 1)).toEqual({ manager: 'fm' });
 });
 
 // A brief of a report that is all four-byte emoji after `lead`.
@@ -184,11 +135,14 @@ test('a brief cut never splits a surrogate pair', async () => {
   expect(Math.max(...digests.map((d) => d.length))).toBeLessThanOrEqual(600);
 });
 
-test('with the chain gate shut, even a chain session may not name report or brief', async () => {
+test('with the chain gate shut, even a chain session may not name brief', async () => {
   const h = managerAsksHarness({ gate: false });
-  h.sessions.create({ ...row, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
-  await expect(
-    h.handle({ type: 'session.send', session: 'fm', target: 'own', text: 'go', report: 'each' }),
-  ).rejects.toThrow(/report is only for chain managers/u);
+  h.sessions.create({
+    ...row,
+    session: 'fm',
+    worktree: '/w/fm',
+    manager: true,
+    chain: true,
+  });
   await expect(brief(h, 'fm', 'own')).rejects.toThrow(/brief is only for chain managers/u);
 });

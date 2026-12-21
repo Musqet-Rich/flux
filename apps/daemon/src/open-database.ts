@@ -144,20 +144,12 @@ const schema = `
     PRIMARY KEY (manager, id)
   );
   CREATE INDEX IF NOT EXISTS inbox_ask ON inbox (ask_id) WHERE ask_id IS NOT NULL;
-  -- How a chain manager wants a child reported (ADR 0042 § 6, chain-floor/create-report-store.ts):
-  -- the default its open set, per manager, and the mode each of its sends carried, by the send's
-  -- msg.user seq.
-  CREATE TABLE IF NOT EXISTS report_defaults (
-    manager TEXT NOT NULL,
-    session TEXT NOT NULL,
-    report TEXT NOT NULL,
-    PRIMARY KEY (manager, session)
-  );
+  -- Which chain manager sent each write, by the send's msg.user seq (ADR 0042 § 5,
+  -- chain-floor/create-report-store.ts). Its old report-mode columns go in migration 4.
   CREATE TABLE IF NOT EXISTS report_sends (
     session TEXT NOT NULL,
     seq INTEGER NOT NULL,
     manager TEXT NOT NULL,
-    report TEXT NOT NULL,
     PRIMARY KEY (session, seq)
   );
   -- The § 6 counters (ADR 0042 § 14's evidence for a Haiku layer, attention/routing-counts.ts):
@@ -315,12 +307,9 @@ const addedColumns = [
   // § 22's idle lane, bits: 1 when the child was quiet as its turn ended, 2 when it got new work
   // while the entry was in flight (create-inbox-store.ts `unidle`); NULL for neither.
   { table: 'inbox', column: 'idle', type: 'INTEGER' },
-  // § 6's digest flush (routing/digest-flush.ts): a `batch` digest entry's batch, the sender's
-  // batch the child was tagged with; a general's progress entry, 1 waiting and 2 its flush due.
-  { table: 'inbox', column: 'batch', type: 'INTEGER' },
+  // § 6's digest flush (routing/digest-flush.ts): a general's progress entry, 1 waiting and 2 its
+  // flush due.
   { table: 'inbox', column: 'progress', type: 'INTEGER' },
-  // The batch a `batch` send tagged its child with: the sender's last wake seq (§ 6).
-  { table: 'report_sends', column: 'batch', type: 'INTEGER' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
   // chain gate, first sees the session.
   { table: 'sessions', column: 'needs_you', type: 'INTEGER' },
@@ -344,8 +333,8 @@ const addedColumns = [
   // A chain manager's last judged turn for § 6's late completion, as JSON
   // (routing/late-record.ts), so a turn from before a restart is judged after it; NULL for none.
   { table: 'routing_marks', column: 'late_turn', type: 'TEXT' },
-  // § 22's late `idle` waiting for a routed captain (routing/idle-watch.ts): 1 from `each` sends,
-  // 2 when every send was `batch`; NULL for none. Kept so a start releases it (§§ 12, 19).
+  // § 22's late `idle` waiting for a routed captain (routing/idle-watch.ts): 1 (or 2, from before
+  // the `batch` mode went); NULL for none. Kept so a start releases it (§§ 12, 19).
   { table: 'routing_marks', column: 'idle_pending', type: 'INTEGER' },
   // When a session that only asked about a watched PR (the Flux PR tools) last asked, so the
   // poller lets go of it after a day without asking (ADR 0045, follow-up); NULL for one that

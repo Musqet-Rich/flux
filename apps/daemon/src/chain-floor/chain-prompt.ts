@@ -10,14 +10,14 @@ import { treeIndex } from '../tree/tree-index.ts';
 // lines for its rank. A session outside the tree gets nothing, so with the chain gate off every
 // prompt is what it was.
 
+// ADR 0063 §§ 4, 5.1: the report is the typed flux_report, and its two fields alone wake.
 const report =
-  'Report through flux_notify on every turn, replies to the operator included, with the ' +
-  'summary written as `status: <what you did> / needs: ' +
-  '<what you need, or exactly none> / next: <what you do next>`. The daemon reads `needs:` from ' +
-  'that summary only: write exactly `needs: none` when you need nothing; anything else wakes ' +
-  'your manager, and so does a report it cannot parse. Use level done when your task is ' +
-  'complete, blocked when you cannot go on, info for progress. The notify is extra: your reply ' +
-  'still carries the same status.';
+  'End every turn with one flux_report, replies to the operator included: kind done when your ' +
+  'task is complete, blocked when you cannot go on, question when you need an answer, progress ' +
+  'otherwise; needs none, manager, or operator when the operator must decide. A done, blocked ' +
+  'or question report, or any needs other than none, wakes your manager; plain progress with ' +
+  'needs none waits in its digest. Nothing in status or next is read for that, so say what ' +
+  'you need in the fields. Your reply still carries the same status.';
 
 // § 22: a captain that ends its turn with nothing running while it waits is reported idle. The PR
 // tools (ADR 0045) are its watch: a background flux_pr_wait (ADR 0058) lets it end the turn, and
@@ -25,7 +25,7 @@ const report =
 const watch =
   "If you're waiting on CI, a review or a merge, call flux_pr_wait with background: true " +
   '(until checks, review, clean or merged; timeoutMinutes up to 1440 for a slow review), report ' +
-  'it as info with `needs: none` (status: waiting on PR #<n>), and end your turn: the daemon ' +
+  'it as progress with needs none (status: waiting on PR #<n>), and end your turn: the daemon ' +
   'messages you when the wait ends. Use flux_pr for a one-off read, never poll gh; it also ' +
   'subscribes you, so a review, finished checks, a conflict or a merge on a PR you opened or ' +
   'read wakes you. ' +
@@ -53,31 +53,25 @@ const wakes = [
     'from the operator. Each starts `[flux wake] <n> entries; context <k> tokens`, then one line ' +
     'per entry, `[flux] <entry id> <session> "<title>" <kind>: <text>`, with the turn\'s final ' +
     'reply as an indented block under it.',
-  'A blocked, a question, any `needs:` other than exactly `none`, a crash, a restart, a stop ' +
-    'without a report, a done from a `report: "each"` send, and a captain from an `each` send ' +
-    'going idle with nothing queued wake you. Progress (info with `needs: none`) is digest: it ' +
-    'rides along with the next wake, or waits with its batch. A done with `needs: none` from a ' +
-    '`report: "batch"` send (and a batch captain going idle) waits in a digest until none of that ' +
-    'batch is still running or holding an open ask, or until the oldest such entry is 60 minutes ' +
-    'old; a question a child already raised is not raised again. Wakes are at least 2 minutes ' +
-    'apart, and ' +
-    'anything else pending rides along with the next one.',
+  'A done, a blocked, a question, any needs other than none, a crash, a restart and a stop ' +
+    'without a report wake you. Progress with needs none is digest: it rides along with the ' +
+    'next wake, or wakes you once the oldest such entry is 60 minutes old. Wakes are at least 2 ' +
+    'minutes apart, and anything else pending rides along with the next one. A report that ' +
+    'needs the operator is for you to carry up.',
   "Answer a child's flux_ask with flux_session_answer. Delivery can repeat: record the entry ids " +
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
 ].join('\n');
 
 // The field marshal's addition to the wakes block (§ 6): how its generals' progress reaches it.
 const marshalWakes =
-  "A general's progress done with `needs: none` is digest: it never ages out, and flushes when " +
-  "your whole subtree goes quiet. A manager's done with its whole subtree quiet always wakes " +
-  'its parent, whatever `needs:` says.';
+  "A general's progress with needs none is digest: it flushes when your whole subtree goes " +
+  'quiet, or after 60 minutes.';
 
 const discipline = [
   'Keep the campaign state in a notes file, with the entry ids delivered to you.',
   'End each wake turn as read, act, log and stop.',
   'Use flux_session_read with brief: true first; read in full only when the report is not enough.',
   'Close finished captains: each manager has room for 8 sessions under it.',
-  'Send parallel work, and work queues, with report: "batch".',
 ].join('\n');
 
 const marshal =

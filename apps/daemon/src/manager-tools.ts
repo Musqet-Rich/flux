@@ -173,7 +173,6 @@ const openSession = async (
     branch: input['branch'],
     harness,
     ...openFields(input),
-    ...chainTools.reportOf(input),
   });
   const id = isRecord(result) && isString(result['session']) ? result['session'] : '?';
   const title = isRecord(result) && isString(result['title']) ? result['title'] : '';
@@ -269,7 +268,6 @@ const callTool =
         session,
         target: input['target'],
         text: input['text'],
-        ...chainTools.reportOf(input),
       });
       return sentText(input['target'], result);
     }

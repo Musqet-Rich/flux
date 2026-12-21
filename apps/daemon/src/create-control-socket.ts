@@ -5,7 +5,6 @@ import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
-import type { ReportMode } from './chain-floor/create-report-store.ts';
 import { managerEvents } from './manager-events.ts';
 import type { FleetFilter } from './manager/fleet-filter.ts';
 import { fleetFilter } from './manager/fleet-filter.ts';
@@ -55,10 +54,8 @@ export type ControlRequest =
       effort?: string;
       base?: string;
       title?: string;
-      // A `chain` manager's default for how the child reports (ADR 0042 § 6).
-      report?: ReportMode;
     }
-  | { type: 'session.send'; session: string; target: string; text: string; report?: ReportMode }
+  | { type: 'session.send'; session: string; target: string; text: string }
   // `flux_update` (ADR 0063 § 2): a new title, an archive, or both (manager/update-target.ts).
   | { type: 'session.update'; session: string; target: string; title?: string; archive?: true }
   // `brief` (ADR 0042 § 8): the target's last report only.
@@ -77,21 +74,8 @@ export type ControlRequest =
     }
   // `flux_session_broadcast` (manager-broadcast.ts): `text` to each of `targets`, or to every live
   // session the caller opened.
-  // `report` (ADR 0042 § 6) is carried onto each copy's send.
-  | {
-      type: 'session.broadcast';
-      session: string;
-      text: string;
-      targets: string[];
-      report?: ReportMode;
-    }
-  | {
-      type: 'session.broadcast';
-      session: string;
-      text: string;
-      children: true;
-      report?: ReportMode;
-    }
+  | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
+  | { type: 'session.broadcast'; session: string; text: string; children: true }
   // The report gate's Stop hook (ADR 0063 § 4.1): may the running turn end? An older hook's
   // `tail` (its last assistant message) is accepted and ignored.
   | { type: 'stop.check'; session: string }
@@ -144,8 +128,6 @@ const { isString, isRecord, isArrayOf, isBoolean, isInteger, isOneOf, isOptional
 // A non-blank string: session ids, targets and the open verb's required fields must all be present.
 const filled = (v: unknown): v is string => isString(v) && v !== '';
 
-const isReport = (v: unknown): v is ReportMode => isOneOf(v, ['each', 'batch']);
-
 // `session.open` mirrors `sessions.create` params (ADR 0025): required repo/branch/harness, the
 // rest optional and, where present, non-blank. Split out so the guard's switch stays short.
 const isOpen = (v: Record<string, unknown>): boolean =>
@@ -157,8 +139,7 @@ const isOpen = (v: Record<string, unknown>): boolean =>
   isOptional(v['model'], filled) &&
   isOptional(v['effort'], filled) &&
   isOptional(v['base'], filled) &&
-  isOptional(v['title'], isString) &&
-  isOptional(v['report'], isReport);
+  isOptional(v['title'], isString);
 
 const isAsk = (v: Record<string, unknown>): boolean =>
   isString(v['session']) &&
@@ -170,16 +151,11 @@ const isAsk = (v: Record<string, unknown>): boolean =>
 const isBroadcast = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['text']) &&
-  isOptional(v['report'], isReport) &&
   ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
     (v['children'] === true && v['targets'] === undefined));
 
-// `report` (ADR 0042 § 6) on a send, `brief` (§ 8) on a read.
 const isSend = (v: Record<string, unknown>): boolean =>
-  filled(v['session']) &&
-  filled(v['target']) &&
-  filled(v['text']) &&
-  isOptional(v['report'], isReport);
+  filled(v['session']) && filled(v['target']) && filled(v['text']);
 
 // `session.update` carries a title, `archive: true`, or both; an update with neither is refused.
 const isUpdate = (v: Record<string, unknown>): boolean =>

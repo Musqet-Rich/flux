@@ -1,5 +1,5 @@
-import type { EventPayloads, FluxEvent } from '@flux/protocol';
-import { fluxEvent } from '@flux/protocol';
+import type { EventPayloads, FluxEvent, ReportFields } from '@flux/protocol';
+import { fluxEvent, reportPayload } from '@flux/protocol';
 
 import { nudgeTexts } from '../nudge-texts.ts';
 
@@ -34,13 +34,15 @@ export interface TurnTally {
   listed: number[];
   writes: TallyWrite[];
   notifies: EventPayloads['notify'][];
+  // The turn's `flux_report` calls (ADR 0063 § 4), oldest first: what its typed wake rule reads
+  // (wake-rule.ts). The box checked each when it was logged; one that fails now is left out.
+  reports: ReportFields[];
   // The agent rang the phone itself in this turn with flux_push (ADR 0063 § 3): a `push` the box
   // did not log `notPushed`, rung or held for quiet hours. Its turn's end never rings again.
   pushed: boolean;
   // The turn's last main-agent `msg.assistant` (§ 22 R2), and the text after its last notify.
   reply: { seq: number; text: string } | null;
   after: string;
-  askAfterLastNotify: boolean;
   // The operator interrupted the turn (§ 4): its end is theirs, never a crash.
   interrupted: boolean;
   // A nudge sequence's step limit killed the turn (§ 20): its end is never a crash.
@@ -69,10 +71,10 @@ const fresh = (): TurnTally => ({
   listed: [],
   writes: [],
   notifies: [],
+  reports: [],
   pushed: false,
   reply: null,
   after: '',
-  askAfterLastNotify: false,
   interrupted: false,
   limited: false,
   dropped: [],
@@ -116,13 +118,12 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
     t.writes = t.writes.filter((w) => w.seq !== event.payload.seq);
     t.dropped.push(event.payload.seq);
   }
-  if (event.type === 'ask') t.askAfterLastNotify = true;
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
   if (event.type === 'push' && event.payload.notPushed !== true) t.pushed = true;
+  if (event.type === 'report' && reportPayload.typed(event.payload)) t.reports.push(event.payload);
   if (event.type === 'notify') {
     t.notifies.push(event.payload);
     t.after = '';
-    t.askAfterLastNotify = false;
   }
   return null;
 };

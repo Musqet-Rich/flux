@@ -194,7 +194,7 @@ const reportPiTool: ToolDefinition = {
   description: reportTool.definition.description,
   promptSnippet: 'Report to your manager at the end of every turn',
   promptGuidelines: [
-    'Call flux_report at the end of a turn with kind done when the task is complete and blocked when you cannot proceed, then flux_notify as your instructions say.',
+    'Call flux_report once at the end of every turn: kind done when the task is complete, blocked when you cannot proceed, question when you need an answer, progress otherwise. The report is what wakes your manager.',
   ],
   parameters: reportTool.definition.inputSchema,
   execute: async (_id, params) => text(await reportTool.call(control, session())(params)),

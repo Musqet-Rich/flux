@@ -7,7 +7,7 @@ import { managerAsks } from '../manager-asks.ts';
 import { briefRead } from './brief-read.ts';
 import { chainScope } from './chain-scope.ts';
 import { readTurn } from './read-turn.ts';
-import { reportMode } from './report-mode.ts';
+import { chainCaller } from './chain-caller.ts';
 import type { Audit, ManagerControlOptions, ManagerRequest } from './manager-types.ts';
 import { sessionContext } from './session-context.ts';
 
@@ -59,7 +59,7 @@ export const readTarget = (
   audit: Audit,
 ): unknown => {
   const caller = options.sessions.get(request.session);
-  reportMode.refusePlain(reportMode.chainCaller(options, caller), 'brief', request.brief);
+  chainCaller.refusePlain(chainCaller.is(options, caller), 'brief', request.brief);
   if (request.brief === true) return briefRead(options, target, audit);
   const limit = request.limit ?? readCap;
   const last = options.log.lastSeq(target.session);

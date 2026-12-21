@@ -40,7 +40,13 @@ test("a captain's turn with no report is digest while it waits on a PR, idle fla
 test('waiting on a PR hides no question, blocked or done', () => {
   const { t } = waitingOn('c');
   t.turn('c', { ...fromG(t), notifies: blocked });
-  t.turn('c', { ...fromG(t), replies: ['Shall I squash it, A or B?'] });
+  const asks = [
+    {
+      level: 'info' as const,
+      summary: 'status: s / needs: squash, A or B? / next: n',
+    },
+  ];
+  t.turn('c', { ...fromG(t), notifies: asks });
   t.turn('c', { ...fromG(t), notifies: done });
   expect(entries(t, 'g').map((e) => e.slice(1, 3))).toEqual([
     ['blocked', true],

@@ -6,8 +6,7 @@ import type { TurnTally } from './turn-tally.ts';
 // idle between wakes while its subtree works, so a turn with no `done` or `blocked` is a `stopped`
 // only when it leaves the campaign stalled: its subtree quiet and nothing due in its own inbox. The
 // exception is a gated turn (no `operator` in it) with no real report (turn-outcome.ts): always a
-// `stopped`, digest only when its one question is a
-// repeated trailing one. A `wake` turn's passing `info` stays digest progress while work goes on;
+// `stopped`. A `wake` turn's passing `info` stays digest progress while work goes on;
 // any other passing `info` from a busy manager routes nothing. A `done` is § 6's (classify-turn.ts,
 // waking when `completion`), and so is anything with a question.
 
@@ -19,8 +18,8 @@ export interface ManagerFacts {
   nothingDue: boolean;
   // The turn has no `operator` provenance, so § 19's report gate applied to it.
   gated: boolean;
-  // The manager waits on a PR (ADR 0058 § 5): its quiet-subtree `stopped` wakes only for a new
-  // question, since the wait's own send will wake it.
+  // The manager waits on a PR (ADR 0058 § 5): its quiet-subtree `stopped` is digest, since the
+  // wait's own send will wake it.
   waiting?: boolean;
 }
 
@@ -33,10 +32,9 @@ const of = (o: TurnOutcome, t: TurnTally, m: ManagerFacts, wake: boolean): TurnO
       t.reply?.text ?? '',
       t.notifies.map((n) => n.summary),
     );
-    // Waking, unless its only question is a § 19 repeat the parent already holds; while it waits
-    // on a PR, only for a new question.
-    const waking = m.waiting === true ? o.asked === 'new' : o.asked !== 'repeat';
-    return { ...o, kind: 'stopped', waking, text };
+    // A `stopped` asks nothing (classify-turn.ts), so it wakes, but not while it waits on a PR,
+    // whose own send will wake it.
+    return { ...o, kind: 'stopped', waking: m.waiting !== true, text };
   }
   return o.kind === 'info' && wake ? o : null;
 };

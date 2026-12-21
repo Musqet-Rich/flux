@@ -35,7 +35,7 @@ import { wakeRows } from './wake-rows.ts';
 // (create-escalation.ts), reading the `ask` and `rate_limit` events delivery sees.
 //
 // A digest flush that has become due (§ 6, routing/digest-flush.ts) starts a wake as a waking
-// entry does, with the same pacing; a timer waits for the oldest `batch` digest to age out, and a
+// entry does, with the same pacing; a timer waits for the oldest digest report to age out, and a
 // session going idle pokes every `chain` manager above it (delivery-pace.ts `chainAbove`).
 //
 // An operator hold on the manager (§ 5, `hold`) pauses its wakes, except § 13 relays past a hold
@@ -322,7 +322,7 @@ const observe = (c: Core, event: FluxEvent): void => {
   }
   if (record?.chain === true) onManager(c, event.session, event);
   c.storms.observe(event);
-  // A child gone idle may have finished a batch, or made a progress flush due, in any `chain`
+  // A child gone idle may have made a progress flush due in any `chain`
   // manager above it (§ 6): the router marks progress as the session comes to rest, on this same
   // idle, which it observes first (create-daemon.ts `emitter`).
   const state = event.type === 'session.state' ? event.payload.state : null;

@@ -1,8 +1,7 @@
-import type { ReportMode } from './create-report-store.ts';
-
-// The manager tools' extra parameters for a `chain` manager (ADR 0042 §§ 6, 8), added to the
-// schemas only when flux-mcp runs with --chain, so a plain 0025 manager's tool list is unchanged:
-// `report` on open, send and broadcast, and `brief` on read. The tool side reads them back here.
+// The manager tools' extra parameter for a `chain` manager (ADR 0042 § 8), added to the schemas
+// only when flux-mcp runs with --chain, so a plain 0025 manager's tool list is unchanged: `brief`
+// on read. The `report: each | batch` modes on open, send and broadcast are gone (ADR 0063 §
+// 5.1): a child's typed report alone decides whether its manager wakes.
 
 interface ToolSchema {
   name: string;
@@ -10,25 +9,7 @@ interface ToolSchema {
   inputSchema: { type: string; properties: Record<string, unknown>; required?: string[] };
 }
 
-const report = (what: string): unknown => ({
-  type: 'string',
-  enum: ['each', 'batch'],
-  description: `How ${what} reports: "each" (the default) wakes you for every done; "batch" lets a done with needs: none wait in a digest until none of the batch is still running. Use batch for parallel work and work queues.`,
-});
-
 const added: Record<string, { properties: Record<string, unknown>; note: string }> = {
-  flux_open: {
-    properties: { report: report('the new session') },
-    note: ' `report` sets how the new session reports to you by default.',
-  },
-  flux_session_send: {
-    properties: { report: report('the turn this message starts') },
-    note: " `report` defaults to the session's own, set when you opened it.",
-  },
-  flux_session_broadcast: {
-    properties: { report: report('each copy') },
-    note: ' `report` applies to every copy.',
-  },
   flux_session_read: {
     properties: {
       brief: {
@@ -56,13 +37,4 @@ const withChain = <T extends ToolSchema>(tool: T): T => {
 const listed = <T extends ToolSchema>(tools: T[], chain: boolean): T[] =>
   chain ? tools.map((tool) => withChain(tool)) : tools;
 
-// A tool call's `report`, forwarded only when it is one of the two modes.
-const reportOf = (input: Record<string, unknown>): { report?: ReportMode } => {
-  const value = input['report'];
-  return value === 'each' || value === 'batch' ? { report: value } : {};
-};
-
-export const chainTools: { listed: typeof listed; reportOf: typeof reportOf } = {
-  listed,
-  reportOf,
-};
+export const chainTools: { listed: typeof listed } = { listed };

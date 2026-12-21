@@ -1,10 +1,10 @@
 import { clipLine } from './clip-line.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
-import { chainBroadcast } from './manager/chain-broadcast.ts';
 import { chainEvents } from './manager/chain-events.ts';
 import { chainScope } from './manager/chain-scope.ts';
 import { makeAudit } from './manager/make-audit.ts';
+import { managerBroadcast } from './manager-broadcast.ts';
 import { managerRefusals } from './manager/manager-refusals.ts';
 import { managerVerbs } from './manager/manager-verbs.ts';
 import type { ManagerControlOptions, ManagerRequest } from './manager/manager-types.ts';
@@ -47,7 +47,9 @@ const handleManagerRequest = async (
   if (request.type === 'events.read') return chainEvents(options, caller, request);
   // Each target is a whole `session.send` back through this handler (manager-broadcast.ts).
   if (request.type === 'session.broadcast') {
-    return chainBroadcast(options, caller, request, (send) => handleManagerRequest(options, send));
+    return managerBroadcast.fan(options.sessions, request, (send) =>
+      handleManagerRequest(options, send),
+    );
   }
   // Before the sequence refusal: a rename alone passes it, so the verb runs its own refusals.
   if (request.type === 'session.update')

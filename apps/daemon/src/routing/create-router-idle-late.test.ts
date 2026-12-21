@@ -7,7 +7,7 @@ import { routerHarness } from '../../test/router-harness.ts';
 // § 22's late `idle` (ADR 0042, R4) against the rest of the router: the process ending, new work,
 // `{self}` turns, and the inbox's requeue and move, which must never let it hide a report.
 
-const { minute, done, fromG, withTask, kinds } = quietRig;
+const { minute, done, fromG, kinds } = quietRig;
 
 const { pendingIdle, queuedAbout } = quietRig;
 const failWake = (t: RouterHarness): void => {
@@ -129,15 +129,6 @@ test('tasks that go inside a {self} turn, or with a crash in one, still raise th
   const crashed = pendingIdle();
   crashed.t.turn('c', { provenance: ['self'], writes: [crashed.t.self('/compact')], end: 'crash' });
   expect(kinds(crashed.t, 'g').slice(1)).toEqual(idleOnly);
-});
-
-test("the turn a batch child's task end starts stays digest, flagged idle", () => {
-  const rig = quietRig.create();
-  const t = routerHarness(true, rig.options);
-  withTask(t, 'c', 'batch');
-  t.append('c', 'task.ended', { taskId: 'bg', status: 'completed', summary: 'CI green' });
-  t.turn('c', { notifies: done });
-  expect(kinds(t, 'g').at(-1)).toEqual(['c', 'done', 'queued', false, true]);
 });
 
 test('a write still waiting keeps the late idle back', () => {

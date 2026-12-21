@@ -9,9 +9,9 @@ import { routerHarness } from '../../test/router-harness.ts';
 const report = (needs: string) => `status: built it / needs: ${needs} / next: wait`;
 const done = (needs = 'none') => [{ level: 'done' as const, summary: report(needs) }];
 const blocked = [{ level: 'blocked' as const, summary: report('a key') }];
-const fromG = (t: RouterHarness, mode: 'each' | 'batch' = 'each') => ({
+const fromG = (t: RouterHarness) => ({
   provenance: ['manager:g'],
-  writes: [t.from('g', 'build it', mode)],
+  writes: [t.from('g', 'build it')],
 });
 
 test('with the chain gate closed nothing is read or written', () => {
@@ -33,19 +33,9 @@ test("a sender's done from an each send wakes it, carrying the reply's seq", () 
   expect(t.emitted.filter((e) => e.type === 'routed')).toHaveLength(1);
 });
 
-test('a batch send makes a passing done digest; a send with no report row counts as each', () => {
-  const t = routerHarness();
-  t.turn('c', { ...fromG(t, 'batch'), notifies: done() });
-  t.turn('c2', { provenance: ['manager:g'], writes: [t.self('go')], notifies: done() });
-  expect(t.entries('g').map((e) => [e.child, e.waking])).toEqual([
-    ['c', false],
-    ['c2', true],
-  ]);
-});
-
 test('a turn with no report is a waking stopped carrying the reply tail', () => {
   const t = routerHarness();
-  t.turn('c', { ...fromG(t, 'batch'), replies: ['I looked around and stopped here.'] });
+  t.turn('c', { ...fromG(t), replies: ['I looked around and stopped here.'] });
   expect(t.entries('g')).toMatchObject([
     { kind: 'stopped', waking: true, text: 'I looked around and stopped here.' },
   ]);
@@ -60,7 +50,10 @@ test('a turn its agent paused to compact is a digest stopped; a /compact in its 
   t.self('/compact keep the plan')('c');
   t.finish('c');
   t.turn('c', { provenance: ['self'] });
-  t.turn('c', { ...fromG(t, 'each'), writes: [t.from('g', 'again'), t.self('/compact')] });
+  t.turn('c', {
+    ...fromG(t),
+    writes: [t.from('g', 'again'), t.self('/compact')],
+  });
   expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
     ['stopped', false],
     ['stopped', true],
@@ -89,9 +82,13 @@ test('a down sender, or one whose reach no longer covers the child, falls back t
 
 test('copies to several senders share one id and name each other', () => {
   const t = routerHarness();
-  const writes = [t.from('fm', 'a', 'batch'), t.from('g', 'b')];
-  t.turn('c', { provenance: ['manager:fm', 'manager:g'], writes, notifies: done() });
-  expect(t.entries('fm')).toMatchObject([{ id: 'e1', waking: false, also: ['g'] }]);
+  const writes = [t.from('fm', 'a'), t.from('g', 'b')];
+  t.turn('c', {
+    provenance: ['manager:fm', 'manager:g'],
+    writes,
+    notifies: done(),
+  });
+  expect(t.entries('fm')).toMatchObject([{ id: 'e1', waking: true, also: ['g'] }]);
   expect(t.entries('g')).toMatchObject([{ id: 'e1', waking: true, also: ['fm'] }]);
 });
 
@@ -224,15 +221,23 @@ test('in a nudge sequence each turn routes at its own end, with only its own wri
   ]);
 });
 
-// Both end quiet, so § 22's idle flag decides: waking from `each`, digest from `batch`.
-test('progress with needs: none is not a stopped; a batch send tags it (ADR 0047)', () => {
+// Both end quiet: a notify's progress takes § 22's idle flag, which wakes, while a typed report's
+// verdict is its own (ADR 0063 § 5.1), so its progress stays digest and unflagged.
+test('progress with needs: none is not a stopped (ADR 0047); a typed one keeps the idle lane out', () => {
   const t = routerHarness();
   const progress = [{ level: 'info' as const, summary: report('none') }];
-  t.turn('c', { ...fromG(t, 'batch'), notifies: progress });
-  t.turn('c2', { ...fromG(t), notifies: progress });
-  const rows = t.entries('g').map((e) => [e.child, e.kind, e.waking, e.idle, e.batch !== null]);
+  t.turn('c', { ...fromG(t), notifies: progress });
+  t.turn('c2', { ...fromG(t), end: 'open' });
+  t.append('c2', 'report', {
+    kind: 'progress',
+    status: 'waiting',
+    needs: 'none',
+    next: '',
+  });
+  t.finish('c2');
+  const rows = t.entries('g').map((e) => [e.child, e.kind, e.waking, e.idle]);
   expect(rows).toEqual([
-    ['c', 'info', false, true, true],
-    ['c2', 'info', true, true, false],
+    ['c', 'info', true, true],
+    ['c2', 'info', false, false],
   ]);
 });

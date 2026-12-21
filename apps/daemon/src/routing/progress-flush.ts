@@ -1,3 +1,4 @@
+import type { TreeIndex } from '../tree/tree-index.ts';
 import type { InboxStore } from './create-inbox-store.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
 import type { QuietProbe } from './subtree-quiet.ts';
@@ -20,6 +21,7 @@ export interface ProgressFlush {
 }
 
 export interface ProgressOptions extends DigestFlushOptions {
+  tree: () => TreeIndex;
   inbox: InboxStore;
   probe: QuietProbe;
 }

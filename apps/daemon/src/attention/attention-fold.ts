@@ -12,6 +12,9 @@ import { parseReport } from '../routing/parse-report.ts';
 // latched: the chip reads it off `waiting_user`, and an escalated one stops needing the operator
 // once answered, so leaving `waiting_user` clears what that escalation set. Anything else that
 // sets or clears the latch drops both markers, so a later exit never clears another cause.
+// A `flux_report` (ADR 0063 § 4) moves it by its typed fields alone: a `blocked` or a `question`
+// is a `blocked` and a `done` clears it, as a notify's would (only a managed session reports, never
+// the field marshal), and `progress` leaves it.
 
 export interface Latches {
   needsYou: boolean;
@@ -54,6 +57,11 @@ const notified = (l: Latches, level: string, summary: string, c: FoldContext): L
   return latched(l, c.marshal && parseReport(summary)?.needsNone !== true);
 };
 
+const reported = (l: Latches, kind: string, c: FoldContext): Latches => {
+  if (kind === 'blocked' || kind === 'question') return latched(l, !c.routed);
+  return kind === 'done' ? latched(l, false) : l;
+};
+
 const clearedBy = (provenance: readonly string[], c: FoldContext): boolean =>
   provenance.includes('operator') ||
   (c.parent !== undefined && provenance.includes(`manager:${c.parent}`));
@@ -85,6 +93,7 @@ const stateChanged = (l: Latches, state: string, c: FoldContext): Latches => {
 
 export const attentionFold = (l: Latches, event: KnownEvent, c: FoldContext): Latches => {
   if (event.type === 'notify') return notified(l, event.payload.level, event.payload.summary, c);
+  if (event.type === 'report') return reported(l, event.payload.kind, c);
   if (event.type === 'turn.started') {
     return clearedBy(event.payload.provenance ?? [], c) ? latched(l, false) : l;
   }

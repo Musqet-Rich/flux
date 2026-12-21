@@ -41,7 +41,30 @@ test.each([
 });
 
 test('an ask is a question, its first line the summary', () => {
-  expect(lastReport.of(ask)).toEqual({ kind: 'question', summary: 'Merge it now?' });
+  expect(lastReport.of(ask)).toEqual({
+    kind: 'question',
+    summary: 'Merge it now?',
+  });
+});
+
+const reportEvent = (kind: string, status: string): KnownEvent => ({
+  session: 's1',
+  seq: 7,
+  ts: 'x',
+  type: 'report',
+  payload: { kind, status, needs: 'none', next: '' },
+});
+// ADR 0063 § 4: a flux_report carries its kind and status typed; a kind a later box might send
+// reads as progress, and the status is clipped to one line like any summary.
+test('a flux_report is its own kind, its status the summary', () => {
+  expect(lastReport.of(reportEvent('blocked', ' no key '))).toEqual({
+    kind: 'blocked',
+    summary: 'no key',
+  });
+  expect(lastReport.of(reportEvent('later', 'x'))).toEqual({
+    kind: 'progress',
+    summary: 'x',
+  });
 });
 
 test("a subagent's notify and any other event are no report", () => {

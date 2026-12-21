@@ -6,8 +6,8 @@ import { restartRig } from '../../test/restart-rig.ts';
 
 // Settled inbox entries don't pile up (ADR 0042 § 7, slice gap G3): a start prunes those settled
 // over a day ago, and deleting a session takes its settled entries; open ones always stay, and so
-// do the entries of each manager's latest wake, whose `wake_seq` the batch tag and the latest
-// delivery read.
+// do the entries of each manager's latest wake, whose `wake_seq` the latest delivery
+// reads.
 
 const minute = 60_000;
 const hour = 60 * minute;
