@@ -364,3 +364,16 @@ describe('shared-folder paths', () => {
     wrapper.unmount();
   });
 });
+
+test('soft joins a block’s wrapped lines, keeping a code span wrapped mid-way whole', () => {
+  const text = 'Run `flux update\n--check` first,\nthen wait.\n\n- one\n  more\n\n> a\n> b';
+  const hard = mount({ render: () => renderMarkdown(text) });
+  expect(hard.findAll('p br')).toHaveLength(2);
+  expect(hard.find('p code').exists()).toBe(false);
+  const soft = mount({ render: () => renderMarkdown(text, null, true) });
+  expect(soft.findAll('br')).toHaveLength(0);
+  expect(soft.get('p code').text()).toBe('flux update --check');
+  expect(soft.get('p').text()).toBe('Run flux update --check first, then wait.');
+  expect(soft.get('li').text()).toBe('one more');
+  expect(soft.get('blockquote').text()).toBe('a b');
+});

@@ -10,7 +10,7 @@ import { spendMethods } from './spend-methods.ts';
 // The calls about the device and the box rather than a session (protocol.md § 7), merged into
 // `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
 // paired devices, the box's skills, its shared folder (shared-methods.ts), the PWA's resource
-// meter samples, and the Spend page's calls (spend-methods.ts).
+// meter samples, the manual the Help page shows, and the Spend page's calls (spend-methods.ts).
 
 // A paired device as the box lists it; `current` marks the caller's own device.
 export interface Device {
@@ -53,6 +53,9 @@ export interface BoxMethods extends SharedMethods, SpendMethods {
   // its process log, never to the event log, and takes no other action. A daemon before it
   // answers `not_found`, which the device ignores.
   'pwa.sample': { params: PwaSample; result: Record<string, never> };
+  // The manual this daemon ships (ADR 0063 § 10), the Markdown it writes to `<data dir>/manual.md`,
+  // for the PWA's Help page. A daemon before it answers `not_found`, and the page says so.
+  'manual.read': { params: Record<string, never>; result: { markdown: string } };
 }
 
 const { isString, isRecord, isBoolean, isOptional } = guards;
@@ -81,6 +84,7 @@ const params: Params = {
   'skills.delete': (v): v is BoxMethods['skills.delete']['params'] =>
     isRecord(v) && skillName.is(v['name']),
   'pwa.sample': pwaSample.is,
+  'manual.read': isEmpty,
   ...sharedMethods.params,
   ...spendMethods.params,
 };

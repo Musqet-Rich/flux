@@ -254,6 +254,9 @@ export interface StoreState {
   // first answers, `none` from a daemon without the method (it answers `not_found`), which shows
   // no Spend page.
   spend: Spend | 'none' | null;
+  // The open daemon's manual for the Help page (`manual.read`, ADR 0063 § 10, manual-actions.ts):
+  // null until it first answers, `none` from a daemon without the method.
+  manual: { markdown: string } | 'none' | null;
   // The shared folder's root on the box (ADR 0063 § 9, shared-actions.ts), from the latest
   // `shared.*` answer, so a path to it in the chat renders as a link: null until one has come,
   // and so always from a daemon without the methods, which then has no Shared tab.
@@ -372,6 +375,7 @@ export const storeState = (): StoreState =>
     settings: null,
     skills: null,
     spend: null,
+    manual: null,
     sharedRoot: null,
     runner: { runs: [], activeRunId: null },
   });
