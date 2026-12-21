@@ -33,6 +33,8 @@ export interface TurnTally {
   startSeq: number;
   listed: number[];
   writes: TallyWrite[];
+  // An older build's `flux_notify` calls: read only by the phone rule (phone-parts.ts, until ADR
+  // 0063 slice 14), never by routing, which judges a turn by its reports alone.
   notifies: EventPayloads['notify'][];
   // The turn's `flux_report` calls (ADR 0063 § 4), oldest first: what its typed wake rule reads
   // (wake-rule.ts). The box checked each when it was logged; one that fails now is left out.

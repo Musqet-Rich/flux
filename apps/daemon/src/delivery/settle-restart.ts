@@ -20,15 +20,11 @@ import type { RestartPause } from './restart-pause.ts';
 //    waking entries now held back, if one of those exists and `notifyOnAsk` is on. A start that
 //    finds the pause already set (a crash loop) pushes only for held writes or interrupted turns.
 // 4. Settled inbox entries older than a day are pruned (slice gap G3).
-// 5. § 6's late completion judges each manager's last turn from before the stop (`recheck`),
-//    but for one with a session caught mid-turn in its subtree, before the push.
 
 export interface RestartOptions extends EntriesOptions {
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   pause: RestartPause;
   delivery: { live: () => boolean; look: () => void };
-  // § 6's late completion judges the turns recorded before the stop (the router's `started`).
-  recheck?: (interrupted: readonly string[]) => void;
 }
 
 export interface RestartFacts {
@@ -106,10 +102,7 @@ const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { sessi
   const interrupted = { sessions: f.interrupted, inFlight };
   const routing = o.settings.getRouting();
   const tell = () => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
-  const told = step('entries', tell, { named: [], restarted: [] });
-  // Before the push, so what late completion queues is counted in it.
-  step('late completion', () => o.recheck?.(f.interrupted) ?? null, null);
-  return told;
+  return step('entries', tell, { named: [], restarted: [] });
 };
 
 // Returns the sessions given a `restarted` entry, whose own message after a self-update says so

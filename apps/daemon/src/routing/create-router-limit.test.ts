@@ -5,16 +5,16 @@ import { routerHarness } from '../../test/router-harness.ts';
 // A nudge sequence's step limit killing a routed turn (ADR 0042 §§ 5, 20). Tree: fm > g; g > c.
 
 const limit = "ended by the daemon's compaction time limit";
-const done = { level: 'done' as const, summary: 'status: ok / needs: none / next: wait' };
+const done = { kind: 'done' as const, needs: 'none' as const, status: 'ok', next: 'wait' };
 
 test('a step limit keeps a done the turn reported, naming the cause', () => {
   const t = routerHarness();
   t.turn('c', { provenance: ['manager:g'], writes: [t.from('g', 'go')], end: 'open' });
-  t.append('c', 'notify', done);
+  t.append('c', 'report', done);
   t.router.limited('c', t.log.lastSeq('c'));
   t.setState('c', 'ended', 'agent killed');
   expect(t.entries('g')).toMatchObject([{ kind: 'done', waking: true }]);
-  expect(t.entries('g')[0]?.text).toBe(`${limit} | status: ok / needs: none / next: wait`);
+  expect(t.entries('g')[0]?.text).toBe(`${limit} | done (needs: none): ok / next: wait`);
 });
 
 test("an operator-only turn a step limit killed is still the ancestor's note", () => {

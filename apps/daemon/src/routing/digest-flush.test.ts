@@ -8,10 +8,12 @@ import { digestFlush } from './digest-flush.ts';
 // § 6's digest flush (ADR 0042, as ADR 0063 § 5.1 amends it), over the router's real stores.
 // Tree: fm > g, g2; g > c, c2. A digest report flushes once the oldest is 60 minutes old; a
 // general's progress also once its holder's subtree goes quiet through a turn that wasn't
-// `operator`-only. Notes only ride along.
+// `operator`-only. A digest note from an `operator`-only turn ages out as a report does.
 
-const { done, fromG, report } = quietRig;
-const info = [{ level: 'info' as const, summary: report }];
+const { fromG } = quietRig;
+const plain = { status: 'working', next: '' };
+const progressReport = [{ kind: 'progress' as const, needs: 'none' as const, ...plain }];
+const done = [{ kind: 'done' as const, needs: 'none' as const, ...plain }];
 const hour = 60 * 60_000;
 
 // `now` defaults to before any entry arrived, so nothing has aged out.
@@ -62,13 +64,22 @@ test('the oldest digest report ages out after 60 minutes', () => {
   expect(flushOf(t, ages).due('g')).toBe(true);
 });
 
-test('a note never ages out: it only rides along', () => {
+// ADR 0063 § 5.1: everything that does not wake flushes within 60 minutes, so progress with
+// needs none from a turn the operator started does not sit in the inbox for good.
+test("an operator-only turn's progress note ages out after 60 minutes", () => {
   const t = routerHarness(true, quietRig.create().options);
-  t.turn('c', {
-    provenance: ['operator'],
-    writes: [t.op('look')],
-    notifies: info,
-  });
+  t.turn('c2', { ...fromG(t), end: 'open' });
+  progress(t, 'c', { provenance: ['operator'], writes: [t.op('look')] });
+  expect(shape(t, 'g')).toEqual([['c', 'note', false, 'waiting']]);
+  const ages = arrived(t, 'g') + hour;
+  expect(flushOf(t).agesAt('g')).toBe(ages);
+  expect(flushOf(t, ages - 1).due('g')).toBe(false);
+  expect(flushOf(t, ages).due('g')).toBe(true);
+});
+
+test('any other note never ages out: it only rides along', () => {
+  const t = routerHarness(true, quietRig.create().options);
+  t.router.note('c', [{ manager: 'g', kind: 'note', waking: false, text: 'hold ended' }]);
   expect(shape(t, 'g')).toEqual([['c', 'note', false, null]]);
   expect(flushOf(t).agesAt('g')).toBeNull();
   expect(flushOf(t, arrived(t, 'g') + 2 * hour).due('g')).toBe(false);
@@ -89,7 +100,7 @@ test("a general's progress flushes when its holder's subtree goes quiet, not by 
   t.turn('g2', {
     provenance: ['manager:fm'],
     writes: [t.from('fm', 'check')],
-    notifies: done,
+    reports: done,
   });
   expect(t.entries('fm')[0]?.progress).toBe('due');
   expect(flushOf(t).due('fm')).toBe(true);
@@ -98,7 +109,7 @@ test("a general's progress flushes when its holder's subtree goes quiet, not by 
 test("a general's progress ages out too, while its subtree still works", () => {
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c', { ...fromG(t), end: 'open' });
-  t.turn('g', { provenance: ['wake'], notifies: done });
+  t.turn('g', { provenance: ['wake'], reports: progressReport });
   expect(progressOf(t, 'fm')).toEqual(['waiting']);
   expect(flushOf(t, arrived(t, 'fm') + hour).due('fm')).toBe(true);
   deliver(t, 'fm');
@@ -119,7 +130,7 @@ test('a turn the session carries straight on from marks no progress flush until 
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c', { provenance: ['operator'], writes: [t.op('look')], end: 'open' });
   t.turn('g2', { provenance: ['manager:fm'], writes: [t.from('fm', 'go')], end: 'open' });
-  t.turn('g', { provenance: ['wake'], notifies: done });
+  t.turn('g', { provenance: ['wake'], reports: progressReport });
   t.finish('c');
   expect(progressOf(t, 'fm')).toEqual(['waiting']);
   // g2's turn ends but a § 20 sequence keeps it running into its next turn.

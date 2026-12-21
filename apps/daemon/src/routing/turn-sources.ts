@@ -6,19 +6,21 @@ import type { TreeIndex } from '../tree/tree-index.ts';
 import type { InboxStore } from './create-inbox-store.ts';
 import type { RoutingMarks } from './create-routing-marks.ts';
 import { entryText } from './entry-text.ts';
-import type { QuietParts } from './idle-lane.ts';
-import type { LateCompletion } from './late-completion.ts';
+import type { ProgressFlush } from './progress-flush.ts';
+import type { QuietProbe } from './subtree-quiet.ts';
 import type { TallyWrite, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // What the router's parts share (route-parts.ts, route-turn.ts), and what a turn's writes say:
 // who sent them, and the operator's message (ADR 0042 §§ 4, 5).
 
-export interface PartsOptions extends QuietParts {
+export interface PartsOptions {
   log: EventLog;
   inbox: InboxStore;
-  // § 6's late completion (late-completion.ts).
-  late: LateCompletion;
+  // What § 4's quiet test reads beyond a session's state: its hold and its open tasks.
+  quiet: QuietProbe;
+  // § 6's progress flush (progress-flush.ts).
+  progress: ProgressFlush;
   // § 11's due storm flush, from delivery (open-routing.ts); none in a router on its own.
   stormDue?: (manager: string) => boolean;
   // The clock § 6's digest flush ages digest entries by (digest-flush.ts).
@@ -29,9 +31,6 @@ export interface PartsOptions extends QuietParts {
   newId: () => string;
   tree: () => TreeIndex;
   covers: (manager: string, session: string) => boolean;
-  // The session is subscribed to a PR (a `pr_watch` row, ADR 0063 § 7): ending its turn idle is
-  // how it waits, so its idle alone wakes no one. Its turns are judged as any other's.
-  subscribed: (session: string) => boolean;
 }
 
 // A write's sender: its `report_sends` row's manager, or the operator; null for neither (a nudge
@@ -68,15 +67,9 @@ const sourcesOf = (o: PartsOptions, session: string, t: TurnTally): string[] => 
   return [...new Set([...t.provenance, ...writes, ...interrupt])];
 };
 
-// Whether any of `writes` is new work: sent by the operator or a manager, not a nudge sequence's
-// own row (§ 22's "no unconsumed write").
-const anySent = (o: Pick<PartsOptions, 'reports'>, session: string, writes: TallyWrite[]) =>
-  writes.some((w) => senderOf(o, session, w) !== null);
-
 export const turnSources: {
-  anySent: typeof anySent;
   foldsOf: typeof foldsOf;
   writesOf: typeof writesOf;
   operatorMessage: typeof operatorMessage;
   sourcesOf: typeof sourcesOf;
-} = { anySent, foldsOf, writesOf, operatorMessage, sourcesOf };
+} = { foldsOf, writesOf, operatorMessage, sourcesOf };

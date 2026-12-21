@@ -291,7 +291,8 @@ const addedColumns = [
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
   // § 22's idle lane, bits: 1 when the child was quiet as its turn ended, 2 when it got new work
-  // while the entry was in flight (create-inbox-store.ts `unidle`); NULL for neither.
+  // while the entry was in flight (create-inbox-store.ts `unidle`); NULL for neither. Written by
+  // builds before ADR 0063 § 5.2 only.
   { table: 'inbox', column: 'idle', type: 'INTEGER' },
   // § 6's digest flush (routing/digest-flush.ts): a general's progress entry, 1 waiting and 2 its
   // flush due.
@@ -316,11 +317,11 @@ const addedColumns = [
   // so a restart rebuilds the count and misses no slot (§ 12); NULL for neither.
   { table: 'sessions', column: 'breaker_batch', type: 'TEXT' },
   { table: 'sessions', column: 'breaker_since', type: 'TEXT' },
-  // A chain manager's last judged turn for § 6's late completion, as JSON
-  // (routing/late-record.ts), so a turn from before a restart is judged after it; NULL for none.
+  // A chain manager's last judged turn for § 6's late completion, as JSON; NULL for none. Written
+  // by builds before ADR 0063 § 5.2 only, which removed late completion.
   { table: 'routing_marks', column: 'late_turn', type: 'TEXT' },
-  // § 22's late `idle` waiting for a routed captain (routing/idle-watch.ts): 1 (or 2, from before
-  // the `batch` mode went); NULL for none. Kept so a start releases it (§§ 12, 19).
+  // § 22's late `idle` waiting for a routed captain; NULL for none. Written by builds before ADR
+  // 0063 § 5.2 only, which removed the idle lane.
   { table: 'routing_marks', column: 'idle_pending', type: 'INTEGER' },
   // When a session that only asked about a watched PR (the Flux PR tools) last asked, so the
   // poller lets go of it after a day without asking (ADR 0045, follow-up); NULL for one that

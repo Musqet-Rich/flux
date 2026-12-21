@@ -6,10 +6,10 @@ import { routerHarness } from '../../test/router-harness.ts';
 // Which writes count for which turn (ADR 0042 § 4), with each `turn.started` made by the real
 // turn-provenance module, as the supervisor makes it. Tree: fm > g, g2; g > c, c2.
 
-const done = [{ level: 'done' as const, summary: 'status: ok / needs: none / next: wait' }];
+const done = [{ kind: 'done' as const, needs: 'none' as const, status: 'ok', next: 'wait' }];
 
 const report = (t: ReturnType<typeof routerHarness>, session: string): void => {
-  t.append(session, 'notify', done[0]);
+  t.append(session, 'report', done[0]);
 };
 
 test('on opencode each queued write counts only for the turn that runs it', () => {
@@ -70,7 +70,7 @@ test('closing an idle agent forgets the writes it was sent', () => {
   const t = routerHarness();
   t.op('never taken')('c');
   t.router.closed('c');
-  t.turn('c', { provenance: [], notifies: done });
+  t.turn('c', { provenance: [], reports: done });
   expect(t.entries('g')).toMatchObject([{ kind: 'done', operator: null }]);
 });
 

@@ -1,137 +1,85 @@
+import type { ReportFields } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import type { RouterHarness } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
 
-// ADR 0042 § 5 for a `chain` manager's own turn, § 19's repeat rule, the operator note's waking
-// `done`, and § 20's `context-high` entry, end to end over the real stores. Tree: fm > g, g2;
-// g > c, c2, o; f flat.
+// ADR 0042 § 5 for a `chain` manager's own turn as ADR 0063 § 5 amends it, the operator note's
+// waking `done`, and § 20's `context-high` entry, end to end over the real stores. Tree:
+// fm > g, g2; g > c, c2, o; f flat.
 
-const report = (needs: string) => `status: s / needs: ${needs} / next: n`;
-const note = (level: 'info' | 'done' | 'blocked', needs = 'none') => ({
-  level,
-  summary: report(needs),
-});
+const report = (kind: ReportFields['kind'], needs: ReportFields['needs'] = 'none') => [
+  { kind, needs, status: 's', next: 'n' },
+];
 const kinds = (t: RouterHarness, manager: string) =>
   t.entries(manager).map((e) => [e.child, e.kind, e.waking]);
 
-test("a general's done wakes its parent when its subtree is quiet, and is digest when busy", () => {
+test("a general's done wakes its parent, its subtree quiet or busy", () => {
   const t = routerHarness();
-  t.turn('g', { provenance: ['wake'], notifies: [note('done')] });
+  t.turn('g', { provenance: ['wake'], reports: report('done') });
   t.escalate('fm', 'e1');
   t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('done')] });
+  t.turn('g', { provenance: ['wake'], reports: report('done') });
   expect(kinds(t, 'fm')).toEqual([
     ['g', 'done', true],
-    ['g', 'done', false],
+    ['g', 'done', true],
   ]);
 });
 
-test("a general's passing info is digest progress while busy, and a waking stopped once stalled", () => {
+// § 5.2: a silent turn wakes once whatever the subtree is doing, and plain progress is digest.
+test("a general's progress is digest, and its silent turn a waking stopped, busy or not", () => {
   const t = routerHarness();
   t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  t.turn('g', { provenance: ['manager:fm'], notifies: [note('info')] });
-  t.setState('c', 'idle');
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')], replies: ['All waiting.'] });
-  // c going idle stalled the campaign after fm's turn routed nothing: late completion (§ 6)
-  // reported that turn as a waking stopped, which the stalled wake turn's stopped supersedes.
+  t.turn('g', { provenance: ['wake'], reports: report('progress') });
+  t.turn('g', { provenance: ['manager:fm'], replies: ['Waiting on c.'] });
   expect(kinds(t, 'fm')).toEqual([
     ['g', 'info', false],
     ['g', 'stopped', true],
-    ['g', 'stopped', true],
   ]);
-  expect(t.entries('fm').map((e) => e.state)).toEqual(['superseded', 'superseded', 'queued']);
-  expect(t.entries('fm')[2]?.text).toMatch(/^All waiting\. \| status: s/u);
+  expect(t.entries('fm').map((e) => e.state)).toEqual(['superseded', 'queued']);
+  expect(t.entries('fm')[1]?.text).toMatch(/^Waiting on c\./u);
 });
 
-test('a waking entry queued for a descendant manager, or due in its own inbox, is not stalled', () => {
-  const t = routerHarness();
-  t.turn('c', { provenance: [], notifies: [note('blocked', 'a key')] });
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  t.turn('fm', { provenance: ['operator'], writes: [t.op('go')], notifies: [note('info')] });
-  expect(kinds(t, 'fm')).toEqual([['g', 'info', false]]);
-});
-
-test('a gated manager turn with no passing report is a waking stopped, whatever its subtree', () => {
+test('a question asked again wakes again: no repeat rule reads a typed report', () => {
   const t = routerHarness();
   t.setState('c', 'running');
-  t.turn('g', { provenance: ['wake'], replies: ['Thinking it over.'] });
-  t.turn('g', { provenance: ['manager:fm'], notifies: [note('info', 'none')], replies: ['x'] });
-  expect(kinds(t, 'fm')).toEqual([['g', 'stopped', true]]);
-});
-
-test("a manager's restated question is a digest repeat until a send reaches it", () => {
-  const t = routerHarness();
-  const ask = { provenance: ['wake'], notifies: [note('blocked', 'pick A or B')] };
-  t.setState('c', 'running');
-  t.turn('g', ask);
+  t.turn('g', { provenance: ['wake'], reports: report('question', 'manager') });
   t.escalate('fm', 'e1');
-  t.turn('g', { provenance: ['wake'], notifies: [note('info', 'A or B, still')] });
-  t.escalate('fm', 'e2');
-  t.turn('g', { ...ask, provenance: ['manager:fm'], writes: [t.from('fm', 'A')] });
-  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([
-    ['blocked', true],
-    ['needs', false],
-    ['blocked', true],
-  ]);
-});
-
-test("a repeat stays digest, and the operator's send to a descendant settles it", () => {
-  const t = routerHarness();
-  t.setState('c2', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which key?')] });
-  t.escalate('fm', 'e1');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'the key?')] });
-  t.escalate('fm', 'e2');
-  t.op('use the staging key')('c');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'and the region?')] });
-  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([
-    ['blocked', true],
-    ['needs', false],
-    ['blocked', true],
-  ]);
-});
-
-test("a captain's blocked keeps its own wake every time", () => {
-  const t = routerHarness();
-  t.turn('c', { provenance: [], notifies: [note('blocked', 'a key')] });
-  t.escalate('g', 'e1');
-  t.turn('c', { provenance: [], notifies: [note('blocked', 'a key')] });
-  expect(kinds(t, 'g')).toEqual([
-    ['c', 'blocked', true],
-    ['c', 'blocked', true],
+  t.turn('g', { provenance: ['wake'], reports: report('question', 'manager') });
+  expect(kinds(t, 'fm')).toEqual([
+    ['g', 'needs', true],
+    ['g', 'needs', true],
   ]);
 });
 
 test("an operator's done note wakes a manager that asked, once, and a quiet turn disarms it", () => {
   const t = routerHarness();
   t.setState('c2', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'merge?')] });
+  t.turn('g', { provenance: ['wake'], reports: report('blocked', 'manager') });
   const chat = () => ({
     provenance: ['operator'],
     writes: [t.op('merged')],
-    notifies: [note('done')],
+    reports: report('done'),
   });
   t.turn('c', chat());
   t.turn('c', chat());
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'and deploy?')] });
-  t.turn('g', { provenance: ['wake'], notifies: [note('info')] });
-  t.turn('c', chat());
+  t.turn('g', { provenance: ['wake'], reports: report('question', 'manager') });
+  t.turn('g', { provenance: ['wake'], reports: report('progress') });
+  t.turn('c', { provenance: ['operator'], writes: [t.op('merged')], replies: ['Merged it.'] });
   expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
     ['note', true],
-    ['note', false],
+    ['note', true],
     ['note', false],
   ]);
 });
 
-// ADR 0049: an operator turn's reply is its status, so one that ends asking nothing, with no
-// `done`, stands for it. A question in the reply is the operator's to answer: no text is read
-// (ADR 0063 § 5.1), so it spends nothing and wakes no one.
-test("an operator turn's reply with no notify spends the arm as a done would; no reply, none", () => {
+// ADR 0049: an operator turn's reply is its status, so one with no report and a reply stands for
+// a `done`. A question in the reply is the operator's to answer: no text is read (ADR 0063
+// § 5.1), so it spends the arm as any reply does.
+test("an operator turn's reply with no report spends the arm as a done would; no reply, none", () => {
   const t = routerHarness();
   t.setState('c2', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'merge?')] });
+  t.turn('g', { provenance: ['wake'], reports: report('blocked', 'manager') });
   const chat = (reply: string) => ({
     provenance: ['operator'],
     writes: [t.op('merged')],
@@ -140,29 +88,10 @@ test("an operator turn's reply with no notify spends the arm as a done would; no
   t.turn('c', { provenance: ['operator'], writes: [t.op('/model opus')] });
   t.turn('c', chat('Merged it.'));
   t.turn('c', chat('Rebased too.'));
-  t.turn('c', chat('Shall I deploy?'));
   expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
     ['note', false],
     ['note', true],
     ['note', false],
-    ['note', false],
-  ]);
-});
-
-test('an operator answer settles the question; a timeout does not', () => {
-  const t = routerHarness();
-  t.setState('c2', 'running');
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which?')] });
-  t.escalate('fm', 'e1');
-  t.append('g', 'ask.answered', { askId: 'a1', answer: 'x', by: 'timeout' });
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which?')] });
-  t.escalate('fm', 'e2');
-  t.append('g', 'ask.answered', { askId: 'a2', answer: 'x', by: 'device' });
-  t.turn('g', { provenance: ['wake'], notifies: [note('blocked', 'which?')] });
-  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([
-    ['blocked', true],
-    ['needs', false],
-    ['blocked', true],
   ]);
 });
 

@@ -8,8 +8,8 @@ import { unchain } from '../tree/unchain.ts';
 // ADR 0042 § 15 when a manager loses `chain` (`sessions.setChain` off, or an unarchive that would
 // make a second root), over the real stores. Tree: fm > g, g2; g > c, c2, o; f flat.
 
-const blocked = { level: 'blocked' as const, summary: 'status: s / needs: a key / next: n' };
-const done = { level: 'done' as const, summary: 'status: s / needs: none / next: n' };
+const blocked = { kind: 'blocked' as const, needs: 'manager' as const, status: 's', next: 'n' };
+const done = { kind: 'done' as const, needs: 'none' as const, status: 's', next: 'n' };
 
 const rows = (t: RouterHarness, manager: string) =>
   t.entries(manager).map((e) => [e.child, e.kind, e.state]);
@@ -35,8 +35,8 @@ const put = (t: RouterHarness, id: string, kind: string, extra: object = {}): vo
 
 test('unchaining drops the entries about the sessions it unassigns, and its own inbox', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
-  t.turn('g', { provenance: ['wake'], notifies: [done] });
+  t.turn('c', { reports: [blocked] });
+  t.turn('g', { provenance: ['wake'], reports: [done] });
   red(t, 'c');
   unchainOf(t, 'g', true);
   expect([rows(t, 'g'), rows(t, 'fm'), notified(t, 'c')]).toEqual([
@@ -51,9 +51,9 @@ test('unchaining drops the entries about the sessions it unassigns, and its own 
 
 test('unchaining a general sends its asks and waking entries to the phone and tells its parent', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   t.router.contextHigh('c2', 'high', 160_000);
-  t.turn('g', { provenance: ['wake'], notifies: [done] });
+  t.turn('g', { provenance: ['wake'], reports: [done] });
   t.inbox.add(
     { id: 'a1', manager: 'g', child: 'c2', kind: 'ask', waking: true, text: 'q?' },
     () => {},
@@ -69,7 +69,7 @@ test('unchaining a general sends its asks and waking entries to the phone and te
     ['c2', 'ask'],
   ]);
   expect(t.entries('fm').at(-1)?.text).toBe(
-    'chain turned off by the operator; 1 undelivered entry about it dropped | (1) done: status: s / needs: none / next: n',
+    'chain turned off by the operator; 1 undelivered entry about it dropped | (1) done: done (needs: none): s / next: n',
   );
 });
 
