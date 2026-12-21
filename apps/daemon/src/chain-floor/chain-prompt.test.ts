@@ -2,6 +2,7 @@ import type { SessionSummary } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { chainPrompt } from './chain-prompt.ts';
+import { roleCard } from './role-card.ts';
 
 // The appended lines by place in the tree: `fm` the Director, `gen` a Lead, `cap` its
 // Builder, `orph` a Lead whose Director `old` is archived, `flat` outside the tree.
@@ -10,13 +11,13 @@ const row = (session: string, extra: Partial<SessionSummary> = {}): SessionSumma
 
 const sessions = {
   list: (): SessionSummary[] => [
-    row('fm', { chain: true }),
-    row('gen', { chain: true, parent: 'fm' }),
+    row('fm', { chain: true, manager: true }),
+    row('gen', { chain: true, manager: true, parent: 'fm' }),
     row('cap', { parent: 'gen' }),
-    row('old', { chain: true, archived: true }),
-    row('orph', { chain: true, parent: 'old' }),
+    row('old', { chain: true, manager: true, archived: true }),
+    row('orph', { chain: true, manager: true, parent: 'old' }),
     row('flat'),
-    row('dn', { chain: true, down: true }),
+    row('dn', { chain: true, manager: true, down: true }),
     row('stray', { parent: 'dn' }),
   ],
 };
@@ -103,23 +104,24 @@ test('an orphaned Lead keeps the manager lines but reports to no archived Direct
   expect(text).toContain('You are a Lead');
 });
 
-test('a Builder whose manager is down is still routed: its lines all stay (§ 10)', () => {
+test('a routed child whose manager is down is still routed: its lines all stay (§ 10)', () => {
   const text = prompt('stray');
   expect(text).toContain('depth 1');
   expect(text).toContain('You report to manager session dn.');
   expect(text).toContain('a PR you opened, or read with flux_pr, subscribes you');
 });
 
-// ADR 0063 slice 27: the appended lines name only tools the session has (the role card,
-// role-card.test.ts, lists them): a manager's ring and wake lines its own, a Builder's only flux_pr.
-const manager = ['flux_read', 'flux_open', 'flux_send', 'flux_update', 'flux_pr'];
-test.each([
-  ['fm', [...manager, 'flux_choices', 'flux_push']],
-  ['gen', [...manager, 'flux_report']],
-  ['orph', [...manager, 'flux_choices', 'flux_push']],
-  ['cap', ['flux_pr', 'flux_report']],
-])('the lines for %s name only its own tools', (session, tools) => {
-  const named = new Set(prompt(session).match(/\bflux_[a-z_]+/gu));
-  expect(named.size).toBeGreaterThan(0);
-  expect([...named].filter((tool) => !tools.includes(tool))).toEqual([]);
-});
+// ADR 0063 slice 27: the appended lines name only tools the session has, as its role card
+// lists them (role-card.ts builds that list from the flags the spawn serves the tools by).
+const tools = (session: string): string[] => {
+  const card = roleCard(sessions, session) ?? '';
+  return /^Your tools: (?<names>.+)\.$/mu.exec(card)?.groups?.['names']?.split(', ') ?? [];
+};
+test.each(['fm', 'gen', 'orph', 'cap', 'dn', 'stray'])(
+  'the lines for %s name only tools its role card lists',
+  (session) => {
+    const named = [...new Set(prompt(session).match(/\bflux_[a-z_]+/gu))];
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((tool) => !tools(session).includes(tool))).toEqual([]);
+  },
+);
