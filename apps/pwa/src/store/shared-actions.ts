@@ -29,7 +29,8 @@ const keepRoot = (i: StoreInternals, link: StoreInternals['link'], root: string)
 };
 
 // Once per daemon opened: `blank()` clears the root when another opens, and a reconnect to the
-// same one keeps it, the later list and recent answers carrying any change to it.
+// same one keeps it. A root changed by the daemon's restart shows once the Shared view's list
+// or recent answers it; until then the chat links to the old one.
 const refreshRoot = async (i: StoreInternals): Promise<void> => {
   if (i.state.sharedRoot !== null) return;
   const link = i.link;
@@ -57,7 +58,7 @@ const fetchBlob = async (
     const mib = Math.ceil(head.size / 1024 / 1024);
     throw new ClientError(
       'too_large',
-      `${path} is ${mib} MiB, over the ${maxDownloadMiB} MiB this app can download; copy it off the box another way.`,
+      `it is ${mib} MiB, over the ${maxDownloadMiB} MiB this app can download; copy it off the box another way.`,
     );
   }
   const parts: Uint8Array<ArrayBuffer>[] = [];

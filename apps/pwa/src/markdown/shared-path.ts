@@ -8,7 +8,8 @@
 // itself or a path below it with no empty, `.`, `..` or `.git` segment (the daemon refuses
 // `.git`). A `:12` or `#part` after an extension stays in the link's text, not its target. A
 // path ending in `/` (or the root) is a folder; anything else is taken as a file, since the
-// text cannot say which it is (the Shared view opens a folder named like a file as the folder).
+// text cannot say which it is (the Shared view shows a folder linked so as the folder, unless
+// its name ends in `.md`, which is read as a file).
 
 export interface SharedTarget {
   // From the root, `''` for the root itself.
@@ -23,20 +24,25 @@ export interface SharedPlace {
   home: string | null;
 }
 
-const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/[^\s`"<>[\]{}]+/gu;
+const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/[^\s`"‘’“”<>[\]{}]+/gu;
 const trailing = /[.,;:!?]+$/u;
-// A `:12`, `:12:3` or `#part` straight after a file's extension points into the file: it stays
-// in the link's text but not in its target. Without an extension before it, it is the name's.
-const locator = /(?<=\.[\p{L}\p{N}]+)(?:(?::\d+)+|#[\p{L}\p{N}_-]*)$/u;
+// A file's extension: a dot, then letters and digits with at least one letter, so `v1.2` has
+// none.
+const extension = String.raw`\.\p{N}*\p{L}[\p{L}\p{N}]*`;
+// A `:12`, `:12:3` or `#part` straight after an extension points into the file: it stays in the
+// link's text but not in its target. Without an extension before it, it is the name's.
+const locator = new RegExp(String.raw`(?<=${extension})(?:(?::\d+)+|#[\p{L}\p{N}_-]*)$`, 'u');
+const possessive = new RegExp(String.raw`(?<=${extension})'s$`, 'u');
 
 const count = (text: string, char: string): number => text.split(char).length - 1;
 
-// Sentence punctuation at the end is not the name's, nor a `)` closing a bracket opened before
-// the path, nor a `'` closing a quote opened before it; brackets and quotes inside a name stay.
-const tidy = (token: string, quoted: boolean): string => {
-  const t = token.replace(trailing, '');
-  if (t.endsWith(')') && count(t, ')') > count(t, '(')) return tidy(t.slice(0, -1), quoted);
-  if (quoted && t.endsWith("'")) return tidy(t.slice(0, -1), false);
+// What is the prose's, not the name's, off the end, until none is left: sentence punctuation, a
+// `)` closing a bracket opened before the path, a closing `'`, and a `'s` after an extension.
+// Brackets and quotes inside a name stay; a name that itself ends in `'` loses it.
+const tidy = (token: string): string => {
+  const t = token.replace(trailing, '').replace(possessive, '');
+  if (t.endsWith(')') && count(t, ')') > count(t, '(')) return tidy(t.slice(0, -1));
+  if (t.endsWith("'")) return tidy(t.slice(0, -1));
   return t;
 };
 
@@ -57,12 +63,19 @@ const resolve = (token: string, place: SharedPlace): SharedTarget | null => {
   return { path: segments.join('/'), dir };
 };
 
+// A span with a space in it is a command, not a name with spaces, when it has shell syntax or
+// an option, a word with an extension before a space, or no extension at its end.
+const command = new RegExp(
+  String.raw`[<>|&;$*]|\s-|${extension}\s|\s~?\/|^(?!.*${extension}$)`,
+  'u',
+);
+
 // The whole of `text` as one target, or null: what a code span is checked with. A span sets a
-// path apart, so a name with spaces is one, but not a span with a second path after a space.
+// path apart, so `~/files/report (final).md` is one name, but `~/files/run.sh staging` is not.
 const match = (text: string, place: SharedPlace): SharedTarget | null => {
-  const token = text.trim();
-  if (!/^~?\//u.test(token) || /\s~?\//u.test(token)) return null;
-  return resolve(token.replace(locator, ''), place);
+  const token = text.trim().replace(locator, '');
+  if (!/^~?\//u.test(token) || (/\s/u.test(token) && command.test(token))) return null;
+  return resolve(token, place);
 };
 
 // `text` cut into plain runs and shared-path runs; joining every run's text gives `text` back.
@@ -70,7 +83,7 @@ const split = (text: string, place: SharedPlace): TextRun[] => {
   const runs: TextRun[] = [];
   let from = 0;
   for (const found of text.matchAll(candidate)) {
-    const token = tidy(found[0], text[found.index - 1] === "'");
+    const token = tidy(found[0]);
     const target = resolve(token.replace(locator, ''), place);
     if (target === null) continue;
     if (found.index > from) runs.push({ text: text.slice(from, found.index) });

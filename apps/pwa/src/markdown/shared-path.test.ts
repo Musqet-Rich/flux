@@ -63,6 +63,17 @@ test('a code span matches only when it is one path, spaces in a name included', 
   expect(sharedPath.match('~/.flux/files/a.md:12', place)).toEqual({ path: 'a.md', dir: false });
 });
 
+test('a code span that is a command stays plain', () => {
+  for (const text of [
+    '~/.flux/files/deploy.sh staging',
+    '~/.flux/files/out.txt > log',
+    '~/.flux/files/run.sh a.md',
+    '~/.flux/files/run.sh -v',
+  ]) {
+    expect(sharedPath.match(text, place)).toBeNull();
+  }
+});
+
 test('text with no path is one plain run, empty text included', () => {
   expect(sharedPath.split('nothing here', place)).toEqual([{ text: 'nothing here' }]);
   expect(sharedPath.split('', place)).toEqual([{ text: '' }]);
@@ -84,6 +95,7 @@ test('a :line or #part after an extension stays in the link text but not its tar
     'issue#42.md',
     'build_10:30',
   ]);
+  expect(targets('~/.flux/files/v1.2:80')).toEqual(['v1.2:80']);
 });
 
 test('brackets and quotes inside a name stay; ones around the path do not', () => {
@@ -94,6 +106,14 @@ test('brackets and quotes inside a name stay; ones around the path do not', () =
   const text = "(see ~/.flux/files/a(1).md) or '~/.flux/files/b.md'.";
   expect(targets(text)).toEqual(['a(1).md', 'b.md']);
   expect(joined(text)).toBe(text);
+  const prose = [
+    "'look in ~/.flux/files/c.pdf'",
+    "~/.flux/files/d.txt's size",
+    "'(~/.flux/files/e.txt)'",
+    '‘~/.flux/files/f.txt’',
+  ].join(' ');
+  expect(targets(prose)).toEqual(['c.pdf', 'd.txt', 'e.txt', 'f.txt']);
+  expect(joined(prose)).toBe(prose);
 });
 
 test('a .git path in any case, or one inside a word, is not linked', () => {

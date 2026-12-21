@@ -106,7 +106,7 @@ test('a file too big to hold in memory is refused before any more is read', asyn
     }),
   });
   await expect(box.store.fetchShared('big.mp4', () => {})).rejects.toThrow(
-    'big.mp4 is 300 MiB, over the 256 MiB this app can download',
+    'it is 300 MiB, over the 256 MiB this app can download',
   );
   expect(box.calls('shared.read')).toHaveLength(1);
   box.store.stop();
