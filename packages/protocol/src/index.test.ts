@@ -21,6 +21,7 @@ test('exports every runtime module', () => {
     'operatorPayloads',
     'pairing',
     'previewUrl',
+    'processMethods',
     'protocolVersion',
     'pwaSample',
     'relayEndpoint',

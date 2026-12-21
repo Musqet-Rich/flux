@@ -10,6 +10,7 @@ import { acquireDaemonLock } from './acquire-daemon-lock.ts';
 import { openDatabase } from './open-database.ts';
 import type { Stores } from './open-stores.ts';
 import { openStores } from './open-stores.ts';
+import { openProcessRegistry } from './processes/open-process-registry.ts';
 import type { GitHubServices } from './pr-poller-daemon.ts';
 import { prPollerDaemon } from './pr-poller-daemon.ts';
 import type { Settled, SettleOrphansOptions } from './settle-orphans.ts';
@@ -29,6 +30,8 @@ export interface Services extends Stores {
   git: GitHubServices['git'];
   // Watches the sessions' pull requests on GitHub (ADR 0045); started and stopped with the daemon.
   prPoller: GitHubServices['prPoller'];
+  // What each session's agent started (ADR 0063 § 14); sampled from the start until the stop.
+  processes: ReturnType<typeof openProcessRegistry>;
   // Refuses (`conflict`) while another daemon holds the directory (ADR 0017).
   lock: () => DaemonLock;
   // `push` sends the one `restarted` push a start makes (ADR 0042 §§ 12, 20).
@@ -44,6 +47,8 @@ export interface ServicesOptions {
   reposDir: string;
   // The shared folder's default (ADR 0063 § 9), `<home>/.flux/files`, until one is set.
   sharedFolder?: string;
+  // The agents' close grace (close-child.ts), which a stopped process is given too.
+  closeGraceMs?: number;
 }
 
 type Push = NonNullable<SettleOrphansOptions['heldWrites']>['push'];
@@ -82,6 +87,7 @@ export const openServices = (options: ServicesOptions): Services => {
     skills: createSkillsStore(join(options.claudeDir, 'skills')),
     git,
     prPoller,
+    processes: openProcessRegistry(stores.sessions, options.closeGraceMs),
     lock: () => acquireDaemonLock(options.dataDir),
     settle: (push) =>
       push === undefined ? settleOrphans(stores) : settle(stores, options.dataDir, push),

@@ -70,6 +70,9 @@ const claudeSpawn =
       managed,
       ...(record.tools === undefined ? {} : { tools: record.tools }),
       ...(settings === undefined ? {} : { settings }),
+      // `FLUX_SESSION` marks every process the agent starts (ADR 0063 § 14.1), as pi's and
+      // opencode's already were.
+      ...(options.env === undefined ? {} : { env: options.env(request.session) }),
       close: closing(options, request.session),
     });
   };

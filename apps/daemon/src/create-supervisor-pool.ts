@@ -26,6 +26,8 @@ export interface SupervisorPool {
   // The sessions whose running agent was spawned with the "reply is the status" line and that now
   // have a live parent, each named once (create-reply-spawns.ts, #226).
   replyLapsed: () => string[];
+  // Whether any session has a supervisor now, so the process registry samples (ADR 0063 § 14).
+  running: () => boolean;
 }
 
 export interface PiOptions {
@@ -132,5 +134,6 @@ export const createSupervisorPool = (options: SupervisorPoolOptions): Supervisor
       for (const supervisor of [...pool.values(), ...leaving]) supervisor.kill();
     },
     replyLapsed: () => replySpawns.lapsed(options.sessions),
+    running: () => pool.size > 0,
   };
 };

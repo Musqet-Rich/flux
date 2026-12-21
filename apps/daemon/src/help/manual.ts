@@ -180,6 +180,8 @@ parallel. A reused Builder keeps its worktree, so there is no fresh checkout per
   one it opened that sits under no one), archives it, or both.
   Archiving is reversible and never deletes the worktree, branch or history. It is refused while
   the operator holds that session or it holds an operator message not yet given to it.
+- Archiving or deleting a session stops every process its agent started, backgrounded jobs such
+  as a dev server included (SIGTERM, then SIGKILL). An interrupt, a clear or a restart stops none.
 - Close finished work: each manager has room for 8 live sessions under it. Deleting a session is
   the operator's alone.
 

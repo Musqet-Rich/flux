@@ -83,6 +83,8 @@ export type {
 } from './spend-methods.ts';
 export { spendMethods } from './spend-methods.ts';
 export type { MeterLevel, PwaSample } from './pwa-sample.ts';
+export type { ProcessEntry, ProcessMethods } from './process-methods.ts';
+export { processMethods } from './process-methods.ts';
 export { pwaSample } from './pwa-sample.ts';
 export type { OpenPayload, SessionRole, TreeChange, TreeMethods } from './tree-methods.ts';
 export type {

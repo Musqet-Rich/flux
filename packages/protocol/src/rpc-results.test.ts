@@ -133,6 +133,8 @@ const cases: { [M in RpcMethod]: [ok: unknown, bad: unknown] } = {
   ],
   'spend.setStopLine': [{}, null],
   'manual.read': [{ markdown: '# Flux' }, { markdown: 1 }],
+  'process.list': [{ processes: [] }, { processes: [{ pid: 0 }] }],
+  'process.stop': [{}, null],
 };
 
 test.each(Object.entries(cases))('%s result guard accepts and rejects', (method, [ok, bad]) => {

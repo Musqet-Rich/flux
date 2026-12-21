@@ -1,4 +1,6 @@
 import { guards } from './guards.ts';
+import type { ProcessMethods } from './process-methods.ts';
+import { processMethods } from './process-methods.ts';
 import type { PwaSample } from './pwa-sample.ts';
 import { pwaSample } from './pwa-sample.ts';
 import type { SharedMethods } from './shared-methods.ts';
@@ -10,7 +12,8 @@ import { spendMethods } from './spend-methods.ts';
 // The calls about the device and the box rather than a session (protocol.md § 7), merged into
 // `RpcMethods`: pairing, the device's push subscription, the session it shows the operator, the
 // paired devices, the box's skills, its shared folder (shared-methods.ts), the PWA's resource
-// meter samples, the manual the Help page shows, and the Spend page's calls (spend-methods.ts).
+// meter samples, the manual the Help page shows, the Spend page's calls (spend-methods.ts) and a
+// session's processes (process-methods.ts).
 
 // A paired device as the box lists it; `current` marks the caller's own device.
 export interface Device {
@@ -30,7 +33,7 @@ export interface Skill {
   body: string;
 }
 
-export interface BoxMethods extends SharedMethods, SpendMethods {
+export interface BoxMethods extends SharedMethods, SpendMethods, ProcessMethods {
   'pair.request': { params: { devPub: string; proof: string }; result: { deviceId: string } };
   'push.subscribe': { params: { subscription: unknown }; result: Record<string, never> };
   // The session this connection shows the operator, or null (ADR 0049). `visible` (ADR 0060 § 5)
@@ -87,6 +90,20 @@ const params: Params = {
   'manual.read': isEmpty,
   ...sharedMethods.params,
   ...spendMethods.params,
+  ...processMethods.params,
 };
 
-export const boxMethods: { params: Params } = { params };
+type Results = {
+  [M in keyof SharedMethods | keyof SpendMethods | keyof ProcessMethods]: (
+    v: unknown,
+  ) => v is BoxMethods[M]['result'];
+};
+
+// The results' guards of the calls defined in their own modules, spread into rpc-results.ts's.
+const results: Results = {
+  ...sharedMethods.results,
+  ...spendMethods.results,
+  ...processMethods.results,
+};
+
+export const boxMethods: { params: Params; results: Results } = { params, results };

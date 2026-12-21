@@ -1,5 +1,7 @@
 import type { RateWindow } from './event-payloads.ts';
 import { guards } from './guards.ts';
+import type { ProcessEntry } from './process-methods.ts';
+import { processMethods } from './process-methods.ts';
 import type { SessionAccount } from './summary-extras.ts';
 import { summaryExtras } from './summary-extras.ts';
 
@@ -54,6 +56,9 @@ export type Ephemeral =
   // `/login` (summary-extras.ts). Restates the account and its usage whole, an absent field meaning
   // none. Live only: a device that missed one reads both from its next `SessionSummary`.
   | { type: 'session.account'; session: string; account?: SessionAccount; usage?: RateWindow[] }
+  // The session's live processes changed (ADR 0063 § 14): restated whole, oldest first, an empty
+  // list meaning none. Live only: a device that missed one reads the list with `process.list`.
+  | { type: 'process'; session: string; processes: ProcessEntry[] }
   | { type: 'device.revoked'; deviceId: string }
   // Self-update progress and failure (ADR 0022), session-less like `device.revoked`: the daemon
   // reports each phase as it fetches, verifies, installs and restarts, or the reason it aborted.
@@ -108,7 +113,7 @@ const updateFailReasons: readonly UpdateFailReason[] = [
 
 const shellStreams: readonly ShellStream[] = ['stdout', 'stderr'];
 
-const { isString, isInteger, isBoolean, isRecord, isOneOf, isOptional } = guards;
+const { isString, isInteger, isBoolean, isRecord, isOneOf, isOptional, isArrayOf } = guards;
 
 // The manager tree's two row frames (ADR 0042 § 17).
 const isTreeFrame = (v: Record<string, unknown>): boolean =>
@@ -171,6 +176,8 @@ const is = (v: unknown): v is Ephemeral => {
       return isTreeFrame(v);
     case 'session.account':
       return summaryExtras.isExtras(v);
+    case 'process':
+      return isArrayOf(v['processes'], processMethods.isEntry);
     default:
       return false;
   }
