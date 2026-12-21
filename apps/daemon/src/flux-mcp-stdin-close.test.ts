@@ -16,14 +16,14 @@ import { createControlSocket } from './create-control-socket.ts';
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 
-// A flux_notify held on the daemon until a flux_pr_wait's connection drops at the stdin close,
+// A flux_notify held on the daemon until a flux_pr's connection drops at the stdin close,
 // then released: by the time it completes, stdin has closed.
 const notifyAfterClose = async (beforeRelease: (child: ReturnType<typeof spawn>) => void) => {
   const dir = await mkdtemp(join(tmpdir(), 'flux-mcp-'));
   const path = join(dir, 'control.sock');
   const arrived = {
     notify: Promise.withResolvers<AbortSignal>(),
-    'pr.wait': Promise.withResolvers<AbortSignal>(),
+    'pr.status': Promise.withResolvers<AbortSignal>(),
   };
   const release = Promise.withResolvers<unknown>();
   const socket = createControlSocket({
@@ -53,8 +53,8 @@ const notifyAfterClose = async (beforeRelease: (child: ReturnType<typeof spawn>)
   };
   call(1, 'flux_notify', { summary: 'shipped', level: 'done' });
   await arrived.notify.promise;
-  call(2, 'flux_pr_wait', { pr: 'o/r#7', until: 'merged' });
-  const dropped = once(await arrived['pr.wait'].promise, 'abort');
+  call(2, 'flux_pr', { pr: 'o/r#7' });
+  const dropped = once(await arrived['pr.status'].promise, 'abort');
   child.stdin.end();
   await dropped;
   beforeRelease(child);

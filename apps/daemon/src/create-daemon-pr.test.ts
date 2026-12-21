@@ -81,9 +81,11 @@ test('git.pr logs pr.published, seen by the caller before the result', async () 
   const { session } = created as { session: string };
   const rpc: Wire = { kind: 'rpc', id: 'p1', method: 'git.pr', params: { session, title: 'Ship' } };
   relay.send(await d.channel.seal(bytes.fromUtf8(JSON.stringify(rpc))));
-  const [seen] = await collect([d], [2]);
+  // The new subscription moves the tree rows (pr-watch-changes.ts), between the two.
+  const [seen = []] = await collect([d], [4]);
   const url = 'https://github.com/o/r/pull/8';
-  expect(seen).toEqual([
+  expect(seen.slice(1, 3).map((frame) => frame.kind)).toEqual(['ephemeral', 'ephemeral']);
+  expect(seen.filter((frame) => frame.kind !== 'ephemeral')).toEqual([
     {
       kind: 'event',
       event: expect.objectContaining({

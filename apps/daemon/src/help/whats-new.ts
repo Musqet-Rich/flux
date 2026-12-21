@@ -20,6 +20,8 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       'Managers no longer have flux_session_wait: a manager ends its turn and is woken when a session it manages reports. `flux send --wait` is unchanged.',
+      'flux_pr_wait is gone: an agent waiting on CI, a review or a merge ends its turn, and its PR subscription wakes it. A background wait pending at the update becomes a subscription.',
+      'The "waiting on PR" chip now shows a session idle with a PR it is subscribed to.',
       'flux_pr replaces flux_pr_status. Reading a PR with it, or opening one, subscribes the session: it is woken when the PR gets a review, its checks finish, it has a merge conflict, or it merges or closes. A new push alone does not wake it.',
       'flux_open replaces flux_session_open: it opens a session one tier below you (the Director opens Leads, a Lead opens Builders) and takes no role.',
       'flux_update replaces flux_session_rename and flux_session_close: it renames a session, archives it, or both in one call.',

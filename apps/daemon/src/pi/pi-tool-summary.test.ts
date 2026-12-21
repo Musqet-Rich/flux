@@ -24,9 +24,6 @@ test('start summaries name the tool and its main argument, relative to the workt
     'notify done: All green',
   );
   expect(piToolSummary.start('flux_pr', { pr: 'o/r#7' }, cwd)).toBe('pr o/r#7');
-  expect(piToolSummary.start('flux_pr_wait', { pr: 'o/r#7', until: 'checks' }, cwd)).toBe(
-    'pr wait o/r#7 until checks',
-  );
   expect(piToolSummary.start('custom_tool', 'not an object', cwd)).toBe('custom_tool');
   expect(piToolSummary.start('bash', { command: 'x'.repeat(200) }, cwd)).toHaveLength(120);
 });

@@ -1,7 +1,6 @@
 import { expect, test } from 'vitest';
 
 import { attentionHarness } from '../../test/attention-harness.ts';
-import { prWakeStore } from '../pr-wake-store.ts';
 import { createAttention } from './create-attention.ts';
 
 const report = (status: string, needs: string): string =>
@@ -329,15 +328,21 @@ test('with the chain gate closed an operator write changes nothing', () => {
   });
 });
 
-// ADR 0058 § 6: a pending background PR wait shows below running and above idle, with its number.
-const prRef = (number: number) => ({ owner: 'o', name: 'r', number });
+// ADR 0063 § 7: a session subscribed to a PR (a `pr_watch` row) shows below running and above
+// idle, with the number of the PR it subscribed to last.
+const subscribe = (t: ReturnType<typeof attentionHarness>, number: number): void => {
+  t.db
+    .prepare(
+      "INSERT INTO pr_watch (session, pr, repo, number, baseline) VALUES ('c', ?, 'o/r', ?, '{}')",
+    )
+    .run(`o/r#${number}`, number);
+};
 
-test('a session idle on a background PR wait shows waiting_on_pr, the earliest deadline its PR', () => {
+test('a session idle with a PR subscription shows waiting_on_pr, the last one its PR', () => {
   const t = attentionHarness();
-  const wakes = prWakeStore(t.db);
   t.state('c', 'idle');
-  wakes.put({ session: 'c', ref: prRef(9), until: 'merged', started: 1, deadline: 3 });
-  wakes.put({ session: 'c', ref: prRef(8), until: 'checks', started: 1, deadline: 2 });
+  subscribe(t, 9);
+  subscribe(t, 8);
   t.attention.treeChanged();
   expect(t.summary('c')).toMatchObject({ attention: 'waiting_on_pr', prWait: 8 });
   expect(t.frames).toContainEqual(
@@ -346,8 +351,7 @@ test('a session idle on a background PR wait shows waiting_on_pr, the earliest d
   t.state('c', 'running');
   expect(t.summary('c')).toMatchObject({ attention: 'running', prWait: 8 });
   t.state('c', 'idle');
-  wakes.drop('c', prRef(8));
-  wakes.drop('c', prRef(9));
+  t.db.exec("DELETE FROM pr_watch WHERE session = 'c'");
   t.attention.treeChanged();
   expect(t.summary('c').attention).toBe('idle');
   expect(t.summary('c')).not.toHaveProperty('prWait');
