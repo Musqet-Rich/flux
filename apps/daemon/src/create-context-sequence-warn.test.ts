@@ -239,6 +239,20 @@ test('an unwarned turn a write started leaves the compaction to the next write',
   expect(h.sequence.admit('carry on', 'operator', true)).toBe('start');
 });
 
+// An unwarned turn the harness started (a PR's, say) ends over the threshold: the notes turn, the
+// compaction and the resume turn follow, and the resume turn is gated and routed as that turn was.
+test('an unwarned turn the harness started resumes for its own sources, not as the box', async () => {
+  const h = sequenceHarness();
+  h.read(200_000);
+  expect(await h.sequence.turnEnded({ ...ended, fromSend: false, sources: ['pr'] })).toBe(true);
+  expect(h.delivered.at(-1)?.prompt).toBe(nudgeTexts.nudge(200_000));
+  await end(h, { sources: ['self'] });
+  expect(h.delivered.at(-1)?.prompt).toMatch(/^\/compact /u);
+  await compactTurn(h);
+  expect(h.delivered.at(-1)?.prompt).toBe(nudgeTexts.resume);
+  expect(h.senders.at(-1)).toEqual([]);
+});
+
 test('an exit drops the warning, so the next sequence runs its notes turn', async () => {
   const h = await warned();
   await h.sequence.exited('other');

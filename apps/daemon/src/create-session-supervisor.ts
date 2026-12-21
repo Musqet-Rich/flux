@@ -91,8 +91,10 @@ const turnEnded = async (ctx: Context, mapped: Mapped): Promise<void> => {
   if (ctx.state === 'idle' && ctx.sequence?.active() !== true) return;
   await checkHead(ctx);
   const errored = mapped.turnError === true;
-  const keep =
-    (await ctx.sequence?.turnEnded({ fromSend, unconsumed, errored, self, sources })) ?? false;
+  // A write sent while `checkHead` ran is pending behind the turn too: nothing goes ahead of it.
+  const pending = unconsumed || ctx.queued.length > 0;
+  const end = { fromSend, unconsumed: pending, errored, self, sources };
+  const keep = (await ctx.sequence?.turnEnded(end)) ?? false;
   if (!keep) setState(ctx, 'idle');
 };
 

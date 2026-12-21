@@ -21,7 +21,8 @@ import { wakeQuestion } from './wake-question.ts';
 //   has stopped" (`always`), a notice of the box's own (ADR 0061 § 2.2), under `notifyOnAsk`;
 // - neither box notice rings for a turn in which the agent pushed itself (`push: true` or urgent);
 // - a relay (relay-marks.ts) is judged as today over its notifies, else as an idle;
-// - any other waking turn that ends with no report and no question pushes its reply tail (`always`), a notice of the box's own too;
+// - any other waking turn that ends with no report and no question pushes its reply tail
+//   (`always`), a notice of the box's own too;
 // - any other wake turn's end, and every wake turn's idle, push nothing. A wake turn the operator
 //   joined is judged as today, over the notifies it held back.
 

@@ -26,7 +26,8 @@ export type { ContextSequence, ManagerSent, SequenceHost, SequenceLimits } from 
 // write that would start the next turn while the level is above `nudged`, which is then held, or
 // a turn that ended before a warning could go) runs a notes turn of the daemon's own first. The
 // session is reported `running` from the start to the end of the last turn the daemon sends, so
-// there is one idle, with its push and ring. A manager's `/compact` runs as the compaction step
+// there is one idle, with its push and ring; a warning that missed its turn leaves one more, at
+// that turn's end, before the warning's own turn runs. A manager's `/compact` runs as the compaction step
 // alone (`managerCompact`), with no nudge before it and nothing written or pushed at its end. A
 // `chain` manager is never nudged: its due auto-compact (ADR 0042 § 12) runs as that step alone.
 
@@ -125,7 +126,8 @@ const selfStart = async (s: Seq, end: TurnEnd): Promise<boolean> => {
     s.warned = null;
     return false;
   }
-  if (!end.unconsumed && eligible(s) && heldNow(s) === 0) return begin(s, true);
+  if (!end.unconsumed && eligible(s) && heldNow(s) === 0)
+    return begin(s, true, warned === null ? end.sources : undefined);
   carry(s);
   return false;
 };

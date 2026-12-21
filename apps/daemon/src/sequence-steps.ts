@@ -133,7 +133,9 @@ const sendNudge = (s: Seq, run: Run): Promise<boolean> => {
 // spawns no agent for it; a turn the harness started meanwhile runs first, and the nudge goes as
 // it ends, so that turn's end is never taken for the nudge's.
 // A `chain` manager's due compaction (ADR 0042 § 12) begins the same way with no notes turn.
-const begin = async (s: Seq, resume = false): Promise<boolean> => {
+// `sources`: the ending turn's, when an unwarned turn's end sets the sequence off, so its resume
+// turn is gated and routed as that turn was.
+const begin = async (s: Seq, resume = false, sources?: readonly string[]): Promise<boolean> => {
   const run = sequenceRun.fresh('nudge', levelNow(s));
   run.auto = sequenceRun.managed(s);
   run.resume = resume && !run.auto;
@@ -146,6 +148,7 @@ const begin = async (s: Seq, resume = false): Promise<boolean> => {
     run.notes = warned.notes;
     run.senders = resumeSenders(warned.sources);
   } else if (!run.auto) {
+    if (run.resume && sources !== undefined) run.senders = resumeSenders([sources]);
     await notesFile.exclude(s.host.worktree);
     run.notes = await notesFile.stamp(s.host.worktree);
   }
