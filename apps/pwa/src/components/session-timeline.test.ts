@@ -173,7 +173,7 @@ test("a wake turn's row is a button that opens its rows in place", async () => {
     at(ev('notify', { level: 'done', summary: 'all good' }), 904),
   ];
   const wrapper = mountTimeline(rows);
-  const wake = { seq: 1000, from: 901, until: null, entries: 2, writes: [902], notified: true };
+  const wake = { seq: 1000, from: 901, until: null, entries: 2, writes: [902] };
   await wrapper.setProps({ wakes: [wake] });
   const button = wrapper.get('button.woke');
   expect(button.text()).toBe('Woke for 2 reports');
@@ -187,8 +187,8 @@ test("a wake turn's row is a button that opens its rows in place", async () => {
 });
 
 // A turn of text, tool, text, tool, text logs three `msg.assistant` rows (one per text block), and
-// each renders, in order: drawn live, from a reloaded log, and under a wake turn's fold once the
-// turn has a notify. The spans come from the store's own fold over the log, as the screen's do.
+// each renders, in order: drawn live, from a reloaded log, and under a wake turn's fold, with or
+// without a notify. The spans come from the store's own fold over the log, as the screen's do.
 const splitTurn = (): FluxEvent[] => [
   at(ev('wake', { entries: ['e1'], superseded: [] }), 921),
   at(ev('session.state', { state: 'running' }), 922),
@@ -226,13 +226,13 @@ test('every text block of a turn renders in order, live and reloaded', async () 
   expect(replies(live)).toEqual(['First.', 'Second.', 'Third.']);
 });
 
-test("a wake turn's replies stay folded until its notify, then every one shows", async () => {
+test("a wake turn's replies show under its fold before and after its notify", async () => {
   const before = chat(931);
   const wrapper = mountTimeline(before.rows);
   await wrapper.setProps({ wakes: before.wakes });
   expect(wrapper.find('button.woke').exists()).toBe(true);
-  expect(seqs(wrapper)).toEqual([]);
-  expect(replies(wrapper)).toEqual([]);
+  expect(seqs(wrapper)).toEqual(['925', '928', '931']);
+  expect(replies(wrapper)).toEqual(['First.', 'Second.', 'Third.']);
   await wrapper.setProps(chat(932));
   expect(seqs(wrapper)).toEqual(['925', '928', '931', '932']);
   expect(replies(wrapper)).toEqual(['First.', 'Second.', 'Third.']);

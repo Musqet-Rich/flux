@@ -9,9 +9,11 @@ import { foldToolRuns } from './fold-tool-runs.ts';
 // Folded after foldToolRuns, so a tool run inside the turn stays a fold inside this one; a run
 // never straddles a span's edge, since every row that opens or closes one is not a tool call.
 // The turn's `notify`, `report`, `choices`, `push`, `ask`, answer, offered-file and `open` rows
-// stay outside it, after its row, and so does every reply it wrote when it has a notify or a report (ADR 0063, build slice 1): the agent
-// logs each text block as its own `msg.assistant` row, so a reply split by tool calls is several
-// rows, and keeping only the last would hide the rest of what the manager says to the operator.
+// stay outside it, after its row, and so does every reply it wrote: the agent logs each text
+// block as its own `msg.assistant` row, so a reply split by tool calls is several rows, and every
+// one is the manager talking to the operator. A turn with no notify or report (a Director's, or
+// one whose report lands in a later turn) still keeps them all: text is never folded, only the
+// wake text and tool calls are.
 // Open, the row shows every row of the turn in log order. A message the turn did not take as its
 // own is the operator's: it is never folded, and the span ends at it, whatever the store said.
 // `keepFrom` is the caller's hold, as foldToolRuns': a span with a row from that seq on stays
@@ -32,6 +34,7 @@ export interface WakeFold {
 }
 
 const outside = new Set([
+  'msg.assistant',
   'notify',
   'ask',
   'ask.answered',
@@ -64,11 +67,7 @@ const group = (
   keepFrom: number | null,
 ): (TimelineEntry | WakeFold)[] => {
   if (keepFrom !== null && (run.at(-1)?.seq ?? 0) >= keepFrom) return run;
-  const kept = run.filter(
-    (entry) =>
-      (turn.notified && rowOf(entry, 'msg.assistant')) ||
-      (entry.kind === 'row' && outside.has(entry.row.type)),
-  );
+  const kept = run.filter((entry) => entry.kind === 'row' && outside.has(entry.row.type));
   if (kept.length === run.length) return run;
   return [{ kind: 'wake', seq: turn.seq, entries: run, kept, text: wokeText(turn.entries) }];
 };
