@@ -55,7 +55,11 @@ test('a general reports to the marshal, and learns how wakes work and its role l
   expect(text).toContain('depth 1');
   expect(text).toContain('You report to manager session fm.');
   expect(text).not.toMatch(/flux_ask|flux_notify/u);
-  expect(text).toContain("Answer a child's question with flux_session_send");
+  expect(text).toContain("Answer a child's question with flux_send.");
+  expect(text).toContain(
+    'A message labelled "Broadcast from <session> to N sessions" went to several sessions at ' +
+      'once: act on it yourself and do not relay it to the sessions under you.',
+  );
   expect(text).toContain('How wakes work');
   expect(text).toContain('any needs other than none');
   expect(text).toContain('a restart');

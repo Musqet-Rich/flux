@@ -1,8 +1,8 @@
 import { guards } from '@flux/protocol';
 
 import { DaemonError } from './daemon-error.ts';
-import { managerBroadcast } from './manager-broadcast.ts';
 import { managerReadTool } from './manager-read-tool.ts';
+import { managerSendTool } from './manager-send-tool.ts';
 import type { Control } from './mcp-control.ts';
 
 // The manager tools (ADR 0025): the fleet-control tool set flux-mcp.ts serves when started with
@@ -13,7 +13,7 @@ import type { Control } from './mcp-control.ts';
 // of their own: a fourth release asset would fail every older daemon's exact-file-set manifest
 // check, so no box could update onto it (docs/releases.md).
 
-const { isString, isRecord, isInteger, isOneOf } = guards;
+const { isString, isRecord, isOneOf } = guards;
 
 const tools = [
   managerReadTool.tool,
@@ -51,22 +51,7 @@ const tools = [
       required: ['repo', 'branch', 'harness'],
     },
   },
-  {
-    name: 'flux_session_send',
-    description:
-      "Send a prompt to ANOTHER session's agent (never your own). Its agent runs the text as a user turn; `/clear` alone clears that session's context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting: sent while it is busy, it is queued for then, a later `/compact` replacing it (any message sent during the compaction waits until it ends). `target` is that session's id. If that session's context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.",
-    inputSchema: {
-      type: 'object',
-      properties: {
-        target: { type: 'string', description: "The other session's id." },
-        text: {
-          type: 'string',
-          description: 'The message to send to that session.',
-        },
-      },
-      required: ['target', 'text'],
-    },
-  },
+  managerSendTool.tool,
   {
     name: 'flux_update',
     description:
@@ -83,34 +68,6 @@ const tools = [
         },
       },
       required: ['target'],
-    },
-  },
-  {
-    name: 'flux_session_broadcast',
-    description:
-      'Send the same prompt to SEVERAL other sessions in one call: either `targets`, a list of session ids (duplicates and your own id are dropped), or `children: true`, every unarchived session you opened. Give exactly one. At most 20 targets. Each target is handled exactly as flux_session_send would handle it (same refusals, `/clear` clears, may be held while it compacts), and one refused target does not stop the others. Returns one line per target (sent, held or refused with the reason) and the totals.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        text: {
-          type: 'string',
-          description: 'The message to send to each session.',
-        },
-        targets: {
-          type: 'array',
-          items: { type: 'string' },
-          minItems: 1,
-          maxItems: 20,
-          description: 'The session ids to send to. Omit when using children.',
-        },
-        children: {
-          type: 'boolean',
-          enum: [true],
-          description:
-            'true to send to every unarchived session you opened. Omit when using targets.',
-        },
-      },
-      required: ['text'],
     },
   },
 ];
@@ -189,38 +146,14 @@ const updateSession = async (
   return updatedText(target, result);
 };
 
-// A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
-// size that caused it: it is delivered after, not now. A `/compact` queued for a busy session
-// (ADR 0056) says that.
-const sentText = (target: string, result: unknown): string => {
-  if (isRecord(result) && result['queued'] === 'compact')
-    return `Queued for ${target}: it is busy, so the /compact runs once it is idle with nothing waiting. A later /compact replaces it; you need not resend it.`;
-  const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
-  if (!isRecord(result) || result['deferred'] !== 'context')
-    return `Sent to ${target} (seq ${seq})`;
-  const tokens = isInteger(result['contextTokens'])
-    ? ` (its context is ${Math.round(result['contextTokens'] / 1000)}k tokens)`
-    : '';
-  return `Held for ${target} (seq ${seq}): the session is saving its notes and compacting first${tokens}. Your message is delivered when that is done; you need not resend it.`;
-};
-
 const callTool =
   (control: Control, session: string) =>
   async (name: unknown, args: unknown): Promise<string> => {
     const input = isRecord(args) ? args : {};
     if (name === 'flux_read') return managerReadTool.call(control, session, input);
     if (name === 'flux_open') return openSession(control, session, input);
-    if (name === 'flux_session_send' && isString(input['target']) && isString(input['text'])) {
-      const result = await control({
-        type: 'session.send',
-        session,
-        target: input['target'],
-        text: input['text'],
-      });
-      return sentText(input['target'], result);
-    }
+    if (name === 'flux_send') return managerSendTool.call(control, session, input);
     if (name === 'flux_update') return updateSession(control, session, input);
-    if (name === 'flux_session_broadcast') return managerBroadcast.call(control, session, input);
     throw new DaemonError('bad_params', `unknown or malformed tool ${String(name)}`);
   };
 
