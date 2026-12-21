@@ -16,8 +16,8 @@ import { openDatabase } from '../open-database.ts';
 
 const note = { level: 'info', summary: 'status: s / needs: none / next: n' } as const;
 
-// A busy tree, so the wake turn's end is the silence notice (phone-rule.test.ts), then `fm`'s
-// silent wake turn with `push` logged in it.
+// A busy tree, so the wake turn's end rings nothing of the box's own (phone-rule.test.ts), then
+// `fm`'s silent wake turn with `push` logged in it.
 const silentWake = (t: RouterHarness, push: object): void => {
   t.setState('c', 'running');
   t.turn('g', { provenance: ['wake'], notifies: [note] });
@@ -62,10 +62,11 @@ test('a flux_push, then the turn ends: exactly one ring', async () => {
   expect(await offered(t)).toEqual(['push: CI is down']);
 });
 
-test('a push the box did not ring leaves the silence notice to ring', async () => {
+// ADR 0063 § 8: a silent wake turn's end is the agent's to push, so nothing else rings for it.
+test('a push the box did not ring leaves nothing to ring at the turn end', async () => {
   const t = routerHarness();
   silentWake(t, { text: 'CI is down', notPushed: true });
-  expect(await offered(t)).toEqual(['notify: All waiting on CI.']);
+  expect(await offered(t)).toEqual([]);
 });
 
 test('in quiet hours the held flux_push is the one that rings when they end', async () => {

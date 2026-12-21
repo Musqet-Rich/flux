@@ -38,7 +38,7 @@ export interface RouterOverrideOptions extends Pick<
   'sessions' | 'inbox' | 'log' | 'marks'
 > {
   settings: { get: () => FluxSettings };
-  parts: Pick<Parts, 'write' | 'closed' | 'unrecord'>;
+  parts: Pick<Parts, 'write' | 'closed'>;
   live: () => boolean;
   sinks: () => RouterSinks | null;
   // § 10's folding of the pushes it sends (create-push-fold.ts); each goes at once without one.
@@ -55,10 +55,7 @@ const guarded = (what: string, run: () => void): void => {
 
 // A routing switch: a turn half-seen is never routed, and none judged before it is judged after.
 const forgetAll = (o: RouterOverrideOptions): void => {
-  for (const s of o.sessions.list()) {
-    o.parts.closed(s.session);
-    o.parts.unrecord(s.session);
-  }
+  for (const s of o.sessions.list()) o.parts.closed(s.session);
 };
 
 export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
@@ -86,7 +83,6 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
   return {
     archived: (session, by) => {
       run(`archive ${session}`, () => {
-        o.parts.unrecord(session);
         override.archived(sides, session, by);
       });
     },
@@ -97,7 +93,6 @@ export const routerOverride = (o: RouterOverrideOptions): RouterOverride => {
     },
     unchaining: (change, note) => {
       run('unchain', () => {
-        for (const s of change.unchained) o.parts.unrecord(s);
         override.unchaining(sides, change, note);
       });
     },

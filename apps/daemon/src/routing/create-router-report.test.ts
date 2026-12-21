@@ -40,7 +40,6 @@ const cells = reportPayload.kinds.flatMap((kind) =>
 test.each(cells)("a Builder's $kind report with needs $needs wakes its Lead: $wakes", (cell) => {
   const t = routerHarness(true, quietRig.create().options);
   reported(t, 'c', fromG(t), cell);
-  // The idle lane leaves a typed verdict as it is: no flag, and no waking from it.
   expect(t.entries('g').map((e) => [e.child, e.waking, e.idle])).toEqual([
     ['c', cell.wakes, false],
   ]);
@@ -97,10 +96,9 @@ test('an unreported managed turn wakes its manager exactly once', () => {
   const rig = quietRig.create();
   const t = routerHarness(true, rig.options);
   t.turn('c', { ...fromG(t), replies: ['Stopped here.'] });
-  t.router.quietChanged('c');
   t.router.exited('c', false);
   rig.advance(2 * 60 * 60_000);
-  expect(shape(t, 'g')).toEqual([['c', 'stopped', true, true]]);
+  expect(shape(t, 'g')).toEqual([['c', 'stopped', true, false]]);
   expect(t.routed('c')).toHaveLength(1);
   // Left active by an open task, its `stopped` is the one wake: no later `idle` follows it.
   const u = routerHarness(true, rig.options);
@@ -148,16 +146,15 @@ test("an operator-only turn's typed note spends the arm only when it wakes", () 
   const t = routerHarness();
   t.setState('c2', 'running');
   const chat = () => ({ provenance: ['operator'], writes: [t.op('merged')] });
-  const doneNotify = [{ level: 'done' as const, summary: 'status: ok / needs: none / next: -' }];
   const ask = (): void => {
     reported(t, 'g', { provenance: ['wake'] }, { kind: 'question', needs: 'manager' });
   };
   ask();
   reported(t, 'c', chat(), { kind: 'progress', needs: 'none' });
-  t.turn('c', { ...chat(), notifies: doneNotify });
+  t.turn('c', { ...chat(), replies: ['Merged.'] });
   ask();
   reported(t, 'c', chat(), { kind: 'done', needs: 'none' });
-  t.turn('c', { ...chat(), notifies: doneNotify });
+  t.turn('c', { ...chat(), replies: ['Merged.'] });
   expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
     ['note', false],
     ['note', true],
@@ -172,7 +169,7 @@ test('the need is marked before a long status, so the clip never cuts it off', (
   expect(t.entries('g')[0]?.text).toMatch(/^progress \(needs: the operator \(pass it up\)\): x/u);
 });
 
-test("a Lead's progress report is digest, and late completion never judges that turn again", () => {
+test("a Lead's progress report is digest, and its subtree going quiet adds nothing", () => {
   const t = routerHarness(true, quietRig.create().options);
   t.setState('c', 'running');
   reported(t, 'g', { provenance: ['wake'] }, { kind: 'progress', needs: 'none' });
@@ -181,17 +178,12 @@ test("a Lead's progress report is digest, and late completion never judges that 
   expect(t.entries('fm').map((e) => [e.child, e.kind, e.waking])).toEqual([['g', 'info', false]]);
 });
 
-// ADR 0063 § 7: a PR subscription changes nothing for a typed report. Its progress is digest with
-// no idle flag, its done still wakes, and its unreported turn still wakes once.
-test("a subscribed Builder's reports wake by the table alone", () => {
-  const rig = quietRig.create();
-  const t = routerHarness(true, { ...rig.options, subscribed: () => true });
-  reported(t, 'c', fromG(t), { kind: 'progress', needs: 'none' });
-  reported(t, 'c', fromG(t), { kind: 'done', needs: 'none' });
-  t.turn('c', fromG(t));
-  expect(shape(t, 'g')).toEqual([
-    ['c', 'info', false, false],
-    ['c', 'done', true, false],
-    ['c', 'stopped', true, true],
-  ]);
+// ADR 0063 § 5.2: a `chain` manager's silent turn wakes its parent once, as a captain's does,
+// whether or not its subtree is still at work.
+test("a Lead's unreported turn wakes the Director once, its subtree busy or not", () => {
+  const t = routerHarness(true, quietRig.create().options);
+  t.setState('c', 'running');
+  t.turn('g', { provenance: ['wake'], replies: ['Waiting on c.'] });
+  t.setState('c', 'idle');
+  expect(t.entries('fm').map((e) => [e.child, e.kind, e.waking])).toEqual([['g', 'stopped', true]]);
 });

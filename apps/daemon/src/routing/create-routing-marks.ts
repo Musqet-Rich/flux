@@ -1,17 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-// Two flags per session the router keeps across a restart (ADR 0042 § 12), in `routing_marks`.
-// `pending`: a question of the session's (a `blocked`, or a `needs:` other than `none`, in a
-// notify) was routed, and no send or answer has reached it since, so its next one is a § 19
-// repeat. `armed`: a `chain` manager's last turn that was not `operator`-only or `self` ended on a
-// new question, so the next `done` note from an `operator`-only turn below it wakes it, once (§ 5).
+// What the router keeps per session across a restart (ADR 0042 § 12), in `routing_marks`.
+// `armed`: a `chain` manager's last turn that was not `operator`-only or `self` asked something,
+// so the next `done` note from an `operator`-only turn below it wakes it, once (§ 5).
 // `relayed_by`: a field marshal's (or an orphan's) turn with `operator` provenance sent to the
 // session, so that manager's next wake turn carrying an entry from its subtree is a relay (§ 13).
-// `late_turn`: a `chain` manager's last judged turn for § 6's late completion (late-record.ts).
-// `idle_pending`: a routed captain's late `idle` waiting (idle-watch.ts): 1, or 2 from before the
-// `batch` mode went (ADR 0063 § 5.1), which reads the same.
+// An older build's `question_pending`, `late_turn` and `idle_pending` columns (§ 19's repeats,
+// § 6's late completion, § 22's late `idle`) are no longer read or written (ADR 0063 § 5.2).
 
-export type Mark = 'pending' | 'armed';
+export type Mark = 'armed';
 
 export interface RoutingMarks {
   has: (session: string, mark: Mark) => boolean;
@@ -19,42 +16,12 @@ export interface RoutingMarks {
   // The manager whose operator turn sent to the session, its relay not yet carried; null for none.
   relayOf: (session: string) => string | null;
   setRelay: (session: string, manager: string | null) => void;
-  // The manager's late-completion record, as JSON; null for none. `lateSessions` lists those with
-  // one.
-  late: (session: string) => string | null;
-  setLate: (session: string, json: string | null) => void;
-  lateSessions: () => string[];
-  // Whether a late `idle` waits for the session; `idleSessions` lists those with one.
-  setIdlePending: (session: string, pending: boolean) => void;
-  idleSessions: () => string[];
-  // Both flags go: the session was archived or unarchived, so nothing it asked is pending.
+  // Every mark goes: the session was archived or unarchived.
   forget: (session: string) => void;
 }
 
-const columns: Record<Mark, string> = { pending: 'question_pending', armed: 'done_armed' };
-
-// § 22's waiting late `idle`, kept across a restart; clearing never makes a row.
-const idleStatements = (
-  db: DatabaseSync,
-  set: ReturnType<DatabaseSync['prepare']>,
-): Pick<RoutingMarks, 'setIdlePending' | 'idleSessions'> => {
-  const clear = db.prepare('UPDATE routing_marks SET idle_pending = NULL WHERE session = ?');
-  const list = db.prepare(
-    'SELECT session FROM routing_marks WHERE idle_pending IS NOT NULL ORDER BY session',
-  );
-  return {
-    setIdlePending: (session, pending) => {
-      if (pending) set.run(session, 1);
-      else clear.run(session);
-    },
-    idleSessions: () => list.all().map((row) => String(row['session'])),
-  };
-};
-
 export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
-  const read = db.prepare(
-    'SELECT question_pending, done_armed FROM routing_marks WHERE session = ?',
-  );
+  const read = db.prepare('SELECT done_armed FROM routing_marks WHERE session = ?');
   const write = (column: string) =>
     db.prepare(
       `INSERT INTO routing_marks (session, ${column}) VALUES (?, ?)
@@ -63,19 +30,11 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
   const forget = db.prepare('DELETE FROM routing_marks WHERE session = ?');
   const relayOf = db.prepare('SELECT relayed_by FROM routing_marks WHERE session = ?');
   const relay = write('relayed_by');
-  const writes = { pending: write(columns.pending), armed: write(columns.armed) };
-  const late = db.prepare('SELECT late_turn FROM routing_marks WHERE session = ?');
-  const setLate = write('late_turn');
-  // Clearing never makes a row for a session that has none.
-  const clearLate = db.prepare('UPDATE routing_marks SET late_turn = NULL WHERE session = ?');
-  const idles = idleStatements(db, write('idle_pending'));
-  const lateSessions = db.prepare(
-    'SELECT session FROM routing_marks WHERE late_turn IS NOT NULL ORDER BY session',
-  );
+  const armed = write('done_armed');
   return {
-    has: (session, mark) => read.get(session)?.[columns[mark]] === 1,
-    set: (session, mark, on) => {
-      writes[mark].run(session, on ? 1 : 0);
+    has: (session) => read.get(session)?.['done_armed'] === 1,
+    set: (session, _mark, on) => {
+      armed.run(session, on ? 1 : 0);
     },
     relayOf: (session) => {
       const by = relayOf.get(session)?.['relayed_by'];
@@ -84,16 +43,6 @@ export const createRoutingMarks = (db: DatabaseSync): RoutingMarks => {
     setRelay: (session, manager) => {
       relay.run(session, manager);
     },
-    late: (session) => {
-      const json = late.get(session)?.['late_turn'];
-      return typeof json === 'string' ? json : null;
-    },
-    setLate: (session, json) => {
-      if (json === null) clearLate.run(session);
-      else setLate.run(session, json);
-    },
-    lateSessions: () => lateSessions.all().map((row) => String(row['session'])),
-    ...idles,
     forget: (session) => {
       forget.run(session);
     },
