@@ -24,7 +24,11 @@ beforeEach(async () => {
     path: socketPath,
     handle: (request) => {
       requests.push(request);
-      return Promise.resolve(request.type === 'push' ? { pushed: requests.length === 1 } : {});
+      if (request.type !== 'push') return Promise.resolve({});
+      return Promise.resolve({
+        pushed: request.text !== 'still down',
+        held: request.text === 'night',
+      });
     },
   });
   await control.listen();
@@ -77,11 +81,16 @@ test('choices and a push are forwarded, and the push says whether it rang', asyn
   expect(pushed.content[0]?.text).toBe('Pushed.');
   const held = await use([], 'flux_push', { text: 'still down' });
   expect(held.content[0]?.text).toContain('Not pushed');
+  const night = await use([], 'flux_push', { text: 'night' });
+  expect(night.content[0]?.text).toBe(
+    'Held for quiet hours; it will ring when they end, and it is on the feed.',
+  );
   const shown = await use(['--chain'], 'flux_choices', { options: ['Yes', 'No'] });
   expect(shown.content[0]?.text).toBe('Choices shown.');
   expect(requests).toEqual([
     { type: 'push', session: 'd', text: 'prod is down' },
     { type: 'push', session: 'd', text: 'still down' },
+    { type: 'push', session: 'd', text: 'night' },
     { type: 'choices', session: 'd', options: ['Yes', 'No'] },
   ]);
 });
@@ -89,7 +98,8 @@ test('choices and a push are forwarded, and the push says whether it rang', asyn
 test.each([
   ['flux_choices', { options: [] }, 'options must be 1 to 6 different answers'],
   ['flux_choices', { options: ['a', 'a'] }, 'options must be 1 to 6 different answers'],
-  ['flux_push', { text: ' ' }, 'text is required'],
+  ['flux_push', { text: ' ' }, 'text is required, at most 500 characters'],
+  ['flux_push', { text: 'x'.repeat(501) }, 'text is required, at most 500 characters'],
 ])('a bad %s %j is refused and nothing is sent', async (name, input, message) => {
   const result = await use([], name, input);
   expect(result.isError).toBe(true);

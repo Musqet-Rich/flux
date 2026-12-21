@@ -51,6 +51,7 @@ const setup = async (settings: Settings = {}) => {
     log,
     sessions,
     pushSlot: schedule.pushSlot,
+    pushHeld: schedule.holding,
     emit: (event: Parameters<typeof notifier.notify>[0]) => {
       ringing.push(notifier.notify(event).sent);
     },
@@ -59,7 +60,7 @@ const setup = async (settings: Settings = {}) => {
   const call = async (text: string) => {
     const result = operatorCall.push(options, { type: 'push', session: 'd', text });
     await Promise.all(ringing);
-    return result.pushed;
+    return result.held ? 'held' : result.pushed;
   };
   return { call, sent, clock, schedule };
 };
@@ -79,7 +80,7 @@ test('quiet hours hold a flux_push, and it rings when they end', async () => {
   const { call, sent, clock, schedule } = await setup({
     quietHours: { from: '11:00', to: '13:00' },
   });
-  expect(await call('disk full')).toBe(true);
+  expect(await call('disk full')).toBe('held');
   await schedule.tick();
   expect(sent).toEqual([]);
   clock.now = noon + 61 * minute;

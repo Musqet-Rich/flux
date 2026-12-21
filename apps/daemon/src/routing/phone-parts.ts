@@ -25,7 +25,8 @@ export const phoneParts = (
     const t = tallies.get(session);
     if (t?.open !== true) return null;
     const sources = turnSources.sourcesOf(o, session, t);
-    return { sources, notifies: t.notifies, outcome: () => routeTurn.outcome(o, session, t) };
+    const { notifies, pushed } = t;
+    return { sources, notifies, pushed, outcome: () => routeTurn.outcome(o, session, t) };
   };
   return {
     ...phoneRule({ ...o, peek }),

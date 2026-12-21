@@ -15,7 +15,8 @@ import { hasManager } from './tree/has-manager.ts';
 // A push takes the session's plain push slot (ADR 0061 § 1.4, create-push-schedule.ts): one per
 // 5 minutes, and none while the operator's `notifyOnAsk` is off. One that gets no slot is logged
 // `notPushed`, to the feed only, and the agent is told. The notifier (create-notifier.ts) pushes
-// the rest as "needs you", held in quiet hours until they end. A slot taken for a push that then
+// the rest as "needs you", held in quiet hours or a mute until they end; one logged then is marked
+// `held`, so the feed and the agent are not told it rang. A slot taken for a push that then
 // fails to log is given back, since nothing rang.
 
 export interface OperatorCallOptions {
@@ -25,6 +26,9 @@ export interface OperatorCallOptions {
   // Takes the session's plain push slot and returns what gives it back, or null when it may not
   // ring now. Absent, every push rings.
   pushSlot?: (session: string) => (() => void) | null;
+  // Whether a "needs you" push is held now, by quiet hours or a mute (create-push-schedule.ts
+  // `holding`): one that may ring is logged `held`. Absent, none is.
+  pushHeld?: () => boolean;
 }
 
 type ChoicesRequest = Extract<ControlRequest, { type: 'choices' }>;
@@ -45,11 +49,20 @@ const choices = (options: OperatorCallOptions, request: ChoicesRequest): void =>
   options.emit(options.log.append(request.session, { type: 'choices', payload }));
 };
 
-// Whether the push rings, for the agent to read.
-const push = (options: OperatorCallOptions, request: PushRequest): { pushed: boolean } => {
+// Whether the push rings, and whether it waits for quiet hours or a mute to end, for the agent to
+// read.
+const push = (
+  options: OperatorCallOptions,
+  request: PushRequest,
+): { pushed: boolean; held: boolean } => {
   refuseManaged(options, request.session, 'flux_push');
   const back = options.pushSlot?.(request.session);
-  const payload = { text: request.text, ...(back === null ? { notPushed: true } : {}) };
+  const held = back !== null && options.pushHeld?.() === true;
+  const payload = {
+    text: request.text,
+    ...(back === null ? { notPushed: true } : {}),
+    ...(held ? { held: true } : {}),
+  };
   let event: FluxEvent;
   try {
     event = options.log.append(request.session, { type: 'push', payload });
@@ -58,7 +71,7 @@ const push = (options: OperatorCallOptions, request: PushRequest): { pushed: boo
     throw error;
   }
   options.emit(event);
-  return { pushed: back !== null };
+  return { pushed: back !== null, held };
 };
 
 export const operatorCall: { choices: typeof choices; push: typeof push } = { choices, push };

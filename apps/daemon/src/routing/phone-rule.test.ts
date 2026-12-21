@@ -247,7 +247,7 @@ const brittle = (t: RouterHarness) => {
     if (state.broken) throw new TypeError('store gone');
     return treeIndex(t.sessions);
   };
-  const turn = { sources: ['wake'], notifies: [], outcome: (): undefined => {} };
+  const turn = { sources: ['wake'], notifies: [], pushed: false, outcome: (): undefined => {} };
   const marks = createRoutingMarks(openDatabase(':memory:'));
   const quiet = { held: () => false, tasks: () => false };
   const rule = phoneRule({

@@ -33,8 +33,26 @@ const supervisorWith = (refusal: string | null): Supervisor => ({
   managerCompact: () => Promise.resolve(0),
 });
 
+// The handler's options this file never reaches.
+const unused = {
+  pairingUrl: () => 'u',
+  revokeDevice: () => Promise.resolve(),
+  openSession: () => Promise.reject(new Error('unused')),
+  archiveSession: () => Promise.resolve(),
+  clearSession: () => Promise.reject(new Error('unused')),
+  renameSession: () => {
+    throw new Error('unused');
+  },
+  getAgents: () => [],
+};
+
 // `slots` are what the session's plain push slot answers, in order: true rings, false does not.
-const setup = (refusal: string | null = null, slots: boolean[] = [], failAppend = false) => {
+const setup = (
+  refusal: string | null = null,
+  slots: boolean[] = [],
+  failAppend = false,
+  held = false,
+) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -67,15 +85,8 @@ const setup = (refusal: string | null = null, slots: boolean[] = [], failAppend 
         : () => {
             given.back += 1;
           },
-    pairingUrl: () => 'u',
-    revokeDevice: () => Promise.resolve(),
-    openSession: () => Promise.reject(new Error('unused')),
-    archiveSession: () => Promise.resolve(),
-    clearSession: () => Promise.reject(new Error('unused')),
-    renameSession: () => {
-      throw new Error('unused');
-    },
-    getAgents: () => [],
+    pushHeld: () => held,
+    ...unused,
   });
   const logged = (session: string, type: string) =>
     log
@@ -99,15 +110,34 @@ test('a flux_push with a slot is logged to ring; one without is logged notPushed
   const { handle, emitted, logged } = setup(null, [true, false]);
   await expect(handle({ type: 'push', session: 'd', text: 'prod is down' })).resolves.toEqual({
     pushed: true,
+    held: false,
   });
   await expect(handle({ type: 'push', session: 'd', text: 'still down' })).resolves.toEqual({
     pushed: false,
+    held: false,
   });
   expect(logged('d', 'push')).toEqual([
     { text: 'prod is down' },
     { text: 'still down', notPushed: true },
   ]);
   expect(emitted).toEqual(['push', 'push']);
+});
+
+test('a flux_push in quiet hours is logged held, and the agent is told', async () => {
+  const { handle, logged } = setup(null, [true, false], false, true);
+  await expect(handle({ type: 'push', session: 'd', text: 'night' })).resolves.toEqual({
+    pushed: true,
+    held: true,
+  });
+  // One past the limit is not held: it never rings.
+  await expect(handle({ type: 'push', session: 'd', text: 'again' })).resolves.toEqual({
+    pushed: false,
+    held: false,
+  });
+  expect(logged('d', 'push')).toEqual([
+    { text: 'night', held: true },
+    { text: 'again', notPushed: true },
+  ]);
 });
 
 test('a push that fails to log gives its slot back, since nothing rang', async () => {

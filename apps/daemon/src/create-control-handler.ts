@@ -33,6 +33,8 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
   // The same for a plain push (ADR 0061 § 1.4), one per 5 minutes; null too when the push could
   // not go at all (`notifyOnAsk` off, a routed child). Absent, every push request pushes.
   pushSlot?: (session: string) => (() => void) | null;
+  // Whether a "needs you" push would be held now (quiet hours or a mute), so a flux_push says so.
+  pushHeld?: () => boolean;
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;

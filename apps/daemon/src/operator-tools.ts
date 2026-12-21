@@ -38,7 +38,10 @@ const push = {
   inputSchema: {
     type: 'object',
     properties: {
-      text: { type: 'string', description: 'What the operator needs to know, in a sentence.' },
+      text: {
+        type: 'string',
+        description: `What the operator needs to know, in a sentence; at most ${limits.pushLength} characters.`,
+      },
     },
     required: ['text'],
   },
@@ -63,16 +66,26 @@ const parseChoices = (args: unknown): ChoicesPayload => {
 
 const parsePush = (args: unknown): string => {
   const text = isRecord(args) ? args['text'] : undefined;
-  if (!isString(text) || text.trim() === '')
-    throw new DaemonError('bad_params', 'text is required');
+  if (!isString(text) || !operatorPayloads.typedPush({ text })) {
+    throw new DaemonError(
+      'bad_params',
+      `text is required, at most ${limits.pushLength} characters; put the detail in your reply`,
+    );
+  }
   return text;
 };
 
-// What the agent reads back: whether its push rang, or why it went to the feed only.
-const pushed = (result: unknown): string =>
-  isRecord(result) && result['pushed'] === false
-    ? 'Not pushed: this session already pushed in the last 5 minutes, or the operator has pushes off. It is on the feed.'
-    : 'Pushed.';
+// What the agent reads back: whether its push rang, waits for quiet hours, or went to the feed
+// only, and why.
+const pushed = (result: unknown): string => {
+  if (isRecord(result) && result['pushed'] === false) {
+    return 'Not pushed: this session already pushed in the last 5 minutes, or the operator has pushes off. It is on the feed.';
+  }
+  if (isRecord(result) && result['held'] === true) {
+    return 'Held for quiet hours; it will ring when they end, and it is on the feed.';
+  }
+  return 'Pushed.';
+};
 
 const call =
   (control: Control, session: string) =>

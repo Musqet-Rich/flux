@@ -94,6 +94,10 @@ test('choices list their options; a push warns and says whether it rang', () => 
     tone: 'warn',
     pushed: true,
   });
+  expect(describeEvent(ev('push', { text: 'night', held: true }))).toMatchObject({
+    text: 'Push held for quiet hours: night',
+    pushed: true,
+  });
   expect(describeEvent(ev('push', { text: 'again', notPushed: true }))).toMatchObject({
     text: 'Push not sent (feed only): again',
     pushed: false,

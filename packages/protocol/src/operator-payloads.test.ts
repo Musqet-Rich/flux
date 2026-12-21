@@ -38,9 +38,18 @@ test('takes in a push that says something', () => {
   expect(eventPayloads.push({ text: 'held', notPushed: true })).toBe(true);
 });
 
-test('refuses a blank push at the box, but a device still reads it', () => {
-  expect(typedPush({ text: ' ' })).toBe(false);
-  expect(eventPayloads.push({ text: ' ' })).toBe(true);
+test.each([[' '], ['x'.repeat(limits.pushLength + 1)]])(
+  'refuses a push of %j at the box, but a device still reads it',
+  (text) => {
+    expect(typedPush({ text })).toBe(false);
+    expect(eventPayloads.push({ text })).toBe(true);
+  },
+);
+
+test('takes in a push of exactly the longest text, and reads a held one', () => {
+  expect(typedPush({ text: 'x'.repeat(limits.pushLength) })).toBe(true);
+  expect(eventPayloads.push({ text: 'x', held: true })).toBe(true);
+  expect(eventPayloads.push({ text: 'x', held: 'yes' })).toBe(false);
 });
 
 test.each([[{}], [{ text: 1 }], [{ text: 'x', notPushed: 'yes' }], ['x']])(

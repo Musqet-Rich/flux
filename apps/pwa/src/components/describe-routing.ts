@@ -19,6 +19,12 @@ const note = (text: string, tone: EventView['tone'] = null): EventView => ({
 // The tier as the box sends it, a loose string; one this build does not know is shown as sent.
 const tiers: Record<string, string> = { director: 'Director', lead: 'Lead', builder: 'Builder' };
 
+// What became of a `push`: sent to the feed only, held for quiet hours or a mute, or rung.
+const pushHow = (notPushed: boolean, held: boolean): string => {
+  if (notPushed) return 'Push not sent (feed only)';
+  return held ? 'Push held for quiet hours' : 'Pushed to your phone';
+};
+
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 export const describeRouting = (event: KnownEvent): EventView | null => {
@@ -44,8 +50,8 @@ export const describeRouting = (event: KnownEvent): EventView | null => {
   }
   if (event.type === 'choices') return note(`Quick replies: ${event.payload.options.join(' · ')}`);
   if (event.type === 'push') {
-    const { text, notPushed } = event.payload;
-    const how = notPushed === true ? 'Push not sent (feed only)' : 'Pushed to your phone';
+    const { text, notPushed, held } = event.payload;
+    const how = pushHow(notPushed === true, held === true);
     return { ...note(`${how}: ${text}`, 'warn'), pushed: notPushed !== true };
   }
   if (event.type === 'escalated') {

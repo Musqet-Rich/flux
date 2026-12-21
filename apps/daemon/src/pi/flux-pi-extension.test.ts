@@ -167,7 +167,9 @@ test('flux_choices and flux_push carry the shared definitions and forward their 
     { type: 'push', session: 's1', text: 'again' },
   ]);
   await expect(tool('flux_choices').execute('t4', { options: [] })).rejects.toThrow('options must');
-  await expect(tool('flux_push').execute('t5', { text: '' })).rejects.toThrow('text is required');
+  await expect(tool('flux_push').execute('t5', { text: '' })).rejects.toThrow(
+    'text is required, at most 500',
+  );
   expect(seen).toHaveLength(3);
 });
 
