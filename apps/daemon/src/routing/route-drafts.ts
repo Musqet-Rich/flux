@@ -89,11 +89,12 @@ const replied = (f: TurnFacts, base: TurnOutcome): boolean =>
 
 const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => {
   const [ancestor = ''] = f.plan.targets;
-  const spent = f.armed && replied(f, base);
   const asks = ['blocked', 'needs'].includes(base.kind) && base.asked !== 'repeat';
-  // A typed report wakes by its kind and needs alone on every turn (ADR 0063 § 5.1); R1's arm is
-  // the notify path's.
-  const waking = base.typed === true ? base.waking : spent || asks || base.kind === 'crashed';
+  // A typed report wakes by its kind and needs alone on every turn (ADR 0063 § 5.1), and spends
+  // the arm only when it wakes; R1's arm deciding the wake is the notify path's.
+  const typed = base.typed === true;
+  const spent = f.armed && (typed ? base.waking : replied(f, base));
+  const waking = typed ? base.waking : spent || asks || base.kind === 'crashed';
   const limit = f.tally.limited ? `, ${limitWords}` : '';
   const words = `${base.kind}, on the operator's turn${limit}`;
   const notes = [noteOf(ancestor, waking, words, base.text, extra)];

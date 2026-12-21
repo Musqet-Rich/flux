@@ -142,6 +142,30 @@ test.each([
   expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([['note', wakes]]);
 });
 
+// A typed note spends its ancestor's arm only when it wakes: plain progress keeps it, so the
+// operator's later done still wakes the manager that asked.
+test("an operator-only turn's typed note spends the arm only when it wakes", () => {
+  const t = routerHarness();
+  t.setState('c2', 'running');
+  const chat = () => ({ provenance: ['operator'], writes: [t.op('merged')] });
+  const doneNotify = [{ level: 'done' as const, summary: 'status: ok / needs: none / next: -' }];
+  const ask = (): void => {
+    reported(t, 'g', { provenance: ['wake'] }, { kind: 'question', needs: 'manager' });
+  };
+  ask();
+  reported(t, 'c', chat(), { kind: 'progress', needs: 'none' });
+  t.turn('c', { ...chat(), notifies: doneNotify });
+  ask();
+  reported(t, 'c', chat(), { kind: 'done', needs: 'none' });
+  t.turn('c', { ...chat(), notifies: doneNotify });
+  expect(t.entries('g').map((e) => [e.kind, e.waking])).toEqual([
+    ['note', false],
+    ['note', true],
+    ['note', true],
+    ['note', false],
+  ]);
+});
+
 test('the need is marked before a long status, so the clip never cuts it off', () => {
   const t = routerHarness(true, quietRig.create().options);
   reported(t, 'c', fromG(t), { kind: 'progress', needs: 'operator', status: 'x'.repeat(700) });
