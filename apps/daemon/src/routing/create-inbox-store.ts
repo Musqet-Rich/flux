@@ -5,6 +5,7 @@ import type { Merged } from './coalesce-entry.ts';
 import { coalesceEntry } from './coalesce-entry.ts';
 import type { EntryState, InboxEntry, NewEntry } from './inbox-entry.ts';
 import { inboxRow } from './inbox-row.ts';
+import { upKinds } from './up-kinds.ts';
 
 // The `chain` managers' inboxes (ADR 0042 § 7), in the `inbox` table. Store only: the router
 // (S2-11) adds entries and delivery (S2-12) moves them. An entry is written only for a `chain`
@@ -42,8 +43,8 @@ export interface InboxStore {
   settle: (manager: string, wakeSeq: number, outcome: WakeOutcome) => InboxEntry[];
   // One entry, in any state; null when there is none.
   find: (manager: string, id: string) => InboxEntry | null;
-  // § 11's storm: `child`'s queued waking entries other than asks drop to digest, in every inbox.
-  // Returns those demoted.
+  // § 11's storm: `child`'s queued waking entries other than asks, `stuck` and `paused`
+  // (up-kinds.ts) drop to digest, in every inbox. Returns those demoted.
   demote: (child: string) => InboxEntry[];
   // The entry went to the phone; false when it was no longer `queued` or `in_flight`.
   escalate: (manager: string, id: string) => boolean;
@@ -72,6 +73,9 @@ export interface InboxStore {
 }
 
 const open = `state IN ('queued', 'in_flight')`;
+// The kinds a storm never demotes: asks, and the needs gone up a chain (up-kinds.ts). Fixed
+// words, never input.
+const undemoted = ['ask', ...upKinds].map((k) => `'${k}'`).join(', ');
 
 // Settled, and not bound to its manager's latest wake: those rows stay whatever their age, since
 // the latest delivery (wake-question.ts) reads the highest `wake_seq` (slice gap G3).
@@ -150,7 +154,8 @@ const overrideStatements = (db: DatabaseSync) => ({
   find: db.prepare('SELECT * FROM inbox WHERE manager = ? AND id = ?'),
   demote: db.prepare(
     `UPDATE inbox SET waking = 0, updated_at = ?
-      WHERE child = ? AND state = 'queued' AND waking = 1 AND kind <> 'ask' RETURNING *`,
+      WHERE child = ? AND state = 'queued' AND waking = 1
+        AND kind NOT IN (${undemoted}) RETURNING *`,
   ),
   drop: db.prepare(
     `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE manager = ? AND id = ? AND ${open}`,

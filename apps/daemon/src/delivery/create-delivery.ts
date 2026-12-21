@@ -412,6 +412,23 @@ const coreOf = (options: DeliveryOptions): Core => {
   return { log, sessions, inbox, settings, flush, hold, now, schedule, storms, pause, ...state };
 };
 
+// The process's exit: a crash nobody caused during a started wake turn fails it, even if the turn
+// carries on; and whether a crash now is a paced wake's, which marks the manager `down`.
+const exitCalls = (c: Core): Pick<Delivery, 'exited' | 'pagesDown'> => ({
+  exited: (session, caused) => {
+    const b = c.paces.get(session)?.binding;
+    if (!caused && b?.started === true) b.crashed = true;
+  },
+  // Mirrors the page's own gates: a failing end (not cut short by the operator), not a ride, with
+  // routing live (escalation.down) and the manager still chained and not archived (managerDown).
+  pagesDown: (session) => {
+    const b = c.paces.get(session)?.binding ?? null;
+    if (!isOpen(c) || !routingOn(c) || b === null || b.ride || b.cutShort) return false;
+    const r = recordOf(c.sessions, session);
+    return r?.chain === true && !r.archived;
+  },
+});
+
 export const createDelivery = (options: DeliveryOptions): Delivery => {
   const c = coreOf(options);
   return {
@@ -444,11 +461,7 @@ export const createDelivery = (options: DeliveryOptions): Delivery => {
     },
     ...holdCalls(c),
     live: () => isOpen(c),
-    // A crash nobody caused during a started wake turn fails it, even if the turn carries on.
-    exited: (session, caused) => {
-      const b = c.paces.get(session)?.binding;
-      if (!caused && b?.started === true) b.crashed = true;
-    },
+    ...exitCalls(c),
     resumeAll: () => {
       resumeAll(c);
     },

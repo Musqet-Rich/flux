@@ -17,6 +17,7 @@ test("the schedule gives a routed child no plain push slot, from the router's an
     push: createPushStore(db),
     settings: createSettingsStore({ db, reposDir: '/r' }),
     router,
+    delivery: { pagesDown: () => false },
   } as unknown as Services;
   const { pushes } = await openNotifier(services, 'mailto:ops@example.com', () => {
     throw new Error('unused');

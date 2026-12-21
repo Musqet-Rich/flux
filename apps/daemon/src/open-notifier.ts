@@ -58,6 +58,7 @@ export const openNotifier = async (
     answering: answersOperator(pool),
     viewing: presence.viewing,
     timing: pushes,
+    pagesDown: services.delivery.pagesDown,
   });
   const notifier: Notifier = { ...sender, push: boxPush(pushes.offer) };
   return { notifier, presence, pushes };
