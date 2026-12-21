@@ -52,6 +52,7 @@ test('a record is written whole and read back, and a stale one tells nobody', ()
       {
         session: 'b',
         tasks: [{ description: 'review', agentType: 'Explore' }],
+        asking: true as const,
         idle: false,
         running: false,
       },

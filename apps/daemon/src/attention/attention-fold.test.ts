@@ -60,3 +60,20 @@ test('a report latches by its kind: blocked and question for an unrouted session
   expect(attentionFold(set, reportOf('done'), reportContext(false))).toEqual(clear);
   expect(attentionFold(set, reportOf('progress'), reportContext(false))).toBe(set);
 });
+
+const pushOf = (payload: { text: string; held?: boolean }): KnownEvent => ({
+  seq: 4,
+  ts: '2026-12-21T10:00:00.000Z',
+  session: 'c',
+  type: 'push',
+  payload,
+});
+// ADR 0063 § 3: a top-level session says it needs the operator with flux_push, so a push sets the
+// latch even when quiet hours held it; the operator's next turn clears it.
+test('a push sets needs you, held or not', () => {
+  const clear = { needsYou: false, crashed: false, crashNeeds: false, askNeeds: false };
+  const top = { ...reportContext(false), parent: undefined };
+  const set = { ...clear, needsYou: true };
+  expect(attentionFold(clear, pushOf({ text: 'stuck' }), top)).toEqual(set);
+  expect(attentionFold(clear, pushOf({ text: 'stuck', held: true }), top)).toEqual(set);
+});

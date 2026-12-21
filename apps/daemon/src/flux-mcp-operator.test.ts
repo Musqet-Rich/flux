@@ -84,7 +84,7 @@ test('choices and a push are forwarded, and the push says whether it rang', asyn
   expect(night.content[0]?.text).toBe(
     'Held for quiet hours; it will ring when they end, and it is on the feed.',
   );
-  const shown = await use(['--chain'], 'flux_choices', { options: ['Yes', 'No'] });
+  const shown = await use([], 'flux_choices', { options: ['Yes', 'No'] });
   expect(shown.content[0]?.text).toBe('Choices shown.');
   expect(requests).toEqual([
     { type: 'push', session: 'd', text: 'prod is down' },

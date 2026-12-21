@@ -189,7 +189,7 @@ export const manual: ManualSection[] = [
       'last reply, and exits 0 when it finished, 2 when it asks a question or reports blocked, and 1',
       'when it ended, was archived, timed out, hit an error or the message was dropped while held',
       '(an interrupt during a context save, a restart, clear or archive) or never taken. An interrupt',
-      'of a running turn ends the wait like any other turn end. A question already open counts at once. Flags go before the session:',
+      'of a running turn ends the wait like any other turn end. Flags go before the session:',
       '`--timeout <minutes>` (default 10, at most 60) and `--json` (which adds the send’s `seq`) go',
       'with it. `flux sessions` lists the session ids to send to (`--all` adds archived ones).',
     ].join(' '),

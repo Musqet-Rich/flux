@@ -86,7 +86,7 @@ test('a managed session logs one report with its typed fields, and it is broadca
 test('a top-level session is refused with a clear message, and nothing is logged', async () => {
   const { handle, emitted, types } = setup();
   await expect(handle({ type: 'report', session: 'd', ...fields })).rejects.toThrow(
-    'flux_report is only for a session with a manager. This session is top-level: put your status and any question in your reply instead.',
+    'flux_report is only for a session with a manager. This session has none now (it is top-level, or its manager was archived): put your status and any question in your reply instead.',
   );
   expect(types('d')).toEqual([]);
   expect(emitted).toEqual([]);

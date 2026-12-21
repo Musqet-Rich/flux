@@ -14,7 +14,8 @@ import { parseReport } from '../routing/parse-report.ts';
 // sets or clears the latch drops both markers, so a later exit never clears another cause.
 // A `flux_report` (ADR 0063 § 4) moves it by its typed fields alone: a `blocked` or a `question`
 // is a `blocked` and a `done` clears it, as a notify's would (only a managed session reports, never
-// the field marshal), and `progress` leaves it.
+// the field marshal), and `progress` leaves it. A `flux_push` (§ 3), only ever a top-level
+// session's, sets it whether or not the push rang: the session said it needs the operator now.
 
 export interface Latches {
   needsYou: boolean;
@@ -94,6 +95,7 @@ const stateChanged = (l: Latches, state: string, c: FoldContext): Latches => {
 export const attentionFold = (l: Latches, event: KnownEvent, c: FoldContext): Latches => {
   if (event.type === 'notify') return notified(l, event.payload.level, event.payload.summary, c);
   if (event.type === 'report') return reported(l, event.payload.kind, c);
+  if (event.type === 'push') return latched(l, true);
   if (event.type === 'turn.started') {
     return clearedBy(event.payload.provenance ?? [], c) ? latched(l, false) : l;
   }

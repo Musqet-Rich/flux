@@ -49,8 +49,8 @@ interface Server {
   close: () => void;
 }
 
-const start = (): Server => {
-  const child = spawn(process.execPath, [binary], {
+const start = (args: string[] = []): Server => {
+  const child = spawn(process.execPath, [binary, ...args], {
     env: { ...process.env, FLUX_CONTROL_SOCKET: socketPath, FLUX_SESSION: 's1' },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
@@ -91,22 +91,32 @@ test('initializes, lists the flux tools, and answers a ping', async () => {
   server.close();
 });
 
-// flux_ask and flux_notify are gone (ADR 0063 § 2): neither is listed, a call is an unknown tool,
-// and nothing reaches the control socket.
+// flux_ask and flux_notify are gone (ADR 0063 §§ 2, 12.2): neither is listed, a call is told what
+// replaces it for the session's tier, and nothing reaches the control socket.
 test.each(['flux_ask', 'flux_notify'])(
-  '%s is not listed and calling it is an unknown tool',
+  '%s is not listed and calling it names its replacement',
   async (name) => {
-    const server = start();
-    const called = await server.call('tools/call', {
-      name,
-      arguments: { question: 'deploy?', summary: 'done', level: 'done' },
+    const top = start();
+    const managed = start(['--managed']);
+    const params = { name, arguments: { question: 'deploy?', summary: 'done', level: 'done' } };
+    expect((await top.call('tools/call', params))['result']).toEqual({
+      content: [
+        {
+          type: 'text',
+          text: `${name} was removed in Flux 2.0: ask in your reply, and call flux_push only if you need the operator now.`,
+        },
+      ],
+      isError: true,
     });
-    expect(called['result']).toEqual({
-      content: [{ type: 'text', text: `unknown tool ${name}` }],
+    expect((await managed.call('tools/call', params))['result']).toEqual({
+      content: [
+        { type: 'text', text: `${name} was removed in Flux 2.0: end your turn with flux_report.` },
+      ],
       isError: true,
     });
     expect(requests).toEqual([]);
-    server.close();
+    top.close();
+    managed.close();
   },
 );
 

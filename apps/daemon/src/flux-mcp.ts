@@ -32,6 +32,15 @@ const { isString, isRecord } = guards;
 const compactRemoved =
   'flux_compact was removed in Flux 2.0: Flux compacts your context itself at the end of a turn. When it warns you, save your notes to .flux/state.md and finish your turn as usual.';
 
+// Removed in 2.0 (ADR 0063 § 12.2): named with what replaces it for this session's tier. A harness
+// refuses an unlisted name itself, so these are reached only by a client that passes it through.
+const tellReport = 'end your turn with flux_report';
+const tellReply = 'ask in your reply, and call flux_push only if you need the operator now';
+const removedTool = (name: unknown, managed: boolean): string | null =>
+  name === 'flux_ask' || name === 'flux_notify'
+    ? `${name} was removed in Flux 2.0: ${managed ? tellReport : tellReply}.`
+    : null;
+
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
 const manager = process.argv.slice(2).includes('--manager');
@@ -67,6 +76,8 @@ const callFloorTool = async (
   const input = isRecord(args) ? args : {};
   // Removed in 2.0 (ADR 0063 § 6.1): the daemon compacts, so an agent on an old prompt is told why.
   if (name === 'flux_compact') throw new DaemonError('bad_params', compactRemoved);
+  const removed = removedTool(name, managed);
+  if (removed !== null) throw new DaemonError('bad_params', removed);
   const tiered = tierTools.call(control, session, managed)(name, input);
   if (tiered !== null) return tiered;
   if (isString(name) && prTools.names.includes(name))

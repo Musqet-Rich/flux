@@ -232,7 +232,7 @@ test('migration 004 drops the report modes and keeps who sent each write', () =>
 test('migration 005 drops the ask-tool switch and keeps every other setting', () => {
   const db = openEvents();
   const put = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)');
-  put.run('ask_tool', 'false');
+  put.run('ask_tool', 'off');
   put.run('flux', '{"routing":false}');
   put.run('chain_agents', '["marshal"]');
   runMigrations(db);

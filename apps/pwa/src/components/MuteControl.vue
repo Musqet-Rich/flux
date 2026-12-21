@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { Store } from '../store/create-store.ts';
 
 // Mute pushes for two hours (ADR 0060 § 3): sets the box's `mutedUntil` to now plus two hours,
-// and Unmute clears it. Saved at once, not with the form, and only urgent pushes ring meanwhile.
+// and Unmute clears it. Saved at once, not with the form, and nothing rings meanwhile.
 // A mute that has run out reads as off, so a clock ticks while it is shown.
 
 const props = defineProps<{ store: Store }>();
@@ -49,7 +49,7 @@ const toggle = (): Promise<void> =>
 <template>
   <div class="mute">
     <span class="muted" aria-live="polite">{{
-      until === null ? '' : `Pushes muted until ${untilLabel}, except urgent ones`
+      until === null ? '' : `Pushes muted until ${untilLabel}`
     }}</span>
     <button
       type="button"

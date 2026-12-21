@@ -19,7 +19,7 @@ const updated = {
       idle: false,
       running: false,
     },
-    { session: 'b', tasks: [], idle: false, running: false },
+    { session: 'b', tasks: [], asking: true as const, idle: false, running: false },
   ],
 };
 
@@ -40,6 +40,9 @@ test('each stopped session is sent one message naming the versions and its stopp
   expect(a?.text).toContain('Re-arm any timer');
   expect(a?.text).not.toContain('flux_ask');
   expect(b?.text).toContain('No background task or subagent of yours was open.');
+  expect(b?.text).toContain(
+    'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, ask it in your reply.',
+  );
 });
 
 test('the extra section is appended last, and a marker without versions still reads', () => {
