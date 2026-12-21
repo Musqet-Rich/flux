@@ -104,6 +104,9 @@ const sidesOf = (options: Options, held: Held, escalation: Escalation) =>
       held.edges.emit(event);
     },
     push: (message) => escalation.send(message),
+    poke: (manager) => {
+      held.edges.poke(manager);
+    },
     newId: () => randomBytes(4).toString('hex'),
   });
 

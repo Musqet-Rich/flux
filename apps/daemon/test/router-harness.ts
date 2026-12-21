@@ -31,7 +31,7 @@ export type Send = ((session: string) => number) & { from: SendFrom };
 export interface Turn {
   provenance?: string[];
   writes?: Send[];
-  // An older build's notifies: the phone rule reads them, routing never does (ADR 0063 slice 9).
+  // An older build's notifies: neither routing nor the phone rule reads them (ADR 0063 slices 9, 14).
   notifies?: { level: 'info' | 'done' | 'blocked'; summary: string }[];
   // The turn's flux_report calls (ADR 0063 § 4), in order, after its notifies.
   reports?: ReportFields[];

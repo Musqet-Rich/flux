@@ -106,3 +106,28 @@ test('in the composer, a tap sends only the option and keeps the draft; typing a
   wrapper.unmount();
   box.store.stop();
 });
+
+test('in the composer, a pointer tap leaves the focus where it is, so a closed keyboard stays closed', async () => {
+  const box = await pairedStore([], { 'agent.send': () => ({ seq: 99 }) });
+  await box.store.open('s1');
+  const wrapper = mount(Composer, {
+    props: { store: box.store, session: 's1', comments: [], reply: null, hint: '', busy: false },
+    attachTo: document.body,
+  });
+  seq = 0;
+  await offer('Ship it', 'Hold').reduce(
+    (before, e) => before.then(() => box.relay.emit(e)),
+    Promise.resolve(),
+  );
+  await until(() => box.store.state.logs['s1']?.events.length === 3);
+  await flushPromises();
+  const area = wrapper.find('textarea');
+  area.element.blur();
+  // A tap is a click with a pointer (`detail` 1 or more).
+  await wrapper.findAll('.choice')[1]?.trigger('click', { detail: 1 });
+  await until(() => box.calls('agent.send').length === 1);
+  expect(box.calls('agent.send')).toEqual([{ session: 's1', text: 'Hold' }]);
+  expect(document.activeElement).toBe(document.body);
+  wrapper.unmount();
+  box.store.stop();
+});

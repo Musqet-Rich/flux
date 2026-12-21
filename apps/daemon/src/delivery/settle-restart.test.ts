@@ -74,7 +74,7 @@ test('no stuck clock runs under the pause, and each starts again when it lifts',
   h.manager.state = 'running';
   h.advance(30 * minute);
   h.delivery.resumeAll();
-  h.advance(9 * minute);
+  h.advance(29 * minute);
   expect(h.states()['e1']).toBe('queued');
   h.advance(2 * minute);
   expect(h.states()['e1']).toBe('escalated');

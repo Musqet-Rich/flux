@@ -5,7 +5,7 @@ import { deliveryHarness } from '../../test/delivery-harness.ts';
 
 // A child's storm across a daemon restart (ADR 0042 §§ 11–12), through a fresh delivery over the
 // same database: its counts are rebuilt from the inbox, and a storm still on stays on for the
-// rest of its hour without a second note or push.
+// rest of its hour without a second note.
 
 const minute = 60_000;
 
@@ -20,8 +20,7 @@ test('two identical entries before a restart and one after trip the storm', () =
   same(h, ['e1', 'e2']);
   const r = h.restart();
   same(r, ['e3']);
-  expect(r.pushes).toMatchObject([{ session: 'c', type: 'storm' }]);
-  expect(notes(r)).toHaveLength(1);
+  expect([r.pushes, notes(r).length]).toEqual([[], 1]);
 });
 
 test('a storm on before a restart keeps demoting until its hour ends, with no second push', () => {

@@ -5,9 +5,8 @@ import { fluxEvent } from '@flux/protocol';
 // `choices` row in its latest turn, the row's own array, so a tap on it can be told from a later
 // offer. A later call in the same turn replaces them; the operator answering (a top-level
 // `msg.user` they sent, from any device), the next turn starting or the context being cleared
-// ends them. A message the box
-// or a manager sent is no answer, nor is a subagent's prompt. Null when there are none. `events`
-// is the session's timeline in log order; an unknown row is skipped.
+// ends them. A message the box or a manager sent is no answer, nor is a subagent's prompt. Null
+// when there are none. `events` is the session's timeline in log order; an unknown row is skipped.
 
 export const currentChoices = (events: readonly FluxEvent[]): readonly string[] | null => {
   // Back from the tail without copying the log: this runs on every row that lands.

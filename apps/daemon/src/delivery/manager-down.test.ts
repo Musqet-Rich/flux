@@ -30,7 +30,8 @@ const general = (): DeliveryHarness => {
 const inboxOf = (h: DeliveryHarness, manager: string) =>
   h.inbox.entries(manager, ['queued', 'in_flight']).map((e) => [e.child, e.kind, e.waking]);
 
-test("a root manager's crashed wake marks it down, and its entries go to the phone", () => {
+// ADR 0063 § 8: a top-level manager pages, once, however many entries it had.
+test("a root manager's crashed wake marks it down, its entries go to the phone, and it pages once", () => {
   const h = deliveryHarness();
   h.sessions.setContext('c', { ...h.sessions.context('c'), notified: 'red' });
   h.add({ id: 'e1', text: 'blocked on review' });
@@ -40,13 +41,31 @@ test("a root manager's crashed wake marks it down, and its entries go to the pho
   expect(down(h)).toBe(true);
   expect(h.treeChanges.count).toBe(1);
   expect(h.states()).toMatchObject({ e1: 'escalated', n1: 'dropped' });
-  expect(h.pushes).toEqual([{ session: 'c', type: 'notify', summary: 'blocked on review' }]);
+  expect(h.pushes).toEqual([
+    {
+      session: 'm',
+      type: 'notify',
+      summary:
+        '"m" is down: its wake turn crashed. Send to it to bring it back. 1 waiting for you: done from "Captain": blocked on review',
+    },
+  ]);
   // The context-high is dropped and its session re-armed, never pushed (§ 20).
   expect(h.sessions.context('c').notified).toBe('high');
   // No wake respawns it.
   h.add({ id: 'e2' });
   h.advance(10 * 60_000);
   expect(h.sent).toHaveLength(1);
+});
+
+test('a root manager with nothing queued still pages once when it goes down', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e1' });
+  h.advance(5000);
+  h.inbox.drop('m', 'e1');
+  crash(h);
+  expect(h.pushes.map((p) => p.summary)).toEqual([
+    '"m" is down: its wake turn crashed. Send to it to bring it back.',
+  ]);
 });
 
 test("a general's crashed wake hands its inbox to the next live ancestor, with a crashed entry", () => {
