@@ -126,12 +126,12 @@ test('every model call in a run reports its own context, the later one larger', 
   ]);
 });
 
-test('the Flux tools render under their own names', () => {
+test('the Flux tools render with their own summaries', () => {
   const { events } = run('flux-tools');
   const summaries = events.filter((e) => e.type === 'tool.start').map((e) => e.payload);
   expect(summaries).toEqual([
-    expect.objectContaining({ name: 'flux_choices', summary: 'flux_choices' }),
-    expect.objectContaining({ name: 'flux_push', summary: 'flux_push' }),
+    expect.objectContaining({ name: 'flux_choices', summary: 'choices: red / blue' }),
+    expect.objectContaining({ name: 'flux_push', summary: 'push: starting' }),
   ]);
   expect(events.at(-2)).toEqual({ type: 'msg.assistant', payload: { text: 'done' } });
 });

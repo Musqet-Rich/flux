@@ -27,7 +27,7 @@ const reported = (t: RouterHarness, session: string, turn: Turn, ...reports: Rep
 };
 
 const shape = (t: RouterHarness, manager: string) =>
-  t.entries(manager).map((e) => [e.child, e.kind, e.waking, e.idle]);
+  t.entries(manager).map((e) => [e.child, e.kind, e.waking]);
 
 const cells = reportPayload.kinds.flatMap((kind) =>
   reportPayload.needs.map((needs) => ({
@@ -40,9 +40,7 @@ const cells = reportPayload.kinds.flatMap((kind) =>
 test.each(cells)("a Builder's $kind report with needs $needs wakes its Lead: $wakes", (cell) => {
   const t = routerHarness(true, quietRig.create().options);
   reported(t, 'c', fromG(t), cell);
-  expect(t.entries('g').map((e) => [e.child, e.waking, e.idle])).toEqual([
-    ['c', cell.wakes, false],
-  ]);
+  expect(t.entries('g').map((e) => [e.child, e.waking])).toEqual([['c', cell.wakes]]);
 });
 
 test("needs: operator wakes the manager with the need marked as the operator's", () => {
@@ -52,7 +50,7 @@ test("needs: operator wakes the manager with the need marked as the operator's",
     needs: 'operator',
     status: 'deploy to prod?',
   });
-  expect(shape(t, 'g')).toEqual([['c', 'needs', true, false]]);
+  expect(shape(t, 'g')).toEqual([['c', 'needs', true]]);
   expect(t.entries('g')[0]?.text).toBe(
     'progress (needs: the operator (pass it up)): deploy to prod?',
   );
@@ -68,7 +66,7 @@ test('no text changes the verdict: not the status, not a notify in the same turn
   ];
   const status = 'blocked / needs: manager?';
   reported(t, 'c', { ...fromG(t), notifies }, { kind: 'progress', needs: 'none', status });
-  expect(shape(t, 'g')).toEqual([['c', 'info', false, false]]);
+  expect(shape(t, 'g')).toEqual([['c', 'info', false]]);
 });
 
 test('the most severe report of the turn decides, so a question is never hidden by progress', () => {
@@ -79,7 +77,7 @@ test('the most severe report of the turn decides, so a question is never hidden 
     status: 'which base?',
   };
   reported(t, 'c', fromG(t), question, { kind: 'progress', needs: 'none' });
-  expect(shape(t, 'g')).toEqual([['c', 'needs', true, false]]);
+  expect(shape(t, 'g')).toEqual([['c', 'needs', true]]);
   expect(t.entries('g')[0]?.text).toMatch(/^question \(needs: you\): which base\? \| progress/u);
 });
 
@@ -98,7 +96,7 @@ test('an unreported managed turn wakes its manager exactly once', () => {
   t.turn('c', { ...fromG(t), replies: ['Stopped here.'] });
   t.router.exited('c', false);
   rig.advance(2 * 60 * 60_000);
-  expect(shape(t, 'g')).toEqual([['c', 'stopped', true, false]]);
+  expect(shape(t, 'g')).toEqual([['c', 'stopped', true]]);
   expect(t.routed('c')).toHaveLength(1);
   // Left active by an open task, its `stopped` is the one wake: no later `idle` follows it.
   const u = routerHarness(true, rig.options);
@@ -111,7 +109,7 @@ test('an unreported managed turn wakes its manager exactly once', () => {
   });
   u.finish('c');
   rig.advance(2 * 60 * 60_000);
-  expect(shape(u, 'g')).toEqual([['c', 'stopped', true, false]]);
+  expect(shape(u, 'g')).toEqual([['c', 'stopped', true]]);
   // Nor does a compaction pause it (ADR 0063 § 6): the box's own `/compact` among the turn's
   // writes, a task left open, still one waking `stopped` and no later `idle`.
   const v = routerHarness(true, rig.options);
@@ -124,7 +122,7 @@ test('an unreported managed turn wakes its manager exactly once', () => {
   });
   v.finish('c');
   rig.advance(2 * 60 * 60_000);
-  expect(shape(v, 'g')).toEqual([['c', 'stopped', true, false]]);
+  expect(shape(v, 'g')).toEqual([['c', 'stopped', true]]);
 });
 
 // ADR 0063 § 5.1 on an operator-only turn: the table holds, with no armed ancestor needed. The

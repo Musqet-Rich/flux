@@ -44,6 +44,10 @@ const interruptedCall =
 const askCancelled =
   'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, ask it in your reply.';
 
+// The same, for a routed session: its manager hears the question through a report.
+const askCancelledRouted =
+  'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, make it a flux_report question before you end your turn.';
+
 // An unrouted session that was at work: it carries on by itself.
 const resumeParts = (stopped: StoppedSession): string[] => [
   ...(stopped.running ? [interruptedCall] : []),
@@ -59,6 +63,7 @@ const resumeParts = (stopped: StoppedSession): string[] => [
 // restarted and sends again what it still needs, so resuming here would do the work twice.
 const routedParts = (stopped: StoppedSession): string[] => [
   ...(stopped.tasks.length === 0 ? [] : [taskList(stopped)]),
+  ...(stopped.asking === true ? [askCancelledRouted] : []),
   'Your manager has been told you restarted and will send again what it still needs. Do not resume the task you were on or restart its tasks; end your turn.',
 ];
 

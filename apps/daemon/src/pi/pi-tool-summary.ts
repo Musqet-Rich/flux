@@ -1,5 +1,7 @@
 import { guards } from '@flux/protocol';
 
+import { fluxToolSummary } from '../flux-tool-summary.ts';
+
 // One-line summaries for pi's tool calls (protocol.md § 5, Rules), the pi counterpart of
 // claude/tool-summary.ts. pi's built-in tools are lower-case (`read`, `bash`, `edit`, `write`,
 // `grep`, `find`, `ls`); the Flux tools arrive here too because the extension registers them
@@ -35,14 +37,10 @@ const startSummary = (name: string, args: unknown, cwd: string): string => {
       return clip(`${name} ${str(input['pattern'])}`);
     case 'ls':
       return clip(`ls ${relative(input['path'], cwd)}`);
-    case 'flux_ask':
-      return clip(`ask: ${str(input['question'])}`);
-    case 'flux_notify':
-      return clip(`notify ${str(input['level'])}: ${str(input['summary'])}`);
     case 'flux_pr':
       return clip(`pr ${str(input['pr'])}`);
     default:
-      return clip(name);
+      return clip(fluxToolSummary.start(name, input) ?? name);
   }
 };
 

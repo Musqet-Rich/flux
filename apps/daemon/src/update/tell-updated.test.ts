@@ -114,6 +114,17 @@ test('a session stopped mid-turn is told to call its interrupted tool again, unl
   expect(updateTexts.restarted(versions, mid, true)).not.toContain(line);
 });
 
+// ADR 0063 slice 9: a cancelled flux_ask is named either way; a routed session asks again through
+// its report, an unrouted one in its reply.
+test('a session whose flux_ask was cancelled is told so, routed or not', () => {
+  const versions = { from: '1.5.0', to: '1.6.0' };
+  const asking = { session: 'b', tasks: [], asking: true as const, idle: false, running: false };
+  expect(updateTexts.restarted(versions, asking, false)).toContain('ask it in your reply');
+  expect(updateTexts.restarted(versions, asking, true)).toContain('make it a flux_report question');
+  const quiet = { session: 'b', tasks: [], idle: false, running: false };
+  expect(updateTexts.restarted(versions, quiet, true)).not.toContain('flux_ask');
+});
+
 test('each message ends with what is new since the version it replaced (ADR 0051)', async () => {
   const send = vi.fn<(session: string, text: string) => Promise<unknown>>().mockResolvedValue(null);
   const notes = [{ version: '1.6.0', bullets: ['Shiny'] }];

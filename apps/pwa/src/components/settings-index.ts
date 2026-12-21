@@ -103,7 +103,7 @@ const entries: readonly SettingsEntry[] = [
   field(
     'flux',
     'flux-quiet',
-    'quiet pushes hours: wait until they end held from to box time zone night sleep',
+    'quiet pushes hours: that need you wait until they end, the rest are dropped held from to box time zone night sleep',
   ),
   field(
     'flux',

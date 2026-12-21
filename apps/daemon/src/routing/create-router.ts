@@ -49,8 +49,9 @@ export interface Router extends RouterOverride {
   forget: (session: string) => void;
   // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
   note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
-  // The session's process exited, `caused` by an interrupt or a close, or not (the router no longer
-  // reads it): only the current process's tasks count (§ 4).
+  // The session's process exited, `caused` by an interrupt or a close, or not: only the current
+  // process's tasks count (§ 4). The router itself ignores `caused`; it is on the type because the
+  // supervisor's router (open-routing.ts, create-daemon.ts) passes it on to delivery and the update.
   exited: (session: string, caused: boolean) => void;
   // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
   judge: Parts['judge'];

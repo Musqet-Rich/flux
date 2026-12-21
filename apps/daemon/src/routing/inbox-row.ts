@@ -2,7 +2,8 @@ import { guards } from '@flux/protocol';
 
 import type { EntryState, InboxEntry } from './inbox-entry.ts';
 
-// An `inbox` row (open-database.ts) as an entry.
+// An `inbox` row (open-database.ts) as an entry. Its `idle` column, § 22's idle lane, which ADR
+// 0063 § 5.2 removed, is written by older builds only and not read.
 
 const states: readonly EntryState[] = [
   'queued',
@@ -41,10 +42,6 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   askId: text(row['ask_id']),
   operator: text(row['operator']),
   also: ids(row['also']),
-  // Bit 1 is the flag; bit 2 marks it stale while in flight (create-inbox-store.ts `unidle`).
-  idle: (Number(row['idle'] ?? 0) & 1) === 1,
-  stale: (Number(row['idle'] ?? 0) & 2) === 2,
-  idleWoke: (Number(row['idle'] ?? 0) & 4) === 4,
   progress: progressOf(row['progress']),
   operatorPushed: row['operator_pushed'] === 1,
   stuckExempt: row['stuck_exempt'] === 1,

@@ -13,7 +13,7 @@ import { boxPushSeq } from './box-push-seq.ts';
 export type PendingStep = 'push' | 'held' | 'reminder';
 
 // create-notifier.ts's push and class, spelled out here so the stores need nothing of it.
-type PushClass = 'urgent' | 'needs' | 'progress';
+type PushClass = 'needs' | 'progress';
 interface PushMessage {
   session: string;
   type: string;
@@ -48,7 +48,12 @@ export interface PushPendingStore {
 
 const { isInteger, isOneOf, isRecord, isString } = guards;
 
-const classes: readonly PushClass[] = ['urgent', 'needs', 'progress'];
+const classes: readonly PushClass[] = ['needs', 'progress'];
+
+// An older build's `urgent` row (ADR 0060's urgent blocked, gone with `flux_notify`, ADR 0063
+// slice 9) reads as `needs`, so it still waits out quiet hours rather than being lost.
+const classOf = (cls: unknown): PushClass | null =>
+  cls === 'urgent' ? 'needs' : isOneOf(cls, classes) ? cls : null;
 const steps: readonly PendingStep[] = ['push', 'held', 'reminder'];
 
 const messageOf = (text: string): { message: PushMessage; chosen: boolean } | null => {
@@ -67,8 +72,9 @@ const messageOf = (text: string): { message: PushMessage; chosen: boolean } | nu
 // A row this build cannot read (hand-edited, or from a later shape) is none: it is dropped, so it
 // never pushes.
 const rowOf = (row: Record<string, unknown>): PendingPush | null => {
-  const { session, seq, class: cls, arrived, due, step, message } = row;
-  if (!isString(session) || !isInteger(seq, boxPushSeq) || !isOneOf(cls, classes)) return null;
+  const { session, seq, arrived, due, step, message } = row;
+  const cls = classOf(row['class']);
+  if (!isString(session) || !isInteger(seq, boxPushSeq) || cls === null) return null;
   if (!isInteger(arrived) || !isInteger(due) || !isOneOf(step, steps)) return null;
   const parsed = isString(message) ? messageOf(message) : null;
   if (parsed === null) return null;

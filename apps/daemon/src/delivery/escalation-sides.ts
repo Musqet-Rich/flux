@@ -12,8 +12,7 @@ import type { EscalationEdges, EscalationOptions } from './create-escalation.ts'
 
 // What § 10's escalation (create-escalation.ts) does to the outside: an entry leaves for the
 // phone (override-parts.ts `escalate`: the `escalated` row, then a push unless the phone already
-// has it) with every open copy of its ask (but a riding one when stuck), an ask pushed once
-// whenever its copies leave; the manager whose inbox it left gets a digest note ("escalated to
+// has it); the manager whose inbox it left gets a digest note ("escalated to
 // operator at 10:12"), so it and the operator never both act on it unknowingly; and the
 // `rate_limited` push. Every push goes through § 10's fold.
 
@@ -27,13 +26,6 @@ export interface EscalationSides {
   spent: (entry: InboxEntry) => void;
   // A harness held by a rate limit for over 10 minutes: its managers with waking entries queued.
   rateLimited: (held: readonly { session: string; waiting: number }[]) => void;
-}
-
-export interface SidesState {
-  // The entry is in flight riding along with the operator's message (§ 7).
-  riding: (e: InboxEntry) => boolean;
-  // The asks already pushed, by id.
-  asks: { has: (askId: string) => boolean; add: (askId: string) => void };
 }
 
 type Options = Pick<EscalationOptions, 'log' | 'sessions' | 'inbox' | 'settings' | 'now'> & {
@@ -60,28 +52,7 @@ const note = (o: Options, emit: (event: FluxEvent) => void, e: InboxEntry, text:
   if (routed !== null) emit(routed);
 };
 
-// Every open copy of the entry's ask (§ 5 copies one to several managers) but those `skip` names,
-// or the entry alone. A stuck one leaves a riding copy where it is (the operator is present
-// there; a stuck entry itself never rides); its last call takes every copy, since the operator
-// never sees a child's ask in a ride.
-const copiesOf = (o: Options, e: InboxEntry, skip: (c: InboxEntry) => boolean): InboxEntry[] =>
-  e.askId === null ? [e] : o.inbox.about(e.child).filter((c) => c.askId === e.askId && !skip(c));
-
-const none = (): boolean => false;
-
 type Send = (message: { session: string; type: string; summary: string }) => boolean;
-
-// An entry to the phone under its toggle; an ask already pushed counts as told, and is not pushed
-// again.
-const onceOf = (o: Options, state: SidesState, send: Send) => {
-  const phone = phoneEntry(o.settings, send);
-  return (e: InboxEntry): boolean => {
-    if (e.askId !== null && state.asks.has(e.askId)) return true;
-    const sent = phone(e);
-    if (sent && e.askId !== null) state.asks.add(e.askId);
-    return sent;
-  };
-};
 
 const rateLimited = (
   o: Options,
@@ -105,17 +76,14 @@ const rateLimited = (
   });
 };
 
-export const escalationSides = (
-  o: Options,
-  edges: EscalationEdges,
-  state: SidesState,
-): EscalationSides => {
+export const escalationSides = (o: Options, edges: EscalationEdges): EscalationSides => {
   const send: Send = (message) => {
     if (edges.push === null) return false;
     o.fold.send(edges.push, message);
     return true;
   };
-  const once = onceOf(o, state, send);
+  // An entry to the phone under its toggle.
+  const phone = phoneEntry(o.settings, send);
   return {
     spent: (entry) => {
       if (!o.inbox.drop(entry.manager, entry.id)) return;
@@ -125,15 +93,13 @@ export const escalationSides = (
     escalate: (entry, reason) => {
       // On the box's UTC clock, as coalescing's history is.
       const at = new Date(o.now()).toISOString().slice(11, 16);
-      for (const e of copiesOf(o, entry, reason === 'stuck' ? state.riding : none)) {
-        overrideParts.escalate({ ...o, emit: edges.emit, phone: once }, e, reason);
-        if (o.inbox.find(e.manager, e.id)?.state !== 'escalated') continue;
-        const words = `${e.kind} entry ${e.id} escalated to operator at ${at} (${reason})`;
-        note(o, edges.emit, e, entryText.clip(words));
-      }
+      overrideParts.escalate({ ...o, emit: edges.emit, phone }, entry, reason);
+      if (o.inbox.find(entry.manager, entry.id)?.state !== 'escalated') return;
+      const words = `${entry.kind} entry ${entry.id} escalated to operator at ${at} (${reason})`;
+      note(o, edges.emit, entry, entryText.clip(words));
     },
     alone: (entry, reason) => {
-      overrideParts.escalate({ ...o, emit: edges.emit, phone: once }, entry, reason);
+      overrideParts.escalate({ ...o, emit: edges.emit, phone }, entry, reason);
     },
     rateLimited: (held) => {
       rateLimited(o, edges, send, held);

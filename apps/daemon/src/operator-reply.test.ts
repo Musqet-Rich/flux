@@ -18,10 +18,6 @@ const event = (type: KnownEvent['type'], payload: unknown, parent?: string): Kno
   }) as KnownEvent;
 
 const said = (text: string) => event('msg.assistant', { text });
-const notify = (
-  level: 'info' | 'done' | 'blocked',
-  summary = 'status: s / needs: none / next: n',
-) => event('notify', { level, summary });
 const quiet: Judged = { alerted: false, muted: false };
 const pushed: Judged = { alerted: true, muted: false };
 
@@ -46,18 +42,14 @@ test('a reply ending on a question leaves that question, raised once', () => {
   expect(replies.take('s1')).toEqual({ question: true, summary: 'Merge now or wait?' });
 });
 
-test('a done or a pushed report means no reply push, but its trailing question goes beside it', () => {
+test('a turn end that qualified means no reply push, but a trailing question still goes', () => {
   const ended = event('turn.ended', {});
-  const done = notify('done', 'status: merged / needs: none / next: -');
-  expect(turn(true, [done, said('All done.'), ended]).take('s1')).toBeNull();
-  expect(turn(true, [done, said('All done. Deploy too?'), ended]).take('s1')).toEqual({
+  const judged = new Map([[ended, pushed]]);
+  expect(turn(true, [said('All done.'), ended], judged).take('s1')).toBeNull();
+  expect(turn(true, [said('All done. Deploy too?'), ended], judged).take('s1')).toEqual({
     question: true,
-    summary: 'All done. Deploy too? | status: merged / needs: none / next: -',
+    summary: 'All done. Deploy too?',
   });
-  const asking = notify('info', 'status: s / needs: which key? / next: n');
-  const judged = new Map([[asking, pushed]]);
-  expect(turn(true, [asking, said('Ok.'), ended], judged).take('s1')).toBeNull();
-  expect(turn(true, [said('Ok.'), ended], new Map([[ended, pushed]])).take('s1')).toBeNull();
 });
 
 // ADR 0063 § 3: a flux_push that rang or is held already told the operator; one the box did not
@@ -75,30 +67,16 @@ test('a flux_push means no reply push, unless the box did not ring it', () => {
   });
 });
 
-test('a blocked is the question already: nothing more, whatever the reply ends on', () => {
-  const blocked = notify('blocked', 'stuck on the key');
-  expect(turn(true, [blocked, said('Which key?'), event('turn.ended', {})]).take('s1')).toBeNull();
-});
-
-test('a quiet info is no report: the reply still goes', () => {
-  const replies = turn(true, [notify('info'), said('Sent it.'), event('turn.ended', {})]);
-  expect(replies.take('s1')).toEqual({ question: false, summary: 'Sent it.' });
-});
-
-test('a question after an ask answered in the turn is a new one, raised as a question', () => {
+// ADR 0063 slice 9: an older build's `notify` and `ask` count for nothing here.
+test('an older build’s notify or ask is not read: the reply still goes', () => {
+  const blocked = event('notify', { level: 'blocked', summary: 'stuck on the key' });
   const ask = event('ask', { askId: 'a', question: 'Red?', timeoutAt: 'x' });
-  const events = [ask, said('Red it is. Ship?'), event('turn.ended', {})];
-  const replies = turn(true, events, new Map([[ask, pushed]]));
-  expect(replies.take('s1')).toEqual({ question: true, summary: 'Red it is. Ship?' });
-  const settled = turn(true, [ask, said('Red it is.'), event('turn.ended', {})]);
-  expect(settled.take('s1')).toEqual({ question: false, summary: 'Red it is.' });
-});
-
-test('a question answered through flux_ask is not raised again when no text follows it', () => {
-  const ask = event('ask', { askId: 'a', question: 'Red or blue?', timeoutAt: 'x' });
-  const edits = event('tool.start', { toolId: 't', name: 'Edit', input: {}, summary: 'a.ts' });
-  const events = [said('Red or blue?'), ask, edits, event('turn.ended', {})];
-  expect(turn(true, events, new Map([[ask, pushed]])).take('s1')).toBeNull();
+  const judged = new Map([
+    [blocked, pushed],
+    [ask, pushed],
+  ]);
+  const events = [blocked, said('Which key?'), ask, said('Sent it.'), event('turn.ended', {})];
+  expect(turn(true, events, judged).take('s1')).toEqual({ question: false, summary: 'Sent it.' });
 });
 
 test('a turn not answering the operator, or one whose end was muted, leaves nothing', () => {

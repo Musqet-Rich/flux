@@ -3,7 +3,6 @@ import type { EventPayloads } from '@flux/protocol';
 import type { PhoneJudge } from './phone-rule.ts';
 import { phoneRule } from './phone-rule.ts';
 import type { OpenTurn } from './phone-verdict.ts';
-import { replyQuestion } from '../reply-question.ts';
 import { legacyNotify } from './legacy-notify.ts';
 import { relayMarks } from './relay-marks.ts';
 import { routeTurn } from './route-turn.ts';
@@ -28,12 +27,10 @@ export const phoneParts = (
     if (t?.open !== true) return null;
     const sources = turnSources.sourcesOf(o, session, t);
     const { notifies, pushed } = t;
-    const asks = replyQuestion({ text: t.after, notifies }) !== null;
     return {
       sources,
       notifies,
       pushed,
-      asks,
       outcome: () => legacyNotify.of(routeTurn.outcome(o, session, t), t),
     };
   };

@@ -291,8 +291,8 @@ const addedColumns = [
   // The other managers an inbox entry was copied to (ADR 0042 § 5), as a JSON array; NULL for none.
   { table: 'inbox', column: 'also', type: 'TEXT' },
   // § 22's idle lane, bits: 1 when the child was quiet as its turn ended, 2 when it got new work
-  // while the entry was in flight (create-inbox-store.ts `unidle`); NULL for neither. Written by
-  // builds before ADR 0063 § 5.2 only.
+  // while the entry was in flight; NULL for neither. Written by builds before ADR 0063 § 5.2 only,
+  // and no longer read (ADR 0063 slice 9).
   { table: 'inbox', column: 'idle', type: 'INTEGER' },
   // § 6's digest flush (routing/digest-flush.ts): a general's progress entry, 1 waiting and 2 its
   // flush due.

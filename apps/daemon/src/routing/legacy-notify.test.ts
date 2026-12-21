@@ -25,7 +25,7 @@ test('a turn that only notified routes as silent, and the phone rule still reads
   const blocked = tally([{ level: 'blocked', summary: 'need a key' }]);
   expect(legacyNotify.of(turnOutcome.of(blocked, false), blocked)).toMatchObject({
     reported: true,
-    asked: 'new',
+    text: 'need a key',
   });
   const loose = tally([{ level: 'info', summary: 'looking' }]);
   expect(legacyNotify.of(turnOutcome.of(loose, false), loose)).toMatchObject({

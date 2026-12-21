@@ -5,9 +5,9 @@ import type { InboxStore } from './create-inbox-store.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
 import { digestFlush } from './digest-flush.ts';
 
-// § 4's quiet test (ADR 0042), for one session and for a `chain` manager's subtree. A session is quiet when it is neither running nor
-// waiting on an ask, is under no send hold, and has no open background task that still counts
-// (open-tasks.ts). A manager's subtree is quiet when every descendant is, and no descendant
+// § 4's quiet test (ADR 0042), for one session and for a `chain` manager's subtree. A session is
+// quiet when it is neither running nor waiting on an ask, is under no send hold, and has no open
+// background task that still counts (open-tasks.ts). A manager's subtree is quiet when every descendant is, and no descendant
 // manager has a waking entry queued, or (given `flush`) a digest flush due, which wakes it as
 // surely. The hold is § 5's (hold/create-holds.ts). A digest flush that has become due
 // (digest-flush.ts) counts as due (slice gap G13).

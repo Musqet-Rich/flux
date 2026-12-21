@@ -1,5 +1,7 @@
 import { guards } from '@flux/protocol';
 
+import { fluxToolSummary } from '../flux-tool-summary.ts';
+
 // One-line summaries for opencode's tool calls (protocol.md § 5, Rules), the opencode counterpart
 // of claude/tool-summary.ts and pi/pi-tool-summary.ts. opencode's built-in tools are lower-case
 // (`bash`, `read`, `write`, `edit`, `grep`, `glob`, `list`, `webfetch`, `patch`); the Flux tools
@@ -36,12 +38,8 @@ const startSummary = (name: string, args: unknown, cwd: string): string => {
       return clip(`glob ${str(input['pattern'])}`);
     case 'list':
       return clip(`list ${relative(input['path'], cwd)}`);
-    case 'flux_ask':
-      return clip(`ask: ${str(input['question'])}`);
-    case 'flux_notify':
-      return clip(`notify ${str(input['level'])}: ${str(input['summary'])}`);
     default:
-      return clip(name);
+      return clip(fluxToolSummary.start(name, input) ?? name);
   }
 };
 

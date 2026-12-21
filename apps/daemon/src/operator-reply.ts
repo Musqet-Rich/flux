@@ -1,4 +1,4 @@
-import type { EventPayloads, KnownEvent } from '@flux/protocol';
+import type { KnownEvent } from '@flux/protocol';
 
 import { entryText } from './routing/entry-text.ts';
 import { replyQuestion } from './reply-question.ts';
@@ -7,14 +7,11 @@ import { replyQuestion } from './reply-question.ts';
 // its status. A turn the operator's write started or joined, and did not interrupt (`answering`,
 // read live at its `turn.ended`, since a write that joined a running turn is not in its logged
 // `turn.started`), that ends with a reply, leaves a push for the idle after it:
-// - when the reply ends on a question (reply-question.ts), that question, raised once,
-//   here; after a `done` or another pushed report, with that report's summary beside it, so the
-//   lock screen (one notice per session) keeps both;
-// - otherwise, when the turn pushed no report of its own (no `done` or `blocked`, no notify or
+// - when the reply ends on a question (reply-question.ts), that question, raised once, here;
+// - otherwise, when the turn pushed nothing of its own (no `flux_push` that rang or is held, no
 //   turn end that qualified), the start of the reply.
-// A `blocked` is the turn's question already, so it leaves nothing. A turn whose end the phone
-// rule muted (a routed child's, § 22) leaves nothing either. An ask in the turn was answered in
-// it, so the text after it is the reply, and a question there is a new one. The push waits out the
+// A turn whose end the phone rule muted (a routed child's, § 22) leaves nothing. An older build's
+// `notify` and `ask` (gone, ADR 0063 slice 9) are not read. The push waits out the
 // daemon's own `{self}` turns that run before the idle (a nudge sequence, an auto-compaction,
 // § 20), as a folded context push does. The text is for the operator only, so it is clipped but
 // not escaped. Pure bookkeeping: the notifier (create-notifier.ts) decides whether it qualifies
@@ -39,38 +36,22 @@ export interface OperatorReply {
 }
 
 interface Turn {
-  notifies: EventPayloads['notify'][];
-  // The assistant text after the last notify, and the turn's final reply.
+  // The turn's assistant text, and its final reply.
   after: string[];
   reply: string;
-  // The summary of the turn's last `done` or pushed report ('' for a pushed turn end), or null.
-  told: string | null;
-  blocked: boolean;
+  // The turn pushed: a `flux_push` that rang or is held, or a turn end that qualified.
+  pushed: boolean;
 }
 
 const max = 200;
 
-const fresh = (): Turn => ({
-  notifies: [],
-  after: [],
-  reply: '',
-  told: null,
-  blocked: false,
-});
+const fresh = (): Turn => ({ after: [], reply: '', pushed: false });
 
 const pushOf = (t: Turn): ReplyPush | null => {
-  if (t.blocked || t.reply.trim() === '') return null;
-  // An ask in the turn was answered in it and cleared the text before it (`asked`), so a
-  // question here was written after it: a new one, raised here.
-  const question = replyQuestion({
-    text: t.after.join('\n'),
-    notifies: t.notifies,
-  });
-  if (question !== null) {
-    const beside = t.told === null || t.told === '' ? question : `${question} | ${t.told}`;
-    return { question: true, summary: entryText.plain(beside, max) };
-  }
-  return t.told === null ? { question: false, summary: entryText.plain(t.reply, max) } : null;
+  if (t.reply.trim() === '') return null;
+  const question = replyQuestion(t.after.join('\n'));
+  if (question !== null) return { question: true, summary: entryText.plain(question, max) };
+  return t.pushed ? null : { question: false, summary: entryText.plain(t.reply, max) };
 };
 
 // The daemon's own turn (a nudge step, a compaction): the operator's reply waits it out.
@@ -78,20 +59,6 @@ const selfOnly = (provenance: readonly string[] | undefined): boolean =>
   provenance !== undefined &&
   provenance.length > 0 &&
   provenance.every((source) => source === 'self');
-
-const notified = (t: Turn, n: EventPayloads['notify'], alerted: boolean): void => {
-  t.notifies.push(n);
-  t.after = [];
-  if (n.level === 'blocked') t.blocked = true;
-  else if (alerted || n.level === 'done') t.told = n.summary;
-};
-
-// An ask the turn raised is answered before it goes on, so the text before it, its question
-// included, is no longer the reply: only what is written after it counts.
-const asked = (t: Turn): void => {
-  t.after = [];
-  t.reply = '';
-};
 
 // `answering`: the session's running turn is the operator's and was not interrupted.
 export const operatorReply = (answering: (session: string) => boolean): OperatorReply => {
@@ -108,7 +75,7 @@ export const operatorReply = (answering: (session: string) => boolean): Operator
     const t = turns.get(session);
     turns.delete(session);
     if (t === undefined || judged.muted || !answering(session)) return;
-    if (judged.alerted) t.told ??= '';
+    if (judged.alerted) t.pushed = true;
     const push = pushOf(t);
     if (push === null) left.delete(session);
     else left.set(session, push);
@@ -125,12 +92,10 @@ export const operatorReply = (answering: (session: string) => boolean): Operator
         const t = turnOf(session);
         t.after.push(event.payload.text);
         t.reply = event.payload.text;
-      } else if (event.type === 'notify') notified(turnOf(session), event.payload, judged.alerted);
-      else if (event.type === 'ask') asked(turnOf(session));
-      // A flux_push that rang or is held (ADR 0063 § 3) is the turn's pushed report: its reply
-      // leaves no second push, unless it ends on a question.
-      else if (event.type === 'push' && event.payload.notPushed !== true) {
-        turnOf(session).told ??= '';
+      } else if (event.type === 'push' && event.payload.notPushed !== true) {
+        // A flux_push that rang or is held (ADR 0063 § 3): the reply leaves no second push,
+        // unless it ends on a question.
+        turnOf(session).pushed = true;
       } else if (event.type === 'turn.ended') ended(session, judged);
       else if (event.type === 'session.state' && event.payload.state === 'ended') {
         turns.delete(session);
