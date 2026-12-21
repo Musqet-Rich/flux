@@ -199,7 +199,7 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
    - Depends on: 6, 7, 8.
    - Checks: no harness lists either tool; old `ask` and `notify` events still render; a send to a child is never refused for an open ask; the settings migration drops the switch without losing other settings.
 10. **PR subscription and `flux_pr`.**
-    - Scope: `pr-poller-diff.ts` (a `conflict` change from `mergeable`), `pr-watch-store.ts`, `pr-cache.ts`, `create-pr-wakes.ts` (waits become subscriptions), `pr-tools.ts` (`flux_pr` replaces `flux_pr_status`), `pr-control.ts`, `send-gate.ts`; protocol `pr.changed` kinds.
+    - Scope: `pr-poller-diff.ts` (a `conflict` change from `mergeable`), `pr-watch-store.ts`, `pr-cache.ts`, `create-pr-wakes.ts` (waits become subscriptions), `pr-tools.ts` (`flux_pr` replaces `flux_pr_status`), `pr-control.ts`; protocol `pr.changed` kinds.
     - Depends on: nothing.
     - Checks: opening a PR and reading one through `flux_pr` both subscribe; review, checks finished, conflict and merge each wake the owner once per change; a head push alone does not wake; an archived owner is not woken; a restart keeps subscriptions.
 11. **Remove blocking waits.**
@@ -219,11 +219,11 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
     - Depends on: 6, 8, 9.
     - Checks: a Builder's untaken wake goes to its Lead, a Lead's to the Director; a down Lead's entries move to the Director; a Lead's tripped breaker wakes the Director and pushes nothing; a top-level session down, crashed, tripped or 30 minutes past a wake pages once; a need already shown runs no clock.
 15. **`flux_open` and `flux_update`.**
-    - Scope: `flux_session_open` becomes `flux_open` (role from depth, no role argument); `flux_session_close` and `flux_session_rename` fold into `flux_update`; `manager-tools.ts`, `create-manager-ops.ts`, `close-child.ts`.
+    - Scope: `flux_session_open` becomes `flux_open` (role from depth, no role argument); `flux_session_close` and `flux_session_rename` fold into `flux_update`; `manager-tools.ts`, `create-manager-ops.ts`, `manager/update-target.ts`.
     - Depends on: 4.
     - Checks: `flux_open` from a Director makes a Lead and from a Lead a Builder; `flux_update` renames, archives, or both in one call; a session outside the caller's scope is refused; the old tools are no longer listed.
 16. **`flux_send` with labelled broadcasts (E2).**
-    - Scope: `flux_session_send`, `flux_session_broadcast` and `flux_session_answer` fold into `flux_send(to, text, fresh?)`; `manager-broadcast.ts`, `manager/chain-broadcast.ts`, `send-gate.ts`. The `fresh` argument is not built here; slice 21 adds it with its refusals, so no build ships a fresh send that can discard unfinished work.
+    - Scope: `flux_session_send`, `flux_session_broadcast` and `flux_session_answer` fold into `flux_send(to, text, fresh?)`; `manager-broadcast.ts`, `manager-send-tool.ts`, `manager/send-to-target.ts`. The `fresh` argument is not built here; slice 21 adds it with its refusals, so no build ships a fresh send that can discard unfinished work.
     - Depends on: 4, 9.
     - Checks: a single target gets the text unchanged; a list or `children` gets the broadcast prefix with the sender's name and the count; a recipient that is itself a Lead receives the prefix and the manual says not to relay it; a target outside scope is refused.
 17. **`flux_read`.**
@@ -243,7 +243,7 @@ Each slice is one PR of about 600 changed lines or fewer, lands green on its own
     - Depends on: 19.
     - Checks: Recent lists files with writer and time; clicking `.md` renders it and any other type downloads it; a path in a reply opens the file, and the copied text is unchanged; a path outside the root stays plain text; works on a 360 px phone.
 21. **Builder reuse: fresh and revive (E1).**
-    - Scope: the `fresh` argument of `flux_send` (`sessions.clear` in `session-lifecycle.ts`, then the send) and the revive path (a plain send to an exited or archived Builder resumes it); the refusal check in `send-gate.ts` (uncommitted changes from `create-git-service.ts`; a PR the Builder published, `asked` null in `pr-watch-store.ts`, whose cached state is open); unarchive on revive in `session-lifecycle.ts`, counted by `tree/child-cap.ts`.
+    - Scope: the `fresh` argument of `flux_send` (`sessions.clear` in `session-lifecycle.ts`, then the send) and the revive path (a plain send to an exited or archived Builder resumes it); the refusal check in `manager/reuse-gate.ts` (uncommitted changes from `create-git-service.ts`; a PR the Builder published, `asked` null in `pr-watch-store.ts`, whose cached state is open); unarchive on revive in `session-lifecycle.ts`, counted by `tree/tiers.ts`.
     - Depends on: 10, 15, 16.
     - Checks: fresh keeps the session id and worktree and the agent has no prior context; fresh with an uncommitted change and fresh with an open PR it published are each refused with an error naming the cause, and nothing is cleared; a PR it only read, or one already merged, does not refuse; a plain send to an exited Builder resumes it with its context; a plain or fresh send to an archived Builder unarchives it (fresh after its checks), and at the cap of 8 it is refused; a plain send is never refused for dirty work or an open PR.
 22. **The manual and the role card; remove `flux_help`.**

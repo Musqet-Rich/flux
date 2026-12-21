@@ -78,7 +78,11 @@ test('the daemon writes the manual to its data dir, replacing an older one, with
   manualFile.write(dir);
   manualFile.write(dir);
   expect(manualFile.path(dir)).toBe(join(dir, 'manual.md'));
-  expect(await readFile(manualFile.path(dir), 'utf8')).toBe(manual);
+  const written = await readFile(manualFile.path(dir), 'utf8');
+  expect(written).toBe(manualFile.text());
+  // The manual, then the running version's "What's new", for an agent with no shell (ADR 0051).
+  expect(written.startsWith(manual)).toBe(true);
+  expect(written.slice(manual.length)).toMatch(/^\n## What's new\n\nThis is v/u);
   expect(await readdir(dir)).toEqual(['manual.md']);
   await rm(dir, { recursive: true, force: true });
 });

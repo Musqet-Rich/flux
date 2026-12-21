@@ -28,7 +28,7 @@ test("under a send's hold only the relayed entries go; the rest stay queued", ()
   const h = deliveryHarness();
   h.hold.kind = 'send';
   h.hold.relays = ['e2'];
-  h.add({ id: 'e1', kind: 'ask', askId: 'a1' });
+  h.add({ id: 'e1', kind: 'stuck' });
   h.add({ id: 'e2' });
   h.advance(5000);
   expect(h.states()).toEqual({ e1: 'queued', e2: 'in_flight' });
@@ -40,7 +40,7 @@ test('with no hold, relays skip the 2-minute spacing, not the 5-second gather, a
   h.advance(5000);
   h.turn();
   h.hold.relays = ['e3'];
-  h.add({ id: 'e2', kind: 'ask', askId: 'a1' });
+  h.add({ id: 'e2', kind: 'stuck' });
   h.add({ id: 'e3' });
   h.advance(4999);
   expect(h.sent).toHaveLength(1);
@@ -58,7 +58,7 @@ test("under a send's hold, relays skip the spacing alone; the rest wait for the 
   h.turn();
   h.hold.kind = 'send';
   h.hold.relays = ['e3'];
-  h.add({ id: 'e2', kind: 'ask', askId: 'a1' });
+  h.add({ id: 'e2', kind: 'stuck' });
   h.add({ id: 'e3' });
   h.advance(5000);
   expect([h.sent.length, h.states()]).toEqual([

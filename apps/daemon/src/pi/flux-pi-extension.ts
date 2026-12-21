@@ -1,6 +1,8 @@
 import { mcpControl } from '../mcp-control.ts';
 import { operatorTools } from '../operator-tools.ts';
 import { prTools } from '../pr-tools.ts';
+import type { RemovedStub } from '../removed-tools.ts';
+import { removedTools } from '../removed-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_report for a session with a
@@ -20,7 +22,8 @@ interface ToolDefinition {
   name: string;
   label: string;
   description: string;
-  promptSnippet: string;
+  // pi lists a tool in its prompt's "Available tools" only when it has one.
+  promptSnippet?: string;
   promptGuidelines: string[];
   parameters: Record<string, unknown>;
   // pi aborts `signal` on `{"type":"abort"}`; a waiting flux_pr must let go of the socket then.
@@ -146,11 +149,30 @@ const reportPiTool: ToolDefinition = {
   execute: async (_id, params) => text(await reportTool.call(control, session())(params)),
 };
 
+// A tool 2.0 removed (removed-tools.ts): pi refuses a name it was not given, so it is registered
+// as a stub whose only behaviour is the error naming its replacement, as flux-mcp.ts's are.
+const removedPiTool = (definition: RemovedStub): ToolDefinition => ({
+  name: definition.name,
+  label: 'Removed in 2.0',
+  description: definition.description,
+  // No snippet, so the prompt does not advertise it.
+  promptGuidelines: [],
+  parameters: definition.inputSchema,
+  execute: () =>
+    Promise.reject(
+      new FluxPiError(
+        removedTools.floorError(definition.name, reportOn()) ?? definition.description,
+      ),
+    ),
+});
+
 const fluxPiExtension = (pi: PiExtensionApi): void => {
   if (reportOn()) pi.registerTool(reportPiTool);
   else
     for (const definition of operatorTools.definitions) pi.registerTool(operatorTool(definition));
   for (const definition of prTools.definitions) pi.registerTool(prTool(definition));
+  for (const definition of removedTools.floorStubs(reportOn()))
+    pi.registerTool(removedPiTool(definition));
 };
 
 // pi's extension contract is a default export (docs/adr/0016); the named export is for tests.

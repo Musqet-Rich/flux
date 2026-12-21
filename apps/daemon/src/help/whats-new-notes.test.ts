@@ -38,7 +38,9 @@ test('the note after an update covers the versions after the old one up to the n
   const capped = whatsNewNotes.since('1.5.0', '1.8.0', sections);
   expect(capped).toContain('- eight a\n- eight b\n- seven a\n- seven b\n- seven c');
   expect(capped).not.toContain('six a');
-  expect(capped).toMatch(/And 2 more: run `flux help what's new` on the box\.$/u);
+  expect(capped).toMatch(
+    /And 2 more: run `flux help what's new` on the box, or read the "What's new" section at the end of the Flux manual your role card names\.$/u,
+  );
 });
 
 test('with no old version the note covers only the new one; nothing new says nothing', () => {

@@ -39,7 +39,6 @@ export const inboxRow = (row: Record<string, unknown>): InboxEntry => ({
   waking: row['waking'] === 1,
   text: String(row['text']),
   replySeq: integer(row['reply_seq']),
-  askId: text(row['ask_id']),
   operator: text(row['operator']),
   also: ids(row['also']),
   progress: progressOf(row['progress']),

@@ -149,7 +149,6 @@ const partsOf = (options: Options, held: Held) => {
     now,
     schedule,
     tripped: sides.childTripped,
-    asks: sides.asks,
     ended: (managers) => {
       for (const m of managers) held.edges.poke(m);
     },

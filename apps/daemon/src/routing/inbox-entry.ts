@@ -3,8 +3,8 @@
 //
 // States: `queued` → `in_flight` (bound to the wake turn by `wakeSeq`) → `delivered`; back to
 // `queued` on a failed or interrupted turn; `escalated` once it went to the phone instead (§ 10);
-// `superseded` when a newer entry replaced it (coalescing); `dropped` when its ask was settled
-// some other way (§ 9).
+// `superseded` when a newer entry replaced it (coalescing); `dropped` when it was taken out unsent
+// (§ 15), as migration 6 (run-migrations.ts) did to an older box's open `ask` entries.
 export type EntryState =
   | 'queued'
   | 'in_flight'
@@ -20,9 +20,9 @@ export interface NewEntry {
   manager: string;
   // The session it is about.
   child: string;
-  // `ask`; a note (`context-high`, `write.dropped`, `note`); or a state entry: a turn report
-  // (`done`, `blocked`, `needs`, `info`, `stopped`), `crashed`, `restarted`, or an older build's
-  // `idle`, …
+  // A note (`context-high`, `write.dropped`, `note`), a need gone up a chain (`stuck`, `paused`),
+  // or a state entry: a turn report (`done`, `blocked`, `needs`, `info`, `stopped`), `crashed`,
+  // `restarted`, or an older build's `idle`, …
   kind: string;
   waking: boolean;
   // The entry's line, already flattened, escaped and capped (routing/entry-text.ts).
@@ -30,8 +30,6 @@ export interface NewEntry {
   // The seq of the turn's final reply, its last `msg.assistant` (§ 22 R2), on the child's log;
   // absent when the turn had none.
   replySeq?: number;
-  // The ask an `ask` entry stands for, so settling it elsewhere drops the entry (§ 9).
-  askId?: string;
   // § 5's `operator involved`: the operator's message, clipped; absent when not involved.
   operator?: string;
   // § 20's flags a `context-high` entry carries, kept across coalescing.
@@ -52,7 +50,6 @@ export interface InboxEntry {
   waking: boolean;
   text: string;
   replySeq: number | null;
-  askId: string | null;
   operator: string | null;
   also: string[];
   // § 6: a Lead's progress entry, `due` once its flush has become due; null for any other.

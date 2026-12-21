@@ -9,7 +9,7 @@ import type { InboxEntry } from './inbox-entry.ts';
 test('a wake moves only entries still queued, binds them to its event, and needs one', () => {
   const t = inboxHarness();
   t.add({ id: 'w', kind: 'blocked', waking: true });
-  t.add({ id: 'a', kind: 'ask', askId: 'a1' });
+  t.add({ id: 'a', kind: 'stuck', waking: true });
   t.inbox.escalate('m', 'a');
   const moved = t.start(['w', 'a', 'missing']);
   expect(moved.map((e) => [e.id, e.state, e.wakeSeq])).toEqual([['w', 'in_flight', 1]]);
@@ -25,18 +25,16 @@ test('a wake moves only entries still queued, binds them to its event, and needs
 test('an interrupted wake delivers its digest entries and requeues the rest', () => {
   const t = inboxHarness();
   t.add({ id: 'w', kind: 'blocked', waking: true });
-  t.add({ id: 'a', kind: 'ask', askId: 'a1' });
   t.add({ id: 'wn', kind: 'write.dropped', waking: true });
   t.add({ id: 'h', kind: 'context-high' });
   t.add({ id: 'd', kind: 'done', child: 'c2' });
-  t.start(['w', 'a', 'wn', 'h', 'd']);
+  t.start(['w', 'wn', 'h', 'd']);
   t.inbox.settle('m', 1, 'interrupted');
   const after = t.states();
-  expect(after).toEqual({ w: 'queued', a: 'queued', wn: 'queued', h: 'delivered', d: 'delivered' });
+  expect(after).toEqual({ w: 'queued', wn: 'queued', h: 'delivered', d: 'delivered' });
   t.inbox.settle('m', 1, 'interrupted');
   expect(t.states()).toEqual(after);
   expect(t.inbox.entries('m', ['queued']).map((e) => [e.failures, e.wakeSeq])).toEqual([
-    [0, null],
     [0, null],
     [0, null],
   ]);
@@ -45,7 +43,7 @@ test('an interrupted wake delivers its digest entries and requeues the rest', ()
 test('a failed wake requeues with a failure, a delivered one settles once', () => {
   const t = inboxHarness();
   t.add({ id: 'w', kind: 'blocked', waking: true });
-  t.add({ id: 'a', kind: 'ask', askId: 'a1' });
+  t.add({ id: 'a', kind: 'note' });
   t.start(['w', 'a']);
   t.inbox.settle('m', 1, 'failed');
   t.inbox.settle('m', 1, 'failed');
@@ -99,13 +97,13 @@ test('a superseding entry keeps the most failures and the first arrival', () => 
 
 test('an in_flight entry escalated or dropped is left alone by its settle', () => {
   const t = inboxHarness();
-  t.add({ id: 'a', kind: 'ask', askId: 'a1', waking: true });
+  t.add({ id: 'a', kind: 'stuck', waking: true });
   t.add({ id: 'b', kind: 'blocked', waking: true });
   t.start(['a', 'b']);
   expect(t.inbox.escalate('m', 'b')).toBe(true);
   expect(t.inbox.escalate('m', 'b')).toBe(false);
-  expect(t.inbox.dropAsk('a1').map((e) => [e.id, e.state])).toEqual([['a', 'dropped']]);
-  expect(t.inbox.dropAsk('a1')).toEqual([]);
+  expect(t.inbox.drop('m', 'a')).toBe(true);
+  expect(t.inbox.drop('m', 'a')).toBe(false);
   t.inbox.settle('m', 1, 'failed');
   expect(t.states()).toEqual({ a: 'dropped', b: 'escalated' });
 });
@@ -114,7 +112,7 @@ test('a reopened database keeps its entries and coalesces against them', async (
   const path = join(await mkdtemp(join(tmpdir(), 'flux-inbox-')), 'flux.sqlite');
   const first = inboxHarness(path);
   first.add({ id: 'd1', kind: 'blocked', waking: true, replySeq: 4 });
-  first.add({ id: 'q', kind: 'ask', askId: 'a1' });
+  first.add({ id: 'q', kind: 'note' });
   first.db.close();
   const second = inboxHarness(path, true);
   expect(second.entry('d1')).toMatchObject({ state: 'queued', replySeq: 4 });

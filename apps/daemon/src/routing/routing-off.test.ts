@@ -52,13 +52,13 @@ test('its pushes fold with § 10’s: the first goes now, the rest a minute late
   const fold = createPushFold();
   const t = routerHarness(true, { fold });
   put(t, 'w1', 'blocked');
-  put(t, 'a1', 'ask', { askId: 'a1' });
+  put(t, 'a1', 'stuck');
   switchTo(t, false);
   const first = [...t.pushes];
   fold.stop();
   expect([first, t.pushes.at(-1)]).toEqual([
     [{ session: 'c', type: 'notify', summary: 'w1' }],
-    { session: 'c', type: 'ask', summary: 'a1' },
+    { session: 'c', type: 'notify', summary: 'a1' },
   ]);
 });
 
@@ -80,14 +80,14 @@ test('a phone push honours the notify toggles', () => {
   expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'blocked', true, 'escalated']], []]);
 });
 
-test('an ask goes as an ask under notifyOnAsk; pushed or held entries are not pushed again', () => {
+test('a waking entry goes under notifyOnAsk; pushed or held entries are not pushed again', () => {
   const t = routerHarness();
-  put(t, 'a1', 'ask', { askId: 'k1' });
+  put(t, 'a1', 'stuck');
   put(t, 'p1', 'note', { child: 'c2', operatorPushed: true });
   put(t, 's1', 'note', { child: 'o', stuckExempt: true });
   switchTo(t, false);
   expect(t.entries('g').map((e) => e.state)).toEqual(['escalated', 'escalated', 'escalated']);
-  expect(t.pushes).toEqual([{ session: 'c', type: 'ask', summary: 'a1' }]);
+  expect(t.pushes).toEqual([{ session: 'c', type: 'notify', summary: 'a1' }]);
 });
 
 // ADR 0060 § 1: context housekeeping is never pushed, so the session is re-armed.

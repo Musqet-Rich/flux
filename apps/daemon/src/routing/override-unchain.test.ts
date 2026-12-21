@@ -49,24 +49,24 @@ test('unchaining drops the entries about the sessions it unassigns, and its own 
   ]);
 });
 
-test('unchaining a Lead sends its asks and waking entries to the phone and tells its parent', () => {
+test('unchaining a Lead sends its waking entries to the phone and tells its parent', () => {
   const t = routerHarness();
   t.turn('c', { reports: [blocked] });
   t.router.contextHigh('c2', 'high', 160_000);
   t.turn('g', { provenance: ['wake'], reports: [done] });
   t.inbox.add(
-    { id: 'a1', manager: 'g', child: 'c2', kind: 'ask', waking: true, text: 'q?' },
+    { id: 'a1', manager: 'g', child: 'c2', kind: 'stuck', waking: true, text: 'q?' },
     () => {},
   );
   unchainOf(t, 'g', true);
   expect(rows(t, 'g')).toEqual([
     ['c', 'blocked', 'escalated'],
     ['c2', 'context-high', 'dropped'],
-    ['c2', 'ask', 'escalated'],
+    ['c2', 'stuck', 'escalated'],
   ]);
   expect(t.pushes.map((p) => [p.session, p.type])).toEqual([
     ['c', 'notify'],
-    ['c2', 'ask'],
+    ['c2', 'notify'],
   ]);
   expect(t.entries('fm').at(-1)?.text).toBe(
     'chain turned off by the operator; 1 undelivered entry about it dropped | (1) done: done (needs: none): s / next: n',
@@ -76,11 +76,11 @@ test('unchaining a Lead sends its asks and waking entries to the phone and tells
 test('with the chain gate closed unchaining does nothing', () => {
   const t = routerHarness(false);
   t.inbox.add(
-    { id: 'a1', manager: 'g', child: 'c', kind: 'ask', waking: true, text: 'q?' },
+    { id: 'a1', manager: 'g', child: 'c', kind: 'stuck', waking: true, text: 'q?' },
     () => {},
   );
   unchainOf(t, 'g', true);
-  expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'ask', 'queued']], []]);
+  expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'stuck', 'queued']], []]);
 });
 
 // The flag alone: a real unarchive's unchained session has no parent left by then (rejoin-tree.ts).

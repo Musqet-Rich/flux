@@ -7,7 +7,7 @@ import { deliveryHarness } from './delivery-harness.ts';
 
 // A start's routing work (ADR 0042 § 12) over the delivery harness's real stores: `settle` runs
 // it as a start does, its entry ids `r1`, `r2`, …, and keeps what it pushed; `midWake` is a
-// daemon stopped with a wake carrying `e1` in flight and an ask's entry `a1` queued.
+// daemon stopped with a wake carrying `e1` in flight.
 
 export interface Run {
   pushes: PushMessage[];
@@ -39,7 +39,6 @@ const midWake = (): DeliveryHarness => {
   const h = deliveryHarness();
   h.add({ id: 'e1' });
   h.advance(5000);
-  h.add({ id: 'a1', kind: 'ask', askId: 'k1', waking: true });
   return h.restart();
 };
 

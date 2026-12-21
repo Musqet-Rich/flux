@@ -180,7 +180,7 @@ const chosenOf = (event: FluxEvent, j: Judges): Pushed | null => {
 const crashOf = (event: FluxEvent, verdict: PhoneVerdict, j: Judges): Pushed | null => {
   if (verdict.kind !== 'flat' || !j.enabled('ask')) return null;
   if (!fluxEvent.isKnown(event) || event.type !== 'session.state') return null;
-  if (j.pagesDown(event.session) || j.viewing(event.session)) return null;
+  if (j.viewing(event.session)) return null;
   const summary = crashPage.summary(event.payload.reason);
   return { message: { session: event.session, type: event.type, summary }, cls: 'needs' };
 };
@@ -194,6 +194,9 @@ const pushFor = (event: FluxEvent, was: Was, j: Judges, reply: ReplyPush | null)
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };
   const chosen = chosenOf(event, j);
   if (chosen !== null) return { pushed: chosen, verdict };
+  // A paced wake's crash is delivery's to page, as a down manager: that page is the only one, so
+  // the rule's own notice for the turn's end ("Everything has stopped") does not ring as well.
+  if (was.crashed && j.pagesDown(event.session)) return { pushed: null, verdict };
   const crash = was.crashed ? crashOf(event, verdict, j) : null;
   if (crash !== null) return { pushed: crash, verdict };
   const told =

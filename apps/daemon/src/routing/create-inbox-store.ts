@@ -14,7 +14,7 @@ import { upKinds } from './up-kinds.ts';
 
 // How the turn that carried a wake ended (§ 7): without error, with an error, a crash or a
 // restart (back to `queued`, one more failure), or interrupted by the operator (digest entries
-// count as delivered, asks and waking entries go back to `queued` to ride along). An entry back
+// count as delivered, waking entries go back to `queued` to ride along). An entry back
 // in `queued` coalesces like a new one: a newer queued entry it would supersede absorbs it.
 // `refused`: the wake was never sent (the session took another write first, or closed), so its
 // entries go back to `queued` with no failure.
@@ -43,13 +43,11 @@ export interface InboxStore {
   settle: (manager: string, wakeSeq: number, outcome: WakeOutcome) => InboxEntry[];
   // One entry, in any state; null when there is none.
   find: (manager: string, id: string) => InboxEntry | null;
-  // § 11's storm: `child`'s queued waking entries other than asks, `stuck` and `paused`
-  // (up-kinds.ts) drop to digest, in every inbox. Returns those demoted.
+  // § 11's storm: `child`'s queued waking entries other than `stuck` and `paused` (up-kinds.ts)
+  // drop to digest, in every inbox. Returns those demoted.
   demote: (child: string) => InboxEntry[];
   // The entry went to the phone; false when it was no longer `queued` or `in_flight`.
   escalate: (manager: string, id: string) => boolean;
-  // An ask settled some other way (§ 9): its open entries, in every inbox, are dropped.
-  dropAsk: (askId: string) => InboxEntry[];
   // The operator's override (§ 15). One open entry dropped; false when it was not open.
   drop: (manager: string, id: string) => boolean;
   // The open entries about `child`, in every inbox, oldest first.
@@ -73,9 +71,9 @@ export interface InboxStore {
 }
 
 const open = `state IN ('queued', 'in_flight')`;
-// The kinds a storm never demotes: asks, and the needs gone up a chain (up-kinds.ts). Fixed
-// words, never input.
-const undemoted = ['ask', ...upKinds].map((k) => `'${k}'`).join(', ');
+// The kinds a storm never demotes: the needs gone up a chain (up-kinds.ts). Fixed words, never
+// input.
+const undemoted = [...upKinds].map((k) => `'${k}'`).join(', ');
 
 // Settled, and not bound to its manager's latest wake: those rows stay whatever their age, since
 // the latest delivery (wake-question.ts) reads the highest `wake_seq` (slice gap G3).
@@ -96,10 +94,10 @@ const statements = (db: DatabaseSync) => ({
   ),
   insert: db.prepare(
     `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes, reply_seq,
-      ask_id, operator, also, operator_pushed, stuck_exempt, wake_seq, failures, arrived_at,
-      created_at, updated_at, progress) VALUES ($manager, $id, $child, $kind, $state, $waking,
-      $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $operator_pushed,
-      $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at, $progress)`,
+      operator, also, operator_pushed, stuck_exempt, wake_seq, failures, arrived_at, created_at,
+      updated_at, progress) VALUES ($manager, $id, $child, $kind, $state, $waking, $text, $history,
+      $supersedes, $reply_seq, $operator, $also, $operator_pushed, $stuck_exempt, $wake_seq,
+      $failures, $arrived_at, $created_at, $updated_at, $progress)`,
   ),
   supersede: db.prepare(
     `UPDATE inbox SET state = 'superseded', updated_at = ? WHERE manager = ? AND id = ?`,
@@ -128,15 +126,12 @@ const statements = (db: DatabaseSync) => ({
   refused: requeued(db, ''),
   interrupted: db.prepare(
     `UPDATE inbox SET
-      state = CASE WHEN waking = 0 AND kind <> 'ask' THEN 'delivered' ELSE 'queued' END,
-      wake_seq = CASE WHEN waking = 0 AND kind <> 'ask' THEN wake_seq END, updated_at = ?
+      state = CASE WHEN waking = 0 THEN 'delivered' ELSE 'queued' END,
+      wake_seq = CASE WHEN waking = 0 THEN wake_seq END, updated_at = ?
       WHERE manager = ? AND wake_seq = ? AND state = 'in_flight' RETURNING *`,
   ),
   escalate: db.prepare(
     `UPDATE inbox SET state = 'escalated', updated_at = ? WHERE manager = ? AND id = ? AND ${open}`,
-  ),
-  dropAsk: db.prepare(
-    `UPDATE inbox SET state = 'dropped', updated_at = ? WHERE ask_id = ? AND ${open} RETURNING *`,
   ),
 });
 
@@ -224,7 +219,6 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     state: 'queued',
     text: entry.text,
     reply_seq: entry.replySeq ?? null,
-    ask_id: entry.askId ?? null,
     operator: entry.operator ?? null,
     also: entry.also === undefined || entry.also.length === 0 ? null : JSON.stringify(entry.also),
     wake_seq: null,
@@ -344,7 +338,6 @@ export const createInboxStore = (db: DatabaseSync, now: () => Date): InboxStore 
     },
     demote: (child) => listed(st.demote.all(stamp(), child)),
     escalate: (manager, id) => Number(st.escalate.run(stamp(), manager, id).changes) > 0,
-    dropAsk: (askId) => listed(st.dropAsk.all(stamp(), askId)),
     drop: (manager, id) => Number(st.drop.run(stamp(), manager, id).changes) > 0,
     about: (child) => listed(st.about.all(child)),
     move: (from, to) => atomically(db, () => moveAll(st, stamp(), from, to)),

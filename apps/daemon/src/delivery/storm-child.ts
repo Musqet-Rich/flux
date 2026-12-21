@@ -6,14 +6,13 @@ import type { Seen } from './storm-rebuild.ts';
 import { stormRebuild } from './storm-rebuild.ts';
 
 // A child looping or flailing (ADR 0042 § 11): within a rolling 60 minutes, more than 20 waking
-// entries from it delivered (asks included), or 3 consecutive waking entries from it identical
-// (same kind and line; notes, which the daemon writes, are not the child's and are skipped, and so
-// are quiet entries bound for the digest, such as a monitor's same "no change" info each tick,
-// which cost its manager nothing). A `stuck` or `paused` entry (up-kinds.ts) is the
-// daemon's too, a need gone up a chain: never counted, never demoted. For the
-// 60 minutes after the trip its asks go straight to the phone, its other waking entries drop to
-// digest (again whenever a wake turn sends one back to `queued`), its parent gets one note and the
-// phone one `storm` push (create-storms.ts). When the window ends, the entries it demoted flush:
+// entries from it delivered, or 3 consecutive waking entries from it identical (same kind and
+// line; notes, which the daemon writes, are not the child's and are skipped, and so are quiet
+// entries bound for the digest, such as a monitor's same "no change" info each tick, which cost
+// its manager nothing). A `stuck` or `paused` entry (up-kinds.ts) is the daemon's too, a need gone
+// up a chain: never counted, never demoted. For the 60 minutes after the trip its waking entries
+// drop to digest (again whenever a wake turn sends one back to `queued`) and its parent gets one
+// note (storm-sides.ts). When the window ends, the entries it demoted flush:
 // a manager is due while one of them is still queued in its inbox, wherever it has moved, and
 // stops being due once each has been delivered, dropped or superseded. Copies to several managers
 // share an entry id, so each id counts once. Kept in memory, and rebuilt from the inbox at a start
@@ -25,9 +24,6 @@ export interface ChildDeps {
   schedule: (run: () => void, ms: number) => StormTimer;
   // A storm began for `child`, for the reason given.
   tripped: (child: string, why: string) => void;
-  // Asks of a child in a storm go to the phone: every copy leaves its inbox, and an id not in
-  // `pushed` (copies of one ask share an id) is pushed and added to it.
-  asks: (entries: InboxEntry[], pushed: Set<string>) => void;
   // The window ended: these managers hold entries it demoted, which flush now.
   ended: (managers: string[]) => void;
 }
@@ -51,9 +47,8 @@ interface Child {
   delivered: Seen[];
   recent: Seen[];
   timer: StormTimer | null;
-  // The ids of the entries this storm demoted, and of the asks it pushed to the phone.
+  // The ids of the entries this storm demoted.
   demoted: Set<string>;
-  pushed: Set<string>;
 }
 
 interface State {
@@ -83,16 +78,13 @@ const childOf = (s: State, child: string): Child => {
     recent: [],
     timer: null,
     demoted: new Set<string>(),
-    pushed: new Set<string>(),
   };
   s.children.set(child, found);
   return found;
 };
 
-// In a storm: its queued asks go to the phone, its other waking entries to digest.
+// In a storm: its queued waking entries go to digest.
 const act = (d: ChildDeps, child: string, c: Child): void => {
-  const asks = d.inbox.about(child).filter((e) => e.state === 'queued' && e.kind === 'ask');
-  d.asks(asks, c.pushed);
   for (const e of d.inbox.demote(child)) c.demoted.add(e.id);
 };
 
@@ -101,7 +93,6 @@ const end = (s: State, child: string, c: Child): void => {
   c.timer = null;
   for (const id of c.demoted) s.flush.set(id, child);
   c.demoted.clear();
-  c.pushed.clear();
   if (c.delivered.length === 0 && c.recent.length === 0) s.children.delete(child);
   const queued = s.d.inbox.about(child).filter((e) => e.state === 'queued' && s.flush.has(e.id));
   const managers = [...new Set(queued.map((e) => e.manager))];

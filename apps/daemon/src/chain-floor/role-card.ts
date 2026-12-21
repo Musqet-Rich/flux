@@ -15,7 +15,7 @@ import { treeIndex } from '../tree/tree-index.ts';
 // flux_report; else flux_choices and flux_push) and `manager` (the manager tools). So the card
 // names exactly the tools the session sees, whatever its place.
 
-type Role = 'director' | 'lead' | 'builder' | 'top' | 'manager';
+type Role = 'director' | 'lead' | 'deep' | 'builder' | 'top' | 'manager';
 
 const names = (tools: readonly { name: string }[]): string[] => tools.map((tool) => tool.name);
 
@@ -29,6 +29,7 @@ const toolsOf = (managed: boolean, manager: boolean): string[] => [
 const who: Record<Role, string> = {
   director: 'Director, the one session at the top of the tree. You open Leads only',
   lead: 'Lead, a manager one tier below the top. You open Builders only',
+  deep: 'a manager below a Lead, kept from before 2.0. You open nothing',
   builder: 'Builder, the tier that does the work. You open nothing',
   top: 'a top-level session: the operator manages you directly. You open nothing',
   manager: 'a manager outside the tiers. You open plain sessions, never a manager',
@@ -58,9 +59,17 @@ const reuse =
 
 // With the chain gate closed a Director or Lead opens plain sessions (tree/place-session.ts), as a
 // plain manager does, so it gets that card.
-const roleOf = (self: SessionSummary, managed: boolean, chainOpen: boolean): Role => {
+// A manager deeper than a Lead (placed before 2.0, ADR 0063 § 1) is a Lead by its flags, but its
+// depth lets it open nothing (tree/tiers.ts), so it gets a card of its own.
+const roleOf = (
+  self: SessionSummary,
+  managed: boolean,
+  chainOpen: boolean,
+  depth: number,
+): Role => {
   const tier = tiers.roleOf(self);
   if (tier === 'builder' && managed) return 'builder';
+  if (chainOpen && tier === 'lead' && depth > 1) return 'deep';
   if (chainOpen && (tier === 'director' || tier === 'lead')) return tier;
   return self.manager === true ? 'manager' : 'top';
 };
@@ -79,7 +88,7 @@ export const roleCard = (
   if (self === undefined) return undefined;
   const parent = self.parent === undefined ? undefined : tree.get(self.parent);
   const managed = parent !== undefined && parent.archived !== true;
-  const role = roleOf(self, managed, chainOpen);
+  const role = roleOf(self, managed, chainOpen, tree.depth(session));
   const lines = [
     `Your role: ${who[role]}${caps[role] ?? '.'}`,
     `Your tools: ${toolsOf(managed, self.manager === true).join(', ')}.`,

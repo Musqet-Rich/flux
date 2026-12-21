@@ -21,7 +21,6 @@ test('an entry and its routed event land together, or neither does', () => {
     state: 'queued',
     replySeq: 7,
     operator: 'go',
-    askId: null,
     history: '',
     supersedes: [],
     failures: 0,
@@ -36,7 +35,10 @@ test('an entry and its routed event land together, or neither does', () => {
     throw new DaemonError('internal', 'push down');
   };
   expect(() =>
-    t.inbox.add({ id: 'e2', manager: 'm', child: 'c', kind: 'ask', waking: true, text: '?' }, fail),
+    t.inbox.add(
+      { id: 'e2', manager: 'm', child: 'c', kind: 'stuck', waking: true, text: '?' },
+      fail,
+    ),
   ).toThrow('push down');
   expect(t.states()).toEqual({ e1: 'queued' });
   expect(t.log.lastSeq('c')).toBe(1);
@@ -45,7 +47,7 @@ test('an entry and its routed event land together, or neither does', () => {
 test('a newer state entry supersedes the queued one, keeping waking and its history', () => {
   const t = inboxHarness();
   t.add({ id: 'e1', kind: 'crashed', waking: true });
-  t.add({ id: 'q1', kind: 'ask', askId: 'a1', waking: true });
+  t.add({ id: 'q1', kind: 'stuck', waking: true });
   t.add({ id: 'n1', kind: 'write.dropped' });
   t.add({ id: 'e2', kind: 'stopped' });
   const last = t.add({ id: 'e3', kind: 'done' });

@@ -147,8 +147,9 @@ test('advertises the four manager tools and forwards list and open', async () =>
   const init = await server.call('initialize', { protocolVersion: '2024-11-05' });
   expect(init['result']).toMatchObject({ serverInfo: { name: 'flux-manager' } });
   const list = await server.call('tools/list');
-  const tools = (list['result'] as { tools: { name: string }[] }).tools.map((t) => t.name);
-  expect(tools).toEqual(['flux_read', 'flux_open', 'flux_send', 'flux_update']);
+  const tools = (list['result'] as { tools: { name: string; description: string }[] }).tools;
+  const live = tools.filter((t) => !t.description.startsWith('Removed in 2.0: '));
+  expect(live.map((t) => t.name)).toEqual(['flux_read', 'flux_open', 'flux_send', 'flux_update']);
   const listed = await server.call('tools/call', { name: 'flux_read', arguments: {} });
   // ADR 0042 § 20: the size and level ride on the line when the box has them; ADR 0046 § 4: the
   // count the default scope hid closes the list.
@@ -385,6 +386,36 @@ test('flux_send refuses a malformed call before any request, and the old tools a
     ),
   );
   for (const reply of old) expect(reply['result']).toMatchObject({ isError: true });
+  expect(requests).toEqual([]);
+  server.close();
+});
+
+// The manager tools 2.0 folded away are stubs (ADR 0063 § 12.2, Resolved question 4): listed as
+// removed, and a call is only the error naming what replaced it, with no control request.
+test.each([
+  ['flux_sessions_list', 'call flux_read with no target'],
+  ['flux_session_read', 'call flux_read with the target'],
+  ['flux_events_read', 'call flux_read with full: true'],
+  ['flux_session_open', 'call flux_open'],
+  ['flux_session_send', 'call flux_send'],
+  ['flux_session_broadcast', 'call flux_send with a list of ids or "children"'],
+  ['flux_session_answer', 'answer with flux_send'],
+  ['flux_session_close', 'call flux_update with archive: true'],
+  ['flux_session_rename', 'call flux_update with a title'],
+  [
+    'flux_session_wait',
+    'end your turn: in a chain a report from the session wakes you, otherwise read it later with flux_read',
+  ],
+])('%s is a stub naming its replacement', async (name, replacement) => {
+  const server = start();
+  const list = await server.call('tools/list');
+  const tools = (list['result'] as { tools: { name: string; description: string }[] }).tools;
+  expect(tools.find((t) => t.name === name)?.description).toBe(`Removed in 2.0: ${replacement}.`);
+  const called = await server.call('tools/call', { name, arguments: { target: 's2' } });
+  expect(called['result']).toEqual({
+    content: [{ type: 'text', text: `${name} was removed in Flux 2.0: ${replacement}.` }],
+    isError: true,
+  });
   expect(requests).toEqual([]);
   server.close();
 });

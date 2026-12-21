@@ -21,6 +21,8 @@ const sessions = {
     row('mgr', { manager: true }),
     row('gone', { chain: true, manager: true, parent: 'dir', archived: true }),
     row('orph', { parent: 'gone' }),
+    // A manager under a Lead, placed before 2.0 (ADR 0063 § 1): its depth opens nothing.
+    row('deep', { chain: true, manager: true, parent: 'lead' }),
   ],
 };
 
@@ -99,6 +101,8 @@ test('each card names its role and what it opens', () => {
   expect(card('mgr')).toMatch(/^Your role: a manager outside the tiers\. You open plain sessions/u);
   // Its Lead archived, it is top-level until re-parented, so it has no report tool.
   expect(card('orph')).toMatch(/^Your role: a top-level session/u);
+  expect(card('deep')).toMatch(/^Your role: a manager below a Lead, .* You open nothing\./u);
+  expect(card('deep')).not.toContain('Builders');
 });
 
 test('a managed card carries the report rule; a top-level one says its reply is its status', () => {

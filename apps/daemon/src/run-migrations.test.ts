@@ -41,7 +41,7 @@ test('migration 001 rescues a pre-harness row the event log would otherwise reje
   runMigrations(db);
   // Now it reads as a valid `session.created` with `harness` and no `agent`.
   expect(log.read('s', 0).events[0]?.payload).toEqual(newRow);
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(6);
 });
 
 test('running migrations twice is a no-op and leaves the version at the latest', () => {
@@ -53,7 +53,7 @@ test('running migrations twice is a no-op and leaves the version at the latest',
   const afterSecond = db.prepare('SELECT payload FROM events WHERE seq = 1').get()?.['payload'];
   expect(afterSecond).toBe(afterFirst);
   expect(JSON.parse(String(afterSecond))).toEqual(newRow);
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(6);
 });
 
 test('a row already at the new shape is left untouched', () => {
@@ -61,13 +61,13 @@ test('a row already at the new shape is left untouched', () => {
   insert(db, 1, newRow);
   runMigrations(db);
   expect(createEventLog({ db }).read('s', 0).events[0]?.payload).toEqual(newRow);
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(6);
 });
 
 test('a fresh db migrates to the latest and round-trips a new session.created event', () => {
   const db = openDatabase(':memory:');
   // openDatabase already ran the migrations on this handle.
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(6);
   const log = createEventLog({ db });
   log.append('s', {
     type: 'session.created',
@@ -226,7 +226,7 @@ test('migration 004 drops the report modes and keeps who sent each write', () =>
   db.exec('PRAGMA user_version = 3');
   runMigrations(db);
   expect(columnsOf(db, 'report_sends')).toEqual(['session', 'seq', 'manager']);
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(6);
 });
 
 test('migration 005 drops the ask-tool switch and keeps every other setting', () => {
@@ -241,5 +241,27 @@ test('migration 005 drops the ask-tool switch and keeps every other setting', ()
     ['chain_agents', '["director"]'],
     ['flux', '{"routing":false}'],
   ]);
-  expect(userVersion(db)).toBe(5);
+  expect(userVersion(db)).toBe(6);
+});
+
+// An older box's inbox, with an ask entry open in each state and one already settled.
+test('migration 006 drops the open ask entries an older inbox holds and nothing else', () => {
+  const db = openEvents();
+  db.exec(`CREATE TABLE inbox (manager TEXT, id TEXT, kind TEXT, state TEXT, ask_id TEXT,
+      updated_at TEXT);
+    INSERT INTO inbox VALUES ('g', 'e1', 'ask', 'queued', 'a1', 'old'),
+      ('g', 'e2', 'ask', 'in_flight', 'a2', 'old'), ('g', 'e3', 'ask', 'delivered', 'a3', 'old'),
+      ('g', 'e4', 'done', 'queued', NULL, 'old');
+    PRAGMA user_version = 5;`);
+  runMigrations(db);
+  const rows = db.prepare('SELECT id, state, updated_at FROM inbox ORDER BY id').all();
+  expect(rows.map((r) => [r['id'], r['state']])).toEqual([
+    ['e1', 'dropped'],
+    ['e2', 'dropped'],
+    ['e3', 'delivered'],
+    ['e4', 'queued'],
+  ]);
+  expect(Number.isFinite(Date.parse(String(rows[0]?.['updated_at'])))).toBe(true);
+  expect(rows[2]?.['updated_at']).toBe('old');
+  expect(userVersion(db)).toBe(6);
 });

@@ -89,11 +89,11 @@ test('a tripped manager’s waking entries go to the phone 10 minutes on, then a
     type: 'storm',
     summary: '"m" is paused; 1 waiting for you: Builder done',
   });
-  h.add({ id: 'ask', kind: 'ask', askId: 'a1' });
+  h.add({ id: 'next', kind: 'blocked' });
   h.advance(59 * minute);
   expect(h.pushes).toHaveLength(2);
   h.advance(minute);
-  expect(h.states()['ask']).toBe('escalated');
+  expect(h.states()['next']).toBe('escalated');
   expect(h.pushes).toHaveLength(3);
 });
 

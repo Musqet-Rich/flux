@@ -13,7 +13,6 @@ const entry = (over: Partial<InboxEntry>): InboxEntry => ({
   waking: true,
   text: 'status: ok / needs: none / next: wait',
   replySeq: null,
-  askId: null,
   operator: null,
   also: [],
   progress: null,

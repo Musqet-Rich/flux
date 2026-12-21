@@ -21,6 +21,14 @@ const floorNames = [
   // A server started without --managed is a top-level session's (ADR 0063 § 3).
   'flux_choices',
   'flux_push',
+  // Removed in 2.0, listed as stubs (ADR 0063 § 12.2, Resolved question 4).
+  'flux_ask',
+  'flux_notify',
+  'flux_compact',
+  'flux_help',
+  'flux_file_send',
+  'flux_pr_status',
+  'flux_pr_wait',
 ];
 const prAnswer = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
 
@@ -90,66 +98,56 @@ test('initializes, lists the flux tools, and answers a ping', async () => {
   server.close();
 });
 
-// flux_ask and flux_notify are gone (ADR 0063 §§ 2, 12.2): neither is listed, a call is told what
-// replaces it for the session's tier, and nothing reaches the control socket.
-test.each(['flux_ask', 'flux_notify'])(
-  '%s is not listed and calling it names its replacement',
-  async (name) => {
-    const top = start();
-    const managed = start(['--managed']);
-    const params = { name, arguments: { question: 'deploy?', summary: 'done', level: 'done' } };
-    expect((await top.call('tools/call', params))['result']).toEqual({
-      content: [
-        {
-          type: 'text',
-          text: `${name} was removed in Flux 2.0: ask in your reply, and call flux_push only if you need the operator now.`,
-        },
-      ],
-      isError: true,
-    });
-    expect((await managed.call('tools/call', params))['result']).toEqual({
-      content: [
-        { type: 'text', text: `${name} was removed in Flux 2.0: end your turn with flux_report.` },
-      ],
-      isError: true,
-    });
-    expect(requests).toEqual([]);
-    top.close();
-    managed.close();
-  },
-);
-
-// flux_compact is gone (ADR 0063 § 6.1): an agent on an old prompt is told the daemon compacts,
-// and nothing reaches the control socket.
-test('flux_compact is not listed and calling it says why', async () => {
-  const server = start();
-  const called = await server.call('tools/call', { name: 'flux_compact', arguments: {} });
-  expect(called['result']).toMatchObject({ isError: true });
-  expect(JSON.stringify(called)).toContain('flux_compact was removed in Flux 2.0');
-  expect(requests).toEqual([]);
-  server.close();
-});
-
-// flux_file_send is gone (ADR 0063 § 9): sessions write into the shared folder instead.
-test('flux_file_send is not listed and calling it is an unknown tool', async () => {
-  const server = start();
-  const listed = await server.call('tools/list', {});
-  expect(JSON.stringify(listed)).not.toContain('flux_file_send');
-  const called = await server.call('tools/call', {
-    name: 'flux_file_send',
-    arguments: { path: 'a.txt' },
-  });
-  expect(called['result']).toMatchObject({ isError: true });
-  expect(requests).toEqual([]);
-  server.close();
-});
-
-test('flux_help is gone and names the manual, with no control request (ADR 0063 § 10.1)', async () => {
-  const server = start();
-  const called = await server.call('tools/call', { name: 'flux_help', arguments: {} });
-  expect(called['result']).toMatchObject({
+// flux_ask and flux_notify are gone (ADR 0063 §§ 2, 12.2): a call is told what replaces it for
+// the session's tier, and nothing reaches the control socket.
+test.each(['flux_ask', 'flux_notify'])('calling %s names its replacement by tier', async (name) => {
+  const top = start();
+  const managed = start(['--managed']);
+  const params = { name, arguments: { question: 'deploy?', summary: 'done', level: 'done' } };
+  expect((await top.call('tools/call', params))['result']).toEqual({
+    content: [
+      {
+        type: 'text',
+        text: `${name} was removed in Flux 2.0: say it in your reply, and call flux_push only if you need the operator now.`,
+      },
+    ],
     isError: true,
-    content: [{ type: 'text', text: expect.stringContaining('read the Flux manual') }],
+  });
+  expect((await managed.call('tools/call', params))['result']).toEqual({
+    content: [
+      { type: 'text', text: `${name} was removed in Flux 2.0: end your turn with flux_report.` },
+    ],
+    isError: true,
+  });
+  expect(requests).toEqual([]);
+  top.close();
+  managed.close();
+});
+
+// Every removed floor name is a stub (ADR 0063 § 12.2, Resolved question 4): described as removed,
+// and a call, with any arguments, is only the error naming the replacement.
+test.each([
+  ['flux_compact', 'Flux compacts your context itself'],
+  ['flux_help', 'read the Flux manual'],
+  ['flux_file_send', 'write the file into the shared folder'],
+  ['flux_pr_status', 'call flux_pr'],
+  ['flux_pr_wait', 'call flux_pr, which subscribes you'],
+])('%s is a stub that names its replacement and does nothing else', async (name, replacement) => {
+  const server = start(['--managed']);
+  const list = await server.call('tools/list');
+  const stub = (list['result'] as { tools: { name: string; description: string }[] }).tools.find(
+    (t) => t.name === name,
+  );
+  expect(stub?.description).toMatch(/^Removed in 2\.0: /u);
+  const called = await server.call('tools/call', { name, arguments: { path: 'a.txt', pr: '1' } });
+  expect(called['result']).toEqual({
+    content: [
+      {
+        type: 'text',
+        text: expect.stringMatching(`^${name} was removed in Flux 2\\.0: ${replacement}`),
+      },
+    ],
+    isError: true,
   });
   expect(requests).toEqual([]);
   server.close();
