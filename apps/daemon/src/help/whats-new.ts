@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      "A manager's replies in a wake turn always show in the chat, with or without a report, never folded under the Woke row.",
+    ],
+  },
+  {
     version: '2.0.0',
     bullets: [
       'flux_ask, flux_notify, flux_session_answer and the Ask tool setting are gone. A session asks in its reply and rings the phone with flux_push; a session with a manager ends each turn with flux_report.',
