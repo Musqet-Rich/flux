@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
@@ -15,7 +14,6 @@ type Supervisor = ReturnType<Parameters<typeof createControlHandler>[0]['supervi
 
 const supervisorWith = (refusal: string | null): Supervisor => ({
   send: () => Promise.reject(new Error('unused')),
-  waiting: () => {},
   interrupt: () => {},
   close: () => Promise.resolve(),
   kill: () => {},
@@ -73,7 +71,6 @@ const setup = (
   const handle = createControlHandler({
     log: { ...log, append },
     sessions,
-    asks: createAskRegistry(),
     supervisor: () => supervisorWith(refusal),
     emit: (event) => {
       emitted.push(event.type);
@@ -159,7 +156,7 @@ test.each([
   },
 );
 
-test('a nudge sequence refuses both as it does a notify', async () => {
+test('a nudge sequence refuses both, as it does a report', async () => {
   const { handle, logged } = setup('not now');
   await expect(handle({ type: 'push', session: 'd', text: 'x' })).rejects.toThrow('not now');
   await expect(handle({ type: 'choices', session: 'd', options: ['a'] })).rejects.toThrow(

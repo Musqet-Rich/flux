@@ -1,7 +1,6 @@
 import type { SessionState } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from '../create-ask-registry.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import type { HandlerContext } from '../handler-context.ts';
 import { openDatabase } from '../open-database.ts';
@@ -38,7 +37,6 @@ const setup = (chainGate = true) => {
     chainGate,
     sessions,
     log: stores.log,
-    asks: createAskRegistry(),
     context: stores.context,
     held: stores.held,
     closeSupervisor: (session: string) => {

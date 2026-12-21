@@ -126,7 +126,7 @@ test('migrates a pre-harness session.created row on open so the event log reads 
   );
   old.close();
   const db = openDatabase(path);
-  expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(4);
+  expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(5);
   expect(createEventLog({ db }).read('s', 0).events[0]?.payload).toEqual({
     repo: '/r',
     worktree: '/w',

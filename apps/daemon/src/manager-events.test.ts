@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { createEventLog } from './create-event-log.ts';
@@ -29,7 +28,6 @@ const setup = () => {
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
     supervisor: () => ({}) as SessionSupervisor,
     emit: (e) => {
       emitted.push(e.type);

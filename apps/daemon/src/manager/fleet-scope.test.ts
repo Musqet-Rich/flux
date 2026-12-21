@@ -1,6 +1,5 @@
-import { afterEach, expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 
-import { createAskRegistry } from '../create-ask-registry.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import { openDatabase } from '../open-database.ts';
 import { resolveRepoName } from '../resolve-repo-name.ts';
@@ -12,12 +11,6 @@ import type { ManagerControlOptions } from './manager-types.ts';
 // `children: true`, is the caller's children by opener or parent. `mgr` works in /r/app and opened
 // `kid` (idle, /r/other), `run` (running, /r/app) and `old` (archived, /r/app). `mate` (idle,
 // /r/app) and `busy` (running, /r/other) are someone else's, and so is `gone` (archived, /r/other).
-
-const asks = createAskRegistry();
-
-afterEach(() => {
-  asks.close();
-});
 
 const known = ['/r/app', '/r/far', '/r/other'];
 
@@ -49,7 +42,6 @@ const setup = () => {
   sessions.setArchived('gone', true);
   const options = {
     sessions,
-    asks,
     resolveRepo: (repo: string) => resolveRepoName(repo, sources),
   } as unknown as ManagerControlOptions;
   return async (filter: FleetFilter) => {
@@ -135,7 +127,6 @@ test("a general's refusal names only the repositories within its reach", async (
   add('elsewhere', '/r/far', { parent: 'fm', opener: 'fm' });
   const options = {
     sessions,
-    asks,
     resolveRepo: (repo: string, reach?: readonly string[]) =>
       resolveRepoName(repo, { ...sources, reach }),
   } as unknown as ManagerControlOptions;

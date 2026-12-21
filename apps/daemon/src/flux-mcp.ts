@@ -11,12 +11,12 @@ import { prTools } from './pr-tools.ts';
 import { runAgentHook } from './run-agent-hook.ts';
 import { tierTools } from './tier-tools.ts';
 
-// The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
-// flux_help and flux_pr (pr-tools.ts, ADR 0063 § 7) to the agent. All but flux_help
-// forward to the daemon over the control socket; flux_help answers LOCALLY from the bundled manual
-// (help/manual.ts) with no round-trip. A call the client cancels (MCP `notifications/cancelled`)
-// gets no response; flux_ask's or flux_pr's also drops its control connection, so the daemon's side
-// ends too (the ask settles as aborted, the wait for a first read stops). A daemon restart under a
+// The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_help and flux_pr
+// (pr-tools.ts, ADR 0063 § 7) to the agent, with the tier's own tools (tier-tools.ts). All but
+// flux_help forward to the daemon over the control socket; flux_help answers LOCALLY from the
+// bundled manual (help/manual.ts) with no round-trip. A call the client cancels (MCP
+// `notifications/cancelled`) gets no response; flux_pr's also drops its control connection, so the
+// daemon's side ends too (the wait for a first read stops). A daemon restart under a
 // call is told apart from a refusal (control-lost.ts): the tool says the call may not have
 // completed. Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env.
 // Started with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
@@ -27,7 +27,7 @@ import { tierTools } from './tier-tools.ts';
 // report-gate/run-stop-hook.ts), run once per stop and exiting; with --tool-hook, the compaction
 // guard's PreToolUse hook (§ 6.5, compaction-guard/run-tool-hook.ts), run once per tool call.
 
-const { isString, isRecord, isArrayOf, isOneOf } = guards;
+const { isString, isRecord } = guards;
 
 const compactRemoved =
   'flux_compact was removed in Flux 2.0: Flux compacts your context itself at the end of a turn. When it warns you, save your notes to .flux/state.md and finish your turn as usual.';
@@ -35,58 +35,11 @@ const compactRemoved =
 const socketPath = process.env['FLUX_CONTROL_SOCKET'] ?? '';
 const session = process.env['FLUX_SESSION'] ?? '';
 const manager = process.argv.slice(2).includes('--manager');
-// A `chain` manager (ADR 0042 § 3): no flux_ask on the floor.
-const chain = process.argv.slice(2).includes('--chain');
-// The operator's ask-tool switch off (create-mcp-config.ts): no flux_ask on the floor either.
-const noAsk = process.argv.slice(2).includes('--no-ask');
 // A session with a manager (ADR 0063 § 4): the floor gains flux_report (create-mcp-config.ts).
 const managed = process.argv.slice(2).includes('--managed');
 const control = mcpControl(socketPath);
 
 const floorTools = [
-  {
-    name: 'flux_ask',
-    description:
-      'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. A managing session that opened yours may answer instead of the operator; the result then starts by saying so. Returns the answer text, or an empty string if nobody answered in time.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        question: {
-          type: 'string',
-          description: 'The question, with enough context to answer from a phone.',
-        },
-        options: {
-          type: 'array',
-          items: { type: 'string' },
-          description: 'Optional short answers to offer.',
-        },
-      },
-      required: ['question'],
-    },
-  },
-  {
-    name: 'flux_notify',
-    description:
-      'Tell the operator something without waiting: progress (info), that the task is finished (done), or that you are stuck (blocked).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        summary: { type: 'string', description: 'One or two sentences.' },
-        level: { type: 'string', enum: ['info', 'done', 'blocked'] },
-        push: {
-          type: 'boolean',
-          description:
-            "Push this to the operator's phone; without it, it goes to the feed only. For a showstopper that has had no response. Held in quiet hours or a mute; never sent from a session with a manager. At most one per 5 minutes.",
-        },
-        urgent: {
-          type: 'boolean',
-          description:
-            'Only with blocked, for something that cannot wait, such as a production outage: pushes even in quiet hours. Never for routine blocks.',
-        },
-      },
-      required: ['summary', 'level'],
-    },
-  },
   {
     name: 'flux_help',
     description:
@@ -104,43 +57,14 @@ const floorTools = [
   ...prTools.definitions,
 ];
 
-// What the agent reads back from flux_ask: the answer, prefixed when a manager session gave it
-// (ADR 0042 § 9) so the agent never mistakes it for the operator's own word.
-const answered = (result: unknown): string => {
-  if (!isRecord(result) || !isString(result['answer'])) return '';
-  const by = result['manager'];
-  if (!isString(by)) return result['answer'];
-  return `Answered by manager session ${by}, not the operator: ${result['answer']}`;
-};
-
-// `signal` aborts when the client cancels the call. flux_ask and the PR tools pass it on, so the
-// daemon's side ends too: the ask settles as aborted, the wait stops.
+// `signal` aborts when the client cancels the call. The PR tools pass it on, so the daemon's side
+// ends too: the wait stops.
 const callFloorTool = async (
   name: unknown,
   args: unknown,
   signal?: AbortSignal,
 ): Promise<string> => {
   const input = isRecord(args) ? args : {};
-  if (name === 'flux_ask' && isString(input['question'])) {
-    const options = isArrayOf(input['options'], isString) ? { options: input['options'] } : {};
-    return answered(
-      await control({ type: 'ask', session, question: input['question'], ...options }, signal),
-    );
-  }
-  if (name === 'flux_notify' && isString(input['summary'])) {
-    const level = isOneOf(input['level'], ['info', 'done', 'blocked']) ? input['level'] : 'info';
-    const urgent = input['urgent'] === true ? { urgent: true } : {};
-    const push = input['push'] === true ? { push: true } : {};
-    await control({
-      type: 'notify',
-      session,
-      summary: input['summary'],
-      level,
-      ...urgent,
-      ...push,
-    });
-    return 'noted';
-  }
   // Removed in 2.0 (ADR 0063 § 6.1): the daemon compacts, so an agent on an old prompt is told why.
   if (name === 'flux_compact') throw new DaemonError('bad_params', compactRemoved);
   const tiered = tierTools.call(control, session, managed)(name, input);
@@ -154,8 +78,7 @@ const callFloorTool = async (
   throw new DaemonError('bad_params', `unknown tool ${String(name)}`);
 };
 
-const asking = chain || noAsk ? floorTools.filter((t) => t.name !== 'flux_ask') : floorTools;
-const floor = [...asking, ...tierTools.listed(managed)];
+const floor = [...floorTools, ...tierTools.listed(managed)];
 const tools = manager ? managerTools.tools : floor;
 const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<string> = manager
   ? managerTools.callTool(control, session)
@@ -181,7 +104,7 @@ const simple: Record<string, () => unknown> = {
 
 // Calls in flight by request id, so the client's `notifications/cancelled` (MCP) can abort one.
 // A cancelled call gets no response, as the MCP spec asks. Stdin closing aborts every call too
-// (serve), but that is not a cancel: a call that still completes, such as a flux_notify that takes
+// (serve), but that is not a cancel: a call that still completes, such as a flux_report that takes
 // no signal, is answered, as is one that fails otherwise; only one the abort ended as cancelled
 // (mcp-control.ts) is not.
 const cancelled = (error: unknown): boolean =>

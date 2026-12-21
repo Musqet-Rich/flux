@@ -115,7 +115,6 @@ test('after a graceful self-update settling hands on the sessions it stopped', a
     {
       session: 'c',
       tasks: [{ description: 'dev server' }],
-      asking: false,
       idle: false,
       running: false,
     },

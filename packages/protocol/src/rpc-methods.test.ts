@@ -76,8 +76,6 @@ const cases: [RpcMethod, unknown, boolean][] = [
   ['agent.send', { ...s, text: 'go', attachments: 'a' }, false],
   ['agent.send', { ...s, text: 'go', draftOf: 7 }, true],
   ['agent.send', { ...s, text: 'go', draftOf: 0 }, false],
-  ['agent.answer', { ...s, askId: 'a', answer: 'y' }, true],
-  ['agent.answer', { ...s, askId: 'a' }, false],
   ['agent.interrupt', s, true],
   ['comments.add', { ...s, ref, text: 't' }, true],
   ['comments.add', { ...s, ref: { ...ref, range: { startLine: 2, endLine: 2 } }, text: 't' }, true],
@@ -209,5 +207,5 @@ test.each(cases)('%s params %j accepted=%s', (method, value, expected) => {
 });
 
 test('covers every method in protocol.md § 7', () => {
-  expect(Object.keys(rpcMethods)).toHaveLength(57);
+  expect(Object.keys(rpcMethods)).toHaveLength(56);
 });

@@ -65,11 +65,8 @@ const report = (args: string[], input: Record<string, unknown>): Promise<Result>
 const done = { kind: 'done', status: 'merged #12', needs: 'none', next: 'nothing' };
 
 test('only a managed session lists flux_report, beside the rest of the floor', async () => {
-  expect(await names(['--managed'])).toContain('flux_report');
-  expect(await names(['--managed', '--chain'])).toContain('flux_report');
-  expect(await names(['--managed'])).toContain('flux_notify');
+  expect(await names(['--managed'])).toEqual(expect.arrayContaining(['flux_report', 'flux_help']));
   expect(await names([])).not.toContain('flux_report');
-  expect(await names(['--chain'])).not.toContain('flux_report');
 });
 
 test('a report is forwarded with its typed fields', async () => {

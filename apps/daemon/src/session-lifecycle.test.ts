@@ -4,7 +4,6 @@ import { expect, test } from 'vitest';
 
 import { gitIn } from '../test/git-in.ts';
 import { tempRepo } from '../test/temp-repo.ts';
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createGitService } from './create-git-service.ts';
 import { openDatabase } from './open-database.ts';
 import { openStores } from './open-stores.ts';
@@ -28,7 +27,6 @@ const setup = async () => {
     sessions,
     git,
     log,
-    asks: createAskRegistry(),
     attachments,
     context,
     held,
@@ -196,23 +194,20 @@ test('removing a worktree with work only on this machine is refused, naming it',
 });
 
 // #222: the refusal comes before anything is touched, so the operator's refused delete leaves the
-// agent running, its held writes held and its question open.
-test('a delete refused for uncommitted work closes no agent, drops no held write, aborts no ask', async () => {
+// agent running and its held writes held.
+test('a delete refused for uncommitted work closes no agent and drops no held write', async () => {
   const { worktreesDir, ctx, create, closed, log } = await setup();
   const worktree = join(worktreesDir, 's2');
   await create('s2', worktree);
   await writeFile(join(worktree, 'c.txt'), 'c\n');
   const sender = { kind: 'operator' } as const;
   ctx.held.hold('s2', { seq: 3, sender, kind: 'write', prompt: 'go', files: [] });
-  void ctx.asks.ask({ askId: 'a1', session: 's2', question: 'Ship it?' }, 60_000);
   await expect(
     sessionLifecycle.archive(ctx, { session: 's2', removeWorktree: true }),
   ).rejects.toMatchObject({ code: 'dirty' });
   expect(closed).toEqual([]);
   expect(ctx.held.held('s2').map((w) => w.seq)).toEqual([3]);
-  expect(ctx.asks.pending()).toEqual(['a1']);
   expect(log.read('s2', 0).events.map((e) => e.type)).toEqual([]);
-  ctx.asks.close();
 });
 
 // The agent may write files while it closes, so a worktree clean at the first check is checked
@@ -291,33 +286,15 @@ test('a worktree removed by hand is pruned so its branch can still be deleted', 
   await expect(sessionLifecycle.unarchive(ctx, 's2')).rejects.toMatchObject({ code: 'not_found' });
 });
 
-test('clear settles a pending ask through the registry, an orphan in the log, then marks', async () => {
-  const { worktreesDir, ctx, sessions, log, closed, forgotten, create } = await setup();
+test('clear closes the agent, forgets its agent session, then marks the log', async () => {
+  const { worktreesDir, sessions, ctx, log, closed, forgotten, create } = await setup();
   await create('s3', join(worktreesDir, 's3'));
   sessions.setAgentSessionId('s3', 'claude-abc');
-  const ask = (askId: string): void => {
-    log.append('s3', { type: 'ask', payload: { askId, question: 'go?', timeoutAt: 'never' } });
-  };
-  ask('orphan');
-  ask('live');
-  // The control handler's side of a live ask: it logs the answer once the registry settles it.
-  const handled = ctx.asks
-    .ask({ askId: 'live', session: 's3', question: 'go?' }, 60_000)
-    .then((answer) =>
-      log.append('s3', { type: 'ask.answered', payload: { askId: 'live', ...answer } }),
-    );
   const cleared = await sessionLifecycle.clear(ctx, 's3');
-  await handled;
   expect(closed).toEqual(['s3']);
   expect(forgotten).toEqual(['s3']);
   expect(sessions.get('s3').agentSessionId).toBeNull();
-  expect(ctx.asks.pending()).toEqual([]);
-  const tail = log.read('s3', 0).events.slice(-3);
-  expect(tail.map((e) => [e.type, e.payload])).toEqual([
-    ['ask.answered', { askId: 'orphan', answer: '', by: 'aborted' }],
-    ['ask.answered', { askId: 'live', answer: '', by: 'aborted' }],
-    ['session.cleared', {}],
-  ]);
+  expect(log.read('s3', 0).events.at(-1)?.type).toBe('session.cleared');
   expect(cleared).toEqual({ seq: log.lastSeq('s3') });
 });
 

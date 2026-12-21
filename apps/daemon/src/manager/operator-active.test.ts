@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { managerAsksHarness } from '../../test/manager-asks-harness.ts';
+import { controlHarness } from '../../test/control-harness.ts';
 import { createHoldStore } from '../hold/create-hold-store.ts';
 import type { Holds } from '../hold/create-holds.ts';
 import { createHolds } from '../hold/create-holds.ts';
@@ -18,7 +18,7 @@ const chain = { manager: true, chain: true };
 const setup = () => {
   const ended: Draft[][] = [];
   const made: { holds: Holds | null } = { holds: null };
-  const h = managerAsksHarness({
+  const h = controlHarness({
     operatorHolds: (db, sessions) => {
       const holds = createHolds({
         store: createHoldStore(db),
@@ -53,9 +53,6 @@ test('while the operator holds a captain, every manager is refused but may still
   ).rejects.toThrow(active);
   await expect(
     h.handle({ type: 'session.update', session: 'fm', target: 'cap', archive: true }),
-  ).rejects.toThrow(active);
-  await expect(
-    h.handle({ type: 'session.answer', session: 'gen', target: 'cap', askId: 'a', answer: 'y' }),
   ).rejects.toThrow(active);
   await expect(
     h.handle({ type: 'session.send', session: 'mgr', target: 'cap', text: 'go' }),

@@ -1,22 +1,14 @@
 import { guards } from '@flux/protocol';
 
-import { clipLine } from '../clip-line.ts';
 import { renderAccountUsage } from './render-account-usage.ts';
 import type { ShownReport } from './report-line.ts';
 import { reportLine } from './report-line.ts';
 
 // What `flux_read` with no target prints (ADR 0025, 0046, 0063 § 2): one line per session (an
-// archived one marked so), then an indented line for its last report in full and one per
-// question it is waiting on, and a closing line counting what the scope hid. Read from the
+// archived one marked so), then an indented line for its last report in full, and a closing line counting what the scope hid. Read from the
 // control socket's reply, so every field is checked here.
 
-const { isString, isRecord, isInteger, isOptional, isArrayOf } = guards;
-
-interface ListedAsk {
-  askId: string;
-  question: string;
-  options?: string[];
-}
+const { isString, isRecord, isInteger } = guards;
 
 interface ListedSession {
   session: string;
@@ -26,19 +18,12 @@ interface ListedSession {
   repo: string;
   branch: string;
   archived?: unknown;
-  asks?: ListedAsk[];
   lastReport?: unknown;
   contextTokens?: unknown;
   contextLevel?: unknown;
   account?: unknown;
   usage?: unknown;
 }
-
-const isAsk = (v: unknown): v is ListedAsk =>
-  isRecord(v) &&
-  isString(v['askId']) &&
-  isString(v['question']) &&
-  isOptional(v['options'], (o): o is string[] => isArrayOf(o, isString));
 
 const isListed = (v: unknown): v is ListedSession =>
   isRecord(v) &&
@@ -47,23 +32,16 @@ const isListed = (v: unknown): v is ListedSession =>
   isString(v['harness']) &&
   isString(v['state']) &&
   isString(v['repo']) &&
-  isString(v['branch']) &&
-  isOptional(v['asks'], (a): a is ListedAsk[] => isArrayOf(a, isAsk));
+  isString(v['branch']);
 
 const isReport = (v: unknown): v is ShownReport =>
   isRecord(v) && isString(v['kind']) && isString(v['summary']) && isString(v['at']);
-
-// One line per ask: its id, the question and any options, each part clipped.
-const renderAsk = (a: ListedAsk): string => {
-  const options = a.options === undefined ? '' : ` [options: ${clipLine(a.options.join(' | '))}]`;
-  return `    waiting on ask ${a.askId}: ${clipLine(a.question)}${options}`;
-};
 
 // `    last: done 12m ago: PR #210 merged` (report-line.ts); nothing for a session that has never
 // reported, or a report whose time does not parse.
 const renderReport = (s: ListedSession, now: number): string[] => {
   const report = s.lastReport;
-  const line = isReport(report) ? reportLine(report, (s.asks ?? []).length > 0, now) : null;
+  const line = isReport(report) ? reportLine(report, now) : null;
   return line === null ? [] : [`    ${line}`];
 };
 
@@ -77,8 +55,7 @@ const context = (s: ListedSession): string => {
 const renderSession = (s: ListedSession, now: number): string => {
   const state = s.archived === true ? `${s.state} archived` : s.state;
   const line = `${s.session}  ${state}  ${s.harness}  ${s.branch}  ${s.title}${context(s)}${renderAccountUsage(s, now)}`;
-  const asks = (s.asks ?? []).map((a) => renderAsk(a));
-  return [line, ...renderReport(s, now), ...asks].join('\n');
+  return [line, ...renderReport(s, now)].join('\n');
 };
 
 // `(3 not under you and 41 archived hidden.)`, a zero part left out.

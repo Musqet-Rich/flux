@@ -52,7 +52,6 @@ const offered = async (t: RouterHarness): Promise<string[]> => {
       pushes.push(p);
       return Promise.resolve();
     },
-    cancel: () => {},
   });
   return pushes.map((p) => `${p.message.type}: ${p.message.summary}`);
 };

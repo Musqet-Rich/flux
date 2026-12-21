@@ -3,9 +3,9 @@ import { operatorTools } from '../operator-tools.ts';
 import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
-// The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify, flux_report
-// for a session with a manager (ADR 0063 § 4) or flux_choices and flux_push for one without
-// (§ 3), and flux_pr (§ 7) are a pi extension loaded with `--extension`. Each call goes to the
+// The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_report for a session with a
+// manager (ADR 0063 § 4) or flux_choices and flux_push for one without (§ 3), and flux_pr (§ 7)
+// are a pi extension loaded with `--extension`. Each call goes to the
 // daemon over the control socket exactly as flux-mcp.ts does, through the same client
 // (mcp-control.ts). pi loads the built file through jiti from the daemon's dist directory, outside
 // any workspace resolution, so the build bundles what it imports into this one file
@@ -23,7 +23,7 @@ interface ToolDefinition {
   promptSnippet: string;
   promptGuidelines: string[];
   parameters: Record<string, unknown>;
-  // pi aborts `signal` on `{"type":"abort"}`; a waiting flux_ask must let go of the socket then.
+  // pi aborts `signal` on `{"type":"abort"}`; a waiting flux_pr must let go of the socket then.
   execute: (
     toolCallId: string,
     params: Record<string, unknown>,
@@ -49,11 +49,9 @@ class FluxPiError extends Error {
   }
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
-
 // The control-socket client flux-mcp.ts uses (mcp-control.ts), so a daemon restart reads the same
 // here: the call is told it may not have completed. An abort hangs up the connection, which is what
-// tells the daemon the call is over (an ask settles as aborted, flux_pr stops waiting); the model
+// tells the daemon the call is over (flux_pr stops waiting); the model
 // reads it as pi's abort, not the client's cancel.
 const aborted = async <T>(call: Promise<T>, signal?: AbortSignal): Promise<T> => {
   try {
@@ -70,46 +68,6 @@ const text = (value: string): ToolResult => ({
   content: [{ type: 'text', text: value }],
   details: {},
 });
-
-// The answer as the model reads it, prefixed when a manager session gave it (ADR 0042 § 9), as
-// flux-mcp.ts does.
-const answered = (result: unknown): string => {
-  if (!isRecord(result) || typeof result['answer'] !== 'string') return '';
-  const by = result['manager'];
-  if (typeof by !== 'string') return result['answer'];
-  return `Answered by manager session ${by}, not the operator: ${result['answer']}`;
-};
-
-const ask = async (params: Record<string, unknown>, signal?: AbortSignal): Promise<ToolResult> => {
-  const question = params['question'];
-  if (typeof question !== 'string') throw new FluxPiError('question is required');
-  const options = params['options'];
-  const result = await control(
-    {
-      type: 'ask',
-      session: session(),
-      question,
-      ...(Array.isArray(options) && options.every((o) => typeof o === 'string') ? { options } : {}),
-    },
-    signal,
-  );
-  return text(answered(result));
-};
-
-const notify = async (params: Record<string, unknown>): Promise<ToolResult> => {
-  const summary = params['summary'];
-  if (typeof summary !== 'string') throw new FluxPiError('summary is required');
-  const level = params['level'];
-  await control({
-    type: 'notify',
-    session: session(),
-    summary,
-    level: level === 'done' || level === 'blocked' ? level : 'info',
-    ...(params['urgent'] === true ? { urgent: true } : {}),
-    ...(params['push'] === true ? { push: true } : {}),
-  });
-  return text('noted');
-};
 
 // pi's own fields for the PR tools; name, description and schema are flux-mcp.ts's (pr-tools.ts).
 const prLabels: Record<
@@ -138,10 +96,6 @@ const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinitio
   execute: async (_id, params, signal) =>
     text(await aborted(prTools.call(control, session())(definition.name, params, signal), signal)),
 });
-
-// The operator's ask-tool switch (protocol.md § 7): the daemon sets `FLUX_ASK_TOOL=off` on a spawn
-// that gets no flux_ask (for-agent.ts), read when pi loads the extension.
-const askOn = (): boolean => process.env['FLUX_ASK_TOOL'] !== 'off';
 
 // A session with a manager (ADR 0063 § 4): the daemon sets `FLUX_REPORT_TOOL=on` (for-agent.ts),
 // and drops any inherited value. Without it the session is top-level and gets flux_choices and
@@ -192,64 +146,7 @@ const reportPiTool: ToolDefinition = {
   execute: async (_id, params) => text(await reportTool.call(control, session())(params)),
 };
 
-const askTool: ToolDefinition = {
-  name: 'flux_ask',
-  label: 'Ask the operator',
-  description:
-    'Ask the operator a question and wait for the answer. Use it for any material decision instead of guessing. A managing session that opened yours may answer instead of the operator; the result then starts by saying so. Returns the answer text, or an empty string if nobody answered in time.',
-  promptSnippet: 'Ask the operator a question and wait for the answer',
-  promptGuidelines: [
-    'Use flux_ask for any material decision (design choices, destructive actions, ambiguous requirements) instead of guessing.',
-  ],
-  parameters: {
-    type: 'object',
-    properties: {
-      question: {
-        type: 'string',
-        description: 'The question, with enough context to answer from a phone.',
-      },
-      options: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Optional short answers to offer.',
-      },
-    },
-    required: ['question'],
-  },
-  execute: (_id, params, signal) => ask(params, signal),
-};
-
 const fluxPiExtension = (pi: PiExtensionApi): void => {
-  if (askOn()) pi.registerTool(askTool);
-  pi.registerTool({
-    name: 'flux_notify',
-    label: 'Notify the operator',
-    description:
-      'Tell the operator something without waiting: progress (info), that the task is finished (done), or that you are stuck (blocked).',
-    promptSnippet: 'Notify the operator without waiting',
-    promptGuidelines: [
-      'Call flux_notify with level "done" when the task is complete and "blocked" when you cannot proceed.',
-    ],
-    parameters: {
-      type: 'object',
-      properties: {
-        summary: { type: 'string', description: 'One or two sentences.' },
-        level: { type: 'string', enum: ['info', 'done', 'blocked'] },
-        push: {
-          type: 'boolean',
-          description:
-            "Push this to the operator's phone; without it, it goes to the feed only. For a showstopper that has had no response. Held in quiet hours or a mute; never sent from a session with a manager. At most one per 5 minutes.",
-        },
-        urgent: {
-          type: 'boolean',
-          description:
-            'Only with blocked, for something that cannot wait, such as a production outage: pushes even in quiet hours. Never for routine blocks.',
-        },
-      },
-      required: ['summary', 'level'],
-    },
-    execute: (_id, params) => notify(params),
-  });
   if (reportOn()) pi.registerTool(reportPiTool);
   else
     for (const definition of operatorTools.definitions) pi.registerTool(operatorTool(definition));

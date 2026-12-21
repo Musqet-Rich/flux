@@ -3,7 +3,6 @@ import { fluxEvent } from '@flux/protocol';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { sessionHarness } from '../../test/session-harness.ts';
-import { createAskRegistry } from '../create-ask-registry.ts';
 import { createControlHandler } from '../create-control-handler.ts';
 import { createSessionWaits } from './create-session-waits.ts';
 import type { WaitAnswer } from './wait-target.ts';
@@ -48,7 +47,6 @@ const setup = async (env: NodeJS.ProcessEnv = {}) => {
   const options = {
     log: h.log,
     sessions: h.sessions,
-    asks: createAskRegistry(),
     waits,
     supervisor: () => h.supervisor,
     emit: waits.observe,

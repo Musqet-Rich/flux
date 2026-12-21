@@ -22,9 +22,8 @@ const seen: unknown[] = [];
 let server: Server | null = null;
 const savedEnv = { ...process.env };
 
-// An ask-tool switch inherited from the shell running the tests must not hide flux_ask.
+// A report-tool switch inherited from the shell running the tests must not change the tools.
 beforeEach(() => {
-  delete process.env['FLUX_ASK_TOOL'];
   delete process.env['FLUX_REPORT_TOOL'];
 });
 
@@ -75,23 +74,7 @@ const tool = (name: string): Tool =>
 
 test('registers the Flux tools with JSON schemas pi can show the model', () => {
   const registered = tools();
-  expect(Object.keys(registered)).toEqual([
-    'flux_ask',
-    'flux_notify',
-    'flux_choices',
-    'flux_push',
-    'flux_pr',
-  ]);
-  expect(registered['flux_ask']?.parameters).toMatchObject({
-    type: 'object',
-    required: ['question'],
-  });
-  expect(registered['flux_notify']?.parameters).toMatchObject({
-    type: 'object',
-    properties: { push: { type: 'boolean' }, urgent: { type: 'boolean' } },
-    required: ['summary', 'level'],
-  });
-  expect(registered['flux_ask']?.promptGuidelines[0]).toContain('flux_ask');
+  expect(Object.keys(registered)).toEqual(['flux_choices', 'flux_push', 'flux_pr']);
   // flux_pr carries flux-mcp.ts's name, description and schema (pr-tools.ts), plus pi's own.
   const [status] = prTools.definitions;
   expect(registered['flux_pr']).toMatchObject({
@@ -100,11 +83,6 @@ test('registers the Flux tools with JSON schemas pi can show the model', () => {
   });
   expect(registered['flux_pr']?.promptGuidelines[0]).toContain('flux_pr');
   expect(registered['flux_pr']?.promptGuidelines[2]).toContain('end your turn');
-});
-
-test('with FLUX_ASK_TOOL=off (the ask-tool switch) flux_ask is not registered', () => {
-  process.env['FLUX_ASK_TOOL'] = 'off';
-  expect(Object.keys(tools())).toEqual(['flux_notify', 'flux_choices', 'flux_push', 'flux_pr']);
 });
 
 // ADR 0063 § 4: the daemon sets FLUX_REPORT_TOOL=on for a session with a manager (for-agent.ts).
@@ -174,99 +152,36 @@ test('flux_report sends the typed report and refuses a bad kind before connectin
   expect(seen).toHaveLength(1);
 });
 
-test('flux_ask blocks on the daemon and returns the answer; flux_notify returns at once', async () => {
-  // The daemon answers a notify with `{}`; the extension ignores the result either way.
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () => `${JSON.stringify({ ok: true, result: { answer: 'blue' } })}\n`,
-  );
-  process.env['FLUX_SESSION'] = 's1';
-  const registered = tools();
-  const ask = await registered['flux_ask']?.execute('t1', {
-    question: 'Red or blue?',
-    options: ['red', 'blue'],
-  });
-  expect(ask).toEqual({ content: [{ type: 'text', text: 'blue' }], details: {} });
-  const notify = await registered['flux_notify']?.execute('t2', { summary: 'done', level: 'done' });
-  expect(notify).toEqual({ content: [{ type: 'text', text: 'noted' }], details: {} });
-  const loose = await registered['flux_notify']?.execute('t3', { summary: 'hm', level: 'loud' });
-  expect(loose).toEqual({ content: [{ type: 'text', text: 'noted' }], details: {} });
-  await registered['flux_notify']?.execute('t4', { summary: 'stuck', level: 'info', push: true });
-  expect(seen).toEqual([
-    { type: 'ask', session: 's1', question: 'Red or blue?', options: ['red', 'blue'] },
-    { type: 'notify', session: 's1', summary: 'done', level: 'done' },
-    { type: 'notify', session: 's1', summary: 'hm', level: 'info' },
-    { type: 'notify', session: 's1', summary: 'stuck', level: 'info', push: true },
-  ]);
-});
-
 // One turn's signal is handed to every call in it: a call that settles stops listening on it, so
 // many calls in one turn leave nothing behind (Node warns past 10 listeners).
 test('calls that settle leave no abort listener on the turn signal', async () => {
   process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () => `${JSON.stringify({ ok: true, result: { answer: 'yes' } })}\n`,
+    () => `${JSON.stringify({ ok: true, result: { pushed: true } })}\n`,
   );
-  const ask = tool('flux_ask');
+  const push = tool('flux_push');
   const turn = new AbortController();
   await Array.from({ length: 12 }).reduce<Promise<void>>(async (before) => {
     await before;
-    await ask.execute('t', { question: 'again?' }, turn.signal);
+    await push.execute('t', { text: 'again?' }, turn.signal);
   }, Promise.resolve());
   expect(seen).toHaveLength(12);
   expect(getEventListeners(turn.signal, 'abort')).toHaveLength(0);
-});
-
-// A manager's answer (ADR 0042 § 9) is prefixed so the model knows the operator did not give it.
-test('flux_ask says when a manager session answered rather than the operator', async () => {
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(
-    () =>
-      `${JSON.stringify({ ok: true, result: { answer: 'blue', by: 'device', manager: 'm1' } })}\n`,
-  );
-  process.env['FLUX_SESSION'] = 's1';
-  const ask = await tools()['flux_ask']?.execute('t1', { question: 'Red or blue?' });
-  expect(ask).toEqual({
-    content: [{ type: 'text', text: 'Answered by manager session m1, not the operator: blue' }],
-    details: {},
-  });
 });
 
 test('bad arguments and daemon failures are thrown, which pi reports to the model as errors', async () => {
   process.env['FLUX_CONTROL_SOCKET'] = await listen(
     () => `${JSON.stringify({ ok: false, error: 'no such session' })}\n`,
   );
-  const registered = tools();
-  await expect(registered['flux_ask']?.execute('t', {})).rejects.toThrow('question is required');
-  await expect(registered['flux_notify']?.execute('t', {})).rejects.toThrow('summary is required');
-  await expect(registered['flux_ask']?.execute('t', { question: 'x' })).rejects.toThrow(
-    'no such session',
-  );
+  await expect(tool('flux_push').execute('t', {})).rejects.toThrow('text is required');
+  await expect(tool('flux_push').execute('t', { text: 'x' })).rejects.toThrow('no such session');
   process.env['FLUX_CONTROL_SOCKET'] = await listen(() => 'not json\n');
-  await expect(tools()['flux_ask']?.execute('t', { question: 'x' })).rejects.toThrow(
-    'unreadable reply',
-  );
+  await expect(tool('flux_push').execute('t', { text: 'x' })).rejects.toThrow('unreadable reply');
   process.env['FLUX_CONTROL_SOCKET'] = await listen(() => ' ');
-  await expect(tools()['flux_ask']?.execute('t', { question: 'x' })).rejects.toThrow(
+  await expect(tool('flux_push').execute('t', { text: 'x' })).rejects.toThrow(
     'closed without replying',
   );
   process.env['FLUX_CONTROL_SOCKET'] = join(tmpdir(), 'flux-no-such.sock');
-  await expect(tools()['flux_ask']?.execute('t', { question: 'x' })).rejects.toThrow('unreachable');
-});
-
-test('aborting the signal while flux_ask waits hangs up on the daemon and fails the call', async () => {
-  // A daemon that never answers: the ask is settled only by the abort.
-  process.env['FLUX_CONTROL_SOCKET'] = await listen(() => '');
-  const controller = new AbortController();
-  const registered = tools();
-  const closed = new Promise<void>((resolve) => {
-    server?.on('connection', (socket) => {
-      socket.on('close', () => {
-        resolve();
-      });
-    });
-  });
-  const waiting = registered['flux_ask']?.execute('t', { question: 'x' }, controller.signal);
-  controller.abort();
-  await expect(waiting).rejects.toThrow('aborted by the operator');
-  await closed;
+  await expect(tool('flux_push').execute('t', { text: 'x' })).rejects.toThrow('unreachable');
 });
 
 // flux_pr (ADR 0063 § 7) sends the same `pr.status` line as flux-mcp.ts and reads the daemon's

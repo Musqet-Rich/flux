@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import { createEventLog } from './create-event-log.ts';
 import type { SessionRecord } from './create-session-store.ts';
@@ -34,7 +33,6 @@ const fakeSupervisor = (
     sends.push({ target, text });
     return Promise.resolve(sends.length);
   },
-  waiting: () => {},
   interrupt: () => {},
   close: () => Promise.resolve(),
   kill: () => {},
@@ -87,11 +85,9 @@ const setup = () => {
   const sends: { target: string; text: string }[] = [];
   const emitted: { type: string; session: string; payload: unknown }[] = [];
   const cleared: string[] = [];
-  const asks = createAskRegistry();
   const handle = createControlHandler({
     log,
     sessions,
-    asks,
     supervisor: (record: SessionRecord) =>
       fakeSupervisor(fake(record.session), sends, record.session),
     emit: (e) => {
@@ -116,7 +112,7 @@ const setup = () => {
   });
   const acted = (): string[] =>
     emitted.filter((e) => e.type === 'manager.acted').map((e) => e.session);
-  return { handle, sessions, asks, fake, sends, cleared, acted };
+  return { handle, sessions, fake, sends, cleared, acted };
 };
 
 test('a target list is deduplicated, drops the caller, and sends and audits each target once', async () => {
@@ -156,11 +152,10 @@ test('children: true reaches every unarchived session the caller opened, and onl
   expect(h.acted()).toEqual(['c1', 'c2']);
 });
 
-test('mixed outcomes: one held, one refused on an open ask, one unknown, one archived, one sent', async () => {
+test('mixed outcomes: one held, one unknown, one archived, two sent', async () => {
   const h = setup();
   h.fake('c2').holding = true;
   h.sessions.setContext('c2', { ...h.sessions.context('c2'), tokens: 312_000, level: 'red' });
-  const pending = h.asks.ask({ askId: 'a1', session: 'w1', question: 'Ship it?' }, 60_000);
   const result = await h.handle({
     type: 'session.broadcast',
     session: 'mgr',
@@ -171,21 +166,15 @@ test('mixed outcomes: one held, one refused on an open ask, one unknown, one arc
     results: [
       { target: 'c1', outcome: 'sent', seq: 1 },
       { target: 'c2', outcome: 'held', seq: 2, contextTokens: 312_000 },
-      {
-        target: 'w1',
-        outcome: 'refused',
-        reason: expect.stringMatching(/waiting on an answer to ask a1.*tell the operator/u),
-      },
+      { target: 'w1', outcome: 'sent', seq: 3 },
       { target: 'ghost', outcome: 'refused', reason: 'no session ghost' },
       { target: 'c3', outcome: 'refused', reason: 'session c3 is archived' },
     ],
-    sent: 1,
+    sent: 2,
     held: 1,
-    refused: 3,
+    refused: 2,
   });
-  expect(h.acted()).toEqual(['c1', 'c2']);
-  h.asks.close();
-  await pending;
+  expect(h.acted()).toEqual(['c1', 'c2', 'w1']);
 });
 
 test('a bare /clear clears each target, and is refused where the operator has a held write', async () => {

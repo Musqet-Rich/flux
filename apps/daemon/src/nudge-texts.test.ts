@@ -10,7 +10,7 @@ test('the warning and the nudge name the size in thousands and the notes file, a
     'Flux: your context is 312k tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md now, then finish the turn as usual.',
   );
   expect(nudgeTexts.nudge(312_400)).toBe(
-    "Flux: your context is 312k tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md, then end your turn. Don't call flux_ask, flux_notify or flux_report in this turn.",
+    "Flux: your context is 312k tokens, so Flux will compact it when this turn ends. Write what you need to carry on, including any question you are waiting on, to .flux/state.md, then end your turn. Don't call flux_report or flux_push in this turn.",
   );
   for (const text of [nudgeTexts.warning(1), nudgeTexts.nudge(1), nudgeTexts.notNow]) {
     expect(text).not.toContain('flux_compact');

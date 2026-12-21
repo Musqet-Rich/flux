@@ -42,6 +42,10 @@ interface Migration {
 // decide a wake), so their state goes too: the `report_defaults` table, `report_sends.report` and
 // `.batch`, and `inbox.batch`. Each column is dropped only while it is there, so a re-run, or a
 // database created after the change, is left as it is. `report_sends` keeps each send's manager.
+//
+// 005: `flux_ask` is gone (ADR 0063 § 2), so the operator's switch for it (ADR 0050) goes too: its
+// own `settings` row, `ask_tool`, is deleted. Every other setting is in rows of its own, so none
+// is touched, and a re-run finds nothing to delete.
 const parsed = (text: string): unknown => {
   try {
     const value: unknown = JSON.parse(text);
@@ -117,6 +121,13 @@ const migrations: readonly Migration[] = [
     version: 4,
     name: 'drop the report modes',
     up: dropReportModes,
+  },
+  {
+    version: 5,
+    name: 'drop the ask-tool switch',
+    up: (db) => {
+      db.prepare('DELETE FROM settings WHERE key = ?').run('ask_tool');
+    },
   },
 ];
 

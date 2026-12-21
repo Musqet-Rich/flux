@@ -29,9 +29,6 @@ export interface SpawnPiOptions {
   thinking?: string;
   // The resolved Agent role (ADR 0023 § 2), appended after `fluxPrompt` in `--append-system-prompt`.
   role?: string;
-  // Whether this spawn has flux_ask (for-agent.ts, ADR 0050), so the prompt agrees with the tool
-  // list; default true.
-  ask?: boolean;
   // Whether the session has a manager (ADR 0063 § 4), so the prompt names flux_report.
   managed?: boolean;
   env?: NodeJS.ProcessEnv;
@@ -39,8 +36,8 @@ export interface SpawnPiOptions {
 }
 
 // The Flux prompt (flux-prompt.ts), then the appended text.
-const systemPrompt = (role: string | undefined, ask = true, managed = false): string =>
-  fluxPrompt.system(role, { ask, managed });
+const systemPrompt = (role: string | undefined, managed = false): string =>
+  fluxPrompt.system(role, { managed });
 
 const piArgs = (options: SpawnPiOptions): string[] => [
   '--mode',
@@ -66,7 +63,7 @@ const piArgs = (options: SpawnPiOptions): string[] => [
         '--extension',
         options.extension,
         '--append-system-prompt',
-        systemPrompt(options.role, options.ask, options.managed),
+        systemPrompt(options.role, options.managed),
       ]),
 ];
 

@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { sequenceHarness } from '../test/sequence-host.ts';
-import { createAskRegistry } from './create-ask-registry.ts';
 import type { HeldWrite } from './create-held-store.ts';
 import { DaemonError } from './daemon-error.ts';
 import { createContextSequence } from './create-context-sequence.ts';
@@ -60,7 +59,6 @@ const read = async (h: Harness): Promise<string> => {
   h.tracker.db.prepare("UPDATE sessions SET manager = 1 WHERE session = 's2'").run();
   const result = await managerControl.handle(
     {
-      asks: createAskRegistry(),
       log: h.tracker.log,
       sessions: h.tracker.sessions,
       supervisor: () => noTurn as SessionSupervisor,

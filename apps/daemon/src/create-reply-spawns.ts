@@ -5,9 +5,8 @@ import { operatorPrompt } from './operator-prompt.ts';
 // Which sessions' latest agent was spawned with ADR 0049's "your reply is the status" line
 // (operator-prompt.ts), so that a session placed under a live manager while it runs is told the
 // line no longer holds (#226). A system prompt is fixed when the process starts: without this, an
-// adopted session keeps the line until it respawns, and may skip the flux_notify its manager now
-// waits on. Decided at every spawn, respawn and resume, as the ask-tool record is
-// (create-ask-tool-spawns.ts); keyed by session and in memory only, since a daemon restart
+// adopted session keeps the line until it respawns, and may skip the report its manager now
+// waits on. Decided at every spawn, respawn and resume; keyed by session and in memory only, since a daemon restart
 // respawns every agent with its current place. The record lives only as long as the agent it
 // describes: it goes when that agent exits (a crash, an interrupt that ends the process, a close)
 // or its spawn throws, so a session with no agent running is never told, nor revived by the note.

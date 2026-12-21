@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { openDatabase } from './open-database.ts';
 import { openStores } from './open-stores.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
@@ -25,7 +24,6 @@ const setup = () => {
   });
   const ctx = {
     ...stores,
-    asks: createAskRegistry(),
     closeSupervisor: () => Promise.resolve(),
     forgetAgentSession: () => {},
     router: { archived: record('archived'), forget: record('forget') },

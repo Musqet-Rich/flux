@@ -427,12 +427,6 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
         ...(draftOf === undefined ? {} : { draftOf }),
         ...(ride === undefined ? {} : { ride }),
       }),
-    // An answer that lands after close (the ask's connection dropping with the agent) must not
-    // put a closed session back to running.
-    waiting: (on) => {
-      if (ctx.closing) return;
-      setState(ctx, on ? 'waiting_user' : 'running');
-    },
     interrupt: () => {
       if (ctx.agent === null) return;
       ctx.interrupting = true;

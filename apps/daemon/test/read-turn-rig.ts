@@ -1,4 +1,3 @@
-import { createAskRegistry } from '../src/create-ask-registry.ts';
 import { createContextTracker } from '../src/create-context-tracker.ts';
 import { createEventLog } from '../src/create-event-log.ts';
 import { createGitService } from '../src/create-git-service.ts';
@@ -106,7 +105,6 @@ export const readTurnRig = async (worktree: string): Promise<ReadTurnRig> => {
     held,
   });
   const options = {
-    asks: createAskRegistry(),
     log,
     sessions,
     supervisor: () => supervisor,

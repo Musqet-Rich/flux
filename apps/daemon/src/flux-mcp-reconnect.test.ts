@@ -48,8 +48,8 @@ const result = (id: number, text: string) => ({
 });
 
 test.each([
-  ['flux_notify', { summary: 'half way', level: 'info' }],
-  ['flux_ask', { question: 'Deploy now?' }],
+  ['flux_push', { text: 'half way' }],
+  ['flux_choices', { options: ['Deploy now', 'Wait'] }],
 ])(
   '%s cut off by a restart says the daemon went and the call may not have landed, and is not retried',
   async (tool, args) => {

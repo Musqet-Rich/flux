@@ -3,8 +3,8 @@ import type { ChildProcess } from 'node:child_process';
 // Ends an agent process within a bound (ADR 0017). Three stages, each given `graceMs` before
 // the next: stdin EOF (the agent's own clean exit), SIGTERM, then SIGKILL on the whole process
 // group so the MCP server or extension the agent spawned dies with it. An agent blocked inside
-// a flux_ask that will never be answered ignores the first two; without the third, the
-// daemon's shutdown hung forever and the operator's restart left two daemons on one data dir.
+// a tool call that will never return ignores the first two (it was a flux_ask, before 2.0);
+// without the third, the daemon's shutdown hung forever and the operator's restart left two daemons on one data dir.
 
 export interface CloseChildOptions {
   graceMs?: number;
@@ -12,7 +12,7 @@ export interface CloseChildOptions {
   // false), for the daemon's stderr.
   log?: (stage: string, interrupt: boolean) => void;
   // False for an interrupt: the EOF stage would let the turn run on to its end, so it starts at
-  // SIGTERM. SIGTERM alone left an agent blocked inside a flux_ask running (architecture.md §
+  // SIGTERM. SIGTERM alone left an agent blocked inside a tool call running (architecture.md §
   // Harness traps), so the SIGKILL stage still follows.
   eof?: boolean;
 }

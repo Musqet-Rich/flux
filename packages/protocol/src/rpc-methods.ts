@@ -200,10 +200,6 @@ export interface RpcMethods extends TreeMethods, BoxMethods {
     };
     result: { seq: number };
   };
-  'agent.answer': {
-    params: { session: string; askId: string; answer: string };
-    result: Record<string, never>;
-  };
   'agent.interrupt': { params: { session: string }; result: Record<string, never> };
   'comments.add': {
     params: { session: string; ref: CodeRef; text: string };
@@ -399,8 +395,6 @@ export const rpcMethods: ParamGuards = {
     isOptional(v['replyTo'], (n): n is number => isInteger(n, 1)) &&
     isOptional(v['attachments'], (a): a is string[] => isArrayOf(a, isString)) &&
     isOptional(v['draftOf'], (n): n is number => isInteger(n, 1)),
-  'agent.answer': (v): v is RpcMethods['agent.answer']['params'] =>
-    withSession(v) && isString(v['askId']) && isString(v['answer']),
   'agent.interrupt': withSession,
   'comments.add': (v): v is RpcMethods['comments.add']['params'] =>
     withSession(v) && isCodeRef(v['ref']) && isString(v['text']),

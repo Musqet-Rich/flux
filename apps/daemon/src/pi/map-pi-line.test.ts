@@ -67,7 +67,7 @@ test('a text reply becomes one msg.assistant and one turn.ended with usage and c
   expect(turnsEnded).toBe(1);
   // The message's input side is that call's prompt: the context in use, keyed by the model
   // pi reports on the message, which is also the running spec (pi names no thinking level).
-  expect(contexts).toEqual([{ tokens: 2998, model: 'gemma4:latest' }]);
+  expect(contexts).toEqual([{ tokens: 2278, model: 'gemma4:latest' }]);
   expect(specs).toEqual([{ model: 'gemma4:latest' }]);
   expect(events).toEqual([
     { type: 'msg.assistant', payload: { text: 'pong' } },
@@ -77,7 +77,7 @@ test('a text reply becomes one msg.assistant and one turn.ended with usage and c
         costUsd: expect.any(Number),
         numTurns: 1,
         stopReason: 'stop',
-        usage: { input: 2998, output: 2, cacheRead: 0, cacheWrite: 0 },
+        usage: { input: 2278, output: 2, cacheRead: 0, cacheWrite: 0 },
       },
     },
   ]);
@@ -96,14 +96,14 @@ test('tools become tool.start / tool.end pairs with summaries, and bash flags a 
     'turn.ended',
   ]);
   expect(events[0]?.payload).toEqual({
-    toolId: 'call_4tfbbauv',
+    toolId: 'call_o2fssl9v',
     name: 'read',
     input: { path: 'notes.txt' },
     summary: 'read notes.txt',
   });
   expect(events[1]?.payload).toMatchObject({ name: 'bash', summary: 'bash: ls' });
   expect(events[2]?.payload).toEqual({
-    toolId: 'call_4tfbbauv',
+    toolId: 'call_o2fssl9v',
     ok: true,
     summary: 'read ok, 1 line',
     output: 'The secret word is marmalade.\n',
@@ -121,19 +121,19 @@ test('tools become tool.start / tool.end pairs with summaries, and bash flags a 
 test('every model call in a run reports its own context, the later one larger', () => {
   const { contexts } = run('tools');
   expect(contexts).toEqual([
-    { tokens: 3031, model: 'gemma4:latest' },
-    { tokens: 3233, model: 'gemma4:latest' },
+    { tokens: 2309, model: 'gemma4:latest' },
+    { tokens: 2491, model: 'gemma4:latest' },
   ]);
 });
 
-test('the Flux tools render as ask / notify', () => {
+test('the Flux tools render under their own names', () => {
   const { events } = run('flux-tools');
   const summaries = events.filter((e) => e.type === 'tool.start').map((e) => e.payload);
   expect(summaries).toEqual([
-    expect.objectContaining({ name: 'flux_notify', summary: 'notify info: starting' }),
-    expect.objectContaining({ name: 'flux_ask', summary: 'ask: Red or blue?' }),
+    expect.objectContaining({ name: 'flux_choices', summary: 'flux_choices' }),
+    expect.objectContaining({ name: 'flux_push', summary: 'flux_push' }),
   ]);
-  expect(events.at(-2)).toEqual({ type: 'msg.assistant', payload: { text: 'blue' } });
+  expect(events.at(-2)).toEqual({ type: 'msg.assistant', payload: { text: 'done' } });
 });
 
 test('an interrupted run still ends the turn, with stopReason aborted, and write flags a change', () => {
@@ -142,7 +142,7 @@ test('an interrupted run still ends the turn, with stopReason aborted, and write
   expect(filesChanged).toBe(1);
   expect(events.at(-1)).toMatchObject({
     type: 'turn.ended',
-    payload: { stopReason: 'aborted', numTurns: 3 },
+    payload: { stopReason: 'aborted', numTurns: 2 },
   });
 });
 

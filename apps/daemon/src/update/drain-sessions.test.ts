@@ -137,14 +137,6 @@ test('the operator ends the wait at once', async () => {
   expect(await r.result()).toEqual(['a']);
 });
 
-test('a session waiting on an ask is not written to until it leaves the ask', () => {
-  const r = rig(['a'], { a: 'waiting_user' });
-  expect(r.warned).toEqual([]);
-  r.states['a'] = 'running';
-  r.change();
-  expect(r.warned.map((w) => w.session)).toEqual(['a']);
-});
-
 test('every half minute the wait is told again and looked at afresh', async () => {
   const r = rig(['a']);
   r.fire(30_000);
@@ -157,7 +149,7 @@ test('every half minute the wait is told again and looked at afresh', async () =
 });
 
 test('a swap that fails after the wait tells each warned session, and no one else, it is off', async () => {
-  const r = rig(['a', 'b'], { b: 'waiting_user' });
+  const r = rig(['a']);
   r.drain.now();
   expect(await r.result()).toEqual(['a']);
   r.drain.abandon();

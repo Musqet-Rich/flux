@@ -7,7 +7,7 @@ import { sessionWaitRig } from '../../test/session-wait-rig.ts';
 // an `idle` wait waiting. The deadline and the cancel are in wait-target-end.test.ts.
 // `kid` starts running.
 
-const { setup, wait, notify, settle } = sessionWaitRig;
+const { setup, wait, report, settle } = sessionWaitRig;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -25,23 +25,15 @@ test('idle is met when the turn ends with nothing pending, and stops listening',
   expect(rig.watching.count).toBe(0);
 });
 
-test('question is met when the session asks', async () => {
-  const rig = setup();
-  const waiting = wait(rig, 'question');
-  void rig.handle({ type: 'ask', session: 'kid', question: 'Which database?', options: ['pg'] });
-  const { outcome } = await waiting.answer;
-  expect(outcome).toBe('met');
-});
-
 test.each(['done', 'blocked'] as const)(
   '%s is met by that report, not by progress',
   async (kind) => {
     const rig = setup();
     const waiting = wait(rig, kind);
-    await notify(rig, 'info', 'halfway');
+    await report(rig, 'progress', 'halfway');
     await settle();
     expect(waiting.settled()).toBe(false);
-    await notify(rig, kind, `status: it is ${kind}\nneeds: none\nnext: none`);
+    await report(rig, kind, `it is ${kind}`);
     const { outcome } = await waiting.answer;
     expect(outcome).toBe('met');
   },
@@ -49,7 +41,7 @@ test.each(['done', 'blocked'] as const)(
 
 test('a report logged before the wait began does not meet it', async () => {
   const rig = setup();
-  await notify(rig, 'done', 'old news');
+  await report(rig, 'done', 'old news');
   const waiting = wait(rig, 'done');
   await settle();
   expect(waiting.settled()).toBe(false);
@@ -61,8 +53,8 @@ test('a done report followed at once by progress still meets a done wait', async
   const rig = setup();
   const waiting = wait(rig, 'done');
   // Both logged before the wait looks: the done is remembered, though progress is the last report.
-  void notify(rig, 'done', 'shipped');
-  void notify(rig, 'info', 'tidying up');
+  void report(rig, 'done', 'shipped');
+  void report(rig, 'progress', 'tidying up');
   expect((await waiting.answer).outcome).toBe('met');
 });
 
@@ -72,20 +64,12 @@ test.each([
 ] as const)('a %s wait ends early on a %s report', async (until, other) => {
   const rig = setup();
   const waiting = wait(rig, until);
-  await notify(rig, other, 'the other one');
+  await report(rig, other, 'the other one');
   const { outcome } = await waiting.answer;
   expect(outcome).toBe(other);
 });
 
-test.each(['idle', 'done', 'blocked'] as const)('a %s wait ends early on an ask', async (until) => {
-  const rig = setup();
-  const waiting = wait(rig, until);
-  void rig.handle({ type: 'ask', session: 'kid', question: 'May I?' });
-  const { outcome } = await waiting.answer;
-  expect(outcome).toBe('asked');
-});
-
-test.each(['question', 'done', 'blocked'] as const)(
+test.each(['done', 'blocked'] as const)(
   'a %s wait ends early when the session goes idle',
   async (until) => {
     const rig = setup();
@@ -98,7 +82,7 @@ test.each(['question', 'done', 'blocked'] as const)(
 
 test('a target already idle with nothing pending returns at once', async () => {
   const rig = setup();
-  await notify(rig, 'done', 'status: PR #210 merged\nneeds: none\nnext: none');
+  await report(rig, 'done', 'PR #210 merged');
   rig.state('kid', 'idle');
   expect(await wait(rig, 'idle').answer).toEqual({ outcome: 'met' });
   expect((await wait(rig, 'done').answer).outcome).toBe('idle');
@@ -110,7 +94,7 @@ test('an archived or ended target returns at once', async () => {
   rig.state('kid', 'ended');
   expect((await wait(rig, 'idle').answer).outcome).toBe('ended');
   rig.sessions.setArchived('kid', true);
-  const archived = await wait(rig, 'question').answer;
+  const archived = await wait(rig, 'done').answer;
   expect(archived.outcome).toBe('archived');
 });
 
@@ -183,7 +167,7 @@ test('a done report logged while an archive runs meets the wait once a refused a
   const rig = setup();
   const waiting = wait(rig, 'done');
   rig.waits.archiving('kid');
-  await notify(rig, 'done', 'shipped');
+  await report(rig, 'done', 'shipped');
   rig.state('kid', 'idle');
   await settle();
   expect(waiting.settled()).toBe(false);

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { managerAsksHarness } from '../../test/manager-asks-harness.ts';
+import { controlHarness } from '../../test/control-harness.ts';
 import type { FleetFilter } from './fleet-filter.ts';
 
 // A `chain` manager's reach (ADR 0042 § 2), through the real control handler. On top of the
@@ -11,7 +11,7 @@ const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claud
 const chain = { manager: true, chain: true };
 
 const setup = () => {
-  const h = managerAsksHarness();
+  const h = controlHarness();
   const add = (session: string, extra: object): void => {
     h.sessions.create({ ...row, session, worktree: `/w/${session}`, ...extra });
   };
@@ -74,7 +74,7 @@ test("a general's reach bounds every scope and filter, not only all: true", asyn
   expect(await listed(h, 'gen', { state: ['idle'] })).toEqual(['cap']);
 });
 
-test('a general may not read, send to, close or answer outside its subtree', async () => {
+test('a general may not read, send to or close outside its subtree', async () => {
   const h = setup();
   const outside = /outside your reach: you may \w+ only your subtree$/u;
   await expect(h.handle({ type: 'session.read', session: 'gen', target: 'own' })).rejects.toThrow(
@@ -85,9 +85,6 @@ test('a general may not read, send to, close or answer outside its subtree', asy
   ).rejects.toThrow(outside);
   await expect(
     h.handle({ type: 'session.update', session: 'gen', target: 'fm', archive: true }),
-  ).rejects.toThrow(outside);
-  await expect(
-    h.handle({ type: 'session.answer', session: 'gen', target: 'orph', askId: 'a', answer: 'y' }),
   ).rejects.toThrow(outside);
   expect(acted(h)).toBe(0);
   expect(h.sends).toEqual([]);
@@ -107,45 +104,6 @@ test('the field marshal reads anything, but sends only in its subtree and to par
   await expect(
     h.handle({ type: 'session.update', session: 'fm', target: 'orph', archive: true }),
   ).rejects.toThrow(/outside your reach/u);
-});
-
-test('a chain manager answers the asks in its reach, not only those it opened', async () => {
-  const h = setup();
-  const first = h.ask('cap', 'Which base?');
-  const read = (await h.handle({ type: 'session.read', session: 'fm', target: 'cap' })) as {
-    digest: string;
-  };
-  expect(read.digest).toContain('this session is in your reach, so answer with');
-  await expect(
-    h.handle({ type: 'session.send', session: 'fm', target: 'cap', text: 'hi' }),
-  ).rejects.toThrow(/It is in your reach, so answer it/u);
-  // A plain manager still answers only what it opened.
-  await expect(
-    h.handle({
-      type: 'session.answer',
-      session: 'mgr',
-      target: 'cap',
-      askId: first.askId,
-      answer: 'x',
-    }),
-  ).rejects.toThrow(/you did not open/u);
-  await h.handle({
-    type: 'session.answer',
-    session: 'fm',
-    target: 'cap',
-    askId: first.askId,
-    answer: 'main',
-  });
-  await expect(first.answered).resolves.toMatchObject({ answer: 'main' });
-  const second = h.ask('cap', 'Merge?');
-  await h.handle({
-    type: 'session.answer',
-    session: 'gen',
-    target: 'cap',
-    askId: second.askId,
-    answer: 'yes',
-  });
-  await expect(second.answered).resolves.toMatchObject({ answer: 'yes' });
 });
 
 test('a general’s broadcast is refused for a sibling and sent inside its subtree', async () => {

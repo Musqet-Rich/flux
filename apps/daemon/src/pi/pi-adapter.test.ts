@@ -119,17 +119,3 @@ test('a failed model call is logged raw and still ends the turn', async () => {
   ]);
   await supervisor.close();
 });
-
-test('interrupt while waiting on a flux_ask settles the run and the session goes idle', async () => {
-  const { supervisor, emitted, spawns } = await setup(['interrupt', 'text-reply']);
-  await supervisor.send('ask me');
-  supervisor.waiting(true);
-  await untilState(emitted, 'waiting_user');
-  supervisor.interrupt();
-  const ended = await untilEvent(emitted, 'turn.ended');
-  expect(ended.payload).toMatchObject({ stopReason: 'aborted' });
-  await untilState(emitted, 'idle');
-  expect(supervisor.state()).toBe('idle');
-  expect(spawns).toHaveLength(1);
-  await supervisor.close();
-});

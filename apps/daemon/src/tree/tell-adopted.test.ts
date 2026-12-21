@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest';
 
-import { createAskRegistry } from '../create-ask-registry.ts';
 import { createReplySpawns } from '../create-reply-spawns.ts';
 import { createSessionStore } from '../create-session-store.ts';
 import type { SessionRecord } from '../create-session-store.ts';
@@ -36,7 +35,6 @@ const setup = () => {
     chainGate: true,
     sessions,
     log: stores.log,
-    asks: createAskRegistry(),
     context: stores.context,
     held: stores.held,
     closeSupervisor: () => Promise.resolve(),
@@ -72,10 +70,9 @@ test('a running flat session placed under a manager is told the line no longer h
   const text = sent.map((s) => s.text).join('');
   expect(text).toMatch(/^Flux: you have been placed under a manager\./u);
   expect(text).toContain('That no longer applies');
-  // ADR 0061 § 5: a child's push: true is not sent while its manager runs, so the note withdraws
-  // the push line too.
+  // A child does not ring the phone while its manager runs, so the note withdraws flux_push too.
   expect(text).toContain(
-    'nor does deciding when the phone rings: while your manager is running it decides, so your push: true is not sent and only an urgent blocked notify rings.',
+    'nor does deciding when the phone rings: while your manager is running it decides, so do not call flux_push.',
   );
   expect(text).toContain('You report to manager session fm.');
   expect(text).toContain('End every turn with one flux_report');

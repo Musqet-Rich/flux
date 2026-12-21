@@ -41,7 +41,6 @@ const {
   task,
   timeline,
   earlier,
-  ask,
   awaitingCompaction,
   reply,
   quoteOf,
@@ -110,11 +109,6 @@ const select = (next: string | null): void => {
   chat.select(next);
   list.value?.reset();
   catchUp();
-};
-
-const answer = (text: string): void => {
-  catchUp();
-  void props.store.answer(props.session, ask.value?.askId ?? '', text);
 };
 
 const interrupt = (): void => {
@@ -203,10 +197,8 @@ watch(
       :streaming="streaming"
       :thinking="thinkingText"
       :compacting="compacting"
-      :ask="ask"
       @task="select"
       @reply="pick"
-      @answer="answer"
       @earlier="chat.showEarlier"
       @trim="chat.trim"
       @reveal="chat.reveal"

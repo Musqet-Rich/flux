@@ -16,7 +16,6 @@ test('the session-acting RPCs tell the schedule once they succeed', async () => 
   // Only the wrapped methods and one read are called, so the rest of the map is never reached.
   const handlers = {
     'agent.send': () => Promise.resolve({ seq: 3 }),
-    'agent.answer': ok,
     'agent.interrupt': ok,
     'sessions.clear': ok,
     'sessions.restart': () => Promise.reject(new DaemonError('not_found', 'gone')),
@@ -26,10 +25,9 @@ test('the session-acting RPCs tell the schedule once they succeed', async () => 
     wrote.push(session);
   });
   expect(await wrapped['agent.send']({ session: 'a', text: 'hi' }, peer)).toEqual({ seq: 3 });
-  await wrapped['agent.answer']({ session: 'b', askId: 'x', answer: 'y' }, peer);
-  await wrapped['agent.interrupt']({ session: 'c' }, peer);
-  await wrapped['sessions.clear']({ session: 'd' }, peer);
+  await wrapped['agent.interrupt']({ session: 'b' }, peer);
+  await wrapped['sessions.clear']({ session: 'c' }, peer);
   await expect(wrapped['sessions.restart']({ session: 'e' }, peer)).rejects.toThrow('gone');
   await wrapped['sessions.rename']({ session: 'f', title: 't' }, peer);
-  expect(wrote).toEqual(['a', 'b', 'c', 'd']);
+  expect(wrote).toEqual(['a', 'b', 'c']);
 });

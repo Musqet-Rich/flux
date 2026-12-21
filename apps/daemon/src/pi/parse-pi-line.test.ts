@@ -43,11 +43,11 @@ test('a text reply: start, delta, assistant text with usage, settled', () => {
       stopReason: 'stop',
       model: 'gemma4:latest',
       usage: {
-        input: 2998,
+        input: 2278,
         output: 2,
         cacheRead: 0,
         cacheWrite: 0,
-        costUsd: expect.closeTo(0.003008, 6),
+        costUsd: expect.closeTo(0.002288, 6),
       },
     },
   });
@@ -60,13 +60,13 @@ test('a run with tools: read and bash start and end with their ids, names, args 
   expect(starts).toEqual([
     {
       kind: 'tool_start',
-      toolId: 'call_4tfbbauv',
+      toolId: 'call_o2fssl9v',
       name: 'read',
       args: { path: 'notes.txt' },
     },
     {
       kind: 'tool_start',
-      toolId: 'call_x0u5h3qg',
+      toolId: 'call_ltdis6cu',
       name: 'bash',
       args: { command: 'ls' },
     },
@@ -74,14 +74,14 @@ test('a run with tools: read and bash start and end with their ids, names, args 
   expect(ends).toEqual([
     {
       kind: 'tool_end',
-      toolId: 'call_4tfbbauv',
+      toolId: 'call_o2fssl9v',
       name: 'read',
       result: { content: [{ type: 'text', text: 'The secret word is marmalade.\n' }] },
       isError: false,
     },
     {
       kind: 'tool_end',
-      toolId: 'call_x0u5h3qg',
+      toolId: 'call_ltdis6cu',
       name: 'bash',
       result: { content: [{ type: 'text', text: 'notes.txt\n' }] },
       isError: false,
@@ -96,7 +96,7 @@ test('a run with tools: read and bash start and end with their ids, names, args 
       blocks: [
         {
           type: 'text',
-          text: 'The file `notes.txt` exists and its content reveals that the secret word is marmalade.',
+          text: 'The directory contains `notes.txt`, which reveals the secret word "marmalade."',
         },
       ],
       stopReason: 'stop',
@@ -107,14 +107,14 @@ test('a run with tools: read and bash start and end with their ids, names, args 
 test('the Flux tools appear like any other tool', () => {
   const lines = parseAll('flux-tools');
   expect(lines.filter((l) => l.kind === 'tool_start')).toMatchObject([
-    { name: 'flux_notify' },
-    { name: 'flux_ask' },
+    { name: 'flux_choices' },
+    { name: 'flux_push' },
   ]);
   expect(lines).toContainEqual({
     kind: 'tool_end',
     toolId: expect.any(String),
-    name: 'flux_ask',
-    result: { content: [{ type: 'text', text: 'blue' }], details: {} },
+    name: 'flux_push',
+    result: { content: [{ type: 'text', text: 'Pushed.' }], details: {} },
     isError: false,
   });
 });

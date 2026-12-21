@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import type { EventLog } from './create-event-log.ts';
 import { createEventLog } from './create-event-log.ts';
@@ -29,7 +28,6 @@ const fakeSupervisor = (fake: Fake): SessionSupervisor => ({
     fake.sends.push(args);
     return Promise.resolve(42);
   },
-  waiting: () => {},
   interrupt: () => {},
   close: () => Promise.resolve(),
   kill: () => {},
@@ -64,7 +62,6 @@ const failing = (log: EventLog) => {
   return { fail, logged };
 };
 
-// `urgentSlot`: one urgent push per session (ADR 0060 § 4), so a second urgent notify is demoted.
 const setup = () => {
   const clock = { now: 0 };
   const db = openDatabase(':memory:');
@@ -87,12 +84,10 @@ const setup = () => {
   const cleared: string[] = [];
   const { fail, logged } = failing(log);
   const handle = createControlHandler({
-    urgentSlot: pushSlots(() => clock.now, 10 * 60_000).take,
     pushSlot: pushSlots(() => clock.now, 5 * 60_000).take,
     log: logged,
     sessions,
     held,
-    asks: createAskRegistry(),
     supervisor: (record: SessionRecord) => fakeSupervisor(fake(record.session)),
     emit: () => {},
     pairingUrl: () => 'u',
@@ -178,18 +173,19 @@ test('a manager saving its own notes may not send, open or archive', async () =>
   ).resolves.toEqual({ session: 's3', title: 'x' });
 });
 
-test("the agent's ask and notify are refused in its notes turn; flux_compact is the supervisor's", async () => {
+test("the agent's report and push are refused in its notes turn; flux_compact is the supervisor's", async () => {
   const h = setup();
   h.fake('s2').refusal = nudgeTexts.notNow;
-  await expect(
-    h.handle({ type: 'notify', session: 's2', summary: 'done', level: 'done' }),
-  ).rejects.toMatchObject({ code: 'conflict', message: nudgeTexts.notNow });
-  await expect(h.handle({ type: 'ask', session: 's2', question: 'ok?' })).rejects.toMatchObject({
+  const fields = { kind: 'done', status: 's', needs: 'none', next: 'n' } as const;
+  await expect(h.handle({ type: 'report', session: 's2', ...fields })).rejects.toMatchObject({
+    code: 'conflict',
+    message: nudgeTexts.notNow,
+  });
+  await expect(h.handle({ type: 'push', session: 's2', text: 'ok?' })).rejects.toMatchObject({
     code: 'conflict',
   });
   expect(h.log.read('s2', 0).events).toEqual([]);
 });
-
 test('a read skips the nudge and compact turns, and its last reply is the last real one', async () => {
   const h = setup();
   const say = (type: 'msg.user' | 'msg.assistant', text: string) =>
@@ -220,75 +216,4 @@ test('a read shows each dropped write and who sent it, so a manager knows to sen
   const { digest } = result as { digest: string };
   expect(digest).toContain(`dropped unsent: message ${seq} from manager mgr (interrupt)`);
   expect(digest).toContain('dropped unsent: message 9 from operator (clear)');
-});
-
-// ADR 0060 § 4: `urgent` is logged on a `blocked` notify only; on any other level it is dropped.
-// Urgent implies push (ADR 0061 § 1.2): a dropped or demoted one is a push request, under the
-// session's plain limit.
-test('a notify keeps urgent only on blocked, and only within its session’s limit', async () => {
-  const h = setup();
-  await h.handle({
-    type: 'notify',
-    session: 's2',
-    summary: 'prod down',
-    level: 'blocked',
-    urgent: true,
-  });
-  await h.handle({ type: 'notify', session: 's2', summary: 'ok', level: 'done', urgent: true });
-  // A second inside its session's limit is marked demoted; the plain push went to 'ok'.
-  const again = { type: 'notify', session: 's2', summary: 'still down', level: 'blocked' } as const;
-  await h.handle({ ...again, urgent: true });
-  await h.handle(again);
-  expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
-    { level: 'blocked', summary: 'prod down', urgent: true },
-    { level: 'done', summary: 'ok', push: true },
-    { level: 'blocked', summary: 'still down', demoted: true, notPushed: true },
-    { level: 'blocked', summary: 'still down' },
-  ]);
-});
-
-// ADR 0061 § 1.4: one plain push per session per 5 minutes, on any level; a further one is logged
-// `notPushed`, and a push that fails to log gives its slot back.
-test('a push request is logged push within its session’s limit, notPushed past it', async () => {
-  const h = setup();
-  const ask = {
-    type: 'notify',
-    session: 's2',
-    summary: 'stuck',
-    level: 'info',
-    push: true,
-  } as const;
-  h.fail.next = true;
-  await expect(h.handle(ask)).rejects.toThrow('disk full');
-  await h.handle(ask);
-  await h.handle({ ...ask, session: 'mgr' });
-  h.clock.now = 5 * 60_000 - 1;
-  await h.handle({ ...ask, level: 'blocked' });
-  h.clock.now = 5 * 60_000;
-  await h.handle({ ...ask, level: 'done' });
-  expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
-    { level: 'info', summary: 'stuck', push: true },
-    { level: 'blocked', summary: 'stuck', notPushed: true },
-    { level: 'done', summary: 'stuck', push: true },
-  ]);
-  expect(h.log.read('mgr', 0).events.map((e) => e.payload)).toEqual([
-    { level: 'info', summary: 'stuck', push: true },
-  ]);
-});
-
-test('an urgent notify that fails to log gives its slot back, so the next one is still urgent', async () => {
-  const h = setup();
-  const urgent = {
-    type: 'notify',
-    session: 's2',
-    summary: 'prod down',
-    level: 'blocked',
-    urgent: true,
-  } as const;
-  h.fail.next = true;
-  await expect(h.handle(urgent)).rejects.toThrow('disk full');
-  await h.handle(urgent);
-  expect(h.log.read('s2', 0).events.map((e) => e.payload)).toEqual([
-    { level: 'blocked', summary: 'prod down', urgent: true },
-  ]);
 });

@@ -73,16 +73,15 @@ test('a held command goes alone before the batch, which is the writes in order, 
   expect(h.tracker.sessions.context('s1')).toMatchObject({ nudged: 'high', held: 200_000 });
 });
 
-test('the refusals follow the step: all in the notes turn, the ask until the batch, none after', async () => {
+test('the refusals follow the step: all in the notes turn, none after', async () => {
   const h = await started();
-  for (const tool of ['ask', 'notify', 'manager'] as const) {
+  for (const tool of ['report', 'push', 'manager'] as const) {
     expect(h.sequence.refusal(tool)).toBe(nudgeTexts.notNow);
   }
   await h.sequence.turnEnded(ended);
-  expect(h.sequence.refusal('ask')).toBe(nudgeTexts.notNowAsk);
-  expect(h.sequence.refusal('notify')).toBeNull();
+  expect(h.sequence.refusal('report')).toBeNull();
   await compactTurn(h);
-  expect(h.sequence.refusal('ask')).toBeNull();
+  expect(h.sequence.refusal('push')).toBeNull();
 });
 
 test('a notes turn that wrote its notes sends the compaction told to read them first', async () => {
@@ -159,7 +158,7 @@ test('a close leaves the held writes; after a self-update they go, or the sequen
 test('a session that cannot write a file skips the notes turn and compacts at once', async () => {
   const h = await started(sequenceHarness(undefined, { mode: 'none' }));
   expect(h.delivered.map((d) => d.prompt)).toEqual([`/compact ${nudgeTexts.staleFocus}`]);
-  expect(h.sequence.refusal('notify')).toBeNull();
+  expect(h.sequence.refusal('report')).toBeNull();
 });
 
 test('what starts a sequence: a turn-starting write over the line, once per level', () => {
@@ -250,7 +249,7 @@ test('held writes that cannot be sent are dropped, each sender told, the operato
   ]);
   expect(h.host.held.held('s1')).toEqual([]);
   expect(h.host.held.sequence('s1')).toBeNull();
-  expect(h.sequence.refusal('ask')).toBeNull();
+  expect(h.sequence.refusal('report')).toBeNull();
 });
 
 test('a close while the notes file is prepared: no sequence row, nothing sent', async () => {

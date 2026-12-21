@@ -9,8 +9,8 @@ import { waitMet } from './wait-met.ts';
 import { waitPending } from './wait-pending.ts';
 
 // `flux send --wait` (script-wait.ts, ADR 0059) waits through this, the daemon's side of the
-// manager wait ADR 0063 removed as a tool (ADR 0046 § 1): it blocks until the target is idle, has
-// an open ask, or reports done or blocked, or until it returns early, times out or the caller goes
+// manager wait ADR 0063 removed as a tool (ADR 0046 § 1): it blocks until the target is idle or
+// reports done or blocked, or until it returns early, times out or the caller goes
 // (the dropped control connection aborts `signal`). It costs nothing while it waits: each event
 // logged for the target (create-session-waits.ts) wakes one look, run as a microtask so whatever
 // the emitter is in the middle of (a turn's end, a close) has finished first. What logs no event
@@ -46,7 +46,6 @@ const look = (w: Waiting): WaitEnd | null => {
     archived: record.archived,
     state: record.state,
     pending: pending.length > 0,
-    asking: w.options.asks.openFor(w.session).length > 0,
     reported: w.reported,
   });
 };

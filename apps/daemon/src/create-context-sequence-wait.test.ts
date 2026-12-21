@@ -35,12 +35,11 @@ test('a turn the harness started while the notes file was prepared runs first; t
   h.setStarted(true);
   await holdWrite(h, 'carry on', operator, true);
   expect(h.delivered).toEqual([]);
-  // In that turn only the ask is refused, as in any harness-started turn in the sequence.
-  expect(h.sequence.refusal('notify')).toBeNull();
-  expect(h.sequence.refusal('ask')).toBe(nudgeTexts.notNowAsk);
+  // Nothing is refused in that turn, as in any harness-started turn in the sequence.
+  expect(h.sequence.refusal('report')).toBeNull();
   expect(await h.sequence.turnEnded({ ...ended, fromSend: false })).toBe(true);
   expect(h.delivered.map((d) => d.prompt)).toEqual([nudgeTexts.nudge(200_000)]);
-  expect(h.sequence.refusal('notify')).toBe(nudgeTexts.notNow);
+  expect(h.sequence.refusal('report')).toBe(nudgeTexts.notNow);
   await h.sequence.turnEnded(ended);
   expect(h.delivered.at(-1)?.prompt).toBe(`/compact ${nudgeTexts.staleFocus}`);
 });

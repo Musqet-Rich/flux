@@ -76,7 +76,7 @@ export interface Daemon {
   // Takes the data dir lock (`conflict` if another daemon holds it), settles what the last
   // daemon left behind, binds the control socket, connects to the relay.
   start: () => Promise<ReturnType<Services['settle']>>;
-  // Bounded (ADR 0017): asks abort, control connections drop, agents are closed with
+  // Bounded (ADR 0017): control connections drop, agents are closed with
   // escalation, then the stores close and the lock is released.
   stop: () => Promise<void>;
   // For a shutdown that cannot wait for `stop` (a second signal, its budget spent): every
@@ -159,9 +159,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 };
 
 // Bounded shutdown (ADR 0017). Idempotent: a signal and a caller can both ask for it. `shell` is
-// stopped first so no operator command outlives the daemon (ADR 0026). The `setImmediate` lets the
-// aborted asks reach the control handlers and log `ask.answered` before the connections are torn
-// down, so an agent blocked in flux_ask gets its tool result and can leave on stdin EOF.
+// stopped first so no operator command outlives the daemon (ADR 0026). The `setImmediate` lets
+// whatever the stops above settled reach its handlers before the connections are torn down.
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
@@ -175,7 +174,6 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   parts.services.compacts.stop();
   parts.shell.stopAll();
   parts.transport.stop();
-  parts.services.asks.close();
   await new Promise<void>((resolve) => {
     setImmediate(resolve);
   });
@@ -329,7 +327,6 @@ const buildSupervisors = (
     emit,
     emitEphemeral,
     claudeAccount: services.accountUsage.spawned,
-    askToolOn: services.settings.getAskTool,
     ...(closeGraceMs === undefined ? {} : { closeGraceMs }),
   });
 
@@ -397,10 +394,9 @@ const connectPrWakes = (services: Services, supervisors: () => SupervisorPool): 
   services.prPoller.connectWake(send);
 };
 
-// The push schedule's limits the control handler reads (ADR 0060 § 4, ADR 0061 § 1.4), and
-// whether a push would be held now (ADR 0063 § 3).
+// The push schedule's limit the control handler reads (ADR 0061 § 1.4), and whether a push would
+// be held now (ADR 0063 § 3).
 const pushSlots = (pushes: Awaited<ReturnType<typeof openNotifier>>['pushes']) => ({
-  urgentSlot: pushes.urgentSlot,
   pushSlot: pushes.pushSlot,
   pushHeld: pushes.holding,
 });
@@ -421,7 +417,6 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
     ...sinks,
     dataDir,
     supervisor: (record) => supervisors.get(record),
-    askWithheld: (session) => supervisors.askWithheld(session),
     emit,
     pairingUrl: gate.url,
     revokeDevice: revoker(services, () => transport, shell),

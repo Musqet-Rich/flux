@@ -97,8 +97,8 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
   const updated = selfUpdateMarker.consume(r.dataDir, new Date());
   expect(updated?.to).toBe(target);
   expect(updated?.sessions).toEqual([
-    { session: 'busy', tasks: [], asking: false, idle: true, running: false },
-    { session: 'idle', tasks: [], asking: false, idle: true, running: false },
+    { session: 'busy', tasks: [], idle: true, running: false },
+    { session: 'idle', tasks: [], idle: true, running: false },
   ]);
   r.writes.length = 0;
   await r.service.tell(updated as SelfUpdate, ['busy']);
@@ -110,8 +110,6 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
 test('a swap that fails after the wait tells each warned session the update is off', async () => {
   const r = await rig();
   r.service.observe(state('busy', 'running'));
-  r.service.observe(state('asking', 'running'));
-  r.service.observe(state('asking', 'waiting_user'));
   r.service.observe(state('idle', 'idle'));
   await chmod(r.distDir, 0o555);
   try {
@@ -181,9 +179,7 @@ test('the operator’s now ends the wait with the session still busy', async () 
   expect(r.service.apply(target, true)).toBeNull();
   expect(await r.exited).toBe(0);
   const updated = selfUpdateMarker.consume(r.dataDir, new Date());
-  expect(updated?.sessions).toEqual([
-    { session: 'busy', tasks: [], asking: false, idle: false, running: true },
-  ]);
+  expect(updated?.sessions).toEqual([{ session: 'busy', tasks: [], idle: false, running: true }]);
 });
 
 test('now with no update running starts one that does not wait', async () => {

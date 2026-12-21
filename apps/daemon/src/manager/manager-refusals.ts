@@ -25,15 +25,14 @@ const refuseOperatorHeld = (options: ManagerControlOptions, target: SessionRecor
   );
 };
 
-// While the operator holds the target (ADR 0042 § 5), any manager's send, archive or answer
-// is refused with `operator_active`, a plain manager's included; a read is not.
+// While the operator holds the target (ADR 0042 § 5), any manager's send or archive is refused with `operator_active`, a plain manager's included; a read is not.
 const refuseOperatorActive = (
   options: ManagerControlOptions,
   caller: string,
   target: SessionRecord,
   type: ManagerRequest['type'],
 ): void => {
-  if (type === 'session.send' || type === 'session.update' || type === 'session.answer') {
+  if (type === 'session.send' || type === 'session.update') {
     options.holds?.refuse(caller, target.session);
   }
 };

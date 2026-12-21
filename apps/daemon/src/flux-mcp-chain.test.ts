@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { ControlRequest, ControlSocket } from './create-control-socket.ts';
 import { createControlSocket } from './create-control-socket.ts';
 
-// The real flux-mcp binary started with --chain (ADR 0042 §§ 3, 6, 8), against a real control
+// The real flux-mcp binary started for a chain manager (ADR 0042 §§ 3, 6, 8), against a real control
 // socket, so every forwarded request also passes the socket's guard.
 
 const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
@@ -64,24 +64,11 @@ const paramsOf = (tools: Tool[], name: string): string[] =>
 
 // One tool call to a chain manager's server.
 const tool = (name: string, input: Record<string, unknown>): Promise<unknown> =>
-  call(['--manager', '--chain'], 'tools/call', { name, arguments: input });
-
-test('the floor drops flux_ask for a chain manager and keeps the rest', async () => {
-  const names = (await listed(['--chain'])).map((t) => t.name);
-  expect(names).not.toContain('flux_ask');
-  expect(names).toContain('flux_notify');
-  expect((await listed([])).map((t) => t.name)).toContain('flux_ask');
-});
-
-test('--no-ask (the ask-tool switch off) drops flux_ask from the floor and keeps the rest', async () => {
-  const names = (await listed(['--no-ask'])).map((t) => t.name);
-  expect(names).not.toContain('flux_ask');
-  expect(names).toContain('flux_notify');
-});
+  call(['--manager'], 'tools/call', { name, arguments: input });
 
 // The `report: each | batch` modes are gone (ADR 0063 § 5.1): no manager tool takes them.
 test('a chain manager’s tools are a plain manager’s, with no report', async () => {
-  const chain = await listed(['--manager', '--chain']);
+  const chain = await listed(['--manager']);
   expect(paramsOf(chain, 'flux_open')).not.toContain('report');
   expect(paramsOf(chain, 'flux_session_send')).toEqual(['target', 'text']);
   expect(paramsOf(chain, 'flux_session_broadcast')).not.toContain('report');

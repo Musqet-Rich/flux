@@ -57,7 +57,7 @@ test('emits mode none as { mode: none } and a note names the Flux tools', async 
   });
   await box.store.refreshSettings();
   const wrapper = mount(AgentsEditor, { props: { store: box.store } });
-  expect(wrapper.find('.tools-note').text()).toContain('flux_ask and flux_notify');
+  expect(wrapper.find('.tools-note').text()).toContain('The Flux tools stay available');
   await wrapper.find('.tools-mode').setValue('none');
   await wrapper.find('form').trigger('submit');
   await until(() => box.calls('settings.set').length === 1);

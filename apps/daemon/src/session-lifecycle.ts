@@ -6,7 +6,6 @@ import { DaemonError } from './daemon-error.ts';
 import { dropHeldWrites } from './drop-held-writes.ts';
 import type { HandlerContext } from './handler-context.ts';
 import { inside } from './inside.ts';
-import { settleAsks } from './settle-asks.ts';
 import { rejoinTree } from './tree/rejoin-tree.ts';
 import { tellAdopted } from './tree/tell-adopted.ts';
 
@@ -33,7 +32,6 @@ type Ctx = Pick<
   | 'sessions'
   | 'git'
   | 'log'
-  | 'asks'
   | 'attachments'
   | 'worktreesDir'
   | 'closeSupervisor'
@@ -61,10 +59,6 @@ const exists = (path: string): Promise<boolean> =>
 
 const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-// The agent goes on purpose. Its open asks are settled first, as aborted, so the answers are
-// logged (by their control handlers) while the supervisor is still live and before anything
-// this closing logs; the socket drop that follows the agent's exit then finds nothing pending.
-// One turn of the event loop lets those handlers finish, as the daemon's own stop does.
 // Writes held by a nudge sequence (ADR 0042 § 20) are dropped first, never delivered: a restart
 // or clear waits for the next send, and an archive ends the session. After a restart or clear the
 // operator's next send skips the nudge once, so stopping is the way to say "send it now".
@@ -78,11 +72,7 @@ const dropHeld = (ctx: Ctx, session: string, reason: 'archive' | 'restart' | 'cl
 };
 
 const closeAgent = async (ctx: Ctx, session: string): Promise<void> => {
-  settleAsks(ctx.log, session, ctx.asks.abort);
   await ctx.closeSupervisor(session);
-  await new Promise<void>((resolve) => {
-    setImmediate(resolve);
-  });
 };
 
 // The commits a refusal names, so the operator can judge them; the rest are counted.

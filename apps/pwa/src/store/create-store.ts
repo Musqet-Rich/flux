@@ -54,7 +54,6 @@ export interface Store extends SettingsActions, SessionActions, SpendActions {
   forgetDaemon: () => Promise<void>;
   // Makes a session's log available in `state.logs`: cache first, then a sync.
   open: (session: string) => Promise<void>;
-  answer: (session: string, askId: string, answer: string) => Promise<boolean>;
   interrupt: (session: string) => Promise<boolean>;
   addComment: (session: string, ref: CodeRef, text: string) => Promise<boolean>;
   removeComment: (session: string, commentId: string) => Promise<boolean>;
@@ -250,8 +249,6 @@ export const createStore = (options: StoreOptions): Store => {
     open: async (session) => {
       await boxLink.attempt(i, () => sessionLogs.open(i, session));
     },
-    answer: (session, askId, answer) =>
-      boxLink.attempt(i, () => boxLink.call(i, 'agent.answer', { session, askId, answer })),
     interrupt: (session) =>
       boxLink.attempt(i, () => boxLink.call(i, 'agent.interrupt', { session })),
     addComment: (session, ref, text) =>

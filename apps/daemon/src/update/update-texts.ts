@@ -47,9 +47,6 @@ const resumeParts = (stopped: StoppedSession): string[] => [
     ? 'No background task or subagent of yours was open.'
     : `${taskList(stopped)}\nStart again the ones you still need.`,
   rearm,
-  ...(stopped.asking
-    ? ['Your open question (flux_ask) was cancelled: ask again if you still need the answer.']
-    : []),
   'Check your work is saved, then carry on with the task you were on. If you had finished it, end your turn.',
 ];
 

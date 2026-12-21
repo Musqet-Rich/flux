@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 
-import { createAskRegistry } from './create-ask-registry.ts';
 import { createControlHandler } from './create-control-handler.ts';
 import { createEventLog } from './create-event-log.ts';
 import { createSessionStore } from './create-session-store.ts';
@@ -14,7 +13,6 @@ type Supervisor = ReturnType<Parameters<typeof createControlHandler>[0]['supervi
 
 const supervisorWith = (refusal: string | null): Supervisor => ({
   send: () => Promise.reject(new Error('unused')),
-  waiting: () => {},
   interrupt: () => {},
   close: () => Promise.resolve(),
   kill: () => {},
@@ -52,7 +50,6 @@ const setup = (refusal: string | null = null) => {
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
     supervisor: () => supervisorWith(refusal),
     emit: (event) => {
       emitted.push(event.type);

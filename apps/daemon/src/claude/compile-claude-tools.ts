@@ -6,10 +6,9 @@ import type { AgentTools } from '@flux/protocol';
 //   - `--allowedTools` does NOT restrict there (a permission list, moot when skipped) — unusable;
 //   - `--tools` is the built-in allow-list, and `--tools ""` disables every built-in tool;
 //   - tools loaded via `--mcp-config` survive all of the above.
-// The Flux tools (`flux_ask`/`flux_notify`/`flux_report`/`flux_choices`/`flux_push`/`flux_help`,
-// and `flux_compact`'s name, removed in 2.0, so a stored policy naming it adds nothing) ride on
-// `--mcp-config`, so they stay
-// usable in every mode — even `none`. The floor's only job here is to never name a Flux tool in the denylist.
+// The Flux tools (`flux_report`/`flux_choices`/`flux_push`/`flux_help`, and the names of
+// `flux_ask`, `flux_notify` and `flux_compact`, removed in 2.0, so a stored policy naming one adds
+// nothing) ride on `--mcp-config`, so they stay usable in every mode — even `none`. The floor's only job here is to never name a Flux tool in the denylist.
 //   all   → no flag (the full toolset, today's behaviour)
 //   allow → `--tools "<built-in names>"`   (MCP Flux tools survive and so are not named)
 //   deny  → `--disallowedTools "<names minus the Flux tools>"`

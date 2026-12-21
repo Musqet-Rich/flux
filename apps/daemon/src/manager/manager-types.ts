@@ -2,7 +2,6 @@ import type { AgentSpec, FluxEvent, RpcMethods, SessionSummary } from '@flux/pro
 
 import type { ReportStore } from '../chain-floor/create-report-store.ts';
 import type { LastReports } from '../attention/last-report.ts';
-import type { AskRegistry } from '../create-ask-registry.ts';
 import type { ControlRequest } from '../create-control-socket.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { HeldStore } from '../create-held-store.ts';
@@ -17,7 +16,6 @@ export type ManagerAction = 'open' | 'send' | 'close' | 'read';
 export type Audit = (target: string, action: ManagerAction, detail: string) => void;
 
 export interface ManagerControlOptions {
-  asks: AskRegistry;
   log: EventLog;
   sessions: SessionStore;
   supervisor: (record: SessionRecord) => SessionSupervisor;
@@ -47,7 +45,7 @@ export interface ManagerControlOptions {
   // absent in tests that do not exercise it.
   reports?: ReportStore;
   // The operator holds (ADR 0042 § 5, hold/create-holds.ts): a held target refuses a manager's
-  // send, close and answer, and the list shows the hold; absent in tests that skip them.
+  // send and close, and the list shows the hold; absent in tests that skip them.
   holds?: {
     refuse: (manager: string, target: string) => void;
     kind: (session: string) => string | null;
@@ -80,7 +78,6 @@ export type ManagerRequest = Extract<
       | 'session.send'
       | 'session.update'
       | 'session.read'
-      | 'session.answer'
       | 'events.read'
       | 'session.broadcast';
   }

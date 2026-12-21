@@ -4,7 +4,6 @@ import { computed, nextTick, reactive, ref, watch } from 'vue';
 
 import { useTailScroll } from '../composables/useTailScroll.ts';
 import type { HeldState } from '../store/held-writes.ts';
-import AskCard from './AskCard.vue';
 import type { FetchFile } from './event-view.ts';
 import EventItem from './EventItem.vue';
 import { type WakeTurn, foldWakeTurns } from './fold-wake-turns.ts';
@@ -13,12 +12,12 @@ import LiveBubble from './LiveBubble.vue';
 
 // The scrolling middle of the session screen: a Show earlier button, the rows of the open chat
 // (each run of past tool calls behind one disclosure, and each wake turn behind a "Woke for N"
-// button, foldWakeTurns), the main agent's live bubble, the open question, and the catch-up
+// button, foldWakeTurns), the main agent's live bubble and the catch-up
 // pill. It follows new content only while the operator is at the tail; scrolled up, the pill
 // counts what arrived and the view stays put (useTailScroll). The parent owns the data, the chat selection and the window of rows
 // (useSessionTimeline): this says when to `trim` it (new rows landing at the tail, a catch-up)
-// and when to `reveal` a row (a reply chip), and is asked to `jump` to the end (a send, an
-// answer, a chat switch, after the parent has trimmed), to `keep` the tail as the composer grows
+// and when to `reveal` a row (a reply chip), and is asked to `jump` to the end (a send, a chat
+// switch, after the parent has trimmed), to `keep` the tail as the composer grows
 // and to `reset` the tail state.
 
 const props = withDefaults(
@@ -40,14 +39,12 @@ const props = withDefaults(
     streaming: string;
     thinking: string | null;
     compacting: boolean;
-    ask: EventPayloads['ask'] | null;
   }>(),
   { heldOf: () => null, selfOf: () => false, wakes: () => [] },
 );
 const emit = defineEmits<{
   task: [toolUseId: string];
   reply: [seq: number];
-  answer: [text: string];
   earlier: [];
   // Cut the window back to size (the operator is at the tail) and widen it to a row.
   trim: [];
@@ -199,7 +196,6 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
         :thinking="thinking"
         :compacting="compacting"
       />
-      <AskCard v-if="ask !== null" :key="ask.askId" :ask="ask" @answer="$emit('answer', $event)" />
     </div>
     <button v-if="behind" type="button" class="new-activity" @click="$emit('catchUp')">
       <Icon name="down" /> {{ pill }}

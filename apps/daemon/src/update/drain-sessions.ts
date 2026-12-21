@@ -3,9 +3,7 @@ import { updateTexts } from './update-texts.ts';
 
 // The wait before a self-update's swap (ADR 0048): each busy session is warned once, and the
 // update goes ahead when none is busy, when the cap runs out, or when the operator says now. With
-// nobody busy it goes ahead at once and warns no one. A session waiting on a `flux_ask` is not
-// warned while it waits: a write would put it back to running under the open ask. It is warned
-// when it leaves the ask, if it is still busy then. A session that becomes busy during the wait
+// nobody busy it goes ahead at once and warns no one. A session that becomes busy during the wait
 // (a new message) is warned too. Before a session is warned its background tasks' lapse is held
 // where it stands (session-activity.ts `hold`), so the warning's own turn does not restart it.
 
@@ -58,11 +56,11 @@ interface State {
   finished: boolean;
 }
 
-// Warns each busy session not yet warned and not asking, and tells devices when the count moves.
+// Warns each busy session not yet warned, and tells devices when the count moves.
 const warnBusy = (deps: DrainDeps, st: State, busy: string[], now: number): void => {
   const { from, to } = deps.versions;
   for (const session of busy) {
-    if (st.warned.has(session) || deps.activity.state(session) === 'waiting_user') continue;
+    if (st.warned.has(session)) continue;
     st.warned.add(session);
     deps.activity.hold(session);
     deps.warn(session, updateTexts.warning(from, to, st.until - now));

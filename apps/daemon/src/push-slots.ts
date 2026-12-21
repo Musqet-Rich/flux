@@ -1,5 +1,5 @@
-// One push per session per `gapMs`, kept in memory only: an urgent push every 10 minutes (ADR 0060
-// § 4), a plain one every 5 (ADR 0061 § 1.4). `take` takes the session's slot when it may ring
+// One push per session per `gapMs`, kept in memory only: a plain one every 5 minutes (ADR 0061
+// § 1.4). `take` takes the session's slot when it may ring
 // now and returns what gives that slot back (a notify that failed to log, so never rang), or null
 // when it had one; slots older than the gap are pruned at each take, so only the sessions that
 // rang within the gap are held.

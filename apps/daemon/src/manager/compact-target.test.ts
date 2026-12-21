@@ -1,6 +1,5 @@
 import { expect, test, vi } from 'vitest';
 
-import { createAskRegistry } from '../create-ask-registry.ts';
 import { createControlHandler } from '../create-control-handler.ts';
 import { createEventLog } from '../create-event-log.ts';
 import { createSessionStore } from '../create-session-store.ts';
@@ -39,7 +38,6 @@ const fakeSupervisor = (
   target: string,
 ): SessionSupervisor => ({
   send: () => Promise.resolve(1),
-  waiting: () => {},
   interrupt: () => {},
   close: () => Promise.resolve(),
   kill: () => {},
@@ -75,7 +73,6 @@ const setup = (answers: (number | Error)[], queued = true) => {
   const handle = createControlHandler({
     log,
     sessions,
-    asks: createAskRegistry(),
     supervisor: (record) => fakeSupervisor(answers, calls, record.session),
     emit: (e) => {
       if (e.type === 'manager.acted') acted.push(e.session);
