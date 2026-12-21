@@ -35,6 +35,7 @@ case_ bad 'a PascalCase general'               src/a.ts     'class GeneralView {
 case_ bad 'master first in camelCase'          src/a.ts     'const masterKey = 1;'
 case_ bad 'slave first in camelCase'           src/a.ts     'slaveNode();'
 case_ bad 'a /masters path is not a git ref'   docs/a.md    'see /masters for the list'
+case_ bad 'a term right after a /master ref'      src/a.ts     'see origin/master master copy'
 case_ bad 'a file name with a space'           'docs/a b.md' 'A captain opens the PR.'
 case_ bad "a file name with a quote"           "docs/it's.md" 'A captain opens the PR.'
 case_ bad 'a jsonl outside the fixtures'       src/a.jsonl  '{"text":"field marshal"}'

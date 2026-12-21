@@ -8,10 +8,10 @@
 #   check-retired-terms.sh DIR    every file under DIR (the test)
 #
 # Matched, case aside: `marshal` and `captain` anywhere in a word, and `general`, `master` and
-# `slave` as words or camelCase parts, first or later. Skipped: docs/adr/, captured fixtures (the
-# daemon's *.jsonl, never hand-edited), the fonts' OFL licence texts, binary files, this script and its test, the
-# `general-purpose` subagent type, a git `/master` ref, and the manual's one line in "Changes
-# in 2.0" that names the old roles.
+# `slave` as words or camelCase parts, first or later. Skipped: docs/adr/, the daemon's captured
+# fixtures (*.jsonl, never hand-edited), the fonts' OFL licence texts, binary files, this script
+# and its test, the `general-purpose` subagent type, a git `/master` ref, and the manual's one
+# line in "Changes in 2.0" that names the old roles.
 #
 # No dependencies beyond POSIX sh (awk, grep, find, git when run on the repo).
 set -eu
@@ -42,7 +42,7 @@ done | tr '\n' '\000' | {
       if (FILENAME ~ /(^|\/)help\/manual\.ts$/ && index(line, "- The roles field marshal, general and captain are now ") == 1) next
       l = tolower(line)
       gsub(/general-purpose/, "", l)
-      gsub(/\/master([^a-z]|$)/, "", l)
+      gsub(/\/master([^a-z]|$)/, " ", l)
       camel = line
       gsub(/general-purpose/, "", camel)
       bad = l ~ /marshal|captain/ ||
