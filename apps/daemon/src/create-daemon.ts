@@ -397,6 +397,14 @@ const connectPrWakes = (services: Services, supervisors: () => SupervisorPool): 
   services.prPoller.connectWake(send);
 };
 
+// The push schedule's limits the control handler reads (ADR 0060 § 4, ADR 0061 § 1.4), and
+// whether a push would be held now (ADR 0063 § 3).
+const pushSlots = (pushes: Awaited<ReturnType<typeof openNotifier>>['pushes']) => ({
+  urgentSlot: pushes.urgentSlot,
+  pushSlot: pushes.pushSlot,
+  pushHeld: pushes.holding,
+});
+
 export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const { dataDir, relayUrl, pushSubject: subject } = config;
   const services = openServices(servicesOptions(config));
@@ -407,7 +415,7 @@ export const createDaemon = async (config: DaemonConfig): Promise<Daemon> => {
   const write = boxSessions(services, () => supervisors);
   const stop = (): Promise<void> => daemon.stop();
   const update = createUpdateService(config, () => transport, stop, write, config.update);
-  const sinks = { ...services, update, urgentSlot: pushes.urgentSlot, pushSlot: pushes.pushSlot };
+  const sinks = { ...services, update, ...pushSlots(pushes) };
   const { emit, emitEphemeral, shell } = signals(notifier, () => transport, config, sinks);
   const control = attachControl({
     ...sinks,

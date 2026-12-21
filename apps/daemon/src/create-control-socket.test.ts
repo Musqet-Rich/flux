@@ -135,6 +135,27 @@ test('a report passes with every kind and needs, and nothing else does', async (
   expect(seen).toEqual(good);
 });
 
+// ADR 0063 § 3: choices and a push pass only within the box's limits (operator-payloads.ts).
+test('choices and a push pass within their limits, and nothing else does', async () => {
+  const choices = { type: 'choices', session: 's', options: ['Yes', 'No'] };
+  const push = { type: 'push', session: 's', text: 'down' };
+  const good = [choices, push];
+  const bad = [
+    { ...choices, options: [] },
+    { ...choices, options: ['Yes', 'Yes'] },
+    { ...choices, session: '' },
+    { ...push, text: ' ' },
+    { ...push, session: '' },
+  ];
+  const accepted = await roundTrip(good.map((r) => JSON.stringify(r)));
+  expect(accepted.map((r) => parse(r))).toEqual(good.map(() => ({ ok: true, result: {} })));
+  const rejected = await roundTrip(bad.map((r) => JSON.stringify(r)));
+  expect(rejected.map((r) => parse(r))).toEqual(
+    bad.map(() => ({ ok: false, error: 'bad request' })),
+  );
+  expect(seen).toEqual(good);
+});
+
 test('accepts valid compact requests, with and without focus', async () => {
   const replies = await roundTrip([
     JSON.stringify({ type: 'compact', session: 's' }),

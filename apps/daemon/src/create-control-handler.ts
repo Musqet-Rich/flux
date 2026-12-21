@@ -3,6 +3,7 @@ import type { FluxEvent } from '@flux/protocol';
 import type { Answer } from './create-ask-registry.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import { DaemonError } from './daemon-error.ts';
+import { operatorCall } from './operator-call.ts';
 import { logReport } from './log-report.ts';
 import type { ManagerControlOptions } from './manager-control.ts';
 import { managerControl } from './manager-control.ts';
@@ -11,10 +12,11 @@ import { checkStop } from './report-gate/check-stop.ts';
 
 // What the control socket does with each request: `ask` logs the question, parks the session in
 // waiting_user until an answer or the timeout, then logs the answer; `notify` logs; `report` logs
-// a managed session's flux_report (log-report.ts, ADR 0063 § 4); `compact` sends `/compact` to the
-// agent as a queued user turn (self-compaction, ADR 0008); `pair` mints a pairing URL;
-// `devices.rm` revokes a device; the manager verbs
-// (ADR 0025) list/open/send/close/read/answer other sessions, each authorised against the caller's
+// a managed session's flux_report (log-report.ts, ADR 0063 § 4); `choices` and `push` log a
+// top-level session's flux_choices and flux_push (operator-call.ts, § 3); `compact` sends
+// `/compact` to the agent as a queued user turn (self-compaction, ADR 0008); `pair` mints a
+// pairing URL; `devices.rm` revokes a device; the manager verbs (ADR 0025)
+// list/open/send/close/read/answer other sessions, each authorised against the caller's
 // persisted `manager` flag; `stop.check` answers the report gate's Stop hook (ADR 0063 § 4.1).
 
 export interface ControlHandlerOptions extends ManagerControlOptions {
@@ -31,6 +33,8 @@ export interface ControlHandlerOptions extends ManagerControlOptions {
   // The same for a plain push (ADR 0061 § 1.4), one per 5 minutes; null too when the push could
   // not go at all (`notifyOnAsk` off, a routed child). Absent, every push request pushes.
   pushSlot?: (session: string) => (() => void) | null;
+  // Whether a "needs you" push would be held now (quiet hours or a mute), so a flux_push says so.
+  pushHeld?: () => boolean;
 }
 
 const defaultAskTimeoutMs = 30 * 60 * 1000;
@@ -144,6 +148,22 @@ const notify = (options: ControlHandlerOptions, session: string, r: NotifyReques
   options.emit(event);
 };
 
+type TierRequest = Extract<ControlRequest, { type: 'report' | 'choices' | 'push' }>;
+
+// The calls that follow the session's place in the tree (ADR 0063 §§ 3, 4): a managed session's
+// report, a top-level one's choices and push.
+const tierCall = (options: ControlHandlerOptions, request: TierRequest): object => {
+  if (request.type === 'report') {
+    logReport(options, request);
+    return {};
+  }
+  if (request.type === 'choices') {
+    operatorCall.choices(options, request);
+    return {};
+  }
+  return operatorCall.push(options, request);
+};
+
 export const createControlHandler = (
   options: ControlHandlerOptions,
 ): ((request: ControlRequest, signal?: AbortSignal) => Promise<unknown>) => {
@@ -168,9 +188,10 @@ export const createControlHandler = (
       throw new DaemonError('bad_params', `${request.type} is not handled here`);
     }
     const record = options.sessions.get(request.session);
-    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify and report during its
-    // own turns, and its ask until the held writes have gone out, so nothing is logged, pushed or
-    // rung while it saves its notes and compacts, and no open ask sits behind the held writes.
+    // A nudge sequence (ADR 0042 § 20) refuses the agent's ask, notify, report, choices and push
+    // during its own turns, and its ask until the held writes have gone out, so nothing is logged,
+    // pushed or rung while it saves its notes and compacts, and no open ask sits behind the held
+    // writes.
     const supervisor = options.supervisor(record);
     if (request.type === 'compact') {
       await supervisor.compact(request.focus);
@@ -182,10 +203,7 @@ export const createControlHandler = (
       notify(options, record.session, request);
       return {};
     }
-    if (request.type === 'report') {
-      logReport(options, request);
-      return {};
-    }
+    if (request.type !== 'ask') return tierCall(options, request);
     refuseAsk(options, record);
     return ask(options, record.session, request, signal);
   };

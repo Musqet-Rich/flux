@@ -1,5 +1,5 @@
-import type { HarnessKind, ReportFields } from '@flux/protocol';
-import { guards, reportPayload } from '@flux/protocol';
+import type { ChoicesPayload, HarnessKind, ReportFields } from '@flux/protocol';
+import { guards, operatorPayloads, reportPayload } from '@flux/protocol';
 import { chmod, unlink } from 'node:fs/promises';
 import type { Server, Socket } from 'node:net';
 import { createServer } from 'node:net';
@@ -12,7 +12,8 @@ import { fleetFilter } from './manager/fleet-filter.ts';
 import { prControl } from './pr-control.ts';
 
 // The daemon's local control socket (ADR 0008): newline-delimited JSON over a Unix socket.
-// The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `compact` and
+// The Flux MCP server calls `ask`, `notify`, `report` (flux_report, ADR 0063 § 4), `choices` and
+// `push` (flux_choices and flux_push, § 3), `compact` and
 // `pr.status` (flux_pr, ADR 0063 § 7)
 // on it from inside an agent session, and its Stop hook mode `stop.check` (ADR 0063 § 4.1); `flux pair` calls `pair` and `flux devices rm` calls
 // `devices.rm`, so a revocation reaches the live channels, and `flux send` calls `script.send`
@@ -37,6 +38,9 @@ export type ControlRequest =
   | { type: 'compact'; session: string; focus?: string }
   // `flux_report` (ADR 0063 § 4, report-tool.ts): a managed session's turn-end report.
   | ({ type: 'report'; session: string } & ReportFields)
+  // `flux_choices` and `flux_push` (ADR 0063 § 3, operator-tools.ts): a top-level session's calls.
+  | ({ type: 'choices'; session: string } & ChoicesPayload)
+  | { type: 'push'; session: string; text: string }
   // `flux_sessions_list` (ADR 0046 § 4): the filters, each optional (manager/fleet-filter.ts).
   | ({ type: 'sessions.list'; session: string } & FleetFilter)
   | {
@@ -202,6 +206,10 @@ const isRequest = (v: unknown): v is ControlRequest => {
       return isNotify(v);
     case 'report':
       return filled(v['session']) && reportPayload.typed(v) && v.status.trim() !== '';
+    case 'choices':
+      return filled(v['session']) && operatorPayloads.typedChoices(v);
+    case 'push':
+      return filled(v['session']) && operatorPayloads.typedPush(v);
     case 'compact':
       return filled(v['session']) && isOptional(v['focus'], filled);
     case 'sessions.list':

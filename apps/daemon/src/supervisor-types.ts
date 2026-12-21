@@ -93,8 +93,8 @@ export interface AttachedRecord {
 export type SendFrom = 'operator' | 'other' | 'wake' | 'pr' | 'script' | { manager: string };
 
 // What the control handler may be refused during a nudge sequence (ADR 0042 § 20): the agent's
-// ask, notify and report, and a plain manager's send, open and close.
-export type SequenceTool = 'ask' | 'notify' | 'report' | 'manager';
+// ask, notify, report, choices and push, and a plain manager's send, open and close.
+export type SequenceTool = 'ask' | 'notify' | 'report' | 'choices' | 'push' | 'manager';
 
 // Queued inbox entries riding along with an operator write (ADR 0042 § 7): their wake text, and
 // what settles them when the write fails before it reaches the agent.

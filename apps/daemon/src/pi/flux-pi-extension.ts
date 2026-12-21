@@ -1,14 +1,15 @@
 import { mcpControl } from '../mcp-control.ts';
+import { operatorTools } from '../operator-tools.ts';
 import { prTools } from '../pr-tools.ts';
 import { reportTool } from '../report-tool.ts';
 
 // The Flux tools for pi (ADR 0016): pi has no MCP client, so flux_ask, flux_notify, flux_report
-// for a session with a manager (ADR 0063 § 4) and flux_pr (ADR 0063 § 7) are a pi extension
-// loaded with `--extension`. Each call goes to the daemon over the control socket exactly as
-// flux-mcp.ts does, through the same client (mcp-control.ts). pi loads the built file through jiti
-// from the daemon's dist directory, outside any workspace resolution, so the build bundles what it
-// imports into this one file (tsdown.config.ts; test/built-daemon.test.ts checks that nothing is
-// left for jiti to resolve).
+// for a session with a manager (ADR 0063 § 4) or flux_choices and flux_push for one without
+// (§ 3), and flux_pr (§ 7) are a pi extension loaded with `--extension`. Each call goes to the
+// daemon over the control socket exactly as flux-mcp.ts does, through the same client
+// (mcp-control.ts). pi loads the built file through jiti from the daemon's dist directory, outside
+// any workspace resolution, so the build bundles what it imports into this one file
+// (tsdown.config.ts; test/built-daemon.test.ts checks that nothing is left for jiti to resolve).
 
 interface ToolResult {
   content: { type: 'text'; text: string }[];
@@ -142,8 +143,41 @@ const prTool = (definition: (typeof prTools.definitions)[number]): ToolDefinitio
 // that gets no flux_ask (for-agent.ts), read when pi loads the extension.
 const askOn = (): boolean => process.env['FLUX_ASK_TOOL'] !== 'off';
 
-// A session with a manager (ADR 0063 § 4): the daemon sets `FLUX_REPORT_TOOL=on` (for-agent.ts).
+// A session with a manager (ADR 0063 § 4): the daemon sets `FLUX_REPORT_TOOL=on` (for-agent.ts),
+// and drops any inherited value. Without it the session is top-level and gets flux_choices and
+// flux_push instead (§ 3), as flux-mcp.ts without `--managed` does.
 const reportOn = (): boolean => process.env['FLUX_REPORT_TOOL'] === 'on';
+
+// pi's own fields for flux_choices and flux_push; name, description and schema are
+// operator-tools.ts's.
+const operatorLabels: Record<
+  (typeof operatorTools.definitions)[number]['name'],
+  Pick<ToolDefinition, 'label' | 'promptSnippet' | 'promptGuidelines'>
+> = {
+  flux_choices: {
+    label: 'Offer quick replies',
+    promptSnippet: 'Offer the operator quick-reply buttons for the question in your reply',
+    promptGuidelines: [
+      'flux_choices is optional: ask the question in your reply, and add buttons only when a few short answers cover it.',
+    ],
+  },
+  flux_push: {
+    label: "Ring the operator's phone",
+    promptSnippet: "Ring the operator's phone in an emergency",
+    promptGuidelines: [
+      'Use flux_push only when you need the operator now; put the detail in your reply as well.',
+    ],
+  },
+};
+
+const operatorTool = (definition: (typeof operatorTools.definitions)[number]): ToolDefinition => ({
+  name: definition.name,
+  ...operatorLabels[definition.name],
+  description: definition.description,
+  parameters: definition.inputSchema,
+  execute: async (_id, params) =>
+    text(await operatorTools.call(control, session())(definition.name, params)),
+});
 
 // Same name, description and schema as flux-mcp.ts (report-tool.ts).
 const reportPiTool: ToolDefinition = {
@@ -217,6 +251,8 @@ const fluxPiExtension = (pi: PiExtensionApi): void => {
     execute: (_id, params) => notify(params),
   });
   if (reportOn()) pi.registerTool(reportPiTool);
+  else
+    for (const definition of operatorTools.definitions) pi.registerTool(operatorTool(definition));
   for (const definition of prTools.definitions) pi.registerTool(prTool(definition));
 };
 

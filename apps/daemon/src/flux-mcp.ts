@@ -8,8 +8,8 @@ import { managerTools } from './manager-tools.ts';
 import { mcpControl } from './mcp-control.ts';
 import { mcpProgress } from './mcp-progress.ts';
 import { prTools } from './pr-tools.ts';
-import { reportTool } from './report-tool.ts';
 import { runStopHook } from './report-gate/run-stop-hook.ts';
+import { tierTools } from './tier-tools.ts';
 
 // The Flux MCP server (ADR 0008): a stdio JSON-RPC 2.0 server exposing flux_ask, flux_notify,
 // flux_compact, flux_help and flux_pr (pr-tools.ts, ADR 0063 § 7) to the agent. All but flux_help
@@ -21,7 +21,8 @@ import { runStopHook } from './report-gate/run-stop-hook.ts';
 // completed. Spawned by the agent per session with FLUX_CONTROL_SOCKET and FLUX_SESSION in env.
 // Started with --manager it serves the manager tools instead (manager-tools.ts, ADR 0025): one file
 // carries both servers so a release needs no extra asset.
-// Started with --managed (a session with a parent) its floor also lists flux_report (ADR 0063 § 4).
+// Started with --managed (a session with a parent) its floor also lists flux_report (ADR 0063 § 4);
+// without it, a top-level session's, flux_choices and flux_push (§ 3) instead (tier-tools.ts).
 // Started with --stop-hook it is instead the report gate's Stop hook (ADR 0063 § 4.1,
 // report-gate/run-stop-hook.ts), run once per stop and exiting.
 
@@ -156,8 +157,8 @@ const callFloorTool = async (
     await control({ type: 'compact', session, ...focus });
     return 'Compaction queued; it runs after this turn ends. This must be the last action in your turn.';
   }
-  if (name === reportTool.definition.name && managed)
-    return reportTool.call(control, session)(input);
+  const tiered = tierTools.call(control, session, managed)(name, input);
+  if (tiered !== null) return tiered;
   if (isString(name) && prTools.names.includes(name))
     return prTools.call(control, session)(name, input, signal);
   // Answered locally from the bundled manual: no control-socket round-trip, no daemon needed.
@@ -168,7 +169,7 @@ const callFloorTool = async (
 };
 
 const asking = chain || noAsk ? floorTools.filter((t) => t.name !== 'flux_ask') : floorTools;
-const floor = managed ? [...asking, reportTool.definition] : asking;
+const floor = [...asking, ...tierTools.listed(managed)];
 const tools = manager ? managerTools.listed(chain) : floor;
 const callTool: (name: unknown, args: unknown, signal?: AbortSignal) => Promise<string> = manager
   ? managerTools.callTool(control, session)

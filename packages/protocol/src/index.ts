@@ -25,6 +25,8 @@ export type {
   TokenUsage,
 } from './event-payloads.ts';
 export { eventPayloads } from './event-payloads.ts';
+export type { ChoicesPayload, PushPayload } from './operator-payloads.ts';
+export { operatorPayloads } from './operator-payloads.ts';
 export type { ReportFields, ReportKind, ReportNeeds, ReportPayload } from './report-payload.ts';
 export { reportPayload } from './report-payload.ts';
 export type { Envelope, FluxEvent, KnownEvent, UnknownEvent } from './flux-event.ts';

@@ -128,7 +128,11 @@ export const operatorReply = (answering: (session: string) => boolean): Operator
         t.reply = event.payload.text;
       } else if (event.type === 'notify') notified(turnOf(session), event.payload, judged.alerted);
       else if (event.type === 'ask') asked(turnOf(session));
-      else if (event.type === 'turn.ended') ended(session, judged);
+      // A flux_push that rang or is held (ADR 0063 § 3) is the turn's pushed report: its reply
+      // leaves no second push, unless it ends on a question.
+      else if (event.type === 'push' && event.payload.notPushed !== true) {
+        turnOf(session).told ??= '';
+      } else if (event.type === 'turn.ended') ended(session, judged);
       else if (event.type === 'session.state' && event.payload.state === 'ended') {
         turns.delete(session);
         left.delete(session);

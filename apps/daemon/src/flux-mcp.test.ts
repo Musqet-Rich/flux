@@ -16,7 +16,16 @@ const binary = fileURLToPath(new URL('./flux-mcp.ts', import.meta.url));
 let socketPath: string;
 let control: ControlSocket;
 let requests: ControlRequest[];
-const floorNames = ['flux_ask', 'flux_notify', 'flux_compact', 'flux_help', 'flux_pr'];
+const floorNames = [
+  'flux_ask',
+  'flux_notify',
+  'flux_compact',
+  'flux_help',
+  'flux_pr',
+  // A server started without --managed is a top-level session's (ADR 0063 § 3).
+  'flux_choices',
+  'flux_push',
+];
 const prAnswer = { repo: 'o/r', number: 7, outcome: 'pending', sighting: null };
 
 beforeEach(async () => {

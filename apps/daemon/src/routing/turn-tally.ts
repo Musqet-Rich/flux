@@ -34,6 +34,9 @@ export interface TurnTally {
   listed: number[];
   writes: TallyWrite[];
   notifies: EventPayloads['notify'][];
+  // The agent rang the phone itself in this turn with flux_push (ADR 0063 § 3): a `push` the box
+  // did not log `notPushed`, rung or held for quiet hours. Its turn's end never rings again.
+  pushed: boolean;
   // The turn's last main-agent `msg.assistant` (§ 22 R2), and the text after its last notify.
   reply: { seq: number; text: string } | null;
   after: string;
@@ -66,6 +69,7 @@ const fresh = (): TurnTally => ({
   listed: [],
   writes: [],
   notifies: [],
+  pushed: false,
   reply: null,
   after: '',
   askAfterLastNotify: false,
@@ -114,6 +118,7 @@ const observe = (t: TurnTally, event: FluxEvent): TurnEnd => {
   }
   if (event.type === 'ask') t.askAfterLastNotify = true;
   if (event.type === 'msg.assistant') assistant(t, seq, event.payload.text);
+  if (event.type === 'push' && event.payload.notPushed !== true) t.pushed = true;
   if (event.type === 'notify') {
     t.notifies.push(event.payload);
     t.after = '';
