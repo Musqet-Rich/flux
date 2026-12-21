@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import type { FluxEvent } from '@flux/protocol';
-import type { VNode } from 'vue';
 import { computed, ref } from 'vue';
 
-import { sharedLinks } from '../markdown/shared-links.ts';
+import { chatLinks } from './chat-links.ts';
 import { describeEvent } from './describe-event.ts';
 import EventCard from './EventCard.vue';
 import type { FetchFile, HeldState } from './event-view.ts';
@@ -45,6 +44,8 @@ const props = withDefaults(
   { quote: null, held: null, self: false, thumbs: () => ({}), fetchFile: null },
 );
 defineEmits<{ task: [toolUseId: string]; reply: [seq: number]; jump: [seq: number] }>();
+
+const { RichText, SessionLink } = chatLinks;
 const expanded = ref(false);
 
 // A tool output or a raw agent line can run to hundreds of KB; the detail is only stringified
@@ -57,9 +58,6 @@ const json = (value: unknown): string => {
 };
 
 const view = computed(() => describeEvent(props.event, props.self));
-// A subagent's report is Markdown like any reply; a functional component so the VNode tree is
-// built inside its own render, not in the template.
-const Report = (): VNode => sharedLinks.render(String(view.value.detail));
 const hasDetail = computed(() => view.value.detail !== undefined);
 const detail = computed(() => (expanded.value && hasDetail.value ? json(view.value.detail) : null));
 const toggle = (): void => {
@@ -94,7 +92,9 @@ const quoteLine = computed(
     >
       <Icon name="reply" /> {{ quoteLine }}
     </button>
-    <span v-if="view.sender !== undefined" class="sender">{{ view.sender }}</span>
+    <span v-if="view.sender !== undefined" class="sender">
+      From manager <SessionLink :session="view.sender" />
+    </span>
     <MessageBody
       v-if="isMessage"
       :text="view.text"
@@ -137,7 +137,7 @@ const quoteLine = computed(
       <summary class="note">
         <Icon v-if="view.icon !== undefined" :name="view.icon" /> {{ view.text }}
       </summary>
-      <div class="detail report"><Report /></div>
+      <div class="detail report"><RichText :text="String(view.detail)" /></div>
     </details>
     <button
       v-else-if="view.kind === 'task'"
@@ -283,7 +283,8 @@ const quoteLine = computed(
 }
 
 .user :deep(.markdown a),
-.user :deep(.markdown blockquote) {
+.user :deep(.markdown blockquote),
+.user :deep(a.session-link) {
   color: inherit;
 }
 

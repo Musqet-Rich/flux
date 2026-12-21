@@ -253,7 +253,8 @@ pre {
   padding-left: 0.6em;
 }
 
-.markdown a {
+.markdown a,
+a.session-link {
   color: var(--accent);
 }
 

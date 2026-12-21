@@ -232,7 +232,7 @@ export const describeEvent = (event: FluxEvent, self = false): EventView => {
       text,
       detail: undefined,
       tone: null,
-      ...(manager === null ? {} : { sender: `From manager session ${manager}` }),
+      ...(manager === null ? {} : { sender: manager }),
       ...(replyTo === undefined ? {} : { replyTo }),
       ...(attachments === undefined ? {} : { attachments }),
     };
