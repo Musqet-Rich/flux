@@ -55,10 +55,10 @@ needs no approval from the operator; the app shows an info card for each open.
 | \`flux_choices(options)\` | top-level sessions, optional | Quick-reply buttons for the question in the reply. |
 | \`flux_push(text)\` | top-level sessions, optional | Rings the operator's phone. Emergencies only. |
 | \`flux_pr(pr)\` | every session | Read a PR's cached state and subscribe to it. |
-| \`flux_open(repo, branch, harness, …)\` | managers (Director, Lead, plain manager) | Open a session one tier below. |
+| \`flux_open(repo, branch, harness, …)\` | managers (Director, Lead, plain manager) | Open a session one tier below, or a plain one. |
 | \`flux_send(to, text, fresh?)\` | managers | Order one session, a list, or \`children\`. |
 | \`flux_read(target?, full?)\` | managers | Read the sessions under you. |
-| \`flux_update(target, title?, archive?)\` | managers | Rename or archive a session under you. |
+| \`flux_update(target, title?, archive?)\` | managers | Rename or archive a session directly under you. |
 
 A Builder has \`flux_report\` and \`flux_pr\`. A Lead adds the four manager tools. The Director has
 \`flux_choices\`, \`flux_push\`, \`flux_pr\` and the four manager tools. A top-level session that opens
@@ -119,8 +119,9 @@ tripped a breaker or has not taken a wake for 30 minutes.
 
 ## Sending orders
 
-\`flux_send(to, text, fresh?)\` is the one order a Director or Lead gives, only to sessions under
-it.
+\`flux_send(to, text, fresh?)\` is the one order a manager gives: a Director or Lead only to
+sessions under it, a plain manager to the sessions it opened. A send is refused with
+\`operator_active\` while the operator holds the target.
 
 - \`to\` is one session id, a list of ids (at most 20; duplicates and your own id are dropped), or
   \`"children"\`: every unarchived session under you.
@@ -142,7 +143,7 @@ A Lead reuses an idle Builder for the next piece of work and opens a new one onl
 parallel. A reused Builder keeps its worktree, so there is no fresh checkout per task.
 
 - **Plain send.** The Builder keeps its context. A send to a Builder whose agent has exited
-  resumes it with that context. A send to a Builder you archived unarchives and resumes it; it
+  resumes it with that context. A send to an archived Builder of yours, whoever archived it, unarchives and resumes it; it
   counts against your cap of 8 again, and at the cap it is refused. A plain send is never refused
   for unfinished work.
 - **Fresh send.** \`fresh: true\` runs the daemon's own clear first: a new context in the same
@@ -152,6 +153,7 @@ parallel. A reused Builder keeps its worktree, so there is no fresh checkout per
   it only read with \`flux_pr\` does not count. A fresh send to an archived Builder runs the same
   checks, then unarchives and clears it. A fresh send or \`/clear\` is also refused while the
   Builder is compacting with a message from the operator held: only the operator can drop it.
+- \`fresh\` with \`/compact\` is refused: it would compact nothing, so send one or the other.
 - A plain \`/clear\` or \`/compact\` to an archived Builder is refused: send it a message to revive it,
   or send with \`fresh\`.
 
@@ -169,11 +171,13 @@ parallel. A reused Builder keeps its worktree, so there is no fresh checkout per
 
 ## Opening and archiving
 
-- \`flux_open(repo, branch, harness)\` opens a new session one tier below, on its own worktree.
+- \`flux_open(repo, branch, harness)\` opens a new session one tier below (a plain manager's is a
+  plain session), on its own worktree.
   \`repo\` may be a repository name the box knows. Optional: a saved agent (it never sets the tier),
   a model, an effort, a base branch and a title. With no base, a new branch starts from
   \`origin/<branch>\` when origin has it, else from the remote's default branch.
-- \`flux_update(target, title?, archive?)\` renames a session under you, archives it, or both.
+- \`flux_update(target, title?, archive?)\` renames a session directly under you (for a plain manager,
+  one it opened that sits under no one), archives it, or both.
   Archiving is reversible and never deletes the worktree, branch or history. It is refused while
   the operator holds that session or it holds an operator message not yet given to it.
 - Close finished work: each manager has room for 8 live sessions under it. Deleting a session is

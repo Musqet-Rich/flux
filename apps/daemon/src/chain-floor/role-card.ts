@@ -51,7 +51,7 @@ const reportTop =
 // § 13, and the broadcast rule (§ 5.5) a Lead is the one to receive.
 const reuse =
   'Reuse a Builder first; open one only for parallel work. A plain flux_send keeps its context ' +
-  'and revives one that exited or that you archived (counted against your 8 again). ' +
+  'and revives one that exited or an archived one of yours (counted against your 8 again). ' +
   'fresh: true clears it first, keeping its worktree, and is refused while it is busy, has ' +
   'uncommitted changes or has a PR it published still open. A message labelled "Broadcast ' +
   'from …" is for you: act on it, do not relay it.';
