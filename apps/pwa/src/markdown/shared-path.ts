@@ -24,25 +24,35 @@ export interface SharedPlace {
   home: string | null;
 }
 
-const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/[^\s`"‘’“”<>[\]{}]+/gu;
-const trailing = /[.,;:!?]+$/u;
+const candidate = /(?<![\p{L}\p{M}\p{N}\p{Cf}_.~/-])~?\/[^\s`"‘“”<>[\]{}]+/gu;
+// Anchored so a long run of dots is not rescanned from each of its characters.
+const trailing = /(?<![.,;:!?])[.,;:!?]+$/u;
 // A file's extension: a dot, then letters and digits with at least one letter, so `v1.2` has
 // none.
 const extension = String.raw`\.\p{N}*\p{L}[\p{L}\p{N}]*`;
 // A `:12`, `:12:3` or `#part` straight after an extension points into the file: it stays in the
 // link's text but not in its target. Without an extension before it, it is the name's.
 const locator = new RegExp(String.raw`(?<=${extension})(?:(?::\d+)+|#[\p{L}\p{N}_-]*)$`, 'u');
-const possessive = new RegExp(String.raw`(?<=${extension})'s$`, 'u');
+const possessive = new RegExp(String.raw`(?<=${extension})['’]s$`, 'u');
 
 const count = (text: string, char: string): number => text.split(char).length - 1;
 
 // What is the prose's, not the name's, off the end, until none is left: sentence punctuation, a
-// `)` closing a bracket opened before the path, a closing `'`, and a `'s` after an extension.
-// Brackets and quotes inside a name stay; a name that itself ends in `'` loses it.
+// `)` closing a bracket opened before the path, a closing `'` or `’`, and a `'s` after an
+// extension. Brackets and quotes inside a name stay; a name that itself ends in `'` loses it.
+// A loop, with the brackets counted once, since agent output can end a path in thousands.
 const tidy = (token: string): string => {
-  const t = token.replace(trailing, '').replace(possessive, '');
-  if (t.endsWith(')') && count(t, ')') > count(t, '(')) return tidy(t.slice(0, -1));
-  if (t.endsWith("'")) return tidy(t.slice(0, -1));
+  let t = token;
+  let unclosed = count(t, ')') - count(t, '(');
+  for (let before = ''; before !== t;) {
+    before = t;
+    t = t.replace(trailing, '').replace(possessive, '');
+    if (/['’]$/u.test(t)) t = t.slice(0, -1);
+    else if (t.endsWith(')') && unclosed > 0) {
+      t = t.slice(0, -1);
+      unclosed -= 1;
+    }
+  }
   return t;
 };
 
@@ -64,9 +74,10 @@ const resolve = (token: string, place: SharedPlace): SharedTarget | null => {
 };
 
 // A span with a space in it is a command, not a name with spaces, when it has shell syntax or
-// an option, a word with an extension before a space, or no extension at its end.
+// an option, a word with an extension before a space, or neither an extension nor a `/` at its
+// end.
 const command = new RegExp(
-  String.raw`[<>|&;$*]|\s-|${extension}\s|\s~?\/|^(?!.*${extension}$)`,
+  String.raw`[<>|;$*]|\s-+\p{L}|${extension}\s|\s~?\/|^(?!.*(?:${extension}|\/)$)`,
   'u',
 );
 

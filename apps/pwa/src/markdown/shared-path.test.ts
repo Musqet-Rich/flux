@@ -74,6 +74,21 @@ test('a code span that is a command stays plain', () => {
   }
 });
 
+test('a code span of a name with a spaced dash, an ampersand or a spaced folder links', () => {
+  const names = ['report - final.md', 'Tom & Jerry.mp4', 'Q4 reports/'];
+  expect(names.map((n) => sharedPath.match(`~/.flux/files/${n}`, place))).toEqual([
+    { path: 'report - final.md', dir: false },
+    { path: 'Tom & Jerry.mp4', dir: false },
+    { path: 'Q4 reports', dir: true },
+  ]);
+});
+
+test('thousands of closing quotes or brackets after a path end it without overflowing', () => {
+  const text = `~/.flux/files/a.md${"')".repeat(20_000)}`;
+  expect(targets(text)).toEqual(['a.md']);
+  expect(joined(text)).toBe(text);
+});
+
 test('text with no path is one plain run, empty text included', () => {
   expect(sharedPath.split('nothing here', place)).toEqual([{ text: 'nothing here' }]);
   expect(sharedPath.split('', place)).toEqual([{ text: '' }]);
@@ -111,8 +126,9 @@ test('brackets and quotes inside a name stay; ones around the path do not', () =
     "~/.flux/files/d.txt's size",
     "'(~/.flux/files/e.txt)'",
     '‘~/.flux/files/f.txt’',
+    '~/.flux/files/Kim’s.md',
   ].join(' ');
-  expect(targets(prose)).toEqual(['c.pdf', 'd.txt', 'e.txt', 'f.txt']);
+  expect(targets(prose)).toEqual(['c.pdf', 'd.txt', 'e.txt', 'f.txt', 'Kim’s.md']);
   expect(joined(prose)).toBe(prose);
 });
 
