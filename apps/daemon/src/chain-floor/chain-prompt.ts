@@ -27,7 +27,7 @@ const watch =
   '(status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, ' +
   'subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use ' +
   'flux_pr for a one-off read, never poll gh. ' +
-  "Don't end your turn with nothing running, pending or subscribed, or you'll be reported idle.";
+  "Don't end your turn with nothing running, pending or subscribed, or your manager is woken because you went idle.";
 
 // The Flux prompt above already gives a chain manager the off decision line (flux-prompt.ts:
 // raise it in the reply, end blocked with needs:), so this keeps only what is a manager's own.
