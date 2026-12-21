@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 
 import { useWhenConnected } from '../composables/useWhenConnected.ts';
 import type { Store } from '../store/create-store.ts';
@@ -35,7 +35,6 @@ const refresh = (): void => {
   void props.store.refreshProcesses(props.session);
 };
 useWhenConnected(() => props.store.state.status, refresh);
-watch(() => props.session, refresh);
 
 const list = computed(() => props.store.state.processes[props.session]);
 const rows = computed(() => {
@@ -53,20 +52,45 @@ watch(list, () => {
   now.value = Date.now();
 });
 
-// The row whose Stop is asking, by pid: one at a time.
-const asking = ref<number | null>(null);
+// The row whose Stop is asking, one at a time, by pid and start time, so a reused pid, or another
+// session's process once the tab shows that one, never opens already asking.
+const asking = ref<string | null>(null);
+const keyOf = (row: { pid: number; started: string }): string =>
+  `${String(row.pid)}@${row.started}`;
+watch(
+  () => props.session,
+  () => {
+    asking.value = null;
+    refresh();
+  },
+);
+// The focus follows the confirm: to its Cancel when it opens, back to the row's Stop when it is
+// cancelled, and to the tab's title once the row it was on has gone.
+const root = ref<HTMLElement | null>(null);
+const focus = async (selector: string): Promise<void> => {
+  await nextTick();
+  root.value?.querySelector<HTMLElement>(selector)?.focus();
+};
+const ask = (key: string): void => {
+  asking.value = key;
+  void focus('.confirm .cancel');
+};
+const cancel = (pid: number): void => {
+  asking.value = null;
+  void focus(`[aria-label="Stop process ${String(pid)}"]`);
+};
 const stopping = reactive(new Set<number>());
 const stop = async (pid: number): Promise<void> => {
   if (stopping.has(pid)) return;
   stopping.add(pid);
-  await props.store.stopProcess(props.session, pid);
+  const done = await props.store.stopProcess(props.session, pid);
   stopping.delete(pid);
-  if (asking.value === pid) asking.value = null;
+  if (done) void focus('.title');
 };
 </script>
 
 <template>
-  <section class="processes">
+  <section ref="root" class="processes">
     <div class="toolbar">
       <button
         v-if="!paned"
@@ -78,7 +102,7 @@ const stop = async (pid: number): Promise<void> => {
       >
         <Icon name="back" />
       </button>
-      <span class="title">Processes</span>
+      <span class="title" tabindex="-1">Processes</span>
     </div>
     <p v-if="store.state.daemon === null" class="empty">Connecting to the box…</p>
     <p v-else-if="list === 'none'" class="empty">
@@ -87,7 +111,7 @@ const stop = async (pid: number): Promise<void> => {
     <p v-else-if="list === undefined" class="empty">Loading…</p>
     <p v-else-if="rows.length === 0" class="empty">No processes running.</p>
     <ul v-else class="list" aria-label="Processes">
-      <li v-for="row in rows" :key="`${String(row.pid)}@${row.started}`" class="row">
+      <li v-for="row in rows" :key="keyOf(row)" class="row">
         <div class="what">
           <code class="command" :title="row.command">{{ row.command }}</code>
           <span class="meta"
@@ -95,11 +119,11 @@ const stop = async (pid: number): Promise<void> => {
           >
         </div>
         <button
-          v-if="asking !== row.pid"
+          v-if="asking !== keyOf(row)"
           type="button"
           class="secondary stop"
           :aria-label="`Stop process ${String(row.pid)}`"
-          @click="asking = row.pid"
+          @click="ask(keyOf(row))"
         >
           Stop
         </button>
@@ -116,9 +140,9 @@ const stop = async (pid: number): Promise<void> => {
           <div class="actions">
             <button
               type="button"
-              class="secondary"
+              class="secondary cancel"
               :disabled="stopping.has(row.pid)"
-              @click="asking = null"
+              @click="cancel(row.pid)"
             >
               Cancel
             </button>
@@ -155,6 +179,7 @@ const stop = async (pid: number): Promise<void> => {
 }
 
 .title {
+  outline: none;
   flex: 1;
   min-width: 0;
   color: var(--muted);

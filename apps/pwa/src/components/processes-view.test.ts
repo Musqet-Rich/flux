@@ -30,7 +30,11 @@ const view = async (handlers: Handlers, paned = false) => {
   vi.setSystemTime(new Date('2026-12-21T12:00:00Z'));
   const box = await pairedStore([], handlers);
   await until(() => box.store.state.daemon === 'box');
-  const wrapper = mount(ProcessesView, { props: { store: box.store, session: 's1', paned } });
+  // Attached, so the focus can be read.
+  const wrapper = mount(ProcessesView, {
+    props: { store: box.store, session: 's1', paned },
+    attachTo: document.body,
+  });
   await until(() => box.store.state.processes['s1'] !== undefined);
   await flushPromises();
   return { box, wrapper };
@@ -66,12 +70,15 @@ test('Stop asks first, naming the command; Cancel sends nothing', async () => {
     'process.stop': () => ({}),
   });
   await wrapper.find('[aria-label="Stop process 4242"]').trigger('click');
+  await flushPromises();
   const confirm = wrapper.find('[aria-label="Confirm stopping process 4242"]');
+  expect(document.activeElement).toBe(confirm.find('.cancel').element);
   expect(confirm.find('code').text()).toBe('pnpm dev');
   expect(confirm.text()).toContain('can break the agent');
-  await confirm.findAll('button')[0]?.trigger('click');
+  await confirm.find('.cancel').trigger('click');
+  await flushPromises();
   expect(wrapper.find('.confirm').exists()).toBe(false);
-  expect(wrapper.find('[aria-label="Stop process 4242"]').exists()).toBe(true);
+  expect(document.activeElement).toBe(wrapper.find('[aria-label="Stop process 4242"]').element);
   expect(box.calls('process.stop')).toEqual([]);
   wrapper.unmount();
   box.store.stop();
@@ -90,6 +97,21 @@ test('the confirm sends one call however often pressed, and the row goes once an
   await flushPromises();
   expect(box.calls('process.stop')).toEqual([{ session: 's1', pid: 4242 }]);
   expect(rows(wrapper)).toEqual([['tsc --watch', 'pid 4300 · 1m']]);
+  expect(document.activeElement).toBe(wrapper.find('.title').element);
+  wrapper.unmount();
+  box.store.stop();
+});
+
+test('a confirm left open does not carry over to a reused pid', async () => {
+  const { box, wrapper } = await view({ 'process.list': () => ({ processes: [dev] }) });
+  await wrapper.find('[aria-label="Stop process 4242"]').trigger('click');
+  expect(wrapper.find('.confirm').exists()).toBe(true);
+  const reused = { ...dev, command: 'node server.js', started: '2026-12-21T11:59:00Z' };
+  await box.relay.ephemeral({ type: 'process', session: 's1', processes: [reused] });
+  await until(() => JSON.stringify(box.store.state.processes['s1']) === JSON.stringify([reused]));
+  await flushPromises();
+  expect(wrapper.find('.confirm').exists()).toBe(false);
+  expect(wrapper.find('[aria-label="Stop process 4242"]').exists()).toBe(true);
   wrapper.unmount();
   box.store.stop();
 });

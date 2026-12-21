@@ -10,7 +10,8 @@ import type { StoreInternals } from './store-state.ts';
 export interface ProcessActions {
   // Reads `process.list` into `state.processes[session]`. Never surfaces an error: a daemon
   // without the method answers `not_found`, which sets `none` (the tab says the box keeps no
-  // list); any other failure keeps the list already shown.
+  // list), unless the session is not one the list knows (deleted), which has none; any other
+  // failure keeps the list already shown.
   refreshProcesses: (session: string) => Promise<void>;
   // Stops one process (`process.stop`): resolves once it is gone or force-killed, its row then
   // dropped here, since the box's next `process` frame may be seconds off. A failure goes to
@@ -25,8 +26,10 @@ const read = async (i: StoreInternals, session: string): Promise<void> => {
     if (i.link === link) i.state.processes[session] = processes;
   } catch (error) {
     if (i.link !== link) return;
-    if (error instanceof ClientError && error.code === 'not_found')
-      i.state.processes[session] = 'none';
+    if (!(error instanceof ClientError) || error.code !== 'not_found') return;
+    // A current box refuses a session it does not know the same way: one gone has no processes.
+    const known = i.state.sessions.some((s) => s.session === session);
+    i.state.processes[session] = known ? 'none' : [];
   }
 };
 

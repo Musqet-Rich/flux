@@ -41,6 +41,13 @@ test('a daemon without the registry answers not_found: none, and no error shown'
   box.store.stop();
 });
 
+test('not_found for a session the list does not know (deleted) reads as none running', async () => {
+  const box = await pairedStore();
+  await box.store.refreshProcesses('gone');
+  expect(box.store.state.processes['gone']).toEqual([]);
+  box.store.stop();
+});
+
 test('another failure keeps the list already shown', async () => {
   const box = await pairedStore([], { 'process.list': () => ({ processes: [dev] }) });
   await box.store.refreshProcesses('s1');
