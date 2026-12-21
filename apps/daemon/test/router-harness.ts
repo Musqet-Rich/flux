@@ -212,8 +212,9 @@ const inboxMoves = (
   },
 });
 
-// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them; § 10's push fold.
-type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold'>;
+// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them; § 10's push fold; the
+// sessions subscribed to a PR (ADR 0063 § 7).
+type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold' | 'subscribed'>;
 
 // The daemon's router (`own`), or one built over the stores' inbox and reports, with its own
 // marks and ids.

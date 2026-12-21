@@ -111,6 +111,7 @@ const turnFacts = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd)
         completion,
         wakeCarried: provenance.includes('wake') && wakeQuestion.carried(o.inbox, session),
       }),
+      subscribed: o.subscribed(session),
     },
     manager,
     armed: plan.kind === 'operator' && o.marks.has(plan.targets[0] ?? '', 'armed'),

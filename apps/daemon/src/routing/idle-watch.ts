@@ -43,6 +43,8 @@ export interface IdleWatchOptions {
   write: (child: string, drafts: Drafts) => void;
   now: () => number;
   schedule: (run: () => void, ms: number) => Timer;
+  // The session is subscribed to a PR (turn-sources.ts): its late `idle` is digest.
+  subscribed: (session: string) => boolean;
   marks: {
     idlePending: (session: string) => 'each' | 'batch' | null;
     setIdlePending: (session: string, pending: 'each' | 'batch' | null) => void;
@@ -97,8 +99,9 @@ const writeIdle = (o: IdleWatchOptions, session: string, p: Pending, waking = tr
   if (manager === null) return;
   const { batch } = p;
   const text = p.ended === true ? restartText : '';
-  // A batch child's digest `idle` flushes with its batch (§ 6, digest-flush.ts).
-  const woken = waking && !batch;
+  // A batch child's digest `idle` flushes with its batch (§ 6, digest-flush.ts), and one subscribed
+  // to a PR is idle by choice.
+  const woken = waking && !batch && !o.subscribed(session);
   const draft = { manager, kind: 'idle', waking: woken, text, ...flushOf(batch) };
   o.write(session, { copies: [draft], notes: [] });
 };

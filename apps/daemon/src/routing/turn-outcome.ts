@@ -19,6 +19,8 @@ export interface Judge {
   repeat: (question: Question) => boolean;
   // § 6's structural completion: a `chain` manager's turn that left its subtree quiet.
   completion: boolean;
+  // The session is subscribed to a PR (turn-sources.ts): its idle is digest (route-drafts.ts).
+  subscribed?: boolean;
 }
 
 export interface TurnOutcome {
