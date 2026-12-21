@@ -3,7 +3,7 @@ import type { FluxEvent } from '@flux/protocol';
 import type { VNode } from 'vue';
 import { computed, ref } from 'vue';
 
-import { renderMarkdown } from '../markdown/render-markdown.ts';
+import { sharedLinks } from '../markdown/shared-links.ts';
 import { describeEvent } from './describe-event.ts';
 import EventCard from './EventCard.vue';
 import type { FetchFile, HeldState } from './event-view.ts';
@@ -59,7 +59,7 @@ const json = (value: unknown): string => {
 const view = computed(() => describeEvent(props.event, props.self));
 // A subagent's report is Markdown like any reply; a functional component so the VNode tree is
 // built inside its own render, not in the template.
-const Report = (): VNode => renderMarkdown(String(view.value.detail));
+const Report = (): VNode => sharedLinks.render(String(view.value.detail));
 const hasDetail = computed(() => view.value.detail !== undefined);
 const detail = computed(() => (expanded.value && hasDetail.value ? json(view.value.detail) : null));
 const toggle = (): void => {

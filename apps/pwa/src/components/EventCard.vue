@@ -1,12 +1,19 @@
 <script setup lang="ts">
+import type { VNode } from 'vue';
+
+import { sharedLinks } from '../markdown/shared-links.ts';
 import type { CardView } from './event-view.ts';
 
 // A card row of the timeline (describe-cards.ts): a managed session's report or a session
-// joining the tree. The heading and its marks, the body as the agent wrote it (line breaks
-// kept, never parsed as Markdown: it is free text for a person), then labelled lines. The row's
-// tone (EventItem.vue's class) colours the edge.
+// joining the tree. The heading and its marks, the body, then labelled lines. A `rich` card's
+// text (a report's) renders as a reply does, Markdown with the shared folder's paths as links
+// (shared-links.ts); the rest as plain text with its line breaks kept. The row's tone
+// (EventItem.vue's class) colours the edge.
 
 defineProps<{ card: CardView }>();
+
+// A functional component, so the tree is built inside its own render, where the links inject.
+const Rich = (p: { text: string }): VNode => sharedLinks.render(p.text);
 </script>
 
 <template>
@@ -15,11 +22,13 @@ defineProps<{ card: CardView }>();
       <span class="title">{{ card.title }}</span>
       <span v-for="badge in card.badges" :key="badge" class="badge">{{ badge }}</span>
     </header>
-    <p class="body">{{ card.body }}</p>
+    <Rich v-if="card.rich" class="body" :text="card.body" />
+    <p v-else class="body plain">{{ card.body }}</p>
     <dl v-if="card.lines.length > 0" class="lines">
       <template v-for="line in card.lines" :key="line.label">
         <dt>{{ line.label }}</dt>
-        <dd>{{ line.text }}</dd>
+        <dd v-if="card.rich"><Rich :text="line.text" /></dd>
+        <dd v-else class="plain">{{ line.text }}</dd>
       </template>
     </dl>
   </section>
@@ -71,7 +80,19 @@ defineProps<{ card: CardView }>();
 
 .body {
   margin: 0;
+}
+
+.plain {
   white-space: pre-wrap;
+}
+
+/* Markdown's own paragraph margins would loosen the card; a line keeps to its row. */
+.event-card :deep(.markdown > :first-child) {
+  margin-top: 0;
+}
+
+.event-card :deep(.markdown > :last-child) {
+  margin-bottom: 0;
 }
 
 .lines {
@@ -85,6 +106,5 @@ defineProps<{ card: CardView }>();
 .lines dd {
   margin: 0;
   min-width: 0;
-  white-space: pre-wrap;
 }
 </style>

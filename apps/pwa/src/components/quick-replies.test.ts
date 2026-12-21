@@ -85,6 +85,8 @@ test('in the composer, a tap sends only the option and keeps the draft; typing a
   const area = wrapper.find('textarea');
   await area.setValue('half a thought');
   area.element.focus();
+  // A click with no pointer (`detail` 0) is a keyboard press: the box takes the focus back.
+  wrapper.find<HTMLButtonElement>('.choice').element.focus();
   await wrapper.findAll('.choice')[0]?.trigger('click');
   await until(() => box.calls('agent.send').length === 1);
   expect(box.calls('agent.send')).toEqual([{ session: 's1', text: 'Ship it' }]);

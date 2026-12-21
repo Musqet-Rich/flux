@@ -28,6 +28,7 @@ test('a report is a card with its kind, need, status and next step', () => {
     tone: null,
     card: {
       title: 'Report',
+      rich: true,
       badges: ['Progress'],
       body: 'tests pass',
       lines: [{ label: 'Next', text: 'open the PR' }],
@@ -44,9 +45,12 @@ test('a report is a card with its kind, need, status and next step', () => {
   // A kind or a need a later box adds is shown as sent.
   const later = describeEvent(ev('report', { ...report, kind: 'paused', needs: 'later' }));
   expect(later.card?.badges).toEqual(['paused', 'needs the later']);
+  // Only the names' own keys: a prototype key is shown as sent.
+  const odd = describeEvent(ev('report', { ...report, kind: 'constructor' }));
+  expect(odd.card?.badges).toEqual(['constructor']);
 });
 
-test('a report card renders its heading, marks, body and next line', () => {
+test('a report card renders its heading, marks, and its text as a reply does', () => {
   const status = 'tests pass\nPR #9 is open';
   const w = mount(EventItem, {
     props: { event: ev('report', { ...report, kind: 'blocked', needs: 'manager', status }) },
@@ -57,32 +61,44 @@ test('a report card renders its heading, marks, body and next line', () => {
     'Blocked',
     'needs the manager',
   ]);
-  // Line breaks are kept, and the text is never Markdown.
-  expect(w.find('.event-card .body').element.textContent).toBe(status);
-  expect(w.find('.event-card .markdown').exists()).toBe(false);
+  // The agent's words render as Markdown, as a reply's do (shared-links.ts links its paths).
+  expect(w.find('.event-card .body.markdown').text()).toContain('PR #9 is open');
   expect(w.find('.event-card dt').text()).toBe('Next');
-  expect(w.find('.event-card dd').text()).toBe('open the PR');
+  expect(w.find('.event-card dd .markdown').text()).toBe('open the PR');
+  const bold = mount(EventItem, {
+    props: { event: ev('report', { ...report, status: '**green**', next: '`a.ts`' }) },
+  });
+  expect(bold.find('.event-card .body strong').text()).toBe('green');
+  expect(bold.find('.event-card dd code').text()).toBe('a.ts');
 });
 
 const opened = { session: 's2', title: 'Fix login', repo: '/r', branch: 'fix', harness: 'claude' };
 
 test('an open is one info card naming the role, title, branch and who opened it', () => {
-  const byManager = describeEvent(ev('open', { ...opened, tier: 'lead', by: 's1' }));
+  const byManager = describeEvent(ev('open', { ...opened, tier: 'lead', by: 's9' }));
   expect(byManager).toMatchObject({ kind: 'card', text: 'Opened Lead Fix login on fix' });
   expect(byManager.card).toEqual({
     title: 'Opened Lead',
+    rich: false,
     badges: [],
     body: 'Fix login',
     lines: [
       { label: 'Branch', text: 'fix' },
       { label: 'Repo', text: '/r' },
       { label: 'Agent', text: 'claude' },
-      { label: 'Opened by', text: 'manager session s1' },
+      { label: 'Opened by', text: 'manager session s9' },
     ],
   });
   const byYou = describeEvent(ev('open', { ...opened, tier: 'builder' }));
   expect(byYou.card?.title).toBe('Opened Builder');
   expect(byYou.card?.lines.at(-1)).toEqual({ label: 'Opened by', text: 'you' });
+  // On the parent's own log, an opener that is that session is this one.
+  const bySelf = describeEvent(ev('open', { ...opened, tier: 'builder', by: 's1' }));
+  expect(bySelf.card?.lines.at(-1)).toEqual({ label: 'Opened by', text: 'this session' });
+  const branchy = mount(EventItem, {
+    props: { event: ev('open', { ...opened, tier: 'lead', branch: 'a__b__c' }) },
+  });
+  expect(branchy.find('.event-card dd.plain').text()).toBe('a__b__c');
   expect(describeEvent(ev('open', { ...opened, tier: 'later' })).card?.title).toBe('Opened later');
   const w = mount(EventItem, { props: { event: ev('open', { ...opened, tier: 'lead' }) } });
   expect(w.findAll('.event-card')).toHaveLength(1);
@@ -90,12 +106,12 @@ test('an open is one info card naming the role, title, branch and who opened it'
 });
 
 // The mark sits between spaces, so runs of white space read as one.
-const markText = (event: FluxEvent): { text: string; title: string | undefined; icon: boolean } => {
+const markText = (event: FluxEvent): { text: string; title: string | undefined; bells: number } => {
   const w = mount(EventItem, { props: { event } });
   return {
     text: rowText(w.find('.note')).replaceAll(/\s+/gu, ' '),
     title: w.find('.pushed').attributes('title'),
-    icon: w.find('.note > [data-icon="bell"]').exists(),
+    bells: w.findAll('[data-icon="bell"]').length,
   };
 };
 
@@ -103,7 +119,7 @@ test('a push is a marked row: pushed, held, or not pushed, each its own mark', (
   expect(markText(ev('push', { text: 'prod is down' }))).toEqual({
     text: 'Push: prod is down · pushed',
     title: 'Pushed to your phone',
-    icon: true,
+    bells: 1,
   });
   const held = markText(ev('push', { text: 'night', held: true }));
   expect(held.text).toBe('Push: night · held');

@@ -114,8 +114,11 @@ const send = async (): Promise<void> => {
 };
 
 // A quick reply goes as a message of its own: the draft stays in the box, and the box keeps
-// the focus (QuickReplies).
-const sendChoice = (text: string): Promise<boolean> => {
+// the focus (QuickReplies), taking it back from a button pressed from the keyboard; a tap leaves
+// it, or the phone's keyboard would open. A history walk in the box ends, as a send ends it.
+const sendChoice = (text: string, keyboard: boolean): Promise<boolean> => {
+  recall.done();
+  if (keyboard) box.value?.focus();
   emit('sent');
   return props.store.sendChoice(props.session, text);
 };

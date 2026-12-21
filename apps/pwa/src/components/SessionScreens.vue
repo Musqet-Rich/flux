@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 
+import { useSharedLinks } from '../composables/useSharedLinks.ts';
 import { useWide } from '../composables/useWide.ts';
 import type { Route } from '../router/create-router.ts';
 import type { Store } from '../store/create-store.ts';
@@ -61,6 +62,8 @@ const done = (): void => {
 const go = (to: Route): void => {
   emit('go', to);
 };
+// A path into the shared folder in the chat opens it in the panel's Shared tab.
+useSharedLinks(props.store, () => props.route.session, go);
 const openChanges = (): void => {
   go({ name: 'changes', session: props.route.session });
 };

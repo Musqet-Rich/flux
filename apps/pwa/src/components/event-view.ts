@@ -56,10 +56,12 @@ export interface PushMark {
   title: string;
 }
 
-// A card: its heading, the marks beside it (a report's kind and need), its body (free text for
-// a person, shown with its line breaks) and labelled lines under it.
+// A card: its heading, the marks beside it (a report's kind and need), its body and labelled
+// lines under it. `rich` text (a report's, the agent's own words) renders as Markdown with the
+// shared folder's paths as links, as a reply does; the rest (an open's names) as plain text.
 export interface CardView {
   title: string;
+  rich: boolean;
   badges: string[];
   body: string;
   lines: { label: string; text: string }[];

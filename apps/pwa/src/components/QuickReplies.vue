@@ -7,13 +7,14 @@ import { currentChoices } from './current-choices.ts';
 // The quick replies a top-level session offers for the question in its reply (`flux_choices`,
 // ADR 0063 § 3), as a row of buttons above the message box. A tap sends that option as the
 // operator's message (`send`); the box beside them stays open, and keeps the focus, so typing is
-// always the other way to answer. They go once the operator answers either way, or the next turn
+// always the other way to answer. A keyboard press (a click with no pointer, `detail` 0) says so,
+// so the box can take the focus back from the button that goes. They go once the operator answers either way, or the next turn
 // starts (current-choices.ts), and at once on a tap: the offer tapped is remembered until the
 // send fails, so a second tap before the message lands cannot send twice.
 
 const props = defineProps<{
   events: readonly FluxEvent[];
-  send: (text: string) => Promise<boolean>;
+  send: (text: string, keyboard: boolean) => Promise<boolean>;
 }>();
 
 const picked = shallowRef<readonly string[] | null>(null);
@@ -22,11 +23,12 @@ const options = computed(() => {
   return current === null || current === picked.value ? null : current;
 });
 
-const pick = async (option: string): Promise<void> => {
+const pick = async (option: string, event: MouseEvent): Promise<void> => {
   const offer = options.value;
   if (offer === null) return;
   picked.value = offer;
-  if (!(await props.send(option)) && picked.value === offer) picked.value = null;
+  if (!(await props.send(option, event.detail === 0)) && picked.value === offer)
+    picked.value = null;
 };
 </script>
 
@@ -34,12 +36,12 @@ const pick = async (option: string): Promise<void> => {
   <div v-if="options !== null" class="choices" role="group" aria-label="Quick replies">
     <!-- mousedown is held back so the message box keeps the focus (and a phone its keyboard). -->
     <button
-      v-for="option in options"
-      :key="option"
+      v-for="(option, index) in options"
+      :key="index"
       type="button"
       class="secondary choice"
       @mousedown.prevent
-      @click="pick(option)"
+      @click="pick(option, $event)"
     >
       {{ option }}
     </button>

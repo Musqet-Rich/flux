@@ -20,10 +20,13 @@ test('a later choices call in the same turn replaces the first', () => {
   expect(currentChoices([started(), choices('A', 'B'), reply])).toEqual(['A', 'B']);
 });
 
-test('the operator answering or the next turn starting ends them', () => {
+test('the operator answering, the next turn starting or a clear ends them', () => {
   const answered = row('msg.user', { text: 'A' });
   expect(currentChoices([started(), choices('A'), answered])).toBeNull();
   expect(currentChoices([started(), choices('A'), reply, started()])).toBeNull();
+  expect(currentChoices([started(), choices('A'), reply, row('session.cleared', {})])).toBeNull();
+  // An empty offer, which the box refuses today, is none.
+  expect(currentChoices([started(), row('choices', { options: [] })])).toBeNull();
 });
 
 test('none offered, or only an unknown row after them, reads as before', () => {

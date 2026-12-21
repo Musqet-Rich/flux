@@ -27,7 +27,7 @@ defineProps<{
   restoring: boolean;
   // The session's log, for its quick replies, and how one is sent.
   events: readonly FluxEvent[];
-  sendChoice: (text: string) => Promise<boolean>;
+  sendChoice: (text: string, keyboard: boolean) => Promise<boolean>;
 }>();
 defineEmits<{
   restore: [offer: Offer];

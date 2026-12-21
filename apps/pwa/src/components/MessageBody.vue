@@ -4,7 +4,7 @@ import type { VNode } from 'vue';
 import { computed } from 'vue';
 
 import { useToday } from '../composables/useToday.ts';
-import { renderMarkdown } from '../markdown/render-markdown.ts';
+import { sharedLinks } from '../markdown/shared-links.ts';
 import type { HeldState } from '../store/held-writes.ts';
 import Icon from './Icon.vue';
 import MessageAttachments from './MessageAttachments.vue';
@@ -27,8 +27,8 @@ const props = defineProps<{
 
 // Both sides write Markdown (the operator pastes agent output back and uses tables and code
 // too). A functional component so the VNode tree is built inside its own render, not in the
-// template.
-const Markdown = (): VNode => renderMarkdown(props.text);
+// template. A path into the shared folder renders as a link to it (shared-links.ts).
+const Markdown = (): VNode => sharedLinks.render(props.text);
 const heldLine = computed(() =>
   props.held === 'held' ? 'Held while the session compacts' : 'Not delivered',
 );

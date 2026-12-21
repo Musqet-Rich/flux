@@ -6,6 +6,7 @@ import { droppedDrafts } from './dropped-drafts.ts';
 import type { DraftOffer } from './held-writes.ts';
 import { logFold } from './log-fold.ts';
 import { pendingComments } from './pending-comments.ts';
+import { type SharedActions, sharedActions } from './shared-actions.ts';
 import type { StoreInternals } from './store-state.ts';
 
 // Talking to a session, ending it and coming back (protocol.md § 7): send, clear the agent's
@@ -32,7 +33,8 @@ export interface DeleteOptions {
 // reported.
 export type DeleteOutcome = { ok: true } | { ok: false; dirty: string | null };
 
-export interface SessionActions extends AttachmentActions {
+// The shared folder's reads ride here beside the attachments: files the other way, box to device.
+export interface SessionActions extends AttachmentActions, SharedActions {
   // Sends a message carrying every pending comment and every attachment the composer holds
   // ready; `replyTo` is the seq of the message it answers. The composer draft is cleared once
   // the box has the message.
@@ -155,6 +157,7 @@ export const sessionActions = (i: StoreInternals): SessionActions => {
   const files = attachmentActions(i);
   return {
     ...files,
+    ...sharedActions(i),
     send: (session, text, replyTo) => send(i, files, session, text, replyTo),
     sendChoice: (session, text) =>
       boxLink.attempt(i, () => boxLink.call(i, 'agent.send', { session, text })),

@@ -10,6 +10,11 @@ import type { EventView, PushMark } from './event-view.ts';
 // QuickReplies.vue). Kinds, needs and tiers are loose strings on the wire, so one this build does
 // not know is shown as the box wrote it. Null for every other type.
 
+// Looked up by own key only: a loose wire string such as `constructor` must not reach the
+// prototype.
+const named = (names: Record<string, string>, key: string): string =>
+  Object.hasOwn(names, key) ? (names[key] ?? key) : key;
+
 const tiers: Record<string, string> = { director: 'Director', lead: 'Lead', builder: 'Builder' };
 
 const kinds: Record<string, string> = {
@@ -27,9 +32,9 @@ const reportTone = ({ kind, needs }: Report): EventView['tone'] => {
 };
 const reportCard = (payload: Report): EventView => {
   const { kind, status, needs, next } = payload;
-  const badges = [kinds[kind] ?? kind, ...(needs === 'none' ? [] : [`needs the ${needs}`])];
+  const badges = [named(kinds, kind), ...(needs === 'none' ? [] : [`needs the ${needs}`])];
   const lines = next === '' ? [] : [{ label: 'Next', text: next }];
-  const card = { title: 'Report', badges, body: status, lines };
+  const card = { title: 'Report', rich: true, badges, body: status, lines };
   return {
     kind: 'card',
     text: `Report (${badges.join(', ')}): ${status}`,
@@ -40,15 +45,17 @@ const reportCard = (payload: Report): EventView => {
 };
 
 type Open = Extract<KnownEvent, { type: 'open' }>['payload'];
-const openCard = ({ tier, title, repo, branch, harness, by }: Open): EventView => {
-  const role = tiers[tier] ?? tier;
+// `open` lands on the parent's log, so an opener that is that session is named as this one.
+const openCard = (own: string, { tier, title, repo, branch, harness, by }: Open): EventView => {
+  const role = named(tiers, tier);
+  const opener = by === undefined ? 'you' : by === own ? 'this session' : `manager session ${by}`;
   const lines = [
     { label: 'Branch', text: branch },
     { label: 'Repo', text: repo },
     { label: 'Agent', text: harness },
-    { label: 'Opened by', text: by === undefined ? 'you' : `manager session ${by}` },
+    { label: 'Opened by', text: opener },
   ];
-  const card = { title: `Opened ${role}`, badges: [], body: title, lines };
+  const card = { title: `Opened ${role}`, rich: false, badges: [], body: title, lines };
   return {
     kind: 'card',
     text: `Opened ${role} ${title} on ${branch}`,
@@ -73,11 +80,11 @@ const pushMark = ({ notPushed, held }: Push): PushMark => {
 
 export const describeCards = (event: KnownEvent): EventView | null => {
   if (event.type === 'report') return reportCard(event.payload);
-  if (event.type === 'open') return openCard(event.payload);
+  if (event.type === 'open') return openCard(event.session, event.payload);
   if (event.type === 'push') {
     const text = `Push: ${event.payload.text}`;
     const push = pushMark(event.payload);
-    return { kind: 'note', text, detail: undefined, tone: 'warn', icon: 'bell', push };
+    return { kind: 'note', text, detail: undefined, tone: 'warn', push };
   }
   if (event.type === 'choices') {
     const text = `Quick replies offered: ${event.payload.options.join(' · ')}`;
