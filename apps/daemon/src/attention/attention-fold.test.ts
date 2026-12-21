@@ -16,7 +16,7 @@ test('leaving waiting_user clears a stored ask marker the tracker never saw open
   const stored = { needsYou: true, crashed: false, crashNeeds: false, askNeeds: true };
   const context = {
     routed: true,
-    marshal: false,
+    director: false,
     parent: 'm',
     inTurn: false,
     interrupted: false,
@@ -39,7 +39,7 @@ const reportOf = (kind: string): KnownEvent => ({
 });
 const reportContext = (routed: boolean) => ({
   routed,
-  marshal: false,
+  director: false,
   parent: 'm',
   inTurn: true,
   interrupted: false,

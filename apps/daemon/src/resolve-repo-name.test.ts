@@ -139,7 +139,7 @@ test('a scan reaching outside reposDir lists nothing from there', async () => {
   );
 });
 
-// #232: a general's refusal names only the repositories within its reach; resolving is unchanged.
+// #232: a Lead's refusal names only the repositories within its reach; resolving is unchanged.
 test('with a reach, a refusal lists only what is within it', async () => {
   const reach = [`${root}/flux`, `${root}/musqet/muster`];
   const dirs = { [`${root}/musqet`]: [`${root}/musqet/muster`, `${root}/musqet/mob/musqet-build`] };

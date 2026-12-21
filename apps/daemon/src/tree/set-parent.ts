@@ -10,7 +10,7 @@ import { treeRules } from './tree-rules.ts';
 import { treeTarget } from './tree-target.ts';
 
 // `sessions.setParent` (ADR 0042 § 1): the operator's re-parent. A plain 0025 manager given a
-// parent becomes a general in the same call (make-chain.ts); anything else moves under `parent`
+// parent becomes a Lead in the same call (make-chain.ts); anything else moves under `parent`
 // once the tree rules pass, its subtree with it, and keeps running: only a `chain` change closes
 // an agent. `null` sends it to Unassigned, except a `chain` manager, which may be re-parented or
 // archived but not detached (§ 15): it would become a second root. The router drops the entries

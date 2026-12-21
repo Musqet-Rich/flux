@@ -19,9 +19,9 @@ const { leaving } = overrideNotes;
 
 const open = ['queued', 'in_flight'] as const;
 
-// A `chain` manager with no live ancestor to take its inbox (the field marshal, or an orphaned
-// general): its entries go to the phone as `parent_down`, except a `context-high` entry, which is
-// dropped and its session re-armed instead (§ 20). Returns the sessions re-armed, so a captain
+// A `chain` manager with no live ancestor to take its inbox (the Director, or an orphaned
+// Lead): its entries go to the phone as `parent_down`, except a `context-high` entry, which is
+// dropped and its session re-armed instead (§ 20). Returns the sessions re-armed, so a Builder
 // then sent to Unassigned is not lowered twice.
 const parentDown = (o: OverrideOptions, manager: string): Set<string> => {
   const rearmed = new Set<string>();
@@ -37,7 +37,7 @@ const parentDown = (o: OverrideOptions, manager: string): Set<string> => {
   return rearmed;
 };
 
-// A captain of an archived manager goes to the heir while its tier allows it there and there is
+// A Builder of an archived manager goes to the heir while its tier allows it there and there is
 // room (tree/tiers.ts: since ADR 0063 § 1 a Lead's heir is the Director, which takes no Builder,
 // so in a tree built under the tiers it never does), with a note that logs the
 // move as `routed`; else to Unassigned, its entries dropped, the heir
@@ -87,10 +87,10 @@ const archivedBy = (tree: TreeIndex, by: string | undefined, to: string | null):
 };
 
 // The session was just archived (still in the tree, its `archived` set), by the operator or by
-// the manager `by`. A captain leaves with a note. A manager's entries about it are dropped with a
-// note; its inbox moves to the next live ancestor, or goes to the phone with none. A general's
+// the manager `by`. A Builder leaves with a note. A manager's entries about it are dropped with a
+// note; its inbox moves to the next live ancestor, or goes to the phone with none. A Lead's
 // children are placed in creation order (placeChild), so under the tiers they go to Unassigned;
-// the field marshal's generals become orphans and keep their captains.
+// the Director's Leads become orphans and keep their Builders.
 const archived = (o: OverrideOptions, session: string, by?: string): void => {
   const tree = treeIndex(o.sessions);
   const record = tree.get(session);
@@ -106,12 +106,12 @@ const archived = (o: OverrideOptions, session: string, by?: string): void => {
     o.write(session, { copies: [], notes: [{ manager: heir, kind: 'note', waking: false, text }] });
     o.inbox.move(session, heir);
   }
-  const marshal = record.parent === undefined;
+  const director = record.parent === undefined;
   const children = tree
     .liveChildren(session)
     .toSorted((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
   for (const child of children) {
-    if (!(marshal && child.chain === true)) placeChild(o, child, heir, record, { rearmed });
+    if (!(director && child.chain === true)) placeChild(o, child, heir, record, { rearmed });
   }
 };
 

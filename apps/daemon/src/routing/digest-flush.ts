@@ -8,7 +8,7 @@ import type { InboxEntry } from './inbox-entry.ts';
 //   `stopped`), or a digest note from an `operator`-only turn (route-drafts.ts, which marks it
 //   progress), arrived 60 minutes ago;
 // - storm-demoted entries wait after their window ended (§ 11, delivery's storms, `stormDue`);
-// - a progress entry (a general's, or that operator-only note) was marked due, its holder's whole
+// - a progress entry (a Lead's, or that operator-only note) was marked due, its holder's whole
 //   subtree having gone quiet through a turn that wasn't `operator`-only (route-turn.ts).
 // Other notes, an older build's `idle` and `restarted` entries never age out: they only ride
 // along. Delivery (create-delivery.ts) starts a wake for a due flush as for a waking entry, and a

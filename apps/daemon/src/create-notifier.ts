@@ -137,7 +137,7 @@ const messageFor = (
   return null;
 };
 
-// A routed push: "everything has stopped" (`always`, marshal-phone.ts) is a notice of the box's
+// A routed push: "everything has stopped" (`always`, director-phone.ts) is a notice of the box's
 // own (ADR 0061 § 2.2), "needs you" under `notifyOnAsk`. One standing for an idle or a plain
 // report is progress under `notifyOnIdle` or `notifyOnDone`: a plain `done` reaches the feed only
 // by default. A mute pushes nothing.
@@ -188,7 +188,7 @@ const crashOf = (event: FluxEvent, verdict: PhoneVerdict, j: Judges): Pushed | n
 // The push an event is worth, and the phone rule's verdict on it. An agent's flux_push goes
 // first, whatever the verdict; then a crash's page. An operator turn's reply at its idle (`reply`, judged eligible at the turn's end) goes next, whatever the
 // idle's own verdict: the `{self}` turns that may run before it mute their idle for the field
-// marshal. When its toggles keep it back, the idle is judged as without it: the phone rule's, or
+// Director. When its toggles keep it back, the idle is judged as without it: the phone rule's, or
 // today's when the rule leaves it flat.
 const pushFor = (event: FluxEvent, was: Was, j: Judges, reply: ReplyPush | null) => {
   const verdict: PhoneVerdict = fluxEvent.isKnown(event) ? j.rule(event) : { kind: 'flat' };

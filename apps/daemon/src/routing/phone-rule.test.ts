@@ -72,7 +72,7 @@ test('a routed child is muted as one, and the router knows it only with routing 
   expect(t.router.routedChild('c')).toBe(false);
 });
 
-// A captain's question and a top manager wake turn's, and every verdict on them.
+// A Builder's question and a top manager wake turn's, and every verdict on them.
 const both = (t: RouterHarness) => {
   t.turn('c', { provenance: ['operator'], writes: [t.op('go')], replies: ['ship?'] });
   t.turn('fm', { provenance: ['wake'], replies: ['x?'] });
@@ -185,7 +185,7 @@ const known = (event: FluxEvent): KnownEvent => {
 };
 
 // The rule on its own, over the harness's stores, with a tree that throws while `broken` and a
-// field marshal wake turn always open.
+// Director wake turn always open.
 const brittle = (t: RouterHarness) => {
   const state = { broken: false };
   const tree = () => {

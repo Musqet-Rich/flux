@@ -4,14 +4,14 @@ import { deliveryHarness } from '../../test/delivery-harness.ts';
 import { restartRig } from '../../test/restart-rig.ts';
 
 // A start's routing work (ADR 0042 § 12) over delivery's real stores: a manager `m` with a
-// captain `c`. The daemon restarts with `h.restart()`, then this runs as a start runs it
+// Builder `c`. The daemon restarts with `h.restart()`, then this runs as a start runs it
 // (restart-rig.ts). Its edges are in settle-restart-edges.test.ts.
 
 const minute = 60_000;
 
 const { settle, midWake, heldPush, paused, kinds } = restartRig;
 
-test('after a self-update, the wake in flight goes again with the captain’s restarted entry', () => {
+test('after a self-update, the wake in flight goes again with the Builder’s restarted entry', () => {
   const h = midWake();
   const run = settle(h, { selfUpdate: true, interrupted: ['m', 'c'] });
   expect(kinds(h)).toEqual([

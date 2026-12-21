@@ -4,9 +4,9 @@ import { managerEvents } from '../manager-events.ts';
 import { chainScope } from './chain-scope.ts';
 import type { ManagerControlOptions } from './manager-types.ts';
 
-// `flux_read` with `full` within a `chain` manager's reach (ADR 0042 § 2): a read, so a general sees
-// only itself and its subtree, and the field marshal sees everything. A target outside it is
-// refused; an untargeted read by a general covers only those. Plain managers read as before.
+// `flux_read` with `full` within a `chain` manager's reach (ADR 0042 § 2): a read, so a Lead sees
+// only itself and its subtree, and the Director sees everything. A target outside it is
+// refused; an untargeted read by a Lead covers only those. Plain managers read as before.
 export const chainEvents = (
   options: ManagerControlOptions,
   caller: SessionRecord,

@@ -3,9 +3,9 @@ import { expect, test } from 'vitest';
 import { controlHarness } from '../../test/control-harness.ts';
 
 // The chain floor through the real control handler (ADR 0042 §§ 3, 6, 8): `fm` is the field
-// marshal and `cap` a captain under it; `mgr` (the harness's) is a plain 0025 manager.
+// Director and `cap` a Builder under it; `mgr` (the harness's) is a plain 0025 manager.
 const row = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' as const };
-// `gen` is a general under `fm`, with nothing under it.
+// `gen` is a Lead under `fm`, with nothing under it.
 const setup = (holds = false) => {
   const h = controlHarness({ holds });
   h.sessions.create({ ...row, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
@@ -57,7 +57,7 @@ test('a broadcast records its sender on every copy', async () => {
   ]);
 });
 
-test('a read outside a general’s reach is refused; the field marshal reads its general', async () => {
+test('a read outside a Lead’s reach is refused; the Director reads its Lead', async () => {
   const h = setup();
   await expect(read(h, 'gen', 'cap')).rejects.toThrow(/outside your reach/u);
   await expect(read(h, 'fm', 'gen')).resolves.toMatchObject({ count: 0 });

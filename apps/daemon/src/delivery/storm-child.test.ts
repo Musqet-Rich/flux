@@ -28,7 +28,7 @@ test('3 identical entries in a row demote the child’s waking entries, with a n
   const h = looping();
   expect(h.entries().find((e) => e.id === 'e3')).toMatchObject({ state: 'queued', waking: false });
   expect(notes(h)).toMatchObject([{ manager: 'm', child: 'c', waking: false }]);
-  expect(notes(h)[0]?.text).toContain('"Captain" looks stuck in a loop (3 identical entries');
+  expect(notes(h)[0]?.text).toContain('"Builder" looks stuck in a loop (3 identical entries');
   expect(h.pushes).toEqual([]);
   h.advance(10 * minute);
   expect(h.sent).toEqual([]);

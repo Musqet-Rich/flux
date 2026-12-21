@@ -6,7 +6,7 @@ import { restartPause } from '../delivery/restart-pause.ts';
 import { openDatabase } from '../open-database.ts';
 
 // The `paused_since_restart` chip (ADR 0042 §§ 12, 17): every `chain` manager's row while the
-// box-wide deliveries pause is set, below a tripped breaker's `paused`; never a captain's.
+// box-wide deliveries pause is set, below a tripped breaker's `paused`; never a Builder's.
 
 const setup = () => {
   const db = openDatabase(':memory:');

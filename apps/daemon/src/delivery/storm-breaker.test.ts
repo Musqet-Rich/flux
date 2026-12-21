@@ -87,7 +87,7 @@ test('a tripped manager’s waking entries go to the phone 10 minutes on, then a
   expect(h.pushes[1]).toEqual({
     session: 'm',
     type: 'storm',
-    summary: '"m" is paused; 1 waiting for you: Captain done',
+    summary: '"m" is paused; 1 waiting for you: Builder done',
   });
   h.add({ id: 'ask', kind: 'ask', askId: 'a1' });
   h.advance(59 * minute);

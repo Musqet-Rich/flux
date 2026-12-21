@@ -166,7 +166,7 @@ test('persists the manager flag and re-reads it across a restart, absent when of
   store.create({ ...input, session: 'worker' });
   expect(store.get('boss').manager).toBe(true);
   expect('manager' in store.get('worker')).toBe(false);
-  // On the wire summary for the tree's "Make a general under…" (ADR 0042 § 17), absent when off.
+  // On the wire summary for the tree's "Make a Lead under…" (ADR 0042 § 17), absent when off.
   expect(store.list().filter((s) => 'manager' in s)).toMatchObject([
     { session: 'boss', manager: true },
   ]);
@@ -191,16 +191,16 @@ test('records the opener, re-reads it across a restart, and leaves it absent whe
 test('persists the tree fields across a restart and lists them only when set (ADR 0042 § 1)', () => {
   const db = openDatabase(':memory:');
   const store = createSessionStore({ db, lastSeq: () => 0 });
-  store.create({ ...input, session: 'marshal', manager: true, chain: true });
-  store.create({ ...input, session: 'captain', parent: 'marshal' });
+  store.create({ ...input, session: 'director', manager: true, chain: true });
+  store.create({ ...input, session: 'builder', parent: 'director' });
   store.create({ ...input, session: 'flat' });
-  db.prepare("UPDATE sessions SET down = 1 WHERE session = 'marshal'").run();
+  db.prepare("UPDATE sessions SET down = 1 WHERE session = 'director'").run();
   const reopened = createSessionStore({ db, lastSeq: () => 0 });
   const listed = new Map(reopened.list().map((s) => [s.session, s]));
-  expect(listed.get('marshal')).toMatchObject({ chain: true, down: true });
-  expect(listed.get('marshal')).not.toHaveProperty('parent');
-  expect(listed.get('captain')).toMatchObject({ parent: 'marshal' });
-  expect(listed.get('captain')).not.toHaveProperty('chain');
+  expect(listed.get('director')).toMatchObject({ chain: true, down: true });
+  expect(listed.get('director')).not.toHaveProperty('parent');
+  expect(listed.get('builder')).toMatchObject({ parent: 'director' });
+  expect(listed.get('builder')).not.toHaveProperty('chain');
   for (const key of ['parent', 'chain', 'down']) {
     expect(listed.get('flat')).not.toHaveProperty(key);
     expect(reopened.get('flat')).not.toHaveProperty(key);

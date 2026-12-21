@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 // What the router keeps per session across a restart (ADR 0042 § 12), in `routing_marks`.
 // `armed`: a `chain` manager's last turn that was not `operator`-only or `self` asked something,
 // so the next `done` note from an `operator`-only turn below it wakes it, once (§ 5).
-// `relayed_by`: a field marshal's (or an orphan's) turn with `operator` provenance sent to the
+// `relayed_by`: a Director's (or an orphan's) turn with `operator` provenance sent to the
 // session, so that manager's next wake turn carrying an entry from its subtree is a relay (§ 13).
 // An older build's `question_pending`, `late_turn` and `idle_pending` columns (§ 19's repeats,
 // § 6's late completion, § 22's late `idle`) are no longer read or written (ADR 0063 § 5.2).

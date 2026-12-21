@@ -6,7 +6,7 @@ import { adoptedNote } from '../tree/adopted-note.ts';
 import { updateTexts } from '../update/update-texts.ts';
 import { restartPause } from './restart-pause.ts';
 
-// The edges of a start's routing work (ADR 0042 § 12): routing off, the toggles, a general, the
+// The edges of a start's routing work (ADR 0042 § 12): routing off, the toggles, a Lead, the
 // chain gate closed, a pause left from the last start, no `chain` manager, and a turn with no
 // routed work. Tree as the delivery harness: `m` > `c`.
 
@@ -30,11 +30,11 @@ test('with every notify toggle off, nothing is pushed', () => {
   expect(settle(h, { interrupted: ['c'] }).pushes).toEqual([]);
 });
 
-test('an interrupted general leaves its manager only a digest note', () => {
+test('an interrupted Lead leaves its manager only a digest note', () => {
   const h = deliveryHarness();
   h.sessions.create({
     session: 'g',
-    title: 'General',
+    title: 'Lead',
     repo: '/r',
     worktree: '/w/g',
     branch: 'b',
@@ -46,7 +46,7 @@ test('an interrupted general leaves its manager only a digest note', () => {
   });
   settle(h, { selfUpdate: true, interrupted: ['g'] });
   expect(h.entries().map((e) => [e.child, e.kind, e.waking, e.text])).toEqual([
-    ['g', 'note', false, 'restarted; resuming its own captains'],
+    ['g', 'note', false, 'restarted; resuming its own Builders'],
   ]);
 });
 

@@ -30,8 +30,8 @@ const staleFocus =
   'notes in .flux/state.md, if any, were not updated before this compaction and may be out of date; trust this summary over them';
 
 // A `chain` manager's auto-compact (ADR 0042 § 12) has no notes turn: its role already keeps the
-// campaign state in a notes file, which carries what the compaction drops.
-const managerFocus = 'keep the campaign state; read your notes file first';
+// state of its work in a notes file, which carries what the compaction drops.
+const managerFocus = 'keep the state of the work; read your notes file first';
 
 // Refused during the notes and compact turns: the agent's report, choices and push, and a plain
 // manager's send, open and close.

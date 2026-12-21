@@ -66,7 +66,7 @@ const turnEnd = (o: PartsOptions, session: string, t: TurnTally, end: TurnEnd): 
 };
 
 // The open turn's outcome as its end would route it now, writing nothing: the phone rule reads it
-// at the field marshal's `turn.ended`, which the notifier judges before the router sees it (§ 13).
+// at the Director's `turn.ended`, which the notifier judges before the router sees it (§ 13).
 const outcome = (o: PartsOptions, session: string, t: TurnTally) =>
   routeDrafts.turn(turnFacts(o, session, t, 'idle')).outcome;
 

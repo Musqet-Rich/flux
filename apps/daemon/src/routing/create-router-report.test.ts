@@ -176,7 +176,7 @@ test("a Lead's progress report is digest, and its subtree going quiet adds nothi
   expect(t.entries('fm').map((e) => [e.child, e.kind, e.waking])).toEqual([['g', 'info', false]]);
 });
 
-// ADR 0063 § 5.2: a `chain` manager's silent turn wakes its parent once, as a captain's does,
+// ADR 0063 § 5.2: a `chain` manager's silent turn wakes its parent once, as a Builder's does,
 // whether or not its subtree is still at work.
 test("a Lead's unreported turn wakes the Director once, its subtree busy or not", () => {
   const t = routerHarness(true, quietRig.create().options);

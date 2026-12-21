@@ -49,7 +49,7 @@ test('unchaining drops the entries about the sessions it unassigns, and its own 
   ]);
 });
 
-test('unchaining a general sends its asks and waking entries to the phone and tells its parent', () => {
+test('unchaining a Lead sends its asks and waking entries to the phone and tells its parent', () => {
   const t = routerHarness();
   t.turn('c', { reports: [blocked] });
   t.router.contextHigh('c2', 'high', 160_000);

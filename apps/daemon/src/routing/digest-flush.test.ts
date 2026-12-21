@@ -7,7 +7,7 @@ import { digestFlush } from './digest-flush.ts';
 
 // § 6's digest flush (ADR 0042, as ADR 0063 § 5.1 amends it), over the router's real stores.
 // Tree: fm > g, g2; g > c, c2. A digest report flushes once the oldest is 60 minutes old; a
-// general's progress also once its holder's subtree goes quiet through a turn that wasn't
+// Lead's progress also once its holder's subtree goes quiet through a turn that wasn't
 // `operator`-only. A digest note from an `operator`-only turn is progress too.
 
 const { fromG } = quietRig;
@@ -78,7 +78,7 @@ test("an operator-only turn's progress note ages out after 60 minutes", () => {
 });
 
 // Marked progress, it also flushes when the subtree goes quiet through a turn that isn't
-// `operator`-only, as a general's progress does.
+// `operator`-only, as a Lead's progress does.
 test("an operator-only turn's progress note flushes when its holder's subtree goes quiet", () => {
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c2', { ...fromG(t), end: 'open' });
@@ -97,7 +97,7 @@ test('any other note never ages out: it only rides along', () => {
   expect(flushOf(t, arrived(t, 'g') + 2 * hour).due('g')).toBe(false);
 });
 
-test("a general's progress flushes when its holder's subtree goes quiet, not by an operator turn", () => {
+test("a Lead's progress flushes when its holder's subtree goes quiet, not by an operator turn", () => {
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c', {
     provenance: ['operator'],
@@ -118,7 +118,7 @@ test("a general's progress flushes when its holder's subtree goes quiet, not by 
   expect(flushOf(t).due('fm')).toBe(true);
 });
 
-test("a general's progress ages out too, while its subtree still works", () => {
+test("a Lead's progress ages out too, while its subtree still works", () => {
   const t = routerHarness(true, quietRig.create().options);
   t.turn('c', { ...fromG(t), end: 'open' });
   t.turn('g', { provenance: ['wake'], reports: progressReport });

@@ -29,7 +29,7 @@ const woken = (t: RouterHarness, turn: Turn): void => {
   t.turn('fm', { ...turn, provenance: ['wake'] });
 };
 
-// The field marshal's operator turn sends to `g`, marking it for a relay; then `g` reports back.
+// The Director's operator turn sends to `g`, marking it for a relay; then `g` reports back.
 const relayed = (t: RouterHarness): void => {
   t.turn('fm', { provenance: ['operator'], writes: [t.op('ask g')], end: 'open' });
   t.append('g', 'manager.acted', { actor: 'fm', action: 'send', target: 'g', detail: 'x' });
@@ -78,7 +78,7 @@ test("a crashed wake turn's stamp rides its ended frame", () => {
   expect(last(t, 'fm', 'session.state')).toEqual(push(['idle'], 'session.state', 'Agent finished'));
 });
 
-test('a session outside the tree sent work by the field marshal is routed, not pushed', () => {
+test('a session outside the tree sent work by the Director is routed, not pushed', () => {
   const t = routerHarness();
   t.turn('f', {
     provenance: ['manager:fm'],
@@ -100,7 +100,7 @@ test("a turn's idle verdict does not outlive a crash", () => {
   expect(last(t, 'fm', 'session.state')).toEqual({ kind: 'flat' });
 });
 
-// The field marshal's operator turn sends to `session`, marking it for a relay.
+// The Director's operator turn sends to `session`, marking it for a relay.
 const relayedTo = (t: RouterHarness, session: string): void => {
   t.turn('fm', { provenance: ['operator'], writes: [t.op('ask')], end: 'open' });
   t.append(session, 'manager.acted', { actor: 'fm', action: 'send', target: session, detail: 'x' });

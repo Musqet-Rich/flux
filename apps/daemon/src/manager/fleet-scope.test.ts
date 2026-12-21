@@ -112,9 +112,9 @@ test('an unknown repository is refused with the candidates, as the open refuses 
   );
 });
 
-// #232: a general lists only its descendants, so a refused `repo` names only its own and their
+// #232: a Lead lists only its descendants, so a refused `repo` names only its own and their
 // repositories; a real repository past its reach still resolves, and simply lists nothing.
-test("a general's refusal names only the repositories within its reach", async () => {
+test("a Lead's refusal names only the repositories within its reach", async () => {
   const db = openDatabase(':memory:');
   const sessions = createSessionStore({ db, lastSeq: () => 0, worktreeExists: () => true });
   const add = (session: string, repo: string, extra: object): void => {
@@ -139,6 +139,6 @@ test("a general's refusal names only the repositories within its reach", async (
   await expect(list('gen', { repo: 'app' })).resolves.toMatchObject({
     sessions: [{ session: 'cap' }],
   });
-  // The field marshal's list is the whole fleet, so its refusal names every repository.
+  // The Director's list is the whole fleet, so its refusal names every repository.
   await expect(list('fm', { repo: 'nope' })).rejects.toThrow('known repositories: app, far, other');
 });

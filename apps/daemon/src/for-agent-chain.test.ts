@@ -25,7 +25,7 @@ const soloCard = [
 ].join('\n');
 
 // A spawn reads the session's place in the tree (ADR 0042): `fm` and `fm2` are `chain` managers,
-// `cap` a captain under `fm`, `solo` outside the tree. The fake agents record their argv, so the
+// `cap` a Builder under `fm`, `solo` outside the tree. The fake agents record their argv, so the
 // appended prompt is seen as the agent gets it; opencode's is what its config is written with.
 
 const fakeClaude = join(import.meta.dirname, '../test/fake-claude.ts');
@@ -87,7 +87,7 @@ const setup = async (
   return { db, sessions, pool, configs, prompt, argsFile };
 };
 
-test('a captain spawns with the chain lines before its role, and lists flux_report', async () => {
+test('a Builder spawns with the chain lines before its role, and lists flux_report', async () => {
   const { sessions, pool, configs, prompt } = await setup();
   await pool.get(sessions.get('cap')).send('go');
   const text = await prompt();
@@ -102,7 +102,7 @@ test('a chain manager spawns with its manager server and the reply-is-status pro
   const { sessions, pool, configs, prompt } = await setup();
   await pool.get(sessions.get('fm')).send('go');
   const text = await prompt();
-  expect(text).toContain('You are the field marshal');
+  expect(text).toContain('You are the Director');
   expect(text).toContain('do not guess: ask in your reply');
   expect(text).not.toMatch(/flux_ask|flux_notify/u);
   expect(configs).toEqual(['fm manager=true managed=false']);
@@ -120,7 +120,7 @@ test("the pool's chain gate reaches the role card: closed, the Director gets a p
   await closed.pool.closeAll();
 });
 
-test('a re-parented captain respawns with its new parent, from the same supervisor', async () => {
+test('a re-parented Builder respawns with its new parent, from the same supervisor', async () => {
   const { db, sessions, pool, prompt, argsFile } = await setup();
   const supervisor = pool.get(sessions.get('cap'));
   await supervisor.send('go');

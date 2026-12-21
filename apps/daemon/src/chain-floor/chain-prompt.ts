@@ -5,12 +5,13 @@ import { treeIndex } from '../tree/tree-index.ts';
 // The lines a session in the manager tree gets appended to its system prompt at each spawn (ADR
 // 0042 §§ 1, 3, 6, 8, 18, 22), after the role card (role-card.ts, ADR 0063 § 10.2, which carries
 // the report rule and the broadcast rule) and before its Agent's role. A routed child (one whose
-// parent is a live session) learns its depth and its manager's id; a captain also
+// parent is a live session) learns its depth and its manager's id; a Builder also
 // learns to end its turn on CI or a review, its PR subscription waking it (§ 22, ADR 0063
-// § 7). A `chain` manager learns how wakes work and the § 18 role lines for its rank. A session outside the tree gets nothing, so with the chain gate off every
-// prompt is what it was.
+// § 7). A `chain` manager learns how wakes work and the § 18 role lines for its
+// tier. A session outside the tree gets nothing, so with the chain gate off every prompt is what it
+// was.
 
-// § 22: a captain that ends its turn with nothing running while it waits is reported idle. Its PR
+// § 22: a Builder that ends its turn with nothing running while it waits is reported idle. Its PR
 // subscription (ADR 0063 § 7) is its watch: it ends the turn, and the daemon wakes it when the PR
 // moves. Its idle meanwhile is digest, but a turn ending with no report still wakes its manager.
 const watch =
@@ -21,7 +22,7 @@ const watch =
   'Your report decides whether your manager is woken, and a turn that ends with no report ' +
   'always wakes it.';
 
-// ADR 0061 § 5: a manager with no live manager above it (the field marshal, an orphaned general)
+// ADR 0061 § 5: a manager with no live manager above it (the Director, an orphaned Lead)
 // decides when the phone rings, so what needs the operator from it rings, not only a showstopper.
 const ring =
   "You decide when the operator's phone rings, for yourself and the sessions under you. Unlike " +
@@ -42,29 +43,29 @@ const wakes = [
     'you have acted on and skip any you have seen. Once you have acted on a wake, end the turn.',
 ].join('\n');
 
-// The field marshal's addition to the wakes block (§ 6): how its generals' progress reaches it.
-const marshalWakes =
-  "A general's progress with needs none is digest: it flushes when your whole subtree goes " +
+// The Director's addition to the wakes block (§ 6): how its Leads' progress reaches it.
+const directorWakes =
+  "A Lead's progress with needs none is digest: it flushes when your whole subtree goes " +
   'quiet, or after 60 minutes.';
 
 const discipline = [
-  'Keep the campaign state in a notes file, with the entry ids delivered to you.',
+  'Keep the state of the work in a notes file, with the entry ids delivered to you.',
   'End each wake turn as read, act, log and stop.',
   'Use flux_read with no target first, for every last report; read a target only when its report is not enough.',
-  'Close finished captains: each manager has room for 8 sessions under it.',
+  'Close finished Builders: each manager has room for 8 sessions under it.',
 ].join('\n');
 
-const marshal =
-  'You are the field marshal, the root of the chain: your reply is your status to the operator, ' +
+const director =
+  'You are the Director, the root of the tree: your reply is your status to the operator, ' +
   'on wakes and unattended work as on their own messages, and flux_push rings their phone when ' +
   'something needs them now.';
 
-const general = [
-  'You are a general under the field marshal.',
-  'Hand external waits (CI, review bots) to a captain, which waits on a small context of its ' +
+const lead = [
+  'You are a Lead under the Director.',
+  'Hand external waits (CI, review bots) to a Builder, which waits on a small context of its ' +
     'own, rather than ending your turn with nothing running.',
   'Send done only when a phase is complete, not after each dispatch.',
-  "Relay the operator's answer to a captain's question promptly.",
+  "Relay the operator's answer to a Builder's question promptly.",
 ].join('\n');
 
 // Its parent, unless archived: the manager its reports go to. A `down` parent still counts, since
@@ -88,12 +89,12 @@ export const chainPrompt = (
   const parent = liveParent(tree, self);
   const manager = self.chain === true;
   if (parent === undefined && !manager) return undefined;
-  const depth = `You are at depth ${String(tree.depth(session))} of the Flux command chain (the field marshal is 0).`;
+  const depth = `You are at depth ${String(tree.depth(session))} of the Flux session tree (the Director is 0).`;
   const reports = parent === undefined ? [] : [`You report to manager session ${parent.session}.`];
-  const isMarshal = self.parent === undefined;
-  const rank = isMarshal ? marshal : general;
-  const block = isMarshal ? `${wakes}\n${marshalWakes}` : wakes;
+  const isDirector = self.parent === undefined;
+  const role = isDirector ? director : lead;
+  const block = isDirector ? `${wakes}\n${directorWakes}` : wakes;
   const top = parent === undefined ? [ring] : [];
-  const lines = manager ? [...top, block, discipline, rank] : [watch];
+  const lines = manager ? [...top, block, discipline, role] : [watch];
   return [depth, ...reports, ...lines].join('\n\n');
 };

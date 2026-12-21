@@ -12,7 +12,7 @@ import { selfUpdateMarker } from './self-update-marker.ts';
 // A start's settling in the order the daemon runs it (`Services.settle`, ADR 0017, ADR 0042 §§ 12,
 // 20), over a real data directory with the chain gate open: settling reads the self-update marker
 // and holds back its held-write push, then the restart runs and sends one push, all before the
-// daemon resumes `settled.resume`. A manager `m` with a captain `c` had a wake carrying `e1` in
+// daemon resumes `settled.resume`. A manager `m` with a Builder `c` had a wake carrying `e1` in
 // flight, its text held by a nudge sequence, and the operator's write to `c` held too.
 
 const dirs: string[] = [];
@@ -49,7 +49,7 @@ const stopped = async (
     manager: true,
     chain: true,
   });
-  s.sessions.create({ ...base, session: 'c', title: 'Captain', worktree: '/w/c', parent: 'm' });
+  s.sessions.create({ ...base, session: 'c', title: 'Builder', worktree: '/w/c', parent: 'm' });
   s.inbox.add(
     { id: 'e1', manager: 'm', child: 'c', kind: 'done', waking: true, text: 'x' },
     () => {},

@@ -294,7 +294,7 @@ const addedColumns = [
   // while the entry was in flight; NULL for neither. Written by builds before ADR 0063 § 5.2 only,
   // and no longer read (ADR 0063 slice 9).
   { table: 'inbox', column: 'idle', type: 'INTEGER' },
-  // § 6's digest flush (routing/digest-flush.ts): a general's progress entry, 1 waiting and 2 its
+  // § 6's digest flush (routing/digest-flush.ts): a Lead's progress entry, 1 waiting and 2 its
   // flush due.
   { table: 'inbox', column: 'progress', type: 'INTEGER' },
   // The tree rows' data (ADR 0042 § 17, attention/): NULL until the attention tracker, behind the
@@ -303,7 +303,7 @@ const addedColumns = [
   { table: 'sessions', column: 'crashed', type: 'INTEGER' },
   { table: 'sessions', column: 'last_status', type: 'TEXT' },
   { table: 'sessions', column: 'unread_seq', type: 'INTEGER' },
-  // A field marshal's relay not yet carried (ADR 0042 § 13, routing/create-routing-marks.ts).
+  // A Director's relay not yet carried (ADR 0042 § 13, routing/create-routing-marks.ts).
   { table: 'routing_marks', column: 'relayed_by', type: 'TEXT' },
   // The Claude account the session last spawned on, as JSON (account/account-columns.ts).
   { table: 'sessions', column: 'account', type: 'TEXT' },
@@ -320,7 +320,7 @@ const addedColumns = [
   // A chain manager's last judged turn for § 6's late completion, as JSON; NULL for none. Written
   // by builds before ADR 0063 § 5.2 only, which removed late completion.
   { table: 'routing_marks', column: 'late_turn', type: 'TEXT' },
-  // § 22's late `idle` waiting for a routed captain; NULL for none. Written by builds before ADR
+  // § 22's late `idle` waiting for a routed Builder; NULL for none. Written by builds before ADR
   // 0063 § 5.2 only, which removed the idle lane.
   { table: 'routing_marks', column: 'idle_pending', type: 'INTEGER' },
   // When a session that only asked about a watched PR (the Flux PR tools) last asked, so the

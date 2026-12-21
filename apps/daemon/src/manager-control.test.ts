@@ -201,11 +201,11 @@ test('open refuses to launch a manager Agent (§6)', async () => {
 });
 
 // ADR 0042 § 1: a `chain` caller's open is left to the tree rules at create, which let the field
-// marshal open a `chain` Agent.
+// Director open a `chain` Agent.
 const chainCaller = (chainOpen: boolean) => {
-  const h = setup([{ name: 'general', manager: true }], chainOpen);
+  const h = setup([{ name: 'lead', manager: true }], chainOpen);
   h.sessions.create({ ...base, session: 'fm', worktree: '/w/fm', manager: true, chain: true });
-  const request = { repo: '/r', branch: 'x', harness: 'claude' as const, agent: 'general' };
+  const request = { repo: '/r', branch: 'x', harness: 'claude' as const, agent: 'lead' };
   return {
     ...h,
     request,

@@ -67,10 +67,10 @@ test('a crash needs a flat session’s operator, shows crashed on a routed one, 
   expect(t.summary('c').attention).toBe('idle');
 });
 
-test('the field marshal’s done needs you unless it asks for nothing', () => {
+test('the Director’s done needs you unless it asks for nothing', () => {
   const t = attentionHarness();
-  t.append('m', 'notify', { level: 'done', summary: report('campaign over', 'a merge call') });
-  expect(t.summary('m')).toMatchObject({ attention: 'needs_you', lastStatus: 'campaign over' });
+  t.append('m', 'notify', { level: 'done', summary: report('work over', 'a merge call') });
+  expect(t.summary('m')).toMatchObject({ attention: 'needs_you', lastStatus: 'work over' });
   t.append('m', 'notify', { level: 'done', summary: report('all merged', 'none') });
   expect(t.summary('m')).toMatchObject({ attention: 'idle', lastStatus: 'all merged' });
   t.append('p', 'notify', { level: 'done', summary: 'unparseable but flat' });
@@ -309,9 +309,9 @@ test('the operator writing mid-turn clears needs you, but not an open escalated 
   expect(t.summary('c').attention).toBe('needs_you');
 });
 
-test('the field marshal’s info with needs: none clears its needs you; other infos do not', () => {
+test('the Director’s info with needs: none clears its needs you; other infos do not', () => {
   const t = attentionHarness();
-  t.append('m', 'notify', { level: 'done', summary: report('campaign over', 'a merge call') });
+  t.append('m', 'notify', { level: 'done', summary: report('work over', 'a merge call') });
   t.append('m', 'notify', { level: 'info', summary: report('still deciding', 'the call') });
   t.append('m', 'notify', { level: 'info', summary: 'a plain note' });
   expect(t.summary('m').attention).toBe('needs_you');

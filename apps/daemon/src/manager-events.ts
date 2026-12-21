@@ -147,7 +147,7 @@ const titles = (sessions: SessionStore, target: string | undefined): Map<string,
     ? new Map(sessions.list().map((s) => [s.session, s.title]))
     : new Map([[target, sessions.get(target).title]]);
 
-// The query as given, or with `only` (ADR 0042 § 2: a `chain` general's untargeted read covers just
+// The query as given, or with `only` (ADR 0042 § 2: a `chain` Lead's untargeted read covers just
 // its subtree) one query per session in it, merged.
 const newest = (log: EventLog, filter: EventFilter, only?: readonly string[]): FluxEvent[] =>
   only === undefined

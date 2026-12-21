@@ -43,7 +43,7 @@ const stateMatches = (s: SessionSummary, filter: FleetFilter, all: boolean): boo
   return filter.state.includes(s.archived === true ? 'archived' : s.state);
 };
 
-// The repositories a general's refusal may name: its own and its descendants' (#232); undefined
+// The repositories a Lead's refusal may name: its own and its descendants' (#232); undefined
 // for a caller whose list is the whole fleet.
 const reachOf = (
   options: ManagerControlOptions,
@@ -57,7 +57,7 @@ const filterOf = async (
   filter: FleetFilter,
 ): Promise<(s: SessionSummary, all: boolean) => boolean> => {
   // An unknown or ambiguous name is refused with the candidates, as the open refuses it, but a
-  // general's refusal names only the repositories within its reach.
+  // Lead's refusal names only the repositories within its reach.
   const repo =
     filter.repo === undefined
       ? undefined

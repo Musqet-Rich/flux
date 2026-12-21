@@ -83,7 +83,7 @@ const gatedTurn = (gate: boolean) => {
   return { handle, log, sessions };
 };
 
-test('stop.check blocks an unreported captain turn while the chain gate is open', async () => {
+test('stop.check blocks an unreported Builder turn while the chain gate is open', async () => {
   const { handle, log } = gatedTurn(true);
   expect(await handle({ type: 'stop.check', session: 'cap' })).toEqual({
     block: expect.stringMatching(/^Before you stop/u),

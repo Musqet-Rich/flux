@@ -84,7 +84,7 @@ const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => 
 };
 
 // § 6's flush for a digest copy (digest-flush.ts): a `wake` turn's `done` or passing `info` is a
-// general's progress, which also flushes with a quiet subtree. Any digest ages out (60 minutes).
+// Lead's progress, which also flushes with a quiet subtree. Any digest ages out (60 minutes).
 const flushed = (f: TurnFacts, d: Draft): Draft => {
   if (d.waking) return d;
   const progress = f.provenance.includes('wake') && (d.kind === 'done' || d.kind === 'info');
@@ -101,7 +101,7 @@ const turn = (f: TurnFacts): Drafts => {
   const { plan, tally } = f;
   if (plan.kind === 'self') return none;
   const raw = turnOutcome.of(tally, f.crash);
-  // Nothing routed, but the phone rule still reads the field marshal's outcome (§ 13).
+  // Nothing routed, but the phone rule still reads the Director's outcome (§ 13).
   if (plan.kind === 'flat') return { ...none, outcome: raw };
   // § 22 R2: the reply goes back to the manager that sent the turn (or woke it), never a child's
   // reply to the operator.

@@ -11,7 +11,7 @@ import { createRoutingMarks } from '../src/routing/create-routing-marks.ts';
 import type { Draft } from '../src/routing/route-drafts.ts';
 
 // The operator holds (ADR 0042 § 5) over a real database, with a clock and timers the test moves.
-// Tree: field marshal `fm` > general `g` > captains `c`, `c2`; `f` is flat. What a hold's end
+// Tree: Director `fm` > Lead `g` > Builders `c`, `c2`; `f` is flat. What a hold's end
 // writes (`ended`) and its pushes are collected.
 
 interface Timer {

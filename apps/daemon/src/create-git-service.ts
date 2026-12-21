@@ -194,8 +194,8 @@ const localRefs = async (
 };
 
 // Where a squash or rebase of these commits would have landed: each remote's default branch
-// (`<remote>/HEAD`, or its `main` or `master` for a remote added without one) and the given
-// upstreams, those that exist as remote-tracking refs.
+// (`<remote>/HEAD`, or its `main` or the older default name for a remote added without one) and
+// the given upstreams, those that exist as remote-tracking refs.
 const mergeTargets = async (
   git: Runner,
   worktree: string,

@@ -226,10 +226,10 @@ test('chain agents round-trip in their own row; a bad row reads as none (ADR 004
     sharedFolder: defaults.sharedFolder,
   });
   expect(store.getChainAgents()).toEqual([]);
-  store.setChainAgents(['marshal', 'general']);
+  store.setChainAgents(['director', 'lead']);
   expect(createSettingsStore({ db, reposDir: '/x' }).getChainAgents()).toEqual([
-    'marshal',
-    'general',
+    'director',
+    'lead',
   ]);
   for (const bad of ['not json', '["a","a"]', '{}']) {
     db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('chain_agents', ?)").run(bad);
