@@ -50,23 +50,29 @@ test('messages and tools keep their text, detail and tone', () => {
 const notifyView = (payload: Record<string, unknown>) =>
   describeEvent(ev('notify', { level: 'info', summary: 'x', ...payload }));
 test('a notify says whether it was pushed', () => {
-  expect(notifyView({ push: true }).pushed).toBe(true);
-  expect(notifyView({ notPushed: true }).pushed).toBe(false);
-  expect(notifyView({})).not.toHaveProperty('pushed');
-  expect(notifyView({ level: 'blocked', urgent: true }).pushed).toBe(true);
+  expect(notifyView({ push: true }).push?.state).toBe('pushed');
+  expect(notifyView({ notPushed: true }).push?.state).toBe('unsent');
+  expect(notifyView({})).not.toHaveProperty('push');
+  expect(notifyView({ level: 'blocked', urgent: true }).push?.state).toBe('pushed');
   expect(notifyView({ level: 'blocked', demoted: true, push: true })).toEqual({
     kind: 'note',
     text: 'x (demoted from urgent)',
     detail: undefined,
     tone: 'error',
-    pushed: true,
+    push: {
+      state: 'pushed',
+      title: 'Pushed to your phone, or held until quiet hours or a mute ends',
+    },
   });
   expect(notifyView({ level: 'done', notPushed: true })).toEqual({
     kind: 'note',
     text: 'x',
     detail: undefined,
     tone: 'ok',
-    pushed: false,
+    push: {
+      state: 'unsent',
+      title: 'The agent asked for a push, but none was sent to your phone',
+    },
   });
 });
 
@@ -158,7 +164,10 @@ test('an urgent notify is marked, and a demoted one says so', () => {
     detail: undefined,
     tone: 'error',
     icon: 'warning',
-    pushed: true,
+    push: {
+      state: 'pushed',
+      title: 'Pushed to your phone, or held until quiet hours or a mute ends',
+    },
   });
   const demoted = ev('notify', { level: 'blocked', summary: 'stuck', demoted: true });
   expect(describeEvent(demoted)).toEqual({
