@@ -27,13 +27,14 @@ const watch =
   '(status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, ' +
   'subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use ' +
   'flux_pr for a one-off read, never poll gh. ' +
-  "Don't end your turn with nothing running, pending or subscribed, or your manager is woken because you went idle.";
+  'Your report decides whether your manager is woken, and a turn that ends with no report ' +
+  'always wakes it.';
 
 // The Flux prompt above already gives a chain manager the off decision line (flux-prompt.ts:
-// raise it in the reply, end blocked with needs:), so this keeps only what is a manager's own.
+// raise it in the reply, then report it), so this keeps only what is a manager's own.
 const noAsk =
   'You have no flux_ask: a manager waiting on an answer would stop its whole subtree. A ' +
-  'question you raise as above is answered by an ordinary message from your parent or the ' +
+  'question you raise in your reply is answered by an ordinary message from your parent or the ' +
   'operator.';
 
 // ADR 0061 § 5, as the operator confirmed it: a manager with no live manager above it (the field

@@ -104,7 +104,7 @@ const refuseAsk = (
   if (record.chain === true) {
     throw new DaemonError(
       'bad_params',
-      'a chain manager has no flux_ask: put the question in your reply, then end the turn with flux_notify level blocked and the question in needs:',
+      'a chain manager has no flux_ask: put the question in your reply, then end the turn with flux_report kind question and needs manager or operator, or, with no manager, flux_notify level blocked and the question in needs:',
     );
   }
   // The ask-tool switch off. Judged by the agent's spawn, not the current switch, so an agent
@@ -112,7 +112,7 @@ const refuseAsk = (
   if (options.askWithheld?.(record.session) === true) {
     throw new DaemonError(
       'bad_params',
-      'flux_ask is switched off on this box: put the question in your reply, then end the turn with flux_notify level blocked and the question in needs:',
+      'flux_ask is switched off on this box: put the question in your reply, then end the turn with flux_report kind question and needs manager or operator, or, with no manager, flux_notify level blocked and the question in needs:',
     );
   }
 };

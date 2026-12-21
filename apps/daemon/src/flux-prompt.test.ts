@@ -45,3 +45,18 @@ test.each([true, false])('with ask %s the prompt carries the push guidance', (as
     'While a manager above you is running, it decides: your push: true is not sent and only an urgent blocked notify rings. Otherwise, you decide.',
   );
 });
+
+// ADR 0063 § 4: a managed session ends its turns with flux_report, so nothing tells it to end one
+// with flux_notify; a top-level session keeps its flux_notify lines.
+test('a managed prompt names flux_report for its question, done and blocked', () => {
+  const endsWithNotify = /end[^.]*with flux_notify|Call flux_notify/u;
+  for (const ask of [true, false]) {
+    const managed = fluxPrompt.system(undefined, { ask, managed: true });
+    expect(managed).not.toMatch(endsWithNotify);
+    expect(managed).toContain('kind "done"');
+  }
+  expect(fluxPrompt.system(undefined, { ask: false, managed: true })).toContain(
+    'flux_report kind "question" and needs "manager"',
+  );
+  expect(fluxPrompt.system(undefined, { ask: false })).toMatch(endsWithNotify);
+});

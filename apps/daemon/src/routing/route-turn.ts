@@ -80,6 +80,7 @@ const idleOf = (
     chain: o.tree().get(session)?.chain === true,
     interrupted: t.interrupted,
     typed: t.reports.length > 0,
+    silent: t.notifies.length === 0 && !t.paused,
     unconsumed: anySent(o, session, untaken(o, session, t)),
     held: o.quiet.held(session),
     tasks: o.quiet.tasks(session),

@@ -17,6 +17,9 @@ export interface IdleInput {
   crash: boolean;
   // The turn called `flux_report`.
   typed: boolean;
+  // The turn reported nothing at all and was not paused to compact: its own `stopped` already
+  // woke the manager (ADR 0063 § 5.2), so no later `idle` wakes it again.
+  silent: boolean;
   // A write is waiting that no turn has taken yet.
   unconsumed: boolean;
   held: boolean;
@@ -46,7 +49,7 @@ const check = (i: IdleInput): IdleCheck | null => {
   if (i.chain || i.interrupted || i.crash || i.typed) return null;
   if (i.plan.kind !== 'senders' && i.plan.kind !== 'ancestor') return null;
   const quiet = !i.unconsumed && !i.held && !i.tasks;
-  return { quiet, later: !quiet && !i.unconsumed };
+  return { quiet, later: !quiet && !i.unconsumed && !i.silent };
 };
 
 export const idleLane: { check: typeof check } = { check };

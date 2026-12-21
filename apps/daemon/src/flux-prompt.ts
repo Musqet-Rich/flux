@@ -29,11 +29,27 @@ const raised =
   'then end the turn with flux_notify level "blocked" and the question in needs: (status / needs / ' +
   "next), even when you are answering the operator's own message.";
 
-const decisions: { on: string; off: string } = { on: asked, off: raised };
+// A managed session (one with a manager, ADR 0063 § 4) has flux_report, the one upward call: its
+// question, done and blocked are report kinds, so its lines name no flux_notify.
+const raisedManaged =
+  'For any material decision (design choices, destructive actions, ambiguous requirements), ' +
+  'do not guess: raise it in your reply with the problem, your recommendation and the options, ' +
+  'then end the turn with flux_report kind "question" and needs "manager" (or "operator" when ' +
+  "the operator must decide), even when you are answering the operator's own message.";
+
+const decisions: { on: string; off: string; offManaged: string } = {
+  on: asked,
+  off: raised,
+  offManaged: raisedManaged,
+};
 
 const reports =
   'Call flux_notify with level "done" when the task is complete and "blocked" when you cannot ' +
   'proceed.';
+
+const reportsManaged =
+  'Call flux_report with kind "done" when the task is complete and kind "blocked" when you ' +
+  'cannot proceed.';
 
 // ADR 0061 § 5: the agent, not the box, decides when the phone rings. While a manager above a
 // child is live, the child's push: true is dropped and only an urgent blocked notify rings
@@ -60,12 +76,16 @@ const operatorReply =
 export interface FluxPromptOptions {
   // Whether the agent raises decisions through flux_ask; default true.
   ask?: boolean;
+  // Whether the session has a manager, so flux_report (ADR 0063 § 4); default false.
+  managed?: boolean;
 }
 
 // The prompt, then what is appended to it (the tree's lines and the Agent's role), if anything.
 const system = (appended?: string, options: FluxPromptOptions = {}): string => {
-  const decision = options.ask === false ? decisions.off : decisions.on;
-  const base = [opening, decision, reports, pushes].join(' ');
+  const managed = options.managed === true;
+  const off = managed ? decisions.offManaged : decisions.off;
+  const decision = options.ask === false ? off : decisions.on;
+  const base = [opening, decision, managed ? reportsManaged : reports, pushes].join(' ');
   return appended === undefined ? base : `${base}\n\n${appended}`;
 };
 

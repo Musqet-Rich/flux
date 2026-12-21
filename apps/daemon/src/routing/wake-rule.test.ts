@@ -63,10 +63,10 @@ test('the most severe report decides, the latest within a rank', () => {
 
 test("the line marks the operator's need for the manager to carry up, and leaves an empty next out", () => {
   expect(wakeRule.line({ ...r('question', 'operator', 'Ship?'), next: 'wait' })).toBe(
-    'question: Ship? / needs: the operator (pass it up) / next: wait',
+    'question (needs: the operator (pass it up)): Ship? / next: wait',
   );
-  expect(wakeRule.line(r('blocked', 'manager', 'no key'))).toBe('blocked: no key / needs: you');
+  expect(wakeRule.line(r('blocked', 'manager', 'no key'))).toBe('blocked (needs: you): no key');
   expect(wakeRule.text([r('progress'), r('done', 'none', 'merged')], 'All set.')).toBe(
-    'done: merged / needs: none | progress: s / needs: none | All set.',
+    'done (needs: none): merged | progress (needs: none): s | All set.',
   );
 });

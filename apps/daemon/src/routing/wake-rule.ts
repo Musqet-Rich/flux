@@ -42,10 +42,11 @@ const needsWords: Record<Report['needs'], string> = {
   operator: 'the operator (pass it up)',
 };
 
-// One report as a line: `kind: status / needs: … / next: …`, the operator's need spelled out.
+// One report as a line: `kind (needs: …): status / next: …`, the operator's need spelled out. The
+// need comes before the status, which has no cap, so the entry's clip never cuts it off.
 const line = (r: Report): string => {
   const next = r.next.trim() === '' ? '' : ` / next: ${r.next}`;
-  return `${r.kind}: ${r.status} / needs: ${needsWords[r.needs]}${next}`;
+  return `${r.kind} (needs: ${needsWords[r.needs]}): ${r.status}${next}`;
 };
 
 // The entry's text: the deciding report first, the rest after it, then the reply's tail.

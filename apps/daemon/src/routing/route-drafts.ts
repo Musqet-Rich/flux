@@ -79,7 +79,7 @@ const limitedOf = (o: TurnOutcome): TurnOutcome => {
   return quiet ? { ...o, kind: 'stopped', waking: true, text } : { ...o, text };
 };
 
-// An `operator`-only turn's note (§ 5, § 22 R1) wakes for a `blocked` (a `needs:` counts) or a
+// An `operator`-only turn's note (§ 5, § 22 R1), on the notify path, wakes for a `blocked` (a `needs:` counts) or a
 // crash, and for a `done` when its ancestor is armed, spending the arm. A § 19 repeat is digest.
 // The turn's reply is its status (ADR 0049), so one that ends asking nothing with a reply, and no
 // `done`, spends the arm as a `done` would; a slash command or an empty end has no reply to stand.
@@ -91,7 +91,9 @@ const operatorNote = (f: TurnFacts, base: TurnOutcome, extra: Extra): Drafts => 
   const [ancestor = ''] = f.plan.targets;
   const spent = f.armed && replied(f, base);
   const asks = ['blocked', 'needs'].includes(base.kind) && base.asked !== 'repeat';
-  const waking = spent || asks || base.kind === 'crashed';
+  // A typed report wakes by its kind and needs alone on every turn (ADR 0063 § 5.1); R1's arm is
+  // the notify path's.
+  const waking = base.typed === true ? base.waking : spent || asks || base.kind === 'crashed';
   const limit = f.tally.limited ? `, ${limitWords}` : '';
   const words = `${base.kind}, on the operator's turn${limit}`;
   const notes = [noteOf(ancestor, waking, words, base.text, extra)];
