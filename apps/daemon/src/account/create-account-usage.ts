@@ -34,6 +34,13 @@ export interface AccountUsage {
   record: (session: string, account: SessionAccount | null) => void;
 }
 
+// A column of the first reading, kept while the window is the same one, has a first reading and
+// has not fallen below it (a correction), so a fall starts the rate over rather than stopping it.
+const kept = (column: string): string =>
+  `CASE WHEN account_usage.resets_at = excluded.resets_at AND account_usage.first_at IS NOT NULL
+   AND excluded.utilisation >= account_usage.first_utilisation
+   THEN account_usage.${column} ELSE excluded.${column} END`;
+
 const statements = (db: DatabaseSync) => ({
   account: db.prepare('SELECT account FROM sessions WHERE session = ?'),
   setAccount: db.prepare('UPDATE sessions SET account = ? WHERE session = ?'),
@@ -46,12 +53,17 @@ const statements = (db: DatabaseSync) => ({
   // A session now on a named account files under it, so what it kept under its own id goes.
   dropOwn: db.prepare('DELETE FROM account_usage WHERE key = ?'),
   // `WHERE` keeps the SELECT form of the upsert unambiguous to SQLite's parser as well as
-  // selecting the row; a session that is gone writes nothing.
+  // selecting the row; a session that is gone writes nothing. The first reading since the window's
+  // reset is kept beside the newest for the Spend page's projection (spend/spend-read.ts): a
+  // new `resets_at` is a new window, which starts over at this reading.
   upsert: db.prepare(
-    `INSERT INTO account_usage (key, name, utilisation, resets_at)
-     SELECT ${accountColumns.usageKey}, ?, ?, ? FROM sessions WHERE session = ?
+    `INSERT INTO account_usage
+       (key, name, utilisation, resets_at, read_at, first_utilisation, first_at)
+     SELECT ${accountColumns.usageKey}, :name, :utilisation, :resetsAt, :readAt, :utilisation,
+       :readAt FROM sessions WHERE session = :session
      ON CONFLICT (key, name) DO UPDATE SET utilisation = excluded.utilisation,
-     resets_at = excluded.resets_at`,
+     resets_at = excluded.resets_at, read_at = excluded.read_at,
+     first_utilisation = ${kept('first_utilisation')}, first_at = ${kept('first_at')}`,
   ),
 });
 
@@ -99,7 +111,8 @@ export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
     if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return [];
     const changed = refresh(event.session);
     for (const w of event.payload.windows) {
-      st.upsert.run(w.name, w.utilisation, w.resetsAt, event.session);
+      const { name, utilisation, resetsAt } = w;
+      st.upsert.run({ name, utilisation, resetsAt, readAt: event.ts, session: event.session });
     }
     return changed;
   };

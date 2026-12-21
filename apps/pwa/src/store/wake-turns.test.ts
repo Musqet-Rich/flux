@@ -41,6 +41,15 @@ test('a wake turn runs from its wake row past the idle, counting the rows it con
   ]);
 });
 
+// ADR 0063 § 4: a `report` replaces the notify, so it marks the span the same way.
+test('a report marks its wake turn as notified', () => {
+  const report = { kind: 'done', status: 'merged', needs: 'none', next: '' };
+  const log = [wake(1, 1), state(2, 'running'), turn(3, ['wake']), ev(4, 'report', report)];
+  expect(spans(log)).toEqual([
+    { seq: 3, from: 1, until: null, entries: 1, writes: [], notified: true },
+  ]);
+});
+
 test('a span never reaches back over the previous turn, nor to a message no turn took', () => {
   const log = [
     state(1, 'running'),

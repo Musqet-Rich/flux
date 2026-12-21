@@ -28,6 +28,18 @@ const offered = (seq: number): FluxEvent =>
   ev(seq, 'file.offered', {
     attachment: { id: `f${seq}`, name: 'shot.png', mime: 'image/png', size: 1, image: true },
   });
+const opened = (seq: number): FluxEvent =>
+  ev(seq, 'open', {
+    session: 'b1',
+    title: 'Fix login',
+    tier: 'builder',
+    repo: '/r',
+    branch: 'fix',
+    harness: 'claude',
+    by: 's1',
+  });
+const report = (seq: number): FluxEvent =>
+  ev(seq, 'report', { kind: 'progress', status: 'opened b1', needs: 'none', next: 'wait' });
 const start = (seq: number): FluxEvent =>
   ev(seq, 'tool.start', { toolId: `t${seq}`, name: 'Bash', input: {}, summary: 'Bash: ls' });
 const end = (seq: number): FluxEvent =>
@@ -87,6 +99,23 @@ test('a reply split by tool calls keeps each text row, in order, with the runs f
   ];
   expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
     'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 7:fold 8:msg.assistant 12:fold 13:msg.assistant 14:notify] kept [3:msg.assistant 8:msg.assistant 13:msg.assistant 14:notify]',
+  ]);
+});
+
+// ADR 0063 § 1.4: the open card is the operator's only sight of an open, so a Lead's wake turn
+// that opens a Builder never hides it, with or without a notify.
+test('an open row stays out of a folded wake turn, after its row', () => {
+  const rows = [wake(1), user(2), start(3), end(4), opened(5), say(6), state(7)];
+  expect(shape(rows, [span({ entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:tool.start 4:tool.end 5:open 6:msg.assistant 7:session.state] kept [5:open]',
+  ]);
+});
+
+// ADR 0063 § 4.2: a report is shown like the notify it replaces, and so is every reply beside it.
+test('a report and every reply stay out of a notified wake turn', () => {
+  const rows = [wake(1), user(2), say(3), opened(4), report(5), state(6)];
+  expect(shape(rows, [span({ notified: true, entries: 1 })])).toEqual([
+    'Woke for 1 report [1:wake 2:msg.user 3:msg.assistant 4:open 5:report 6:session.state] kept [3:msg.assistant 4:open 5:report]',
   ]);
 });
 

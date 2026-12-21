@@ -75,4 +75,5 @@ export const accountColumns: {
   fields: typeof fields;
   copy: typeof copy;
   serialise: typeof serialise;
-} = { read, usageKey, fields, copy, serialise };
+  isAccount: typeof isAccount;
+} = { read, usageKey, fields, copy, serialise, isAccount };
