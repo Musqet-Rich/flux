@@ -101,10 +101,11 @@ const wakeEnd = (o: MarshalOptions, tree: TreeIndex, session: string, turn: Open
     const items = turn.notifies.map((n) => ({ n }));
     return today(items) ?? push(['idle'], 'session.state', 'Agent finished');
   }
-  // A waking turn that ended with no report and no question: the agent said nothing it could
-  // push, so the box tells the operator, with the reply tail (ADR 0061 § 2.2).
-  if (outcome?.waking === true && !outcome.reported && outcome.asked === null && !pushed) {
-    return push('always', 'notify', text);
+  // A waking turn that ended with no report and no question, in a notify or ending its reply: the
+  // agent said nothing it could push, so the box tells the operator, with the reply tail (ADR 0061
+  // § 2.2).
+  if (outcome?.waking === true && !outcome.reported && outcome.asked === null && !turn.asks) {
+    return pushed ? mute : push('always', 'notify', text);
   }
   return mute;
 };

@@ -18,8 +18,8 @@ export interface OpencodeConfigOptions {
 
 // The Flux prompt (flux-prompt.ts), its decision line following `ask` as the server's tools do,
 // then the appended text.
-const instructions = (role: string | undefined, ask: boolean): string =>
-  fluxPrompt.system(role, { ask });
+const instructions = (role: string | undefined, ask: boolean, managed: boolean): string =>
+  fluxPrompt.system(role, { ask, managed });
 
 // `ask` false (the operator's ask-tool switch off, or a `chain` manager) starts the Flux server
 // without flux_ask; `managed` (the session has a parent, ADR 0063 § 4) with flux_report.
@@ -55,7 +55,7 @@ export const createOpencodeConfig = (
   return (session, role, ask = true, managed = false) => {
     const instructionsPath = join(dir, `${session}.md`);
     const configPath = join(dir, `${session}.json`);
-    writeFileSync(instructionsPath, instructions(role, ask));
+    writeFileSync(instructionsPath, instructions(role, ask, managed));
     writeFileSync(
       configPath,
       `${JSON.stringify(config(options, session, instructionsPath, ask, managed), null, 2)}\n`,

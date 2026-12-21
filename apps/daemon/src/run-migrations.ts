@@ -37,6 +37,11 @@ interface Migration {
 // session that last reported before the columns existed listed none until it reported again
 // (#232). Its newest top-level `notify` or `ask` is folded the same way (attention/last-report.ts
 // `of`). Only rows with no report are touched; a session that never reported stays NULL.
+//
+// 004: the `report: each | batch` modes are gone (ADR 0063 § 5.1: a report's typed fields alone
+// decide a wake), so their state goes too: the `report_defaults` table, `report_sends.report` and
+// `.batch`, and `inbox.batch`. Each column is dropped only while it is there, so a re-run, or a
+// database created after the change, is left as it is. `report_sends` keeps each send's manager.
 const parsed = (text: string): unknown => {
   try {
     const value: unknown = JSON.parse(text);
@@ -70,6 +75,20 @@ const backfillLastReports = (db: DatabaseSync): void => {
   }
 };
 
+const dropColumn = (db: DatabaseSync, table: string, column: string): void => {
+  const present = db
+    .prepare('SELECT name FROM pragma_table_info(?) WHERE name = ?')
+    .get(table, column);
+  if (present !== undefined) db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+};
+
+const dropReportModes = (db: DatabaseSync): void => {
+  db.exec('DROP TABLE IF EXISTS report_defaults');
+  dropColumn(db, 'report_sends', 'report');
+  dropColumn(db, 'report_sends', 'batch');
+  dropColumn(db, 'inbox', 'batch');
+};
+
 const migrations: readonly Migration[] = [
   {
     version: 1,
@@ -93,6 +112,11 @@ const migrations: readonly Migration[] = [
     version: 3,
     name: 'sessions.report_* from the newest notify or ask',
     up: backfillLastReports,
+  },
+  {
+    version: 4,
+    name: 'drop the report modes',
+    up: dropReportModes,
   },
 ];
 

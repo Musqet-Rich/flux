@@ -32,17 +32,17 @@ test('a captain gets its depth, the report format and the PR-wait line, not the 
   const text = prompt('cap');
   expect(text).toContain('You are at depth 2 of the Flux command chain');
   expect(text).toContain('You report to manager session gen.');
-  expect(text).toContain('`status: <what you did> / needs: <what you need, or exactly none>');
-  // ADR 0049: a child cannot tell its manager's send from the operator's, so it always reports.
-  expect(text).toContain(
-    'Report through flux_notify on every turn, replies to the operator included',
-  );
+  // ADR 0049: a child cannot tell its manager's send from the operator's, so it always reports,
+  // and ADR 0063 § 5.1: with flux_report, whose two typed fields alone wake its manager.
+  expect(text).toContain('End every turn with one flux_report, replies to the operator included');
+  expect(text).toContain('Nothing in status or next is read for that');
+  expect(text).not.toContain('flux_notify');
   expect(text).not.toContain('your reply is the status');
-  expect(text).toContain('The notify is extra: your reply still carries the same status.');
+  expect(text).toContain('Your reply still carries the same status.');
   // § 22's line last, pointing at the PR subscription rather than a gh poll, and nothing after it.
   expect(
     text.endsWith(
-      "\n\nIf you're waiting on CI, a review or a merge, report it as info with `needs: none` (status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use flux_pr for a one-off read, never poll gh. Don't end your turn with nothing running, pending or subscribed, or your manager is woken because you went idle.",
+      "\n\nIf you're waiting on CI, a review or a merge, report it as progress with needs none (status: waiting on PR #<n>) and end your turn: a PR you opened, or read with flux_pr, subscribes you, and a review, finished checks, a conflict or a merge on it wakes you. Use flux_pr for a one-off read, never poll gh. Your report decides whether your manager is woken, and a turn that ends with no report always wakes it.",
     ),
   ).toBe(true);
   expect(text).not.toContain('flux_ask');
@@ -59,13 +59,12 @@ test('a general reports to the marshal and gets no flux_ask, how wakes work and 
   expect(text).not.toContain('whatever the text above says');
   expect(text).toContain('is answered by an ordinary message');
   expect(text).toContain('How wakes work');
-  expect(text).toContain('exactly `none`');
+  expect(text).toContain('any needs other than none');
   expect(text).toContain('a restart');
-  expect(text).toContain('a captain from an `each` send going idle');
-  expect(text).toContain('still running or holding an open ask');
   expect(text).toContain('60 minutes old');
+  expect(text).toContain('A report that needs the operator is for you to carry up.');
   expect(text).toContain('flux_read with no target first');
-  expect(text).toContain('report: "batch"');
+  expect(text).not.toContain('batch');
   expect(text).toContain('Hand external waits (CI, review bots) to a captain');
   expect(text).not.toContain('flux_pr_wait');
   expect(text).not.toContain('never ages out');
@@ -81,8 +80,7 @@ test('the field marshal reports to nobody and notifies only on the turns nobody 
   );
   expect(text).not.toContain('You report to');
   expect(text).toContain('You are the field marshal');
-  expect(text).toContain('never ages out, and flushes when your whole subtree goes quiet');
-  expect(text).toContain('always wakes its parent');
+  expect(text).toContain('it flushes when your whole subtree goes quiet, or after 60 minutes');
   expect(text).toContain('You have no flux_ask');
 });
 

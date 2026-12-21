@@ -40,8 +40,11 @@ const setup = () => {
 
 test("a held captain's turn raises no idle; the hold's end notes its manager, then the idle", () => {
   const { stores, append } = setup();
-  const { seq } = stores.log.append('c', { type: 'msg.user', payload: { text: 'build it' } });
-  stores.reports.recordSend('c', seq, { manager: 'g', report: 'each' });
+  const { seq } = stores.log.append('c', {
+    type: 'msg.user',
+    payload: { text: 'build it' },
+  });
+  stores.reports.recordSend('c', seq, { manager: 'g' });
   stores.sessions.setState('c', 'running');
   append('c', 'session.state', { state: 'running' });
   append('c', 'turn.started', { provenance: ['manager:g'] });

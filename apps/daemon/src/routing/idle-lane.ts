@@ -3,10 +3,11 @@ import type { QuietProbe } from './subtree-quiet.ts';
 
 // § 22's idle lane (ADR 0042, R4), pure. A routed captain (not a `chain` manager, whose quiet is
 // § 6's subtree completion) that ends a turn quiet under § 4's test, with no unconsumed write,
-// raises `idle` ("idle, nothing queued"): a flag on that turn's entries (route-drafts.ts), waking
-// from an `each` send, a § 19 repeat's included, and digest from a `batch` one. A captain left
-// active only by a hold or an open task raises it later, as an entry of its own (idle-watch.ts),
-// digest when every send of that turn was `batch`; one with a write waiting will run again.
+// raises `idle` ("idle, nothing queued"): a flag on that turn's entries (route-drafts.ts), waking,
+// a § 19 repeat's included. A captain left active only by a hold or an open task raises it later,
+// as an entry of its own (idle-watch.ts); one with a write waiting will run again.
+// A turn that called `flux_report` raises none: its typed report already decided whether its
+// manager wakes (ADR 0063 § 5.1, wake-rule.ts).
 
 export interface IdleInput {
   chain: boolean;
@@ -14,12 +15,14 @@ export interface IdleInput {
   // The turn was interrupted by the operator (its entries are notes) or crashed.
   interrupted: boolean;
   crash: boolean;
+  // The turn called `flux_report`.
+  typed: boolean;
+  // The turn reported nothing at all: its own `stopped` already woke the manager (ADR 0063 § 5.2), so no later `idle` wakes it again.
+  silent: boolean;
   // A write is waiting that no turn has taken yet.
   unconsumed: boolean;
   held: boolean;
   tasks: boolean;
-  // Every manager send in the turn was `batch`.
-  batch: boolean;
 }
 
 export interface IdleCheck {
@@ -27,14 +30,11 @@ export interface IdleCheck {
   quiet: boolean;
   // Active only by a hold or an open task: `idle` comes later, once quiet.
   later: boolean;
-  batch: boolean;
 }
 
 // Told each routed turn's check as the turn ends (idle-watch.ts).
 export interface IdleSink {
   ended: (session: string, check: IdleCheck | null) => void;
-  // An `idle` waits for the session, from a turn whose sends were all `batch`.
-  pendingBatch: (session: string) => boolean;
 }
 
 // What the router's parts read for § 4's quiet test beyond a session's state (its hold and its
@@ -45,10 +45,10 @@ export interface QuietParts {
 }
 
 const check = (i: IdleInput): IdleCheck | null => {
-  if (i.chain || i.interrupted || i.crash) return null;
+  if (i.chain || i.interrupted || i.crash || i.typed) return null;
   if (i.plan.kind !== 'senders' && i.plan.kind !== 'ancestor') return null;
   const quiet = !i.unconsumed && !i.held && !i.tasks;
-  return { quiet, later: !quiet && !i.unconsumed, batch: i.batch };
+  return { quiet, later: !quiet && !i.unconsumed && !i.silent };
 };
 
 export const idleLane: { check: typeof check } = { check };

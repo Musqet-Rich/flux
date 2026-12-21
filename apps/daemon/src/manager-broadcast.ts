@@ -1,6 +1,5 @@
 import { guards } from '@flux/protocol';
 
-import { chainTools } from './chain-floor/chain-tools.ts';
 import type { ControlRequest } from './create-control-socket.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
@@ -87,8 +86,6 @@ const sendOne = async (
       session: request.session,
       target,
       text: request.text,
-      // Each copy carries the broadcast's `report` (ADR 0042 § 6), so it applies per target.
-      ...(request.report === undefined ? {} : { report: request.report }),
     });
     return outcomeOf(target, result);
   } catch (error) {
@@ -117,7 +114,6 @@ const filled = (v: unknown): v is string => isString(v) && v !== '';
 // tool; the daemon re-checks the frame.
 const requestOf = (session: string, input: Record<string, unknown>): Broadcast => {
   const { text, targets, children } = input;
-  const report = chainTools.reportOf(input);
   if (!filled(text)) throw new DaemonError('bad_params', 'text is required');
   const listed = targets !== undefined;
   if (listed === (children === true)) {
@@ -126,11 +122,11 @@ const requestOf = (session: string, input: Record<string, unknown>): Broadcast =
       'give exactly one of targets (a list of session ids) or children: true',
     );
   }
-  if (!listed) return { type: 'session.broadcast', session, text, children: true, ...report };
+  if (!listed) return { type: 'session.broadcast', session, text, children: true };
   if (!isArrayOf(targets, filled)) {
     throw new DaemonError('bad_params', 'targets must be a list of session ids');
   }
-  return { type: 'session.broadcast', session, text, targets, ...report };
+  return { type: 'session.broadcast', session, text, targets };
 };
 
 const isOutcome = (v: unknown): v is Outcome =>

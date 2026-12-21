@@ -77,8 +77,7 @@ export interface InboxStore {
 const open = `state IN ('queued', 'in_flight')`;
 
 // Settled, and not bound to its manager's latest wake: those rows stay whatever their age, since
-// the batch tag (chain-floor/create-report-store.ts) and the latest delivery (wake-question.ts)
-// read the highest `wake_seq` (slice gap G3).
+// the latest delivery (wake-question.ts) reads the highest `wake_seq` (slice gap G3).
 const settledNotLatest = `NOT (${open}) AND (wake_seq IS NULL OR wake_seq <
   (SELECT MAX(i.wake_seq) FROM inbox AS i WHERE i.manager = inbox.manager))`;
 
@@ -103,9 +102,9 @@ const statements = (db: DatabaseSync) => ({
   insert: db.prepare(
     `INSERT INTO inbox (manager, id, child, kind, state, waking, text, history, supersedes, reply_seq,
       ask_id, operator, also, idle, operator_pushed, stuck_exempt, wake_seq, failures, arrived_at,
-      created_at, updated_at, batch, progress) VALUES ($manager, $id, $child, $kind, $state, $waking,
+      created_at, updated_at, progress) VALUES ($manager, $id, $child, $kind, $state, $waking,
       $text, $history, $supersedes, $reply_seq, $ask_id, $operator, $also, $idle, $operator_pushed,
-      $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at, $batch, $progress)`,
+      $stuck_exempt, $wake_seq, $failures, $arrived_at, $created_at, $updated_at, $progress)`,
   ),
   supersede: db.prepare(
     `UPDATE inbox SET state = 'superseded', updated_at = ? WHERE manager = ? AND id = ?`,
@@ -253,7 +252,6 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
     wake_seq: null,
     created_at: at,
     updated_at: at,
-    batch: entry.digest === 'batch' ? (entry.batch ?? 0) : null,
     ...merged,
     idle: (entry.idle === true ? 1 : 0) | woke || null,
   };

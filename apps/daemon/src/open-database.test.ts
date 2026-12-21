@@ -38,7 +38,6 @@ test('creates the schema and is idempotent on reopen', async () => {
     'pr_watch',
     'push_pending',
     'push_subscriptions',
-    'report_defaults',
     'report_sends',
     'routing_counts',
     'routing_marks',
@@ -127,7 +126,7 @@ test('migrates a pre-harness session.created row on open so the event log reads 
   );
   old.close();
   const db = openDatabase(path);
-  expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(3);
+  expect(db.prepare('PRAGMA user_version').get()?.['user_version']).toBe(4);
   expect(createEventLog({ db }).read('s', 0).events[0]?.payload).toEqual({
     repo: '/r',
     worktree: '/w',

@@ -1,6 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 
-import type { ReportMode, ReportStore } from '../chain-floor/create-report-store.ts';
+import type { ReportStore } from '../chain-floor/create-report-store.ts';
 import type { EventLog } from '../create-event-log.ts';
 import type { TreeIndex } from '../tree/tree-index.ts';
 import type { InboxStore } from './create-inbox-store.ts';
@@ -12,7 +12,7 @@ import type { TallyWrite, TurnTally } from './turn-tally.ts';
 import { turnTally } from './turn-tally.ts';
 
 // What the router's parts share (route-parts.ts, route-turn.ts), and what a turn's writes say:
-// who sent them, in which `report` mode, and the operator's message (ADR 0042 §§ 4, 5).
+// who sent them, and the operator's message (ADR 0042 §§ 4, 5).
 
 export interface PartsOptions extends QuietParts {
   log: EventLog;
@@ -21,7 +21,7 @@ export interface PartsOptions extends QuietParts {
   late: LateCompletion;
   // § 11's due storm flush, from delivery (open-routing.ts); none in a router on its own.
   stormDue?: (manager: string) => boolean;
-  // The clock § 6's digest flush ages `batch` entries by (digest-flush.ts).
+  // The clock § 6's digest flush ages digest entries by (digest-flush.ts).
   now: () => number;
   reports: ReportStore;
   marks: RoutingMarks;
@@ -59,16 +59,6 @@ const operatorMessage = (o: PartsOptions, session: string, t: TurnTally): string
   return own === undefined ? 'operator involved' : entryText.short(own.text, 100);
 };
 
-// A sender's mode over its writes in the turn: `batch` only when every row it recorded says so,
-// so a missing `report_sends` row counts as `each` (slice gap G6).
-const modeOf = (o: PartsOptions, session: string, t: TurnTally, manager: string): ReportMode => {
-  const mine = writesOf(o, session, t).flatMap((w) => {
-    const send = o.reports.sendOf(session, w.seq);
-    return send?.manager === manager ? [send.report] : [];
-  });
-  return mine.length > 0 && mine.every((r) => r === 'batch') ? 'batch' : 'each';
-};
-
 // The turn's sources: its `turn.started` provenance, which a write folded in after it never
 // reaches, plus the sender of each write that counts for it. § 4 adds `operator` to an
 // interrupted turn, whose logged provenance may be empty (slice gap G1).
@@ -88,6 +78,5 @@ export const turnSources: {
   foldsOf: typeof foldsOf;
   writesOf: typeof writesOf;
   operatorMessage: typeof operatorMessage;
-  modeOf: typeof modeOf;
   sourcesOf: typeof sourcesOf;
-} = { anySent, foldsOf, writesOf, operatorMessage, modeOf, sourcesOf };
+} = { anySent, foldsOf, writesOf, operatorMessage, sourcesOf };

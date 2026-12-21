@@ -23,17 +23,6 @@ test('an operator-only turn restating a pending question leaves a digest note', 
   ]);
 });
 
-test("a stalled manager's stopped is digest when its only question is a repeat", () => {
-  const t = routerHarness();
-  t.turn('g', { provenance: ['wake'], notifies: [blocked('merge?')] });
-  t.escalate('fm', 'e1');
-  t.turn('g', { provenance: ['wake'], notifies: [ask('none')], replies: ['Shall I merge?'] });
-  expect(shape(t, 'fm')).toEqual([
-    ['blocked', true],
-    ['stopped', false],
-  ]);
-});
-
 test('an operator write a later turn takes settles the question the turn before it asked', () => {
   const t = routerHarness();
   const o = liveTurns(t, 'o', false);

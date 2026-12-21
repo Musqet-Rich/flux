@@ -97,7 +97,7 @@ const realSchedule = (run: () => void, ms: number): Timer => {
   };
 };
 
-// The `chain` managers above the session, nearest first: a batch it was in, or a progress flush
+// The `chain` managers above the session, nearest first: a progress flush
 // the router marked due as the session came to rest, may now be due in any of them (§ 6). A cycle
 // in the stored tree ends the walk.
 const chainAbove = (sessions: SessionStore, record: SessionRecord | null): string[] => {

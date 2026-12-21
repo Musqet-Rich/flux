@@ -9,15 +9,15 @@ import type { Control } from './mcp-control.ts';
 // pi/flux-pi-extension.ts registers the same name, description and schema. It is listed only for
 // a session with a parent (create-mcp-config.ts, the opencode config and the pi spawn decide that
 // at each spawn); the daemon checks again at the call (log-report.ts), since a session can be
-// moved out of the tree while its agent runs. Until the wake rules move to it (ADR 0063 build
-// slice 6) a report only logs, so the description keeps flux_notify as the turn's end.
+// moved out of the tree while its agent runs. The report is what wakes the manager, by its typed
+// fields alone (routing/wake-rule.ts, ADR 0063 § 5.1), and the description says when.
 
 const { isString, isRecord, isOneOf } = guards;
 
 const definition = {
   name: 'flux_report' as const,
   description:
-    'Report to your manager at the end of a turn. `kind`: progress (still working), done (the task is finished), blocked (you cannot go on), question (you need an answer). `needs`: none, manager (your manager must act), or operator (the operator must decide; your manager carries it up). The report is logged for your manager to read. Until Flux 2.0 your manager is still woken by flux_notify, so keep ending your turn with flux_notify as your instructions say.',
+    'Report to your manager at the end of a turn. `kind`: progress (still working), done (the task is finished), blocked (you cannot go on), question (you need an answer). `needs`: none, manager (your manager must act), or operator (the operator must decide; your manager carries it up). A done, blocked or question report, or any needs other than none, wakes your manager now; plain progress with needs none waits in its digest. End every turn with one report, then stop.',
   inputSchema: {
     type: 'object',
     properties: {

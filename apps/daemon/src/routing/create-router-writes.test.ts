@@ -17,7 +17,7 @@ test('on opencode each queued write counts only for the turn that runs it', () =
   const o = liveTurns(t, 'o', false);
   o.open(t.op('start'));
   o.write(t.from('g', 'first'));
-  o.write(t.from('fm', 'second', 'batch'));
+  o.write(t.from('fm', 'second'));
   o.end();
   o.start();
   report(t, 'o');
@@ -30,7 +30,7 @@ test('on opencode each queued write counts only for the turn that runs it', () =
     ['done', null],
     ['note', null],
   ]);
-  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
+  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', true]]);
 });
 
 test('on Claude a write folded into a turn never counts again', () => {
@@ -87,10 +87,10 @@ test('a write no turn credits with a sender does not linger into later turns', (
   expect(t.entries('g').at(-1)).toMatchObject({ kind: 'done', operator: null });
 });
 
-test('on opencode a held batch from a manager is its digest, and an operator keeps its text', () => {
+test('on opencode a held batch from a manager is its report, and an operator keeps its text', () => {
   const t = routerHarness();
   const o = liveTurns(t, 'o', false);
-  const batch = t.held.from('g', 'held batch', 'batch');
+  const batch = t.held.from('g', 'held batch');
   o.deliver([{ seq: batch('o'), from: batch.from }]);
   report(t, 'o');
   o.end();
@@ -98,35 +98,38 @@ test('on opencode a held batch from a manager is its digest, and an operator kee
   o.deliver([{ seq: steer('o'), from: steer.from }]);
   report(t, 'o');
   o.end();
-  expect(t.routed('o')).toMatchObject([{ kind: 'done', waking: false }, { kind: 'note' }]);
-  expect(t.entries('g').at(-1)).toMatchObject({ kind: 'note', operator: 'a held steer' });
+  expect(t.routed('o')).toMatchObject([{ kind: 'done', waking: true }, { kind: 'note' }]);
+  expect(t.entries('g').at(-1)).toMatchObject({
+    kind: 'note',
+    operator: 'a held steer',
+  });
 });
 
 test("on Claude a write held during a turn counts only for its batch's turn", () => {
   const t = routerHarness();
   const c = liveTurns(t, 'c');
   c.start();
-  const held = t.held.from('fm', 'after the compaction', 'batch');
+  const held = t.held.from('fm', 'after the compaction');
   const seq = held('c');
   report(t, 'c');
   c.stepEnd();
   c.deliverRunning([{ seq, from: held.from }]);
   report(t, 'c');
   c.end();
-  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
+  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', true]]);
 });
 
 test('a held write survives a crash mid-sequence and routes with the batch the respawn takes', () => {
   const t = routerHarness();
   const c = liveTurns(t, 'c');
   c.start();
-  const held = t.held.from('fm', 'after the compaction', 'batch');
+  const held = t.held.from('fm', 'after the compaction');
   const seq = held('c');
   t.setState('c', 'ended', 'agent exited with 1');
   c.deliver([{ seq, from: held.from }]);
   report(t, 'c');
   c.end();
-  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', false]]);
+  expect(t.entries('fm').map((e) => [e.kind, e.waking])).toEqual([['done', true]]);
 });
 
 test("a held local command's turn that never ends is dropped when the batch's turn starts, whatever it printed", () => {

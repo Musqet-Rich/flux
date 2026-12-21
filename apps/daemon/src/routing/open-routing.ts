@@ -12,7 +12,6 @@ import { createRouter } from './create-router.ts';
 import { createRoutingMarks } from './create-routing-marks.ts';
 import { createPushFold } from './create-push-fold.ts';
 import { digestFlush } from './digest-flush.ts';
-import { treeIndex } from '../tree/tree-index.ts';
 
 // The routing core's stores (ADR 0042 §§ 5, 7, 19), opened together for open-manager-stores.ts:
 // the chain managers' inboxes, the router's marks, the router that fills the inboxes, the
@@ -53,9 +52,15 @@ export const openRouting = (
   });
   // The router reads delivery's storm flush (§ 11) for § 6's "nothing due"; called only later.
   const stormDue = (manager: string): boolean => delivery.stormDue(manager);
-  const router = createRouter({ ...base, inbox, marks, stormDue, fold, held: holds.held });
-  const tree = () => treeIndex(base.sessions);
-  const flush = digestFlush({ ...base, inbox, tree, now: Date.now });
+  const router = createRouter({
+    ...base,
+    inbox,
+    marks,
+    stormDue,
+    fold,
+    held: holds.held,
+  });
+  const flush = digestFlush({ ...base, inbox, now: Date.now });
   const recheck = router.started;
   const opened = openDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass, recheck });
   const { delivery, pause, restart } = opened;

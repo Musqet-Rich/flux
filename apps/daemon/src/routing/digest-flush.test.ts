@@ -1,26 +1,21 @@
 import { expect, test } from 'vitest';
 
 import { quietRig } from '../../test/quiet-rig.ts';
-import type { RouterHarness } from '../../test/router-harness.ts';
+import type { RouterHarness, Turn } from '../../test/router-harness.ts';
 import { routerHarness } from '../../test/router-harness.ts';
-import { treeIndex } from '../tree/tree-index.ts';
 import { digestFlush } from './digest-flush.ts';
 
-// § 6's digest flush (ADR 0042), over the router's real stores. Tree: fm > g, g2; g > c, c2. A
-// `batch` digest flushes once its batch finishes or its oldest done is 60 minutes old; a general's
-// progress once its holder's subtree goes quiet through a turn that wasn't `operator`-only.
+// § 6's digest flush (ADR 0042, as ADR 0063 § 5.1 amends it), over the router's real stores.
+// Tree: fm > g, g2; g > c, c2. A digest report flushes once the oldest is 60 minutes old; a
+// general's progress also once its holder's subtree goes quiet through a turn that wasn't
+// `operator`-only. Notes only ride along.
 
 const { done, fromG, report } = quietRig;
+const info = [{ level: 'info' as const, summary: report }];
 const hour = 60 * 60_000;
 
 // `now` defaults to before any entry arrived, so nothing has aged out.
-const flushOf = (t: RouterHarness, now = 0) =>
-  digestFlush({
-    tree: () => treeIndex(t.sessions),
-    inbox: t.inbox,
-    reports: t.reports,
-    now: () => now,
-  });
+const flushOf = (t: RouterHarness, now = 0) => digestFlush({ inbox: t.inbox, now: () => now });
 
 // When the manager's first entry arrived, and the seq of the wake carrying it.
 const arrived = (t: RouterHarness, manager: string): number =>
@@ -41,89 +36,79 @@ const deliver = (t: RouterHarness, manager: string): void => {
 const progressOf = (t: RouterHarness, manager: string) =>
   t.inbox.entries(manager, ['queued']).flatMap((e) => (e.progress === null ? [] : [e.progress]));
 
-const finishDone = (t: RouterHarness, session: string): void => {
-  t.append(session, 'notify', done[0]);
+// A turn that ends on a typed `progress` report with `needs: none`: digest (ADR 0063 § 5.1).
+const progress = (t: RouterHarness, session: string, start: Turn): void => {
+  t.turn(session, { ...start, end: 'open' });
+  t.append(session, 'report', {
+    kind: 'progress',
+    status: 'working',
+    needs: 'none',
+    next: '',
+  });
   t.finish(session);
 };
 
 const shape = (t: RouterHarness, manager: string) =>
-  t.entries(manager).map((e) => [e.child, e.kind, e.waking, e.batch, e.progress]);
+  t.entries(manager).map((e) => [e.child, e.kind, e.waking, e.progress]);
 
-test('a batch flushes once none of its children is running', () => {
+test('the oldest digest report ages out after 60 minutes', () => {
   const t = routerHarness(true, quietRig.create().options);
-  t.turn('c2', { ...fromG(t, 'batch'), end: 'open' });
-  t.turn('c', { ...fromG(t, 'batch'), notifies: done });
-  expect(shape(t, 'g')).toEqual([['c', 'done', false, 0, null]]);
-  expect(flushOf(t).due('g')).toBe(false);
-  finishDone(t, 'c2');
-  expect(flushOf(t).due('g')).toBe(true);
-});
-
-test('the oldest batch done ages out after 60 minutes, while its batch still runs', () => {
-  const t = routerHarness(true, quietRig.create().options);
-  t.turn('c2', { ...fromG(t, 'batch'), end: 'open' });
-  t.turn('c', { ...fromG(t, 'batch'), notifies: done });
+  t.turn('c2', { ...fromG(t), end: 'open' });
+  progress(t, 'c', fromG(t));
+  expect(shape(t, 'g')).toEqual([['c', 'info', false, null]]);
   const ages = arrived(t, 'g') + hour;
   expect(flushOf(t).agesAt('g')).toBe(ages);
   expect(flushOf(t, ages - 1).due('g')).toBe(false);
   expect(flushOf(t, ages).due('g')).toBe(true);
 });
 
-test("a batch runs from one flush to the next: a send after a wake tags the wake's seq", () => {
+test('a note never ages out: it only rides along', () => {
   const t = routerHarness(true, quietRig.create().options);
-  t.turn('c', { ...fromG(t, 'batch'), notifies: done });
-  t.wake(
-    'g',
-    t.entries('g').map((e) => e.id),
-  );
-  t.turn('c2', { ...fromG(t, 'batch'), end: 'open' });
-  const wake = wakeOf(t, 'g');
-  expect(t.reports.batchOf('g', 'c')).toBe(0);
-  expect(t.reports.batchOf('g', 'c2')).toBe(wake);
-  expect(t.reports.batchChildren('g', wake)).toEqual(['c2']);
+  t.turn('c', {
+    provenance: ['operator'],
+    writes: [t.op('look')],
+    notifies: info,
+  });
+  expect(shape(t, 'g')).toEqual([['c', 'note', false, null]]);
+  expect(flushOf(t).agesAt('g')).toBeNull();
+  expect(flushOf(t, arrived(t, 'g') + 2 * hour).due('g')).toBe(false);
 });
 
 test("a general's progress flushes when its holder's subtree goes quiet, not by an operator turn", () => {
   const t = routerHarness(true, quietRig.create().options);
-  t.turn('c', { provenance: ['operator'], writes: [t.op('look')], end: 'open' });
-  t.turn('g', { provenance: ['wake'], notifies: done });
-  expect(shape(t, 'fm')).toEqual([['g', 'done', false, null, 'waiting']]);
-  // c2's finished batch is due in g's inbox, so g's late completion waits.
-  t.turn('c2', { ...fromG(t, 'batch'), notifies: done });
+  t.turn('c', {
+    provenance: ['operator'],
+    writes: [t.op('look')],
+    end: 'open',
+  });
+  progress(t, 'g', { provenance: ['wake'] });
+  expect(shape(t, 'fm')).toEqual([['g', 'info', false, 'waiting']]);
   t.finish('c');
-  expect(flushOf(t, arrived(t, 'fm') + 2 * hour).due('fm')).toBe(false);
-  // g's due flush keeps fm's subtree busy until a wake takes it.
   expect(t.entries('fm')[0]?.progress).toBe('waiting');
-  deliver(t, 'g');
-  t.turn('g2', { provenance: ['manager:fm'], writes: [t.from('fm', 'check')], notifies: done });
+  expect(flushOf(t).due('fm')).toBe(false);
+  t.turn('g2', {
+    provenance: ['manager:fm'],
+    writes: [t.from('fm', 'check')],
+    notifies: done,
+  });
   expect(t.entries('fm')[0]?.progress).toBe('due');
   expect(flushOf(t).due('fm')).toBe(true);
 });
 
-test('G13: a due flush keeps a manager turn with no done from a stopped, and its parent waiting', () => {
+test("a general's progress ages out too, while its subtree still works", () => {
   const t = routerHarness(true, quietRig.create().options);
-  t.turn('c', { ...fromG(t, 'batch'), notifies: done });
-  const info = [{ level: 'info' as const, summary: report }];
-  t.turn('g', { provenance: ['wake'], notifies: info });
-  expect(shape(t, 'fm')).toEqual([['g', 'info', false, null, 'waiting']]);
-});
-
-test("a later each send takes a child out of its batch, so it no longer holds the batch's flush", () => {
-  const t = routerHarness(true, quietRig.create().options);
-  t.turn('c2', { ...fromG(t, 'batch'), end: 'open' });
-  t.turn('c', { ...fromG(t, 'batch'), notifies: done });
-  expect(flushOf(t).due('g')).toBe(false);
-  t.from('g', 'something else')('c2');
-  expect(t.reports.batchChildren('g', 0)).toEqual(['c']);
-  expect(flushOf(t).due('g')).toBe(true);
+  t.turn('c', { ...fromG(t), end: 'open' });
+  t.turn('g', { provenance: ['wake'], notifies: done });
+  expect(progressOf(t, 'fm')).toEqual(['waiting']);
+  expect(flushOf(t, arrived(t, 'fm') + hour).due('fm')).toBe(true);
+  deliver(t, 'fm');
+  expect(flushOf(t, arrived(t, 'fm') + hour).due('fm')).toBe(false);
 });
 
 test("a storm flush delivery reports due counts as due, for § 6's nothing due", () => {
   const t = routerHarness(true, quietRig.create().options);
   const storms = digestFlush({
-    tree: () => treeIndex(t.sessions),
     inbox: t.inbox,
-    reports: t.reports,
     now: () => 0,
     stormDue: (manager) => manager === 'g',
   });

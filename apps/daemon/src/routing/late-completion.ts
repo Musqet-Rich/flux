@@ -1,3 +1,4 @@
+import type { TreeIndex } from '../tree/tree-index.ts';
 import type { InboxStore } from './create-inbox-store.ts';
 import type { Timer } from './idle-watch.ts';
 import type { OpenTasks } from './open-tasks.ts';
@@ -47,6 +48,7 @@ export interface LateCompletion {
 }
 
 export interface LateOptions extends DigestFlushOptions {
+  tree: () => TreeIndex;
   inbox: InboxStore;
   probe: QuietProbe;
   write: (child: string, drafts: Drafts) => void;

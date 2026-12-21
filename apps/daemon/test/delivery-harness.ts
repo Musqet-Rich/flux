@@ -113,7 +113,7 @@ const stores = (clock: { t: number }, reopened?: ReturnType<typeof openDatabase>
   }
   const inbox = createInboxStore(db, date);
   const now = (): number => clock.t;
-  return { db, log, sessions, inbox, now, ...flushRig(db, sessions, inbox, now) };
+  return { db, log, sessions, inbox, now, ...flushRig(db, inbox, now) };
 };
 
 // Adds an entry to its manager's inbox (`m` unless given) and emits its `routed` event on its
