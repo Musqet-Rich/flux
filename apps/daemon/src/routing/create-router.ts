@@ -14,10 +14,10 @@ import { routerOverride } from './router-override.ts';
 import { routingGate } from './routing-gate.ts';
 import type { PartsOptions } from './turn-sources.ts';
 
-// The router (ADR 0042 § 5): reads every logged event and, when a routed session raises an ask or
-// ends a turn, writes the outcome into its managers' inboxes with a `routed` event per entry.
-// Delivery is S2-12's. With the chain gate closed it reads and writes nothing, and `judge` leaves
-// the notifier flat; with routing on it is § 13's phone rule (phone-rule.ts).
+// The router (ADR 0042 § 5): reads every logged event and, when a routed session ends a turn,
+// writes the outcome into its managers' inboxes with a `routed` event per entry. Delivery is
+// S2-12's. With the chain gate closed it reads and writes nothing, and `judge` leaves the notifier
+// flat; with routing on it is § 13's phone rule (phone-rule.ts).
 
 export interface Router extends RouterOverride {
   // The daemon's event sink and its chain-gate override; until then the router reads nothing.
@@ -44,25 +44,14 @@ export interface Router extends RouterOverride {
   // The session's agent was closed (any close, an idle one's included): nothing it was sent will
   // be taken now, so its tally goes.
   closed: (session: string) => void;
-  // The session was archived or unarchived: its § 19 and § 5 marks go (create-routing-marks.ts),
-  // and what the router held of it in memory, as on a close.
+  // The session was archived or unarchived: its § 5 marks go (create-routing-marks.ts), and what
+  // the router held of it in memory, as on a close.
   forget: (session: string) => void;
-  // The daemon started (§ 12): § 6's late completion judges the turns recorded before it, but
-  // for managers above a session it caught mid-turn (`interrupted`).
-  started: (interrupted: readonly string[]) => void;
-  // The daemon is stopping: what the closes would drop is kept for the next start.
-  stopping: () => void;
   // Writes notes about the session into their managers' inboxes (an operator hold's end, § 5).
   note: (child: string, notes: Parameters<Parts['write']>[1]['notes']) => void;
-  // What kept the session active under § 4's quiet test has ended (an operator hold, § 5): a
-  // routed captain now quiet raises its `idle` (§ 22).
-  quietChanged: (session: string) => void;
-  // The session's process exited, `caused` by an interrupt or a close, or not: only the current
-  // process's tasks count (§ 4), and one that ends by itself raises a pending `idle` (§ 22).
+  // The session's process exited, `caused` by an interrupt or a close, or not (the router no longer
+  // reads it): only the current process's tasks count (§ 4).
   exited: (session: string, caused: boolean) => void;
-  // A manager is about to close or `/clear` the session: that close makes no entry for it (§ 19).
-  // Null when the close has finished.
-  closing: (session: string, manager: string | null) => void;
   // Whether the event reaches the phone, for the notifier, before the router reads it (§ 13).
   judge: Parts['judge'];
   // Whether the session, routing being on, has a live `chain` ancestor (§ 22): its agent's push
@@ -74,28 +63,16 @@ export interface RouterOptions extends Pick<
   PartsOptions,
   'log' | 'inbox' | 'reports' | 'marks' | 'stormDue'
 > {
-  // The sessions subscribed to a PR (ADR 0063 § 7, `pr_watch`); none when absent.
-  subscribed?: PartsOptions['subscribed'];
   sessions: SessionStore;
   settings: { get: () => FluxSettings; getRouting: () => boolean };
   newId?: () => string;
-  // § 4's operator hold (hold/create-holds.ts); none when absent. The clock and timers § 22's late `idle` uses.
+  // § 4's operator hold (hold/create-holds.ts); none when absent. The clock § 4's open tasks and
+  // § 6's digest flush read.
   held?: PartsInput['held'];
   now?: () => number;
-  schedule?: PartsInput['schedule'];
   // § 10's push folding, shared with delivery (open-routing.ts).
   fold?: NonNullable<RouterOverrideOptions['fold']>;
 }
-
-const realSchedule: PartsInput['schedule'] = (run, ms) => {
-  const handle = setTimeout(run, Math.max(0, ms));
-  handle.unref();
-  return {
-    cancel: () => {
-      clearTimeout(handle);
-    },
-  };
-};
 
 // Never thrown into the event path, a timer or the supervisor's exit: a routing fault loses one
 // outcome, not the session or the daemon. `what` names it in the log.
@@ -106,52 +83,6 @@ const safely = (what: string, run: () => void): void => {
     console.error(`flux daemon: ${what}: routing failed: ${String(error)}`);
   }
 };
-
-// § 4's hold and § 22's clock and timers; a timer that fires once the gate has closed, or
-// routing is off, does nothing.
-const quietOptions = (options: RouterOptions, open: () => boolean) => {
-  const schedule = options.schedule ?? realSchedule;
-  return {
-    held: options.held ?? ((): boolean => false),
-    now: options.now ?? Date.now,
-    schedule: (run: () => void, ms: number) =>
-      schedule(() => {
-        if (open()) safely('an idle timer', run);
-      }, ms),
-  };
-};
-
-// § 4's, § 22's and a start's calls from outside the event path, each only with the gate open.
-const quietCalls = (
-  parts: Parts,
-  open: () => boolean,
-): Pick<Router, 'quietChanged' | 'exited' | 'closing' | 'started' | 'stopping'> => ({
-  stopping: parts.stopping,
-  started: (interrupted) => {
-    if (open())
-      safely('a start', () => {
-        parts.started(interrupted);
-      });
-  },
-  quietChanged: (session) => {
-    if (open())
-      safely(`session ${session}`, () => {
-        parts.quietChanged(session);
-      });
-  },
-  exited: (session, caused) => {
-    if (open())
-      safely(`session ${session}`, () => {
-        parts.exited(session, caused);
-      });
-  },
-  closing: (session, manager) => {
-    if (open())
-      safely(`session ${session}`, () => {
-        parts.closing(session, manager);
-      });
-  },
-});
 
 const audit = new Set(['routed', 'wake', 'escalated']);
 
@@ -180,22 +111,37 @@ const contextCalls = (
   };
 };
 
+// The supervisor's and the send path's calls about one session, each only with the gate open.
+const sessionCalls = (
+  parts: Parts,
+  open: () => boolean,
+): Pick<Router, 'exited' | 'interrupted' | 'limited'> => ({
+  exited: (session) => {
+    if (open()) parts.exited(session);
+  },
+  interrupted: (session) => {
+    if (open()) parts.interrupted(session);
+  },
+  limited: (session, since) => {
+    if (open()) parts.limited(session, since);
+  },
+});
+
 export const createRouter = (options: RouterOptions): Router => {
   let sinks: RouterSinks | null = null;
   const open = (): boolean => sinks !== null && routingGate.on(sinks, options.settings);
   const parts = routeParts({
     ...options,
-    ...quietOptions(options, open),
+    held: options.held ?? ((): boolean => false),
+    now: options.now ?? Date.now,
     newId: options.newId ?? ((): string => randomBytes(4).toString('hex')),
     emit: (event) => sinks?.emit(event),
     tree: () => treeIndex(options.sessions),
     covers: (manager, session) => chainScope.covers(options.sessions, manager, session),
-    subscribed: options.subscribed ?? ((): boolean => false),
   });
   const overrides = routerOverride({ ...options, parts, live: open, sinks: () => sinks });
   return {
     ...overrides,
-    ...quietCalls(parts, open),
     ...contextCalls(options, parts, open),
     connect: (given) => {
       sinks = given;
@@ -206,16 +152,11 @@ export const createRouter = (options: RouterOptions): Router => {
         parts.observe(event);
       });
     },
-    interrupted: (session) => {
-      if (open()) parts.interrupted(session);
-    },
+    ...sessionCalls(parts, open),
     closed: parts.closed,
     forget: (session) => {
       options.marks.forget(session);
       parts.closed(session);
-    },
-    limited: (session, since) => {
-      if (open()) parts.limited(session, since);
     },
     note: (child, notes) => {
       if (open())

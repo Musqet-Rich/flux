@@ -21,8 +21,7 @@ import { openRouting } from './routing/open-routing.ts';
 // children reported (§ 6), and the chain managers' inboxes (§ 7) with the router that fills them
 // (§ 5) and the delivery that empties them into wakes (§§ 7–8, routing/open-routing.ts), and the tree
 // rows' attention data with the § 6 counters (§ 17), each connected to the daemon's sinks once
-// they exist (create-daemon.ts). The router reads a `pr_watch` row as the session subscribed to
-// a PR (ADR 0063 § 7), whose idle is then digest.
+// they exist (create-daemon.ts).
 
 export interface ManagerStores extends Routing {
   held: HeldStore;
@@ -50,12 +49,10 @@ export const openManagerStores = (
   const reports = createReportStore(db);
   const attention = createAttention({ db, sessions: base.sessions });
   const waits = createSessionWaits();
-  const watched = db.prepare('SELECT 1 FROM pr_watch WHERE session = ? LIMIT 1');
-  const subscribed = (session: string): boolean => watched.get(session) !== undefined;
   return {
     held: createHeldStore(db),
     reports,
-    ...openRouting(db, { ...base, reports, subscribed }),
+    ...openRouting(db, { ...base, reports }),
     attention,
     lastReports: attention.lastReports,
     openAuto: (settings) => createAutoCompact({ db, sessions: base.sessions, settings }),

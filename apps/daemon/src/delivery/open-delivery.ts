@@ -14,9 +14,7 @@ export interface OpenedDelivery {
   restart: ReturnType<typeof settleRestart>;
 }
 
-export const openDelivery = (
-  options: Omit<DeliveryOptions, 'pause'> & { recheck?: (interrupted: readonly string[]) => void },
-): OpenedDelivery => {
+export const openDelivery = (options: Omit<DeliveryOptions, 'pause'>): OpenedDelivery => {
   const pause = restartPause(options.db);
   const delivery = createDelivery({ ...options, pause });
   const restart = settleRestart({ ...options, pause, delivery });

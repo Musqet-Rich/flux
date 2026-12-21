@@ -18,8 +18,8 @@ import { digestFlush } from './digest-flush.ts';
 // delivery that empties them into wakes (§§ 7–8), flushing digests as they come due (§ 6), and
 // the operator holds (§ 5), which the router's quiet test and delivery's gate read. Router and
 // delivery send entries to the phone (§§ 10, 15) through one fold, so escalations from either
-// within a minute go as one follow-up. A hold's end writes its notes through the router, tells the
-// idle lane, and lets delivery try again. Delivery is opened with a start's routing work and the
+// within a minute go as one follow-up. A hold's end writes its notes through the router and lets
+// delivery try again. Delivery is opened with a start's routing work and the
 // deliveries pause it may set (§ 12, open-delivery.ts).
 
 export interface Routing {
@@ -61,12 +61,10 @@ export const openRouting = (
     held: holds.held,
   });
   const flush = digestFlush({ ...base, inbox, now: Date.now });
-  const recheck = router.started;
-  const opened = openDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass, recheck });
+  const opened = openDelivery({ ...base, inbox, db, flush, fold, hold: holds.pass });
   const { delivery, pause, restart } = opened;
   after.ended = (session, notes) => {
     router.note(session, notes);
-    router.quietChanged(session);
     delivery.holdEnded(session);
   };
   // Every agent exit the supervisor reports reaches delivery too: a crash a nudge sequence carries

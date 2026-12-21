@@ -4,6 +4,7 @@ import type { PhoneJudge } from './phone-rule.ts';
 import { phoneRule } from './phone-rule.ts';
 import type { OpenTurn } from './phone-verdict.ts';
 import { replyQuestion } from '../reply-question.ts';
+import { legacyNotify } from './legacy-notify.ts';
 import { relayMarks } from './relay-marks.ts';
 import { routeTurn } from './route-turn.ts';
 import type { PartsOptions } from './turn-sources.ts';
@@ -33,7 +34,7 @@ export const phoneParts = (
       notifies,
       pushed,
       asks,
-      outcome: () => routeTurn.outcome(o, session, t),
+      outcome: () => legacyNotify.of(routeTurn.outcome(o, session, t), t),
     };
   };
   return {

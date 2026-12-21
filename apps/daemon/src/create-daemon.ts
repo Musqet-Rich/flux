@@ -169,7 +169,6 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   // `services.close` stops it before the database closes.
   parts.services.prPoller.halt();
   parts.services.delivery.stop();
-  parts.services.router.stopping();
   parts.services.holds.stop();
   parts.services.compacts.stop();
   parts.shell.stopAll();

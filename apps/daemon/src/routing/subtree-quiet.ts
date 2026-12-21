@@ -5,8 +5,7 @@ import type { InboxStore } from './create-inbox-store.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
 import { digestFlush } from './digest-flush.ts';
 
-// § 4's quiet test (ADR 0042), for one session and for a `chain` manager's subtree, and § 6's
-// "nothing due" for a manager's own inbox. A session is quiet when it is neither running nor
+// § 4's quiet test (ADR 0042), for one session and for a `chain` manager's subtree. A session is quiet when it is neither running nor
 // waiting on an ask, is under no send hold, and has no open background task that still counts
 // (open-tasks.ts). A manager's subtree is quiet when every descendant is, and no descendant
 // manager has a waking entry queued, or (given `flush`) a digest flush due, which wakes it as
@@ -60,14 +59,7 @@ const quiet = (
 ): boolean =>
   descendants(tree, session).every((d) => !active(d, probe) && !due(inbox, d, extra.flush));
 
-// No waking entry queued or in flight, no digest in flight, and no digest flush due.
-const nothingDue = (o: DigestFlushOptions, manager: string): boolean =>
-  o.inbox
-    .entries(manager, ['queued', 'in_flight'])
-    .every((e) => !e.waking && e.state === 'queued') && !digestFlush(o).due(manager);
-
 export const subtreeQuiet: {
   quiet: typeof quiet;
   active: typeof active;
-  nothingDue: typeof nothingDue;
-} = { quiet, active, nothingDue };
+} = { quiet, active };

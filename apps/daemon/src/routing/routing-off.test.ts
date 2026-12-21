@@ -6,7 +6,7 @@ import { createPushFold } from './create-push-fold.ts';
 
 // ADR 0042 § 15's `routing: off`, over the real stores. Tree: fm > g, g2; g > c, c2, o; f flat.
 
-const blocked = { level: 'blocked' as const, summary: 'status: s / needs: a key / next: n' };
+const blocked = { kind: 'blocked' as const, needs: 'manager' as const, status: 's', next: 'n' };
 
 const rows = (t: RouterHarness, manager: string) =>
   t.entries(manager).map((e) => [e.child, e.kind, e.waking, e.state]);
@@ -33,7 +33,7 @@ const switchTo = (t: RouterHarness, on: boolean): void => {
 
 test('off pushes waking entries now, drops queued digest, and re-arms routed sessions', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   t.router.contextHigh('c2', 'red', 310_000);
   toldAll(t, ['c', 'c2', 'g', 'f']);
   switchTo(t, false);
@@ -65,17 +65,17 @@ test('its pushes fold with § 10’s: the first goes now, the rest a minute late
 test('while off nothing is routed; back on, only new events are', () => {
   const t = routerHarness();
   switchTo(t, false);
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   expect([rows(t, 'g'), t.router.contextHigh('c', 'red', 310_000)]).toEqual([[], false]);
   switchTo(t, true);
-  t.turn('c2', { notifies: [blocked] });
+  t.turn('c2', { reports: [blocked] });
   expect(rows(t, 'g')).toEqual([['c2', 'blocked', true, 'queued']]);
 });
 
 test('a phone push honours the notify toggles', () => {
   const t = routerHarness();
   t.settings.set({ notifyOnAsk: false });
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   switchTo(t, false);
   expect([rows(t, 'g'), t.pushes]).toEqual([[['c', 'blocked', true, 'escalated']], []]);
 });
@@ -101,7 +101,7 @@ test('a waking context-high is escalated but never pushed, and is re-armed', () 
 
 test('switching forgets a turn seen in part', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked], end: 'open' });
+  t.turn('c', { reports: [blocked], end: 'open' });
   switchTo(t, false);
   switchTo(t, true);
   t.finish('c');

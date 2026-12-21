@@ -8,8 +8,8 @@ import { DaemonError } from '../daemon-error.ts';
 // the field marshal, a detach and a re-parent, and § 20's drop rule on `contextNotified`. Tree:
 // fm > g, g2; g > c, c2, o; f flat.
 
-const blocked = { level: 'blocked' as const, summary: 'status: s / needs: a key / next: n' };
-const done = { level: 'done' as const, summary: 'status: s / needs: none / next: n' };
+const blocked = { kind: 'blocked' as const, needs: 'manager' as const, status: 's', next: 'n' };
+const done = { kind: 'done' as const, needs: 'none' as const, status: 's', next: 'n' };
 
 const rows = (t: RouterHarness, manager: string) =>
   t.entries(manager).map((e) => [e.child, e.kind, e.state]);
@@ -44,7 +44,7 @@ const captain = (t: RouterHarness, session: string): void => {
 
 test('archiving a captain drops the entries about it with a note, and re-arms its context', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   red(t, 'c');
   archive(t, 'c');
   expect(rows(t, 'g')).toEqual([
@@ -52,7 +52,7 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
     ['c', 'note', 'queued'],
   ]);
   expect(t.entries('g')[1]?.text).toBe(
-    'archived by the operator; 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
+    'archived by the operator; 1 undelivered entry about it dropped | (1) blocked: blocked (needs: you): s / next: n',
   );
   expect(notified(t, 'c')).toBe('high');
 });
@@ -62,8 +62,8 @@ test('archiving a captain drops the entries about it with a note, and re-arms it
 // the Director gets a note for each, carrying what was dropped, so no report goes unread.
 test('archiving a general moves its inbox to the field marshal and its captains to Unassigned', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
-  t.turn('g', { provenance: ['wake'], notifies: [done] });
+  t.turn('c', { reports: [blocked] });
+  t.turn('g', { provenance: ['wake'], reports: [done] });
   red(t, 'o');
   archive(t, 'g');
   expect(rows(t, 'fm')).toEqual([
@@ -75,13 +75,13 @@ test('archiving a general moves its inbox to the field marshal and its captains 
     ['o', 'note', 'queued'],
   ]);
   expect(t.entries('fm')[3]?.text).toBe(
-    'c goes to Unassigned (was under g); 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
+    'c goes to Unassigned (was under g); 1 undelivered entry about it dropped | (1) blocked: blocked (needs: you): s / next: n',
   );
   expect(t.entries('fm')[4]?.text).toBe('c2 goes to Unassigned (was under g)');
   expect(rows(t, 'g')).toEqual([]);
   expect(['c', 'c2', 'o'].map((s) => parentOf(t, s))).toEqual([null, null, null]);
   expect(t.entries('fm')[2]?.text).toBe(
-    'archived by the operator; its inbox moves to you; 1 undelivered entry about it dropped | (1) done: status: s / needs: none / next: n',
+    'archived by the operator; its inbox moves to you; 1 undelivered entry about it dropped | (1) done: done (needs: none): s / next: n',
   );
   expect(notified(t, 'o')).toBe('high');
   // Their "was under X" hint (§ 15); a parent again clears it.
@@ -93,7 +93,7 @@ test('archiving a general moves its inbox to the field marshal and its captains 
 test('archiving the field marshal escalates its inbox and orphans its generals', () => {
   const t = routerHarness();
   captain(t, 'k');
-  t.turn('g', { provenance: ['wake'], notifies: [done] });
+  t.turn('g', { provenance: ['wake'], reports: [done] });
   t.router.contextHigh('k', 'red', 310_000);
   red(t, 'k');
   archive(t, 'fm');
@@ -120,9 +120,9 @@ test('archiving the field marshal escalates its inbox and orphans its generals',
 
 test('a detach drops the entries about it; a re-parent drops only its context-high', () => {
   const t = routerHarness();
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   t.router.contextHigh('c2', 'red', 310_000);
-  t.turn('c2', { notifies: [blocked] });
+  t.turn('c2', { reports: [blocked] });
   red(t, 'c2');
   t.router.detaching('c', null);
   t.router.detaching('c2', 'g2');
@@ -133,7 +133,7 @@ test('a detach drops the entries about it; a re-parent drops only its context-hi
     ['c', 'note', 'queued'],
   ]);
   expect(t.entries('g')[3]?.text).toBe(
-    'detached by the operator; 1 undelivered entry about it dropped | (1) blocked: status: s / needs: a key / next: n',
+    'detached by the operator; 1 undelivered entry about it dropped | (1) blocked: blocked (needs: you): s / next: n',
   );
   expect(notified(t, 'c2')).toBe('high');
 });
@@ -161,7 +161,7 @@ test('archiving the field marshal re-arms a captain whose context-high it held, 
 test('archiving an orphaned general sends its captains to Unassigned and its inbox to the phone', () => {
   const t = routerHarness();
   archive(t, 'fm');
-  t.turn('c', { notifies: [blocked] });
+  t.turn('c', { reports: [blocked] });
   archive(t, 'g');
   expect([['c', 'c2', 'o'].map((s) => parentOf(t, s)), rows(t, 'g')]).toEqual([
     [null, null, null],

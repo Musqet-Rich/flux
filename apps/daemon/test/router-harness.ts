@@ -1,4 +1,4 @@
-import type { FluxEvent, SessionState } from '@flux/protocol';
+import type { FluxEvent, ReportFields, SessionState } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import type { EventLog } from '../src/create-event-log.ts';
@@ -31,7 +31,10 @@ export type Send = ((session: string) => number) & { from: SendFrom };
 export interface Turn {
   provenance?: string[];
   writes?: Send[];
+  // An older build's notifies: the phone rule reads them, routing never does (ADR 0063 slice 9).
   notifies?: { level: 'info' | 'done' | 'blocked'; summary: string }[];
+  // The turn's flux_report calls (ADR 0063 § 4), in order, after its notifies.
+  reports?: ReportFields[];
   replies?: string[];
   end?: 'idle' | 'crash' | 'close' | 'open';
 }
@@ -182,6 +185,7 @@ const driver = ({ log, sessions, stores, router, emit }: Wiring) => {
     setState(session, 'running');
     append(session, 'turn.started', { provenance: t.provenance ?? [] });
     for (const n of t.notifies ?? []) append(session, 'notify', n);
+    for (const r of t.reports ?? []) append(session, 'report', r);
     for (const text of t.replies ?? []) append(session, 'msg.assistant', { text });
     ends[t.end ?? 'idle'](session);
   };
@@ -214,9 +218,8 @@ const inboxMoves = (
   },
 });
 
-// `quiet`: § 4's hold and § 22's clock and timers, when a test drives them; § 10's push fold; the
-// sessions subscribed to a PR (ADR 0063 § 7).
-type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'schedule' | 'fold' | 'subscribed'>;
+// `quiet`: § 4's hold and the clock, when a test drives them; § 10's push fold.
+type QuietOptions = Pick<RouterOptions, 'held' | 'now' | 'fold'>;
 
 // The daemon's router (`own`), or one built over the stores' inbox and reports, with its own
 // marks and ids.
@@ -226,7 +229,7 @@ const routerOf = (
   quiet: QuietOptions,
   own: boolean,
 ): Router => {
-  // The daemon's router runs its own clock, timers and waits: a test's would be ignored.
+  // The daemon's router runs its own clock: a test's would be ignored.
   if (own && Object.keys(quiet).length > 0) throw new TypeError('`own` takes no quiet options');
   if (own) return w.stores.router;
   let id = 0;
