@@ -1,61 +1,106 @@
-import type { FileStatus } from '@flux/protocol';
+import type { FileStatus, FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import type { SessionRecord } from '../create-session-store.ts';
-import { prCache } from '../pr-cache.ts';
-import { prPollerBaseline } from '../pr-poller-baseline.ts';
+import type { PrSighting } from '../pr-known.ts';
 import type { PrState } from '../pr-poller-parse.ts';
 import type { PrRef } from '../pr-poller-ref.ts';
+import { prPollerRef } from '../pr-poller-ref.ts';
 import { unfinishedWork } from './unfinished-work.ts';
 
-// What refuses a fresh send (ADR 0063 § 13.4), read from a real PR cache: uncommitted changes, and
-// each PR the Builder published that is still open. A PR it only asked about, or one closed or
-// merged, never counts.
+// What refuses a fresh send (ADR 0063 § 13.4): uncommitted changes, and each PR the Builder
+// published (a `pr.published` in its own log, kept through an archive) that is still open, by the
+// poller's read, else the last GitHub gave, else its log. A PR it only asked about has no
+// `pr.published` and never counts. The worktree is this directory, so it is on disk.
 
-const record = { session: 'b1', worktree: '/w/b1' } as SessionRecord;
-const ref = (number: number): PrRef => ({ owner: 'o', name: 'n', number });
-const stateOf = (number: number, state: string) => ({ number, state }) as PrState;
+const record = { session: 'b1', worktree: import.meta.dirname } as SessionRecord;
 
-const setup = (files: number) => {
-  const prs = prCache({ put: () => {}, drop: () => {} });
-  const status = (): Promise<FileStatus[]> =>
-    Promise.resolve(
-      Array.from({ length: files }, (_, i): FileStatus => ({ path: `f${String(i)}`, status: 'M' })),
-    );
-  const causes = () => unfinishedWork.causes({ git: { status }, prs }, record);
-  return { prs, causes };
-};
+const event = (type: string, payload: object): FluxEvent => ({
+  session: 'b1',
+  seq: 1,
+  ts: '2026-12-21T00:00:00Z',
+  type,
+  payload,
+});
+const published = (n: number): FluxEvent =>
+  event('pr.published', {
+    provider: 'github',
+    url: `https://github.com/o/n/pull/${String(n)}`,
+    repo: 'o/n',
+    identifier: String(n),
+    action: 'created',
+  });
+const merged = (n: number): FluxEvent =>
+  event('pr.changed', { repo: 'o/n', number: n, url: 'u', change: 'merged', headSha: 'h' });
+
+const stateOf = (state: string) => ({ state }) as PrState;
+
+interface Setup {
+  files?: number;
+  events?: FluxEvent[];
+  polled?: Record<number, string>;
+  known?: Record<number, PrSighting>;
+  worktree?: string;
+}
+
+const causes = ({ files = 0, events = [], polled = {}, known = {}, worktree }: Setup) =>
+  unfinishedWork.causes(
+    {
+      git: {
+        status: () =>
+          Promise.resolve(
+            Array.from({ length: files }, (_, i): FileStatus => ({
+              path: `f${String(i)}`,
+              status: 'M',
+            })),
+          ),
+      },
+      log: { prHistory: () => events },
+      state: (ref: PrRef) =>
+        polled[ref.number] === undefined ? undefined : stateOf(polled[ref.number] ?? ''),
+      known: (ref: PrRef) => known[ref.number],
+    },
+    worktree === undefined ? record : { ...record, worktree },
+  );
 
 test('a clean worktree with no PR of its own refuses nothing', async () => {
-  const { causes } = setup(0);
-  await expect(causes()).resolves.toEqual([]);
+  await expect(causes({})).resolves.toEqual([]);
 });
 
 test('uncommitted changes are named with their count', async () => {
-  await expect(setup(1).causes()).resolves.toEqual(['its worktree has 1 uncommitted change']);
-  await expect(setup(3).causes()).resolves.toEqual(['its worktree has 3 uncommitted changes']);
+  await expect(causes({ files: 1 })).resolves.toEqual(['its worktree has 1 uncommitted change']);
+  await expect(causes({ files: 3 })).resolves.toEqual(['its worktree has 3 uncommitted changes']);
 });
 
-test('an open PR it published is named; one it only asked about is not', async () => {
-  const { prs, causes } = setup(0);
-  prs.watch('b1', ref(1), prPollerBaseline.empty());
-  prs.put(ref(1), stateOf(1, 'OPEN'));
-  prs.watch('b1', ref(2), prPollerBaseline.empty(), '2026-12-21T00:00:00Z');
-  prs.put(ref(2), stateOf(2, 'OPEN'));
-  // Another session's PR is not this one's work.
-  prs.watch('b2', ref(3), prPollerBaseline.empty());
-  await expect(causes()).resolves.toEqual(['it published 1 open PR: o/n#1']);
-});
-
-test('a PR the poller has not read yet counts as open; a merged or closed one does not', async () => {
-  const { prs, causes } = setup(2);
-  prs.watch('b1', ref(4), prPollerBaseline.empty());
-  prs.watch('b1', ref(5), prPollerBaseline.empty());
-  prs.put(ref(5), stateOf(5, 'MERGED'));
-  prs.watch('b1', ref(6), prPollerBaseline.empty());
-  prs.put(ref(6), stateOf(6, 'CLOSED'));
-  await expect(causes()).resolves.toEqual([
-    'its worktree has 2 uncommitted changes',
-    'it published 1 open PR: o/n#4',
+test('an open PR it published is named, by the poller’s read or the last GitHub gave', async () => {
+  const events = [published(1), published(2), published(1)];
+  const known = { 2: { state: stateOf('OPEN'), at: 't' } };
+  await expect(causes({ events, polled: { 1: 'OPEN' }, known })).resolves.toEqual([
+    'it published 2 open PRs: o/n#1, o/n#2',
   ]);
+});
+
+test('a merged, closed or gone PR does not count; one never read counts unless its log ended it', async () => {
+  const events = [published(3), published(4), published(5), published(6), published(7), merged(7)];
+  const known = {
+    4: { state: stateOf('CLOSED'), at: 't' },
+    5: { state: null, at: 't' },
+    // GitHub refused to say (SSO): not known gone, so the log decides.
+    6: { state: null, at: 't', refused: 'FORBIDDEN' },
+  };
+  await expect(causes({ files: 2, events, polled: { 3: 'MERGED' }, known })).resolves.toEqual([
+    'its worktree has 2 uncommitted changes',
+    'it published 1 open PR: o/n#6',
+  ]);
+});
+
+test('a worktree gone from disk is refused as the unarchive refuses it', async () => {
+  await expect(causes({ worktree: '/nonexistent/flux-worktree' })).rejects.toMatchObject({
+    code: 'not_found',
+  });
+});
+
+test('publishedIn lists each published PR once', () => {
+  const refs = unfinishedWork.publishedIn([published(1), merged(1), published(1)]);
+  expect(refs.map((r) => prPollerRef.key(r))).toEqual(['o/n#1']);
 });

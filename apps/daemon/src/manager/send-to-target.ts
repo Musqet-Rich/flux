@@ -49,7 +49,7 @@ export const sendToTarget = async (
   const how = `${revived ? 'revived; ' : ''}${request.fresh === true ? 'fresh; ' : ''}`;
   if (clearing && cleared !== undefined) {
     audit(live.session, 'send', `${how}${clipLine(text)}`);
-    return { seq: cleared.seq };
+    return resultOf(options, request, live.session, { seq: cleared.seq, revived, held: false });
   }
   if (compactTarget.isCompact(text)) return compactTarget.compactTo(options, request, live, audit);
   const supervisor = options.supervisor(live);

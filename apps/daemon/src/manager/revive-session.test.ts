@@ -53,6 +53,22 @@ test('at the cap of 8 a revive is refused and the Builder stays archived', async
   expect(sessions.get('b2')).toMatchObject({ archived: true, parent: 'lead' });
 });
 
+test('two revives at once for the last place: one comes back, the other is refused, none Unassigned', async () => {
+  const { sessions, revive } = setup();
+  const both = await Promise.allSettled([revive('b1'), revive('b2')]);
+  expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+  expect(sessions.get('b1')).toMatchObject({ archived: false, parent: 'lead' });
+  expect(sessions.get('b2')).toMatchObject({ archived: true, parent: 'lead' });
+});
+
+test('a Builder its tier no longer allows there is refused, not sent to Unassigned', async () => {
+  const { add, sessions, revive } = setup();
+  // A v1.8.0 Builder straight under the Director (ADR 0063 § 1).
+  add('old', { parent: 'dir' }, true);
+  await expect(revive('old')).rejects.toThrow(/opens Leads only/u);
+  expect(sessions.get('old')).toMatchObject({ archived: true, parent: 'dir' });
+});
+
 test('under an archived parent there is no cap to meet: it comes back as the unarchive places it', async () => {
   const { add, sessions, revive } = setup();
   add('gone', { ...chain, parent: 'dir' }, true);

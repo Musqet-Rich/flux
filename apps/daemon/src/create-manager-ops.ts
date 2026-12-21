@@ -25,7 +25,8 @@ type ManagerOps = Pick<
   | 'getAgents'
   | 'chainOpen'
   | 'resolveRepo'
->;
+> &
+  Required<Pick<ManagerControlOptions, 'unarchiveSession'>>;
 
 export const createManagerOps = (
   getCtx: () => HandlerContext,

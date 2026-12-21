@@ -20,12 +20,15 @@ interface Setup {
   full?: boolean;
   // Leave the reuse ops out, as tests that skip them do.
   bare?: boolean;
+  // Sessions with a turn in flight.
+  busy?: string[];
 }
 
 const supervisor =
-  (steps: string[]) =>
+  (steps: string[], busy: string[]) =>
   (record: SessionRecord): SessionSupervisor =>
     ({
+      state: () => (busy.includes(record.session) ? 'running' : 'idle'),
       send: (text: string) => {
         steps.push(`send ${record.session}: ${text}`);
         return Promise.resolve(9);
@@ -49,21 +52,24 @@ const reuseOps = (sessions: SessionStore, steps: string[], causes: string[], ful
   },
 });
 
-const setup = ({ causes = [], full = false, bare = false }: Setup = {}) => {
+const setup = ({ causes = [], full = false, bare = false, busy = [] }: Setup = {}) => {
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
   sessions.create({ ...base, session: 'mgr', worktree: '/w/mgr', manager: true });
   sessions.create({ ...base, session: 'b1', worktree: '/w/b1' });
   sessions.create({ ...base, session: 'b2', worktree: '/w/b2' });
-  sessions.create({ ...base, session: 'arch', worktree: '/w/arch' });
-  sessions.setArchived('arch', true);
+  // `arch` is mgr's own archived Builder; `other` another manager's, `boss` a manager.
+  sessions.create({ ...base, session: 'arch', worktree: '/w/arch', opener: 'mgr' });
+  sessions.create({ ...base, session: 'other', worktree: '/w/other', opener: 'mgr2' });
+  sessions.create({ ...base, session: 'boss', worktree: '/w/boss', opener: 'mgr', manager: true });
+  for (const archived of ['arch', 'other', 'boss']) sessions.setArchived(archived, true);
   const steps: string[] = [];
   const reuse = reuseOps(sessions, steps, causes, full);
   const handle = createControlHandler({
     log,
     sessions,
-    supervisor: supervisor(steps),
+    supervisor: supervisor(steps, busy),
     emit: () => {},
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
@@ -153,9 +159,34 @@ test('a bare slash command revives nothing, and fresh with /compact is refused',
   expect(steps).toEqual([]);
 });
 
+test('fresh is refused while the target has a turn in flight, naming it with the rest', async () => {
+  const { send, steps } = setup({
+    busy: ['b1'],
+    causes: ['its worktree has 1 uncommitted change'],
+  });
+  await expect(send('b1', 'next', true)).rejects.toThrow(
+    /^fresh refused for session b1: it is running; its worktree has 1 uncommitted change\./u,
+  );
+  await expect(send('b1', 'carry on')).resolves.toEqual({ seq: 9 });
+  expect(steps).toEqual(['check b1', 'send b1: carry on']);
+});
+
+test('a send revives only an archived Builder of the caller’s own', async () => {
+  const { send, sessions, steps } = setup();
+  const refusals = ['other', 'boss'].map(async (target) => {
+    await expect(send(target, 'back')).rejects.toThrow(
+      /revives only an archived Builder of your own/u,
+    );
+    await expect(send(target, 'back', true)).rejects.toThrow(/revives only an archived Builder/u);
+  });
+  await Promise.all(refusals);
+  expect([sessions.get('other').archived, sessions.get('boss').archived]).toEqual([true, true]);
+  expect(steps).toEqual([]);
+});
+
 test('a fresh /clear clears once and sends nothing', async () => {
   const { send, steps } = setup();
-  await expect(send('b1', '/clear', true)).resolves.toEqual({ seq: 7 });
+  await expect(send('b1', '/clear', true)).resolves.toEqual({ seq: 7, fresh: true });
   expect(steps).toEqual(['check b1', 'clear b1']);
 });
 

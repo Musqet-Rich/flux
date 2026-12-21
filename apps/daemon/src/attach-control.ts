@@ -8,7 +8,8 @@ import { createManagerOps } from './create-manager-ops.ts';
 import type { PrControlOptions } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 import type { HandlerContext } from './handler-context.ts';
-import { unfinishedWork } from './manager/unfinished-work.ts';
+import type { ReuseSources } from './manager/reuse-ops.ts';
+import { reuseOps } from './manager/reuse-ops.ts';
 import { scriptSend } from './script-send.ts';
 import { scriptSessions } from './script-sessions.ts';
 import { scriptWait } from './script-wait.ts';
@@ -39,16 +40,21 @@ export interface AttachControlOptions extends Omit<
 > {
   dataDir: string;
   ctx: () => HandlerContext;
-  prPoller: PrControlOptions['prPoller'];
+  prPoller: PrControlOptions['prPoller'] & ReuseSources['prPoller'];
 }
 
 export const attachControl = (options: AttachControlOptions): AttachedControl => {
   const { dataDir, ctx, prPoller, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
-  // A fresh send's refusal (ADR 0063 § 13.4) reads the worktree and the PRs the poller holds.
-  const unfinished = unfinishedWork.of(() => ctx().git, prPoller.cache);
-  const managed = { ...handler, ...managerOps, unfinished };
+  // Builder reuse (ADR 0063 § 13) reads the worktree and the PRs, and re-watches them on a revive.
+  const reuse = reuseOps({
+    git: () => ctx().git,
+    log: options.log,
+    prPoller,
+    unarchive: managerOps.unarchiveSession,
+  });
+  const managed = { ...handler, ...managerOps, ...reuse };
   const handle = createControlHandler(managed);
   const prs = { prPoller, log: options.log };
   const socket = createControlSocket({
