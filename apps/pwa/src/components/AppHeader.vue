@@ -17,9 +17,9 @@ import UnknownDevice from './UnknownDevice.vue';
 // Then the resource meter (ADR 0063 § 15), the command runner, help and settings buttons;
 // under it, the banners for an open daemon that no longer knows this device, for an app older
 // than the daemon and for a daemon older than the app (whose Update opens settings). It owns
-// the help modal its button opens, a created help session coming out as a `select`. Its own component
-// so Shell keeps its dependency budget; `screen` is the route name, so the runner and settings
-// buttons can show which of them is open.
+// the help modal its button opens, a created help session coming out as a `select`. Its own
+// component so Shell keeps its dependency budget; `screen` is the route name, so the runner and
+// settings buttons can show which of them is open.
 
 defineProps<{
   store: Store;

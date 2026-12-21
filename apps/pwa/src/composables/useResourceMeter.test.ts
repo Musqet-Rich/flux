@@ -130,10 +130,11 @@ test('a refused send is dropped and the meter keeps going', async () => {
 test('the store counts live frames and the box receives the sample', async () => {
   const box = await pairedStore([], { 'pwa.sample': () => ({}) });
   expect(box.store.framesSeen()).toBe(0);
-  await box.relay.emit(box.event(1, 'session.state', { state: 'running' }));
-  await box.relay.emit(box.event(2, 'session.state', { state: 'idle' }));
-  // The count is off the reactive state, so wait on what the second event did.
-  await until(() => box.store.state.sessions[0]?.state === 'idle');
+  await box.relay.emit(box.event(1, 'session.state', { state: 'idle' }));
+  await box.relay.emit(box.event(2, 'session.state', { state: 'running' }));
+  // The count is off the reactive state, so wait on what the second event did. The session
+  // starts idle, so only `running` proves the second event landed.
+  await until(() => box.store.state.sessions[0]?.state === 'running');
   expect(box.store.framesSeen()).toBe(2);
   const clock = meterClock();
   const scope = effectScope();

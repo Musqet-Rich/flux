@@ -15,8 +15,9 @@ import type { Store } from '../store/create-store.ts';
 // `pwa.sample` every `sendMs` and on each change of colour, a marks change included. Change
 // sends are at least `holdMs` apart, so a page sitting on a mark cannot flood the box's log: a
 // change inside the hold-off waits for the first reading after it, and is sent then only if the
-// colour still differs from the last one sent. Measure only: nothing here acts on what it sees. A send that fails (offline, or a daemon before the
-// method, which answers `not_found`) is dropped; the meter still shows.
+// colour still differs from the last one sent. Measure only: nothing here acts on what it
+// sees. A send that fails (offline, or a daemon before the method, which answers `not_found`)
+// is dropped; the meter still shows.
 
 const sendMs = 60_000;
 const holdMs = 10_000;
