@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import type { VNode } from 'vue';
-
-import { sharedLinks } from '../markdown/shared-links.ts';
+import { chatLinks } from './chat-links.ts';
 import type { CardView } from './event-view.ts';
 
 // A card row of the timeline (describe-cards.ts): a managed session's report or a session
 // joining the tree. The heading and its marks, the body, then labelled lines. A `rich` card's
 // text (a report's) renders as a reply does, Markdown with the shared folder's paths as links
-// (shared-links.ts); the rest as plain text with its line breaks kept. The row's tone
-// (EventItem.vue's class) colours the edge.
+// (shared-links.ts); the rest as plain text with its line breaks kept, a card naming a session
+// (an open's) linking its body there (chat-links.ts). The row's tone (EventItem.vue's class)
+// colours the edge.
 
 defineProps<{ card: CardView }>();
 
-// A functional component, so the tree is built inside its own render, where the links inject.
-const Rich = (p: { text: string }): VNode => sharedLinks.render(p.text);
+const { RichText, SessionLink } = chatLinks;
 </script>
 
 <template>
@@ -22,12 +20,15 @@ const Rich = (p: { text: string }): VNode => sharedLinks.render(p.text);
       <span class="title">{{ card.title }}</span>
       <span v-for="badge in card.badges" :key="badge" class="badge">{{ badge }}</span>
     </header>
-    <Rich v-if="card.rich" class="body" :text="card.body" />
+    <RichText v-if="card.rich" class="body" :text="card.body" />
+    <p v-else-if="card.session !== undefined" class="body plain">
+      <SessionLink :session="card.session" :label="card.body" />
+    </p>
     <p v-else class="body plain">{{ card.body }}</p>
     <dl v-if="card.lines.length > 0" class="lines">
       <template v-for="line in card.lines" :key="line.label">
         <dt>{{ line.label }}</dt>
-        <dd v-if="card.rich"><Rich :text="line.text" /></dd>
+        <dd v-if="card.rich"><RichText :text="line.text" /></dd>
         <dd v-else class="plain">{{ line.text }}</dd>
       </template>
     </dl>

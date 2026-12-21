@@ -82,6 +82,7 @@ test('an open is one info card naming the role, title, branch and who opened it'
     rich: false,
     badges: [],
     body: 'Fix login',
+    session: 's2',
     lines: [
       { label: 'Branch', text: 'fix' },
       { label: 'Repo', text: '/r' },
@@ -158,7 +159,8 @@ test("a manager's message, a broadcast among them, names its sender; the operato
   const sent = mount(EventItem, {
     props: { event: ev('msg.user', { text: 'Broadcast to 3: rebase', from: 'manager:m1' }) },
   });
-  expect(sent.find('.sender').text()).toBe('From manager session m1');
+  // With no session list provided, the sender is its short id (session-links-rows.test.ts).
+  expect(sent.find('.sender').text()).toBe('From manager m1');
   expect(sent.find('.markdown').text()).toBe('Broadcast to 3: rebase');
   const own = mount(EventItem, {
     props: { event: ev('msg.user', { text: 'hi', from: 'operator' }) },

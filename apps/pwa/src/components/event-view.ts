@@ -33,7 +33,8 @@ export interface EventView {
   task?: string;
   // The message a `user` row answers.
   replyTo?: number;
-  // Who sent a `user` row the operator did not: a manager's message or broadcast (ADR 0063 § 2).
+  // The manager session that sent a `user` row the operator did not: a manager's message or
+  // broadcast (ADR 0063 § 2), named by its title where the row is drawn (session-links.ts).
   sender?: string;
   // The files sent with a `user` row (ADR 0020); `thumbs` has the fetched images by id.
   attachments?: Attachment[];
@@ -59,10 +60,12 @@ export interface PushMark {
 // A card: its heading, the marks beside it (a report's kind and need), its body and labelled
 // lines under it. `rich` text (a report's, the agent's own words) renders as Markdown with the
 // shared folder's paths as links, as a reply does; the rest (an open's names) as plain text.
+// `session` makes the body a link to that session (an open's new session).
 export interface CardView {
   title: string;
   rich: boolean;
   badges: string[];
   body: string;
+  session?: string;
   lines: { label: string; text: string }[];
 }

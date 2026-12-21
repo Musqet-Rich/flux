@@ -46,7 +46,8 @@ const reportCard = (payload: Report): EventView => {
 
 type Open = Extract<KnownEvent, { type: 'open' }>['payload'];
 // `open` lands on the parent's log, so an opener that is that session is named as this one.
-const openCard = (own: string, { tier, title, repo, branch, harness, by }: Open): EventView => {
+const openCard = (own: string, open: Open): EventView => {
+  const { session, tier, title, repo, branch, harness, by } = open;
   const role = named(tiers, tier);
   const opener = by === undefined ? 'you' : by === own ? 'this session' : `manager session ${by}`;
   const lines = [
@@ -55,7 +56,7 @@ const openCard = (own: string, { tier, title, repo, branch, harness, by }: Open)
     { label: 'Agent', text: harness },
     { label: 'Opened by', text: opener },
   ];
-  const card = { title: `Opened ${role}`, rich: false, badges: [], body: title, lines };
+  const card = { title: `Opened ${role}`, rich: false, badges: [], body: title, session, lines };
   return {
     kind: 'card',
     text: `Opened ${role} ${title} on ${branch}`,
