@@ -1,5 +1,6 @@
 import type { InboxStore } from '../routing/create-inbox-store.ts';
 import type { InboxEntry } from '../routing/inbox-entry.ts';
+import { upKinds } from '../routing/up-kinds.ts';
 import type { StormTimer } from './storm-breaker.ts';
 import type { Seen } from './storm-rebuild.ts';
 import { stormRebuild } from './storm-rebuild.ts';
@@ -8,7 +9,8 @@ import { stormRebuild } from './storm-rebuild.ts';
 // entries from it delivered (asks included), or 3 consecutive waking entries from it identical
 // (same kind and line; notes, which the daemon writes, are not the child's and are skipped, and so
 // are quiet entries bound for the digest, such as a monitor's same "no change" info each tick,
-// which cost its manager nothing). For the
+// which cost its manager nothing). A `stuck` or `paused` entry (up-kinds.ts) is the
+// daemon's too, a need gone up a chain: never counted, never demoted. For the
 // 60 minutes after the trip its asks go straight to the phone, its other waking entries drop to
 // digest (again whenever a wake turn sends one back to `queued`), its parent gets one note and the
 // phone one `storm` push (create-storms.ts). When the window ends, the entries it demoted flush:
@@ -64,7 +66,7 @@ interface State {
 const windowMs = 60 * 60_000;
 const deliveredLimit = 20;
 const identical = 3;
-const notes = new Set(['context-high', 'write.dropped', 'note']);
+const notes = new Set(['context-high', 'write.dropped', 'note', ...upKinds]);
 
 // `list` with `seen` added, unless its id is already there, and only what is inside the window.
 const counted = (list: readonly Seen[], seen: Seen): Seen[] =>
@@ -131,7 +133,7 @@ const routed = (s: State, child: string, entry: InboxEntry): void => {
 const count = (s: State, delivered: readonly InboxEntry[]): void => {
   for (const e of delivered) {
     const c = childOf(s, e.child);
-    if (!e.waking || c.timer !== null) continue;
+    if (!e.waking || upKinds.has(e.kind) || c.timer !== null) continue;
     c.delivered = counted(c.delivered, { id: e.id, key: '', at: s.d.now() });
     if (c.delivered.length > deliveredLimit) {
       trip(s, e.child, c, `over ${String(deliveredLimit)} waking entries delivered in an hour`);

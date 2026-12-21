@@ -52,6 +52,9 @@ export interface Delivery {
   look: () => void;
   // The session's agent process exited, `caused` by an interrupt or a close or not.
   exited: (session: string, caused: boolean) => void;
+  // A paced wake (not a ride) is bound to the session: a crash now marks it `down` (§ 10), whose
+  // page a top-level manager's is (manager-down.ts), so the notifier's crash page stays quiet.
+  pagesDown: (session: string) => boolean;
   // The daemon is stopping: no timer fires and nothing more is sent.
   stop: () => void;
 }

@@ -66,6 +66,8 @@ test.each([
   [{ type: 'session.parent', session: 's', wasUnder: 1 }, false],
   [{ type: 'session.parent', session: 's', tier: 'builder' }, true],
   [{ type: 'session.parent', session: 's', tier: 2 }, false],
+  [{ type: 'session.parent', session: 's', archived: true }, true],
+  [{ type: 'session.parent', session: 's', archived: 'yes' }, false],
   [{ type: 'session.parent', parent: 'm' }, false],
   [{ type: 'session.account', session: 's' }, true],
   [

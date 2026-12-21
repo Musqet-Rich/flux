@@ -126,6 +126,20 @@ test('session.parent moves the tier with the session', async () => {
   store.stop();
 });
 
+// ADR 0063 § 13: a manager's archive or revive moves the row without a refetch.
+test('session.parent carries the archived flag, and clears it on a revive', async () => {
+  const { store, relay } = await setup({
+    sessions: [summary('c', { parent: 'm' })],
+    attention: true,
+  });
+  await relay.ephemeral({ type: 'session.parent', session: 'c', parent: 'm', archived: true });
+  await until(() => find(store.state.sessions, 'c')?.archived === true);
+  await relay.ephemeral({ type: 'session.parent', session: 'c', parent: 'm' });
+  await until(() => find(store.state.sessions, 'c')?.archived === undefined);
+  expect(find(store.state.sessions, 'c')?.parent).toBe('m');
+  store.stop();
+});
+
 test('a tree frame for a session not in the list is dropped', async () => {
   const { store, relay } = await setup({ sessions: [summary('s1')], attention: true });
   await relay.ephemeral({ type: 'session.parent', session: 'zz', parent: 's1' });

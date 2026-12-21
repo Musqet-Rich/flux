@@ -99,3 +99,31 @@ test('over 20 waking entries delivered in an hour is a storm too', () => {
   h.add({ id: 'next', text: 'step 21' });
   expect(h.entries().find((e) => e.id === 'next')?.waking).toBe(false);
 });
+
+// ADR 0063 § 8's needs gone up a chain are the daemon's, about a managed manager: no storm counts,
+// starts on or demotes one.
+test('3 identical `paused` entries in a row do not trip it', () => {
+  const h = deliveryHarness();
+  for (const id of ['p1', 'p2', 'p3']) h.add({ id, kind: 'paused', text: 'paused: same words' });
+  expect(notes(h)).toEqual([]);
+  expect(h.entries().every((e) => e.waking)).toBe(true);
+});
+
+test('a storm on the child leaves its queued `stuck` and `paused` entries waking', () => {
+  const h = looping();
+  h.add({ id: 's1', kind: 'stuck', text: 'a wake it has not taken' });
+  h.add({ id: 'p1', kind: 'paused', text: 'paused: over 24 wakes' });
+  h.add({ id: 'e4', kind: 'done', text: 'finished' });
+  const waking = Object.fromEntries(h.entries().map((e) => [e.id, e.waking]));
+  expect(waking).toMatchObject({ s1: true, p1: true, e4: false });
+});
+
+test('`stuck` entries delivered do not count towards the 20 in an hour', () => {
+  const h = deliveryHarness();
+  for (let i = 0; i < 21; i += 1) {
+    h.add({ id: `s${String(i)}`, kind: 'stuck', text: `wake ${String(i)}` });
+    h.advance(2 * minute);
+    h.turn();
+  }
+  expect(notes(h)).toEqual([]);
+});

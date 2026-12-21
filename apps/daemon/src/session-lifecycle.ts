@@ -49,6 +49,7 @@ type Ctx = Pick<
   | 'compacts'
   | 'replyLapsed'
   | 'pushes'
+  | 'prPoller'
 > &
   Partial<Pick<HandlerContext, 'supervisor'>>;
 
@@ -221,6 +222,15 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   ctx.attention?.treeChanged();
   // A manager back from the archive is a live parent again to the children it left (#226).
   tellAdopted(ctx);
+  // Its published PRs wake it again (ADR 0063 § 13): the poller let them go at the archive. Last,
+  // so a failed read cannot leave the unarchive half done.
+  const { prPoller } = ctx;
+  try {
+    if (prPoller !== undefined)
+      for (const event of ctx.log.prHistory(session)) prPoller.observe(event);
+  } catch {
+    // The unarchive stands; those PRs go unwatched until the session publishes or asks again.
+  }
   return {};
 };
 
