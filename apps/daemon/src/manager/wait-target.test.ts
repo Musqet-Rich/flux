@@ -121,7 +121,7 @@ test('a wait ends early when the session ends or is archived meanwhile', async (
   expect((await ends.answer).outcome).toBe('ended');
   rig.state('kid', 'running');
   const archived = wait(rig, 'done');
-  await rig.handle({ type: 'session.close', session: 'mgr', target: 'kid' });
+  await rig.handle({ type: 'session.update', session: 'mgr', target: 'kid', archive: true });
   expect((await archived.answer).outcome).toBe('archived');
 });
 

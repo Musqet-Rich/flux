@@ -4,10 +4,13 @@ import { chainAgentsPatch } from './chain-agents-patch.ts';
 import { chainGate } from './chain-gate.ts';
 import type { Peer } from './create-device-channels.ts';
 import { DaemonError } from './daemon-error.ts';
+import type { SpendHandlers } from './create-spend-handlers.ts';
+import { createSpendHandlers } from './create-spend-handlers.ts';
 import type { HandlerContext } from './handler-context.ts';
 
 // Device and settings methods of protocol.md § 7 (prd.md P2: pair a second device, revoke a
-// device, edit the box-side and harness config from the PWA).
+// device, edit the box-side and harness config from the PWA), with the Spend page's, whose stop
+// line is a display setting (create-spend-handlers.ts).
 
 export type SettingsHandlers = Pick<
   {
@@ -73,7 +76,8 @@ const setFlux = (ctx: HandlerContext, patch: Partial<FluxSettings>): void => {
   }
 };
 
-export const createSettingsHandlers = (ctx: HandlerContext): SettingsHandlers => ({
+export const createSettingsHandlers = (ctx: HandlerContext): SettingsHandlers & SpendHandlers => ({
+  ...createSpendHandlers(ctx),
   'devices.list': (_p, peer) => Promise.resolve(listDevices(ctx, peer)),
   'devices.remove': async (p) => {
     if (ctx.devices.devices().every((d) => d.deviceId !== p.deviceId)) {

@@ -19,7 +19,7 @@ import { treeRules } from './tree-rules.ts';
 // nothing has a parent, and an operator's `parent` is refused.
 
 export interface PlaceRequest {
-  // The manager session opening it with `flux_session_open`, if any.
+  // The manager session opening it with `flux_open`, if any.
   opener: string | undefined;
   // The operator's choice on `sessions.create`; a manager's open never names one.
   parent: string | undefined;

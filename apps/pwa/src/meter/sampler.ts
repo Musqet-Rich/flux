@@ -4,9 +4,10 @@ import type { Reading } from './meter-signals.ts';
 // as timer drift: how much later than asked the tick ran. Browsers throttle timers in a hidden
 // tab, so a tick taken while the page is hidden, or the first one after it comes back, measures
 // nothing. So does a tick more than `suspendMs` late: a phone that locks or a laptop that sleeps
-// with the page still visible stops every timer, and the gap is a suspension, not a stall. Every `windowMs` the window closes into a reading: the worst lag in it (absent when
-// no tick measured), the page's DOM node and rendered message counts, the daemon's frames per
-// second over the window, and the JS heap where the browser exposes it. Timers, the clock and
+// with the page still visible stops every timer, and the gap is a suspension, not a stall.
+// Every `windowMs` the window closes into a reading: the worst lag in it (absent when no tick
+// measured), the page's DOM node and rendered message counts, the daemon's frames per second
+// over the window, and the JS heap where the browser exposes it. Timers, the clock and
 // the page are all injected, so tests drive it without real time.
 
 export interface PageCounts {

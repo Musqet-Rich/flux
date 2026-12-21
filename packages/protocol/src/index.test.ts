@@ -33,6 +33,7 @@ test('exports every runtime module', () => {
     'settings',
     'sharedMethods',
     'skillName',
+    'spendMethods',
     'wire',
   ]);
 });

@@ -161,7 +161,7 @@ const refuseDirtyFirst = async (ctx: Ctx, record: SessionRecord, params: Archive
 
 // A manager waiting on the session (ADR 0046 § 1) hears nothing while the archive runs, then
 // `archived` once the row is, or, if it is refused, gets one look at the session as it is then.
-// `by`: the manager closing it (flux_session_close), named in the notes the router writes.
+// `by`: the manager closing it (`flux_update` with `archive`), named in the notes the router writes.
 const archive = async (
   ctx: Ctx,
   params: ArchiveParams,
@@ -298,7 +298,7 @@ const restart = async (ctx: Ctx, params: RestartParams): Promise<Record<string, 
 // The title is the tab's label and nothing else, so a rename touches only the row and the log,
 // archived or not. Whitespace is trimmed; a title that is nothing but whitespace would leave a
 // blank tab, and one longer than a tab could ever show is refused rather than logged forever.
-// `by` is the manager renaming it (`flux_session_rename`), logged as the audit; absent for the
+// `by` is the manager renaming it (`flux_update` with a `title`), logged as the audit; absent for the
 // operator.
 const titleLimit = 200;
 

@@ -86,7 +86,7 @@ export interface EventPayloads extends RoutingPayloads {
     title?: string;
   };
   'session.state': { state: SessionState; reason?: string };
-  // `by` is the manager session that renamed it (`flux_session_rename`), absent for the operator.
+  // `by` is the manager session that renamed it (`flux_update` with a `title`), absent for the operator.
   'session.renamed': { title: string; by?: string };
   // The session's Preview URL was set, or cleared with `null` (`sessions.setPreview`, ADR 0044);
   // `SessionSummary.previewUrl` follows.

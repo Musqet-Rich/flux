@@ -17,7 +17,7 @@ const report = (what: string): unknown => ({
 });
 
 const added: Record<string, { properties: Record<string, unknown>; note: string }> = {
-  flux_session_open: {
+  flux_open: {
     properties: { report: report('the new session') },
     note: ' `report` sets how the new session reports to you by default.',
   },
