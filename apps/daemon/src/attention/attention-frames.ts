@@ -18,6 +18,7 @@ const treeKey = (s: SessionSummary): string =>
     down: s.down,
     wasUnder: s.wasUnder,
     tier: s.tier,
+    archived: s.archived,
   });
 
 const parentFrame = (s: SessionSummary): Ephemeral => ({
@@ -28,6 +29,7 @@ const parentFrame = (s: SessionSummary): Ephemeral => ({
   ...(s.down === true ? { down: true } : {}),
   ...(s.wasUnder === undefined ? {} : { wasUnder: s.wasUnder }),
   ...(s.tier === undefined ? {} : { tier: s.tier }),
+  ...(s.archived === true ? { archived: true } : {}),
 });
 
 export const attentionFrames = (emit: (data: Ephemeral) => void): AttentionFrames => {

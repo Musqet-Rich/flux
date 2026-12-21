@@ -46,6 +46,9 @@ export type Ephemeral =
       wasUnder?: string;
       // As `SessionSummary.tier`: a re-parent or a `chain` change can move the session's tier.
       tier?: string;
+      // As `SessionSummary.archived`: a manager's archive or revive (ADR 0063 § 13) takes the
+      // session out of the tree or puts it back, which the device learns without a refetch.
+      archived?: boolean;
     }
   // The session's Claude account changed: read at a spawn, or with a `rate_limit` reading after a
   // `/login` (summary-extras.ts). Restates the account and its usage whole, an absent field meaning
@@ -118,7 +121,8 @@ const isTreeFrame = (v: Record<string, unknown>): boolean =>
       isOptional(v['chain'], isBoolean) &&
       isOptional(v['down'], isBoolean) &&
       isOptional(v['wasUnder'], isString) &&
-      isOptional(v['tier'], isString);
+      isOptional(v['tier'], isString) &&
+      isOptional(v['archived'], isBoolean);
 
 const isProgress = (v: Record<string, unknown>): boolean =>
   isOneOf(v['phase'], updatePhases) &&

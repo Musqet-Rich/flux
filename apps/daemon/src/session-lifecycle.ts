@@ -49,6 +49,7 @@ type Ctx = Pick<
   | 'compacts'
   | 'replyLapsed'
   | 'pushes'
+  | 'prPoller'
 > &
   Partial<Pick<HandlerContext, 'supervisor'>>;
 
@@ -215,6 +216,10 @@ const unarchive = async (ctx: Ctx, session: string): Promise<Record<string, neve
   // Back into the manager tree without breaking its rules (ADR 0042 § 15).
   rejoinTree(ctx, record);
   ctx.sessions.setArchived(session, false);
+  // Its published PRs wake it again (ADR 0063 § 13): the poller let them go at the archive.
+  const { prPoller } = ctx;
+  if (prPoller !== undefined)
+    for (const event of ctx.log.prHistory(session)) prPoller.observe(event);
   // A question pending from before the archive is no repeat of anything now (ADR 0042 § 19).
   ctx.router?.forget(session);
   ctx.holds?.sweep();

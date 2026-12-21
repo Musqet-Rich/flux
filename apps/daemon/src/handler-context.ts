@@ -78,6 +78,9 @@ export interface HandlerContext {
   // The managers' `/compact`s kept for busy sessions (ADR 0056): a clear, restart, archive or
   // operator interrupt drops the session's; absent in tests that skip them.
   compacts?: Services['compacts'];
+  // The PR poller (ADR 0045): an unarchive watches the PRs the session published again, which the
+  // archive let go (pr-poller.ts `prune`); absent in tests that skip it.
+  prPoller?: Pick<Services['prPoller'], 'observe'>;
   harnessConfig: Services['harnessConfig'];
   skills: Services['skills'];
   git: Services['git'];

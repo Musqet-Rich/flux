@@ -105,6 +105,24 @@ test('a tree change sends session.parent for the sessions it moved, once', () =>
   expect(t.frames.at(-1)).toEqual({ type: 'session.parent', session: 'c', wasUnder: 'm' });
 });
 
+test('an archive or unarchive sends session.parent with the archived flag (ADR 0063 § 13)', () => {
+  const t = attentionHarness();
+  const trees = () => t.frames.filter((f) => f.type === 'session.parent');
+  t.sessions.setArchived('c', true);
+  t.attention.treeChanged();
+  expect(trees()).toEqual([
+    { type: 'session.parent', session: 'c', parent: 'm', tier: 'builder', archived: true },
+  ]);
+  t.sessions.setArchived('c', false);
+  t.attention.treeChanged();
+  expect(trees().at(-1)).toEqual({
+    type: 'session.parent',
+    session: 'c',
+    parent: 'm',
+    tier: 'builder',
+  });
+});
+
 test('a digest delivery the manager then acted on is counted once', () => {
   const t = attentionHarness();
   const entry = { id: 'd1', manager: 'm', child: 'c', kind: 'done', waking: false, text: 'x' };
