@@ -52,10 +52,15 @@ test('a home path needs the box home; a root with a trailing slash still matches
   expect(sharedPath.match('/srv/files/a.md', slashed)).toEqual({ path: 'a.md', dir: false });
 });
 
-test('a code span matches only when it is one path, spaces around trimmed', () => {
+test('a code span matches only when it is one path, spaces in a name included', () => {
   expect(sharedPath.match(' ~/.flux/files/a.md ', place)).toEqual({ path: 'a.md', dir: false });
   expect(sharedPath.match('cat ~/.flux/files/a.md', place)).toBeNull();
-  expect(sharedPath.match('~/.flux/files/a b.md', place)).toBeNull();
+  expect(sharedPath.match('~/.flux/files/a.md ~/.flux/files/b.md', place)).toBeNull();
+  expect(sharedPath.match('~/.flux/files/report (final).md', place)).toEqual({
+    path: 'report (final).md',
+    dir: false,
+  });
+  expect(sharedPath.match('~/.flux/files/a.md:12', place)).toEqual({ path: 'a.md', dir: false });
 });
 
 test('text with no path is one plain run, empty text included', () => {
@@ -63,7 +68,10 @@ test('text with no path is one plain run, empty text included', () => {
   expect(sharedPath.split('', place)).toEqual([{ text: '' }]);
 });
 
-test('a :line or #part stays in the link text but not its target', () => {
+const targets = (text: string): string[] =>
+  sharedPath.split(text, place).flatMap((r) => ('target' in r ? [r.target.path] : []));
+
+test('a :line or #part after an extension stays in the link text but not its target', () => {
   const text = 'At ~/.flux/files/a.md:12:3 and ~/.flux/files/b.md#usage.';
   expect(sharedPath.split(text, place)).toEqual([
     { text: 'At ' },
@@ -72,10 +80,30 @@ test('a :line or #part stays in the link text but not its target', () => {
     { text: '~/.flux/files/b.md#usage', target: { path: 'b.md', dir: false } },
     { text: '.' },
   ]);
+  expect(targets('~/.flux/files/issue#42.md ~/.flux/files/build_10:30')).toEqual([
+    'issue#42.md',
+    'build_10:30',
+  ]);
 });
 
-test('a .git path, or one starting inside a non-ASCII word, is not linked', () => {
-  for (const text of ['~/.flux/files/.git/config', 'é/home/op/.flux/files/a.md']) {
+test('brackets and quotes inside a name stay; ones around the path do not', () => {
+  expect(targets("~/.flux/files/report(final).md and ~/.flux/files/it's.md")).toEqual([
+    'report(final).md',
+    "it's.md",
+  ]);
+  const text = "(see ~/.flux/files/a(1).md) or '~/.flux/files/b.md'.";
+  expect(targets(text)).toEqual(['a(1).md', 'b.md']);
+  expect(joined(text)).toBe(text);
+});
+
+test('a .git path in any case, or one inside a word, is not linked', () => {
+  for (const text of [
+    '~/.flux/files/.git/config',
+    '~/.flux/files/.GIT/config',
+    'é/home/op/.flux/files/a.md',
+    'e\u0301/home/op/.flux/files/a.md',
+    'a\u200D/home/op/.flux/files/a.md',
+  ]) {
     expect(sharedPath.split(text, place)).toEqual([{ text }]);
   }
 });

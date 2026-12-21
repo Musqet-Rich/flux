@@ -127,12 +127,14 @@ test('another file opened by a link shows its size with Download, and a missing 
   b.store.stop();
 });
 
-test('a folder opened by a link without its trailing slash enters the folder', async () => {
+test('a folder opened by a link without its trailing slash shows in place, no redirect', async () => {
   const b = await box();
   const wrapper = view(b, { file: 'out' });
   await loaded(wrapper);
-  expect(wrapper.emitted('enter')).toEqual([['out']]);
+  expect(wrapper.emitted('enter')).toBeUndefined();
   expect(wrapper.find('.notice').exists()).toBe(false);
+  expect(b.calls('shared.list')).toEqual([{ path: '' }, { path: 'out' }]);
+  expect(wrapper.text()).toContain('out');
   wrapper.unmount();
   b.store.stop();
 });

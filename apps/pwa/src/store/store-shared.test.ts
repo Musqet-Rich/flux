@@ -14,6 +14,9 @@ test('the root comes from shared.list; a daemon without it leaves it unknown', a
   });
   await box.store.refreshSharedRoot();
   expect(box.store.state.sharedRoot).toBe('/srv/files');
+  // Known: a reconnect to the same daemon does not list the root again.
+  await box.store.refreshSharedRoot();
+  expect(box.calls('shared.list')).toHaveLength(1);
   box.store.stop();
   const old = await pairedStore();
   await old.store.refreshSharedRoot();
@@ -53,13 +56,22 @@ test('a whole file comes back as one blob of its type, with progress to 1', asyn
   box.store.stop();
 });
 
-const halves = (p: { offset?: number }) => ({
+// Three two-byte slices of a six-byte file.
+const thirds = (p: { offset?: number }) => ({
   content: base64.encode(new Uint8Array(2)),
   binary: true,
-  size: 4,
+  size: 6,
   mime: 'x/y',
-  truncated: p.offset === 0,
+  truncated: (p.offset ?? 0) < 4,
 });
+
+// `thirds`, running `act` as the slice at `offset` is asked for.
+const thirdsActingAt =
+  (offset: number, act: () => void) =>
+  (p: { offset?: number }): ReturnType<typeof thirds> => {
+    if (p.offset === offset) act();
+    return thirds(p);
+  };
 
 test('a download stops when another daemon opens midway, never mixing two boxes', async () => {
   const { work, hobby, make } = await twoDaemons.setup();
@@ -68,16 +80,34 @@ test('a download stops when another daemon opens midway, never mixing two boxes'
   await store.pair('https://relay.example', hobby.link);
   await store.switchDaemon(work.id);
   await until(() => store.state.daemon === 'work');
-  work.handlers['shared.read'] = halves;
-  hobby.handlers['shared.read'] = halves;
   const switching: Promise<unknown>[] = [];
-  const reading = store.fetchShared('a.bin', () => {
-    // The first box goes quiet with the second slice asked for, and the operator switches.
-    work.relay.mute(true);
+  // The operator switches while the first box answers the second slice; that answer lands
+  // after the first daemon is let go, and the third slice is never asked of anyone.
+  work.handlers['shared.read'] = thirdsActingAt(2, () => {
     switching.push(store.switchDaemon(hobby.id));
   });
-  await expect(reading).rejects.toThrow('stopped');
+  hobby.handlers['shared.read'] = thirds;
+  await expect(store.fetchShared('a.bin', () => {})).rejects.toThrow(
+    'The daemon changed while a.bin was being read.',
+  );
   await Promise.all(switching);
   expect(hobby.called('shared.read')).toEqual([]);
   store.stop();
+});
+
+test('a file too big to hold in memory is refused before any more is read', async () => {
+  const box = await pairedStore([], {
+    'shared.read': () => ({
+      content: base64.encode(new Uint8Array(2)),
+      binary: true,
+      size: 300 * 1024 * 1024,
+      mime: 'video/mp4',
+      truncated: true,
+    }),
+  });
+  await expect(box.store.fetchShared('big.mp4', () => {})).rejects.toThrow(
+    'big.mp4 is 300 MiB, over the 256 MiB this app can download',
+  );
+  expect(box.calls('shared.read')).toHaveLength(1);
+  box.store.stop();
 });

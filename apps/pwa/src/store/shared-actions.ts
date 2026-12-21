@@ -11,8 +11,8 @@ import type { StoreInternals } from './store-state.ts';
 // read calls reject, for the Shared view to show why; `refreshSharedRoot` never does.
 
 export interface SharedActions {
-  // Reads the root (`shared.list` of the root) into `state.sharedRoot`. A failure keeps what is
-  // known: a daemon that predates the folder answers `not_found` and its root stays null.
+  // Reads the root (`shared.list` of the root) into `state.sharedRoot` unless it is known. A
+  // failure keeps what is known: a daemon that predates the folder answers `not_found`.
   refreshSharedRoot: () => Promise<void>;
   listShared: (path: string) => Promise<SharedEntry[]>;
   recentShared: () => Promise<SharedFile[]>;
@@ -28,7 +28,10 @@ const keepRoot = (i: StoreInternals, link: StoreInternals['link'], root: string)
   if (i.link === link) i.state.sharedRoot = root;
 };
 
+// Once per daemon opened: `blank()` clears the root when another opens, and a reconnect to the
+// same one keeps it, the later list and recent answers carrying any change to it.
 const refreshRoot = async (i: StoreInternals): Promise<void> => {
+  if (i.state.sharedRoot !== null) return;
   const link = i.link;
   try {
     const { root } = await boxLink.call(i, 'shared.list', { path: '' });
@@ -38,6 +41,10 @@ const refreshRoot = async (i: StoreInternals): Promise<void> => {
   }
 };
 
+// A download is held whole in memory until it is saved, which a phone's tab may not survive
+// for a big file; past this it is refused up front with the reason.
+const maxDownloadMiB = 256;
+
 // One slice after another from `offset`, each checked against the first's size.
 const fetchBlob = async (
   i: StoreInternals,
@@ -46,6 +53,13 @@ const fetchBlob = async (
 ): Promise<Blob> => {
   const link = i.link;
   const head = await boxLink.call(i, 'shared.read', { path, offset: 0 });
+  if (head.size > maxDownloadMiB * 1024 * 1024) {
+    const mib = Math.ceil(head.size / 1024 / 1024);
+    throw new ClientError(
+      'too_large',
+      `${path} is ${mib} MiB, over the ${maxDownloadMiB} MiB this app can download; copy it off the box another way.`,
+    );
+  }
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let offset = 0;
   const take = async (slice: SharedContent): Promise<void> => {
@@ -58,7 +72,8 @@ const fetchBlob = async (
     onProgress(head.size === 0 ? 1 : Math.min(1, offset / head.size));
     if (slice.truncated !== true || bytes.length === 0) return;
     // Every slice from the daemon the first came from, never half from another box.
-    if (i.link !== link) throw new ClientError('offline', 'Another daemon was opened.');
+    if (i.link !== link)
+      throw new ClientError('offline', `The daemon changed while ${path} was being read.`);
     await take(await boxLink.call(i, 'shared.read', { path, offset }));
   };
   await take(head);

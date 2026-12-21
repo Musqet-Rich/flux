@@ -35,6 +35,12 @@ const loading = ref(false);
 const failure = ref<string | null>(null);
 const fetching = ref<{ name: string; progress: number } | null>(null);
 const fetchError = ref<string | null>(null);
+// A file that turns out to be a folder (a link written without its trailing `/`) is shown as
+// that folder in place: a redirect would add a history entry for Back to bounce on.
+const asFolder = ref<string | null>(null);
+const shownPath = computed(() => asFolder.value ?? props.path);
+const shownFile = computed(() => (asFolder.value === null ? props.file : null));
+const where = (): string => `${shownPath.value}\n${shownFile.value ?? ''}`;
 
 // The view is reused across `path` and `file` changes, so loads can overlap; only the latest
 // one's answer is painted.
@@ -44,11 +50,21 @@ const reason = (error: unknown): string => (error instanceof Error ? error.messa
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 const isMarkdown = (path: string): boolean => /\.(?:md|markdown)$/iu.test(path);
 
+const listFolder = async (path: string, mine: number): Promise<void> => {
+  const [listed, newest] = await Promise.all([
+    props.store.listShared(path),
+    path === '' ? props.store.recentShared() : Promise.resolve(null),
+  ]);
+  if (mine !== token) return;
+  entries.value = listed;
+  recent.value = newest;
+};
+
 const load = async (): Promise<void> => {
   const mine = ++token;
   loading.value = true;
   failure.value = null;
-  const { file, path } = props;
+  const file = shownFile.value;
   try {
     if (file !== null && isMarkdown(file)) {
       const read = await props.store.readShared(file);
@@ -63,9 +79,9 @@ const load = async (): Promise<void> => {
       if (mine !== token) return;
       const name = baseName(file);
       const found = listed.find((e) => e.name === name);
-      // A folder written without its trailing `/` reads as a file; open it as the folder.
       if (found?.kind === 'dir') {
-        emit('enter', file);
+        asFolder.value = file;
+        await listFolder(file, mine);
         return;
       }
       if (found === undefined)
@@ -73,13 +89,7 @@ const load = async (): Promise<void> => {
       single.value = found;
       return;
     }
-    const [listed, newest] = await Promise.all([
-      props.store.listShared(path),
-      path === '' ? props.store.recentShared() : Promise.resolve(null),
-    ]);
-    if (mine !== token) return;
-    entries.value = listed;
-    recent.value = newest;
+    await listFolder(shownPath.value, mine);
   } catch (error) {
     if (mine !== token) return;
     entries.value = null;
@@ -98,6 +108,7 @@ watch(
     content.value = null;
     single.value = null;
     fetchError.value = null;
+    asFolder.value = null;
     void load();
   },
   { immediate: true },
@@ -108,7 +119,7 @@ const download = async (path: string): Promise<void> => {
   const name = baseName(path);
   fetching.value = { name, progress: 0 };
   fetchError.value = null;
-  const shown = token;
+  const shown = where();
   try {
     const blob = await props.store.fetchShared(path, (fraction) => {
       if (fetching.value !== null) fetching.value.progress = fraction;
@@ -116,7 +127,7 @@ const download = async (path: string): Promise<void> => {
     saveBlob(blob, name);
   } catch (error) {
     // Said only where it was asked for: a later folder gets no stale error.
-    if (shown === token) fetchError.value = `Could not get ${name}: ${reason(error)}`;
+    if (shown === where()) fetchError.value = `Could not get ${name}: ${reason(error)}`;
   } finally {
     fetching.value = null;
   }
@@ -139,8 +150,8 @@ const percent = computed(() => `${Math.round((fetching.value?.progress ?? 0) * 1
 <template>
   <section class="shared">
     <SharedToolbar
-      :path="path"
-      :file="file"
+      :path="shownPath"
+      :file="shownFile"
       :paned="paned === true"
       :loading="loading"
       @enter="emit('enter', $event)"
@@ -161,21 +172,21 @@ const percent = computed(() => `${Math.round((fetching.value?.progress ?? 0) * 1
         </p>
         <Markdown />
       </article>
-      <div v-else-if="file !== null && (single !== null || content !== null)" class="card">
-        <span class="card-name"><Icon name="file" /> {{ baseName(file) }}</span>
+      <div v-else-if="shownFile !== null && (single !== null || content !== null)" class="card">
+        <span class="card-name"><Icon name="file" /> {{ baseName(shownFile) }}</span>
         <span class="hint">{{ formatBytes(single?.size ?? content?.size ?? 0) }}</span>
         <button
           type="button"
           class="download"
           :disabled="fetching !== null"
-          @click="download(file)"
+          @click="download(shownFile)"
         >
           <Icon name="download" /> Download
         </button>
       </div>
       <SharedFolderList
-        v-else-if="file === null"
-        :path="path"
+        v-else-if="shownFile === null"
+        :path="shownPath"
         :recent="recent"
         :entries="entries ?? []"
         @file="tapFile"
