@@ -17,7 +17,7 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
-    version: 'Unreleased',
+    version: '2.0.0',
     bullets: [
       'flux_ask, flux_notify, flux_session_answer and the Ask tool setting are gone. A session asks in its reply and rings the phone with flux_push; a session with a manager ends each turn with flux_report.',
       'flux send --wait --json no longer has an asks field.',
@@ -39,6 +39,10 @@ export const whatsNew: WhatsNewSection[] = [
       "The manual.md the daemon writes now ends with what's new, so an agent with no shell can read the rest of the note it gets after an update.",
       'A Lead whose Director is archived is no longer told it is under the Director, and a manager left below a Lead from before 2.0 is no longer told it opens Builders.',
       'A Director whose wake turn crashes is paged once, not twice.',
+      'flux_compact is gone: Flux compacts a session itself at the end of a turn and asks it only to save its notes when it warns. flux_file_send is gone: an agent writes the file into the shared folder and gives its path in its reply.',
+      'Archiving a session whose published PRs have all merged, and whose worktree holds nothing else, removes its worktree; the branch, log and Archived row stay. Reopening it, or a Lead reviving it, puts the worktree back from the branch.',
+      'The events of sessions you deleted are pruned once they have been quiet for 8 days, and the database is compacted after a prune.',
+      'flux daemon takes the data directory lock before it opens the database, so a second daemon on the same box exits at once.',
       'A session you delete from now on no longer stays under Archived. One deleted before this update, or whose worktree was removed by hand, is still listed until you delete it.',
     ],
   },
