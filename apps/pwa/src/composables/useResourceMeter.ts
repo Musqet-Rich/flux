@@ -38,9 +38,14 @@ const pageCounts = (store: Pick<Store, 'framesSeen'>): PageCounts => ({
   heapBytes: heapBytes(),
 });
 
+// Scope disposal clears both timers; a tick that still finds no page (the document torn down
+// under a live timer, as a test environment does) has nothing to measure and stops its timer.
 const browserDeps = (store: Pick<Store, 'framesSeen'>): SamplerDeps => ({
   repeat: (ms, tick) => {
-    const id = setInterval(tick, ms);
+    const id = setInterval(() => {
+      if (typeof document === 'undefined') clearInterval(id);
+      else tick();
+    }, ms);
     return () => {
       clearInterval(id);
     };

@@ -1,5 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils';
-import { expect, test, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
@@ -14,7 +14,10 @@ import TreeSidebar from './TreeSidebar.vue';
 // Shell owns the ⓘ "Ask about Flux" entry point: it opens the help modal and, on a created help
 // session, navigates to it and closes the modal. It also groups the sessions screen into one
 // container (the scroll itself is checked in e2e). The routed screens are stubbed so the test
-// stays on the shell's own wiring.
+// stays on the shell's own wiring. Every mounted shell is unmounted after its test, so the
+// header's resource meter stops its timers before the file's DOM is torn down.
+
+enableAutoUnmount(afterEach);
 
 const memoryHistory = (): RouterHistory => {
   let path = '/';
