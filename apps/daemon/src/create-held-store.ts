@@ -6,7 +6,7 @@ import type { AttachedRecord } from './supervisor-types.ts';
 // What a nudge sequence (ADR 0042 § 20) must keep across a daemon restart: the step it is on,
 // whether its compaction landed, the writes it holds and who sent each, the per-session flag
 // that lets the operator's next send skip the nudge once, and the seq ranges of its nudge and
-// compact turns, which `flux_session_read` skips so a reader still gets the last real reply.
+// compact turns, which `flux_read` skips so a reader still gets the last real reply.
 
 // `nudge` and `compact` are the sequence's own steps; `deliver` runs after the compaction step
 // ended, until the held writes have gone out.

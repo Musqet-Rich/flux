@@ -73,7 +73,7 @@ const marshalWakes =
 const discipline = [
   'Keep the campaign state in a notes file, with the entry ids delivered to you.',
   'End each wake turn as read, act, log and stop.',
-  'Use flux_session_read with brief: true first; read in full only when the report is not enough.',
+  'Use flux_read with no target first, for every last report; read a target only when its report is not enough.',
   'Close finished captains: each manager has room for 8 sessions under it.',
   'Send parallel work, and work queues, with report: "batch".',
 ].join('\n');

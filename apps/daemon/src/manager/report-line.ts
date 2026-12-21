@@ -1,7 +1,9 @@
-import { clipLine } from '../clip-line.ts';
+import { wholeLine } from './whole-line.ts';
 
-// A session's last report (ADR 0046 § 2) as `flux_sessions_list` prints it (render-fleet.ts),
-// `last: done 12m ago: PR #210 merged`. Null for a report whose time does not parse. A question
+// A session's last report (ADR 0046 § 2) as `flux_read` with no target prints it
+// (render-fleet.ts), `last: done 12m ago: PR #210 merged`, in full (ADR 0063 § 2): a `report`'s
+// summary is stored whole and shown on one line (whole-line.ts); an older `notify` one was already
+// cut to a line when stored. Null for a report whose time does not parse. A question
 // with no ask still open is settled (answered, timed out or ended), so it says so rather than
 // reading as a session still waiting.
 
@@ -23,5 +25,5 @@ const ago = (at: string, now: number): string => {
 export const reportLine = (report: ShownReport, asking: boolean, now: number): string | null => {
   if (Number.isNaN(Date.parse(report.at))) return null;
   const kind = report.kind === 'question' && !asking ? 'question (settled)' : report.kind;
-  return `last: ${kind} ${ago(report.at, now)} ago: ${clipLine(report.summary)}`;
+  return `last: ${kind} ${ago(report.at, now)} ago: ${wholeLine(report.summary)}`;
 };

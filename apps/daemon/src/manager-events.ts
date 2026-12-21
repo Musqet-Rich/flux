@@ -6,8 +6,8 @@ import type { EventFilter, EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { laterEvent } from './later-event.ts';
 
-// `flux_events_read` (ADR 0025's read surface, widened): a manager reads the fleet's logged
-// notify, reply and state events with their payloads in full, instead of querying the SQLite file
+// `flux_read` with `full` (ADR 0063 § 2; ADR 0025's read surface, widened): a manager reads the
+// fleet's logged report, notify, reply and state events with their payloads in full, instead of querying the SQLite file
 // by hand. Read-only and not audited, like `sessions.list`; authorised against the caller's
 // persisted `manager` flag by manager-control.ts before it gets here. A notify summary is never
 // clipped (it is often the child's report); a reply is capped like the read digest's last reply.
@@ -17,9 +17,10 @@ type Kind = NonNullable<EventsRead['kinds']>[number];
 
 const { isString, isFilledString, isInteger, isArrayOf, isOneOf, isOptional } = guards;
 
-const kinds = ['notify', 'reply', 'state'] as const;
+const kinds = ['report', 'notify', 'reply', 'state'] as const;
 const levels = ['info', 'done', 'blocked'] as const;
 const typeOf: Record<Kind, EventFilter['types'][number]> = {
+  report: 'report',
   notify: 'notify',
   reply: 'msg.assistant',
   state: 'session.state',
@@ -63,6 +64,10 @@ const block = (event: FluxEvent, title: string | undefined): string | null => {
   if (!fluxEvent.isKnown(event)) return null;
   const who = title === undefined ? event.session : `${event.session} (${title})`;
   const head = `--- ${event.ts} | ${who} | seq ${String(event.seq)} | `;
+  if (event.type === 'report') {
+    const { kind, status, needs, next } = event.payload;
+    return `${head}report ${kind}\nstatus: ${status}\nneeds: ${needs}\nnext: ${next}`;
+  }
   if (event.type === 'notify')
     return `${head}notify ${event.payload.level}\n${event.payload.summary}`;
   if (event.type === 'msg.assistant') return `${head}reply\n${capped(event.payload.text)}`;
@@ -106,14 +111,10 @@ const describe = (
 const footer = (left: number, more: boolean, limit: number): string[] => [
   ...(left > 0
     ? [
-        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; ask for a lower limit, or narrow by session or kinds.)`,
+        `(${String(left)} older matching events left out to stay under ${String(outputBudget)} characters; read one session, with its target, to see further back.)`,
       ]
     : []),
-  ...(more
-    ? [
-        `(Older events match too: the newest ${String(limit)} are shown.${limit < maxLimit ? ` The limit goes up to ${String(maxLimit)}.` : ''})`,
-      ]
-    : []),
+  ...(more ? [`(Older events match too: the newest ${String(limit)} are shown.)`] : []),
 ];
 
 interface ReadOptions {
