@@ -14,6 +14,7 @@ import type {
 } from './rpc-methods.ts';
 import { settings } from './settings.ts';
 import { sharedMethods } from './shared-methods.ts';
+import { spendMethods } from './spend-methods.ts';
 import { summaryExtras } from './summary-extras.ts';
 import type { TreeChange } from './tree-methods.ts';
 
@@ -182,6 +183,7 @@ export const rpcResults: ResultGuards = {
   'skills.list': (v): v is { skills: Skill[] } => isRecord(v) && isArrayOf(v['skills'], isSkill),
   'skills.write': isEmpty,
   'skills.delete': isEmpty,
+  ...spendMethods.results,
   'pwa.sample': isEmpty,
   'daemon.update': isEmpty,
   'daemon.checkUpdate': isCheckUpdate,

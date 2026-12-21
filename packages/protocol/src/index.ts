@@ -71,6 +71,15 @@ export { rpcResults } from './rpc-results.ts';
 export type { SharedContent, SharedEntry, SharedFile, SharedMethods } from './shared-methods.ts';
 export { sharedMethods } from './shared-methods.ts';
 export { skillName } from './skill-name.ts';
+export type {
+  SessionSpend,
+  Spend,
+  SpendAccount,
+  SpendGroup,
+  SpendMethods,
+  SpendWindow,
+} from './spend-methods.ts';
+export { spendMethods } from './spend-methods.ts';
 export type { MeterLevel, PwaSample } from './pwa-sample.ts';
 export { pwaSample } from './pwa-sample.ts';
 export type { OpenPayload, SessionRole, TreeChange, TreeMethods } from './tree-methods.ts';

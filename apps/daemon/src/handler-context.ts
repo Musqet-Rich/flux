@@ -53,6 +53,7 @@ export interface HandlerContext {
   // absent in tests that skip it.
   pushes?: PushActivity;
   settings: Services['settings'];
+  spend: Services['spend'];
   // Who wrote each shared-folder file (ADR 0063 § 9), for `shared.recent`.
   sharedWriters: Services['sharedWriters'];
   // Context size and levels (ADR 0042 § 20): re-levelled on a threshold change, a clear or a
