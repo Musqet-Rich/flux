@@ -70,18 +70,18 @@ const tool = (name: string, input: Record<string, unknown>): Promise<unknown> =>
 test('a chain manager’s tools are a plain manager’s, with no report', async () => {
   const chain = await listed(['--manager']);
   expect(paramsOf(chain, 'flux_open')).not.toContain('report');
-  expect(paramsOf(chain, 'flux_session_send')).toEqual(['target', 'text']);
-  expect(paramsOf(chain, 'flux_session_broadcast')).not.toContain('report');
+  // ADR 0063 slice 16: no `fresh` until slice 21 builds its refusals.
+  expect(paramsOf(chain, 'flux_send')).toEqual(['to', 'text']);
   expect(paramsOf(chain, 'flux_read')).toEqual(['target', 'full']);
   const plain = await listed(['--manager']);
-  expect(paramsOf(plain, 'flux_session_send')).toEqual(['target', 'text']);
+  expect(paramsOf(plain, 'flux_send')).toEqual(['to', 'text']);
   expect(paramsOf(plain, 'flux_read')).toEqual(['target', 'full']);
 });
 
 test('an old report argument is not forwarded to the box', async () => {
-  await tool('flux_session_send', { target: 'c1', text: 'go', report: 'batch' });
+  await tool('flux_send', { to: 'c1', text: 'go', report: 'batch' });
   await tool('flux_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
-  await tool('flux_session_broadcast', { text: 'go', targets: ['c1'], report: 'each' });
+  await tool('flux_send', { to: ['c1'], text: 'go', report: 'each' });
   expect(requests).toEqual([
     { type: 'session.send', session: 'fm', target: 'c1', text: 'go' },
     {
@@ -96,7 +96,7 @@ test('an old report argument is not forwarded to the box', async () => {
 });
 
 test('a bad report value is dropped the same way on open and on send', async () => {
-  await tool('flux_session_send', { target: 'c1', text: 'go', report: 'sometimes' });
+  await tool('flux_send', { to: 'c1', text: 'go', report: 'sometimes' });
   await tool('flux_open', {
     repo: '/r',
     branch: 'b',

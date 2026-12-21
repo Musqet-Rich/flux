@@ -1,0 +1,125 @@
+import { guards } from '@flux/protocol';
+
+import { DaemonError } from './daemon-error.ts';
+import type { Control } from './mcp-control.ts';
+
+// `flux_send(to, text)` (ADR 0063 § 2), the one order a Director or Lead gives, folding
+// flux_session_send and flux_session_broadcast. `to` is one session id (`session.send`, the text
+// unchanged), a list of ids, or "children" (`session.broadcast`, manager-broadcast.ts, which
+// labels each copy as a broadcast when it has more than one target). The box checks the scope of
+// each target, so one outside it is refused there. `fresh` is slice 21's, with its refusals.
+
+const { isString, isRecord, isInteger, isArrayOf, isOneOf } = guards;
+
+const children = 'children';
+
+const tool = {
+  name: 'flux_send',
+  description:
+    'Order sessions under you (never your own). `to` is one session id, a list of ids (duplicates and your own id are dropped, at most 20), or "children": every unarchived session under you. One session gets your text as written. When there are several, each gets it labelled "Broadcast from <you> to N sessions: act on it, do not relay it." (N counts every session you named, a refused one included; a slash command goes unlabelled), and one refused target does not stop the others. The agent runs the text as a user turn; `/clear` alone clears that session\'s context instead, and `/compact` (with an optional focus) compacts it once it is idle with nothing waiting (sent while it is busy, it is queued for then). If a session\'s context is large, your message may be held while it saves its notes and compacts, and is delivered after; the result says so.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      to: {
+        anyOf: [
+          { type: 'string', description: 'A session id, or "children".' },
+          {
+            type: 'array',
+            items: { type: 'string' },
+            minItems: 1,
+            maxItems: 20,
+            description: 'Session ids.',
+          },
+        ],
+        description: 'A session id, a list of session ids, or "children".',
+      },
+      text: { type: 'string', description: 'The message to send.' },
+    },
+    required: ['to', 'text'],
+  },
+};
+
+const filled = (v: unknown): v is string => isString(v) && v !== '';
+
+type Request =
+  | { type: 'session.send'; session: string; target: string; text: string }
+  | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
+  | { type: 'session.broadcast'; session: string; text: string; children: true };
+
+// Checked here so a malformed call never leaves the tool; the daemon re-checks the frame.
+const requestOf = (session: string, input: Record<string, unknown>): Request => {
+  const { to, text } = input;
+  if (!filled(text)) throw new DaemonError('bad_params', 'text is required');
+  if (to === children) return { type: 'session.broadcast', session, text, children: true };
+  if (filled(to)) return { type: 'session.send', session, target: to, text };
+  if (isArrayOf(to, filled) && to.length > 0)
+    return { type: 'session.broadcast', session, text, targets: to };
+  throw new DaemonError(
+    'bad_params',
+    'to must be a session id, a list of session ids, or "children"',
+  );
+};
+
+// A send held while the session saves its notes and compacts (ADR 0042 § 20) says so, with the
+// size that caused it: it is delivered after, not now. A `/compact` queued for a busy session
+// (ADR 0056) says that.
+const sentText = (target: string, result: unknown): string => {
+  if (isRecord(result) && result['queued'] === 'compact')
+    return `Queued for ${target}: it is busy, so the /compact runs once it is idle with nothing waiting. A later /compact replaces it; you need not resend it.`;
+  const seq = isRecord(result) && isInteger(result['seq']) ? result['seq'] : '?';
+  if (!isRecord(result) || result['deferred'] !== 'context')
+    return `Sent to ${target} (seq ${seq})`;
+  const tokens = isInteger(result['contextTokens'])
+    ? ` (its context is ${Math.round(result['contextTokens'] / 1000)}k tokens)`
+    : '';
+  return `Held for ${target} (seq ${seq}): the session is saving its notes and compacting first${tokens}. Your message is delivered when that is done; you need not resend it.`;
+};
+
+interface Outcome {
+  target: string;
+  outcome: 'sent' | 'held' | 'refused';
+  seq?: number;
+  contextTokens?: number;
+  reason?: string;
+  queued?: true;
+}
+
+const isOutcome = (v: unknown): v is Outcome =>
+  isRecord(v) && isString(v['target']) && isOneOf(v['outcome'], ['sent', 'held', 'refused']);
+
+const line = (r: Outcome): string => {
+  const seq = r.seq === undefined ? '?' : String(r.seq);
+  if (r.outcome === 'sent') return `${r.target}: sent (seq ${seq})`;
+  if (r.outcome === 'refused') return `${r.target}: refused: ${r.reason ?? 'unknown reason'}`;
+  if (r.queued === true) return `${r.target}: queued: busy, its /compact runs once it is idle`;
+  const tokens =
+    r.contextTokens === undefined
+      ? ''
+      : `, its context is ${String(Math.round(r.contextTokens / 1000))}k tokens`;
+  return `${r.target}: held (seq ${seq}): saving its notes and compacting first${tokens}; delivered when that is done, no need to resend`;
+};
+
+// A list or `children`: one line per target, then the totals.
+const fannedText = (result: unknown): string => {
+  const list = isRecord(result) && Array.isArray(result['results']) ? result['results'] : [];
+  const rows = list.filter((r) => isOutcome(r));
+  const total = (outcome: Outcome['outcome']): number =>
+    rows.filter((r) => r.outcome === outcome).length;
+  const noun = rows.length === 1 ? 'session' : 'sessions';
+  const how = rows.length > 1 ? ', labelled as a broadcast' : '';
+  const totals = `Sent to ${String(rows.length)} ${noun}${how}: ${String(total('sent'))} sent, ${String(total('held'))} held, ${String(total('refused'))} refused.`;
+  return [...rows.map((r) => line(r)), totals].join('\n');
+};
+
+const call = async (
+  control: Control,
+  session: string,
+  input: Record<string, unknown>,
+): Promise<string> => {
+  const request = requestOf(session, input);
+  const result = await control(request);
+  return request.type === 'session.send' ? sentText(request.target, result) : fannedText(result);
+};
+
+// One value export per file (engineering.md § Code style).
+export const managerSendTool: { tool: typeof tool; call: typeof call } = { tool, call };
