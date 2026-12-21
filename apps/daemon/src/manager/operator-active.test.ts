@@ -51,9 +51,9 @@ test('while the operator holds a captain, every manager is refused but may still
   await expect(
     h.handle({ type: 'session.send', session: 'gen', target: 'cap', text: 'go' }),
   ).rejects.toThrow(active);
-  await expect(h.handle({ type: 'session.close', session: 'fm', target: 'cap' })).rejects.toThrow(
-    active,
-  );
+  await expect(
+    h.handle({ type: 'session.update', session: 'fm', target: 'cap', archive: true }),
+  ).rejects.toThrow(active);
   await expect(
     h.handle({ type: 'session.answer', session: 'gen', target: 'cap', askId: 'a', answer: 'y' }),
   ).rejects.toThrow(active);

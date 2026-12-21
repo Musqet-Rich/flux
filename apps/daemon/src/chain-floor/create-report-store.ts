@@ -16,7 +16,7 @@ export interface ReportSend {
 }
 
 export interface ReportStore {
-  // The default a chain manager's `flux_session_open` set for the child; undefined means `each`.
+  // The default a chain manager's `flux_open` set for the child; undefined means `each`.
   defaultOf: (manager: string, session: string) => ReportMode | undefined;
   setDefault: (manager: string, session: string, report: ReportMode) => void;
   // A chain manager's send to `session`, keyed by the `msg.user` seq the send logged.

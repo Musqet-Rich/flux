@@ -126,7 +126,7 @@ const verbs = (caller: string): ControlRequest[] => [
   { type: 'sessions.list', session: caller },
   { type: 'session.open', session: caller, repo: '/r', branch: 'x', harness: 'claude' },
   { type: 'session.send', session: caller, target: 's2', text: 'hi' },
-  { type: 'session.close', session: caller, target: 's2' },
+  { type: 'session.update', session: caller, target: 's2', archive: true },
   { type: 'session.read', session: caller, target: 's2' },
   { type: 'session.answer', session: caller, target: 's2', askId: 'a1', answer: 'yes' },
 ];
@@ -276,7 +276,7 @@ test('with the chain gate on, a plain manager opens, clears and closes as before
     harness: 'claude',
   });
   await handle({ type: 'session.send', session: 'mgr', target: 's2', text: '/clear' });
-  await handle({ type: 'session.close', session: 'mgr', target: 's2' });
+  await handle({ type: 'session.update', session: 'mgr', target: 's2', archive: true });
   expect(opened).toEqual([{ repo: '/r', branch: 'x', harness: 'claude' }]);
   expect([cleared, archived]).toEqual([['s2'], ['s2']]);
   expect(sessions.get('s2')).not.toHaveProperty('parent');
@@ -313,7 +313,7 @@ test("a manager's /compact is refused for a session with no /compact or one that
 
 test('close archives the target through the shared op and audits manager.acted close', async () => {
   const { handle, emitted, archived, sessions } = setup();
-  await handle({ type: 'session.close', session: 'mgr', target: 's2' });
+  await handle({ type: 'session.update', session: 'mgr', target: 's2', archive: true });
   expect(archived).toEqual(['s2']);
   expect(sessions.get('s2').archived).toBe(true);
   expect(emitted.find((e) => e.type === 'manager.acted')).toMatchObject({
@@ -416,9 +416,9 @@ test('the mutating and reading verbs reject the caller targeting itself', async 
   await expect(
     handle({ type: 'session.send', session: 'mgr', target: 'mgr', text: 'x' }),
   ).rejects.toThrow(/cannot target its own session/u);
-  await expect(handle({ type: 'session.close', session: 'mgr', target: 'mgr' })).rejects.toThrow(
-    /cannot target its own session/u,
-  );
+  await expect(
+    handle({ type: 'session.update', session: 'mgr', target: 'mgr', archive: true }),
+  ).rejects.toThrow(/cannot target its own session/u);
   await expect(handle({ type: 'session.read', session: 'mgr', target: 'mgr' })).rejects.toThrow(
     /cannot target its own session/u,
   );
@@ -429,9 +429,9 @@ test('send, close and read reject an unknown target', async () => {
   await expect(
     handle({ type: 'session.send', session: 'mgr', target: 'nope', text: 'x' }),
   ).rejects.toThrow(/no session/u);
-  await expect(handle({ type: 'session.close', session: 'mgr', target: 'nope' })).rejects.toThrow(
-    /no session/u,
-  );
+  await expect(
+    handle({ type: 'session.update', session: 'mgr', target: 'nope', archive: true }),
+  ).rejects.toThrow(/no session/u);
   await expect(handle({ type: 'session.read', session: 'mgr', target: 'nope' })).rejects.toThrow(
     /no session/u,
   );
@@ -442,7 +442,7 @@ test('send and close reject an already-archived target', async () => {
   await expect(
     handle({ type: 'session.send', session: 'mgr', target: 'arch', text: 'x' }),
   ).rejects.toThrow(/archived/u);
-  await expect(handle({ type: 'session.close', session: 'mgr', target: 'arch' })).rejects.toThrow(
-    /already archived/u,
-  );
+  await expect(
+    handle({ type: 'session.update', session: 'mgr', target: 'arch', archive: true }),
+  ).rejects.toThrow(/already archived/u);
 });

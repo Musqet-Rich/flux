@@ -81,7 +81,7 @@ test('--no-ask (the ask-tool switch off) drops flux_ask from the floor and keeps
 
 test('a chain manager’s tools take report and brief; a plain manager’s are unchanged', async () => {
   const chain = await listed(['--manager', '--chain']);
-  expect(paramsOf(chain, 'flux_session_open')).toContain('report');
+  expect(paramsOf(chain, 'flux_open')).toContain('report');
   expect(paramsOf(chain, 'flux_session_send')).toContain('report');
   expect(paramsOf(chain, 'flux_session_broadcast')).toContain('report');
   expect(paramsOf(chain, 'flux_session_read')).toContain('brief');
@@ -92,7 +92,7 @@ test('a chain manager’s tools take report and brief; a plain manager’s are u
 
 test('report and brief are forwarded to the box', async () => {
   await tool('flux_session_send', { target: 'c1', text: 'go', report: 'batch' });
-  await tool('flux_session_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
+  await tool('flux_open', { repo: '/r', branch: 'b', harness: 'claude', report: 'batch' });
   await tool('flux_session_read', { target: 'c1', brief: true });
   await tool('flux_session_broadcast', { text: 'go', targets: ['c1'], report: 'each' });
   expect(requests).toEqual([
@@ -112,7 +112,7 @@ test('report and brief are forwarded to the box', async () => {
 
 test('a bad report value is dropped the same way on open and on send', async () => {
   await tool('flux_session_send', { target: 'c1', text: 'go', report: 'sometimes' });
-  await tool('flux_session_open', {
+  await tool('flux_open', {
     repo: '/r',
     branch: 'b',
     harness: 'claude',

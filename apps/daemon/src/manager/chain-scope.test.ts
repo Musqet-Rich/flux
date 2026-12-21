@@ -83,9 +83,9 @@ test('a general may not read, send to, close or answer outside its subtree', asy
   await expect(
     h.handle({ type: 'session.send', session: 'gen', target: 'kid', text: 'hi' }),
   ).rejects.toThrow(outside);
-  await expect(h.handle({ type: 'session.close', session: 'gen', target: 'fm' })).rejects.toThrow(
-    outside,
-  );
+  await expect(
+    h.handle({ type: 'session.update', session: 'gen', target: 'fm', archive: true }),
+  ).rejects.toThrow(outside);
   await expect(
     h.handle({ type: 'session.answer', session: 'gen', target: 'orph', askId: 'a', answer: 'y' }),
   ).rejects.toThrow(outside);
@@ -104,9 +104,9 @@ test('the field marshal reads anything, but sends only in its subtree and to par
   await expect(
     h.handle({ type: 'session.send', session: 'fm', target: 'orph', text: 'go' }),
   ).rejects.toThrow(/only your subtree and parentless sessions$/u);
-  await expect(h.handle({ type: 'session.close', session: 'fm', target: 'orph' })).rejects.toThrow(
-    /outside your reach/u,
-  );
+  await expect(
+    h.handle({ type: 'session.update', session: 'fm', target: 'orph', archive: true }),
+  ).rejects.toThrow(/outside your reach/u);
 });
 
 test('a chain manager answers the asks in its reach, not only those it opened', async () => {
