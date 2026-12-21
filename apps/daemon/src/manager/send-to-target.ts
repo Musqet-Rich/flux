@@ -28,7 +28,8 @@ export const sendToTarget = async (
   if (compactTarget.isCompact(text))
     return compactTarget.compactTo(options, request, target, audit);
   const supervisor = options.supervisor(target);
-  // A broadcast's label goes before a message, never a slash command, which must stay one.
+  // A broadcast's label goes before a message, never a slash command, which must stay one. Any
+  // text opening with `/` reads as one, as everywhere the daemon tells them apart (nudge-texts.ts).
   const { label } = request;
   const delivered =
     label === undefined || nudgeTexts.isCommand(text) ? text : `${label}\n\n${text}`;
