@@ -59,6 +59,14 @@ const rule = (tree: TreeIndex, parent: string, placed: Flags & { session?: strin
   if (role === 'builder' && actual !== 'builder') {
     refuse(`the Lead ${parent}`, 'Builders', 'a manager');
   }
+  refuseFull(tree, parent, placed);
+};
+
+// The cap alone (§ 1.3): `parent` must have room for one more of the role its depth gives,
+// `session` never counted against itself. A revive (ADR 0063 § 13.3) is refused here at the cap
+// rather than sent to Unassigned as the operator's unarchive is (rejoin-tree.ts).
+const refuseFull = (tree: TreeIndex, parent: string, placed: { session?: string }): void => {
+  const role = childRole(tree, parent);
   const taken = tree
     .liveChildren(parent)
     .filter((s) => s.session !== placed.session && roleOf(s) === role);
@@ -85,5 +93,6 @@ export const tiers: {
   field: typeof field;
   childRole: typeof childRole;
   rule: typeof rule;
+  refuseFull: typeof refuseFull;
   fits: typeof fits;
-} = { cap, roleOf, field, childRole, rule, fits };
+} = { cap, roleOf, field, childRole, rule, refuseFull, fits };

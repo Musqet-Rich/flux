@@ -44,7 +44,8 @@ export type ControlRequest =
       base?: string;
       title?: string;
     }
-  | { type: 'session.send'; session: string; target: string; text: string }
+  // `fresh` (ADR 0063 § 13.2): clear the target first, refused on unfinished work (manager/reuse-gate.ts).
+  | { type: 'session.send'; session: string; target: string; text: string; fresh?: true }
   // `flux_update` (ADR 0063 § 2): a new title, an archive, or both (manager/update-target.ts).
   | { type: 'session.update'; session: string; target: string; title?: string; archive?: true }
   // `flux_read` with a target (ADR 0063 § 2, manager/read-target.ts).
@@ -62,8 +63,8 @@ export type ControlRequest =
     }
   // `flux_send` to a list or "children" (manager-broadcast.ts): `text` to each of `targets`, or
   // to every live session under the caller, labelled as a broadcast when there are several.
-  | { type: 'session.broadcast'; session: string; text: string; targets: string[] }
-  | { type: 'session.broadcast'; session: string; text: string; children: true }
+  | { type: 'session.broadcast'; session: string; text: string; targets: string[]; fresh?: true }
+  | { type: 'session.broadcast'; session: string; text: string; children: true; fresh?: true }
   // The report gate's Stop hook (ADR 0063 § 4.1): may the running turn end? An older hook's
   // `tail` (its last assistant message) is accepted and ignored.
   | { type: 'stop.check'; session: string }
@@ -118,15 +119,23 @@ const isOpen = (v: Record<string, unknown>): boolean =>
   isOptional(v['title'], isString);
 
 // `session.broadcast` carries exactly one of a list of targets and `children: true`.
+const isFresh = (v: Record<string, unknown>): boolean =>
+  isOptional(v['fresh'], (f): f is true => f === true);
+
 const isBroadcast = (v: Record<string, unknown>): boolean =>
   filled(v['session']) &&
   filled(v['text']) &&
+  isFresh(v) &&
   ((isArrayOf(v['targets'], filled) && v['children'] === undefined) ||
     (v['children'] === true && v['targets'] === undefined));
 
 // A broadcast's `label` is set only by the daemon's own fan (manager-broadcast.ts), never a frame.
 const isSend = (v: Record<string, unknown>): boolean =>
-  filled(v['session']) && filled(v['target']) && filled(v['text']) && v['label'] === undefined;
+  filled(v['session']) &&
+  filled(v['target']) &&
+  filled(v['text']) &&
+  isFresh(v) &&
+  v['label'] === undefined;
 
 // `session.update` carries a title, `archive: true`, or both; an update with neither is refused.
 const isUpdate = (v: Record<string, unknown>): boolean =>

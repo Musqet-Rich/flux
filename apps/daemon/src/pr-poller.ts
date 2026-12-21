@@ -59,7 +59,7 @@ export interface PrPoller {
   polled: (signal?: AbortSignal) => Promise<boolean>;
   // The last state GitHub gave for a PR, kept after it leaves the list (pr-known.ts).
   known: PrKnown['get'];
-  cache: Pick<PrCache, 'refs' | 'state' | 'owners'>;
+  cache: Pick<PrCache, 'refs' | 'state' | 'owners' | 'asked'>;
 }
 
 const defaultIntervalMs = 60_000;

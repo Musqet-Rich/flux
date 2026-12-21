@@ -8,6 +8,7 @@ import { repoNameSources } from './repo-name-sources.ts';
 import { resolveRepoName } from './resolve-repo-name.ts';
 import { sessionCreateOps } from './session-create-ops.ts';
 import { sessionLifecycle } from './session-lifecycle.ts';
+import { reviveSession } from './manager/revive-session.ts';
 
 // The lifecycle ops the manager control handler needs (ADR 0025), built from the same
 // HandlerContext the RPC handlers use so nothing is duplicated. `getCtx` defers the lookup because
@@ -19,6 +20,7 @@ type ManagerOps = Pick<
   | 'openSession'
   | 'archiveSession'
   | 'clearSession'
+  | 'unarchiveSession'
   | 'renameSession'
   | 'getAgents'
   | 'chainOpen'
@@ -45,6 +47,8 @@ export const createManagerOps = (
       await sessionLifecycle.archive(managed(), { session }, by);
     },
     clearSession: (session) => sessionLifecycle.clear(managed(), session),
+    // A revive (ADR 0063 § 13.3), refused at its parent's cap.
+    unarchiveSession: (session) => reviveSession(managed(), session),
     // The op trims the title, so the manager is told the one stored.
     renameSession: (session, title, by) => {
       const ctx = managed();

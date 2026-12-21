@@ -8,6 +8,7 @@ import { createManagerOps } from './create-manager-ops.ts';
 import type { PrControlOptions } from './pr-control.ts';
 import { prControl } from './pr-control.ts';
 import type { HandlerContext } from './handler-context.ts';
+import { unfinishedWork } from './manager/unfinished-work.ts';
 import { scriptSend } from './script-send.ts';
 import { scriptSessions } from './script-sessions.ts';
 import { scriptWait } from './script-wait.ts';
@@ -29,6 +30,8 @@ export interface AttachControlOptions extends Omit<
   | 'openSession'
   | 'archiveSession'
   | 'clearSession'
+  | 'unarchiveSession'
+  | 'unfinished'
   | 'renameSession'
   | 'getAgents'
   | 'chainOpen'
@@ -43,7 +46,9 @@ export const attachControl = (options: AttachControlOptions): AttachedControl =>
   const { dataDir, ctx, prPoller, ...handler } = options;
   const path = join(dataDir, 'control.sock');
   const managerOps = createManagerOps(ctx, options.emit);
-  const managed = { ...handler, ...managerOps };
+  // A fresh send's refusal (ADR 0063 § 13.4) reads the worktree and the PRs the poller holds.
+  const unfinished = unfinishedWork.of(() => ctx().git, prPoller.cache);
+  const managed = { ...handler, ...managerOps, unfinished };
   const handle = createControlHandler(managed);
   const prs = { prPoller, log: options.log };
   const socket = createControlSocket({

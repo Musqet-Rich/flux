@@ -167,6 +167,7 @@ test('accepts the manager verbs with valid shapes (ADR 0025)', async () => {
     },
     { type: 'session.open', session: 'm', repo: '/r', branch: 'b', harness: 'opencode' },
     { type: 'session.send', session: 'm', target: 's2', text: 'hi' },
+    { type: 'session.send', session: 'm', target: 's2', text: 'hi', fresh: true },
     { type: 'session.update', session: 'm', target: 's2', archive: true },
     { type: 'session.update', session: 'm', target: 's2', title: 'Fix login' },
     { type: 'session.update', session: 'm', target: 's2', title: 'Fix login', archive: true },
@@ -174,7 +175,7 @@ test('accepts the manager verbs with valid shapes (ADR 0025)', async () => {
   ];
   const replies = await roundTrip(requests.map((r) => JSON.stringify(r)));
   expect(replies.map((r) => parse(r))).toEqual(requests.map(() => ({ ok: true, result: {} })));
-  expect(seen).toHaveLength(9);
+  expect(seen).toHaveLength(10);
 });
 
 test('rejects manager verbs with a blank/missing session or target or wrong harness', async () => {
@@ -192,6 +193,8 @@ test('rejects manager verbs with a blank/missing session or target or wrong harn
     JSON.stringify({ type: 'session.send', session: 'm', target: 's2' }),
     // Only the daemon's own fan labels a copy as a broadcast.
     JSON.stringify({ type: 'session.send', session: 'm', target: 's2', text: 'hi', label: 'x' }),
+    // `fresh` is true or absent (ADR 0063 § 13.2).
+    JSON.stringify({ type: 'session.send', session: 'm', target: 's2', text: 'hi', fresh: false }),
     JSON.stringify({ type: 'session.update', target: 's2', archive: true }),
     JSON.stringify({ type: 'session.update', session: 'm', target: 's2', title: '' }),
     JSON.stringify({ type: 'session.update', session: 'm', title: 'Fix login' }),
@@ -218,8 +221,10 @@ test('a broadcast carries text and exactly one of a target list and children: tr
     { type: 'session.broadcast', session: 'm', text: 'hi', targets: ['s2', 's3'] },
     { type: 'session.broadcast', session: 'm', text: 'hi', targets: [] },
     { type: 'session.broadcast', session: 'm', text: 'hi', children: true },
+    { type: 'session.broadcast', session: 'm', text: 'hi', children: true, fresh: true },
   ];
   const bad = [
+    { type: 'session.broadcast', session: 'm', text: 'hi', targets: ['s2'], fresh: 'yes' },
     { type: 'session.broadcast', session: 'm', text: 'hi' },
     { type: 'session.broadcast', session: 'm', text: 'hi', targets: ['s2'], children: true },
     { type: 'session.broadcast', session: 'm', text: 'hi', children: false },

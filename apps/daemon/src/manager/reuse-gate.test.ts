@@ -1,0 +1,185 @@
+import { expect, test } from 'vitest';
+
+import { createControlHandler } from '../create-control-handler.ts';
+import { createEventLog } from '../create-event-log.ts';
+import type { SessionRecord, SessionStore } from '../create-session-store.ts';
+import { createSessionStore } from '../create-session-store.ts';
+import { DaemonError } from '../daemon-error.ts';
+import type { SessionSupervisor } from '../supervisor-types.ts';
+import { openDatabase } from '../open-database.ts';
+
+// Builder reuse (ADR 0063 § 13) through the real control handler. `steps` records, in order, every
+// op the send reached (the unfinished check, the unarchive, the clear, the agent's send), so a
+// refusal is seen to touch nothing and a fresh send to clear before it sends.
+
+const base = { title: 't', repo: '/r', branch: 'b', base: 'HEAD', harness: 'claude' } as const;
+
+interface Setup {
+  causes?: string[];
+  // The revive's unarchive refuses (the cap, revive-session.ts).
+  full?: boolean;
+  // Leave the reuse ops out, as tests that skip them do.
+  bare?: boolean;
+}
+
+const supervisor =
+  (steps: string[]) =>
+  (record: SessionRecord): SessionSupervisor =>
+    ({
+      send: (text: string) => {
+        steps.push(`send ${record.session}: ${text}`);
+        return Promise.resolve(9);
+      },
+      holds: () => false,
+      holdsOperator: () => false,
+      refusal: () => null,
+    }) as unknown as SessionSupervisor;
+
+// The reuse ops (manager-types.ts), each recording its step.
+const reuseOps = (sessions: SessionStore, steps: string[], causes: string[], full: boolean) => ({
+  unfinished: (target: SessionRecord) => {
+    steps.push(`check ${target.session}`);
+    return Promise.resolve(causes);
+  },
+  unarchiveSession: (session: string) => {
+    steps.push(`unarchive ${session}`);
+    if (full) throw new DaemonError('conflict', 'session lead already has 8 live Builders');
+    sessions.setArchived(session, false);
+    return Promise.resolve();
+  },
+});
+
+const setup = ({ causes = [], full = false, bare = false }: Setup = {}) => {
+  const db = openDatabase(':memory:');
+  const log = createEventLog({ db });
+  const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
+  sessions.create({ ...base, session: 'mgr', worktree: '/w/mgr', manager: true });
+  sessions.create({ ...base, session: 'b1', worktree: '/w/b1' });
+  sessions.create({ ...base, session: 'b2', worktree: '/w/b2' });
+  sessions.create({ ...base, session: 'arch', worktree: '/w/arch' });
+  sessions.setArchived('arch', true);
+  const steps: string[] = [];
+  const reuse = reuseOps(sessions, steps, causes, full);
+  const handle = createControlHandler({
+    log,
+    sessions,
+    supervisor: supervisor(steps),
+    emit: () => {},
+    pairingUrl: () => 'u',
+    revokeDevice: () => Promise.resolve(),
+    openSession: () => Promise.reject(new Error('unused')),
+    archiveSession: () => Promise.reject(new Error('unused')),
+    clearSession: (session) => {
+      steps.push(`clear ${session}`);
+      return Promise.resolve({ seq: 7 });
+    },
+    renameSession: () => {
+      throw new Error('unused');
+    },
+    getAgents: () => [],
+    ...(bare ? {} : reuse),
+  });
+  const send = (target: string, text: string, fresh?: true) =>
+    handle({
+      type: 'session.send',
+      session: 'mgr',
+      target,
+      text,
+      ...(fresh === undefined ? {} : { fresh }),
+    });
+  return { handle, send, sessions, steps };
+};
+
+test('fresh checks, clears, then sends, keeping the session', async () => {
+  const { send, steps } = setup();
+  await expect(send('b1', 'next task', true)).resolves.toEqual({ seq: 9, fresh: true });
+  expect(steps).toEqual(['check b1', 'clear b1', 'send b1: next task']);
+});
+
+test('fresh with unfinished work is refused naming each cause, and nothing is cleared', async () => {
+  const causes = ['its worktree has 2 uncommitted changes', 'it published 1 open PR: o/n#4'];
+  const { send, steps } = setup({ causes });
+  await expect(send('b1', 'next', true)).rejects.toMatchObject({
+    code: 'conflict',
+    message: expect.stringMatching(
+      /^fresh refused for session b1: its worktree has 2 uncommitted changes; it published 1 open PR: o\/n#4\. Nothing was cleared\./u,
+    ),
+  });
+  expect(steps).toEqual(['check b1']);
+});
+
+test('a plain send is never refused for unfinished work and never checks it', async () => {
+  const { send, steps } = setup({ causes: ['its worktree has 1 uncommitted change'] });
+  await expect(send('b1', 'carry on')).resolves.toEqual({ seq: 9 });
+  expect(steps).toEqual(['send b1: carry on']);
+});
+
+test('a plain send to an archived Builder revives it, with its context, then sends', async () => {
+  const { send, sessions, steps } = setup({ causes: ['its worktree has 1 uncommitted change'] });
+  await expect(send('arch', 'back to it')).resolves.toEqual({ seq: 9, revived: true });
+  expect(steps).toEqual(['unarchive arch', 'send arch: back to it']);
+  expect(sessions.get('arch').archived).toBe(false);
+});
+
+test('a fresh send to an archived Builder runs its checks, then unarchives and clears it', async () => {
+  const { send, steps } = setup();
+  await expect(send('arch', 'new task', true)).resolves.toEqual({
+    seq: 9,
+    fresh: true,
+    revived: true,
+  });
+  expect(steps).toEqual(['check arch', 'unarchive arch', 'clear arch', 'send arch: new task']);
+});
+
+test('a fresh send to an archived Builder with unfinished work leaves it archived', async () => {
+  const { send, sessions, steps } = setup({ causes: ['it published 1 open PR: o/n#1'] });
+  await expect(send('arch', 'new task', true)).rejects.toThrow(/fresh refused/u);
+  expect(steps).toEqual(['check arch']);
+  expect(sessions.get('arch').archived).toBe(true);
+});
+
+test('a revive at the cap is refused, and nothing is sent or cleared', async () => {
+  const { send, steps } = setup({ full: true });
+  await expect(send('arch', 'back')).rejects.toThrow(/already has 8 live Builders/u);
+  await expect(send('arch', 'back', true)).rejects.toThrow(/already has 8 live Builders/u);
+  expect(steps).toEqual(['unarchive arch', 'check arch', 'unarchive arch']);
+});
+
+test('a bare slash command revives nothing, and fresh with /compact is refused', async () => {
+  const { send, steps } = setup();
+  await expect(send('arch', '/clear')).rejects.toThrow(/archived: send it a message/u);
+  await expect(send('arch', '/compact')).rejects.toThrow(/archived: send it a message/u);
+  await expect(send('b1', '/compact keep the plan', true)).rejects.toThrow(/compacts nothing/u);
+  expect(steps).toEqual([]);
+});
+
+test('a fresh /clear clears once and sends nothing', async () => {
+  const { send, steps } = setup();
+  await expect(send('b1', '/clear', true)).resolves.toEqual({ seq: 7 });
+  expect(steps).toEqual(['check b1', 'clear b1']);
+});
+
+test('without the reuse ops an archived target is refused and fresh is never unchecked', async () => {
+  const { send, steps } = setup({ bare: true });
+  await expect(send('arch', 'x')).rejects.toThrow(/session arch is archived/u);
+  await expect(send('b1', 'x', true)).rejects.toThrow(/cannot check its unfinished work/u);
+  expect(steps).toEqual([]);
+});
+
+test('a fresh broadcast clears each target it may, and refuses the rest alone', async () => {
+  const { handle, steps } = setup();
+  const result = await handle({
+    type: 'session.broadcast',
+    session: 'mgr',
+    text: 'go',
+    targets: ['b1', 'arch'],
+    fresh: true,
+  });
+  expect(result).toMatchObject({
+    results: [
+      { target: 'b1', outcome: 'sent', fresh: true },
+      { target: 'arch', outcome: 'sent', fresh: true, revived: true },
+    ],
+  });
+  expect(steps.filter((s) => s.startsWith('clear'))).toEqual(['clear b1', 'clear arch']);
+});
