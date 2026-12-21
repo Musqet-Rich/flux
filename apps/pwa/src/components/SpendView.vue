@@ -49,10 +49,6 @@ const view = computed(() => {
 const empty = computed(
   () => view.value !== null && view.value.groups.length === 0 && view.value.unmanaged.length === 0,
 );
-
-const setStopLine = (key: string, stopLine: number | null): void => {
-  void props.store.setStopLine(key, stopLine);
-};
 </script>
 
 <template>
@@ -91,7 +87,7 @@ const setStopLine = (key: string, stopLine: number | null): void => {
             v-for="a in view.accounts"
             :key="a.key"
             :account="a"
-            @stop-line="setStopLine"
+            :save="store.setStopLine"
           />
         </section>
         <section class="sessions" aria-label="Sessions">
@@ -105,8 +101,7 @@ const setStopLine = (key: string, stopLine: number | null): void => {
               </span>
               <span class="totals">today {{ g.today }} · 7d {{ g.week }}</span>
             </summary>
-            <SpendSessionRow :row="g.head" :label="`${g.head.title} (own)`" />
-            <SpendSessionRow v-for="s in g.sessions" :key="s.session" :row="s" />
+            <SpendSessionRow v-for="s in g.rows" :key="s.session" :row="s" />
           </details>
           <div v-if="view.unmanaged.length > 0" class="group unmanaged">
             <h3>Unmanaged</h3>

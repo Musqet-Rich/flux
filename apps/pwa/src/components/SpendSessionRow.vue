@@ -5,13 +5,13 @@ import type { SessionView } from './spend-rows.ts';
 // into input, output and cache under it (cache reads usually lead). An archived or deleted
 // session is still listed for what it spent this week, flagged.
 
-defineProps<{ row: SessionView; label?: string }>();
+defineProps<{ row: SessionView }>();
 </script>
 
 <template>
   <div class="spend-session" :class="{ gone: row.deleted }">
     <div class="line">
-      <span class="title">{{ label ?? row.title }}</span>
+      <span class="title">{{ row.title }}</span>
       <span v-if="row.archived" class="flag">archived</span>
       <span v-if="row.deleted" class="flag">deleted</span>
       <span class="counts">

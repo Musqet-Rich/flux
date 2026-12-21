@@ -42,16 +42,16 @@ test('shows the accounts on top and the sessions grouped, biggest first', async 
   expect(account.get('.label').text()).toBe('ops@example.com');
   expect(account.get('.week .pct').text()).toBe('42%');
   expect(account.get('.week .projected').text()).toContain('over 100%');
-  expect(account.get('.week .stop').attributes('style')).toContain('left: 80%');
+  expect(account.get('.week .stop').attributes('style')).toContain('calc(80% - 1.6px)');
   expect(account.find('.five-hour .stop').exists()).toBe(false);
   expect(account.get<HTMLInputElement>('.stop-input').element.value).toBe('80');
   const heads = wrapper.findAll('details.group summary .head').map((h) => h.text());
   expect(heads).toEqual(['Director Title dir', 'Lead Title lead-b', 'Lead Title lead-a']);
   const leadA = wrapper.findAll('details.group')[2];
   expect(leadA?.findAll('.spend-session .title').map((t) => t.text())).toEqual([
-    'Title lead-a (own)',
     'Title a2',
     'Title a1',
+    'Title lead-a (own)',
   ]);
   expect(leadA?.attributes('open')).toBeDefined();
   const unmanaged = wrapper.get('.unmanaged');
@@ -61,12 +61,18 @@ test('shows the accounts on top and the sessions grouped, biggest first', async 
 
 test('a stop line is saved as a fraction, blank clears it, a bad value is refused', async () => {
   const box = await spendBox();
+  const start = box.relay.calls.length;
   const wrapper = await loaded(box);
+  // Typing back the stored value, as the field rounds it, sends nothing.
+  await wrapper.get('.stop-input').setValue('80');
+  await wrapper.get('.stop-input').setValue('80.04');
+  await flushPromises();
+  expect(box.calls('spend.setStopLine')).toEqual([]);
   const input = wrapper.get('.stop-input');
   await input.setValue('65');
   await until(() => shown(box)?.accounts[0]?.stopLine === 0.65);
   await flushPromises();
-  expect(wrapper.get('.week .stop').attributes('style')).toContain('left: 65%');
+  expect(wrapper.get('.week .stop').attributes('style')).toContain('calc(65%');
   await input.setValue('');
   await until(() => shown(box)?.accounts[0]?.stopLine === undefined);
   await flushPromises();
@@ -78,6 +84,9 @@ test('a stop line is saved as a fraction, blank clears it, a bad value is refuse
     { key: accountKey('ops'), stopLine: 0.65 },
     { key: accountKey('ops'), stopLine: null },
   ]);
+  // The page only reads spend and saves stop lines: it asks nothing of any session.
+  const methods = new Set(box.relay.calls.slice(start).map((c) => c.method));
+  expect([...methods].toSorted()).toEqual(['spend.read', 'spend.setStopLine']);
   box.store.stop();
 });
 
@@ -117,4 +126,35 @@ test('no readings and no tokens yet', async () => {
   expect(wrapper.text()).toContain('No account readings yet.');
   expect(wrapper.text()).toContain('No session has used tokens this week.');
   empty.store.stop();
+});
+
+test('a refused save puts the stored stop line back in the field', async () => {
+  const box = await spendBox();
+  const wrapper = await loaded(box);
+  box.relay.refuseCall('spend.setStopLine', 'internal');
+  await wrapper.get('.stop-input').setValue('30');
+  await until(() => box.store.state.error !== null);
+  await flushPromises();
+  expect(wrapper.get<HTMLInputElement>('.stop-input').element.value).toBe('80');
+  expect(wrapper.get('.week .stop').attributes('style')).toContain('calc(80%');
+  box.store.stop();
+});
+
+test('a stop line at 100% draws its marker inside the bar', async () => {
+  const box = await spendBox(spendFixture({ accounts: [spendAccount('ops', { stopLine: 1 })] }));
+  const wrapper = await loaded(box);
+  expect(wrapper.get('.week .stop').attributes('style')).toContain('calc(100% - 2px)');
+  box.store.stop();
+});
+
+test('a Lead group folds and opens from its summary', async () => {
+  const box = await spendBox();
+  const wrapper = await loaded(box);
+  const lead = wrapper.findAll<HTMLDetailsElement>('details.group')[1];
+  expect(lead?.element.open).toBe(true);
+  await lead?.get('summary').trigger('click');
+  expect(lead?.element.open).toBe(false);
+  await lead?.get('summary').trigger('click');
+  expect(lead?.element.open).toBe(true);
+  box.store.stop();
 });

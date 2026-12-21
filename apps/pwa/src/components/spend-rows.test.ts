@@ -76,7 +76,13 @@ test('sessions run biggest first by the week, within and across groups', () => {
     ['lead', 'lead-b', '5.0k'],
     ['lead', 'lead-a', '1.2k'],
   ]);
-  expect(view.groups[2]?.sessions.map((s) => s.session)).toEqual(['a2', 'a1']);
+  // A head's own row sorts in among its sessions.
+  expect(view.groups[2]?.rows.map((s) => [s.session, s.own])).toEqual([
+    ['a2', false],
+    ['a1', false],
+    ['lead-a', true],
+  ]);
+  expect(view.groups[0]?.rows.map((s) => s.title)).toEqual(['Title dir (own)', 'Title dir-b']);
   expect(view.unmanaged.map((s) => [s.session, s.archived, s.deleted])).toEqual([
     ['u2', false, true],
     ['u1', true, false],
@@ -110,10 +116,12 @@ test('the stop-line field: blank clears, 0 < % <= 100 sets, the rest is refused'
   expect(spendRows.parseStopLine('80')).toBe(0.8);
   expect(spendRows.parseStopLine('12.5 %')).toBe(0.125);
   expect(spendRows.parseStopLine('100')).toBe(1);
-  for (const bad of ['0', '-5', '101', 'abc', 'NaN', 'Infinity']) {
+  expect(spendRows.parseStopLine('.5')).toBe(0.005);
+  for (const bad of ['0', '-5', '101', 'abc', 'NaN', 'Infinity', '0x10', '1e1', '5E1', '+5']) {
     expect(spendRows.parseStopLine(bad)).toBeUndefined();
   }
   expect(spendRows.stopLineText(null)).toBe('');
-  expect(spendRows.stopLineText(0.29 * 100)).toBe('29');
+  expect(spendRows.stopLineText(spendRows.stopLinePercent(0.29))).toBe('29');
+  expect(spendRows.stopLinePercent(0.0704)).toBe(7);
   expect(spendRows.stopLineText(12.5)).toBe('12.5');
 });

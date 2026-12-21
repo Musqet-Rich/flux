@@ -14,6 +14,9 @@ import { formatRenewal } from './format-renewal.ts';
 // What the Spend page (ADR 0063 § 11) shows, worked out from a `spend.read` answer so the
 // components only lay it out. Display only: nothing here feeds back into a session.
 
+// A stop line, a fraction, as the percentage the field shows: one decimal place at most.
+const stopLinePercent = (fraction: number): number => Math.round(fraction * 1000) / 10;
+
 // A share as a whole percentage: `utilisation`, a projection and a stop line are fractions.
 const percent = (fraction: number): string => `${Math.round(fraction * 100)}%`;
 
@@ -71,7 +74,7 @@ const accountView = (
 ): AccountView => {
   const weekly = a.windows.find((w) => w.name === 'seven_day');
   const week = windowView(weekly, now);
-  const stopLine = a.stopLine === undefined ? null : a.stopLine * 100;
+  const stopLine = a.stopLine === undefined ? null : stopLinePercent(a.stopLine);
   return {
     key: a.key,
     label: a.session === undefined ? accountName(a.account) : titleOf(a.session),
@@ -109,16 +112,19 @@ export interface SessionView {
   breakdown: string;
   archived: boolean;
   deleted: boolean;
+  // A Lead's or the Director's own tokens, listed among its group's sessions.
+  own: boolean;
 }
 
-const sessionView = (s: SessionSpend): SessionView => ({
+const sessionView = (s: SessionSpend, own = false): SessionView => ({
   session: s.session,
-  title: s.title,
+  title: own ? `${s.title} (own)` : s.title,
   today: tokens(spendMethods.total(s.today)),
   week: tokens(spendMethods.total(s.week)),
   breakdown: breakdown(s.week),
   archived: s.archived === true,
   deleted: s.deleted === true,
+  own,
 });
 
 const weekOf = (s: SessionSpend): number => spendMethods.total(s.week);
@@ -138,7 +144,8 @@ export interface GroupView {
   // The group's totals, head and sessions together.
   today: string;
   week: string;
-  sessions: SessionView[];
+  // The head's own row and its sessions', biggest first together.
+  rows: SessionView[];
 }
 
 const groupView = (g: SpendGroup, role: GroupView['role']): GroupView => ({
@@ -147,7 +154,10 @@ const groupView = (g: SpendGroup, role: GroupView['role']): GroupView => ({
   head: sessionView(g.head),
   today: tokens(groupToday(g)),
   week: tokens(groupWeek(g)),
-  sessions: byWeek(g.sessions).map((s) => sessionView(s)),
+  rows: [g.head, ...g.sessions]
+    .map((s, at) => ({ s, own: at === 0 }))
+    .toSorted((a, b) => weekOf(b.s) - weekOf(a.s))
+    .map(({ s, own }) => sessionView(s, own)),
 });
 
 export interface SpendView {
@@ -170,11 +180,13 @@ const spendView = (spend: Spend, titleOf: (session: string) => string, now: numb
 
 // The stop-line field's text as a fraction for `spend.setStopLine`: blank clears it (null), a
 // percentage above 0 and up to 100 sets it, anything else is refused (undefined).
+// Only plain decimals: `Number` would also take hex and exponents.
 const parseStopLine = (text: string): number | null | undefined => {
   const trimmed = text.trim().replace(/%$/u, '').trim();
   if (trimmed === '') return null;
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/u.test(trimmed)) return undefined;
   const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0 || n > 100) return undefined;
+  if (n <= 0 || n > 100) return undefined;
   return n / 100;
 };
 
@@ -187,4 +199,5 @@ export const spendRows: {
   tokens: typeof tokens;
   parseStopLine: typeof parseStopLine;
   stopLineText: typeof stopLineText;
-} = { spendView, tokens, parseStopLine, stopLineText };
+  stopLinePercent: typeof stopLinePercent;
+} = { spendView, tokens, parseStopLine, stopLineText, stopLinePercent };

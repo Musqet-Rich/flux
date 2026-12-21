@@ -103,6 +103,20 @@ test('a daemon without spend.read shows no Spend button', async () => {
   box.store.stop();
 });
 
+test('a spend.read that fails for another reason leaves the Spend button showing', async () => {
+  const box = await pairedStore([]);
+  box.relay.refuseCall('spend.read', 'internal');
+  const router = createRouter(memoryHistory());
+  const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
+  // The header's probe is under way; this read folds into it and ends after it.
+  await box.store.refreshSpend();
+  await flushPromises();
+  expect(box.relay.calls.some((c) => c.method === 'spend.read')).toBe(true);
+  expect(box.store.state.spend).toBeNull();
+  expect(wrapper.find('button[aria-label="Spend"]').exists()).toBe(true);
+  box.store.stop();
+});
+
 test('navigates to a created help session and closes the modal', async () => {
   const box = await pairedStore([]);
   const router = createRouter(memoryHistory());

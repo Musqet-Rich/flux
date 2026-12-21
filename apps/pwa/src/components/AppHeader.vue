@@ -36,9 +36,10 @@ const emit = defineEmits<{
   spend: [];
 }>();
 
-// The Spend button shows once the open daemon has answered `spend.read`, which is asked on each
-// connect (useWhenConnected written out, since the file is at its import budget): a daemon
-// without the method answers `not_found` and never shows it.
+// The Spend button hides only for a daemon that answered `not_found` to `spend.read`, which is
+// asked on each connect (useWhenConnected written out, since the file is at its import budget).
+// Until it answers the button shows, so a read that timed out or failed hides nothing; an older
+// daemon shows it for that moment.
 watch(
   () => props.store.state.status,
   (now, before) => {
@@ -46,10 +47,7 @@ watch(
   },
   { immediate: true },
 );
-const spendable = computed(() => {
-  const spend = props.store.state.spend;
-  return spend !== null && spend !== 'none';
-});
+const spendable = computed(() => props.store.state.spend !== 'none');
 
 const phone = usePhone();
 const helpOpen = ref(false);

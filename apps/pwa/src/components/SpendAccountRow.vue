@@ -8,9 +8,13 @@ import { spendRows } from './spend-rows.ts';
 // and projection, the stop line drawn on the weekly bar, and the field that sets it. The stop
 // line is the operator's marker and nothing more: saving it changes what this row draws, never
 // what a session may do. A window whose reset has passed is the window before's reading, dimmed.
+// `save` resolves to whether the box took it; a refusal puts the stored value back in the field,
+// so the field never disagrees with the marker.
 
-const props = defineProps<{ account: AccountView }>();
-const emit = defineEmits<{ stopLine: [key: string, stopLine: number | null] }>();
+const props = defineProps<{
+  account: AccountView;
+  save: (key: string, stopLine: number | null) => Promise<boolean>;
+}>();
 
 const text = ref(spendRows.stopLineText(props.account.stopLine));
 // A save elsewhere (another device, or this one's answer) shows here unless the field differs.
@@ -22,14 +26,21 @@ watch(
 );
 const invalid = ref(false);
 
-const commit = (): void => {
+// Compared as the field shows it, so typing back the value already stored sends nothing.
+const commit = async (): Promise<void> => {
   const value = spendRows.parseStopLine(text.value);
   invalid.value = value === undefined;
   if (value === undefined) return;
-  const current = props.account.stopLine === null ? null : props.account.stopLine / 100;
-  if (value === current) return;
-  emit('stopLine', props.account.key, value);
+  const typed = value === null ? null : spendRows.stopLinePercent(value);
+  if (typed === props.account.stopLine) return;
+  if (!(await props.save(props.account.key, value))) {
+    text.value = spendRows.stopLineText(props.account.stopLine);
+  }
 };
+
+// The marker's left edge, pulled in by its own width as it nears the end, so one at 100% stays
+// inside the bar.
+const markerLeft = (percent: number): string => `calc(${percent}% - ${percent * 0.02}px)`;
 
 const windows = computed(() =>
   [
@@ -66,7 +77,7 @@ const windows = computed(() =>
         <span
           v-if="w.name === 'week' && account.stopLine !== null"
           class="stop"
-          :style="{ left: `${account.stopLine}%` }"
+          :style="{ left: markerLeft(account.stopLine) }"
           :title="`Stop line ${spendRows.stopLineText(account.stopLine)}%`"
         />
       </div>
@@ -174,7 +185,6 @@ const windows = computed(() =>
   top: 0;
   bottom: 0;
   width: 2px;
-  margin-left: -1px;
   background: var(--fg);
 }
 
