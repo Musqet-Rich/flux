@@ -83,15 +83,6 @@ test('context-high supersedes only its older note, keeping its flags; in_flight 
   expect(t.states()).toEqual({ h1: 'superseded', d1: 'in_flight', d2: 'queued', h2: 'queued' });
 });
 
-test('an unflagged entry that absorbed a flag-woken one loses that waking with the flag (G36)', () => {
-  const t = inboxHarness();
-  t.add({ id: 'e1', kind: 'needs', waking: true, idle: true, idleWoke: true });
-  const absorbed = t.add({ id: 'e2', kind: 'info' });
-  expect(absorbed).toMatchObject({ waking: true, idle: false, idleWoke: true });
-  t.inbox.unidle('c');
-  expect(t.entry('e2')).toMatchObject({ waking: false, idleWoke: false, state: 'queued' });
-});
-
 test('a digest entry keeps its § 6 flush; progress turns due only while queued', () => {
   const t = inboxHarness();
   t.add({ id: 'b1', kind: 'done' });

@@ -5,8 +5,7 @@ import type { InboxEntry } from '../routing/inbox-entry.ts';
 // or 30 minutes since its outcome first arrived, or `in_flight` for 15 minutes in a paced wake, or
 // has failed delivery 3 times. Entries riding along with the operator's message (`wake.operator`)
 // are never stuck: the operator is present. Time the manager spent held by a rate limit doesn't
-// count. A routed ask's last call is the later of 5 minutes before its timeout and 80% of the way
-// to it.
+// count.
 
 // A rate-limit hold on the manager; `to` is the current time for one still running.
 export interface Hold {
@@ -67,11 +66,4 @@ const stuck = (e: InboxEntry, i: ClockInput): boolean => {
   return age(i.wake?.at ?? from(e.updatedAt), i) >= inFlightMs;
 };
 
-const lastCallAt = (openedAt: number, timeoutAt: number): number =>
-  Math.max(timeoutAt - 5 * minute, openedAt + 0.8 * (timeoutAt - openedAt));
-
-export const stuckClock: {
-  stuck: typeof stuck;
-  spent: typeof spent;
-  lastCallAt: typeof lastCallAt;
-} = { stuck, spent, lastCallAt };
+export const stuckClock: { stuck: typeof stuck; spent: typeof spent } = { stuck, spent };

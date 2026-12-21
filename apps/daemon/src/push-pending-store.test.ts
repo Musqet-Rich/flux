@@ -49,6 +49,20 @@ test('a row this build cannot read is dropped, never pushed', () => {
   expect(db.prepare('SELECT COUNT(*) AS n FROM push_pending').get()?.['n']).toBe(0);
 });
 
+// ADR 0063 slice 9: an older build's `urgent` row still waits out quiet hours, as `needs`.
+test('an urgent row from an older build reads as needs', () => {
+  const db = openDatabase(':memory:');
+  const insert = db.prepare(
+    'INSERT INTO push_pending (session, seq, class, arrived, due, step, message) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  insert.run('s1', 1, 'urgent', 1, 1, 'held', '{"session":"s1","type":"notify","summary":"down"}');
+  expect(
+    pushPendingStore(db)
+      .due(10)
+      .map((p) => [p.cls, p.message.summary]),
+  ).toEqual([['needs', 'down']]);
+});
+
 const message = (seq: number, chosen: unknown): string =>
   JSON.stringify({ session: 's1', type: 'notify', summary: `q${seq}`, chosen });
 

@@ -225,7 +225,6 @@ const brittle = (t: RouterHarness) => {
     sources: ['wake'],
     notifies: [],
     pushed: false,
-    asks: false,
     outcome: (): undefined => {},
   };
   const marks = createRoutingMarks(openDatabase(':memory:'));

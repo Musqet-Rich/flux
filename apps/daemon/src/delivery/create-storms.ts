@@ -58,7 +58,7 @@ export interface Storms {
   flushDue: (manager: string) => boolean;
   // The child was archived or detached: its storm goes.
   forget: (child: string) => void;
-  // A logged event: an `ask` arms its last call (§ 10).
+  // A logged event, for § 10's rate-limit holds and down managers (create-escalation.ts).
   observe: (event: FluxEvent) => void;
   // § 12's deliveries pause lifted: every `chain` manager's stuck clocks start again now, and a
   // breaker batch slot the pause held goes.

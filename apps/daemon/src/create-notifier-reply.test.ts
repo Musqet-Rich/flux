@@ -72,11 +72,11 @@ test("with notifyOnDone off, the idle push is today's, under notifyOnIdle", asyn
   expect(await pushes({ muted: ['done'] }, turn(op, [said('Merged.')]))).toBe(1);
 });
 
-// ADR 0063 § 2: an older build's notify is not pushed, and a turn that sent one still reported,
-// so its reply is not pushed at the idle either.
-test('an older done notify pushes nothing, and its turn’s reply is not pushed at the idle', async () => {
-  expect(await pushes(noIdle, turn(op, [done, said('Done.')]))).toBe(0);
-  expect(await pushes(noIdle, turn(op, [done, said('Done. Deploy too?')]))).toBe(0);
+// ADR 0063 § 2: an older build's notify is not pushed, and counts for nothing (ADR 0063 slice
+// 9): its turn's reply is pushed at the idle as any other's.
+test('an older done notify pushes nothing itself; its turn’s reply is pushed at the idle', async () => {
+  expect(await pushes(noIdle, turn(op, [done, said('Done.')]))).toBe(1);
+  expect(await pushes(noIdle, turn(op, [done]))).toBe(0);
 });
 
 test('a reply ending on a question is not pushed; its idle is judged as today', async () => {
