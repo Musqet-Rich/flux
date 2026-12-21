@@ -2,8 +2,8 @@
 // Any kind passes, `progress` included, and nothing in the report's text is read: what a report
 // wakes is routing's call, never the gate's. Until flux_notify is removed (ADR 0063 build slice
 // 9) a notify counts as a report too, since a managed agent's instructions and the flux_report
-// description still end its turn with one. The hook blocks once only (Claude's `stop_hook_active`), so the message is said at
-// most once a turn.
+// description still end its turn with one. The hook blocks once only (Claude's
+// `stop_hook_active`), so the message is said at most once a turn.
 
 export interface GateFacts {
   // How many `report` and `notify` events the turn logged.
