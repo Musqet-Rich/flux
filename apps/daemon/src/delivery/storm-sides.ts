@@ -13,7 +13,11 @@ import { routePlan } from '../routing/route-plan.ts';
 // What § 11's storms and breaker do to the outside (ADR 0042, create-storms.ts): an entry leaving
 // the inbox for the phone (an `escalated` row with reason `storm` on the child's log, then a push
 // under the operator's notify toggles unless the phone already has it, as § 10's escalation), the
-// parent's note, and the `storm` pushes, sent under `notifyOnAsk`.
+// parent's note, and the `storm` pushes, sent under `notifyOnAsk`. Only a top-level session pages
+// (ADR 0063 § 8): a child's storm is its manager's to know, by the note; a managed manager's
+// tripped breaker wakes its own manager with one `paused` entry, and its batch slots push nothing,
+// its entries waiting in its inbox for the operator to resume it. Only a top-level manager's trip
+// and batches push.
 
 export interface SidesOptions {
   log: EventLog;
@@ -24,6 +28,8 @@ export interface SidesOptions {
   emit: (event: FluxEvent) => void;
   // True when the message had somewhere to go.
   push: (message: PushMessage) => boolean;
+  // Delivery looks at the manager's inbox again.
+  poke: (manager: string) => void;
   newId: () => string;
 }
 
@@ -61,10 +67,17 @@ const escalate = (o: SidesOptions, entry: InboxEntry): boolean => {
   return !entry.operatorPushed && !entry.stuckExempt;
 };
 
-// A digest note in the manager's inbox, with its `routed` row on the child's log.
-const note = (o: SidesOptions, manager: string, child: string, text: string): void => {
+// An entry in the manager's inbox (a digest note unless given), with its `routed` row on the
+// child's log.
+const note = (
+  o: SidesOptions,
+  manager: string,
+  child: string,
+  text: string,
+  kind = 'note',
+): void => {
   let routed: FluxEvent | null = null;
-  const draft = { id: o.newId(), manager, child, kind: 'note', waking: false, text };
+  const draft = { id: o.newId(), manager, child, kind, waking: kind !== 'note', text };
   o.inbox.add(draft, (s) => {
     const payload = { target: s.manager, entryId: s.id, kind: s.kind, waking: s.waking };
     routed = o.log.append(child, { type: 'routed', payload });
@@ -72,16 +85,26 @@ const note = (o: SidesOptions, manager: string, child: string, text: string): vo
   if (routed !== null) o.emit(routed);
 };
 
+// A child's storm is its manager's: the note, and no push. A session with no live manager is not
+// routed, so has no storm.
 const childTripped = (o: SidesOptions, child: string, why: string): void => {
   const title = titleOf(o.sessions, child);
-  const words = `storm: "${title}" looks stuck in a loop (${why}); for an hour its asks go to the operator and its other reports arrive as digest`;
+  const words = `storm: "${title}" looks stuck in a loop (${why}); for an hour its reports arrive as digest`;
   const manager = routePlan.nearestLive(o.tree(), child);
   if (manager !== null) note(o, manager, child, entryText.clip(words));
-  storm(
-    o,
-    child,
-    `"${title}" looks stuck in a loop (${why}); its questions come to you for an hour`,
-  );
+};
+
+// A managed manager's trip: one waking `paused` entry for its own manager, nothing pushed.
+const managerTripped = (o: SidesOptions, manager: string): void => {
+  const title = titleOf(o.sessions, manager);
+  const heir = routePlan.nearestLive(o.tree(), manager);
+  if (heir === null) {
+    storm(o, manager, `"${title}" is paused: over 24 wakes in an hour. Send to it to resume.`);
+    return;
+  }
+  const words = `paused: over 24 wakes in an hour; no wake goes to it until the operator sends to it or releases it`;
+  note(o, heir, manager, words, 'paused');
+  o.poke(heir);
 };
 
 export const stormSides = (o: SidesOptions): StormSides => {
@@ -101,10 +124,10 @@ export const stormSides = (o: SidesOptions): StormSides => {
       childTripped(o, child, why);
     },
     managerTripped: (manager) => {
-      const title = titleOf(o.sessions, manager);
-      storm(o, manager, `"${title}" is paused: over 24 wakes in an hour. Send to it to resume.`);
+      managerTripped(o, manager);
     },
     batch: (manager) => {
+      if (routePlan.nearestLive(o.tree(), manager) !== null) return;
       // A `context-high` entry stays: it is never pushed (ADR 0060 § 1), so it waits for the
       // manager's next wake.
       const waking = o.inbox

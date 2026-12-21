@@ -5,7 +5,8 @@ import { deliveryHarness } from '../../test/delivery-harness.ts';
 
 // A child looping or flailing (ADR 0042 § 11): 3 identical entries in a row, or over 20 waking
 // entries delivered in an hour. For an hour its asks go to the phone and its other waking entries
-// drop to digest, flushing when the window ends.
+// drop to digest, flushing when the window ends. The storm is its manager's to know, by a note:
+// it pushes nothing (ADR 0063 § 8).
 
 const minute = 60_000;
 
@@ -23,12 +24,12 @@ const routed = (h: DeliveryHarness, session: string): unknown =>
 
 const notes = (h: DeliveryHarness) => h.entries().filter((e) => e.kind === 'note');
 
-test('3 identical entries in a row demote the child’s waking entries, with a note and one push', () => {
+test('3 identical entries in a row demote the child’s waking entries, with a note and no push', () => {
   const h = looping();
   expect(h.entries().find((e) => e.id === 'e3')).toMatchObject({ state: 'queued', waking: false });
   expect(notes(h)).toMatchObject([{ manager: 'm', child: 'c', waking: false }]);
   expect(notes(h)[0]?.text).toContain('"Captain" looks stuck in a loop (3 identical entries');
-  expect(h.pushes).toMatchObject([{ session: 'c', type: 'storm' }]);
+  expect(h.pushes).toEqual([]);
   h.advance(10 * minute);
   expect(h.sent).toEqual([]);
 });
@@ -59,7 +60,7 @@ test('a monitor’s same quiet info each tick, bound for the digest, does not tr
   expect(h.pushes).toEqual([]);
   expect(notes(h)).toEqual([]);
   h.add({ id: 'e3', kind: 'blocked', text: 'same thing' });
-  expect(h.pushes).toMatchObject([{ session: 'c', type: 'storm' }]);
+  expect(notes(h)).toHaveLength(1);
 });
 
 test('in a storm the child’s asks go straight to the phone and its reports stay digest', () => {
@@ -93,18 +94,8 @@ test('over 20 waking entries delivered in an hour is a storm too', () => {
     h.advance(2 * minute);
     h.turn();
   }
-  expect(h.pushes).toMatchObject([
-    { session: 'c', type: 'storm', summary: expect.stringContaining('over 20 waking entries') },
-  ]);
+  expect(notes(h).map((e) => e.text)).toEqual([expect.stringContaining('over 20 waking entries')]);
+  expect(h.pushes).toEqual([]);
   h.add({ id: 'next', text: 'step 21' });
   expect(h.entries().find((e) => e.id === 'next')?.waking).toBe(false);
-});
-
-// A storm push is "needs you" (ADR 0060 § 1), so only `notifyOnAsk` lets it through.
-test('with notifyOnAsk off, no storm push is sent, whatever the other toggles', () => {
-  const h = deliveryHarness();
-  Object.assign(h.flux, { notifyOnAsk: false, notifyOnIdle: true, notifyOnDone: true });
-  for (const id of ['e1', 'e2', 'e3']) h.add({ id, kind: 'blocked', text: 'same thing' });
-  expect(notes(h)).toHaveLength(1);
-  expect(h.pushes).toEqual([]);
 });

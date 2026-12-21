@@ -36,7 +36,7 @@ test('time held by a rate limit does not count, and a long hold pushes once', ()
   ]);
   limited(h, 0.5, 70);
   h.manager.state = 'running';
-  h.advance(9 * minute);
+  h.advance(29 * minute);
   expect(h.states()['e1']).toBe('queued');
   h.advance(minute);
   expect(h.states()['e1']).toBe('escalated');
@@ -61,7 +61,7 @@ test('escalations within a minute of a push fold into one follow-up, asks first'
   h.add({ id: 'e1', text: 'one' });
   h.add({ id: 'e2', kind: 'write.dropped', text: 'two' });
   h.add({ id: 'e3', kind: 'ask', askId: 'a1', text: 'three?' });
-  h.advance(10 * minute);
+  h.advance(30 * minute);
   expect(h.pushes.map((p) => p.summary)).toEqual(['one']);
   h.advance(minute);
   expect(h.pushes.at(-1)).toEqual({
