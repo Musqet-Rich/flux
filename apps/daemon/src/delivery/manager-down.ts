@@ -39,10 +39,11 @@ export interface DownEdges {
 }
 
 // A top-level manager's way to the phone (escalation-sides.ts): `alone` takes one entry out of
-// its inbox, pushing nothing, true when the phone may be told of it; `page` is the one push.
+// its inbox, pushing nothing, true when the phone may be told of it; `page` is the one push, with
+// those entries' lines (`done from "Builder one": …`), so what they said still reaches the phone.
 export interface Orphaned {
   alone: (e: InboxEntry, reason: string) => boolean;
-  page: (manager: string, waiting: number) => void;
+  page: (manager: string, waiting: readonly string[]) => void;
 }
 
 export interface ManagerDown {
@@ -84,6 +85,20 @@ const handOver = (o: DownOptions, edges: DownEdges, manager: string, heir: strin
   edges.poke?.(heir);
 };
 
+const recordOf = (o: DownOptions, session: string) => {
+  try {
+    return o.sessions.get(session);
+  } catch {
+    return null;
+  }
+};
+
+// An entry's line in the page: its kind, its child's title, its text.
+const lineOf = (o: DownOptions, e: InboxEntry): string => {
+  const title = recordOf(o, e.child)?.title ?? e.child;
+  return e.text === '' ? `${e.kind} from "${title}"` : `${e.kind} from "${title}": ${e.text}`;
+};
+
 // No live ancestor: each entry out to the phone (§ 15's `parentDown` does the same), its
 // `context-high` dropped instead, then one page; and every session whose nearest live manager this
 // was re-armed once, an entry or not: with no live ancestor above the manager, none of them is
@@ -95,10 +110,10 @@ const orphaned = (
   phone: Orphaned,
 ): void => {
   const rearm = new Set<string>();
-  let waiting = 0;
+  const waiting: string[] = [];
   for (const entry of o.inbox.entries(manager, open)) {
     if (entry.kind !== 'context-high') {
-      if (phone.alone(entry, 'parent_down')) waiting += 1;
+      if (phone.alone(entry, 'parent_down')) waiting.push(lineOf(o, entry));
     } else if (o.inbox.drop(manager, entry.id)) rearm.add(entry.child);
   }
   phone.page(manager, waiting);
@@ -107,14 +122,6 @@ const orphaned = (
       rearm.add(s.session);
   }
   for (const session of rearm) unrouteContext.unrouted(o.sessions, session);
-};
-
-const recordOf = (o: DownOptions, session: string) => {
-  try {
-    return o.sessions.get(session);
-  } catch {
-    return null;
-  }
 };
 
 // Whether the turn's provenance names the operator or the manager's parent.

@@ -46,7 +46,7 @@ test("a root manager's crashed wake marks it down, its entries go to the phone, 
       session: 'm',
       type: 'notify',
       summary:
-        '"m" is down: its wake turn crashed; 1 waiting for you. Send to it to bring it back.',
+        '"m" is down: its wake turn crashed. Send to it to bring it back. 1 waiting for you: done from "Captain": blocked on review',
     },
   ]);
   // The context-high is dropped and its session re-armed, never pushed (§ 20).

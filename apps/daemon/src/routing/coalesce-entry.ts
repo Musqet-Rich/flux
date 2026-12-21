@@ -7,7 +7,9 @@ import type { InboxEntry } from './inbox-entry.ts';
 // waking if anything it replaced was, keeps § 20's flags if either had them, the most failures
 // and the earliest arrival (§ 10's clocks), and carries the history and ids of what it replaced.
 
-const notes = new Set(['context-high', 'write.dropped', 'note']);
+// A `stuck` or `paused` entry (ADR 0063 § 8: a managed manager's untaken wake or tripped breaker,
+// gone up) is one too: each carries its own need, so two never fold into one.
+const notes = new Set(['context-high', 'write.dropped', 'note', 'stuck', 'paused']);
 
 const isState = (kind: string): boolean => kind !== 'ask' && !notes.has(kind);
 

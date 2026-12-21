@@ -108,6 +108,22 @@ test("a managed manager's wake not taken goes up to its manager, and nothing is 
   expect([escalations(h), h.pushes]).toEqual([[], []]);
 });
 
+test("two children's wakes gone up stay two entries, beside the manager's own report", () => {
+  const h = managed();
+  h.add({ id: 'e1', text: 'builder one blocked' });
+  h.add({ id: 'e2', child: 'c2', text: 'builder two blocked' });
+  h.advance(20 * minute);
+  h.add({ id: 'own', manager: 'top', child: 'm', kind: 'blocked', text: 'mine' });
+  h.advance(10 * minute);
+  sweeps(h, 10);
+  const top = h.inbox.entries('top', ['queued', 'in_flight']).map((e) => [e.kind, e.text]);
+  expect(top).toEqual([
+    ['blocked', 'mine'],
+    ['stuck', 'a wake it has not taken: done from "Captain": builder one blocked'],
+    ['stuck', 'a wake it has not taken: done from "c2": builder two blocked'],
+  ]);
+});
+
 test('a wake taken runs no clock, a ride or a paced wake', () => {
   const ride = deliveryHarness();
   ride.add({ id: 'r1' });
@@ -126,10 +142,9 @@ test('a wake taken runs no clock, a ride or a paced wake', () => {
 
 test('a need the operator has been shown runs no clock', () => {
   const h = busy();
-  h.add({ id: 'e1', kind: 'needs', operator: 'ship it?' });
-  h.add({ id: 'e2', kind: 'needs', child: 'c2', operatorPushed: true });
+  h.add({ id: 'e1', kind: 'needs', operatorPushed: true });
   h.advance(60 * minute);
-  expect([h.states(), escalations(h), h.pushes]).toEqual([{ e1: 'queued', e2: 'queued' }, [], []]);
+  expect([h.states(), escalations(h), h.pushes]).toEqual([{ e1: 'queued' }, [], []]);
 });
 
 test('a paused manager’s entries are never stuck', () => {

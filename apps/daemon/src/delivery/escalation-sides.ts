@@ -25,7 +25,7 @@ export interface EscalationSides {
   // push of its own (`escalated` on the child's log), true when the phone may be told of it; and
   // the one push saying the manager is down.
   alone: (entry: InboxEntry, reason: string) => boolean;
-  page: (manager: string, waiting: number) => void;
+  page: (manager: string, waiting: readonly string[]) => void;
   // A `context-high` entry whose wakes keep failing (stuck-clock.ts `spent`): dropped, with its
   // child re-armed so a later reading routes again, as for a down manager's (manager-down.ts).
   spent: (entry: InboxEntry) => void;
@@ -106,8 +106,10 @@ export const escalationSides = (o: Options, edges: EscalationEdges): EscalationS
     page: (manager, waiting) => {
       // "Needs you" (ADR 0060 § 1), so under its toggle.
       if (!o.settings.get().notifyOnAsk) return;
-      const more = waiting === 0 ? '' : `; ${String(waiting)} waiting for you`;
-      const summary = `"${titleOf(o, manager)}" is down: its wake turn crashed${more}. Send to it to bring it back.`;
+      const head = `"${titleOf(o, manager)}" is down: its wake turn crashed. Send to it to bring it back.`;
+      const lines = waiting.join('; ');
+      const more = `${String(waiting.length)} waiting for you: ${lines}`;
+      const summary = waiting.length === 0 ? head : entryText.clip(`${head} ${more}`);
       send({ session: manager, type: 'notify', summary });
     },
     rateLimited: (held) => {

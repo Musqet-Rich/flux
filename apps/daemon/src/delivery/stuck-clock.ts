@@ -4,8 +4,7 @@ import type { InboxEntry } from '../routing/inbox-entry.ts';
 // taken. A waking entry is stuck once it has been `queued` for 30 minutes since its outcome first
 // arrived, or has failed delivery 3 times. An `in_flight` entry has been taken: its manager is in
 // the wake turn, so it runs no clock. A need the operator has already been shown runs none either:
-// the phone has it (`operatorPushed`), or the operator was in the child's turn (`operator`). Time
-// the manager spent held by a rate limit doesn't count.
+// the phone has it (`operatorPushed`). Time the manager spent held by a rate limit doesn't count.
 
 // A rate-limit hold on the manager; `to` is the current time for one still running.
 export interface Hold {
@@ -45,7 +44,7 @@ const spent = (e: InboxEntry): boolean =>
 // spent.
 const stuck = (e: InboxEntry, i: ClockInput): boolean => {
   if (!e.waking || e.stuckExempt || e.kind === 'context-high' || e.state !== 'queued') return false;
-  if (e.operatorPushed || e.operator !== null) return false;
+  if (e.operatorPushed) return false;
   return (
     e.failures >= failureLimit || age(Math.max(Date.parse(e.arrivedAt), i.floor), i) >= untakenMs
   );
