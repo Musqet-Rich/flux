@@ -23,5 +23,9 @@ test('the cut counts graphemes, so an emoji astride it is kept whole', () => {
 
 test('a joined emoji astride the cut is kept whole', () => {
   const text = `${'x'.repeat(3_999)}${family}${family}`;
-  expect(wholeLine(text)).toBe(`${'x'.repeat(3_999)}${family}… (1 more characters)`);
+  expect(wholeLine(text)).toBe(`${'x'.repeat(3_999)}${family}… (1 more character)`);
+});
+
+test('every line break a reader may honour flattens, not just a newline', () => {
+  expect(wholeLine('a\r\nb\rc\u2028d\u2029e\u0085f')).toBe('a b c d e f');
 });

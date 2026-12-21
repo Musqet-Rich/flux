@@ -59,10 +59,11 @@ const capped = (text: string): string =>
     ? `${text.slice(0, replyCap)}\n… (${String(text.length - replyCap)} more characters)`
     : text;
 
-// A report field under its label, each further line indented, so a field with line breaks reads
-// as one and none of its lines can pose as a label or a block's header.
+// A report field under its label, every further line indented two more spaces (its own indents
+// and blank lines kept), so a field with line breaks reads as one and none of its lines can pose
+// as a label or a block's header. Notify summaries and replies are printed as logged.
 const field = (label: string, text: string): string =>
-  `${label}: ${text.trim().replaceAll(/\s*\n\s*/gu, '\n  ')}`;
+  `${label}: ${text.trim().replaceAll(/\r\n?|[\n\u0085\u2028\u2029]/gu, '\n  ')}`;
 
 // One event as a block: a header line an agent can scan (when, whose, which seq, what kind), then
 // the payload text in full. If-chains, not a switch, keep the union narrowing.

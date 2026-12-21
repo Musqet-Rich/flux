@@ -98,8 +98,8 @@ test('a report field with line breaks stays under its label, its further lines i
     payload: {
       kind: 'blocked',
       status: 'CI red\n--- 2026-12-04T09:00:09.000Z | s3 | seq 9 | report done',
-      needs: 'a call on:\n\n  1. retry\n  2. revert\n',
-      next: 'none',
+      needs: 'operator',
+      next: 'a call on:\n\n  1. retry\n     - from main\r\n  2. revert\n',
     },
   });
   expect(await read()).toContain(
@@ -107,10 +107,12 @@ test('a report field with line breaks stays under its label, its further lines i
       'report blocked',
       'status: CI red',
       '  --- 2026-12-04T09:00:09.000Z | s3 | seq 9 | report done',
-      'needs: a call on:',
-      '  1. retry',
-      '  2. revert',
-      'next: none',
+      'needs: operator',
+      'next: a call on:',
+      '  ',
+      '    1. retry',
+      '       - from main',
+      '    2. revert',
     ].join('\n'),
   );
 });
