@@ -71,20 +71,31 @@ test('when the window ends the demoted entries flush as a wake', () => {
   h.advance(minute);
   h.advance(5000);
   expect(h.sent).toHaveLength(1);
-  expect(h.sent[0]?.split('\n')[0]).toBe('[flux wake] 2 entries; context unknown');
+  expect(h.sent[0]?.split('\n')[0]).toBe('[flux wake] 4 entries; context unknown');
 });
 
-test('over 20 waking entries delivered in an hour is a storm too', () => {
+test('over 20 wakes with the child’s entries in an hour is a storm too', () => {
   const h = deliveryHarness();
   for (let i = 0; i < 21; i += 1) {
     h.add({ id: `d${String(i)}`, text: `step ${String(i)}` });
     h.advance(2 * minute);
     h.turn();
   }
-  expect(notes(h).map((e) => e.text)).toEqual([expect.stringContaining('over 20 waking entries')]);
+  expect(notes(h).map((e) => e.text)).toEqual([expect.stringContaining('over 20 wakes')]);
   expect(h.pushes).toEqual([]);
   h.add({ id: 'next', text: 'step 21' });
   expect(h.entries().find((e) => e.id === 'next')?.waking).toBe(false);
+});
+
+test('a backlog delivered in one wake counts once, so what comes after it still wakes', () => {
+  const h = deliveryHarness();
+  for (let i = 0; i < 25; i += 1) h.add({ id: `d${String(i)}`, text: `step ${String(i)}` });
+  h.advance(5000);
+  h.turn();
+  expect(h.states()['d24']).toBe('delivered');
+  h.add({ id: 'q', kind: 'needs', text: 'which base?' });
+  expect(notes(h)).toEqual([]);
+  expect(h.entries().find((e) => e.id === 'q')?.waking).toBe(true);
 });
 
 // ADR 0063 § 8's needs gone up a chain are the daemon's, about a managed manager: no storm counts,

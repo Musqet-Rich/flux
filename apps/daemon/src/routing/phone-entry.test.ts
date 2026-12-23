@@ -51,3 +51,11 @@ test('an escalated crash or report pushes under notifyOnAsk, a late idle under n
     ['notify', 'notify'],
   ]);
 });
+
+test('an entry of several needs is cut to one entry’s length for the phone', () => {
+  const settings = createSettingsStore({ db: openDatabase(':memory:'), reposDir: '/r' });
+  const sent: string[] = [];
+  const push = ({ summary }: { summary: string }): boolean => sent.push(summary) > 0;
+  phoneEntry(settings, push)({ ...entry, kind: 'needs', text: 'n'.repeat(5000) });
+  expect(sent.map((s) => s.length)).toEqual([600]);
+});

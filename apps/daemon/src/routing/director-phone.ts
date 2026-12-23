@@ -1,5 +1,6 @@
 import type { TreeIndex } from '../tree/tree-index.ts';
 import type { DigestFlushOptions } from './digest-flush.ts';
+import { entryText } from './entry-text.ts';
 import type { InboxStore } from './create-inbox-store.ts';
 import type { RoutingMarks } from './create-routing-marks.ts';
 import type { OpenTurn, PhoneVerdict } from './phone-verdict.ts';
@@ -47,7 +48,7 @@ const wakeEnd = (o: DirectorOptions, tree: TreeIndex, session: string, turn: Ope
   const carried = wakeQuestion.latest(o.inbox, session);
   // Spent whatever the turn's verdict, so a later wake is never taken for this relay.
   const relay = relayMarks.carried(o.marks, tree, session, carried);
-  const text = turn.outcome()?.text ?? '';
+  const text = entryText.cut(turn.outcome()?.text ?? '', entryText.cap);
   if (
     carried.some((e) => e.waking) &&
     subtreeQuiet.quiet(tree, o.inbox, session, o.quiet, { flush: o })

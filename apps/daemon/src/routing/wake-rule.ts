@@ -49,13 +49,18 @@ const line = (r: Report): string => {
   return `${r.kind} (needs: ${needsWords[r.needs]}): ${r.status}${next}`;
 };
 
-// The entry's text: the deciding report first, the rest after it, then the reply's tail.
-const text = (reports: readonly [Report, ...Report[]], after: string): string =>
-  entryText.report(
-    reports.map((r) => line(r)),
-    reports.indexOf(top(reports)),
+// The entry's text: the deciding report first, then the others that would wake, each with an
+// entry's cap to itself, then plain progress and the reply's tail.
+const text = (reports: readonly [Report, ...Report[]], after: string): string => {
+  const first = top(reports);
+  const others = reports.filter((r) => r !== first);
+  const needs = [first, ...others.filter((r) => wakes(r))].map((r) => line(r));
+  return entryText.report(
+    needs,
+    others.filter((r) => !wakes(r)).map((r) => line(r)),
     after,
   );
+};
 
 export const wakeRule: {
   wakes: typeof wakes;
