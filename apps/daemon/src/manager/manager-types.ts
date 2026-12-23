@@ -36,8 +36,9 @@ export interface ManagerControlOptions {
   unarchiveSession?: (session: string) => Promise<void>;
   // What a fresh send would refuse on (ADR 0063 § 13.4, manager/unfinished-work.ts), each cause in
   // words, none when it may be cleared. Absent in tests that skip it, where a fresh send is refused.
-  // A PR it cannot confirm is asked about for `caller`, so the next poll reads it.
-  unfinished?: (target: SessionRecord, caller: string) => Promise<string[]>;
+  // A PR not known ended is read from GitHub first, unless the send is `refused` already; one still
+  // not ended that nobody watches is watched for `caller`.
+  unfinished?: (target: SessionRecord, caller: string, refused: boolean) => Promise<string[]>;
   // The shared rename op (session-lifecycle.ts), logging `session.renamed` with `by`, the manager
   // renaming it, as its audit; returns the title as stored, trimmed.
   renameSession: (session: string, title: string, by: string) => string;

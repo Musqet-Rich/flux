@@ -25,10 +25,12 @@ interface Setup {
   busy?: string[];
   // Writes held for b1 while it compacts, by who sent them (ADR 0042 § 20).
   held?: Sender[];
+  // Runs while the unfinished check is out.
+  during?: () => void;
 }
 
 const supervisor =
-  (steps: string[], busy: string[]) =>
+  (steps: string[], { busy = [], held = [] }: Setup) =>
   (record: SessionRecord): SessionSupervisor =>
     ({
       state: () => (busy.includes(record.session) ? 'running' : 'idle'),
@@ -37,13 +39,18 @@ const supervisor =
         return Promise.resolve(9);
       },
       holds: () => false,
-      holdsOperator: () => false,
+      holdsOperator: () => record.session === 'b1' && held.some((s) => s.kind === 'operator'),
       refusal: () => null,
     }) as unknown as SessionSupervisor;
 
 // The reuse ops (manager-types.ts), each recording its step.
-const reuseOps = (sessions: SessionStore, steps: string[], causes: string[], full: boolean) => ({
+const reuseOps = (
+  sessions: SessionStore,
+  steps: string[],
+  { causes = [], full = false, during }: Setup,
+) => ({
   unfinished: (target: SessionRecord) => {
+    during?.();
     steps.push(`check ${target.session}`);
     return Promise.resolve(causes);
   },
@@ -55,7 +62,8 @@ const reuseOps = (sessions: SessionStore, steps: string[], causes: string[], ful
   },
 });
 
-const setup = ({ causes = [], full = false, bare = false, busy = [], held = [] }: Setup = {}) => {
+const setup = (options: Setup = {}) => {
+  const { bare = false, held = [] } = options;
   const db = openDatabase(':memory:');
   const log = createEventLog({ db });
   const sessions = createSessionStore({ db, lastSeq: log.lastSeq });
@@ -68,11 +76,10 @@ const setup = ({ causes = [], full = false, bare = false, busy = [], held = [] }
   sessions.create({ ...base, session: 'boss', worktree: '/w/boss', opener: 'mgr', manager: true });
   for (const archived of ['arch', 'other', 'boss']) sessions.setArchived(archived, true);
   const steps: string[] = [];
-  const reuse = reuseOps(sessions, steps, causes, full);
   const handle = createControlHandler({
     log,
     sessions,
-    supervisor: supervisor(steps, busy),
+    supervisor: supervisor(steps, options),
     emit: () => {},
     pairingUrl: () => 'u',
     revokeDevice: () => Promise.resolve(),
@@ -93,7 +100,7 @@ const setup = ({ causes = [], full = false, bare = false, busy = [], held = [] }
           ? held.map((sender, i) => ({ seq: i + 1, sender, kind: 'write', prompt: 'p', files: [] }))
           : [],
     },
-    ...(bare ? {} : reuse),
+    ...(bare ? {} : reuseOps(sessions, steps, options)),
   });
   const send = (target: string, text: string, fresh?: true) =>
     handle({
@@ -241,4 +248,18 @@ test('fresh names who sent each queued write its clear dropped', async () => {
     fresh: true,
   });
   expect(result).toMatchObject({ results: [{ target: 'b1', dropped: ['mgr2', 'wake'] }] });
+});
+
+test('a Builder given work while the check waited on GitHub is not cleared', async () => {
+  const busy: string[] = [];
+  const { send, steps } = setup({ busy, during: () => void busy.push('b1') });
+  await expect(send('b1', 'next', true)).rejects.toThrow(/it is running/u);
+  expect(steps).toEqual(['check b1']);
+});
+
+test('a write the operator had held while the check waited stops the clear', async () => {
+  const held: Sender[] = [];
+  const { send, steps } = setup({ held, during: () => void held.push({ kind: 'operator' }) });
+  await expect(send('b1', 'next', true)).rejects.toMatchObject({ code: 'conflict' });
+  expect(steps).toEqual(['check b1']);
 });

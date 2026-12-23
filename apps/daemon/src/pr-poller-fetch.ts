@@ -10,6 +10,7 @@ import { prPollerParse } from './pr-poller-parse.ts';
 import { prPollerQuery } from './pr-poller-query.ts';
 import type { PrRef } from './pr-poller-ref.ts';
 import { prPollerRef } from './pr-poller-ref.ts';
+import { prPollerRefresh } from './pr-poller-refresh.ts';
 
 // One poll of the watch list (ADR 0045 § 3, § 4): no call at all when it is empty, else the
 // batched queries, then each owning session's `pr.changed` events. Returns how long to wait
@@ -83,9 +84,9 @@ const applyOwner = (options: PrPollerFetchOptions, ref: PrRef, session: string, 
 // Applies one query's answer. An owner whose append or row write fails (its log or the table
 // refused it) keeps the baseline it reached and is told the rest on the next poll; the other owners
 // are told now, and the poll is not a failure: GitHub answered, so nothing backs off.
-const apply = (options: PrPollerFetchOptions, result: PollResult): void => {
+const apply = (options: PrPollerFetchOptions, result: PollResult, refs: PrRef[]): void => {
   const { cache } = options;
-  for (const ref of cache.refs()) {
+  for (const ref of refs) {
     const state = result.prs.get(prPollerRef.key(ref));
     if (state === undefined) {
       const why = result.refused.get(prPollerRef.key(ref));
@@ -127,7 +128,26 @@ const backoff = (intervalMs: number, failures: number, error: unknown): number =
   return limited ? Math.max(doubled, rateLimitedMs) : doubled;
 };
 
-export const prPollerFetch = (options: PrPollerFetchOptions): { poll: () => Promise<number> } => {
+// One read of just `refs`, watched or not, outside the polls: it moves neither their schedule nor
+// their backoff, and rejects when GitHub fails. Resolves with the PRs GitHub gave no answer about.
+const ask =
+  (options: PrPollerFetchOptions) =>
+  (refs: PrRef[], told: (session: string, changes: PrChanged[]) => void): Promise<PrRef[]> =>
+    prPollerQuery(refs).reduce<Promise<PrRef[]>>(async (prior, { query, slots }) => {
+      const unread = await prior;
+      const result = prPollerParse(await options.graphql(query), slots);
+      const asked = slots.map((slot) => slot.ref);
+      apply({ ...options, told }, result, asked);
+      const answered = (key: string): boolean => result.prs.has(key) || result.refused.has(key);
+      return [...unread, ...asked.filter((ref) => !answered(prPollerRef.key(ref)))];
+    }, Promise.resolve([]));
+
+export interface PrPollerFetch {
+  poll: () => Promise<number>;
+  refresh: ReturnType<typeof prPollerRefresh>['refresh'];
+}
+
+export const prPollerFetch = (options: PrPollerFetchOptions): PrPollerFetch => {
   const now = options.now ?? ((): Date => new Date());
   let failures = 0;
   const poll = async (): Promise<number> => {
@@ -143,7 +163,7 @@ export const prPollerFetch = (options: PrPollerFetchOptions): { poll: () => Prom
         const waiting = await prior;
         if (waiting > 0) return waiting;
         const result = prPollerParse(await options.graphql(query), slots);
-        apply(options, result);
+        apply(options, result, options.cache.refs());
         return untilReset(result.rateLimit, now());
       }, Promise.resolve(0));
     } catch (error) {
@@ -152,7 +172,16 @@ export const prPollerFetch = (options: PrPollerFetchOptions): { poll: () => Prom
       return backoff(options.intervalMs, failures, error);
     }
     failures = 0;
+    if (wait > options.intervalMs) {
+      const minutes = String(Math.ceil(wait / 60_000));
+      console.error(
+        `flux daemon: PR poller: GitHub's GraphQL budget is low: no poll for ${minutes} min, until it resets`,
+      );
+    }
     return Math.max(options.intervalMs, wait);
   };
-  return { poll };
+  const { alone, refresh } = prPollerRefresh(ask(options), (session, changes) => {
+    options.told?.(session, changes);
+  });
+  return { poll: () => alone(poll), refresh };
 };

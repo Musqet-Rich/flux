@@ -25,12 +25,12 @@ const refuseUnfinished = async (
   caller: string,
 ): Promise<void> => {
   const busy = busyCause(options, target);
-  const causes = [
-    ...busy,
-    ...(options.unfinished === undefined
+  const unfinished =
+    options.unfinished === undefined
       ? ['this daemon cannot check its unfinished work']
-      : await options.unfinished(target, caller)),
-  ];
+      : await options.unfinished(target, caller, busy.length > 0);
+  // The check may wait seconds on GitHub, and the target may have been given work meanwhile.
+  const causes = [...(busy.length > 0 ? busy : busyCause(options, target)), ...unfinished];
   if (causes.length === 0) return;
   throw new DaemonError(
     'conflict',
@@ -86,7 +86,10 @@ const refuse = async (
   }
   if (target.archived) refuseForeign(request.session, target);
   if ((fresh || clearing) && !target.archived) managerRefusals.operatorHeld(options, target);
-  if (fresh) await refuseUnfinished(options, target, request.session);
+  if (!fresh) return;
+  await refuseUnfinished(options, target, request.session);
+  // Again, for a write the operator had held while the check waited.
+  if (!target.archived) managerRefusals.operatorHeld(options, target);
 };
 
 export interface Ready {
