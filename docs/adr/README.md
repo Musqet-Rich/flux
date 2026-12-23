@@ -76,3 +76,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0061 | The agent chooses when the phone rings; no presence gating                                         | accepted           |
 | 0062 | An interrupt always stops the turn it was sent to                                                  | accepted           |
 | 0063 | Agent tools for v2.0.0: Director, Lead, Builder, one report tool, daemon-owned waits               | accepted           |
+| 0064 | The app holds a window of a session's log, not all of it                                           | accepted           |

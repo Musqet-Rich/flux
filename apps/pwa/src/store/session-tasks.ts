@@ -20,6 +20,8 @@ import { sessionFacts } from './session-facts.ts';
 export interface SessionTask {
   taskId: string;
   toolUseId: string;
+  // Where the log says it started; every row of its chat comes after.
+  seq: number;
   // The task whose agent spawned this one (its `toolUseId`), null at the top level.
   parent: string | null;
   depth: number;
@@ -81,6 +83,7 @@ const step = (c: Collected, event: FluxEvent): Collected => {
     tasks.push({
       taskId,
       toolUseId,
+      seq: event.seq,
       parent: event.parent ?? null,
       depth: 0,
       agentType: agentType ?? null,

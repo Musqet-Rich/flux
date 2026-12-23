@@ -126,6 +126,37 @@ test('a first prompt the box did not take waits in the new session’s composer'
   box.store.stop();
 });
 
+// Creating takes a while, and the tree is there to be tapped meanwhile.
+test('a session picked while another is being created stays open', async () => {
+  const box = await pairedStore([], {
+    'repos.list': () => ({ repos: [{ path: '/repos/a', name: 'a', branches: ['main'] }] }),
+    'sessions.create': (p) => ({
+      session: 's9',
+      title: p.branch,
+      repo: p.repo,
+      branch: p.branch,
+      harness: p.harness,
+      state: 'idle',
+      lastSeq: 0,
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    }),
+    'agent.send': () => ({ seq: 1 }),
+  });
+  const wrapper = mount(NewSessionView, { props: { store: box.store } });
+  await until(() => Reflect.get(wrapper.vm, 'repos').length === 1);
+  await flushPromises();
+  await wrapper.find('#new-branch').setValue('feat/x');
+  await wrapper.find('#new-prompt').setValue('Build it');
+  await wrapper.find('form').trigger('submit');
+  await box.store.open('s1');
+  wrapper.unmount();
+  await until(() => box.calls('agent.send').length === 1);
+  await flushPromises();
+  expect(Object.keys(box.store.state.logs)).toContain('s1');
+  box.store.stop();
+});
+
 test('shows the box error when creation fails', async () => {
   const box = await pairedStore([], {
     'repos.list': () => ({ repos: [{ path: '/repos/a', name: 'a', branches: [] }] }),

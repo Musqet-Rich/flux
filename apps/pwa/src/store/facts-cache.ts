@@ -51,12 +51,12 @@ const loadChunk = async (storage: Storage, key: string): Promise<FluxEvent[]> =>
     : [];
 };
 
-// The saved facts of a log cached up to `cachedSeq`, or empty ones. Facts behind the log are
-// good, since the caller takes in the rest; facts ahead of it are of a log the cache has lost.
-const load = async (storage: Storage, base: string, cachedSeq: number): Promise<SessionFacts> => {
+// The saved facts, or empty ones. Facts behind the cached log are good, since the caller takes in
+// the rest; it is the caller too that drops facts ahead of it, of a log the cache has lost.
+const load = async (storage: Storage, base: string): Promise<SessionFacts> => {
   const facts = sessionFacts.empty();
   const head = await storage.get(headKey(base)).catch(() => null);
-  if (!isHead(head) || head.lastSeq > cachedSeq) return facts;
+  if (!isHead(head)) return facts;
   const chunks = await Promise.all(
     Array.from({ length: Math.ceil(head.count / chunkSize) }, (_, n) =>
       loadChunk(storage, chunkKey(base, n)),

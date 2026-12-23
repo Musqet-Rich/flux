@@ -118,9 +118,13 @@ const leave = (i: StoreInternals, keep: boolean): void => {
   i.deviceId = null;
   i.vapidPublicKey = null;
   i.refreshing = null;
-  if (keep) logCache.flushWrites(i);
-  else logCache.cancelWrites(i);
+  for (const held of i.logs.values()) {
+    if (keep) logCache.flush(i, held);
+    else logCache.cancel(held);
+  }
   i.logs.clear();
+  i.parked.clear();
+  i.screen = null;
   // A thumbnail still being fetched went with the connection; the next open fetches it again.
   i.thumbLoads.clear();
   const { drafts, composers, sessions, thumbs } = i.state;

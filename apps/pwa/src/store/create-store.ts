@@ -1,4 +1,4 @@
-import type { CodeRef, RpcMethods, SessionSummary } from '@flux/protocol';
+import type { CodeRef, FluxEvent, RpcMethods, SessionSummary } from '@flux/protocol';
 
 import { ClientError } from '../client/client-error.ts';
 import type { Connection } from '../client/create-connection.ts';
@@ -52,8 +52,12 @@ export interface Store extends SettingsActions, SessionActions, PageActions {
   // (`state.unknownDevice`): nothing is asked of it. Opens the next paired daemon or lands on
   // the pair screen.
   forgetDaemon: () => Promise<void>;
-  // Makes a session's log available in `state.logs`: cache first, then a sync.
+  // Makes the log of the session on screen available in `state.logs`, its newest events: cache
+  // first, then a sync. The one opened before it is let go (log-release.ts).
   open: (session: string) => Promise<void>;
+  // An open session's events before `before`, back a page or towards `to`, in order and joining
+  // on to it; empty when there are none or they could not be read.
+  older: (session: string, before: number, to?: number) => Promise<FluxEvent[]>;
   interrupt: (session: string) => Promise<boolean>;
   addComment: (session: string, ref: CodeRef, text: string) => Promise<boolean>;
   removeComment: (session: string, commentId: string) => Promise<boolean>;
@@ -203,6 +207,9 @@ const internals = (options: StoreOptions): StoreInternals => {
     options,
     state: storeState(),
     logs: new Map(),
+    screen: null,
+    logUses: new Map(),
+    parked: new Map(),
     connection: null,
     pairing: null,
     link: null,
@@ -216,7 +223,6 @@ const internals = (options: StoreOptions): StoreInternals => {
     errorTimer: null,
     connectionError: null,
     soundHush: null,
-    cacheWrites: new Map(),
     files: new Map(),
     thumbLoads: new Map(),
     thumbOwners: new Map(),
@@ -247,7 +253,14 @@ export const createStore = (options: StoreOptions): Store => {
     ...daemonActions(i),
     // Views fire this from onMounted and cannot handle a rejection; a failed sync is reported.
     open: async (session) => {
-      await boxLink.attempt(i, () => sessionLogs.open(i, session));
+      await boxLink.attempt(i, () => sessionLogs.show(i, session));
+    },
+    older: async (session, before, to) => {
+      let events: FluxEvent[] = [];
+      await boxLink.attempt(i, async () => {
+        events = await sessionLogs.older(i, session, before, to);
+      });
+      return events;
     },
     interrupt: (session) =>
       boxLink.attempt(i, () => boxLink.call(i, 'agent.interrupt', { session })),

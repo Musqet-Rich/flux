@@ -16,14 +16,18 @@ import LiveBubble from './LiveBubble.vue';
 // pill. It follows new content only while the operator is at the tail; scrolled up, the pill
 // counts what arrived and the view stays put (useTailScroll). The parent owns the data, the chat selection and the window of rows
 // (useSessionTimeline): this says when to `trim` it (new rows landing at the tail, a catch-up)
-// and when to `reveal` a row (a reply chip), and is asked to `jump` to the end (a send, a chat
+// and has it `reveal` a row (a reply chip), and is asked to `jump` to the end (a send, a chat
 // switch, after the parent has trimmed), to `keep` the tail as the composer grows
 // and to `reset` the tail state.
 
 const props = withDefaults(
   defineProps<{
     rows: FluxEvent[];
-    earlier: number;
+    // Whether the chat has rows before these, and whether they are being read.
+    earlier: boolean;
+    loading?: boolean;
+    // Widens the window to a row, once it has been read; false if another chat is open by then.
+    reveal: (seq: number) => Promise<boolean>;
     quoteOf: (event: FluxEvent) => string | null | undefined;
     // A message the box holds while the session compacts, or dropped (ADR 0042 § 20).
     heldOf?: (event: FluxEvent) => HeldState | null;
@@ -40,15 +44,14 @@ const props = withDefaults(
     thinking: string | null;
     compacting: boolean;
   }>(),
-  { heldOf: () => null, selfOf: () => false, wakes: () => [] },
+  { loading: false, heldOf: () => null, selfOf: () => false, wakes: () => [] },
 );
 const emit = defineEmits<{
   task: [toolUseId: string];
   reply: [seq: number];
   earlier: [];
-  // Cut the window back to size (the operator is at the tail) and widen it to a row.
+  // Cut the window back to size: the operator is at the tail.
   trim: [];
-  reveal: [seq: number];
   // The pill: the parent trims, then asks for the jump.
   catchUp: [];
 }>();
@@ -88,11 +91,11 @@ watch(
 const pill = computed(() => (unread.value > 0 ? `${unread.value} new` : 'New activity'));
 
 // Scrolls the quoted message into view, first having the parent widen the window to it when it
-// has slid out of the top (the emit is handled synchronously, so the next tick has the row); a
+// has slid out of the top, which can take a read of the log; a
 // source the log lacks leaves the scroll where it is. Only messages are quoted, and a message
 // is never inside a fold, so the row always has a box to scroll to.
 const showQuoted = async (seq: number): Promise<void> => {
-  emit('reveal', seq);
+  if (!(await props.reveal(seq))) return;
   await nextTick();
   scroller.value?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: 'center' });
 };
@@ -157,8 +160,14 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
 <template>
   <div class="log">
     <div ref="scroller" class="timeline" @scroll="tail.measure">
-      <button v-if="earlier > 0" type="button" class="secondary earlier" @click="$emit('earlier')">
-        Show {{ earlier }} earlier
+      <button
+        v-if="earlier"
+        type="button"
+        class="secondary earlier"
+        :disabled="loading"
+        @click="$emit('earlier')"
+      >
+        {{ loading ? 'Loading…' : 'Show earlier' }}
       </button>
       <template v-for="entry in entries" :key="entry.seq">
         <button

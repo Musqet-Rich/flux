@@ -38,8 +38,10 @@ const props = withDefaults(
     // The operator's dropped writes the box offers back (ADR 0042 § 20), before this device's
     // dismissals.
     offers?: DraftOffer[];
+    // Called when a message answering `seq` has gone.
+    replied?: (session: string, seq: number) => void;
   }>(),
-  { offers: () => [] },
+  { offers: () => [], replied: () => {} },
 );
 const emit = defineEmits<{ sent: []; unreply: []; resized: []; interrupt: [] }>();
 
@@ -104,6 +106,8 @@ const send = async (): Promise<void> => {
   const { session } = props;
   const reply = props.reply?.seq;
   const ok = await props.store.send(session, text, reply);
+  // Not an event: one is lost once a subagent's chat has taken this off the screen meanwhile.
+  if (ok && reply !== undefined) props.replied(session, reply);
   // The screen may be on another session by now, or on another reply.
   if (props.session !== session) return;
   settling.value = true;
@@ -111,8 +115,6 @@ const send = async (): Promise<void> => {
   settle = window.setTimeout(() => {
     settling.value = false;
   }, 1000);
-  if (!ok) return;
-  if (reply !== undefined && props.reply?.seq === reply) emit('unreply');
 };
 
 // A quick reply goes as a message of its own: the draft stays in the box, and the box keeps

@@ -64,6 +64,8 @@ export interface Context extends SupervisorOptions {
   echoable: string | null;
   // The writes sent since a stop began waiting for an echo, any of whose echoes releases it.
   sentSince: string[];
+  // The main agent's reply as streamed so far, empty once it is logged (`keepStreamed`).
+  streamed: string;
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;
@@ -92,10 +94,36 @@ const lastSpec = (log: EventLog, session: string): RunningSpec | null => {
     : null;
 };
 
-const append = (ctx: Context, input: EventInput): FluxEvent => {
+const log = (ctx: Context, input: EventInput): FluxEvent => {
   const event = ctx.log.append(ctx.session, input);
   ctx.emit(event);
   return event;
+};
+
+// A reply the agent will never say whole (its process exited, its model call failed, its turn
+// ended) is logged as far as it streamed, so text the operator was reading stays.
+const keepStreamed = (ctx: Context): void => {
+  const text = ctx.streamed;
+  ctx.streamed = '';
+  if (text.trim() !== '') log(ctx, { type: 'msg.assistant', payload: { text } });
+};
+
+// A reply logged whole is what was streamed, or, from pi, the first of the blocks that were. Any
+// other (an API error Claude words as a reply) comes after a reply cut short.
+const saidWhole = (ctx: Context, whole: string): void => {
+  const streamed = ctx.streamed.trim();
+  const said = whole.trim();
+  if (said.startsWith(streamed)) ctx.streamed = '';
+  else if (streamed.startsWith(said)) ctx.streamed = streamed.slice(said.length);
+  else keepStreamed(ctx);
+};
+
+const append = (ctx: Context, input: EventInput): FluxEvent => {
+  if (input.type === 'msg.assistant' && input.parent === undefined) {
+    saidWhole(ctx, input.payload.text);
+  }
+  if (input.type === 'turn.ended' && input.parent === undefined) keepStreamed(ctx);
+  return log(ctx, input);
 };
 
 // `writes`: the seqs of the writes the turn took as its own, so the router counts each once.
@@ -145,6 +173,7 @@ export const supervisorContext: {
   restates: typeof restates;
   lastSpec: typeof lastSpec;
   append: typeof append;
+  keepStreamed: typeof keepStreamed;
   setState: typeof setState;
   checkHead: typeof checkHead;
   stamped: typeof stamped;
@@ -159,6 +188,7 @@ export const supervisorContext: {
   restates,
   lastSpec,
   append,
+  keepStreamed,
   setState,
   checkHead,
   stamped,

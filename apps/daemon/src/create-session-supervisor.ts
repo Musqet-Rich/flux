@@ -40,6 +40,7 @@ const {
   append,
   changedFile,
   checkHead,
+  keepStreamed,
   lastSpec,
   meter,
   restates,
@@ -106,7 +107,20 @@ const opening = (ctx: Context): void => {
   interruption.opened(ctx);
 };
 
-const handleLine = async (ctx: Context, line: string): Promise<void> => {
+// `late`, here and below: the line was read after its process's exit was handled, so its deltas
+// are not the start of the next process's reply.
+const observeStream = (ctx: Context, mapped: Mapped, late: boolean): void => {
+  // A model call starting: what an abandoned one streamed is not part of its reply. pi's says its
+  // reply on the same line, which settles what was streamed itself.
+  if (mapped.context !== undefined && mapped.events.length === 0) keepStreamed(ctx);
+  if (mapped.delta !== undefined) {
+    if (!late) ctx.streamed += mapped.delta;
+    const forSeq = ctx.log.lastSeq(ctx.session) + 1;
+    ctx.emitEphemeral({ type: 'delta', session: ctx.session, forSeq, text: mapped.delta });
+  }
+};
+
+const handleLine = async (ctx: Context, line: string, late: boolean): Promise<void> => {
   const mapped = ctx.adapter.mapLine(line);
   if (mapped === null) return;
   if (mapped.agentSessionId !== undefined && mapped.agentSessionId !== ctx.agentSessionId) {
@@ -124,10 +138,7 @@ const handleLine = async (ctx: Context, line: string): Promise<void> => {
   supervisorTurns.heard(ctx, mapped);
   if (mapped.echoed !== undefined) interruption.read(ctx, mapped.echoed);
   if (mapped.running === true) setState(ctx, 'running');
-  if (mapped.delta !== undefined) {
-    const forSeq = ctx.log.lastSeq(ctx.session) + 1;
-    ctx.emitEphemeral({ type: 'delta', session: ctx.session, forSeq, text: mapped.delta });
-  }
+  observeStream(ctx, mapped, late);
   if (mapped.thinking !== undefined) {
     ctx.emitEphemeral({ type: 'agent.thinking', session: ctx.session, ...mapped.thinking });
   }
@@ -170,6 +181,7 @@ const handleExit = async (
   unstarted: boolean,
 ): Promise<void> => {
   ctx.agent = null;
+  keepStreamed(ctx);
   interruption.exited(ctx);
   supervisorTurns.reset(ctx);
   turnProvenance.discard(ctx);
@@ -191,7 +203,7 @@ const ensureAgent = (ctx: Context): NonNullable<Context['agent']> => {
   const effort = ctx.effort === undefined ? {} : { effort: ctx.effort };
   const agent = ctx.spawn({ cwd: ctx.worktree, session: ctx.session, ...resume, ...effort });
   agent.onLine((line) => {
-    ctx.queue = ctx.queue.then(() => handleLine(ctx, line));
+    ctx.queue = ctx.queue.then(() => handleLine(ctx, line, ctx.agent !== agent));
   });
   agent.onExit((code) => {
     const stderr = agent.stderr();
@@ -377,6 +389,7 @@ const initial = (options: SupervisorOptions): Context => {
     heldFor: null,
     echoable: null,
     sentSince: [],
+    streamed: '',
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.

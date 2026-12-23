@@ -25,17 +25,20 @@ export interface SessionFacts {
 const leftOut = new Set(['tool.start', 'tool.end', 'raw', 'rate_limit']);
 const newestOnly = new Set(['files.changed', 'task.progress']);
 
+const mergeSize = 1024;
+
 const progressKey = (taskId: string): string => `task.progress:${taskId}`;
 
 // A subagent's messages show in its own chat alone; its tasks and changed files are the session's.
 const isSubagentMessage = (event: FluxEvent): boolean =>
   event.parent !== undefined && (event.type === 'msg.user' || event.type === 'msg.assistant');
 
-const empty = (): SessionFacts =>
+// `lastSeq` is where the log they will be gathered from is up to.
+const empty = (lastSeq = 0): SessionFacts =>
   shallowReactive({
     list: shallowReactive<FluxEvent[]>([]),
     latest: shallowReactive(new Map<string, FluxEvent>()),
-    lastSeq: 0,
+    lastSeq,
     saved: 0,
   });
 
@@ -67,6 +70,15 @@ const take = (facts: SessionFacts, events: readonly FluxEvent[]): void => {
   if (kept.length > 0) facts.list.push(...kept);
 };
 
+// Takes in what `later` gathered from the events straight after these. A long log's worth goes in
+// a step at a time: it can be more than one spread can pass.
+const merge = (facts: SessionFacts, later: SessionFacts): void => {
+  for (let n = 0; n < later.list.length; n += mergeSize)
+    facts.list.push(...later.list.slice(n, n + mergeSize));
+  for (const event of later.latest.values()) takeNewest(facts, event);
+  facts.lastSeq = Math.max(facts.lastSeq, later.lastSeq);
+};
+
 // The session's changed files as its log last had them, null before any.
 const changedFiles = (facts: SessionFacts | undefined) => {
   const event = facts?.latest.get('files.changed');
@@ -86,6 +98,7 @@ const progressOf = (facts: SessionFacts | undefined, taskId: string) => {
 export const sessionFacts: {
   empty: typeof empty;
   take: typeof take;
+  merge: typeof merge;
   changedFiles: typeof changedFiles;
   progressOf: typeof progressOf;
-} = { empty, take, changedFiles, progressOf };
+} = { empty, take, merge, changedFiles, progressOf };

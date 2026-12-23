@@ -190,3 +190,26 @@ test('thumbnails are fetched again when a session already loaded is shown again'
   again.unmount();
   store.stop();
 });
+
+// The answer to a send can come when the screen is on another session, whose seqs are its own.
+test('a reply sent from one session leaves the reply being written in another', async () => {
+  const { store, relay, event } = await pairedStore([]);
+  const wrapper = mount(SessionView, { props: { store, session: 's1' } });
+  await until(() => store.state.logs['s1'] !== undefined);
+  await relay.emit(event(1, 'msg.assistant', { text: 'A or B?' }));
+  await until(() => store.state.logs['s1']?.lastSeq === 1);
+  await flushPromises();
+  await wrapper.find('.assistant .trigger').trigger('click');
+  await wrapper.findAll('.assistant [role="menuitem"]')[1]?.trigger('click');
+  const replied = wrapper.findComponent(Composer).props('replied') as (
+    session: string,
+    seq: number,
+  ) => void;
+  replied('s2', 1);
+  await flushPromises();
+  expect(wrapper.find('.composer .reply').exists()).toBe(true);
+  replied('s1', 1);
+  await flushPromises();
+  expect(wrapper.find('.composer .reply').exists()).toBe(false);
+  store.stop();
+});

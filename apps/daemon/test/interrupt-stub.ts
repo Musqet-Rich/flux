@@ -23,12 +23,24 @@ const lines = (name: string): string[] =>
   ).split('\n');
 const two = lines('session-two-turns');
 const queued = lines('queued-mid-turn');
+const tasks = lines('stop-hook-tasks');
 const find = (from: string[], needle: string): string =>
   from.find((line) => line.includes(needle)) ?? '';
 
 const init = find(two, '"subtype":"init"');
 const requesting = find(two, '"status":"requesting"');
 const result = find(two, '"type":"result"');
+// A reply as Claude streams it: its model call's start, then its deltas and the whole block.
+const replyStart = find(tasks, '"type":"message_start"');
+const firstDelta = tasks.findIndex((line) => line.includes('"text_delta"'));
+const whole = tasks.findIndex((line) => line.includes('"type":"assistant"'));
+const reply = tasks.slice(firstDelta, whole + 1);
+const otherReply = find(two, '"type":"assistant"');
+// No capture has a subagent's own words: that reply again, with only the parent it names swapped.
+const subagentReply = otherReply.replace(
+  '"parent_tool_use_id":null',
+  '"parent_tool_use_id":"toolu_stub"',
+);
 // Another capture's `init`, naming its own session: a turn the harness starts itself, and a mark
 // that the lines before it have been handled once the session id is stored.
 const otherInit = find(queued, '"subtype":"init"');
@@ -155,6 +167,12 @@ const idles = (rig: StubRig): number =>
       fluxEvent.isKnown(e) && e.type === 'session.state' && e.payload.state === 'idle',
   ).length;
 
+// The main agent's replies in the log, oldest first.
+const replies = (rig: StubRig): string[] =>
+  rig.emitted.flatMap((e: FluxEvent) =>
+    fluxEvent.isKnown(e) && e.type === 'msg.assistant' ? [e.payload.text] : [],
+  );
+
 // A turn runs to its end: every line it said, a stop's included, has been handled.
 const runs = async (rig: StubRig, s: Stub): Promise<void> => {
   const before = idles(rig);
@@ -180,7 +198,16 @@ export const interruptStub: {
   runs: typeof runs;
   flushed: typeof flushed;
   echoOf: typeof echoOf;
-  lines: { init: string; requesting: string; otherInit: string };
+  replies: typeof replies;
+  lines: {
+    init: string;
+    requesting: string;
+    otherInit: string;
+    replyStart: string;
+    reply: string[];
+    otherReply: string;
+    subagentReply: string;
+  };
   sessions: typeof sessions;
 } = {
   stub,
@@ -190,6 +217,7 @@ export const interruptStub: {
   runs,
   flushed,
   echoOf,
-  lines: { init, requesting, otherInit },
+  replies,
+  lines: { init, requesting, otherInit, replyStart, reply, otherReply, subagentReply },
   sessions,
 };
