@@ -228,6 +228,24 @@ test('the old account’s reading after a /login is filed under neither, and the
   });
 });
 
+// A reading that slips under the wrong account leaves the right one's weekly reset stored there.
+test('an agent started on the account is always filed, and clears the way for the others', () => {
+  const t = connected(['a1', 'a2'], alice);
+  t.usage.spawned('a1');
+  t.usage.observe(rateLimit('a1', [weekly(0.9)]))();
+  t.now.login = bob;
+  // Alice's week has rolled over, so her late reading matches nothing stored.
+  t.usage.observe(rateLimit('a1', [bobWeekly(0.1)]))();
+  t.now.login = alice;
+  t.usage.observe(rateLimit('a1', [bobWeekly(0.2)]))();
+  expect(t.summary('a1')?.usage).toEqual([weekly(0.9)]);
+  t.usage.spawned('a2');
+  t.usage.observe(rateLimit('a2', [bobWeekly(0.3)]))();
+  expect(t.summary('a1')?.usage).toEqual([bobWeekly(0.3)]);
+  t.usage.observe(rateLimit('a1', [bobWeekly(0.4)]))();
+  expect(t.summary('a2')?.usage).toEqual([bobWeekly(0.4)]);
+});
+
 test('accounts that share a weekly reset both keep their readings once each has one', () => {
   const t = setup(['a1', 'b1']);
   t.usage.record('b1', bob);

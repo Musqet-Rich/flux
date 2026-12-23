@@ -53,8 +53,9 @@ export type Ephemeral =
       archived?: boolean;
     }
   // The session's Claude account changed: read at a spawn, or with a `rate_limit` reading after a
-  // `/login` (summary-extras.ts). Restates the account and its usage whole, an absent field meaning
-  // none. Live only: a device that missed one reads both from its next `SessionSummary`.
+  // `/login` (summary-extras.ts); or the box filed a reading under no account, sent after that
+  // event. Restates the account and its usage whole, an absent field meaning none; a named
+  // account's usage is that of every session on it. Live only: a device that missed one reads both from its next `SessionSummary`.
   | { type: 'session.account'; session: string; account?: SessionAccount; usage?: RateWindow[] }
   // The session's live processes changed (ADR 0063 § 14): restated whole, oldest first, an empty
   // list meaning none. Live only: a device that missed one reads the list with `process.list`.

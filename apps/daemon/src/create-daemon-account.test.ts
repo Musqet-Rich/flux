@@ -95,7 +95,7 @@ test('a /login seen at a reading reaches the device before the reading, and the 
 });
 
 test('a reading that is the old account’s is followed by the new account restated', async () => {
-  const { repo } = await setup(2);
+  const { repo } = await setup(3);
   const d = await device();
   await pair(d);
   const start = async (branch: string): Promise<string> => {
@@ -106,7 +106,7 @@ test('a reading that is the old account’s is followed by the new account resta
   };
   await start('flux/old');
   expect(await untilMatch(d, bobOrReading)).toMatchObject({ event: { type: 'rate_limit' } });
-  // The same fixture, so the same weekly reset, now with bob logged in.
+  // The same fixture, so the same weekly reset, with bob logged in once this agent has started.
   const session = await start('flux/new');
   expect(await untilMatch(d, isReading)).toMatchObject({ event: { session } });
   const restated = await untilMatch(d, bobOrReading);

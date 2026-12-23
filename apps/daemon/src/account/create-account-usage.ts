@@ -18,8 +18,10 @@ import { accountColumns } from './account-columns.ts';
 //
 // An agent already running may answer with the old account's limits after a `/login`. A reading
 // names no account, but its weekly reset gives it away: when that is another account's stored one
-// and not this account's, the reading is filed under neither. Two accounts whose weekly windows
-// reset at the same moment cannot be told apart this way.
+// and not this account's, the reading is filed under neither. An agent started since the login
+// last changed can only be on the new account, so its readings are always filed: that is what puts
+// right an account whose weekly reset is stored under another (they reset together, or an old
+// reading slipped through), whose own readings would be refused for as long as it is.
 
 export interface AccountSinks {
   // The account the agent is logged in as now (claude/claude-account-reader.ts).
@@ -48,10 +50,6 @@ const kept = (column: string): string =>
   `CASE WHEN account_usage.resets_at = excluded.resets_at AND account_usage.first_at IS NOT NULL
    AND excluded.utilisation >= account_usage.first_utilisation
    THEN account_usage.${column} ELSE excluded.${column} END`;
-
-// Whether a key of `account_usage` names an account, rather than being a session's own id.
-const named = `CASE WHEN json_valid(u.key) THEN json_extract(u.key, '$.email') IS NOT NULL
-   ELSE 0 END`;
 
 const statements = (db: DatabaseSync) => ({
   account: db.prepare('SELECT account FROM sessions WHERE session = ?'),
@@ -88,7 +86,7 @@ const statements = (db: DatabaseSync) => ({
   weeklyAt: db.prepare(
     `SELECT u.key = ${accountColumns.usageKey} AS own FROM sessions, account_usage u
      WHERE sessions.session = :session AND ${accountColumns.usageKey} != sessions.session
-     AND u.name = 'seven_day' AND u.resets_at = :resetsAt AND ${named}`,
+     AND u.name = 'seven_day' AND u.resets_at = :resetsAt AND ${accountColumns.namedKey}`,
   ),
 });
 
@@ -120,17 +118,15 @@ const isForeign = (st: Statements, session: string, windows: RateWindow[]): bool
   return matches.length > 0 && matches.every((row) => row['own'] === 0);
 };
 
-// Replaces the account's windows with the reading's; false when the reading is not the account's.
+// Replaces the account's windows with the reading's.
 const replace = (
   st: Statements,
   { session, readAt, windows }: { session: string; readAt: string; windows: RateWindow[] },
-): boolean => {
-  if (windows.length === 0) return true;
-  if (isForeign(st, session, windows)) return false;
+): void => {
+  if (windows.length === 0) return;
   for (const { name, utilisation, resetsAt } of windows)
     st.upsert.run({ name, utilisation, resetsAt, readAt, session });
   st.dropRest.run({ session, names: JSON.stringify(windows.map((w) => w.name)) });
-  return true;
 };
 
 const nothing = (): void => {};
@@ -140,21 +136,37 @@ const logFailure = (error: unknown): void => {
   console.error(`flux daemon: account usage not filed: ${reason}`);
 };
 
-export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
-  const st = statements(db);
-  let sinks: AccountSinks | null = null;
-  const say = (sessions: string[]): void => {
-    for (const session of sessions) announce(st, sinks, session);
-  };
+// Reads the login for a session and moves the live ones with it.
+const logins = (st: Statements) => {
+  // The sessions whose running agent started on the account now stored for them. In memory only:
+  // after a restart a reading is checked until its agent starts again.
+  const sure = new Set<string>();
   // The login now, for this session and, when it moved, for the other live ones: the sessions
   // whose account changed, this one last.
-  const refresh = (session: string): string[] => {
+  const refresh = (sinks: AccountSinks | null, session: string): string[] => {
     if (sinks === null) return [];
     const account = sinks.read();
     if (!store(st, session, account)) return [];
     const stored = account === null ? null : accountColumns.serialise(account);
     const others = st.others.all(stored, session).map((row) => String(row['session']));
-    return [...others.filter((other) => store(st, other, account)), session];
+    const changed = [...others.filter((other) => store(st, other, account)), session];
+    for (const moved of changed) sure.delete(moved);
+    return changed;
+  };
+  const started = (sinks: AccountSinks | null, session: string): string[] => {
+    const changed = refresh(sinks, session);
+    sure.add(session);
+    return changed;
+  };
+  return { refresh, started, isSure: (session: string): boolean => sure.has(session) };
+};
+
+export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
+  const st = statements(db);
+  const login = logins(st);
+  let sinks: AccountSinks | null = null;
+  const say = (sessions: string[]): void => {
+    for (const session of sessions) announce(st, sinks, session);
   };
   const guarded = (work: () => string[]): void => {
     try {
@@ -168,15 +180,17 @@ export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
       sinks = given;
     },
     spawned: (session) => {
-      guarded(() => refresh(session));
+      guarded(() => login.started(sinks, session));
     },
     observe: (event) => {
       if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return nothing;
       const { session, ts: readAt } = event;
       let filed = true;
       guarded(() => {
-        const changed = refresh(session);
-        filed = replace(st, { session, readAt, windows: event.payload.windows });
+        const changed = login.refresh(sinks, session);
+        const { windows } = event.payload;
+        filed = login.isSure(session) || !isForeign(st, session, windows);
+        if (filed) replace(st, { session, readAt, windows });
         return changed;
       });
       if (filed) return nothing;
