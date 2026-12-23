@@ -42,6 +42,13 @@ export interface Recheck {
   wake: () => void;
 }
 
+// What the check found: the causes in words, none when the Builder may be cleared.
+export interface Unfinished {
+  causes: string[];
+  // `Recheck.wake`, for the gate to call when it does not clear the Builder after all.
+  wake: () => void;
+}
+
 type Standing = 'open' | 'done' | 'unconfirmed' | 'refused' | 'unread';
 
 interface Published {
@@ -84,7 +91,7 @@ const standing = (
   const told = prPollerSeed.one(events, ref, new Date(0).toISOString());
   if (told.merged || told.closed) return 'done';
   if (asked && sighting !== undefined) return 'open';
-  // GitHub would not show it (SSO, say): another poll says the same, so no retry is offered.
+  // GitHub would not show it (SSO, say). A poll says the same until access returns.
   return sighting?.refused === undefined ? 'unconfirmed' : 'refused';
 };
 
@@ -132,38 +139,46 @@ const words = (sources: UnfinishedSources, published: Published[], why: string):
 const has = (refs: PrRef[], ref: PrRef): boolean =>
   refs.some((r) => prPollerRef.key(r) === prPollerRef.key(ref));
 
-// Each PR's standing once GitHub has been asked about those not known ended.
-const settled = (
-  sources: UnfinishedSources,
-  events: FluxEvent[],
-  before: Published[],
-  unread: PrRef[],
-): Published[] =>
-  before.map(({ ref, is }) => {
-    if (is !== 'open' && is !== 'unconfirmed') return { ref, is };
-    return { ref, is: has(unread, ref) ? 'unread' : standing(sources, events, ref, true) };
-  });
+const doubtful = new Set<Standing>(['open', 'unconfirmed', 'refused']);
 
-const causes = async (sources: UnfinishedSources, record: SessionRecord): Promise<string[]> => {
+const look = async (sources: UnfinishedSources, record: SessionRecord) => {
   const changed = await files(sources, record);
   const events = sources.log.prHistory(record.session);
-  const before = publishedIn(events).map((ref) => ({ ref, is: standing(sources, events, ref) }));
-  const doubted = before.filter((p) => p.is === 'open' || p.is === 'unconfirmed').map((p) => p.ref);
+  return { changed: changed.length, events, refs: publishedIn(events) };
+};
+
+// Everything is looked at again once GitHub has answered: that may take seconds, in which a short
+// turn can have left changes or published another PR.
+const causes = async (sources: UnfinishedSources, record: SessionRecord): Promise<Unfinished> => {
+  const first = await look(sources, record);
+  const before = first.refs.map((ref) => ({ ref, is: standing(sources, first.events, ref) }));
+  const doubted = before.filter((p) => doubtful.has(p.is)).map((p) => p.ref);
   const checked =
-    changed.length === 0 && doubted.length > 0 ? await sources.recheck?.(doubted) : undefined;
-  const after = checked === undefined ? before : settled(sources, events, before, checked.unread);
+    first.changed === 0 && doubted.length > 0 ? await sources.recheck?.(doubted) : undefined;
+  const now =
+    checked === undefined
+      ? first
+      : await look(sources, record).catch((error: unknown) => {
+          checked.wake();
+          throw error;
+        });
+  const after = now.refs.map((ref): Published => {
+    if (checked !== undefined && has(checked.unread, ref)) return { ref, is: 'unread' };
+    const asked = checked !== undefined && has(doubted, ref);
+    return { ref, is: standing(sources, now.events, ref, asked) };
+  });
   // Watched only once read, so the caller is not told a merge this check already answers for.
-  for (const [i, { ref, is }] of after.entries()) {
-    if (before[i]?.is === 'unconfirmed' && is !== 'done' && is !== 'refused') sources.watch(ref);
+  const unwatched = before
+    .filter((p) => p.is === 'unconfirmed' || p.is === 'refused')
+    .map((p) => p.ref);
+  for (const { ref, is } of after) {
+    if (has(unwatched, ref) && is !== 'done' && is !== 'refused') sources.watch(ref);
   }
-  const found = [
-    ...(changed.length > 0
-      ? [`its worktree has ${plural(changed.length, 'uncommitted change')}`]
-      : []),
-    ...words(sources, after, checked?.why ?? ''),
-  ];
-  if (found.length > 0) checked?.wake();
-  return found;
+  const dirty = `its worktree has ${plural(now.changed, 'uncommitted change')}`;
+  return {
+    causes: [...(now.changed > 0 ? [dirty] : []), ...words(sources, after, checked?.why ?? '')],
+    wake: checked?.wake ?? (() => {}),
+  };
 };
 
 // One value export per file (engineering.md § Code style).

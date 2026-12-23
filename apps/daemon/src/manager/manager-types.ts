@@ -8,6 +8,7 @@ import type { HeldStore } from '../create-held-store.ts';
 import type { SessionRecord, SessionStore } from '../create-session-store.ts';
 import type { SessionSupervisor } from '../create-session-supervisor.ts';
 import type { SessionWaits } from './create-session-waits.ts';
+import type { Unfinished } from './unfinished-work.ts';
 
 // The types every manager verb shares (ADR 0025; manager-control.ts dispatches).
 
@@ -37,8 +38,8 @@ export interface ManagerControlOptions {
   // What a fresh send would refuse on (ADR 0063 § 13.4, manager/unfinished-work.ts), each cause in
   // words, none when it may be cleared. Absent in tests that skip it, where a fresh send is refused.
   // A PR not known ended is read from GitHub first, unless the send is `refused` already; one still
-  // not ended that nobody watches is watched for `caller`.
-  unfinished?: (target: SessionRecord, caller: string, refused: boolean) => Promise<string[]>;
+  // not ended that nobody watches is watched for `caller`. The gate calls `wake` unless it clears.
+  unfinished?: (target: SessionRecord, caller: string, refused: boolean) => Promise<Unfinished>;
   // The shared rename op (session-lifecycle.ts), logging `session.renamed` with `by`, the manager
   // renaming it, as its audit; returns the title as stored, trimmed.
   renameSession: (session: string, title: string, by: string) => string;

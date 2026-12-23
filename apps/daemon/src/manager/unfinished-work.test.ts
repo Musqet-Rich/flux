@@ -46,11 +46,11 @@ interface Setup {
   as?: Partial<SessionRecord>;
 }
 
-const causes = (
+const causes = async (
   { files = 0, events = [], polled = {}, known = {}, worktree, as = {} }: Setup,
   watched: number[] = [],
-) =>
-  unfinishedWork.causes(
+) => {
+  const found = await unfinishedWork.causes(
     {
       git: {
         status: () =>
@@ -71,6 +71,8 @@ const causes = (
     },
     { ...record, archived: false, ...(worktree === undefined ? {} : { worktree }), ...as },
   );
+  return found.causes;
+};
 
 test('a clean worktree with no PR of its own refuses nothing', async () => {
   await expect(causes({})).resolves.toEqual([]);

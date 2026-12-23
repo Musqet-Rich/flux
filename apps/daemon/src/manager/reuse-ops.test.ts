@@ -43,16 +43,16 @@ const setup = (watched = true) => {
 test('the fresh check reads the poller’s state of each published PR', async () => {
   const { ops } = setup();
   const record = { session: 'b1', worktree: import.meta.dirname } as SessionRecord;
-  await expect(ops.unfinished(record, 'lead', false)).resolves.toEqual([
-    'it published 1 open PR: o/n#4',
-  ]);
+  await expect(ops.unfinished(record, 'lead', false)).resolves.toMatchObject({
+    causes: ['it published 1 open PR: o/n#4'],
+  });
 });
 
 test('a published PR the poller no longer watches is asked about for the caller', async () => {
   const { ops, steps } = setup(false);
   const record = { session: 'b1', worktree: import.meta.dirname } as SessionRecord;
-  await expect(ops.unfinished(record, 'lead', false)).resolves.toEqual([
-    'it published 1 PR not yet confirmed merged or closed: o/n#4',
-  ]);
+  await expect(ops.unfinished(record, 'lead', false)).resolves.toMatchObject({
+    causes: ['it published 1 PR not yet confirmed merged or closed: o/n#4'],
+  });
   expect(steps).toEqual(['refresh 4', 'watch lead 4']);
 });

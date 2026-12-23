@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { prPollerHarness } from '../../test/pr-poller-harness.ts';
 import type { SessionRecord } from '../create-session-store.ts';
@@ -12,19 +12,33 @@ const record = { session: 's1', worktree: import.meta.dirname } as SessionRecord
 const key = 'o/r#7';
 const ref = { owner: 'o', name: 'r', number: 7 };
 
-const setup = async (options: { files?: number; recheckMs?: number } = {}) => {
+interface Setup {
+  files?: number;
+  recheckMs?: number;
+  // Changes a turn leaves while the check is out.
+  leaves?: number;
+}
+
+const setup = async (options: Setup = {}) => {
   const h = prPollerHarness();
   h.github.set(key, {});
   h.publish('s1', 'o/r', 7);
   await h.poller.tick();
-  const files = Array.from({ length: options.files ?? 0 }, () => ({ path: 'f', status: 'M' }));
+  const counts = [options.files ?? 0, options.leaves ?? 0];
+  const files = () =>
+    Array.from({ length: counts.shift() ?? 0 }, () => ({ path: 'f', status: 'M' }));
   const ops = reuseOps({
-    git: () => ({ status: () => Promise.resolve(files as never) }),
+    git: () => ({ status: () => Promise.resolve(files() as never) }),
     log: h.log,
     prPoller: h.poller,
     ...(options.recheckMs === undefined ? {} : { recheckMs: options.recheckMs }),
   });
-  const check = (refused = false) => ops.unfinished(record, 's2', refused);
+  // As the gate does (reuse-gate.ts): the Builder is told what was found unless it is cleared.
+  const check = async (refused = false) => {
+    const { causes, wake } = await ops.unfinished(record, 's2', refused);
+    if (causes.length > 0) wake();
+    return causes;
+  };
   return { h, check };
 };
 
@@ -100,6 +114,34 @@ test('a PR GitHub now refuses to show is named as that, not as open', async () =
   h.github.forbid(key);
   await expect(check()).resolves.toEqual([
     'it published 1 PR GitHub will not show this box, so not confirmed merged or closed: o/r#7',
+  ]);
+});
+
+test('a PR GitHub would not show is asked about again, so restored access clears the send', async () => {
+  const { h, check } = await setup();
+  h.sessions.setArchived('s1', true);
+  h.github.forbid(key);
+  await expect(check()).resolves.toHaveLength(1);
+  h.github.set(key, { state: 'MERGED' });
+  await expect(check()).resolves.toEqual([]);
+});
+
+test('work a short turn left while GitHub was asked refuses the send', async () => {
+  const dirty = await setup({ leaves: 1 });
+  dirty.h.github.set(key, { state: 'MERGED' });
+  await expect(dirty.check()).resolves.toEqual(['its worktree has 1 uncommitted change']);
+  expect(dirty.h.told).toMatchObject([['s1', [{ change: 'merged' }]]]);
+  const { h, check } = await setup();
+  h.github.set(key, { state: 'MERGED' });
+  const answer = h.github.stall();
+  const causes = check();
+  await vi.waitFor(() => {
+    expect(h.github.queries).toHaveLength(2);
+  });
+  h.publish('s1', 'o/r', 8);
+  answer();
+  await expect(causes).resolves.toEqual([
+    'it published 1 PR not yet confirmed merged or closed: o/r#8',
   ]);
 });
 
