@@ -5,7 +5,7 @@ import type { SessionStore } from './create-session-store.ts';
 import { DaemonError } from './daemon-error.ts';
 import type { PrCache } from './pr-cache.ts';
 import { prCache } from './pr-cache.ts';
-import type { PrPollerFetchOptions } from './pr-poller-fetch.ts';
+import type { PrPollerFetch, PrPollerFetchOptions } from './pr-poller-fetch.ts';
 import { prPollerFetch } from './pr-poller-fetch.ts';
 import type { PrKnown } from './pr-known.ts';
 import { prKnown } from './pr-known.ts';
@@ -53,6 +53,15 @@ export interface PrPoller {
   // One poll: prune ended sessions, fetch, log changes, schedule the next. A call while one is in
   // flight joins it; after `stop` it does nothing.
   tick: () => Promise<void>;
+  // Reads just these PRs from GitHub now, watched or not, for a caller that cannot act on a read up
+  // to a poll old (a fresh send, manager/unfinished-work.ts). Never beside a poll: the later answer
+  // is the one applied last. What it finds is logged and told as a poll's is, but for `held`, whose
+  // news waits for the caller to `wake` it. Rejects when GitHub fails, that news told first.
+  refresh: PrPollerFetch['refresh'];
+  // Logs what GitHub last said of a session's PRs without telling it, for a fresh send that revives
+  // its Builder: the PRs it is watched for again would wake it over their old merges. Returns what
+  // tells it after all.
+  settle: PrPollerFetch['settle'];
   // Resolves true when the next poll ends, fetched or failed, and false once the poller has
   // halted (at once after): the Flux PR tools wait on it to read `known` again.
   // A caller whose `signal` aborts is dropped from the list, its promise left unsettled.
@@ -207,7 +216,7 @@ const sighted = (
   cache: PrCache,
   known: PrKnown,
   now: () => string,
-): Pick<PrPollerFetchOptions, 'cache' | 'refused'> => ({
+): Pick<PrPollerFetchOptions, 'cache' | 'refused' | 'lastState'> => ({
   cache: {
     ...cache,
     put: (ref, state) => {
@@ -219,6 +228,7 @@ const sighted = (
       cache.forget(ref);
     },
   },
+  lastState: (ref) => known.get(ref)?.state,
   refused: (ref, why) => {
     known.see(ref, null, now(), why);
   },
@@ -261,7 +271,7 @@ const observer =
 const haltable = (
   options: PrPollerOptions,
   halted: () => boolean,
-): Pick<PrPollerFetchOptions, 'log' | 'told'> => ({
+): Pick<PrPollerFetchOptions, 'log'> & Required<Pick<PrPollerFetchOptions, 'told'>> => ({
   log: { append: (session, input) => (halted() ? null : options.log.append(session, input)) },
   told: (session, changes) => {
     if (halted()) return;
@@ -272,6 +282,18 @@ const haltable = (
     }
   },
 });
+
+// Rejects once the poller has halted, a read then in flight too: it logged nothing, so nobody may
+// act on it.
+const refresher =
+  (fetcher: PrPollerFetch, halted: () => boolean): PrPollerFetch['refresh'] =>
+  async (refs, held) => {
+    const stopping = new Error('the daemon is stopping');
+    if (halted()) throw stopping;
+    const read = await fetcher.refresh(refs, held);
+    if (halted()) throw stopping;
+    return read;
+  };
 
 export const prPoller = (options: PrPollerOptions): PrPoller => {
   const { store } = options;
@@ -315,6 +337,8 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
       cache.trim(session, maxAskedPerSession, ref);
     },
     tick: polls.tick,
+    refresh: refresher(fetcher, () => halted),
+    settle: fetcher.settle,
     polled: polls.polled,
     known: known.get,
     cache,
