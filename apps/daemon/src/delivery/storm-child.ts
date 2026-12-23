@@ -5,8 +5,8 @@ import type { StormTimer } from './storm-breaker.ts';
 import type { Seen } from './storm-rebuild.ts';
 import { stormRebuild } from './storm-rebuild.ts';
 
-// A child looping or flailing (ADR 0042 § 11): within a rolling 60 minutes, more than 20 waking
-// entries from it delivered, or 3 consecutive waking entries from it identical (same kind and
+// A child looping or flailing (ADR 0042 § 11): within a rolling 60 minutes, more than 20 wakes
+// delivered with a waking entry from it (a backlog that goes in one wake counts once), or 3 consecutive waking entries from it identical (same kind and
 // line; notes, which the daemon writes, are not the child's and are skipped, and so are quiet
 // entries bound for the digest, such as a monitor's same "no change" info each tick, which cost
 // its manager nothing). A `stuck` or `paused` entry (up-kinds.ts) is the daemon's too, a need gone
@@ -122,12 +122,14 @@ const routed = (s: State, child: string, entry: InboxEntry): void => {
 };
 
 const count = (s: State, delivered: readonly InboxEntry[]): void => {
-  for (const e of delivered) {
+  const counts = delivered.filter((e) => e.waking && !upKinds.has(e.kind));
+  const firsts = new Map(counts.toReversed().map((e) => [e.child, e]));
+  for (const e of firsts.values()) {
     const c = childOf(s, e.child);
-    if (!e.waking || upKinds.has(e.kind) || c.timer !== null) continue;
+    if (c.timer !== null) continue;
     c.delivered = counted(c.delivered, { id: e.id, key: '', at: s.d.now() });
     if (c.delivered.length > deliveredLimit) {
-      trip(s, e.child, c, `over ${String(deliveredLimit)} waking entries delivered in an hour`);
+      trip(s, e.child, c, `over ${String(deliveredLimit)} wakes from it delivered in an hour`);
     }
   }
 };

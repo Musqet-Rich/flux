@@ -182,7 +182,7 @@ Three constraints govern every choice:
      - **Escalation** after 15 minutes `in_flight` (§ 10), except for entries riding along with an operator turn, since the operator is present.
      - **Operator interrupt:** digest entries count as delivered, because the operator took over. Asks and waking entries go back to `queued` and ride along with the operator's next message.
    - **Duplicates.** Delivery is at-least-once. Entry ids are in the text so a manager that records them can skip repeats, and nothing stronger is promised.
-   - **Coalescing.** For each child, the inbox keeps open asks plus one `queued` state entry (a turn report: `done`, `blocked`, `info`, a crash): the **newest**. `context-high` and `write.dropped` entries are notes: they are kept alongside, never supersede a state entry and are never superseded by one; a newer `context-high` entry for a child supersedes its older `queued` one (staying waking if either was, and keeping `operatorPushed` and the stuck exemption if either had them), so a manager never sees a stale amber note beside a red one. It carries a one-line history of what it superseded ("crashed 10:02 → done 10:20"), and the superseded ids are listed on the `wake` event. It stays waking if anything it superseded was waking. `in_flight` entries are never touched.
+   - **Coalescing.** For each child, the inbox keeps every `queued` entry that asks for something or says how work ended (`needs`, `blocked`, `done`, `stopped`, `crashed`), oldest first, each with its own reply, until it is delivered. Only routine progress (`info`) is replaced, by any newer state entry, and a `restarted` entry by a newer `restarted` one (amended in 2.0.2; before, only the newest state entry was kept, so a routine report hid the question before it). `context-high` and `write.dropped` entries are notes: they are kept alongside, never supersede a state entry and are never superseded by one; a newer `context-high` entry for a child supersedes its older `queued` one (staying waking if either was, and keeping `operatorPushed` and the stuck exemption if either had them), so a manager never sees a stale amber note beside a red one. The survivor carries a one-line history of what it superseded ("info 10:02 → done 10:20"), and the superseded ids are listed on the `wake` event. It stays waking if anything it superseded was waking, and a waking entry never takes the arrival or the failures of a digest one (§ 10's clock). `in_flight` entries are never touched.
    - **Rendering.** In the PWA, a wake turn's wake text, tool activity and other bookkeeping rows render as one collapsed row ("Woke for 3 reports"), so wake turns don't crowd the operator's chat with the Director. The turn's `notify` renders as a normal row outside it, and so does every reply it wrote (each text block, in order), with or without a notify or report: the operator decided a manager's text is never folded; tool calls and the turn's other bookkeeping rows are (amended 2026-12-21; before, replies stayed out only once the turn had a notify, so a Director's reply after a tool call was hidden). So does every file it offers (`file.offered`), so a file the manager hands the operator is never hidden. From the operator's first message onwards the turn renders expanded. So the Director's own questions and the operator's exchanges are never hidden.
 
 8. **The wake text.** A header line:
@@ -197,7 +197,7 @@ Three constraints govern every choice:
    [flux] <entry id> <child id> "<title>" <kind>: <text>
    ```
    - `text` is the question and options, or the report. The turn's final reply follows as its own block (§ 22), which for `stopped` is all there is.
-   - It is flattened, capped at 600 characters, and any `[flux` inside it is escaped.
+   - It is flattened, capped at 600 characters (each waking report of a turn that made several has its own 600), and any `[flux` inside it is escaped.
    - `chain` managers get appended lines covering the format, that wakes come from the sessions below and not from the operator, `flux_session_answer`, and ending the turn once acted.
    - `flux_session_read` gains `brief: true`, which returns the last report only, at most 600 characters.
    - Opencode has no appended-prompt path, and an adopted session's process may already be running, so in both cases the line is prefixed to the first routed send. Routing applies at once.
@@ -215,7 +215,7 @@ Three constraints govern every choice:
 
 11. **Storms and runaway cost.**
     - **Per child.** A child is looping or flailing if, within a rolling 60 minutes, either:
-      - more than 20 waking entries from it are delivered, asks included; or
+      - more than 20 wakes carrying a waking entry from it are delivered (amended in 2.0.2: a backlog that goes in one wake counts once, now that each report is kept); or
       - 3 consecutive waking entries from it are identical. Quiet entries bound for the digest (an `info` with `needs: none`, such as a monitor's same "no change" note each tick) are not counted: they cost the manager nothing. Amended 2026-12-12.
 
       A busy Builder on 5-minute tasks stays under 20. For the rest of the window:
