@@ -87,7 +87,12 @@ test('a second message reuses the process and refs are rendered from the worktre
   await untilEvent(emitted, 'turn.ended');
   const seq = await supervisor.send(
     'now this',
-    [{ path: 'notes.txt', rev: 'worktree', range: { startLine: 1, endLine: 1 } }],
+    [
+      {
+        ref: { path: 'notes.txt', rev: 'worktree', range: { startLine: 1, endLine: 1 } },
+        text: 'why',
+      },
+    ],
     ['c1'],
     { seq: 1, from: 'user', text: 'first' },
   );

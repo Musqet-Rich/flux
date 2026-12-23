@@ -10,14 +10,15 @@ import type { Stack } from './start-stack.ts';
 // The one end-to-end flow (engineering.md § Testing): pair, open a second tab of the same
 // profile, start a session, watch the fake agent's turn land in both tabs, close the second,
 // comment on a line of its diff, send the comment with a message, check the agent was sent
-// that message with the reference, attach an image and check the agent was sent it as a
-// block, then reload and check the timeline comes back whole. Every wait is Playwright's own;
-// nothing sleeps.
+// that message with the comment's words and code, attach an image and check the agent was sent
+// it as a block, then reload and check the timeline comes back whole. Every wait is
+// Playwright's own; nothing sleeps.
 
 const firstPrompt = 'Read notes.txt and write greeting.txt';
 // An unbreakable run in backticks, wider than a phone: the bubble has to wrap it, not widen.
 const longName = 'a_greeting_identifier_with_no_spaces_that_is_wider_than_the_phone_it_is_read_on';
 const secondPrompt = `Change the greeting in \`${longName}\``;
+const sentWithComment = `${secondPrompt}\n\nMy comment on greeting.txt:1-1:\n\n> Say hello instead\n\n\`\`\`greeting.txt:1-1\nhi there\n\`\`\``;
 const thirdPrompt = 'What colour is this?';
 const connected = /^Connected to flux@/u;
 const png = fileURLToPath(new URL('./red.png', import.meta.url));
@@ -336,9 +337,7 @@ const sendWithComment = async (page: Page, stack: Stack): Promise<void> => {
   );
   await expect(timeline.locator('.item.user').last().locator('code')).toHaveText(longName);
   await noSidewaysOverflow(page);
-  await expect
-    .poll(() => agentMessages(stack.agentStdin))
-    .toEqual([firstPrompt, `${secondPrompt}\n\n\`\`\`greeting.txt:1-1\nhi there\n\`\`\``]);
+  await expect.poll(() => agentMessages(stack.agentStdin)).toEqual([firstPrompt, sentWithComment]);
 };
 
 // A PNG picked through the + button's file input shows as a chip with a thumbnail, uploads,

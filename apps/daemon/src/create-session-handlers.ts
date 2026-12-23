@@ -1,4 +1,4 @@
-import type { CodeRef, RpcMethods, SessionSummary } from '@flux/protocol';
+import type { RpcMethods, SessionSummary } from '@flux/protocol';
 import { attachment, protocolVersion } from '@flux/protocol';
 
 import type { Peer } from './create-device-channels.ts';
@@ -104,7 +104,6 @@ const sendMessage = async (
   }
   const commentIds = params.commentIds ?? [];
   const comments = ctx.comments.get(params.session, commentIds);
-  const refs: CodeRef[] = comments.map((c) => c.ref);
   const reply = params.replyTo === undefined ? null : quoted(ctx, params.session, params.replyTo);
   const ids = params.attachments ?? [];
   const files = attached(ctx, params.session, ids);
@@ -114,7 +113,7 @@ const sendMessage = async (
   const ride = () => ctx.delivery?.rideAlong(params.session) ?? null;
   const seq = await supervisor.send(
     text,
-    refs,
+    comments,
     commentIds,
     reply,
     files,

@@ -260,9 +260,9 @@ const headBeforeSpawn = (ctx: Context): Promise<void> => {
 // with `deferred`, so its seq is the caller's as usual, and delivered later without a new row.
 const send = async (ctx: Context, out: Outgoing): Promise<number> => {
   const { closes } = ctx;
-  const { text, refs, attachments } = out;
+  const { text, comments, attachments } = out;
   const [contents, images] = await Promise.all([
-    Promise.all(refs.map((ref) => fileContent(ctx, ref))),
+    Promise.all(comments.map(({ ref }) => fileContent(ctx, ref))),
     attachmentImages(attachments),
   ]);
   // Refused before the head check as well as after it, so a close that came while the refs and
@@ -296,11 +296,11 @@ interface Prepared {
 
 // The write logged, then delivered, sent as a step or held; nothing is awaited before it is sent.
 const logAndSend = async (ctx: Context, out: Outgoing, w: Prepared): Promise<number> => {
-  const { text, refs, reply, attachments } = out;
+  const { text, comments, reply, attachments } = out;
   const { images, step, starts, admission, rode } = w;
   const payload = payloadOf(out, admission !== 'pass');
   const event = append(ctx, { type: 'msg.user', payload });
-  const prompt = renderPrompt({ text, refs, contents: w.contents, reply, attachments });
+  const prompt = renderPrompt({ text, comments, contents: w.contents, reply, attachments });
   if (step !== null && out.step !== undefined) {
     return stepped(ctx, { text: prompt, seq: event.seq, manager: out.step.manager }, step);
   }
@@ -422,7 +422,7 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
   return {
     send: (
       text,
-      refs = [],
+      comments = [],
       commentIds = [],
       reply = null,
       attachments = [],
@@ -432,7 +432,7 @@ export const createSessionSupervisor = (options: SupervisorOptions): SessionSupe
     ) =>
       send(ctx, {
         text,
-        refs,
+        comments,
         commentIds,
         reply,
         attachments,
@@ -476,7 +476,7 @@ const sequenceMethods = (
   managerCompact: (text, manager) =>
     send(ctx, {
       text,
-      refs: [],
+      comments: [],
       commentIds: [],
       reply: null,
       attachments: [],
