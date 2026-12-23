@@ -3,6 +3,7 @@ import { fluxEvent } from '@flux/protocol';
 import type { EventLog } from '../create-event-log.ts';
 import { entryText } from '../routing/entry-text.ts';
 import type { StoppedSession } from '../self-update-marker.ts';
+import type { TurnOwner } from './turn-owner.ts';
 
 // What a restart stopped of each session (ADR 0042 § 12, restart-entries.ts), and the words its
 // manager is told it in. A crash leaves the sessions stored mid-turn (`interrupted`) and nothing
@@ -69,16 +70,25 @@ const of = (
 const list = (tasks: readonly string[]): string =>
   tasks.length === 0 ? '' : ` Stopped with it: ${tasks.join('; ')}`;
 
-// `driven`: the manager sends again what it needs, and the child was told to wait for that.
-// Otherwise, after a self-update, the child was told what stopped and carries on (ADR 0048) in a
-// turn that is the box's, which routes nothing (§ 4); after any other start nobody told it.
-const words = (s: Stop, driven: boolean, selfUpdate: boolean): string => {
+// After a self-update the child was told what stopped and carries on (ADR 0048); how that ends
+// reaches its manager, unless what it carries on with is the operator's.
+const resuming = 'it was told and is resuming by itself, so send nothing; that turn';
+const outcome = {
+  box: 'reports to you when it ends',
+  operator: 'does not report to you, so read it for the outcome',
+};
+
+// A `manager`'s own turn: it sends again what it needs, and the child was told to wait for that.
+// After any other start than a self-update's nobody told the child.
+const words = (s: Stop, owner: TurnOwner, selfUpdate: boolean): string => {
+  const driven = owner === 'manager';
   if (driven && s.tasks.length === 0) return '';
   const what = s.turn ? 'the daemon restarted during its turn' : 'the daemon restarted';
-  const resuming =
-    'it was told and is resuming by itself, so send nothing; that turn does not report to you, so read it for the outcome';
-  const next = selfUpdate ? resuming : 'it has not been told, so send to it if it should carry on';
-  return entryText.clip(`${what}${driven ? '' : `; ${next}`}.${list(s.tasks)}`);
+  if (driven) return entryText.clip(`${what}.${list(s.tasks)}`);
+  const next = selfUpdate
+    ? `${resuming} ${outcome[owner]}`
+    : 'it has not been told, so send to it if it should carry on';
+  return entryText.clip(`${what}; ${next}.${list(s.tasks)}`);
 };
 
 export const restartStops: { of: typeof of; words: typeof words } = { of, words };

@@ -11,12 +11,14 @@ import { deliveryHarness } from './delivery-harness.ts';
 
 export interface Run {
   pushes: PushMessage[];
-  // The sessions given a `restarted` entry (ADR 0048 tells them not to resume).
+  // The sessions given a `restarted` entry (ADR 0048 tells them not to resume), and those whose
+  // managers hear how they resume.
   restarted: string[];
+  resuming: string[];
 }
 
 const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
-  const run: Run = { pushes: [], restarted: [] };
+  const run: Run = { pushes: [], restarted: [], resuming: [] };
   // Ids go on from an earlier start's.
   let n = h.entries().filter((e) => /^r\d+$/u.test(e.id)).length;
   const restart = settleRestart({
@@ -30,11 +32,11 @@ const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
   });
   const all = { selfUpdate: false, interrupted: [], stopped: [], held: [] };
   const at = { ...all, now: new Date(h.now()), ...facts };
-  run.restarted = restart(at, (message) => {
+  const told = restart(at, (message) => {
     run.pushes.push(message);
     return Promise.resolve();
   });
-  return run;
+  return { ...run, ...told };
 };
 
 const midWake = (): DeliveryHarness => {

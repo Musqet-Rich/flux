@@ -44,19 +44,24 @@ const interruptedCall =
 const askCancelled =
   'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, ask it in your reply.';
 
-// The same, for a routed session: its manager hears the question through a report.
+// The same, for a session whose turn is reported: its manager hears the question through a report.
 const askCancelledRouted =
   'Your open question (flux_ask) was cancelled, and flux_ask is gone: if you still need the answer, make it a flux_report question before you end your turn.';
 
-// An unrouted session that was at work: it carries on by itself.
-const resumeParts = (stopped: StoppedSession): string[] => [
+// Its manager was told it resumes by itself, and hears how that turn ends (ADR 0048 § 6).
+const reported =
+  'Your manager has been told you are resuming and hears how this turn ends: finish it with one flux_report.';
+
+// A session that was at work and carries on by itself.
+const resumeParts = (stopped: StoppedSession, reports: boolean): string[] => [
   ...(stopped.running ? [interruptedCall] : []),
   stopped.tasks.length === 0
     ? 'No background task or subagent of yours was open.'
     : `${taskList(stopped)}\nStart again the ones you still need.`,
   rearm,
-  ...(stopped.asking === true ? [askCancelled] : []),
+  ...(stopped.asking === true ? [reports ? askCancelledRouted : askCancelled] : []),
   'Check your work is saved, then carry on with the task you were on. If you had finished it, end your turn.',
+  ...(reports ? [reported] : []),
 ];
 
 // A session whose stopped turn was its manager's (ADR 0042 § 12): the manager is told it
@@ -70,19 +75,26 @@ const routedParts = (stopped: StoppedSession): string[] => [
 // An idle session: nothing of its was open but a timer it may have set.
 const idleParts = [`${rearm} Otherwise end your turn.`];
 
-// `routed`: the start left its manager a `restarted` entry for the turn it stopped. `extra`, a
-// section appended after the rest: the "what's new" note (ADR 0051).
+// What the session does next: `wait` for its manager, which the start left a `restarted` entry for
+// the turn it stopped; `report` to its manager how what it resumes ends; or just `resume`.
+type Then = 'wait' | 'report' | 'resume';
+
+const bodyOf = (stopped: StoppedSession, then: Then): string[] => {
+  if (then === 'wait') return routedParts(stopped);
+  return stopped.idle ? idleParts : resumeParts(stopped, then === 'report');
+};
+
+// `extra`, a section appended after the rest: the "what's new" note (ADR 0051).
 const restarted = (
   versions: { from: string | null; to: string },
   stopped: StoppedSession,
-  routed: boolean,
+  then: Then,
   extra?: string,
 ): string => {
   const from = versions.from === null ? '' : ` from ${versions.from}`;
-  const body = routed ? routedParts(stopped) : stopped.idle ? idleParts : resumeParts(stopped);
   const parts = [
     `${restartedHead}${from} to ${versions.to}, and the restart stopped your process.`,
-    ...body,
+    ...bodyOf(stopped, then),
     ...(extra === undefined || extra === '' ? [] : [extra]),
   ];
   return parts.join('\n\n');

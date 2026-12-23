@@ -158,7 +158,7 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
     parts.pushes.start();
     // Once agents can reach the box: each session a self-update stopped is told (ADR 0048).
     if (settled.updated !== undefined) {
-      void parts.update.tell(settled.updated, settled.restarted ?? []);
+      void parts.update.tell(settled.updated, settled.told);
     }
     return settled;
   } catch (error) {
@@ -400,9 +400,10 @@ const connectDelivery = (
 // A write into a session as the box (ADR 0048), an archived session left alone; and whether a
 // write sent to it still waits for a turn.
 const boxSessions = (services: Services, supervisors: () => SupervisorPool): BoxSessions => ({
-  write: (session, text) => {
+  write: (session, text, from = 'other') => {
     const record = services.sessions.get(session);
-    return record.archived ? Promise.resolve() : supervisors().get(record).send(text);
+    if (record.archived) return Promise.resolve();
+    return supervisors().get(record).send(text, [], [], null, [], from);
   },
   pending: (session) => supervisors().get(services.sessions.get(session)).unconsumed(),
 });

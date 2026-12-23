@@ -127,6 +127,9 @@ test('a turn with the operator in it, or only self, is exempt; any other turn is
   expect(check({ session: 'cap' })).toBe(gateMessage);
   turn('cap', [], []);
   expect(check({ session: 'cap' })).toBe(gateMessage);
+  // A child that resumed itself after a self-update (ADR 0048 § 6).
+  turn('cap', ['update'], []);
+  expect(check({ session: 'cap' })).toBe(gateMessage);
 });
 
 test("an operator's write folded into a running turn exempts it, though nothing new is logged", () => {

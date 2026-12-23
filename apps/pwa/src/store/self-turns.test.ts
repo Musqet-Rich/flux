@@ -97,3 +97,12 @@ test("a row from `self` is the box's wherever it sits; the operator's is not", (
   ];
   expect(selfRows(log)).toEqual([3, 5, 7]);
 });
+
+test("a self-update's message to a child that resumes itself is the box's, the turn it starts is not", () => {
+  const log = [
+    ev(1, 'msg.user', { text: 'Flux: Flux was updated to 2.0.2.', from: 'update' }),
+    turn(2, 'update'),
+    ev(3, 'msg.user', { text: 'and the docs', from: 'operator' }),
+  ];
+  expect(selfRows(log)).toEqual([1]);
+});

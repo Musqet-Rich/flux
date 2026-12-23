@@ -11,6 +11,7 @@ import type { Drain, DrainDeps } from './update/drain-sessions.ts';
 import { drainSessions } from './update/drain-sessions.ts';
 import type { SessionActivity } from './update/session-activity.ts';
 import { sessionActivity } from './update/session-activity.ts';
+import type { TellDeps } from './update/tell-updated.ts';
 import { tellUpdated } from './update/tell-updated.ts';
 import { version } from './version.ts';
 
@@ -49,13 +50,18 @@ export interface DaemonUpdate extends UpdateService {
   recordStop: () => void;
   observe: SessionActivity['observe'];
   exited: SessionActivity['exited'];
-  // After a start a self-update made: each session it stopped is told (ADR 0048); `routed`, the
-  // ones the start left a manager's `restarted` entry for (ADR 0042 § 12).
-  tell: (updated: SelfUpdate, routed: readonly string[]) => Promise<void>;
+  // After a start a self-update made: each session it stopped is told (ADR 0048); `told`, the
+  // children the start told a manager of (ADR 0042 § 12).
+  tell: (updated: SelfUpdate, told: TellDeps['told']) => Promise<void>;
 }
 
-// Writes `text` into the session as the box (a `self` write, ADR 0042 § 4).
-export type BoxWrite = (session: string, text: string) => Promise<unknown>;
+// Writes `text` into the session as the box: a `self` write (ADR 0042 § 4), or an `update` one,
+// whose turn is reported to the session's manager.
+export type BoxWrite = (
+  session: string,
+  text: string,
+  from?: 'other' | 'update',
+) => Promise<unknown>;
 
 interface Run {
   target: string;
@@ -206,7 +212,6 @@ export const createUpdateService = (
         console.error(`flux daemon: what this stop stopped was not recorded: ${String(error)}`);
       }
     },
-    tell: (updated, routed) =>
-      tellUpdated(updated, { version, send: write, routed: new Set(routed) }),
+    tell: (updated, told) => tellUpdated(updated, { version, send: write, told }),
   };
 };

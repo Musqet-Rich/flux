@@ -18,15 +18,16 @@ export interface SequenceRow {
 }
 
 // Who sent a held write: the operator, a manager (its session id), a wake (ADR 0042 § 4), a change
-// to a PR the session is subscribed to (ADR 0063 § 7), a local script's message (ADR 0059), or
-// anything else.
+// to a PR the session is subscribed to (ADR 0063 § 7), a local script's message (ADR 0059), an
+// update's to a child that resumes itself (ADR 0048 § 6), or anything else.
 export type Sender =
   | { kind: 'operator' }
   | { kind: 'manager'; manager: string }
   | { kind: 'other' }
   | { kind: 'wake' }
   | { kind: 'pr' }
-  | { kind: 'script' };
+  | { kind: 'script' }
+  | { kind: 'update' };
 
 // A held write or slash command, logged as its `msg.user` (with `deferred`) when it arrived;
 // `prompt` is what the agent is sent, already rendered, and `files` the attachments it carries.
@@ -63,6 +64,7 @@ const senderOf = (text: string): Sender => {
   if (text === 'wake') return { kind: 'wake' };
   if (text === 'pr') return { kind: 'pr' };
   if (text === 'script') return { kind: 'script' };
+  if (text === 'update') return { kind: 'update' };
   return text.startsWith('manager:')
     ? { kind: 'manager', manager: text.slice('manager:'.length) }
     : { kind: 'other' };

@@ -74,8 +74,7 @@ const settle = (stores: Stores, dataDir: string, push: Push): Settled => {
   const interrupted = settled.interrupted ?? [];
   const stopped = settled.stopped ?? [];
   const facts = { selfUpdate: settled.selfUpdate === true, now, interrupted, stopped, held };
-  const restarted = stores.restart(facts, push);
-  return { ...settled, restarted };
+  return { ...settled, told: stores.restart(facts, push) };
 };
 
 const lockFirst = (options: ServicesOptions): DaemonLock | null => {
