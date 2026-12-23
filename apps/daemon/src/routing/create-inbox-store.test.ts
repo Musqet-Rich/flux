@@ -44,28 +44,78 @@ test('an entry and its routed event land together, or neither does', () => {
   expect(t.log.lastSeq('c')).toBe(1);
 });
 
-test('a newer state entry supersedes the queued one, keeping waking and its history', () => {
+// What a manager owes an answer to, or must hear of, is never folded into a later report.
+const kept = ['needs', 'blocked', 'done', 'stopped', 'crashed'];
+const states = [...kept, 'info', 'restarted'];
+const pairs = kept.flatMap((older) => states.map((newer) => ({ older, newer })));
+
+test.each(pairs)("an unread $older stays beside the child's newer $newer", ({ older, newer }) => {
   const t = inboxHarness();
-  t.add({ id: 'e1', kind: 'crashed', waking: true });
+  t.add({ id: 'e1', kind: older, waking: true, text: 'which base?', replySeq: 4 });
+  t.add({ id: 'e2', kind: newer, replySeq: 9 });
+  const queued = t.inbox.entries('m', ['queued']);
+  expect(queued).toMatchObject([
+    { id: 'e1', waking: true, text: 'which base?', replySeq: 4 },
+    { id: 'e2', waking: false, replySeq: 9, history: '', supersedes: [] },
+  ]);
+});
+
+test('several needs from one child all stay, one a storm demoted included, oldest first', () => {
+  const t = inboxHarness();
+  t.add({ id: 'q1', kind: 'needs', waking: true });
+  t.inbox.demote('c');
+  t.add({ id: 'q2', kind: 'needs', waking: true });
+  t.add({ id: 'b', kind: 'blocked', waking: true });
+  t.add({ id: 'i', kind: 'info' });
+  t.add({ id: 'd', kind: 'done', waking: true });
+  expect(t.inbox.entries('m', ['queued']).map((e) => e.id)).toEqual(['q1', 'q2', 'b', 'd']);
+  expect(t.entry('d')?.supersedes).toEqual(['i']);
+});
+
+test('newer state entries replace routine progress, with its history, and nothing else', () => {
+  const t = inboxHarness();
+  t.add({ id: 'e1', kind: 'info' });
   t.add({ id: 'q1', kind: 'stuck', waking: true });
   t.add({ id: 'n1', kind: 'write.dropped' });
-  t.add({ id: 'e2', kind: 'stopped' });
-  const last = t.add({ id: 'e3', kind: 'done' });
+  t.add({ id: 'e2', kind: 'info' });
   t.add({ id: 'o1', kind: 'done', child: 'other' });
+  const last = t.add({ id: 'e3', kind: 'done' });
   expect(last).toMatchObject({
-    waking: true,
-    history: 'crashed 10:01 → stopped 10:04 → done 10:05',
+    waking: false,
+    history: 'info 10:01 → info 10:04 → done 10:06',
     supersedes: ['e1', 'e2'],
     arrivedAt: '2026-12-04T10:01:00.000Z',
-    createdAt: '2026-12-04T10:05:00.000Z',
+    createdAt: '2026-12-04T10:06:00.000Z',
   });
   expect(t.states()).toEqual({
     e1: 'superseded',
     q1: 'queued',
     n1: 'queued',
     e2: 'superseded',
-    e3: 'queued',
     o1: 'queued',
+    e3: 'queued',
+  });
+});
+
+test('a restarted entry is replaced only by a newer one', () => {
+  const t = inboxHarness();
+  t.add({ id: 'r1', kind: 'restarted', waking: true });
+  t.add({ id: 'd', kind: 'done', waking: true });
+  expect(t.states()).toEqual({ r1: 'queued', d: 'queued' });
+  t.add({ id: 'r2', kind: 'restarted' });
+  expect(t.states()).toEqual({ r1: 'superseded', d: 'queued', r2: 'queued' });
+  expect(t.entry('r2')?.waking).toBe(true);
+});
+
+test('a waking entry takes neither arrival nor failures from the digest one it replaces', () => {
+  const t = inboxHarness();
+  t.add({ id: 'i', kind: 'info' });
+  t.start(['i']);
+  t.inbox.settle('m', 1, 'failed');
+  expect(t.add({ id: 'd', kind: 'done', waking: true })).toMatchObject({
+    supersedes: ['i'],
+    failures: 0,
+    arrivedAt: '2026-12-04T10:02:00.000Z',
   });
 });
 
@@ -101,7 +151,7 @@ const wakeOf = (t: ReturnType<typeof inboxHarness>, id: string): number =>
 
 test('a due progress flush survives the entry that supersedes it, and a requeue', () => {
   const t = inboxHarness();
-  t.add({ id: 'p1', kind: 'done', digest: 'progress' });
+  t.add({ id: 'p1', kind: 'info', digest: 'progress' });
   t.inbox.progressDue('m');
   expect(t.add({ id: 'p2', kind: 'info', digest: 'progress' })?.progress).toBe('due');
   t.start(['p2']);

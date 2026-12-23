@@ -70,3 +70,14 @@ test("the line marks the operator's need for the manager to carry up, and leaves
     'done (needs: none): merged | progress (needs: none): s | All set.',
   );
 });
+
+test('every waking report of a turn keeps its own room, the deciding one first', () => {
+  const long = 'x'.repeat(590);
+  const text = wakeRule.text(
+    [r('question', 'none', `A? ${long}`), r('progress'), r('question', 'none', `B? ${long}`)],
+    'Bye.',
+  );
+  expect(text.startsWith('question (needs: none): B? xxx')).toBe(true);
+  expect(text).toContain('… | question (needs: none): A? xxx');
+  expect(text).toHaveLength(1203);
+});

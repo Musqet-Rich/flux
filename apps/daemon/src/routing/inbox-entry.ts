@@ -57,15 +57,15 @@ export interface InboxEntry {
   operatorPushed: boolean;
   stuckExempt: boolean;
   state: EntryState;
-  // What it superseded, one line ("crashed 10:02 → done 10:20"); empty when nothing.
+  // What it superseded, one line ("info 10:02 → done 10:20"); empty when nothing.
   history: string;
   // The ids it superseded, oldest first, for the `wake` event.
   supersedes: string[];
   // The seq of the `wake` event, on the manager's log, of the delivery carrying it.
   wakeSeq: number | null;
   failures: number;
-  // When the child's outcome first arrived: the earliest of everything it superseded (§ 10's
-  // 30-minute clock). `createdAt` is when this entry itself was made.
+  // When the child's outcome first arrived: the earliest of what it superseded that wakes as it
+  // does (coalesce-entry.ts), for § 10's 30-minute clock. `createdAt` is when this entry itself was made.
   arrivedAt: string;
   createdAt: string;
   updatedAt: string;

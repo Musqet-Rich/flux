@@ -3,7 +3,8 @@
 // characters. A `stopped` entry carries the last 500 characters of the reply first and the turn's
 // notify summaries after (§ 19), so the cap never cuts off the question the reply ended on. A
 // reported turn carries its summaries and then the last 200 characters of the text after its last
-// notify (§ 19), with whatever decided the turn first.
+// notify (§ 19), with whatever decided the turn first; each further report that needs someone adds
+// its own 600 characters, so a second need in one turn is never cut off by the first.
 
 const cap = 600;
 const stoppedTail = 500;
@@ -47,14 +48,13 @@ const join = (parts: readonly string[]): string => parts.filter((p) => p !== '')
 const stopped = (reply: string, summaries: readonly string[]): string =>
   clip(join([tail(flatten(reply), stoppedTail), ...summaries.map((s) => flatten(s))]));
 
-// The deciding question goes first so the cap never cuts it: the deciding summary (`deciding`, an
-// index into `summaries`), or, when a trailing question decided (`deciding` null), the text tail.
-const report = (summaries: readonly string[], deciding: number | null, after: string): string => {
-  const flat = summaries.map((s) => flatten(s));
+// `needs` (the deciding report first, each with the cap to itself) go before the `rest`, so the
+// cap never cuts them; a turn with none, or one, has the one cap.
+const report = (needs: readonly string[], rest: readonly string[], after: string): string => {
   const end = tail(flatten(after), reportTail);
-  if (deciding === null) return clip(join([end, ...flat]));
-  const rest = flat.filter((_, i) => i !== deciding);
-  return clip(join([flat[deciding] ?? '', ...rest, end]));
+  const others = [...rest, end].map((s) => escape(flatten(s)));
+  const room = cap + (cap + separator.length) * Math.max(0, needs.length - 1);
+  return cut(join([...needs.map((s) => clip(s)), ...others]), room);
 };
 
 // A line clipped to `max` characters, such as § 5's operator message (100).
@@ -64,9 +64,12 @@ const short = (text: string, max: number): string => cut(escape(flatten(text)), 
 // escaped.
 const plain = (text: string, max: number): string => cut(flatten(text), max);
 
-// A router note's line: its own words first, then an entry line already made, within the cap.
-const prefixed = (prefix: string, line: string): string =>
-  cut(`${escape(flatten(prefix))}${separator}${line}`, cap);
+// A router note's line: its own words first, then an entry line already made, within the cap; a
+// line of several needs is already past it and is kept whole.
+const prefixed = (prefix: string, line: string): string => {
+  const whole = `${escape(flatten(prefix))}${separator}${line}`;
+  return line.length > cap ? whole : cut(whole, cap);
+};
 
 export const entryText: {
   cap: number;

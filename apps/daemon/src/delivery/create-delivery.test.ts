@@ -45,13 +45,39 @@ test('digest entries alone never wake the manager', () => {
 
 test('the wake row comes before its text, and lists what the entries superseded', () => {
   const h = deliveryHarness();
-  h.add({ id: 'e1', kind: 'crashed' });
+  h.add({ id: 'e1', kind: 'info', waking: false });
   h.add({ id: 'e2', kind: 'done' });
   h.advance(5000);
   const rows = h.log.read('m', 0).events.map((e) => [e.type, e.payload]);
   expect(rows).toEqual([
     ['wake', { entries: ['e2'], superseded: ['e1'] }],
     ['msg.user', { text: h.sent[0] }],
+  ]);
+});
+
+test('a need reported before routine progress reaches a busy manager with its reply, after a restart too', () => {
+  const h = deliveryHarness();
+  h.manager.state = 'running';
+  const report = (id: string, kind: string, waking: boolean): void => {
+    const { seq } = h.append('c', 'msg.assistant', { text: `the reply of ${id}` });
+    h.add({ id, kind, waking, text: `the text of ${id}`, replySeq: seq });
+  };
+  report('q1', 'needs', true);
+  report('i1', 'info', false);
+  report('i2', 'info', false);
+  report('b1', 'blocked', true);
+  h.advance(minute);
+  expect(h.sent).toEqual([]);
+  const after = h.restart();
+  after.delivery.look();
+  after.advance(5000);
+  expect(after.sent).toHaveLength(1);
+  const [, ...lines] = String(after.sent[0]).split('\n');
+  expect(lines.map((l) => l.trim())).toEqual([
+    '[flux] q1 c "Builder" needs: the text of q1',
+    'the reply of q1',
+    expect.stringMatching(/^\[flux\] b1 c "Builder" blocked: the text of b1 \(was: info /u),
+    'the reply of b1',
   ]);
 });
 

@@ -69,6 +69,7 @@ A Builder sees 2 tools (`flux_report`, `flux_pr`), a Lead 6, the Director 7 (`fl
 ### 5. Wake rules
 
 1. **Typed fields only.** A report wakes the manager if and only if `kind` is `question`, `blocked` or `done`, or `needs` is not `none`. Everything else goes to the digest, which rides along with the next wake or flushes within 60 minutes. No text is parsed.
+   - Amended in 2.0.2: an undelivered `question`, `blocked`, `done`, need, silent stop or crash is never replaced by the child's later report; only routine progress and an older restart note are. Before, the newest report replaced whatever was waiting, so a routine one could hide a question. Each waking report of one turn has its own 600 characters in the entry.
 2. **One rule for silence.** A managed turn that ends without a report (a crash, or a harness with no Stop hook) wakes the manager once. This replaces the idle lane, late completion and `stopped` paths.
 3. **Pacing and breakers stay.** The 5-second gather, the 2-minute gap and the storm breakers are unchanged.
 4. **Sessions do not wait.** A session ends its turn and the daemon wakes it: on a report from below, on a PR change (§ 7), on a send, or after compaction (§ 6).

@@ -71,7 +71,7 @@ test('when the window ends the demoted entries flush as a wake', () => {
   h.advance(minute);
   h.advance(5000);
   expect(h.sent).toHaveLength(1);
-  expect(h.sent[0]?.split('\n')[0]).toBe('[flux wake] 2 entries; context unknown');
+  expect(h.sent[0]?.split('\n')[0]).toBe('[flux wake] 4 entries; context unknown');
 });
 
 test('over 20 waking entries delivered in an hour is a storm too', () => {
