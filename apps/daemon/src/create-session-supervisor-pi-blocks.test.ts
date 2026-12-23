@@ -28,12 +28,11 @@ const settled = lineWith('"type":"agent_settled"');
 
 const started = async () => {
   const lines: ((line: string) => void)[] = [];
-  const exits: ((code: number | null) => void)[] = [];
   const agent: AgentProcess = {
     send: () => {},
     interrupt: () => {},
     onLine: (listener) => void lines.push(listener),
-    onExit: (listener) => void exits.push(listener),
+    onExit: () => {},
     close: () => Promise.resolve(null),
     kill: () => {},
     stderr: () => '',
@@ -43,16 +42,13 @@ const started = async () => {
   const say = (line: string): void => {
     for (const listener of lines) listener(line);
   };
-  const exit = (): void => {
-    for (const listener of exits) listener(null);
-  };
   const state = (wanted: string): Promise<void> =>
     expect.poll(() => rig.supervisor.state()).toBe(wanted);
   const replies = (): string[] =>
     rig.emitted.flatMap((e) =>
       fluxEvent.isKnown(e) && e.type === 'msg.assistant' ? [e.payload.text] : [],
     );
-  return { say, exit, state, replies };
+  return { say, state, replies };
 };
 
 test.each([
@@ -66,13 +62,4 @@ test.each([
   pi.say(settled);
   await pi.state('idle');
   expect(pi.replies()).toEqual(blocks);
-});
-
-test('blocks read whole after the exit add only what it had not kept', async () => {
-  const pi = await started();
-  for (const text of ['First.', 'Sec']) pi.say(delta(text));
-  pi.exit();
-  await pi.state('ended');
-  pi.say(messageEnd(['First.', 'Second.', 'Third.']));
-  await expect.poll(pi.replies).toEqual(['First.Sec', 'ond.', 'Third.']);
 });

@@ -47,7 +47,6 @@ const {
   setState,
   stamped,
   turnStarted,
-  unsaid,
 } = supervisorContext;
 const turnProvenance = supervisorContext.provenance;
 
@@ -108,7 +107,8 @@ const opening = (ctx: Context): void => {
   interruption.opened(ctx);
 };
 
-// `late`, here and below: the line was read after its process's exit was handled.
+// `late`, here and below: the line was read after its process's exit was handled, so its deltas
+// are not the start of the next process's reply.
 const observeStream = (ctx: Context, mapped: Mapped, late: boolean): void => {
   // A model call starting: what an abandoned one streamed is not part of its reply. pi's says its
   // reply on the same line, which settles what was streamed itself.
@@ -117,13 +117,6 @@ const observeStream = (ctx: Context, mapped: Mapped, late: boolean): void => {
     if (!late) ctx.streamed += mapped.delta;
     const forSeq = ctx.log.lastSeq(ctx.session) + 1;
     ctx.emitEphemeral({ type: 'delta', session: ctx.session, forSeq, text: mapped.delta });
-  }
-};
-
-const logEvents = (ctx: Context, mapped: Mapped, late: boolean): void => {
-  for (const event of mapped.events) {
-    const input = late ? unsaid(ctx, event) : event;
-    if (input !== null) append(ctx, stamped(ctx, input));
   }
 };
 
@@ -155,7 +148,7 @@ const handleLine = async (ctx: Context, line: string, late: boolean): Promise<vo
   }
   ctx.sequence?.line(mapped);
   observeContext(ctx, mapped);
-  logEvents(ctx, mapped, late);
+  for (const event of mapped.events) append(ctx, stamped(ctx, event));
   if (mapped.context !== undefined) await ctx.sequence?.reading();
   if (mapped.chosen !== undefined && mapped.chosen.effort !== ctx.effort) {
     ctx.effort = mapped.chosen.effort;
@@ -188,7 +181,7 @@ const handleExit = async (
   unstarted: boolean,
 ): Promise<void> => {
   ctx.agent = null;
-  ctx.cut = keepStreamed(ctx);
+  keepStreamed(ctx);
   interruption.exited(ctx);
   supervisorTurns.reset(ctx);
   turnProvenance.discard(ctx);
@@ -397,7 +390,6 @@ const initial = (options: SupervisorOptions): Context => {
     echoable: null,
     sentSince: [],
     streamed: '',
-    cut: '',
     // Claude folds a write sent mid-turn into the running turn, and so does pi at Flux's turn
     // level: its `followUp` run goes on inside the turn that ends at `agent_settled`. opencode
     // queues it as a run, and so a turn, of its own.

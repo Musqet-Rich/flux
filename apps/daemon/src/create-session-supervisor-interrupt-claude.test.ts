@@ -226,15 +226,13 @@ test('a different reply logged whole does not take the place of the one cut shor
 });
 
 // `exit` can come before stdout has drained (architecture.md § Harness traps).
-test('a whole reply read after the exit adds only what was not kept', async () => {
+test('a whole reply read after the exit is logged whole, so the newest reply is no fragment', async () => {
   const { s, rig } = await streaming();
   s.exit();
   await until(() => rig.supervisor.state() === 'ended');
   for (const line of lines.reply.slice(4)) s.say(line);
   await until(() => replies(rig).length === 2);
-  expect(replies(rig).join('')).toBe(
-    "I'll start the two background bash commands, then run a foreground command, and reply as requested.",
-  );
+  expect(replies(rig)[1]).toMatch(/^I'll start the two .* as requested\.$/u);
 });
 
 test('deltas read after the exit are not taken for the start of the next reply', async () => {
