@@ -1,7 +1,8 @@
 import type { RpcMethods } from '@flux/protocol';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
+import { twoDaemons } from '../../test/two-daemons.ts';
 import { until } from '../../test/until.ts';
 import { ClientError } from '../client/client-error.ts';
 
@@ -64,5 +65,91 @@ test('a send whose log cannot be read is not made, and the draft stays', async (
   expect(calls('agent.send')).toEqual([]);
   expect(store.composer('s1').text).toBe('please');
   expect(store.state.error?.message).toContain('no log');
+  store.stop();
+});
+
+const txt = new File(['hello'], 'a.txt', { type: 'text/plain' });
+
+// The wait can be long, and the message box and the clip stay usable through it: `during` runs while the
+// send waits for its log.
+const slowBox = (during: () => void) => {
+  let ids = 0;
+  return pairedStore([], {
+    'events.sync': () => {
+      during();
+      return { events: log, complete: true };
+    },
+    'attach.begin': () => {
+      ids += 1;
+      return { attachmentId: `att-${ids}` };
+    },
+    'attach.chunk': () => ({}),
+    'attach.end': (p) => ({ path: `/box/${p.attachmentId}`, size: 5 }),
+    'attach.delete': () => ({}),
+    'agent.send': () => ({ seq: 3 }),
+  });
+};
+
+test('what is typed or attached while a send waits is not sent, and stays', async () => {
+  const hooks = { during: (): void => {} };
+  const { store, calls } = await slowBox(() => {
+    hooks.during();
+  });
+  const draft = store.composer('s1');
+  draft.text = ' please';
+  store.attach('s1', [txt]);
+  await until(() => draft.attachments[0]?.status === 'ready');
+  hooks.during = () => {
+    expect(draft.sending).toBe(true);
+    draft.text += ' and this';
+    store.attach('s1', [txt]);
+  };
+  expect(await store.send('s1', 'please')).toBe(true);
+  expect(calls('agent.send')).toEqual([
+    { session: 's1', text: 'please', commentIds: ['c1'], attachments: ['att-1'] },
+  ]);
+  expect(draft.text).toBe('and this');
+  expect(draft.sending).toBeUndefined();
+  await until(() => draft.attachments[0]?.status === 'ready');
+  expect(draft.attachments.map((a) => a.id)).toEqual(['att-2']);
+  store.stop();
+});
+
+test('a file taken off while a send waits is not named in it', async () => {
+  const hooks = { during: (): void => {} };
+  const { store, calls } = await slowBox(() => {
+    hooks.during();
+  });
+  const draft = store.composer('s1');
+  store.attach('s1', [txt]);
+  await until(() => draft.attachments[0]?.status === 'ready');
+  hooks.during = () => {
+    store.removeAttachment('s1', String(draft.attachments[0]?.key));
+  };
+  expect(await store.send('s1', 'please')).toBe(true);
+  expect(calls('agent.send')).toEqual([{ session: 's1', text: 'please', commentIds: ['c1'] }]);
+  store.stop();
+});
+
+// The slow part here is the device's own cache, so the other daemon is open and connected by the
+// time the send goes on, and would take it.
+test('a send waiting when another daemon opens goes to neither, and its draft stays', async () => {
+  const { work, hobby, storage, make } = await twoDaemons.setup();
+  const reading = Promise.withResolvers<null>();
+  const store = make();
+  await store.pair('https://relay.example', hobby.link);
+  await store.pair('https://relay.example', work.link);
+  store.composer('s1').text = 'for work';
+  vi.spyOn(storage, 'get').mockReturnValueOnce(reading.promise);
+  const sending = store.send('s1', 'for work');
+  await store.switchDaemon(hobby.id);
+  await until(() => store.state.status === 'connected');
+  reading.resolve(null);
+  expect(await sending).toBe(false);
+  expect(work.called('agent.send')).toEqual([]);
+  expect(hobby.called('agent.send')).toEqual([]);
+  expect(store.composer('s1').text).toBe('');
+  await store.switchDaemon(work.id);
+  expect(store.composer('s1').text).toBe('for work');
   store.stop();
 });

@@ -152,7 +152,8 @@ const byParent = (tasks: SessionTask[]): Map<string | null, SessionTask[]> => {
 };
 
 // What a task is doing and the tokens it has used so far, which the facts keep the newest of
-// apart from their list; the count it ended with, once it has, is the one that stands.
+// apart from their list; the count it ended with, once it has, is the one that stands. A task
+// the session left behind may still report: its count then goes on, its row stays interrupted.
 const withProgress = (facts: SessionFacts | undefined, task: SessionTask): SessionTask => {
   const last = sessionFacts.progressOf(facts, task.taskId);
   if (last === null) return task;

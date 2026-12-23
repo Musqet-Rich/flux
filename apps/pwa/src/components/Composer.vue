@@ -44,7 +44,7 @@ const props = withDefaults(
 const emit = defineEmits<{ sent: []; unreply: []; resized: []; interrupt: [] }>();
 
 const draft = computed(() => props.store.composer(props.session));
-const sending = ref(false);
+const sending = computed(() => draft.value.sending === true);
 const box = ref<HTMLTextAreaElement | null>(null);
 const root = ref<HTMLElement | null>(null);
 const picker = ref<HTMLInputElement | null>(null);
@@ -100,17 +100,19 @@ const send = async (): Promise<void> => {
   const text = draft.value.text.trim();
   if (text === '' || sending.value || uploading.value) return;
   recall.done();
-  sending.value = true;
   emit('sent');
-  const ok = await props.store.send(props.session, text, props.reply?.seq);
-  sending.value = false;
+  const { session } = props;
+  const reply = props.reply?.seq;
+  const ok = await props.store.send(session, text, reply);
+  // The screen may be on another session by now, or on another reply.
+  if (props.session !== session) return;
   settling.value = true;
   window.clearTimeout(settle);
   settle = window.setTimeout(() => {
     settling.value = false;
   }, 1000);
   if (!ok) return;
-  if (props.reply !== null) emit('unreply');
+  if (reply !== undefined && props.reply?.seq === reply) emit('unreply');
 };
 
 // A quick reply goes as a message of its own: the draft stays in the box, and the box keeps

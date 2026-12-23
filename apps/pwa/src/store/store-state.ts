@@ -111,6 +111,9 @@ export interface ComposerDraft {
   // The seq of the dropped write this draft was restored from (ADR 0042 § 20), sent as
   // `agent.send.draftOf` so every device clears the offer; absent on any other draft.
   draftOf?: number;
+  // A message is on its way, which can take as long as the log's sync does. The draft's, not the
+  // composer's, so leaving the screen and coming back does not offer to send it again.
+  sending?: boolean;
 }
 
 // Where an error came from decides how long it stays (store-errors.ts): an `action` error goes
