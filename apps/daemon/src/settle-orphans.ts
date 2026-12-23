@@ -58,8 +58,9 @@ export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOption
   if (heldWrites === undefined) return settled;
   const updated = selfUpdateMarker.consume(heldWrites.dataDir, heldWrites.now);
   const stop = selfUpdateMarker.consumeStop(heldWrites.dataDir);
-  // The daemon this updated from may be older, and leave only the marker.
-  const stopped = stop.length > 0 ? stop : (updated?.sessions ?? []);
+  // The marker's own record first: a version that writes no `last-stop` may have run since the one
+  // there was written.
+  const stopped = updated?.sessions ?? stop;
   const selfUpdate = updated !== null;
   const resume = settleHeldWrites.settle({ ...heldWrites, log, sessions }, selfUpdate);
   return { ...settled, resume, selfUpdate, stopped, ...(updated === null ? {} : { updated }) };

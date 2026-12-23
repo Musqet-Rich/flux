@@ -17,7 +17,8 @@ export interface Run {
 
 const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
   const run: Run = { pushes: [], restarted: [] };
-  let n = 0;
+  // Ids go on from an earlier start's.
+  let n = h.entries().filter((e) => /^r\d+$/u.test(e.id)).length;
   const restart = settleRestart({
     ...h,
     settings: { get: () => h.flux, getRouting: () => h.routing.on },

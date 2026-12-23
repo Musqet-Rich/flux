@@ -15,19 +15,18 @@ import { routedTurn } from './routed-turn.ts';
 // caught mid-turn had routed work when it was a `chain` manager with entries in flight, or when
 // its turn's `turn.started` provenance is not only `operator` and `self` (a manager's send, a
 // wake, or no sender at all, which routes to its ancestor). A turn with no `turn.started` counts
-// too, and so does one whose last `msg.user` came after its last `turn.started`: the daemon
-// stopped between a send and the turn it started, and the row doesn't say who sent it. The box's
-// own rows (an update's, ADR 0048, or an adoption note, #226, folded into the running turn) are
-// not such a send: they are `self`, and known by their text. Its nearest live manager is named,
-// and with `write` gets a `restarted` entry, waking after
-// a self-update, or, for a `chain` manager, which resumes its own Builders from its own entries,
+// too, and so does one a manager, a wake or an unnamed sender wrote to after its last
+// `turn.started`: folded into the turn, or sent as the daemon stopped, before the turn it starts.
+// A row of the operator's or the box's own is not such a send (routed-turn.ts). Its nearest live
+// manager is named, and with `write` gets a `restarted` entry, waking after a self-update, or, for a `chain` manager, which resumes its own Builders from its own entries,
 // a digest note, so no two levels resume one Builder. The interrupted managers are named too.
 //
 // A clean stop also leaves a record of what it stopped (restart-stops.ts), so two more are told
 // of. A session whose turn was the operator's or the box's own leaves its manager a digest note. An
-// idle one with background tasks open leaves a `restarted` entry naming them, waking after a
-// self-update, though it resumes itself (ADR 0048): its manager was counting on them. Neither is
-// returned as `restarted`, so neither is told to leave its work to its manager.
+// idle one with background tasks open leaves a note naming them, waking after a self-update, though
+// it resumes itself (ADR 0048): its manager was counting on them. Neither is a `restarted` entry,
+// which a newer one replaces: "nothing to send" must never replace "send it again". So neither is
+// told to leave its work to its manager.
 
 export interface EntriesOptions {
   log: EventLog;
@@ -59,11 +58,12 @@ type Draft = Pick<NewEntry, 'kind' | 'waking' | 'text' | 'digest'>;
 // `driven`: its cut-off turn was its manager's.
 const draftOf = (s: Stop, own: boolean, driven: boolean, selfUpdate: boolean): Draft => {
   const text = restartStops.words(s, driven, selfUpdate);
-  if (own && s.turn) {
+  if (own && driven) {
     return { kind: 'note', waking: false, text: `${noteText}${text === '' ? '' : `; ${text}`}` };
   }
-  if (own || (s.turn && !driven)) return { kind: 'note', waking: false, text, digest: 'progress' };
-  return { kind: 'restarted', waking: selfUpdate, text };
+  if (driven) return { kind: 'restarted', waking: selfUpdate, text };
+  if (selfUpdate && !own && !s.turn) return { kind: 'note', waking: true, text };
+  return { kind: 'note', waking: false, text, digest: 'progress' };
 };
 
 // The managers to name; with `write`, their entries too, and the sessions given a `restarted`

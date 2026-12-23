@@ -1,3 +1,5 @@
+import { fluxEvent } from '@flux/protocol';
+
 import type { EventLog } from '../create-event-log.ts';
 import { entryText } from '../routing/entry-text.ts';
 import type { StoppedSession } from '../self-update-marker.ts';
@@ -16,14 +18,26 @@ export interface Stop {
   recorded: boolean;
 }
 
-// The turn that was running at the stop reported and ended while the agents wound down: its
-// outcome was routed, so nothing of it was cut off.
+// The turn that was running at the stop ended by itself, without an error, while the agents wound
+// down, and nothing was sent since: its outcome was routed, so nothing of it was cut off.
 const finished = (log: EventLog, session: string): boolean => {
-  const start = log.lastOfType(session, 'turn.started')?.seq ?? 0;
-  const end = log.lastOfType(session, 'turn.ended')?.seq ?? 0;
-  const report = log.lastOfType(session, 'report')?.seq ?? 0;
-  const sent = log.lastOfType(session, 'msg.user')?.seq ?? 0;
-  return end > start && report > start && sent < end;
+  const end = log.lastOfType(session, 'turn.ended');
+  if (end === null || !fluxEvent.isKnown(end) || end.type !== 'turn.ended') return false;
+  const { error, stopReason } = end.payload;
+  if (error === true || stopReason === 'error') return false;
+  const since = (type: string): boolean => (log.lastOfType(session, type)?.seq ?? 0) > end.seq;
+  return !since('turn.started') && !since('msg.user');
+};
+
+// The recorded tasks, less any that completed while the agents wound down: nothing of it was lost.
+const cutOff = (log: EventLog, s: StoppedSession): string[] => {
+  const completed = new Set(
+    log
+      .typedSince(s.session, 0, ['task.ended'])
+      .filter((e) => fluxEvent.isKnown(e) && e.type === 'task.ended')
+      .flatMap((e) => (e.payload.status === 'completed' ? [e.payload.taskId] : [])),
+  );
+  return s.tasks.flatMap((t) => (t.id !== undefined && completed.has(t.id) ? [] : [t.description]));
 };
 
 const of = (
@@ -34,7 +48,7 @@ const of = (
   const recorded = record.map((s) => ({
     session: s.session,
     turn: interrupted.includes(s.session) || (s.running && !finished(log, s.session)),
-    tasks: s.tasks.map((t) => t.description),
+    tasks: s.tasks.length === 0 ? [] : cutOff(log, s),
     recorded: true,
   }));
   const known = new Set(recorded.map((s) => s.session));

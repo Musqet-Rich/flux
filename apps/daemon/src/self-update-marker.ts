@@ -11,6 +11,8 @@ import { join } from 'node:path';
 // time: still a self-update, with nobody to tell.
 
 export interface StoppedTask {
+  // Its `task.started` id; absent from an older build's record.
+  id?: string;
   description: string;
   agentType?: string;
 }
@@ -64,7 +66,14 @@ const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const taskOf = (v: unknown): StoppedTask[] => {
   if (!isRecord(v) || typeof v['description'] !== 'string') return [];
   const type = text(v['agentType']);
-  return [{ description: v['description'], ...(type === null ? {} : { agentType: type }) }];
+  const id = text(v['id']);
+  return [
+    {
+      ...(id === null ? {} : { id }),
+      description: v['description'],
+      ...(type === null ? {} : { agentType: type }),
+    },
+  ];
 };
 
 const sessionOf = (v: unknown): StoppedSession[] => {

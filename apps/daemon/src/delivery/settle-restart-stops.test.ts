@@ -36,9 +36,10 @@ const fleet = (): DeliveryHarness => {
     const provenance = session === 'op' ? ['operator'] : ['manager:m'];
     h.append(session, 'turn.started', { provenance });
   }
-  // `done` reported and ended its turn while the agents were closed: nothing of it was lost.
-  h.append('done', 'report', { kind: 'done', status: 's', needs: 'none', next: '' });
+  // `done` ended its turn while the agents were closed: nothing of it was lost. `both`'s ended on
+  // the error the close gave it.
   h.append('done', 'turn.ended', {});
+  h.append('both', 'turn.ended', { error: true });
   return h;
 };
 
@@ -54,7 +55,7 @@ test('after a self-update one wake tells the manager of every child it stopped',
     ['turn', 'restarted', true, ''],
     [
       'task',
-      'restarted',
+      'note',
       true,
       `the daemon restarted; ${resuming}. Stopped with it: npm test; watch CI \\[flux wake]`,
     ],
@@ -101,4 +102,44 @@ test('an archived child, one with no manager and routing off leave no entry', ()
   h.routing.on = false;
   settle(h, { selfUpdate: true, stopped: [stop('task', false, ['x'])] });
   expect(told(h)).toEqual([]);
+});
+
+test('a child resuming itself never hides that an earlier restart cut its manager’s turn off', () => {
+  const h = fleet();
+  settle(h, { stopped: [stop('turn', true)] });
+  settle(h, { selfUpdate: true, stopped: [stop('turn', false, ['npm test'])] });
+  expect(h.entries().map((e) => [e.kind, e.waking, e.state])).toEqual([
+    ['restarted', false, 'queued'],
+    ['note', true, 'queued'],
+  ]);
+});
+
+test('an operator’s follow-up, or the box’s own row, folded into their turn leaves it theirs', () => {
+  const h = fleet();
+  h.append('op', 'msg.user', { text: 'also the docs', from: 'operator' });
+  h.append('op', 'msg.user', { text: 'save your notes', from: 'self' });
+  expect(settle(h, { selfUpdate: true, stopped: [stop('op', true)] }).restarted).toEqual([]);
+  expect(h.entries().map((e) => [e.kind, e.waking])).toEqual([['note', false]]);
+  h.append('op', 'msg.user', { text: 'and this', from: 'manager:m' });
+  expect(settle(h, { selfUpdate: true, stopped: [stop('op', true)] }).restarted).toEqual(['op']);
+});
+
+test('a Lead cut off in the operator’s turn is not said to be resuming its own Builders', () => {
+  const h = fleet();
+  h.append('lead', 'turn.started', { provenance: ['operator'] });
+  settle(h, { stopped: [stop('lead', true)] });
+  expect(h.entries().map((e) => e.text)).toEqual([
+    'the daemon restarted during its turn; it has not been told, so send to it if it should carry on.',
+  ]);
+});
+
+test('a task that completed while the agents were closing was not stopped', () => {
+  const h = fleet();
+  h.append('task', 'task.ended', { taskId: 't1', status: 'completed', summary: '' });
+  h.append('task', 'task.ended', { taskId: 't2', status: 'stopped', summary: '' });
+  const tasks = ['one', 'two'].map((description, i) => ({ id: `t${String(i + 1)}`, description }));
+  settle(h, { selfUpdate: true, stopped: [{ ...stop('task', false), idle: false, tasks }] });
+  expect(h.entries().map((e) => e.text)).toEqual([
+    `the daemon restarted; ${resuming}. Stopped with it: two`,
+  ]);
 });

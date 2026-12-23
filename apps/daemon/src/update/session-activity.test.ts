@@ -127,7 +127,7 @@ test('what the restart stops is every session whose process is alive, with every
   expect(a.stopping()).toEqual([
     {
       session: 'c',
-      tasks: [{ description: 'task t1', agentType: 'Explore' }],
+      tasks: [{ id: 't1', description: 'task t1', agentType: 'Explore' }],
       idle: false,
       running: true,
     },
