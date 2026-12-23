@@ -113,8 +113,9 @@ export interface EventPayloads extends RoutingPayloads {
     // same offer (ADR 0042 § 20).
     draftOf?: number;
     // Who sent it, as a `turn.started` provenance names a source: `operator`, `manager:<session>`,
-    // `wake`, `pr`, `script` or `self` (the box's own; before 2.0 the agent's `flux_compact` too). An
-    // open set; absent on a row an older daemon logged, and on one the harness itself reported.
+    // `wake`, `pr`, `script`, `update` (a self-update's message to a child that resumes itself, ADR
+    // 0048 § 6) or `self` (the box's own; before 2.0 the agent's `flux_compact` too). An open set;
+    // absent on a row an older daemon logged, and on one the harness itself reported.
     from?: string;
   };
   'msg.assistant': { text: string };
@@ -122,8 +123,8 @@ export interface EventPayloads extends RoutingPayloads {
   'tool.end': { toolId: string; ok: boolean; summary: string; output?: unknown };
   // A turn began (ADR 0042 § 4): the session went from `idle` or `ended` to `running`.
   // `provenance` is who the turn is for, the sources of the writes it takes: `operator`,
-  // `manager:<session>`, `wake`, `pr`, `script` or `self` (an open set); empty for a turn the agent
-  // started itself.
+  // `manager:<session>`, `wake`, `pr`, `script`, `update` or `self` (an open set); empty for a turn
+  // the agent started itself.
   // `writes` are the seqs of the `msg.user` rows the turn took as its own, when the box knows them.
   'turn.started': { provenance?: string[]; writes?: number[] };
   'turn.ended': {

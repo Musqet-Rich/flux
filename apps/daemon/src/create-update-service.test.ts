@@ -101,7 +101,7 @@ test('the real path: wait for a busy session, mark what it stops, tell it after'
     { session: 'idle', tasks: [], idle: true, running: false },
   ]);
   r.writes.length = 0;
-  await r.service.tell(updated as SelfUpdate, ['busy']);
+  await r.service.tell(updated as SelfUpdate, { restarted: ['busy'], resuming: [] });
   expect(r.writes.map((w) => w.session)).toEqual(['busy', 'idle']);
   expect(r.writes[0]?.text).toContain('Your manager has been told you restarted');
   expect(r.writes[1]?.text).toContain('Otherwise end your turn.');
