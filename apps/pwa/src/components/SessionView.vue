@@ -33,9 +33,9 @@ const focusHint = useFocusChord(
 );
 
 const log = computed(() => props.store.state.logs[props.session]);
-const events = computed(() => log.value?.events ?? []);
-const chat = useSessionTimeline(() => events.value);
+const chat = useSessionTimeline(() => log.value);
 const {
+  facts,
   strip,
   view,
   task,
@@ -168,7 +168,7 @@ watch(
     <SessionToolbar
       :store="store"
       :session="session"
-      :events="events"
+      :facts="facts"
       :stoppable="toolbarStop"
       @interrupt="interrupt"
       @changes="$emit('changes')"

@@ -143,23 +143,25 @@ const retry = (i: StoreInternals, session: string, key: string): void => {
   void run(i, session, entry);
 };
 
-// The message went: the draft and its files are done with, the previews released.
-const clear = (i: StoreInternals, session: string): void => {
-  const draft = composer(i, session);
-  for (const entry of draft.attachments) {
+// The message went: its text and files are done with, the previews released. What was typed or
+// added while it was on its way was not in it, and stays for the next one.
+const clear = (draft: ComposerDraft, i: StoreInternals, sent: SentDraft): void => {
+  const gone = draft.attachments.filter((a) => a.id !== null && sent.attachments.includes(a.id));
+  for (const entry of gone) {
     i.files.delete(entry.key);
     if (entry.preview !== null) URL.revokeObjectURL(entry.preview);
   }
-  draft.attachments = [];
-  draft.text = '';
-  Reflect.deleteProperty(draft, 'draftOf');
+  draft.attachments = draft.attachments.filter((a) => !gone.includes(a));
+  const text = draft.text.trim();
+  if (text.startsWith(sent.text)) draft.text = text.slice(sent.text.length).trimStart();
+  // A dropped write restored meanwhile sits above it (dropped-drafts.ts).
+  else if (text.endsWith(`\n${sent.text}`)) draft.text = text.slice(0, -sent.text.length).trimEnd();
+  if (draft.draftOf === sent.draftOf) Reflect.deleteProperty(draft, 'draftOf');
 };
 
-// The ids of the attachments ready to go with the next message.
-const ready = (i: StoreInternals, session: string): string[] =>
-  composer(i, session)
-    .attachments.map((a) => (a.status === 'ready' ? a.id : null))
-    .filter((id) => id !== null);
+// The ids of the draft's attachments ready to go with the next message.
+const ready = (draft: ComposerDraft): string[] =>
+  draft.attachments.map((a) => (a.status === 'ready' ? a.id : null)).filter((id) => id !== null);
 
 // The whole file in `attach.read` pages, one after the other, as a Blob of its type. A file that
 // ends short of the size it was logged with (its copy cut short on the box) is refused rather
@@ -239,11 +241,18 @@ const leave = (i: StoreInternals, session: string): void => {
   i.thumbOwners.delete(session);
 };
 
+// What of a draft a message took.
+interface SentDraft {
+  text: string;
+  attachments: string[];
+  draftOf: number | undefined;
+}
+
 export const attachmentActions = (
   i: StoreInternals,
 ): AttachmentActions & {
-  ready: (session: string) => string[];
-  clear: (session: string) => void;
+  ready: (draft: ComposerDraft) => string[];
+  clear: (draft: ComposerDraft, sent: SentDraft) => void;
 } => ({
   composer: (session) => composer(i, session),
   attach: (session, files) => {
@@ -262,8 +271,8 @@ export const attachmentActions = (
     leave(i, session);
   },
   fetchAttachment: (session, a, onProgress = ignore) => fetchBlob(i, session, a, onProgress),
-  ready: (session) => ready(i, session),
-  clear: (session) => {
-    clear(i, session);
+  ready,
+  clear: (draft, sent) => {
+    clear(draft, i, sent);
   },
 });

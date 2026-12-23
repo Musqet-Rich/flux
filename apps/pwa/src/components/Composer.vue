@@ -44,7 +44,7 @@ const props = withDefaults(
 const emit = defineEmits<{ sent: []; unreply: []; resized: []; interrupt: [] }>();
 
 const draft = computed(() => props.store.composer(props.session));
-const sending = ref(false);
+const sending = computed(() => draft.value.sending === true);
 const box = ref<HTMLTextAreaElement | null>(null);
 const root = ref<HTMLElement | null>(null);
 const picker = ref<HTMLInputElement | null>(null);
@@ -100,17 +100,19 @@ const send = async (): Promise<void> => {
   const text = draft.value.text.trim();
   if (text === '' || sending.value || uploading.value) return;
   recall.done();
-  sending.value = true;
   emit('sent');
-  const ok = await props.store.send(props.session, text, props.reply?.seq);
-  sending.value = false;
+  const { session } = props;
+  const reply = props.reply?.seq;
+  const ok = await props.store.send(session, text, reply);
+  // The screen may be on another session by now, or on another reply.
+  if (props.session !== session) return;
   settling.value = true;
   window.clearTimeout(settle);
   settle = window.setTimeout(() => {
     settling.value = false;
   }, 1000);
   if (!ok) return;
-  if (props.reply !== null) emit('unreply');
+  if (reply !== undefined && props.reply?.seq === reply) emit('unreply');
 };
 
 // A quick reply goes as a message of its own: the draft stays in the box, and the box keeps
@@ -219,9 +221,9 @@ const nav = (event: KeyboardEvent): boolean => {
 
 // Up and Down at the edge of the text recall the session's past messages (useCommandHistory),
 // after the slash list has had the arrows and before the send key has the Enter.
-const events = computed(() => props.store.state.logs[props.session]?.events ?? []);
+const facts = computed(() => props.store.state.logs[props.session]?.facts.list ?? []);
 const recall = useCommandHistory(
-  () => events.value,
+  () => facts.value,
   () => draft.value,
   box,
 );
@@ -238,7 +240,8 @@ const stop = (event: MouseEvent): void => {
 const ready = computed(() => !blank.value && !sending.value && !uploading.value);
 const key = (event: KeyboardEvent): void => {
   if (nav(event)) return;
-  if (recall.key(event)) {
+  // Not while a message is on its way: its text is what the arrows would put back.
+  if (!sending.value && recall.key(event)) {
     recalled = recall.shown() ?? draft.value.text;
     return;
   }
@@ -276,7 +279,7 @@ const sendHint = computed(
       :attachments="draft.attachments"
       :offers="shownOffers"
       :restoring="restoring"
-      :events="events"
+      :events="facts"
       :send-choice="sendChoice"
       @restore="restore"
       @dismiss="store.dismissDraft(session, $event)"

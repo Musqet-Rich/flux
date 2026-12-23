@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
 import { pairedStore } from '../../test/paired-store.ts';
+import { sessionFacts } from '../store/session-facts.ts';
 import SessionToolbar from './SessionToolbar.vue';
 
 const base: SessionSummary = {
@@ -32,8 +33,10 @@ const toolbar = async (
 ) => {
   const box = await pairedStore();
   box.store.state.sessions = summary === null ? [] : [summary];
+  const facts = sessionFacts.empty();
+  sessionFacts.take(facts, events);
   const wrapper = mount(SessionToolbar, {
-    props: { store: box.store, session: 's1', events, stoppable },
+    props: { store: box.store, session: 's1', facts, stoppable },
   });
   return { box, wrapper };
 };

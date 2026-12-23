@@ -25,7 +25,7 @@ defineProps<{
   offers: Offer[];
   // The box already holds a restored message, so no other can be restored until it goes.
   restoring: boolean;
-  // The session's log, for its quick replies, and how one is sent.
+  // The session's facts in log order, for its quick replies, and how one is sent.
   events: readonly FluxEvent[];
   sendChoice: (text: string, keyboard: boolean) => Promise<boolean>;
 }>();

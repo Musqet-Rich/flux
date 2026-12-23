@@ -142,7 +142,11 @@ const create = async (): Promise<void> => {
       ...(wantEffort === '' ? {} : { effort: wantEffort }),
     });
     await props.store.open(summary.session);
-    await props.store.send(summary.session, prompt.value.trim());
+    const text = prompt.value.trim();
+    // One the box did not take waits in the new session's composer, not lost with this form;
+    // taken now, since another daemon may be open by the time the send is over.
+    const draft = props.store.composer(summary.session);
+    if (!(await props.store.send(summary.session, text)) && draft.text === '') draft.text = text;
     emit('created', summary.session);
   } catch (error) {
     failure.value = error instanceof Error ? error.message : String(error);
