@@ -106,7 +106,7 @@ interface Parts {
   // 0042 §§ 12, 20).
   push: Notifier['push'];
   // Tells each session a self-update stopped, after its start (ADR 0048).
-  // Before any agent is closed, a stop records what it stops, for the next start.
+  // `recordStop`: before any agent is closed, a stop records what it stops, for the next start.
   update: Pick<DaemonUpdate, 'tell' | 'recordStop'>;
   // Writes the manual every role card names (help/manual-file.ts), before any agent spawns.
   writeManual: () => void;

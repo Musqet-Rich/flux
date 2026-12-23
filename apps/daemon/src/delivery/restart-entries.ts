@@ -12,14 +12,15 @@ import { restartStops } from './restart-stops.ts';
 import { routedTurn } from './routed-turn.ts';
 
 // Who a start tells of what the restart stopped (ADR 0042 § 12, settle-restart.ts). A session
-// caught mid-turn had routed work when it was a `chain` manager with entries in flight, or when
-// its turn's `turn.started` provenance is not only `operator` and `self` (a manager's send, a
-// wake, or no sender at all, which routes to its ancestor). A turn with no `turn.started` counts
-// too, and so does one a manager, a wake or an unnamed sender wrote to after its last
-// `turn.started`: folded into the turn, or sent as the daemon stopped, before the turn it starts.
-// A row of the operator's or the box's own is not such a send (routed-turn.ts). Its nearest live
-// manager is named, and with `write` gets a `restarted` entry, waking after a self-update, or, for a `chain` manager, which resumes its own Builders from its own entries,
-// a digest note, so no two levels resume one Builder. The interrupted managers are named too.
+// caught mid-turn had routed work when it was a `chain` manager with entries in flight, or when its
+// turn's `turn.started` provenance is not only `operator` and `self` (a manager's send, a wake, or
+// no sender at all, which routes to its ancestor). A turn with no `turn.started` counts too, and so
+// does one a manager, a wake or an unnamed sender wrote to after its last `turn.started`: folded
+// into the turn, or sent as the daemon stopped, before the turn it starts. A row of the operator's
+// or the box's own is not such a send (routed-turn.ts). Its nearest live manager is named, and with
+// `write` gets a `restarted` entry, waking after a self-update, or, for a `chain` manager, which
+// resumes its own Builders from its own entries, a digest note, so no two levels resume one
+// Builder. The interrupted managers are named too.
 //
 // A clean stop also leaves a record of what it stopped (restart-stops.ts), so two more are told
 // of. A session whose turn was the operator's or the box's own leaves its manager a digest note. An
@@ -77,7 +78,8 @@ const tell = (
   const tree = treeIndex(o.sessions);
   const named = new Set<string>();
   const restarted: string[] = [];
-  for (const stop of restartStops.of(o.log, i.sessions, i.stopped)) {
+  const folds = (session: string): boolean => tree.get(session)?.harness !== 'opencode';
+  for (const stop of restartStops.of(o.log, folds, i.sessions, i.stopped)) {
     const child = stop.session;
     const self = tree.get(child);
     const driven = stop.turn && routedTurn(o.log, child, i.inFlight);

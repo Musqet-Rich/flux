@@ -19,35 +19,43 @@ export interface Stop {
 }
 
 // The turn that was running at the stop ended by itself, without an error, while the agents wound
-// down, and nothing was sent since: its outcome was routed, so nothing of it was cut off.
-const finished = (log: EventLog, session: string): boolean => {
+// down, and no write was left over: its outcome was routed, so nothing of it was cut off. A write
+// sent after the turn's end is left over, and on opencode, which queues a write behind the running
+// turn, so is one sent after its start.
+const finished = (log: EventLog, session: string, folds: boolean): boolean => {
   const end = log.lastOfType(session, 'turn.ended');
   if (end === null || !fluxEvent.isKnown(end) || end.type !== 'turn.ended') return false;
   const { error, stopReason } = end.payload;
   if (error === true || stopReason === 'error') return false;
-  const since = (type: string): boolean => (log.lastOfType(session, type)?.seq ?? 0) > end.seq;
-  return !since('turn.started') && !since('msg.user');
+  const last = (type: string): number => log.lastOfType(session, type)?.seq ?? 0;
+  const start = last('turn.started');
+  return start < end.seq && last('msg.user') < (folds ? end.seq : start);
 };
 
 // The recorded tasks, less any that completed while the agents wound down: nothing of it was lost.
 const cutOff = (log: EventLog, s: StoppedSession): string[] => {
-  const completed = new Set(
-    log
-      .typedSince(s.session, 0, ['task.ended'])
-      .filter((e) => fluxEvent.isKnown(e) && e.type === 'task.ended')
-      .flatMap((e) => (e.payload.status === 'completed' ? [e.payload.taskId] : [])),
-  );
+  const completed = new Set<string>();
+  for (const e of log.typedSince(s.session, 0, ['task.started', 'task.ended'])) {
+    if (!fluxEvent.isKnown(e)) continue;
+    if (e.type === 'task.started') completed.delete(e.payload.taskId);
+    if (e.type === 'task.ended' && e.payload.status === 'completed') {
+      completed.add(e.payload.taskId);
+    }
+  }
   return s.tasks.flatMap((t) => (t.id !== undefined && completed.has(t.id) ? [] : [t.description]));
 };
 
+// `folds`: whether the session's harness folds a write sent mid-turn into the turn.
 const of = (
   log: EventLog,
+  folds: (session: string) => boolean,
   interrupted: readonly string[],
   record: readonly StoppedSession[],
 ): Stop[] => {
   const recorded = record.map((s) => ({
     session: s.session,
-    turn: interrupted.includes(s.session) || (s.running && !finished(log, s.session)),
+    turn:
+      interrupted.includes(s.session) || (s.running && !finished(log, s.session, folds(s.session))),
     tasks: s.tasks.length === 0 ? [] : cutOff(log, s),
     recorded: true,
   }));
@@ -73,8 +81,4 @@ const words = (s: Stop, driven: boolean, selfUpdate: boolean): string => {
   return entryText.clip(`${what}${driven ? '' : `; ${next}`}.${list(s.tasks)}`);
 };
 
-export const restartStops: { of: typeof of; words: typeof words; list: typeof list } = {
-  of,
-  words,
-  list,
-};
+export const restartStops: { of: typeof of; words: typeof words } = { of, words };

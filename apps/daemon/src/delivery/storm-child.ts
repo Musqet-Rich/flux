@@ -6,17 +6,17 @@ import type { Seen } from './storm-rebuild.ts';
 import { stormRebuild } from './storm-rebuild.ts';
 
 // A child looping or flailing (ADR 0042 § 11): within a rolling 60 minutes, more than 20 wakes
-// delivered with a waking entry from it (a backlog that goes in one wake counts once), or 3 consecutive waking entries from it identical (same kind and
-// line; notes, which the daemon writes, are not the child's and are skipped, and so are quiet
-// entries bound for the digest, such as a monitor's same "no change" info each tick, which cost
-// its manager nothing). A `stuck` or `paused` entry (up-kinds.ts) is the daemon's too, a need gone
-// up a chain: never counted, never demoted. For the 60 minutes after the trip its waking entries
-// drop to digest (again whenever a wake turn sends one back to `queued`) and its parent gets one
-// note (storm-sides.ts). When the window ends, the entries it demoted flush:
-// a manager is due while one of them is still queued in its inbox, wherever it has moved, and
-// stops being due once each has been delivered, dropped or superseded. Copies to several managers
-// share an entry id, so each id counts once. Kept in memory, and rebuilt from the inbox at a start
-// (`resume`, storm-rebuild.ts), a storm still on included.
+// delivered with a waking entry from it (a backlog that goes in one wake counts once), or 3
+// consecutive waking entries from it identical (same kind and line; notes, which the daemon writes,
+// are not the child's and are skipped, and so are quiet entries bound for the digest, such as a
+// monitor's same "no change" info each tick, which cost its manager nothing). A `stuck` or `paused`
+// entry (up-kinds.ts) is the daemon's too, a need gone up a chain: never counted, never demoted.
+// For the 60 minutes after the trip its waking entries drop to digest (again whenever a wake turn
+// sends one back to `queued`) and its parent gets one note (storm-sides.ts). When the window ends,
+// the entries it demoted flush: a manager is due while one of them is still queued in its inbox,
+// wherever it has moved, and stops being due once each has been delivered, dropped or superseded.
+// Copies to several managers share an entry id, so each id counts once. Kept in memory, and rebuilt
+// from the inbox at a start (`resume`, storm-rebuild.ts), a storm still on included.
 
 export interface ChildDeps {
   inbox: InboxStore;

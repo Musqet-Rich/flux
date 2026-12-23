@@ -6,11 +6,13 @@ import { updateTexts } from '../update/update-texts.ts';
 
 const unrouted = new Set(['operator', 'self']);
 
-// A row that makes no turn a manager's: the operator's, or the box's own, which an older build's
-// row, naming no sender, shows only by its text: an update's (ADR 0048) or an adoption note (#226).
+// A row that makes no turn a manager's: one still held (`deferred`), which is delivered after an
+// update or dropped and named after any other start (ADR 0042 § 20); the operator's; or the box's
+// own, which an older build's row, naming no sender, shows only by its text: an update's (ADR 0048)
+// or an adoption note (#226).
 const box = (text: string): boolean => updateTexts.isOwn(text) || adoptedNote.isOwn(text);
-const apart = ({ from, text }: { from?: string; text: string }): boolean =>
-  from === undefined ? box(text) : unrouted.has(from);
+const apart = (row: { from?: string; text: string; deferred?: boolean }): boolean =>
+  row.deferred === true || (row.from === undefined ? box(row.text) : unrouted.has(row.from));
 
 // Whether the turn a restart cut off was a manager's (ADR 0042 § 12; the rule is spelled out in
 // restart-entries.ts).
