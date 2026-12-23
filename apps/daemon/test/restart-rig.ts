@@ -27,8 +27,9 @@ const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
       return `r${String(n)}`;
     },
   });
-  const all = { selfUpdate: false, interrupted: [], held: [], now: new Date(h.now()), ...facts };
-  run.restarted = restart(all, (message) => {
+  const all = { selfUpdate: false, interrupted: [], stopped: [], held: [] };
+  const at = { ...all, now: new Date(h.now()), ...facts };
+  run.restarted = restart(at, (message) => {
     run.pushes.push(message);
     return Promise.resolve();
   });

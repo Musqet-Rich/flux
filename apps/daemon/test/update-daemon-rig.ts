@@ -68,7 +68,7 @@ const boot = async () => {
       .read(session, 0)
       .events.filter((e) => e.type === 'msg.user')
       .map((e) => (e.payload as { text: string }).text);
-  return { config, d, create, sent, exited: exited.promise };
+  return { config, d, repo, create, sent, exited: exited.promise };
 };
 
 // The daemon a start after the update runs: a new one on the same data directory.
