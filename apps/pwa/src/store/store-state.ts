@@ -64,6 +64,8 @@ export interface SessionContext {
 }
 
 export interface LogView {
+  // The newest of the log, gapless to its end: a window, not the whole (log-window.ts). The
+  // array is replaced whenever its front moves, and appended to otherwise.
   events: FluxEvent[];
   // What the screen derives from the whole log reads these, not `events` (session-facts.ts).
   facts: SessionFacts;
@@ -305,10 +307,29 @@ export interface StoreOptions {
 }
 
 // Shared by the store's modules; never exposed to views.
+// A session's log while the store holds it, beside the view of it the screens read.
+export interface OpenLog {
+  log: SessionLog;
+  // What a sync has applied so far, for the view once it is through (log-window.ts).
+  staged: { events: FluxEvent[]; facts: SessionFacts };
+  // The oldest event the screen still needs, null while none says.
+  floor: number | null;
+  // The cache's side (log-cache.ts): the prefix it is kept under, the events from the start of
+  // the chunk still being filled, and the cancel of the write waiting on its delay.
+  cache: string;
+  unsaved: FluxEvent[];
+  cancelWrite: (() => void) | null;
+}
+
 export interface StoreInternals {
   options: StoreOptions;
   state: StoreState;
-  logs: Map<string, SessionLog>;
+  logs: Map<string, OpenLog>;
+  // The session on screen, the one log kept once nothing else uses it; how many uses each
+  // session's log has under way; and the small live fields of those let go (log-release.ts).
+  screen: string | null;
+  logUses: Map<string, number>;
+  parked: Map<string, { log: SessionLog; view: LogView }>;
   connection: Connection | null;
   // The open daemon's pairing (pairings.ts), null while none is open.
   pairing: Pairing | null;
@@ -335,9 +356,6 @@ export interface StoreInternals {
   connectionError: StoreError | null;
   // Cancels the quiet spell after a notification sound, while one is pending.
   soundHush: (() => void) | null;
-  // The log cache writes waiting on their delay, by session (log-cache.ts): where the write
-  // starts, the cache prefix it writes under, and its cancel.
-  cacheWrites: Map<string, { from: number; cache: string; cancel: () => void }>;
   // The composer's files by chip key, off the reactive state (attachment-actions.ts).
   files: Map<string, File>;
   // Thumbnail fetches in flight or done, by attachment id, and which session each belongs to.

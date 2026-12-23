@@ -50,6 +50,7 @@ test('opens a row per task.started and closes it with its task.ended', () => {
     {
       taskId: 't1',
       toolUseId: 'u1',
+      seq: 1,
       parent: null,
       depth: 0,
       agentType: 'Explore',
@@ -63,6 +64,7 @@ test('opens a row per task.started and closes it with its task.ended', () => {
     {
       taskId: 't2',
       toolUseId: 'u2',
+      seq: 2,
       parent: null,
       depth: 0,
       agentType: 'Explore',

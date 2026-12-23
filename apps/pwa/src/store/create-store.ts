@@ -52,8 +52,14 @@ export interface Store extends SettingsActions, SessionActions, PageActions {
   // (`state.unknownDevice`): nothing is asked of it. Opens the next paired daemon or lands on
   // the pair screen.
   forgetDaemon: () => Promise<void>;
-  // Makes a session's log available in `state.logs`: cache first, then a sync.
+  // Makes the log of the session on screen available in `state.logs`, its newest events: cache
+  // first, then a sync. The one opened before it is let go (log-release.ts).
   open: (session: string) => Promise<void>;
+  // Brings older events into an open session's view, back to `to` or a page of them; false when
+  // there are none or they could not be read.
+  older: (session: string, to?: number) => Promise<boolean>;
+  // The oldest event the session's screen needs kept in the view (log-window.ts).
+  hold: (session: string, floor: number | null) => void;
   interrupt: (session: string) => Promise<boolean>;
   addComment: (session: string, ref: CodeRef, text: string) => Promise<boolean>;
   removeComment: (session: string, commentId: string) => Promise<boolean>;
@@ -203,6 +209,9 @@ const internals = (options: StoreOptions): StoreInternals => {
     options,
     state: storeState(),
     logs: new Map(),
+    screen: null,
+    logUses: new Map(),
+    parked: new Map(),
     connection: null,
     pairing: null,
     link: null,
@@ -216,7 +225,6 @@ const internals = (options: StoreOptions): StoreInternals => {
     errorTimer: null,
     connectionError: null,
     soundHush: null,
-    cacheWrites: new Map(),
     files: new Map(),
     thumbLoads: new Map(),
     thumbOwners: new Map(),
@@ -247,7 +255,17 @@ export const createStore = (options: StoreOptions): Store => {
     ...daemonActions(i),
     // Views fire this from onMounted and cannot handle a rejection; a failed sync is reported.
     open: async (session) => {
-      await boxLink.attempt(i, () => sessionLogs.open(i, session));
+      await boxLink.attempt(i, () => sessionLogs.show(i, session));
+    },
+    older: async (session, to) => {
+      let brought = false;
+      await boxLink.attempt(i, async () => {
+        brought = await sessionLogs.older(i, session, to);
+      });
+      return brought;
+    },
+    hold: (session, floor) => {
+      sessionLogs.hold(i, session, floor);
     },
     interrupt: (session) =>
       boxLink.attempt(i, () => boxLink.call(i, 'agent.interrupt', { session })),

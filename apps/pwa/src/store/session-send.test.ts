@@ -140,6 +140,41 @@ test('a dropped write restored while a send waits is not said to be resent by it
   store.stop();
 });
 
+// The box is cleared of what was sent, not of whatever begins with the same letters.
+test.each([
+  ['no', 'not yet', 'not yet'],
+  ['no', 'no, wait', ', wait'],
+  ['no', 'no\nand this', 'and this'],
+])('sending %j with %j in the box by then leaves %j', async (sent, typed, left) => {
+  const hooks = { during: (): void => {} };
+  const { store } = await slowBox(() => {
+    hooks.during();
+  });
+  const draft = store.composer('s1');
+  draft.text = sent;
+  hooks.during = () => {
+    draft.text = typed;
+  };
+  expect(await store.send('s1', sent)).toBe(true);
+  expect(draft.text).toBe(left);
+  store.stop();
+});
+
+test('a dropped write that begins as the message sent did is left whole', async () => {
+  const hooks = { during: (): void => {} };
+  const { store } = await slowBox(() => {
+    hooks.during();
+  });
+  const draft = store.composer('s1');
+  draft.text = 'go';
+  hooks.during = () => {
+    store.restoreDraft('s1', { seq: 1, text: 'go on then', attachments: [], reason: '' });
+  };
+  expect(await store.send('s1', 'go')).toBe(true);
+  expect(draft.text).toBe('go on then');
+  store.stop();
+});
+
 test('a file taken off while a send waits is not named in it', async () => {
   const hooks = { during: (): void => {} };
   const { store, calls } = await slowBox(() => {

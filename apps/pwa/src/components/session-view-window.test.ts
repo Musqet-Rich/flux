@@ -38,7 +38,7 @@ test('main keeps its last 300 rows: sliding at the tail, held while scrolled up'
   await until(() => store.state.logs['s1']?.lastSeq === 320);
   await flushPromises();
   expect(shown(wrapper)).toEqual([300, 'row 21']);
-  expect(wrapper.find('.earlier').text()).toBe('Show 20 earlier');
+  expect(wrapper.find('.earlier').text()).toBe('Show earlier');
   // At the tail, a new row slides the window: the oldest leaves as the newest lands.
   const el = pin(wrapper.find<HTMLElement>('.timeline').element);
   await scrollTo(el, 800);
@@ -97,6 +97,41 @@ test('a reply chip widens the window to the message it quotes before scrolling t
   store.stop();
 });
 
+// The store holds only the newest events of a long log, so the rows wanted may have to be read
+// back first: by Show earlier, and by a reply chip whose message is further back still.
+// Between them here, lines the chat does not show.
+test('Show earlier and a reply chip reach rows the store no longer holds', async () => {
+  const raw = { type: 'raw', payload: { agent: 'claude', data: {} } };
+  const events: FluxEvent[] = [
+    ...rows(1, 260),
+    ...rows(261, 5900).map((row) => Object.assign(row, raw)),
+    ...rows(5901, 5999),
+    { seq: 6000, ts, session: 's1', type: 'msg.user', payload: { text: 'B', replyTo: 30 } },
+  ];
+  const { store } = await pairedStore(events);
+  const wrapper = mount(SessionView, { props: { store, session: 's1' } });
+  await until(() => store.state.logs['s1']?.lastSeq === 6000);
+  await flushPromises();
+  expect(store.state.logs['s1']?.events).toHaveLength(2000);
+  expect(shown(wrapper)).toEqual([100, 'row 5901']);
+  const el = pin(wrapper.find<HTMLElement>('.timeline').element);
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  await scrollTo(el, 0);
+  await wrapper.find('.earlier').trigger('click');
+  await vi.waitFor(() => {
+    expect(shown(wrapper)).toEqual([300, 'row 61']);
+  });
+  await wrapper.find('.user .quote').trigger('click');
+  await vi.waitFor(() => {
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+  const targets: unknown[] = scroll.mock.contexts;
+  expect(targets).toEqual([wrapper.find('[data-seq="30"]').element]);
+  expect(shown(wrapper)).toEqual([331, 'row 30']);
+  scroll.mockRestore();
+  store.stop();
+});
+
 const started = (taskId: string, toolUseId: string, description: string): unknown => ({
   taskId,
   toolUseId,
@@ -119,7 +154,7 @@ test('a long subagent chat shows its last 300 rows until asked for earlier ones'
   await wrapper.findAll('.agents .row')[1]?.trigger('click');
   await flushPromises();
   expect(shown(wrapper)).toEqual([300, 'row 53']);
-  expect(wrapper.find('.earlier').text()).toBe('Show 51 earlier');
+  expect(wrapper.find('.earlier').text()).toBe('Show earlier');
   // The operator is at the top to press it; the rows it brings in are old, not new activity.
   const el = pin(wrapper.find<HTMLElement>('.timeline').element);
   await scrollTo(el, 0);

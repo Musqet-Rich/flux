@@ -27,34 +27,28 @@ const saved = async (last = size + 2) => {
   return { storage, facts, last };
 };
 
-const loadedSeq = async (storage: Storage, cachedSeq: number): Promise<number> => {
-  const facts = await factsCache.load(storage, base, cachedSeq);
+const loadedSeq = async (storage: Storage): Promise<number> => {
+  const facts = await factsCache.load(storage, base);
   expect(facts.list.length === 0).toBe(facts.lastSeq === 0);
   return facts.lastSeq;
 };
 
-test.each([0, 10])('reads back what it saved, for a log cached %i further', async (further) => {
+test('reads back what it saved', async () => {
   const { storage, facts, last } = await saved();
-  const loaded = await factsCache.load(storage, base, last + further);
+  const loaded = await factsCache.load(storage, base);
   expect(loaded.list).toEqual(facts.list);
   expect(loaded.lastSeq).toBe(last);
   expect(sessionFacts.changedFiles(loaded)).toEqual([]);
-});
-
-test('facts ahead of the cached log are not used', async () => {
-  const { storage, last } = await saved();
-  expect(await loadedSeq(storage, last - 1)).toBe(0);
-  expect(await loadedSeq(storage, 0)).toBe(0);
 });
 
 test('facts of another version are not used, in the head or in a chunk', async () => {
   const head = await saved();
   const old = { version: 0, lastSeq: head.last, count: 0, latest: [] };
   await head.storage.set(factsCache.headKey(base), old);
-  expect(await loadedSeq(head.storage, head.last)).toBe(0);
+  expect(await loadedSeq(head.storage)).toBe(0);
   const chunk = await saved();
   await chunk.storage.set(factsCache.chunkKey(base, 0), { version: 0, events: run(1, size) });
-  expect(await loadedSeq(chunk.storage, chunk.last)).toBe(0);
+  expect(await loadedSeq(chunk.storage)).toBe(0);
 });
 
 const missing = undefined;
@@ -69,9 +63,9 @@ test.each([
   ['corrupt', corrupt, 0],
   ['corrupt', corrupt, 2],
 ])('facts with a %s chunk are not used', async (_, value, n) => {
-  const { storage, last } = await saved(2 * size + 5);
+  const { storage } = await saved(2 * size + 5);
   await storage.set(factsCache.chunkKey(base, n), value);
-  expect(await loadedSeq(storage, last)).toBe(0);
+  expect(await loadedSeq(storage)).toBe(0);
 });
 
 test('a save writes only the chunks its new tail touches', async () => {
@@ -92,15 +86,15 @@ test('a save that fails leaves the old head standing, and the next one covers it
   const quota = vi.spyOn(storage, 'set').mockRejectedValueOnce(new Error('quota'));
   await expect(factsCache.save(storage, base, facts)).rejects.toThrow('quota');
   quota.mockRestore();
-  const old = await factsCache.load(storage, base, facts.lastSeq);
+  const old = await factsCache.load(storage, base);
   expect(old.lastSeq).toBe(last);
   expect(old.list).toEqual(run(1, last - 1));
   await factsCache.save(storage, base, facts);
-  expect((await factsCache.load(storage, base, facts.lastSeq)).list).toEqual(facts.list);
+  expect((await factsCache.load(storage, base)).list).toEqual(facts.list);
 });
 
 test('a storage that cannot be read gives empty facts', async () => {
-  const { storage, last } = await saved();
+  const { storage } = await saved();
   const failing = { ...storage, get: () => Promise.reject(new Error('blocked')) };
-  expect(await loadedSeq(failing, last)).toBe(0);
+  expect(await loadedSeq(failing)).toBe(0);
 });

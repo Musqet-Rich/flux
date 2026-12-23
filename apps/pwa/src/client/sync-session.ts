@@ -4,18 +4,23 @@ import type { SessionLog } from './create-session-log.ts';
 // Pulls everything after the log's lastSeq from the box, page by page, until complete
 // (architecture.md § Sync model). Safe to call repeatedly: a call during a pull is coalesced
 // into it, and because that pull's pages may predate whatever prompted the call, the session
-// is marked dirty and pulled once more when it finishes.
+// is marked dirty and pulled once more when it finishes. `landed` is told of each page as it is
+// applied, so a long log can be put away as it comes instead of piling up.
 
 export interface SyncSession {
   (log: SessionLog): Promise<void>;
 }
 
-export const syncSession = (call: RpcCall): SyncSession => {
+export const syncSession = (
+  call: RpcCall,
+  landed: (log: SessionLog) => void = () => {},
+): SyncSession => {
   const inFlight = new Map<string, Promise<void>>();
   const dirty = new Set<string>();
   const pull = async (log: SessionLog): Promise<void> => {
     const page = await call('events.sync', { session: log.session, since: log.lastSeq() });
     log.applyPage(page.events);
+    landed(log);
     if (!page.complete && page.events.length > 0) await pull(log);
   };
   const run = async (log: SessionLog): Promise<void> => {

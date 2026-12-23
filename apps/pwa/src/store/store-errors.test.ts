@@ -1,49 +1,11 @@
 import { expect, test } from 'vitest';
 
-import { storeOptions } from '../../test/store-options.ts';
-import { socket } from '../client/socket.ts';
+import { storeInternals } from '../../test/store-internals.ts';
 import { storeErrors } from './store-errors.ts';
-import type { StoreInternals } from './store-state.ts';
-import { storeState } from './store-state.ts';
 
 // Only the error slice of the store is under test, so the internals carry a fake clock and
 // no connection.
-const internals = () => {
-  const timers: { fn: () => void; ms: number }[] = [];
-  const i: StoreInternals = {
-    options: storeOptions({
-      socket,
-      schedule: (fn, ms) => {
-        const timer = { fn, ms };
-        timers.push(timer);
-        return () => {
-          timers.splice(timers.indexOf(timer), 1);
-        };
-      },
-    }),
-    state: storeState(),
-    logs: new Map(),
-    connection: null,
-    pairing: null,
-    link: null,
-    stash: new Map(),
-    serial: Promise.resolve(),
-    forget: () => Promise.resolve(),
-    sync: null,
-    vapidPublicKey: null,
-    refreshing: null,
-    deviceId: null,
-    errorTimer: null,
-    connectionError: null,
-    soundHush: null,
-    cacheWrites: new Map(),
-    files: new Map(),
-    thumbLoads: new Map(),
-    thumbOwners: new Map(),
-    framesSeen: 0,
-  };
-  return { i, timers };
-};
+const internals = storeInternals;
 
 test('an action error goes on its own after a while; a fresh one restarts the clock', () => {
   const { i, timers } = internals();

@@ -8,6 +8,7 @@ import AgentStrip from './AgentStrip.vue';
 const task = (over: Partial<SessionTask>): SessionTask => ({
   taskId: 't',
   toolUseId: 'u',
+  seq: 1,
   parent: null,
   depth: 0,
   agentType: 'Explore',
