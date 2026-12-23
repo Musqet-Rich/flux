@@ -143,6 +143,7 @@ test('a dropped write restored while a send waits is not said to be resent by it
 // The box is cleared of what was sent, not of whatever begins with the same letters.
 test.each([
   ['no', 'not yet', 'not yet'],
+  ['no', 'not ', 'not '],
   ['no', 'no, wait', ', wait'],
   ['no', 'no\nand this', 'and this'],
 ])('sending %j with %j in the box by then leaves %j', async (sent, typed, left) => {

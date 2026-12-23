@@ -147,9 +147,11 @@ const retry = (i: StoreInternals, session: string, key: string): void => {
 // dropped write `restored` meanwhile (dropped-drafts.ts), what now sits above it. Text that only
 // begins with the same letters ("no" sent, "not yet" there now) is another message, kept whole.
 const without = (text: string, sent: string, restored: boolean): string => {
-  if (restored && text.endsWith(`\n${sent}`)) return text.slice(0, -sent.length).trimEnd();
-  const rest = text.slice(sent.length);
-  return text.startsWith(sent) && !/^[\p{L}\p{N}]/u.test(rest) ? rest.trimStart() : text;
+  const ended = text.trimEnd();
+  if (restored && ended.endsWith(`\n${sent}`)) return ended.slice(0, -sent.length).trimEnd();
+  const begun = text.trimStart();
+  const rest = begun.slice(sent.length);
+  return begun.startsWith(sent) && !/^[\p{L}\p{N}]/u.test(rest) ? rest.trimStart() : text;
 };
 
 // The message went: its text and files are done with, the previews released. What was typed or
@@ -161,7 +163,7 @@ const clear = (draft: ComposerDraft, i: StoreInternals, sent: SentDraft): void =
     if (entry.preview !== null) URL.revokeObjectURL(entry.preview);
   }
   draft.attachments = draft.attachments.filter((a) => !gone.includes(a));
-  draft.text = without(draft.text.trim(), sent.text, draft.draftOf !== sent.draftOf);
+  draft.text = without(draft.text, sent.text, draft.draftOf !== sent.draftOf);
   if (draft.draftOf === sent.draftOf) Reflect.deleteProperty(draft, 'draftOf');
 };
 

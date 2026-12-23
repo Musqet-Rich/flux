@@ -141,7 +141,6 @@ const create = async (): Promise<void> => {
       ...(wantModel === '' ? {} : { model: wantModel }),
       ...(wantEffort === '' ? {} : { effort: wantEffort }),
     });
-    await props.store.open(summary.session);
     const text = prompt.value.trim();
     // One the box did not take waits in the new session's composer, not lost with this form;
     // taken now, since another daemon may be open by the time the send is over.

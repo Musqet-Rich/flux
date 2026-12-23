@@ -65,7 +65,8 @@ const fetchRange = async (
 };
 
 // Brings the events before the window into it: back to `to`, or a page of them. Resolves to
-// whether it did; false when there are none, or the window moved meanwhile. The cache has them
+// whether asking again may bring more: false when there are none, or they could not be had. The
+// cache has them
 // unless it was cleared or could not be written, and then the box does.
 const older = async (i: StoreInternals, session: string, to?: number): Promise<boolean> => {
   const held = i.logs.get(session);
@@ -76,7 +77,9 @@ const older = async (i: StoreInternals, session: string, to?: number): Promise<b
   const events =
     (await logCache.range(i, held, from, first - 1)) ??
     (await fetchRange(i, session, from - 1, first - 1));
-  if (i.state.logs[session] !== view || view.events[0]?.seq !== first) return false;
+  if (i.state.logs[session] !== view) return false;
+  // The window moved meanwhile, so these no longer join on to it.
+  if (view.events[0]?.seq !== first) return true;
   if (events.length !== first - from) return false;
   view.events = shallowReactive([...events, ...toRaw(view.events)]);
   return true;

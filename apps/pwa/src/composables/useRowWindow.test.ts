@@ -102,11 +102,30 @@ test('a chat with few rows among those held reads back for more by itself', asyn
   expect(chat.filled.value).toBe(1);
 });
 
-test('that stops at a bound, however few rows it has found', async () => {
-  const { reads, first } = windowed(rows(40_000, 'call-1'), 39_001);
+// Both logs may be held at once, a send under way in the one switched to.
+test('a read back for one session leaves another alone', async () => {
+  const facts = [sessionFacts.empty(), sessionFacts.empty()] as const;
+  const held = rows(5000).slice(4000);
+  const log = shallowRef({ events: held, facts: facts[0] });
+  const reads: (number | undefined)[] = [];
+  const read = Promise.withResolvers<boolean>();
+  const chat = useSessionTimeline(
+    () => log.value,
+    (to) => {
+      reads.push(to);
+      return read.promise;
+    },
+  );
+  const revealing = chat.reveal(20);
   await flushPromises();
-  expect(reads.length).toBeLessThanOrEqual(5);
-  expect(first()).toBeGreaterThanOrEqual(34_000);
+  expect(chat.loading.value).toBe(true);
+  log.value = { events: held, facts: facts[1] };
+  // Nor does it hold the other's up.
+  expect(chat.loading.value).toBe(false);
+  read.resolve(true);
+  await revealing;
+  expect(reads).toEqual([20]);
+  expect(chat.timeline.value[0]?.seq).toBe(4701);
 });
 
 test("a subagent's chat has nothing before its task started", async () => {
@@ -130,5 +149,5 @@ test('at the tail the store is asked to keep no more than the bound', () => {
   const { chat } = windowed(sparse, 1);
   expect(chat.floor.value).toBe(20_001);
   chat.follow(false);
-  expect(chat.floor.value).toBe(1000);
+  expect(chat.floor.value).toBe(1);
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import { useFocusChord } from '../composables/useFocusChord.ts';
 import { useSessionTimeline } from '../composables/useSessionTimeline.ts';
@@ -107,6 +107,12 @@ const replied = (session: string, seq: number): void => {
 const catchUp = (): void => {
   chat.trim();
   void list.value?.jump();
+};
+
+const showEarlier = async (): Promise<void> => {
+  await chat.showEarlier();
+  await nextTick();
+  list.value?.place();
 };
 
 // The composer taking more room takes it from the timeline; at the tail, the end is kept.
@@ -224,7 +230,7 @@ watch(
       :compacting="compacting"
       @task="select"
       @reply="pick"
-      @earlier="chat.showEarlier"
+      @earlier="showEarlier"
       @trim="chat.trim"
       @tail="chat.follow"
       @catch-up="catchUp"

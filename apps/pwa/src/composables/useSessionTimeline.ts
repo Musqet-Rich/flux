@@ -119,7 +119,7 @@ export const useSessionTimeline = (
   const strip = computed(() => tasks.value.filter((t) => t.current || t.toolUseId === view.value));
   const chats = useLogFold(events, chatsFold);
   const rowWindow = useRowWindow({
-    events: () => log()?.events,
+    log,
     chat: () => chats.value.byView.get(view.value) ?? emptyChat,
     start: () => (view.value === null ? 1 : (task.value?.seq ?? 1)),
     older,

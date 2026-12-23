@@ -93,6 +93,12 @@ watch(
 
 const pill = computed(() => (unread.value > 0 ? `${unread.value} new` : 'New activity'));
 
+// Says where the operator is once rows came in above: at the end still, if they all fit.
+const place = (): void => {
+  tail.measure();
+  emit('tail', tail.atTail.value);
+};
+
 // Scrolls the quoted message into view, first having the parent widen the window to it when it
 // has slid out of the top, which can take a read of the log; a
 // source the log lacks leaves the scroll where it is. Only messages are quoted, and a message
@@ -101,6 +107,7 @@ const showQuoted = async (seq: number): Promise<void> => {
   await props.reveal(seq);
   await nextTick();
   scroller.value?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: 'center' });
+  place();
 };
 const jumpTo = (seq: number): void => {
   void showQuoted(seq);
@@ -157,7 +164,7 @@ watch(
 const keep = (): void => {
   if (tail.atTail.value) void tail.jump();
 };
-defineExpose({ jump: tail.jump, reset: tail.reset, keep });
+defineExpose({ jump: tail.jump, reset: tail.reset, keep, place });
 </script>
 
 <template>

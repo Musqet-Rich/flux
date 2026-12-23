@@ -64,7 +64,7 @@ export interface RowWindow {
 }
 
 export interface RowSource {
-  events: () => readonly FluxEvent[] | undefined;
+  log: () => ChatLog | undefined;
   chat: () => Chat;
   // The seq no row of the open chat comes before.
   start: () => number;
@@ -72,13 +72,12 @@ export interface RowSource {
 }
 
 // The rows held of the chat and where the window over them starts.
-const useEdges = ({ events, chat, start }: RowSource) => {
+const useEdges = ({ log, chat, start }: RowSource) => {
   const top = ref(0);
   // The operator is scrolled up into the rows: none may go, however many come in below.
   const reading = ref(false);
-  // How many logs have landed here, so a read can tell its own is still the one open.
-  const landings = ref(0);
-  const first = computed(() => events()?.[0]?.seq ?? 0);
+  const first = computed(() => log()?.events[0]?.seq ?? 0);
+  const last = computed(() => log()?.events.at(-1)?.seq ?? 0);
   const above = computed(() => {
     const at = chat().rows.findIndex((row) => row.seq >= top.value);
     return at === -1 ? chat().rows.length : at;
@@ -101,38 +100,51 @@ const useEdges = ({ events, chat, start }: RowSource) => {
   );
   // The log landing, or having moved on past the rows shown, opens the window at its end.
   watch(
-    first,
-    (at, before) => {
-      const landed = (before ?? 0) === 0;
-      if (landed) landings.value += 1;
-      if (landed || at > top.value) trim();
+    [first, () => log()?.facts],
+    ([at, facts], [before, shown]) => {
+      if (facts !== shown || (before ?? 0) === 0 || at > top.value) trim();
     },
     { immediate: true, flush: 'sync' },
   );
   return {
     top,
     reading,
-    landings,
     first,
-    last: computed(() => events()?.at(-1)?.seq ?? 0),
+    last,
     above,
     // Whether the chat may have rows before the events held.
     more: computed(() => first.value > Math.max(1, start())),
+    // The events held are mostly another chat's, this one's few rows not the whole of it.
+    few: computed(
+      () => first.value > start() && chat().rows.length < fewRows && chat().clearedAt === 0,
+    ),
     trim,
   };
 };
 type Edges = ReturnType<typeof useEdges>;
 
-// Reads back until `enough`, one caller at a time, then calls `land` to move the window over what
+// Reads back until `enough`, one caller at a time for each chat, then calls `land` to move the window over what
 // came. That is while the read still counts: once it does not, `floor` is the window's own again,
 // and what lies before it is let go. Another chat opened meanwhile, or another log, ends it, and
 // `land` is not called.
-const useReads = ({ start, older }: RowSource, { landings, more }: Edges) => {
+const useReads = ({ log, start, older }: RowSource, { more }: Edges) => {
   const reads = ref(0);
   let queue: Promise<void> = Promise.resolve();
+  let turn = {};
+  // A log's facts are its own for as long as it is held, so they say which log this is. What was
+  // being read for the chat before is not waited for.
+  watch(
+    [() => log()?.facts, start],
+    () => {
+      turn = {};
+      queue = Promise.resolve();
+      reads.value = 0;
+    },
+    { flush: 'sync' },
+  );
   const read = async (enough: () => boolean, land: () => void, to?: number): Promise<void> => {
-    const asked = { landings: landings.value, from: start() };
-    const same = (): boolean => landings.value === asked.landings && start() === asked.from;
+    const asked = turn;
+    const same = (): boolean => turn === asked;
     const step = async (): Promise<void> => {
       if (!same() || !more.value || enough()) return;
       if (await older(to)) await step();
@@ -144,7 +156,8 @@ const useReads = ({ start, older }: RowSource, { landings, more }: Edges) => {
     reads.value += 1;
     queue = queue.then(step);
     await queue;
-    if (same()) land();
+    if (!same()) return;
+    land();
     reads.value -= 1;
   };
   return { reads, read };
@@ -152,20 +165,14 @@ const useReads = ({ start, older }: RowSource, { landings, more }: Edges) => {
 type Read = ReturnType<typeof useReads>['read'];
 
 // Reads back for a chat with few rows among the events held, within a bound.
-const useFill = ({ chat, start }: RowSource, edges: Edges, read: Read): Ref<number> => {
-  const { first, last, more, reading, trim } = edges;
+const useFill = ({ start }: RowSource, edges: Edges, read: Read): Ref<number> => {
+  const { first, last, few, reading, trim } = edges;
   const filled = ref(0);
-  const sparse = computed(
-    () =>
-      more.value &&
-      chat().rows.length < fewRows &&
-      chat().clearedAt === 0 &&
-      last.value - first.value < logWindow.most / 2,
-  );
+  const sparse = computed(() => few.value && last.value - first.value < logWindow.most / 2);
   watch(
     [sparse, start],
-    ([few]) => {
-      if (!few) return;
+    ([wanted]) => {
+      if (!wanted) return;
       void read(
         () => !sparse.value,
         () => {
@@ -180,10 +187,27 @@ const useFill = ({ chat, start }: RowSource, edges: Edges, read: Read): Ref<numb
   return filled;
 };
 
+const useFloor = (
+  { start }: RowSource,
+  { top, reading, first, last, above, few, more }: Edges,
+  reads: Ref<number>,
+): ComputedRef<number | null> =>
+  computed(() => {
+    if (first.value === 0) return null;
+    if (reads.value > 0) return 1;
+    const bound = last.value - logWindow.most + 1;
+    // The whole chat is held and shown: from its start, not its first row, or what lies between
+    // would be let go and the chat seem to have more before it.
+    if (!more.value && above.value === 0) return Math.max(start(), reading.value ? 1 : bound);
+    // What was read back for a chat with few rows stays, or it would be read again at once.
+    if (few.value) return Math.min(bound, reading.value ? top.value : bound);
+    return reading.value ? top.value : Math.max(top.value, bound);
+  });
+
 export const useRowWindow = (source: RowSource): RowWindow => {
   const { chat } = source;
   const edges = useEdges(source);
-  const { top, reading, first, last, above, more, trim } = edges;
+  const { top, reading, first, above, more, trim } = edges;
   const { reads, read } = useReads(source, edges);
   return {
     // Always a copy: the chat's rows are one array that grows in place, and the screen's
@@ -191,11 +215,7 @@ export const useRowWindow = (source: RowSource): RowWindow => {
     timeline: computed(() => chat().rows.slice(above.value)),
     earlier: computed(() => above.value > 0 || more.value),
     loading: computed(() => reads.value > 0),
-    floor: computed(() => {
-      if (first.value === 0) return null;
-      if (reads.value > 0) return 1;
-      return reading.value ? top.value : Math.max(top.value, last.value - logWindow.most + 1);
-    }),
+    floor: useFloor(source, edges, reads),
     trim,
     showEarlier: async () => {
       reading.value = true;
@@ -207,6 +227,8 @@ export const useRowWindow = (source: RowSource): RowWindow => {
           return above.value >= pageSize || (left < 0 && above.value > had);
         },
         () => {
+          // A row that landed meanwhile, at the tail, had the window trimmed.
+          reading.value = true;
           top.value = chat().rows[Math.max(0, above.value - pageSize)]?.seq ?? top.value;
         },
       );
@@ -216,6 +238,7 @@ export const useRowWindow = (source: RowSource): RowWindow => {
       await read(
         () => first.value <= seq,
         () => {
+          reading.value = true;
           if (chat().rows.some((row) => row.seq === seq)) top.value = Math.min(top.value, seq);
         },
         seq,
