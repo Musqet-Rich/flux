@@ -20,6 +20,8 @@ export const whatsNew: WhatsNewSection[] = [
     version: 'Unreleased',
     bullets: [
       'A long session panel, a chat with long reports, the Help page and a long Markdown file in the Shared tab scroll inside themselves: the page behind them no longer grows or gets a second scrollbar.',
+      "The tree row of a session with no manager, the Director's included, shows the start of its latest reply once the turn ends, not a report from before 2.0.",
+      'A reply cut short by Stop or a crash stays in the chat as far as it got, where it used to disappear.',
     ],
   },
   {

@@ -29,6 +29,8 @@ export interface AttentionHarness {
     session: string,
     type: T,
     payload: EventPayloads[T],
+    // The subagent it came from, if any.
+    parent?: string,
   ) => number;
   // Sets the row's state and logs it, as the supervisor does.
   state: (session: string, state: SessionState) => void;
@@ -72,8 +74,9 @@ export const attentionHarness = (gate = true): AttentionHarness => {
     },
     chainGate: gate,
   });
-  const append: AttentionHarness['append'] = (session, type, payload) => {
-    const event = log.append(session, { type, payload } as Parameters<typeof log.append>[1]);
+  const append: AttentionHarness['append'] = (session, type, payload, parent) => {
+    const draft = { type, payload, ...(parent === undefined ? {} : { parent }) };
+    const event = log.append(session, draft as Parameters<typeof log.append>[1]);
     attention.observe(event);
     return event.seq;
   };

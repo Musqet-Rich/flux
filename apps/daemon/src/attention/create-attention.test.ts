@@ -397,3 +397,48 @@ test("a child's flux_report is its row's line, and a blocked one is with its man
   expect(t.summary('c')).toMatchObject({ lastStatus: 'needs: a key' });
   expect(t.summary('c').attention).not.toBe('needs_you');
 });
+
+// A session with no parent has no flux_report, so its row says what it last wrote (§ 17).
+test('a session with no parent shows its latest reply, once the turn ends', () => {
+  const t = attentionHarness();
+  t.append('p', 'notify', { level: 'info', summary: report('an old line', 'none') });
+  for (const session of ['m', 'p']) {
+    t.state(session, 'running');
+    t.append(session, 'msg.assistant', { text: 'Looking.' });
+    t.append(session, 'msg.assistant', { text: '## Status\n\n**Both** PRs merged.' });
+    t.append(session, 'msg.assistant', { text: '  ' });
+    t.append(session, 'msg.assistant', { text: 'a subagent’s words' }, 'task-1');
+    t.state(session, 'idle');
+    expect(t.summary(session).lastStatus).toBe('Both PRs merged.');
+    expect(t.frames.at(-1)).toMatchObject({ session, lastStatus: 'Both PRs merged.' });
+  }
+});
+
+test('a session with a parent keeps its report’s line whatever it writes after', () => {
+  const t = attentionHarness();
+  t.state('c', 'running');
+  t.append('c', 'report', { kind: 'done', status: 'PR open', needs: 'none', next: '' });
+  t.append('c', 'msg.assistant', { text: 'Finished.' });
+  t.state('c', 'idle');
+  expect(t.summary('c').lastStatus).toBe('PR open');
+});
+
+test('an operator write mid-turn sends the reply held in memory', () => {
+  const t = attentionHarness();
+  t.append('p', 'notify', { level: 'blocked', summary: report('stuck', 'a key') });
+  t.state('p', 'running');
+  t.append('p', 'msg.assistant', { text: 'Still stuck.' });
+  t.attention.operatorWrote('p');
+  expect(t.frames.at(-1)).toMatchObject({ session: 'p', lastStatus: 'Still stuck.' });
+});
+
+test('a session given a parent keeps its last line until it reports', () => {
+  const t = attentionHarness();
+  t.append('p', 'msg.assistant', { text: 'On my own.' });
+  t.db.exec("UPDATE sessions SET parent = 'm' WHERE session = 'p'");
+  t.append('p', 'msg.assistant', { text: 'Working.' });
+  t.state('p', 'idle');
+  expect(t.summary('p').lastStatus).toBe('On my own.');
+  t.append('p', 'report', { kind: 'done', status: 'PR open', needs: 'none', next: '' });
+  expect(t.summary('p').lastStatus).toBe('PR open');
+});

@@ -8,7 +8,7 @@ import type { SessionSummary } from '@flux/protocol';
 export interface TreeSession extends SessionSummary {
   // The state chip the box computed, loose so a later value never breaks the tree.
   attention?: string;
-  // The last report's `status:` line.
+  // The row's line: the last report's `status:` or, with no parent, the latest reply's start.
   lastStatus?: string;
   // The last seq that counts as unread: audit rows and collapsed wake rows don't.
   unreadSeq?: number;

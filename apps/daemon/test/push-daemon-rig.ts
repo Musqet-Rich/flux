@@ -1,4 +1,3 @@
-import { connect } from 'node:net';
 import { join } from 'node:path';
 
 import type { Daemon } from '../src/create-daemon.ts';
@@ -7,6 +6,7 @@ import { openDatabase } from '../src/open-database.ts';
 import type { Stores } from '../src/open-stores.ts';
 import { openStores } from '../src/open-stores.ts';
 import type { PendingPush } from '../src/push-pending-store.ts';
+import { controlRequest } from './control-request.ts';
 import type { DaemonDevice } from './daemon-device.ts';
 import { daemonDevice } from './daemon-device.ts';
 import type { FakeRelay } from './fake-relay.ts';
@@ -83,19 +83,6 @@ const started = async (s: Partial<State>, seed: PushSeed): Promise<PushDaemon> =
   return { repo, rows, timer };
 };
 
-const control =
-  (daemon: () => Daemon) =>
-  (request: object): Promise<unknown> =>
-    new Promise((resolve) => {
-      const client = connect(daemon().controlSocket, () => {
-        client.write(`${JSON.stringify(request)}\n`);
-      });
-      client.once('data', (chunk: Buffer) => {
-        client.end();
-        resolve(JSON.parse(chunk.toString()));
-      });
-    });
-
 export const pushDaemonRig = (): PushDaemonRig => {
   const s: Partial<State> = {};
   const need = <K extends keyof State>(key: K): State[K] => {
@@ -106,7 +93,7 @@ export const pushDaemonRig = (): PushDaemonRig => {
   const daemon = () => need('daemon');
   return {
     setup: (seed = () => {}) => started(s, seed),
-    control: control(daemon),
+    control: controlRequest(daemon),
     stop: () => daemon().stop(),
     close: async () => {
       await daemon().stop();

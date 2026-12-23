@@ -15,7 +15,7 @@ import { routingCounts } from './routing-counts.ts';
 
 // The tree rows' data (ADR 0042 § 17): reads every logged event after the other sinks (the router
 // first, so the inbox is current), keeps each session's attention columns (attention-row.ts) and
-// sends `session.attention` when its chip, `status:` line or unread seq changed (only when the
+// sends `session.attention` when its chip, line or unread seq changed (only when the
 // row is written, so a turn's own events send none: attention-row.ts), and
 // `session.parent` when an operator tree call moved it (attention-frames.ts). Also keeps the § 6
 // counters (routing-counts.ts). With the chain gate closed it reads and writes nothing, so no
@@ -35,7 +35,7 @@ export interface Attention {
   operatorWrote: (session: string) => void;
   // The tree may have moved: each session whose parent, chain or down changed gets its frames.
   treeChanged: () => void;
-  // Writes the unread seqs a turn's events kept in memory, before a session list is sent.
+  // Writes the unread seqs and lines a turn's events kept in memory, before a session list is sent.
   flush: () => void;
   counts: RoutingCounts;
   // Each session's last report (ADR 0046 § 2), kept whether the gate is open or not.

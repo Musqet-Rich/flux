@@ -190,6 +190,21 @@ const replyLabel = (
   return newer === null ? '' : `, a newer message seq ${String(newer)} came after it`;
 };
 
+// The reply's turn was stopped, crashed or closed before its `turn.ended`, so the reply may be only
+// as much as had streamed. Read from the log, since the session may have moved on; a turn with no
+// row past the reply still runs.
+const cutShort = (log: EventLog, target: string, reply: number): boolean => {
+  for (const e of log.typedSince(target, reply, ['turn.ended', 'turn.started', 'session.state'])) {
+    if (!fluxEvent.isKnown(e) || e.parent !== undefined) continue;
+    if (e.type === 'turn.ended') return false;
+    if (e.type === 'turn.started') return true;
+    if (e.type === 'session.state' && (e.payload.state === 'idle' || e.payload.state === 'ended')) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const lastReply = (
   log: EventLog,
   target: string,
@@ -204,7 +219,10 @@ const lastReply = (
       ? `${text.slice(0, lastReplyCap)}\n… (${String(text.length - lastReplyCap)} more characters)`
       : text;
   const label = replyLabel(log, target, event.seq, read, skipped);
-  return `\n\nlast assistant message (seq ${String(event.seq)}${label}, in full):\n${body}`;
+  const extent = cutShort(log, target, event.seq)
+    ? 'its turn never finished, so it may be cut short'
+    : 'in full';
+  return `\n\nlast assistant message (seq ${String(event.seq)}${label}, ${extent}):\n${body}`;
 };
 
 export const readTurn: {
