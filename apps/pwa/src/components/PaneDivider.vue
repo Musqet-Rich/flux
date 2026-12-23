@@ -77,9 +77,11 @@ const onKeyUp = (event: KeyboardEvent): void => {
 <style scoped>
 /* As wide as the row says (`--divider`), the line drawn down its middle, a cursor that says it
    moves, and a hit area reaching out under both panes' edges, since a fingertip on a tablet
-   held sideways, wide enough for the split, cannot land on the bar itself. */
+   held sideways, wide enough for the split, cannot land on the bar itself. Raised, so that area
+   lies over a pane whose content is positioned; menus and popovers sit higher still. */
 .divider {
   position: relative;
+  z-index: 1;
   flex: none;
   width: var(--divider);
   cursor: col-resize;

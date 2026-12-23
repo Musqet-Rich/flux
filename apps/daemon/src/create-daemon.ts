@@ -245,7 +245,8 @@ const env = (config: DaemonConfig) => ({
 // delivery (§ 7), which wakes managers from that inbox. Keep the router before delivery: a child's
 // idle marks § 6's progress flush in the router, and delivery reads it on that same idle. The
 // account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
-// finds reaches the devices before the event they fold under that account. The PR poller (ADR 0045)
+// finds reaches the devices before the event they fold under that account; `restate` then puts the
+// devices right after a reading it filed under no account. The PR poller (ADR 0045)
 // learns of each published PR from them, and the managers' session waits (ADR 0046 § 1) last,
 // once every other sink has read the event. Transport exists by the time anything emits.
 const emitter =
@@ -265,11 +266,12 @@ const emitter =
     > & { update: Pick<DaemonUpdate, 'observe'> },
   ) =>
   (event: FluxEvent): void => {
-    sinks.accountUsage.observe(event);
+    const restate = sinks.accountUsage.observe(event);
     // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
+    restate();
     sinks.holds.observe(event);
     sinks.router.observe(event);
     sinks.attention.observe(event);

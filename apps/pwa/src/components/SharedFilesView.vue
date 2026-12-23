@@ -226,7 +226,10 @@ const percent = computed(() => `${Math.round((fetching.value?.progress ?? 0) * 1
   color: var(--danger);
 }
 
+/* Positioned, so a Markdown file's `.visually-hidden` labels (base.css, absolute) scroll and clip
+   with the text rather than lengthening the page. */
 .body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

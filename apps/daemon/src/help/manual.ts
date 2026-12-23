@@ -119,7 +119,8 @@ operator is watching. No tool call is needed to end a turn.
 
 Only top-level sessions reach the operator. A Builder's or Lead's need, crash or untaken wake goes
 to its manager. The daemon pages the operator itself when a top-level session is down, crashed,
-tripped a breaker or has not taken a wake for 30 minutes.
+tripped a breaker, has not taken a wake for 30 minutes (time in a turn of its own does not count),
+or has been in one turn for 2 hours with a wake waiting.
 
 ## Sending orders
 
@@ -228,11 +229,12 @@ resume from.
 
 ## Shared files
 
-The box has one shared folder, set in Settings; the default is \`~/.flux/files\`. An agent hands
-the operator a deliverable (a report, an export, an image) by writing it there. The app's Shared
-tab lists the newest files first with the session that wrote each; Markdown renders on click and
-other types download. A shared-folder path in a reply or report shows as a link. The box serves
-only what is inside the folder, read-only. Do not copy every file you touch.
+The box has one shared folder. It defaults to \`~/.flux/files\`; the box has a setting for it, but
+the app has no field for it yet. An agent hands the operator a deliverable (a report, an export,
+an image) by writing it there. The app's Shared tab lists the newest files first with the session
+that wrote each; Markdown renders on click and other types download. A shared-folder path in a
+reply or report shows as a link. The box serves only what is inside the folder, read-only. Do not
+copy every file you touch.
 
 ## Messages from local scripts
 
@@ -294,10 +296,11 @@ them in Settings. In the composer, typing \`/name\` lists matching skills; picki
 ## Settings
 
 Settings holds paired devices (with Revoke), this device's own choices and the daemons it is
-paired with, and the box's runtime settings: the repositories directory, the shared folder, the
-default harness, and which events send a push. Runtime settings apply at once and override the
-box's startup environment. Environment-only values (relay URL, data directory) show read-only.
-Saved Agents and Skills, and the agent's own global config, are edited there too.
+paired with, and the box's runtime settings: the repositories directory, the default harness, and
+which events send a push. The shared folder is a runtime setting too, but has no field here yet.
+Runtime settings apply at once and override the box's startup environment. Environment-only values
+(relay URL, data directory) show read-only. Saved Agents and Skills, and the agent's own global
+config, are edited there too.
 
 ## Updating
 
