@@ -21,15 +21,14 @@ export const whatsNew: WhatsNewSection[] = [
     bullets: [
       "A session's question, blocked, done, stopped or crashed report is no longer replaced by a later one: each waits until its manager gets it. Routine progress is still replaced.",
       "After an update, each manager is told which turns and background tasks of its sessions were stopped, and hears how a session that carries on by itself ends, unless that work was the operator's.",
-      // GAP (item 5): a reply stopped part-way is kept. Fill in once its PR has merged.
+      'A reply cut short by Stop or a crash stays in the chat as far as it got, where it used to disappear.',
       'A manager busy in a turn is no longer reported as ignoring its sessions after 30 minutes. A single turn that has run for 2 hours with reports waiting behind it is still flagged.',
       'flux_send with fresh: true checks GitHub before it refuses over an open PR, so a Builder whose PR has just merged can be cleared at once.',
       "After a switch of account, the usage bars no longer mix the two: each reading replaces all of the account's figures, so a limit that no longer applies goes from the bar.",
-      // GAP (item 4): the app's memory use with long sessions. Fill in once its PR has merged.
+      'The app uses far less memory with long sessions: it holds only the recent part of the open one. Show earlier loads the rest and no longer gives a number. The first open of a long session after this update may be slower.',
       'Sending a message waits until the review comments saved on the box have loaded, so none is left behind. If they cannot be read, the message is not sent and stays in the composer.',
       'A long session panel, a chat with long reports, the Help page and a long Markdown file in the Shared tab scroll inside themselves: the page behind them no longer grows or gets a second scrollbar.',
       "The tree row of a session with no manager, the Director's included, shows the start of its latest reply once the turn ends, not a report from before 2.0.",
-      'A reply cut short by Stop or a crash stays in the chat as far as it got, where it used to disappear.',
     ],
   },
   {
