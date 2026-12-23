@@ -153,9 +153,10 @@ parallel. A reused Builder keeps its worktree, so there is no fresh checkout per
 - **Fresh send.** \`fresh: true\` runs the daemon's own clear first: a new context in the same
   session and worktree, the same on every harness. Never type the agent's own \`/clear\` instead.
   A fresh send is refused, clearing nothing, while the Builder is mid-turn, while its worktree has
-  uncommitted changes, or while a PR it published is still open; the error names the cause. A PR
-  it only read with \`flux_pr\` does not count. A fresh send to an archived Builder runs the same
-  checks, then unarchives and clears it. A fresh send or \`/clear\` is also refused while the
+  uncommitted changes, or while a PR it published is still open; the error names the cause. When
+  only PRs stand in the way they are read from GitHub first; if it cannot be reached the send is
+  refused, saying so. A PR it only read with \`flux_pr\` does not count. A fresh send to an
+  archived Builder runs the same checks, then unarchives and clears it. A fresh send or \`/clear\` is also refused while the
   Builder is compacting with a message from the operator held: only the operator can drop it.
 - \`fresh\` with \`/compact\` is refused: it would compact nothing, so send one or the other.
 - A plain \`/clear\` or \`/compact\` to an archived Builder is refused: send it a message to revive it,

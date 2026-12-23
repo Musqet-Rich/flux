@@ -1,8 +1,10 @@
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
+import { chainScope } from './chain-scope.ts';
 import { compactTarget } from './compact-target.ts';
 import { managerRefusals } from './manager-refusals.ts';
 import type { ManagerControlOptions, ManagerRequest } from './manager-types.ts';
+import type { Unfinished } from './unfinished-work.ts';
 
 // Builder reuse (ADR 0063 § 13), what a send meets before it reaches the agent. A fresh send is
 // refused while the target is busy or holds unfinished work, before anything is cleared or
@@ -19,18 +21,7 @@ const busyCause = (options: ManagerControlOptions, target: SessionRecord): strin
   return state === 'running' || state === 'waiting_user' ? [`it is ${state}`] : [];
 };
 
-const refuseUnfinished = async (
-  options: ManagerControlOptions,
-  target: SessionRecord,
-  caller: string,
-): Promise<void> => {
-  const busy = busyCause(options, target);
-  const causes = [
-    ...busy,
-    ...(options.unfinished === undefined
-      ? ['this daemon cannot check its unfinished work']
-      : await options.unfinished(target, caller)),
-  ];
+const refuseCauses = (target: SessionRecord, causes: string[]): void => {
   if (causes.length === 0) return;
   throw new DaemonError(
     'conflict',
@@ -59,15 +50,14 @@ const revive = async (
 
 // The refusals that come before anything changes, in order: a fresh `/compact` (fresh leaves
 // nothing to compact), a plain `/clear` or `/compact` to an archived target (no context to clear
-// or compact, so nothing to revive it for), one not the caller's own Builder, the operator's held
-// write (only the operator drops it, ADR 0042 § 20; an archived target's went with the archive),
-// then the unfinished work.
-const refuse = async (
+// or compact, so nothing to revive it for), one not the caller's own Builder, then the operator's
+// held write (only the operator drops it, ADR 0042 § 20; an archived target's went with the archive).
+const refuse = (
   options: ManagerControlOptions,
   request: Send,
   target: SessionRecord,
   clearing: boolean,
-): Promise<void> => {
+): void => {
   const fresh = request.fresh === true;
   if (fresh && compactTarget.isCompact(request.text)) {
     throw new DaemonError(
@@ -86,7 +76,6 @@ const refuse = async (
   }
   if (target.archived) refuseForeign(request.session, target);
   if ((fresh || clearing) && !target.archived) managerRefusals.operatorHeld(options, target);
-  if (fresh) await refuseUnfinished(options, target, request.session);
 };
 
 export interface Ready {
@@ -106,21 +95,69 @@ const heldFrom = (options: ManagerControlOptions, session: string): string[] =>
     w.sender.kind === 'manager' ? w.sender.manager : w.sender.kind,
   );
 
-// The checks, then the revive, then the clear a fresh send or a bare `/clear` asks for, so the
-// text that follows reaches a live agent with the context it should have.
+// The revive, then the clear a fresh send or a bare `/clear` asks for.
+const enter = async (
+  options: ManagerControlOptions,
+  request: Send,
+  target: SessionRecord,
+  clearing: boolean,
+): Promise<Ready> => {
+  const live = target.archived ? await revive(options, target) : target;
+  const revived = live !== target;
+  if (request.fresh !== true && !clearing) return { live, revived };
+  const dropped = heldFrom(options, live.session);
+  const wake = revived ? options.settlePrs?.(live.session) : undefined;
+  const cleared = await options
+    .clearSession(live.session, request.session)
+    .catch((error: unknown) => {
+      wake?.();
+      throw error;
+    });
+  return { live, revived, cleared, ...(dropped.length > 0 ? { dropped } : {}) };
+};
+
+const uncheckable: Unfinished = {
+  causes: ['this daemon cannot check its unfinished work'],
+  wake: () => {},
+};
+
+// A fresh send's unfinished work, then the rest. The check may wait seconds on GitHub, in which
+// the target may be given work, archived, reopened or taken up by the operator, so its record is
+// read and every refusal made again. The news the check held back is told unless it is cleared.
+const enterFresh = async (
+  options: ManagerControlOptions,
+  request: Send,
+  target: SessionRecord,
+  clearing: boolean,
+): Promise<Ready> => {
+  const busy = busyCause(options, target);
+  const { causes, wake } =
+    (await options.unfinished?.(target, request.session, busy.length > 0)) ?? uncheckable;
+  try {
+    const now = options.sessions.get(target.session);
+    // The caller may have lost it too (ADR 0042 § 2).
+    chainScope.refuse(options.sessions, options.sessions.get(request.session), now, request.type);
+    refuseCauses(now, [...(busy.length > 0 ? busy : busyCause(options, now)), ...causes]);
+    managerRefusals.operatorActive(options, request.session, now, request.type);
+    refuse(options, request, now, clearing);
+    return await enter(options, request, now, clearing);
+  } catch (error) {
+    wake();
+    throw error;
+  }
+};
+
+// The checks, then the revive, then the clear, so the text that follows reaches a live agent with
+// the context it should have.
 const ready = async (
   options: ManagerControlOptions,
   request: Send,
   target: SessionRecord,
   clearing: boolean,
 ): Promise<Ready> => {
-  await refuse(options, request, target, clearing);
-  const live = target.archived ? await revive(options, target) : target;
-  const revived = live !== target;
-  if (request.fresh !== true && !clearing) return { live, revived };
-  const dropped = heldFrom(options, live.session);
-  const cleared = await options.clearSession(live.session, request.session);
-  return { live, revived, cleared, ...(dropped.length > 0 ? { dropped } : {}) };
+  refuse(options, request, target, clearing);
+  const go = request.fresh === true ? enterFresh : enter;
+  return go(options, request, target, clearing);
 };
 
 // One value export per file (engineering.md § Code style).

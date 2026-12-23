@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { prControlRig } from '../test/pr-control-rig.ts';
 import { prPollerHarness } from '../test/pr-poller-harness.ts';
@@ -156,7 +156,12 @@ test('pauses until the reset when the GraphQL budget runs low', async () => {
   h.github.set('o/r#7', {});
   h.publish('s1', 'o/r', 7);
   h.github.budget(150, '2026-12-04T20:30:00Z');
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
   await h.poller.tick();
+  expect(logged.mock.calls).toEqual([
+    [expect.stringMatching(/budget is low: no poll for 31 min/u)],
+  ]);
+  logged.mockRestore();
   expect(h.delays).toEqual([30 * 60_000 + 1000]);
 });
 
