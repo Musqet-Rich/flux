@@ -124,6 +124,17 @@ test("two children's wakes gone up stay two entries, beside the manager's own re
   ]);
 });
 
+test('a stuck entry goes up with every need it carries', () => {
+  const h = managed();
+  const text = `${'a'.repeat(600)} | question (needs: you): B?`;
+  h.add({ id: 'e1', kind: 'blocked', text });
+  h.advance(30 * minute);
+  sweeps(h, 10);
+  expect(h.inbox.entries('top', ['queued', 'in_flight']).map((e) => e.text)).toEqual([
+    `a wake it has not taken: blocked from "Builder": ${text}`,
+  ]);
+});
+
 test('paused and stuck entries about one child never fold into each other or a report', () => {
   const h = busy();
   h.add({ id: 'p1', kind: 'paused', text: 'one' });

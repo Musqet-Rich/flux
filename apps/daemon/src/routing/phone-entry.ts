@@ -1,6 +1,7 @@
 import type { FluxSettings } from '@flux/protocol';
 
 import type { PushMessage } from '../create-notifier.ts';
+import { entryText } from './entry-text.ts';
 import type { InboxEntry } from './inbox-entry.ts';
 
 // An entry the phone gets instead of a manager (ADR 0042 §§ 10, 15), under the operator's notify
@@ -18,5 +19,7 @@ export const phoneEntry =
       entry.kind === 'idle' ? ['idle', flux.notifyOnIdle] : ['notify', flux.notifyOnAsk];
     const summary =
       entry.kind === 'idle' && entry.text === '' ? 'idle, nothing queued' : entry.text;
-    return on && push({ session: entry.child, type, summary });
+    // Capped: an entry of several needs is longer, and a push past its size limit is never sent.
+    const words = entryText.cut(summary, entryText.cap);
+    return on && push({ session: entry.child, type, summary: words });
   };

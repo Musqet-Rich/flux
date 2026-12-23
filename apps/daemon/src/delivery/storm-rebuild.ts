@@ -3,7 +3,7 @@ import { upKinds } from '../routing/up-kinds.ts';
 
 // What a child's storm counts were (ADR 0042 §§ 11–12, storm-child.ts), rebuilt at a start from
 // the inbox rows, which keep every entry's state and times. Per child: its waking entries delivered
-// within the window, and its last 3 entries routed within it (notes and the daemon's `restarted`,
+// within the window (one for each wake that carried any), and its last 3 entries routed within it (notes and the daemon's `restarted`,
 // `stuck` and `paused` skipped), each counted once by id, since copies to several managers share
 // one. A storm whose parent note (`storm: …`) went within the window is still on, and `stormAt` says when it began:
 // its counts are empty, as live counting keeps none during a storm, and its demoted entries are
@@ -33,6 +33,9 @@ const stormNote = 'storm: ';
 const once = (list: readonly Seen[]): Seen[] =>
   list.filter((s, i) => list.findIndex((x) => x.id === s.id) === i);
 
+const sameWake = (a: InboxEntry, b: InboxEntry): boolean =>
+  a.manager === b.manager && a.wakeSeq === b.wakeSeq;
+
 const stormOn = (child: string, entries: readonly InboxEntry[], stormAt: number): Rebuilt => {
   const demoted = entries.filter(
     (e) =>
@@ -55,6 +58,7 @@ const oneChild = (child: string, entries: readonly InboxEntry[], now: number): R
   const delivered = entries
     .filter((e) => e.waking && e.state === 'delivered' && !notes.has(e.kind))
     .filter((e) => Date.parse(e.updatedAt) > since)
+    .filter((e, i, l) => l.findIndex((x) => sameWake(x, e)) === i)
     .map((e) => ({ id: e.id, key: '', at: Date.parse(e.updatedAt) }));
   const recent = entries
     .filter((e) => e.waking && !notes.has(e.kind) && Date.parse(e.createdAt) > since)

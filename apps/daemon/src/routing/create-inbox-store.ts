@@ -15,7 +15,7 @@ import { upKinds } from './up-kinds.ts';
 // How the turn that carried a wake ended (§ 7): without error, with an error, a crash or a
 // restart (back to `queued`, one more failure), or interrupted by the operator (digest entries
 // count as delivered, waking entries go back to `queued` to ride along). An entry back
-// in `queued` coalesces like a new one: a newer queued entry it would supersede absorbs it.
+// in `queued` coalesces as it would have in turn: a newer queued entry that replaces it absorbs it.
 // `refused`: the wake was never sent (the session took another write first, or closed), so its
 // entries go back to `queued` with no failure.
 export type WakeOutcome = 'delivered' | 'failed' | 'interrupted' | 'refused';
@@ -230,45 +230,28 @@ const insertEntry = (st: Statements, entry: NewEntry, at: string): InboxEntry =>
   return inboxRow(row);
 };
 
-// An entry back in `queued`: a newer queued entry it would supersede absorbs it instead, so the
-// child still has one queued state entry (§ 7), keeping its failures and arrival for § 10.
-const requeue = (st: Statements, back: InboxEntry, at: string): void => {
-  const queued = listed(st.list.all(back.manager, '["queued"]'));
-  const newer = coalesceEntry.replaced(back.child, back.kind, queued).find((e) => e.id !== back.id);
-  if (newer === undefined) return;
-  const merged = mergedRow(coalesceEntry.merge(newer, [back]));
-  st.absorb.run({ ...merged, manager: back.manager, id: newer.id, updated_at: at });
-  st.supersede.run(at, back.manager, back.id);
-};
-
-// The newest of `group` (oldest first, all of one child and coalescing kinds) absorbs the rest.
-const absorbNewest = (st: Statements, group: readonly InboxEntry[], at: string): void => {
-  const survivor = group.at(-1);
-  if (survivor === undefined || group.length < 2) return;
-  const older = group.slice(0, -1);
-  const merged = mergedRow(coalesceEntry.merge(survivor, older));
-  st.absorb.run({ ...merged, manager: survivor.manager, id: survivor.id, updated_at: at });
-  for (const e of older) st.supersede.run(at, e.manager, e.id);
-};
-
-// A moved entry (§ 15) meets the heir's queued entries for its child: of those it coalesces with,
-// the newest (creation, then row order) survives and absorbs the rest, whichever inbox each came
-// from, so an older `done` already there never hides a newer `blocked`.
-const coalesceMoved = (st: Statements, moved: InboxEntry, at: string): void => {
-  const queued = listed(st.list.all(moved.manager, '["queued"]'));
-  const group = coalesceEntry.replaced(moved.child, moved.kind, queued);
-  absorbNewest(
-    st,
-    group.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    at,
-  );
+// After entries came back to `queued`, or moved in (§ 15): each of the child's queued entries that
+// a newer one replaces (creation order, whichever inbox it came from) is absorbed by it, as if
+// they had arrived in turn. The rest stay as they are.
+const foldQueued = (st: Statements, manager: string, child: string, at: string): void => {
+  const next = () =>
+    coalesceEntry.foldable(
+      listed(st.list.all(manager, '["queued"]'))
+        .filter((e) => e.child === child)
+        .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    );
+  for (let pair = next(); pair !== null; pair = next()) {
+    const merged = mergedRow(coalesceEntry.merge(pair.newer, [pair.older]));
+    st.absorb.run({ ...merged, manager, id: pair.newer.id, updated_at: at });
+    st.supersede.run(at, manager, pair.older.id);
+  }
 };
 
 // § 15's move of `from`'s open inbox to `to`.
 const moveAll = (st: Statements, at: string, from: string, to: string) => {
   const moved = listed(st.move.all(to, at, from));
   st.dropAll.run(at, from);
-  for (const e of moved) coalesceMoved(st, e, at);
+  for (const child of new Set(moved.map((e) => e.child))) foldQueued(st, to, child, at);
   return moved;
 };
 
@@ -279,7 +262,8 @@ const settle = (
   w: { manager: string; wakeSeq: number; outcome: WakeOutcome },
 ): InboxEntry[] => {
   const settled = listed(st[w.outcome].all(at, w.manager, w.wakeSeq));
-  for (const e of settled) if (e.state === 'queued') requeue(st, e, at);
+  const back = settled.filter((e) => e.state === 'queued').map((e) => e.child);
+  for (const child of new Set(back)) foldQueued(st, w.manager, child, at);
   return settled.filter((e) => e.state === 'delivered');
 };
 
