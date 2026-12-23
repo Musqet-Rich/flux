@@ -4,6 +4,7 @@ import type { Daemon, DaemonConfig } from '../src/create-daemon.ts';
 import { createDaemon } from '../src/create-daemon.ts';
 import { createEventLog } from '../src/create-event-log.ts';
 import { openDatabase } from '../src/open-database.ts';
+import { controlRequest } from './control-request.ts';
 import { daemonDevice } from './daemon-device.ts';
 import type { FakeRelay } from './fake-relay.ts';
 import { startFakeRelay } from './fake-relay.ts';
@@ -89,5 +90,6 @@ export const updateDaemonRig = {
   stop,
   call,
   untilEvent,
+  control: controlRequest(() => daemon),
   daemon: (): Daemon => daemon,
 };

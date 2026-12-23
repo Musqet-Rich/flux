@@ -136,7 +136,7 @@ test('a stuck entry goes up with every need it carries', () => {
 });
 
 // The manager starts a turn of its own, or ends it.
-const state = (h: DeliveryHarness, now: 'running' | 'idle'): void => {
+const state = (h: DeliveryHarness, now: 'running' | 'waiting_user' | 'idle'): void => {
   h.manager.state = now;
   h.append('m', 'session.state', { state: now });
 };
@@ -166,6 +166,39 @@ test('idle time before and between turns adds up', () => {
   h.advance(60 * minute);
   state(h, 'idle');
   h.advance(9 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
+test('time a turn waits on the operator is time in that turn', () => {
+  const h = deliveryHarness();
+  state(h, 'running');
+  h.add({ id: 'e1' });
+  h.advance(10 * minute);
+  state(h, 'waiting_user');
+  h.advance(50 * minute);
+  state(h, 'running');
+  h.advance(10 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.manager.unconsumed = true;
+  state(h, 'idle');
+  h.advance(29 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
+test('a turn before a daemon restart still does not count after it', () => {
+  const before = deliveryHarness();
+  state(before, 'running');
+  before.add({ id: 'e1' });
+  before.advance(60 * minute);
+  const h = before.restart();
+  h.manager.unconsumed = true;
+  // The start settles the session it found mid-turn.
+  state(h, 'idle');
+  h.advance(29 * minute);
   expect(h.states()['e1']).toBe('queued');
   h.advance(minute);
   expect(h.states()['e1']).toBe('escalated');
@@ -233,6 +266,24 @@ test('a breaker reset starts the clocks again, so the backlog does not all go at
   h.advance(40 * minute);
   h.delivery.operatorWrote('m');
   h.manager.state = 'running';
+  h.advance(29 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
+test('after a breaker reset mid-turn the clocks start when that turn ends', () => {
+  const h = deliveryHarness();
+  h.db.prepare('UPDATE sessions SET breaker = ?').run('2026-12-04T10:00Z');
+  h.add({ id: 'e1' });
+  h.advance(40 * minute);
+  state(h, 'running');
+  h.advance(10 * minute);
+  h.delivery.operatorWrote('m');
+  h.advance(40 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.manager.unconsumed = true;
+  state(h, 'idle');
   h.advance(29 * minute);
   expect(h.states()['e1']).toBe('queued');
   h.advance(minute);

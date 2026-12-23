@@ -46,6 +46,8 @@ const fleet = (): DeliveryHarness => {
 const told = (h: DeliveryHarness) => h.entries().map((e) => [e.child, e.kind, e.waking, e.text]);
 
 const resuming =
+  'it was told and is resuming by itself, so send nothing; that turn reports to you when it ends';
+const operators =
   'it was told and is resuming by itself, so send nothing; that turn does not report to you, so read it for the outcome';
 
 test('after a self-update one wake tells the manager of every child it stopped', () => {
@@ -65,7 +67,7 @@ test('after a self-update one wake tells the manager of every child it stopped',
       true,
       'the daemon restarted during its turn. Stopped with it: explore the repo',
     ],
-    ['op', 'note', false, `the daemon restarted during its turn; ${resuming}.`],
+    ['op', 'note', false, `the daemon restarted during its turn; ${operators}.`],
     [
       'lead',
       'note',
@@ -75,6 +77,8 @@ test('after a self-update one wake tells the manager of every child it stopped',
   ]);
   // Only a child whose manager drives it is told to stand down; the rest resume themselves.
   expect(run.restarted).toEqual(['turn', 'both']);
+  // Of those, the operator's own turn is the one whose end stays the operator's.
+  expect(run.resuming).toEqual(['task', 'lead']);
   h.advance(5000);
   expect(h.sent).toHaveLength(1);
   expect(h.sent[0]).toContain('[flux wake] 5 entries');
@@ -122,6 +126,27 @@ test('an operator’s follow-up, or the box’s own row, folded into their turn 
   expect(h.entries().map((e) => [e.kind, e.waking])).toEqual([['note', false]]);
   h.append('op', 'msg.user', { text: 'and this', from: 'manager:m' });
   expect(settle(h, { selfUpdate: true, stopped: [stop('op', true)] }).restarted).toEqual(['op']);
+});
+
+test('a child stopped again while it was resuming resumes again, and still reports', () => {
+  const h = fleet();
+  h.append('turn', 'turn.started', { provenance: ['update'] });
+  h.append('turn', 'msg.user', { text: 'Flux: …', from: 'update' });
+  // The operator joined in: what it resumes is still reported.
+  h.append('task', 'turn.started', { provenance: ['update'] });
+  h.append('task', 'msg.user', { text: 'and the docs', from: 'operator' });
+  const run = settle(h, { selfUpdate: true, stopped: [stop('turn', true), stop('task', true)] });
+  expect([run.restarted, run.resuming]).toEqual([[], ['turn', 'task']]);
+  h.routing.on = false;
+  expect(settle(h, { selfUpdate: true, stopped: [stop('turn', true)] }).resuming).toEqual([]);
+});
+
+test('the box’s own turn after the operator’s, cut off, still carries on the operator’s work', () => {
+  const h = fleet();
+  for (const session of ['op', 'turn']) h.append(session, 'turn.started', { provenance: ['self'] });
+  const run = settle(h, { selfUpdate: true, stopped: [stop('op', true), stop('turn', true)] });
+  expect([run.restarted, run.resuming]).toEqual([[], ['turn']]);
+  expect(h.entries()[0]?.text).toContain('does not report to you');
 });
 
 test('a manager’s write still held behind the box’s turn does not make that turn the manager’s', () => {

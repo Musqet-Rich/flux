@@ -1,3 +1,4 @@
+import type { Told } from './delivery/restart-entries.ts';
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { settleAsks } from './settle-asks.ts';
@@ -36,8 +37,8 @@ export interface Settled {
   // What the last clean stop stopped (self-update-marker.ts): its sessions are stored idle, since
   // closing an agent settles it, so `interrupted` never names them. Empty after a crash.
   stopped?: readonly StoppedSession[];
-  // The sessions the start left a manager's `restarted` entry for (ADR 0042 § 12).
-  restarted?: string[];
+  // The children the start told a manager of (ADR 0042 § 12).
+  told?: Told;
 }
 
 export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOptions): Settled => {

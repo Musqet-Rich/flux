@@ -2,7 +2,7 @@ import type { FluxSettings } from '@flux/protocol';
 
 import type { PushMessage } from '../create-notifier.ts';
 import type { StoppedSession } from '../self-update-marker.ts';
-import type { EntriesOptions } from './restart-entries.ts';
+import type { EntriesOptions, Told } from './restart-entries.ts';
 import { restartEntries } from './restart-entries.ts';
 import type { RestartPause } from './restart-pause.ts';
 
@@ -95,8 +95,8 @@ const step = <T>(what: string, run: () => T, otherwise: T): T => {
 };
 
 // Steps 1, 2, 4 and 5, each guarded on its own, so the pause and the push, or a self-update's
-// look, still follow (slice gap G47); returns the managers to name and the sessions given a
-// `restarted` entry.
+// look, still follow (slice gap G47); returns the managers to name and the children they
+// were told of.
 const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { session: string }[]) => {
   step('prune', () => o.inbox.prune(new Date(f.now.getTime() - keepMs)), 0);
   const managers = chain.map((s) => s.session);
@@ -104,22 +104,22 @@ const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { sessi
   const interrupted = { sessions: f.interrupted, stopped: f.stopped, inFlight };
   const routing = o.settings.getRouting();
   const tell = () => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
-  return step('entries', tell, { named: [], restarted: [] });
+  return step('entries', tell, { named: [], restarted: [], resuming: [] });
 };
 
-// Returns the sessions given a `restarted` entry, whose own message after a self-update says so
-// (ADR 0048).
+// Returns the children whose managers were told, whose own message after a self-update says so (ADR
+// 0048).
 export const settleRestart =
   (o: RestartOptions) =>
-  (f: RestartFacts, push: Push): string[] => {
+  (f: RestartFacts, push: Push): Told => {
     if (!o.delivery.live()) {
       for (const message of f.held) void push(message);
-      return [];
+      return { restarted: [], resuming: [] };
     }
     const chain = o.sessions.list().filter((s) => s.chain === true);
-    const { named, restarted } = routingWork(o, f, chain);
+    const { named, ...told } = routingWork(o, f, chain);
     if (!f.selfUpdate) notice(o, f, named, push);
     else if (chain.some((s) => s.archived !== true)) o.delivery.look();
     else o.pause.lift();
-    return restarted;
+    return told;
   };

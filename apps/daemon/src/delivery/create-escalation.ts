@@ -17,16 +17,16 @@ import { managerDown } from './manager-down.ts';
 // § 10's escalation, the safety valve (ADR 0042), run with the storms (create-storms.ts) for
 // delivery. Every 30 seconds while `live` (the chain gate open and routing on) it looks at each
 // live `chain` manager's queued entries (stuck-clock.ts): a waking entry not taken for 30 minutes,
-// the manager's own turns aside, escalates, unless the manager's breaker is tripped (§ 11 then acts, in its batches). Only a
-// top-level manager pages (ADR 0063 § 8): a managed one's entry goes up to its own manager, a
-// top-level one's to the phone (escalation-sides.ts), and the manager is left a digest note so its
-// next wake says so. A harness held by a rate limit for over 10 minutes pushes once per hold,
-// naming its managers with a waking entry queued, as `rate_limited` (on each one's log). A breaker
-// reset restarts the clocks of that manager's entries. These pushes, and § 11's storm pushes, go
-// through § 10's fold (create-push-fold.ts). With the chain gate closed nothing is ever live, so
-// the timer does nothing. A manager whose wake turn crashed is marked `down` here
-// (manager-down.ts), its entries sent on to its next live ancestor, or, top-level, to the phone
-// as `parent_down` with one page.
+// the manager's own turns aside, escalates, unless the manager's breaker is tripped (§ 11 then
+// acts, in its batches). Only a top-level manager pages (ADR 0063 § 8): a managed one's entry goes
+// up to its own manager, a top-level one's to the phone (escalation-sides.ts), and the manager is
+// left a digest note so its next wake says so. A harness held by a rate limit for over 10 minutes
+// pushes once per hold, naming its managers with a waking entry queued, as `rate_limited` (on each
+// one's log). A breaker reset restarts the clocks of that manager's entries. These pushes, and
+// § 11's storm pushes, go through § 10's fold (create-push-fold.ts). With the chain gate closed
+// nothing is ever live, so the timer does nothing. A manager whose wake turn crashed is marked
+// `down` here (manager-down.ts), its entries sent on to its next live ancestor, or, top-level, to
+// the phone as `parent_down` with one page.
 
 export interface EscalationOptions extends DownOptions {
   log: EventLog;
