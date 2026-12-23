@@ -87,6 +87,25 @@ const label = (h: ReturnType<typeof setup>, read: Parameters<typeof readTurn.las
 
 const idle = { state: 'idle' as const, turn: [], pending: [] };
 
+test('a reply whose turn never ended is not called whole, whatever the session does next', () => {
+  const cut = 'its turn never finished, so it may be cut short';
+  for (const state of ['ended', 'idle'] as const) {
+    const h = setup();
+    h.log.append('s', { type: 'msg.assistant', payload: { text: 'all tests pass, exc' } });
+    expect(label(h, idle)).toBe('last assistant message (seq 1, in full):');
+    h.log.append('s', { type: 'session.state', payload: { state } });
+    expect(label(h, idle)).toBe(`last assistant message (seq 1, ${cut}):`);
+    h.log.append('s', { type: 'session.state', payload: { state: 'running' } });
+    h.log.append('s', { type: 'turn.ended', payload: {} });
+    expect(label(h, idle)).toBe(`last assistant message (seq 1, ${cut}):`);
+  }
+  const h = setup();
+  h.log.append('s', { type: 'msg.assistant', payload: { text: 'done' } });
+  h.log.append('s', { type: 'turn.ended', payload: {} });
+  h.log.append('s', { type: 'session.state', payload: { state: 'idle' } });
+  expect(label(h, idle)).toBe('last assistant message (seq 1, in full):');
+});
+
 test("while a turn runs the reply is labelled against the turn's first write", () => {
   const h = setup();
   h.log.append('s', { type: 'msg.user', payload: { text: 'build it' } });
