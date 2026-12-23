@@ -176,6 +176,42 @@ test('scrolled to the new end and up again by less than the room lost, the view 
   expect(el.scrollTop).toBe(850);
 });
 
+// Nor does the part of it they have scrolled back over.
+test('scrolled down part of the room lost and up again, the view stays put', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 50);
+  await fakeScroller.scrollTo(el, 910);
+  await fakeScroller.scrollTo(el, 820);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(wrapper.emitted('trim')).toBeUndefined();
+  expect(el.scrollTop).toBe(820);
+});
+
+test('content opened after scrolling down part of the room lost is not scrolled past', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 50);
+  await fakeScroller.scrollTo(el, 900);
+  fakeScroller.resize(el, 'scrollHeight', 1100);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(el.scrollTop).toBe(900);
+});
+
+// As a session opens: the jump to its end, then the lost room, before any scroll event.
+test('room lost straight after a jump to the end is still the end', async () => {
+  const rows = trailing();
+  const wrapper = mountTimeline(rows);
+  const el = fakeScroller.pin(wrapper.find<HTMLElement>('.timeline').element);
+  await wrapper.vm.jump();
+  el.scrollTop = 800;
+  fakeScroller.resize(el, 'clientHeight', 100);
+  await wrapper.setProps({ rows: [...rows, landed()] });
+  await flushPromises();
+  expect(wrapper.find('.new-activity').exists()).toBe(false);
+  expect(el.scrollTop).toBe(1000);
+});
+
 test('coming back down short of the end after the timeline lost room, the view stays put', async () => {
   const { wrapper, el, land } = await atTheEnd();
   fakeScroller.resize(el, 'clientHeight', 100);

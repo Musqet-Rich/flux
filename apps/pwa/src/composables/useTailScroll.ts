@@ -11,6 +11,8 @@ import { nextTick, ref } from 'vue';
 // answers, a phone's keyboard opens. So the height it had when last at the end counts until the
 // operator leaves, or a session opened from the device's cache would hold part-way up when the
 // box's rows land. Content growing is different: they opened something there and are reading it.
+// In a chat shorter than its viewport the blank under the rows counts as room too, so a detail
+// opened there after the viewport shrank can still be scrolled past.
 
 const threshold = 32;
 
@@ -33,7 +35,8 @@ export const useTailScroll = (): TailScroll => {
   const atTail = ref(true);
   const behind = ref(false);
   const unread = ref(0);
-  // The viewport's height when last at the end, 0 once scrolled up from it.
+  // The viewport's height when last at the end, less what has been scrolled down since; 0 once
+  // scrolled up from it.
   let room = 0;
 
   const reset = (): void => {
@@ -48,7 +51,7 @@ export const useTailScroll = (): TailScroll => {
     const atEnd = nearBottom(el, el.clientHeight);
     atTail.value = atEnd || nearBottom(el, room);
     if (atEnd) room = el.clientHeight;
-    else if (!atTail.value) room = 0;
+    else room = atTail.value ? Math.min(room, el.scrollHeight - el.scrollTop) : 0;
     if (atTail.value) reset();
   };
 
