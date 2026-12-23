@@ -4,17 +4,22 @@ import type { InboxEntry } from '../routing/inbox-entry.ts';
 // taken. A waking entry is stuck once it has been `queued` for 30 minutes since its outcome first
 // arrived, or has failed delivery 3 times. An `in_flight` entry has been taken: its manager is in
 // the wake turn, so it runs no clock. A need the operator has already been shown runs none either:
-// the phone has it (`operatorPushed`). Time the manager spent held by a rate limit doesn't count.
+// the phone has it (`operatorPushed`). Time the manager spent held by a rate limit doesn't count,
+// and nor does time it spent in a turn: it takes the wake when the turn ends. A single turn that
+// has run for 2 hours may be hung, so what has waited 30 minutes behind it is stuck.
 
-// A rate-limit hold on the manager; `to` is the current time for one still running.
-export interface Hold {
+// A stretch of time, such as a rate-limit hold on the manager or a turn of its own; `to` is the
+// current time for one still running.
+export interface Span {
   from: number;
   to: number;
 }
 
 export interface ClockInput {
   now: number;
-  holds: readonly Hold[];
+  holds: readonly Span[];
+  // The manager's turns, oldest first; read only for an entry old enough to be stuck.
+  turns: () => readonly Span[];
   // No clock runs from before this: the manager's breaker reset then (§ 11), so its entries start
   // afresh, as § 12 resets every clock when deliveries resume; 0 when none.
   floor: number;
@@ -23,13 +28,29 @@ export interface ClockInput {
 const minute = 60_000;
 const untakenMs = 30 * minute;
 const failureLimit = 3;
+const longTurnMs = 120 * minute;
 
-const heldWithin = (holds: readonly Hold[], from: number, to: number): number =>
-  holds.reduce((sum, h) => sum + Math.max(0, Math.min(h.to, to) - Math.max(h.from, from)), 0);
+// Time since `since`, less what `spans` cover of it, a stretch two of them share taken off once.
+const age = (since: number, now: number, spans: readonly Span[]): number => {
+  let left = now - since;
+  let seen = since;
+  for (const s of spans.toSorted((a, b) => a.from - b.from)) {
+    const from = Math.max(s.from, seen);
+    const to = Math.min(s.to, now);
+    if (to <= from) continue;
+    left -= to - from;
+    seen = to;
+  }
+  return left;
+};
 
-// Time since `since`, less the time held by a rate limit.
-const age = (since: number, i: ClockInput): number =>
-  i.now - since - heldWithin(i.holds, since, i.now);
+const untaken = (since: number, i: ClockInput): boolean => {
+  if (age(since, i.now, i.holds) < untakenMs) return false;
+  const turns = i.turns();
+  const last = turns.at(-1);
+  if (last !== undefined && last.to >= i.now && last.to - last.from >= longTurnMs) return true;
+  return age(since, i.now, [...i.holds, ...turns]) >= untakenMs;
+};
 
 // A `context-high` entry whose wake has failed `failureLimit` times: it is dropped, not escalated
 // (create-escalation.ts), so a wake that cannot succeed is not retried for ever.
@@ -45,9 +66,7 @@ const spent = (e: InboxEntry): boolean =>
 const stuck = (e: InboxEntry, i: ClockInput): boolean => {
   if (!e.waking || e.stuckExempt || e.kind === 'context-high' || e.state !== 'queued') return false;
   if (e.operatorPushed) return false;
-  return (
-    e.failures >= failureLimit || age(Math.max(Date.parse(e.arrivedAt), i.floor), i) >= untakenMs
-  );
+  return e.failures >= failureLimit || untaken(Math.max(Date.parse(e.arrivedAt), i.floor), i);
 };
 
 export const stuckClock: { stuck: typeof stuck; spent: typeof spent } = { stuck, spent };

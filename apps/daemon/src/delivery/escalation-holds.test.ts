@@ -42,6 +42,20 @@ test('time held by a rate limit does not count, and a long hold pushes once', ()
   expect(h.states()['e1']).toBe('escalated');
 });
 
+test('a stretch that is both a rate limit and a turn comes off once', () => {
+  const h = deliveryHarness();
+  h.manager.unconsumed = true;
+  h.add({ id: 'e1' });
+  h.append('m', 'session.state', { state: 'running' });
+  limited(h, 1, 40);
+  h.advance(40 * minute);
+  h.append('m', 'session.state', { state: 'idle' });
+  h.advance(29 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
 test('one hold on a harness pushes once, naming every manager it holds', () => {
   const h = deliveryHarness();
   h.sessions.create({ ...h.sessions.get('m'), session: 'm2', title: 'm2' });
