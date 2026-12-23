@@ -1,14 +1,15 @@
 import type { InboxEntry } from '../routing/inbox-entry.ts';
 import { upKinds } from '../routing/up-kinds.ts';
 
-// What a child's storm counts were (ADR 0042 §§ 11–12, storm-child.ts), rebuilt at a start from
-// the inbox rows, which keep every entry's state and times. Per child: its waking entries delivered
-// within the window (one for each wake that carried any), and its last 3 entries routed within it (notes and the daemon's `restarted`,
-// `stuck` and `paused` skipped), each counted once by id, since copies to several managers share
-// one. A storm whose parent note (`storm: …`) went within the window is still on, and `stormAt` says when it began:
-// its counts are empty, as live counting keeps none during a storm, and its demoted entries are
-// taken to be the child's queued digest entries made from an hour before it on (not § 6's progress
-// digests, which flush their own way), so its end flushes them.
+// What a child's storm counts were (ADR 0042 §§ 11–12, storm-child.ts), rebuilt at a start from the
+// inbox rows, which keep every entry's state and times. Per child: its waking entries delivered
+// within the window (one for each wake that carried any), and its last 3 entries routed within it
+// (notes and the daemon's `restarted`, `stuck` and `paused` skipped), each counted once by id,
+// since copies to several managers share one. A storm whose parent note (`storm: …`) went within
+// the window is still on, and `stormAt` says when it began: its counts are empty, as live counting
+// keeps none during a storm, and its demoted entries are taken to be the child's queued digest
+// entries made from an hour before it on (not § 6's progress digests, which flush their own way),
+// so its end flushes them.
 
 export interface Seen {
   id: string;

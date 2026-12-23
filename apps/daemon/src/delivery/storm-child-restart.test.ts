@@ -61,3 +61,18 @@ test('a storm on at the start rebuilds no counts, so one more identical entry af
   expect(r.pushes).toEqual([]);
   expect(notes(r)).toHaveLength(1);
 });
+
+test('a backlog delivered in one wake before a restart still counts once after it', () => {
+  const h = deliveryHarness();
+  for (let i = 0; i < 25; i += 1) h.add({ id: `d${String(i)}`, text: `step ${String(i)}` });
+  h.advance(5000);
+  h.turn();
+  const r = h.restart();
+  r.advance(2 * minute);
+  r.add({ id: 'next', text: 'one more' });
+  r.advance(5000);
+  r.turn();
+  r.add({ id: 'q', kind: 'needs', text: 'which base?' });
+  expect([r.states()['next'], notes(r)]).toEqual(['delivered', []]);
+  expect(r.entries().find((e) => e.id === 'q')?.waking).toBe(true);
+});

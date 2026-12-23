@@ -11,6 +11,8 @@ import { join } from 'node:path';
 // time: still a self-update, with nobody to tell.
 
 export interface StoppedTask {
+  // Its `task.started` id; absent from an older build's record.
+  id?: string;
   description: string;
   agentType?: string;
 }
@@ -33,15 +35,27 @@ export interface SelfUpdate {
   sessions: StoppedSession[];
 }
 
+// Beside the marker, every clean stop leaves what it stopped (`last-stop`), for the managers'
+// entries (delivery/restart-entries.ts). It is a file of its own so that an ordinary restart is
+// never taken for a self-update, by this build or an older one. A crash leaves none.
+
 const file = 'self-update';
+const stopFile = 'last-stop';
 const freshMs = 5 * 60_000;
 
-// Written beside the marker and renamed over it, so a start never reads half a record.
-const write = (dataDir: string, now: Date, record?: SelfUpdate): void => {
-  const path = join(dataDir, file);
-  const body = record === undefined ? now.toISOString() : JSON.stringify({ at: now, ...record });
+// Written beside the file and renamed over it, so a start never reads half a record.
+const replace = (path: string, body: string): void => {
   writeFileSync(`${path}.tmp`, body);
   renameSync(`${path}.tmp`, path);
+};
+
+const write = (dataDir: string, now: Date, record?: SelfUpdate): void => {
+  const body = record === undefined ? now.toISOString() : JSON.stringify({ at: now, ...record });
+  replace(join(dataDir, file), body);
+};
+
+const writeStop = (dataDir: string, now: Date, sessions: readonly StoppedSession[]): void => {
+  replace(join(dataDir, stopFile), JSON.stringify({ at: now, sessions }));
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -52,7 +66,14 @@ const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const taskOf = (v: unknown): StoppedTask[] => {
   if (!isRecord(v) || typeof v['description'] !== 'string') return [];
   const type = text(v['agentType']);
-  return [{ description: v['description'], ...(type === null ? {} : { agentType: type }) }];
+  const id = text(v['id']);
+  return [
+    {
+      ...(id === null ? {} : { id }),
+      description: v['description'],
+      ...(type === null ? {} : { agentType: type }),
+    },
+  ];
 };
 
 const sessionOf = (v: unknown): StoppedSession[] => {
@@ -87,10 +108,8 @@ const parse = (body: string): { written: number; record: SelfUpdate } => {
   return { written: Date.parse(text(v['at']) ?? ''), record };
 };
 
-// The record when a fresh marker was there; null when none was, or it was stale or unreadable.
-// Removed either way.
-const consume = (dataDir: string, now: Date): SelfUpdate | null => {
-  const path = join(dataDir, file);
+// The file's text, the file removed; null when there was none.
+const take = (path: string): string | null => {
   let body: string;
   try {
     body = readFileSync(path, 'utf8').trim();
@@ -98,12 +117,28 @@ const consume = (dataDir: string, now: Date): SelfUpdate | null => {
     return null;
   }
   rmSync(path, { force: true });
+  return body;
+};
+
+// What the last clean stop stopped, however long ago; nothing after a crash, or when unreadable.
+const consumeStop = (dataDir: string): StoppedSession[] => {
+  const body = take(join(dataDir, stopFile));
+  return body === null ? [] : parse(body).record.sessions;
+};
+
+// The record when a fresh marker was there; null when none was, or it was stale or unreadable.
+// Removed either way.
+const consume = (dataDir: string, now: Date): SelfUpdate | null => {
+  const body = take(join(dataDir, file));
+  if (body === null) return null;
   const { written, record } = parse(body);
   const age = now.getTime() - written;
   return Number.isFinite(age) && age >= 0 && age <= freshMs ? record : null;
 };
 
-export const selfUpdateMarker: { write: typeof write; consume: typeof consume } = {
-  write,
-  consume,
-};
+export const selfUpdateMarker: {
+  write: typeof write;
+  consume: typeof consume;
+  writeStop: typeof writeStop;
+  consumeStop: typeof consumeStop;
+} = { write, consume, writeStop, consumeStop };

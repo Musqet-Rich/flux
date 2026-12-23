@@ -138,3 +138,18 @@ test('with the chain gate closed a self-update delivers the held wake as before'
   expect(e1?.state).toBe('in_flight');
   s.close();
 });
+
+const record = (session: string) => [{ session, tasks: [], idle: false, running: true }];
+
+test('a fresh marker’s own record wins over a stop record an older version never read', async () => {
+  const { s, dataDir } = await stopped();
+  selfUpdateMarker.writeStop(dataDir, new Date('2026-11-30T10:00:00Z'), record('m'));
+  selfUpdateMarker.write(dataDir, new Date(), {
+    from: '2.0.1',
+    to: '2.0.2',
+    sessions: record('c'),
+  });
+  expect(s.settle(() => Promise.resolve()).stopped).toEqual(record('c'));
+  expect(selfUpdateMarker.consumeStop(dataDir)).toEqual([]);
+  s.close();
+});

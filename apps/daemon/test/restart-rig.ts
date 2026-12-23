@@ -17,7 +17,8 @@ export interface Run {
 
 const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
   const run: Run = { pushes: [], restarted: [] };
-  let n = 0;
+  // Ids go on from an earlier start's.
+  let n = h.entries().filter((e) => /^r\d+$/u.test(e.id)).length;
   const restart = settleRestart({
     ...h,
     settings: { get: () => h.flux, getRouting: () => h.routing.on },
@@ -27,8 +28,9 @@ const settle = (h: DeliveryHarness, facts: Partial<RestartFacts>): Run => {
       return `r${String(n)}`;
     },
   });
-  const all = { selfUpdate: false, interrupted: [], held: [], now: new Date(h.now()), ...facts };
-  run.restarted = restart(all, (message) => {
+  const all = { selfUpdate: false, interrupted: [], stopped: [], held: [] };
+  const at = { ...all, now: new Date(h.now()), ...facts };
+  run.restarted = restart(at, (message) => {
     run.pushes.push(message);
     return Promise.resolve();
   });

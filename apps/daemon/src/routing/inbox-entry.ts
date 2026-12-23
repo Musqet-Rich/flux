@@ -65,7 +65,8 @@ export interface InboxEntry {
   wakeSeq: number | null;
   failures: number;
   // When the child's outcome first arrived: the earliest of what it superseded that wakes as it
-  // does (coalesce-entry.ts), for § 10's 30-minute clock. `createdAt` is when this entry itself was made.
+  // does (coalesce-entry.ts), for § 10's 30-minute clock. `createdAt` is when this entry itself was
+  // made.
   arrivedAt: string;
   createdAt: string;
   updatedAt: string;
