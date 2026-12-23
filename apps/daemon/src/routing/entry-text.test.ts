@@ -67,8 +67,9 @@ test('the needs go first, so the cap only cuts the rest', () => {
   expect(out.endsWith('p…')).toBe(true);
 });
 
-test("a note's line stays within the cap, but keeps several needs whole", () => {
-  expect(entryText.prefixed('on its turn', 'a'.repeat(600))).toHaveLength(600);
+test("a note's words never cut the line they lead, whatever its length", () => {
+  const line = 'a'.repeat(599);
+  expect(entryText.prefixed('on its turn', line)).toBe(`on its turn | ${line}`);
   const several = entryText.report(['a'.repeat(700), 'b'.repeat(700)], [], '');
   expect(entryText.prefixed('on its turn', several)).toBe(`on its turn | ${several}`);
 });

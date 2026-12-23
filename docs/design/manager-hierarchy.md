@@ -215,7 +215,7 @@ Three constraints govern every choice:
 
 11. **Storms and runaway cost.**
     - **Per child.** A child is looping or flailing if, within a rolling 60 minutes, either:
-      - more than 20 waking entries from it are delivered, asks included; or
+      - more than 20 wakes carrying a waking entry from it are delivered (amended in 2.0.2: a backlog that goes in one wake counts once, now that each report is kept); or
       - 3 consecutive waking entries from it are identical. Quiet entries bound for the digest (an `info` with `needs: none`, such as a monitor's same "no change" note each tick) are not counted: they cost the manager nothing. Amended 2026-12-12.
 
       A busy Builder on 5-minute tasks stays under 20. For the rest of the window:

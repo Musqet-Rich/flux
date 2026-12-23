@@ -64,12 +64,10 @@ const short = (text: string, max: number): string => cut(escape(flatten(text)), 
 // escaped.
 const plain = (text: string, max: number): string => cut(flatten(text), max);
 
-// A router note's line: its own words first, then an entry line already made, within the cap; a
-// line of several needs is already past it and is kept whole.
-const prefixed = (prefix: string, line: string): string => {
-  const whole = `${escape(flatten(prefix))}${separator}${line}`;
-  return line.length > cap ? whole : cut(whole, cap);
-};
+// A router note's line: its own words (within the cap), then an entry line already made, whole, so
+// the words never push a need off its end.
+const prefixed = (prefix: string, line: string, between = separator): string =>
+  `${clip(prefix)}${between}${line}`;
 
 export const entryText: {
   cap: number;
