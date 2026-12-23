@@ -44,15 +44,24 @@ const context = computed(() => {
 const contextLevel = computed(() => summary.value?.contextLevel ?? null);
 // The open session's Claude account and its account's usage windows (kept current live,
 // store/account-usage.ts). On a session without readings from a box that sends them, none: another
-// account's windows beside this one's name would mislead. Off a session, or from an older box,
-// the newest windows any session reported live, as before.
+// account's windows beside this one's name would mislead. Off a session, the windows of the account
+// the box is on. From an older box, the newest windows any session reported live, as before.
 const account = computed(() => summary.value?.account ?? null);
 const accounted = computed(() =>
   state.sessions.some((s) => s.account !== undefined || s.usage !== undefined),
 );
+// The box has one login and moves its live sessions with it, so the account they agree on is the
+// box's. While they differ (one just reopened keeps the account it ran on until it starts), or
+// with no named account, there is none to show.
+const boxUsage = computed(() => {
+  const on = live.value.filter((s) => s.account !== undefined);
+  const accounts = new Set(on.map(({ account: a }) => JSON.stringify([a?.kind, a?.email, a?.org])));
+  const [first] = on;
+  return accounts.size === 1 && first?.account?.email !== undefined ? first.usage : undefined;
+});
 const rateWindows = computed(() => {
-  if (summary.value === undefined || !accounted.value) return state.rateWindows;
-  return summary.value.usage ?? [];
+  if (!accounted.value) return state.rateWindows;
+  return (summary.value === undefined ? boxUsage.value : summary.value.usage) ?? [];
 });
 
 const go = (to: Route): void => {

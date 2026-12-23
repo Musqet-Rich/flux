@@ -1,4 +1,4 @@
-import type { Ephemeral, FluxEvent, SessionAccount } from '@flux/protocol';
+import type { Ephemeral, FluxEvent, RateWindow, SessionAccount } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -11,9 +11,15 @@ import { accountColumns } from './account-columns.ts';
 // filed: a `/login` takes effect inside agents already running, so the config as it is now is
 // what the reading belongs to. The config is the box's one login, so a change seen for one
 // session moves every other live Claude session that had an account too. Each reading replaces
-// that window's under the session's account, so the newest of each wins whichever session saw
-// it; windows an event leaves out stay. A reading's writes go in one transaction and its frames
-// only after it commits, so a failure part way moves nobody and says nothing.
+// the account's whole set of windows, so the newest reading wins whichever session saw it and one
+// account's window is never left beside another's; an empty reading replaces nothing. A reading's
+// writes go in one transaction and its frames only after it commits, so a failure part way moves
+// nobody and says nothing.
+//
+// An agent already running may answer with the old account's limits after a `/login`. A reading
+// names no account, but its weekly reset gives it away: when that is another account's stored one
+// and not this account's, the reading is filed under neither. Two accounts whose weekly windows
+// reset at the same moment cannot be told apart this way.
 
 export interface AccountSinks {
   // The account the agent is logged in as now (claude/claude-account-reader.ts).
@@ -27,8 +33,10 @@ export interface AccountUsage {
   // A Claude agent is starting for the session.
   spawned: (session: string) => void;
   // Neither this nor `spawned` throws: a failure here is logged, never let stop the event's
-  // broadcast, which this runs ahead of, or the spawn.
-  observe: (event: FluxEvent) => void;
+  // broadcast, which this runs ahead of, or the spawn. Returns what to call once the event is
+  // broadcast: devices fold every reading they see, so one filed under no account is put right by
+  // restating the session's account after it.
+  observe: (event: FluxEvent) => () => void;
   // Stores the account (null clears it) and, when it changed, sends `session.account`. Unread by
   // the daemon, which records through `spawned` and `observe`; the tests set accounts with it.
   record: (session: string, account: SessionAccount | null) => void;
@@ -40,6 +48,10 @@ const kept = (column: string): string =>
   `CASE WHEN account_usage.resets_at = excluded.resets_at AND account_usage.first_at IS NOT NULL
    AND excluded.utilisation >= account_usage.first_utilisation
    THEN account_usage.${column} ELSE excluded.${column} END`;
+
+// Whether a key of `account_usage` names an account, rather than being a session's own id.
+const named = `CASE WHEN json_valid(u.key) THEN json_extract(u.key, '$.email') IS NOT NULL
+   ELSE 0 END`;
 
 const statements = (db: DatabaseSync) => ({
   account: db.prepare('SELECT account FROM sessions WHERE session = ?'),
@@ -65,6 +77,19 @@ const statements = (db: DatabaseSync) => ({
      resets_at = excluded.resets_at, read_at = excluded.read_at,
      first_utilisation = ${kept('first_utilisation')}, first_at = ${kept('first_at')}`,
   ),
+  // The windows the newest reading left out (`names`, a JSON array, is what it had).
+  dropRest: db.prepare(
+    `DELETE FROM account_usage
+     WHERE key = (SELECT ${accountColumns.usageKey} FROM sessions WHERE session = :session)
+     AND name NOT IN (SELECT value FROM json_each(:names))`,
+  ),
+  // The named accounts whose weekly window resets at `resetsAt`, `own` marking the session's; no
+  // rows for a session without a named account, whose key is its own id.
+  weeklyAt: db.prepare(
+    `SELECT u.key = ${accountColumns.usageKey} AS own FROM sessions, account_usage u
+     WHERE sessions.session = :session AND ${accountColumns.usageKey} != sessions.session
+     AND u.name = 'seven_day' AND u.resets_at = :resetsAt AND ${named}`,
+  ),
 });
 
 type Statements = ReturnType<typeof statements>;
@@ -85,6 +110,30 @@ const announce = (st: Statements, sinks: AccountSinks | null, session: string): 
   const fields = row === undefined ? {} : accountColumns.fields(row);
   sinks?.emitEphemeral({ type: 'session.account', session, ...fields });
 };
+
+// Whether the reading is another account's: its weekly reset is one stored for another and not
+// the one stored for the session's own.
+const isForeign = (st: Statements, session: string, windows: RateWindow[]): boolean => {
+  const weekly = windows.find((w) => w.name === 'seven_day');
+  if (weekly === undefined) return false;
+  const matches = st.weeklyAt.all({ session, resetsAt: weekly.resetsAt });
+  return matches.length > 0 && matches.every((row) => row['own'] === 0);
+};
+
+// Replaces the account's windows with the reading's; false when the reading is not the account's.
+const replace = (
+  st: Statements,
+  { session, readAt, windows }: { session: string; readAt: string; windows: RateWindow[] },
+): boolean => {
+  if (windows.length === 0) return true;
+  if (isForeign(st, session, windows)) return false;
+  for (const { name, utilisation, resetsAt } of windows)
+    st.upsert.run({ name, utilisation, resetsAt, readAt, session });
+  st.dropRest.run({ session, names: JSON.stringify(windows.map((w) => w.name)) });
+  return true;
+};
+
+const nothing = (): void => {};
 
 const logFailure = (error: unknown): void => {
   const reason = error instanceof Error ? error.message : String(error);
@@ -107,15 +156,6 @@ export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
     const others = st.others.all(stored, session).map((row) => String(row['session']));
     return [...others.filter((other) => store(st, other, account)), session];
   };
-  const file = (event: FluxEvent): string[] => {
-    if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return [];
-    const changed = refresh(event.session);
-    for (const w of event.payload.windows) {
-      const { name, utilisation, resetsAt } = w;
-      st.upsert.run({ name, utilisation, resetsAt, readAt: event.ts, session: event.session });
-    }
-    return changed;
-  };
   const guarded = (work: () => string[]): void => {
     try {
       say(atomically(db, work));
@@ -131,7 +171,18 @@ export const createAccountUsage = (db: DatabaseSync): AccountUsage => {
       guarded(() => refresh(session));
     },
     observe: (event) => {
-      guarded(() => file(event));
+      if (!fluxEvent.isKnown(event) || event.type !== 'rate_limit') return nothing;
+      const { session, ts: readAt } = event;
+      let filed = true;
+      guarded(() => {
+        const changed = refresh(session);
+        filed = replace(st, { session, readAt, windows: event.payload.windows });
+        return changed;
+      });
+      if (filed) return nothing;
+      return () => {
+        guarded(() => [session]);
+      };
     },
     record: (session, account) => {
       if (store(st, session, account)) announce(st, sinks, session);

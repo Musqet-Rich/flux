@@ -64,15 +64,16 @@ test('the recorded account comes back as recorded, and null clears it', () => {
   expect(t.summary('s1')).not.toHaveProperty('account');
 });
 
-test('the newest reading of each window from any session on the account is every one of its sessions', () => {
+test('the newest reading from any session on the account is every one of its sessions, whole', () => {
   const t = setup(['a1', 'a2', 'b1']);
   t.usage.record('a1', alice);
   t.usage.record('a2', alice);
   t.usage.record('b1', bob);
   t.usage.observe(rateLimit('a1', [fiveHour(0.4), weekly(0.1)]));
-  t.usage.observe(rateLimit('a2', [fiveHour(0.42)]));
   t.usage.observe(rateLimit('b1', [fiveHour(0.9)]));
-  const expected = [fiveHour(0.42), weekly(0.1)];
+  t.usage.observe(rateLimit('a2', [fiveHour(0.42)]));
+  t.usage.observe(rateLimit('a2', []));
+  const expected = [fiveHour(0.42)];
   expect(t.summary('a1')?.usage).toEqual(expected);
   expect(t.summary('a2')?.usage).toEqual(expected);
   expect(t.summary('b1')?.usage).toEqual([fiveHour(0.9)]);
@@ -191,4 +192,65 @@ test('a session that read before it had an account drops its own readings for th
   expect(t.summary('s1')?.usage).toEqual([fiveHour(0.2)]);
   const own = t.db.prepare("SELECT COUNT(*) AS n FROM account_usage WHERE key = 's1'").get();
   expect(own).toEqual({ n: 0 });
+});
+
+// An agent already running may answer with the old account's limits after a `/login`; the weekly
+// reset is what gives the reading away.
+const bobWeekly = (utilisation: number): RateWindow => ({
+  ...weekly(utilisation),
+  resetsAt: '2026-12-11T00:00:00.000Z',
+});
+const stored = (t: { db: ReturnType<typeof openDatabase> }) =>
+  t.db.prepare('SELECT key, name, utilisation FROM account_usage ORDER BY key, name').all();
+
+test('the old account’s reading after a /login is filed under neither, and the new one is restated', () => {
+  const t = connected(['a1'], alice);
+  t.usage.spawned('a1');
+  t.usage.observe(rateLimit('a1', [fiveHour(0.91), weekly(0.8)]))();
+  const before = stored(t);
+  t.now.login = bob;
+  t.frames.length = 0;
+  const restate = t.usage.observe(rateLimit('a1', [fiveHour(0.92), weekly(0.81)]));
+  expect(stored(t)).toEqual(before);
+  expect(t.frames).toEqual([{ type: 'session.account', session: 'a1', account: bob }]);
+  restate();
+  expect(t.frames).toHaveLength(2);
+  // The new account's own reading is filed, and the old one's is still told from it.
+  t.usage.observe(rateLimit('a1', [fiveHour(0.1), bobWeekly(0.2)]))();
+  expect(t.frames).toHaveLength(2);
+  t.usage.observe(rateLimit('a1', [weekly(0.82)]))();
+  expect(t.summary('a1')?.usage).toEqual([fiveHour(0.1), bobWeekly(0.2)]);
+  expect(t.frames[2]).toEqual({
+    type: 'session.account',
+    session: 'a1',
+    account: bob,
+    usage: [fiveHour(0.1), bobWeekly(0.2)],
+  });
+});
+
+test('accounts that share a weekly reset both keep their readings once each has one', () => {
+  const t = setup(['a1', 'b1']);
+  t.usage.record('b1', bob);
+  t.usage.observe(rateLimit('b1', [weekly(0.1)]));
+  t.usage.record('a1', alice);
+  t.db
+    .prepare('INSERT INTO account_usage (key, name, utilisation, resets_at) VALUES (?, ?, ?, ?)')
+    .run(JSON.stringify(alice), 'seven_day', 0.2, weekly(0).resetsAt);
+  t.usage.observe(rateLimit('a1', [weekly(0.3)]));
+  expect([t.summary('a1')?.usage, t.summary('b1')?.usage]).toEqual([[weekly(0.3)], [weekly(0.1)]]);
+});
+
+// Such a session's key is its own id, so its readings say nothing about which account they are of.
+test('a session with no named account neither has its reading refused nor refuses another’s', () => {
+  const t = setup(['n1', 'k1', 'a1']);
+  t.usage.record('k1', apiKey);
+  t.usage.observe(rateLimit('n1', [weekly(0.1)]));
+  t.usage.record('a1', alice);
+  t.usage.observe(rateLimit('a1', [weekly(0.2)]));
+  t.usage.observe(rateLimit('k1', [weekly(0.3)]));
+  expect(['n1', 'a1', 'k1'].map((s) => t.summary(s)?.usage)).toEqual([
+    [weekly(0.1)],
+    [weekly(0.2)],
+    [weekly(0.3)],
+  ]);
 });

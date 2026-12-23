@@ -199,8 +199,8 @@ test('a wide screen has the tree in the sidebar, and the drawer hidden', async (
   box.store.stop();
 });
 
-// The status bar gets the open session's account and its account's windows; off a session, or
-// from a box that sends no accounts, the newest live windows and no account; on a session without
+// The status bar gets the open session's account and its account's windows; from a box that
+// sends no accounts, the newest live windows and no account; on a session without
 // readings from a box that does, no windows rather than another account's.
 test('the status bar shows the open session account and usage', async () => {
   const box = await pairedStore([]);
@@ -223,6 +223,39 @@ test('the status bar shows the open session account and usage', async () => {
   expect([bar.props('account'), bar.props('rateWindows')]).toEqual([account, []]);
   router.go({ name: 'sessions' });
   await flushPromises();
-  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([null, live]);
+  expect([bar.props('account'), bar.props('rateWindows')]).toEqual([null, []]);
+  box.store.stop();
+});
+
+const usageAt = (utilisation: number) => [
+  { name: 'five_hour', utilisation, resetsAt: '2026-12-05T01:00:00.000Z' },
+];
+
+// Off a session the box's own account is the one its live sessions agree on.
+test('off a session the status bar shows the windows of the account the box is on, or none', async () => {
+  const box = await pairedStore([]);
+  const router = createRouter(memoryHistory());
+  const wrapper = mount(Shell, { props: { store: box.store, router }, global: { stubs } });
+  const base = { ...(box.store.state.sessions[0] as object) };
+  const on = (email: string, used: number, extra: object = {}) => ({
+    ...base,
+    session: `${email}-${used}`,
+    account: { kind: 'oauth', email },
+    usage: usageAt(used),
+    ...extra,
+  });
+  const shown = async (sessions: object[]): Promise<unknown> => {
+    Object.assign(box.store.state, { sessions });
+    await flushPromises();
+    return wrapper.findComponent({ name: 'StatusBar' }).props('rateWindows');
+  };
+  box.store.state.rateWindows = usageAt(0.9);
+  router.go({ name: 'sessions' });
+  const old = on('alice@example.com', 0.8, { archived: true });
+  const current = on('bob@example.com', 0.2);
+  expect(await shown([old, current, { ...current, session: 'b2' }])).toEqual(usageAt(0.2));
+  expect(await shown([on('alice@example.com', 0.8), current])).toEqual([]);
+  expect(await shown([old])).toEqual([]);
+  expect(await shown([on('', 0.3, { account: { kind: 'api_key' } })])).toEqual([]);
   box.store.stop();
 });

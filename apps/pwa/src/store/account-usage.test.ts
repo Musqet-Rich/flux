@@ -28,7 +28,7 @@ const weekly = (utilisation: number): RateWindow => ({
   resetsAt: '2026-12-09T00:00:00.000Z',
 });
 
-test('a reading reaches every session on the account, merged by window', () => {
+test('a reading reaches every session on the account, replacing its whole set', () => {
   const sessions = [
     row('a1', { account: alice, usage: [fiveHour(0.1), weekly(0.2)] }),
     row('a2', { account: { ...alice } }),
@@ -37,11 +37,25 @@ test('a reading reaches every session on the account, merged by window', () => {
   ];
   accountUsage.fold(sessions, 'a2', [fiveHour(0.4)]);
   expect(sessions.map((s) => s.usage)).toEqual([
-    [fiveHour(0.4), weekly(0.2)],
+    [fiveHour(0.4)],
     [fiveHour(0.4)],
     [fiveHour(0.9)],
     undefined,
   ]);
+});
+
+test('a frame after a fold of another account’s reading undoes it on every session', () => {
+  const usage = [fiveHour(0.1)];
+  const sessions = [
+    row('b1', { account: bob, usage }),
+    row('b2', { account: bob, usage }),
+    row('a1', { account: alice, usage: [weekly(0.8)] }),
+  ];
+  accountUsage.fold(sessions, 'b1', [fiveHour(0.9), weekly(0.8)]);
+  accountUsage.frame(sessions, { type: 'session.account', session: 'b1', account: bob, usage });
+  expect(sessions.map((s) => s.usage)).toEqual([usage, usage, [weekly(0.8)]]);
+  accountUsage.frame(sessions, { type: 'session.account', session: 'b1', account: bob });
+  expect(sessions.map((s) => s.usage)).toEqual([undefined, undefined, [weekly(0.8)]]);
 });
 
 test('the same email under another organisation is another account', () => {
