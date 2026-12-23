@@ -119,7 +119,8 @@ operator is watching. No tool call is needed to end a turn.
 
 Only top-level sessions reach the operator. A Builder's or Lead's need, crash or untaken wake goes
 to its manager. The daemon pages the operator itself when a top-level session is down, crashed,
-tripped a breaker or has not taken a wake for 30 minutes.
+tripped a breaker, has not taken a wake for 30 minutes (time in a turn of its own does not count),
+or has been in one turn for 2 hours with a wake waiting.
 
 ## Sending orders
 

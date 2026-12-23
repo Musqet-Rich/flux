@@ -90,6 +90,7 @@ A session is subscribed to every PR it opens or reads through `flux_pr`. The dae
 ### 8. Paging
 
 1. **Only top-level sessions page.** The daemon pages the operator only when a top-level session needs them (`flux_push`) or is not responding: down, crashed, breaker tripped, or a wake not taken for 30 minutes. Not responding is detected by the daemon, never reported by the agent.
+   - Amended in 2.0.2: time a manager spends in a turn does not count towards the 30 minutes. A single turn that has run for 2 hours is taken as hung: what has waited 30 minutes behind it goes up, or to the phone.
 2. **Everything below escalates up.** A Builder's or Lead's need, crash, breaker or untaken wake goes to its manager, never to the operator. A need the operator has already been shown runs no stuck clock.
 
 ### 9. Shared files
