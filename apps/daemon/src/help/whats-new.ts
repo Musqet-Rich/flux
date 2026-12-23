@@ -27,6 +27,7 @@ export const whatsNew: WhatsNewSection[] = [
       "After a switch of account, the usage bars no longer mix the two: each reading replaces all of the account's figures, so a limit that no longer applies goes from the bar.",
       'The app uses far less memory with long sessions: it holds only the recent part of the open one. Show earlier loads the rest and no longer gives a number. The first open of a long session after this update may be slower.',
       'Sending a message waits until the review comments saved on the box have loaded, so none is left behind. If they cannot be read, the message is not sent and stays in the composer.',
+      'Known issue: the words of a review comment on a diff do not reach the agent, only the file, lines and code. Until this is fixed, put the words in the message itself.',
       'A long session panel, a chat with long reports, the Help page and a long Markdown file in the Shared tab scroll inside themselves: the page behind them no longer grows or gets a second scrollbar.',
       "The tree row of a session with no manager, the Director's included, shows the start of its latest reply once the turn ends, not a report from before 2.0.",
     ],
