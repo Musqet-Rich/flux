@@ -36,7 +36,7 @@ const commits = ref<Commit[]>([]);
 const logLimit = 20;
 
 const summary = computed(() => props.store.state.sessions.find((s) => s.session === props.session));
-const pr = useLogFold(() => props.store.state.logs[props.session]?.events ?? [], sessionPr);
+const pr = useLogFold(() => props.store.state.logs[props.session]?.facts.list ?? [], sessionPr);
 const prUrl = computed(() => pr.value?.url ?? null);
 const last = computed(() => commits.value[0] ?? null);
 // The PR title starts as the newest Conventional Commit subject (the squash commit takes the

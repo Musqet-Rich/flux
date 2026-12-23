@@ -19,9 +19,9 @@ import type { Connection, ConnectionStatus } from '../client/create-connection.t
 import type { Storage } from '../client/create-memory-storage.ts';
 import type { SessionLog } from '../client/create-session-log.ts';
 import type { SocketFactory } from '../client/socket.ts';
-import type { SyncSession } from '../client/sync-session.ts';
 import type { SoundName } from '../sound/notification-sounds.ts';
 import type { Pairing } from './pairings.ts';
+import type { SessionFacts } from './session-facts.ts';
 
 // The log type the store's internals hold, passed on so the store modules reach it with the others.
 export type { SessionLog };
@@ -65,6 +65,8 @@ export interface SessionContext {
 
 export interface LogView {
   events: FluxEvent[];
+  // What the screen derives from the whole log reads these, not `events` (session-facts.ts).
+  facts: SessionFacts;
   streaming: string;
   lastSeq: number;
   thinking: Thinking | null;
@@ -318,7 +320,8 @@ export interface StoreInternals {
   forget: (reason: string | null) => Promise<void>;
   // The tail of the daemon changes queued one after another (daemon-switch.ts).
   serial: Promise<unknown>;
-  sync: SyncSession | null;
+  // Pulls a log up to date with the box (client/sync-session.ts), null while no daemon is open.
+  sync: ((log: SessionLog) => Promise<void>) | null;
   vapidPublicKey: string | null;
   refreshing: Promise<void> | null;
   // The id the box gave this device at pairing; a `device.revoked` notice naming it unpairs.

@@ -4,10 +4,9 @@ import { attachmentActions } from './attachment-actions.ts';
 import { boxLink } from './box-link.ts';
 import { droppedDrafts } from './dropped-drafts.ts';
 import type { DraftOffer } from './held-writes.ts';
-import { logFold } from './log-fold.ts';
-import { pendingComments } from './pending-comments.ts';
 import { type ProcessActions, processActions } from './process-actions.ts';
 import { type SharedActions, sharedActions } from './shared-actions.ts';
+import { sessionLogs } from './session-logs.ts';
 import type { StoreInternals } from './store-state.ts';
 
 // Talking to a session, ending it and coming back (protocol.md § 7): send, clear the agent's
@@ -80,10 +79,15 @@ const send = async (
   text: string,
   replyTo?: number,
 ): Promise<boolean> => {
-  const events = i.logs.get(session)?.events() ?? [];
-  const commentIds = [...logFold.run(events, pendingComments).added.keys()];
   const attachments = files.ready(session);
   const { draftOf } = files.composer(session);
+  const { link } = i;
+  // The message takes every comment pending on the box, so the log is brought up to date first:
+  // one not opened, still on its first sync or behind after an outage would leave some out.
+  if (!(await boxLink.attempt(i, () => sessionLogs.open(i, session)))) return false;
+  // Another daemon opened meanwhile (ADR 0037): the message is not for it.
+  if (i.link !== link) return false;
+  const commentIds = sessionLogs.pendingIds(i, session);
   const params = {
     session,
     text,

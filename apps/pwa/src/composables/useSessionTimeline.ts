@@ -10,6 +10,7 @@ import type { PendingComment } from '../store/pending-comments.ts';
 import { pendingComments } from '../store/pending-comments.ts';
 import type { SessionTask } from '../store/session-tasks.ts';
 import { sessionTasks } from '../store/session-tasks.ts';
+import type { LogView } from '../store/store-state.ts';
 import type { BoxTurns } from './useBoxTurns.ts';
 import { useBoxTurns } from './useBoxTurns.ts';
 import { useLogFold } from './useLogFold.ts';
@@ -114,6 +115,8 @@ interface RowWindow {
 }
 
 export interface SessionTimeline extends MessageReply, RowWindow, BoxTurns {
+  // The open session's facts (store/session-facts), undefined until its log is open.
+  facts: ComputedRef<LogView['facts'] | undefined>;
   tasks: ComputedRef<SessionTask[]>;
   // The rows the strip lists: current tasks (store/session-tasks) and the open chat's task,
   // kept while viewed even when its turn is over.
@@ -170,23 +173,31 @@ const windowOver = (chat: () => Chat): RowWindow => {
   };
 };
 
-export const useSessionTimeline = (events: () => readonly FluxEvent[]): SessionTimeline => {
+// The rows come from the log's `events`; everything told of the whole log comes from its `facts`
+// (store/session-facts), which stay whole however much of the log is held.
+export const useSessionTimeline = (
+  log: () => Pick<LogView, 'events' | 'facts'> | undefined,
+): SessionTimeline => {
+  const facts = computed(() => log()?.facts);
+  const events = (): readonly FluxEvent[] => log()?.events ?? [];
+  const listed = (): readonly FluxEvent[] => facts.value?.list ?? [];
   const view = ref<string | null>(null);
-  const collected = useLogFold(events, sessionTasks.fold);
-  const tasks = computed(() => sessionTasks.flatten(collected.value));
+  const collected = useLogFold(listed, sessionTasks.fold);
+  const tasks = computed(() => sessionTasks.flatten(collected.value, facts.value));
   const task = computed(() => tasks.value.find((t) => t.toolUseId === view.value) ?? null);
   const strip = computed(() => tasks.value.filter((t) => t.current || t.toolUseId === view.value));
   const chats = useLogFold(events, chatsFold);
   const rowWindow = windowOver(() => chats.value.byView.get(view.value) ?? emptyChat);
-  const awaitingCompaction = useLogFold(events, awaitingCompactFold);
-  const pending = useLogFold(events, pendingComments);
+  const awaitingCompaction = useLogFold(listed, awaitingCompactFold);
+  const pending = useLogFold(listed, pendingComments);
   const comments = computed(() => [...pending.value.added.values()]);
-  const held = useLogFold(events, heldWrites.fold);
+  const held = useLogFold(listed, heldWrites.fold);
   const offers = computed(() => [...held.value.offers.values()].toSorted((a, b) => a.seq - b.seq));
   return {
-    ...useMessageReply(events),
-    ...useBoxTurns(events, view),
+    ...useMessageReply(listed),
+    ...useBoxTurns(listed, view),
     ...rowWindow,
+    facts,
     tasks,
     strip,
     view,

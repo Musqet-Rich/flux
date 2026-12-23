@@ -1,5 +1,5 @@
 import type { FluxEvent } from '@flux/protocol';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { isReactive, toRaw } from 'vue';
 
 import { storeOptions } from '../../test/store-options.ts';
@@ -127,4 +127,24 @@ test('loads chunks in order, stopping at the first missing or corrupt one', asyn
   expect((await logCache.load(i, 's1')).map((e) => e.seq).at(-1)).toBe(size + 1);
   await storage.set(logCache.key('s1', 1), [{ seq: 'bad' }]);
   expect(await logCache.load(i, 's1')).toHaveLength(size);
+});
+
+// The facts are saved with the log they came from and stand in for a pass over it at the next
+// open; ones lost, or never saved, are made again from the cached log.
+test('the facts follow the log into the cache and back', async () => {
+  const i = internals();
+  const log = createSessionLog('s1', []);
+  i.logs.set('s1', log);
+  logCache.publish(i, log);
+  log.applyPage([ev(1), { ...ev(2), type: 'raw', payload: {} }, ev(3)]);
+  logCache.publish(i, log);
+  const facts = i.state.logs['s1']?.facts;
+  expect(facts?.list.map((e) => e.seq)).toEqual([1, 3]);
+  fire();
+  await vi.waitFor(async () => {
+    expect((await logCache.loadFacts(i, 's1', 3)).lastSeq).toBe(3);
+  });
+  const again = internals();
+  logCache.publish(again, createSessionLog('s1', [...log.events()]));
+  expect(again.state.logs['s1']?.facts.list).toEqual(facts?.list);
 });

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { FluxEvent } from '@flux/protocol';
 import { computed } from 'vue';
 
 import { useLogFold } from '../composables/useLogFold.ts';
 import type { Store } from '../store/create-store.ts';
 import { logFold } from '../store/log-fold.ts';
+import type { SessionFacts } from '../store/session-facts.ts';
+import { sessionFacts } from '../store/session-facts.ts';
 import { sessionPr } from '../store/session-pr.ts';
 import { homePath } from './home-path.ts';
 import Icon from './Icon.vue';
@@ -26,7 +27,8 @@ import SessionMenu from './SessionMenu.vue';
 const props = defineProps<{
   store: Store;
   session: string;
-  events: readonly FluxEvent[];
+  // The session's facts, undefined until its log is open (store/session-facts.ts).
+  facts: SessionFacts | undefined;
   stoppable: boolean;
 }>();
 defineEmits<{ changes: []; interrupt: []; closed: [] }>();
@@ -52,7 +54,7 @@ const harness = computed((): string =>
   summary.value === undefined ? '' : harnessLabel(summary.value.harness),
 );
 // The latest `agent.spec`, or null before the agent has said what it runs.
-const spec = useLogFold(() => props.events, logFold.latest('agent.spec'));
+const spec = useLogFold(() => props.facts?.list ?? [], logFold.latest('agent.spec'));
 // A model id on the chip loses the vendor prefix and a dated snapshot's date, `fable-5-1` for
 // `claude-fable-5-1`, `haiku-4-5` for `claude-haiku-4-5-20251001` (a `[1m]` context suffix
 // stays): on a phone-width toolbar a full id would push the effort, the part the chip exists to
@@ -72,15 +74,14 @@ const chipTitle = computed((): string =>
     .join(' · '),
 );
 
-const pr = useLogFold(() => props.events, sessionPr);
+const pr = useLogFold(() => props.facts?.list ?? [], sessionPr);
 const prLabel = computed(() =>
   pr.value?.identifier === '' ? 'PR' : `PR #${pr.value?.identifier}`,
 );
 const prNumber = computed(() => (pr.value?.identifier === '' ? '' : `#${pr.value?.identifier}`));
 // The count from the latest `files.changed` event, on the button so those events need not spam
 // the timeline. `ChangesView` reads the same last event when its fresher `git.status` has not run.
-const changed = useLogFold(() => props.events, logFold.latest('files.changed'));
-const changedCount = computed(() => changed.value?.files.length ?? 0);
+const changedCount = computed(() => sessionFacts.changedFiles(props.facts)?.length ?? 0);
 const changesLabel = computed(() => `Changes and files, ${changedCount.value} changed`);
 </script>
 

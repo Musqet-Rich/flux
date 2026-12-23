@@ -219,9 +219,9 @@ const nav = (event: KeyboardEvent): boolean => {
 
 // Up and Down at the edge of the text recall the session's past messages (useCommandHistory),
 // after the slash list has had the arrows and before the send key has the Enter.
-const events = computed(() => props.store.state.logs[props.session]?.events ?? []);
+const facts = computed(() => props.store.state.logs[props.session]?.facts.list ?? []);
 const recall = useCommandHistory(
-  () => events.value,
+  () => facts.value,
   () => draft.value,
   box,
 );
@@ -276,7 +276,7 @@ const sendHint = computed(
       :attachments="draft.attachments"
       :offers="shownOffers"
       :restoring="restoring"
-      :events="events"
+      :events="facts"
       :send-choice="sendChoice"
       @restore="restore"
       @dismiss="store.dismissDraft(session, $event)"
