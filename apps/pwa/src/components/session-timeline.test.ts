@@ -131,6 +131,106 @@ test('scrolled up into the run, it stays flat with its open detail until the tai
   expect(el.scrollTop).toBe(1000);
 });
 
+// The status bar gains a line once the box answers, between a session's cached rows and the ones
+// its sync brings, and a phone's keyboard opens: either takes room from the timeline with no
+// scroll, so the operator is still at the end and is kept there.
+const atTheEnd = async () => {
+  const rows = trailing();
+  const wrapper = mountTimeline(rows);
+  const el = fakeScroller.pin(wrapper.find<HTMLElement>('.timeline').element);
+  await fakeScroller.scrollTo(el, 800);
+  const land = async (): Promise<void> => {
+    await wrapper.setProps({ rows: [...rows, landed()] });
+    await flushPromises();
+  };
+  return { wrapper, el, land };
+};
+
+test('rows landing after the timeline lost room at its end are followed', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 100);
+  await land();
+  expect(wrapper.find('.new-activity').exists()).toBe(false);
+  expect(wrapper.emitted('trim')).toHaveLength(1);
+  expect(el.scrollTop).toBe(1000);
+});
+
+test('scrolled up after the timeline lost room, the view stays put', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 100);
+  await fakeScroller.scrollTo(el, 760);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(wrapper.emitted('trim')).toBeUndefined();
+  expect(el.scrollTop).toBe(760);
+});
+
+// Back at the end of the smaller viewport, the room it once had no longer counts.
+test('scrolled to the new end and up again by less than the room lost, the view stays put', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 100);
+  await fakeScroller.scrollTo(el, 900);
+  await fakeScroller.scrollTo(el, 850);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(el.scrollTop).toBe(850);
+});
+
+// Nor does the part of it they have scrolled back over.
+test('scrolled down part of the room lost and up again, the view stays put', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 50);
+  await fakeScroller.scrollTo(el, 910);
+  await fakeScroller.scrollTo(el, 820);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(wrapper.emitted('trim')).toBeUndefined();
+  expect(el.scrollTop).toBe(820);
+});
+
+test('content opened after scrolling down part of the room lost is not scrolled past', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 50);
+  await fakeScroller.scrollTo(el, 900);
+  fakeScroller.resize(el, 'scrollHeight', 1100);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(el.scrollTop).toBe(900);
+});
+
+// As a session opens: the jump to its end, then the lost room, before any scroll event.
+test('room lost straight after a jump to the end is still the end', async () => {
+  const rows = trailing();
+  const wrapper = mountTimeline(rows);
+  const el = fakeScroller.pin(wrapper.find<HTMLElement>('.timeline').element);
+  await wrapper.vm.jump();
+  el.scrollTop = 800;
+  fakeScroller.resize(el, 'clientHeight', 100);
+  await wrapper.setProps({ rows: [...rows, landed()] });
+  await flushPromises();
+  expect(wrapper.find('.new-activity').exists()).toBe(false);
+  expect(el.scrollTop).toBe(1000);
+});
+
+test('coming back down short of the end after the timeline lost room, the view stays put', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'clientHeight', 100);
+  await fakeScroller.scrollTo(el, 0);
+  await fakeScroller.scrollTo(el, 820);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(el.scrollTop).toBe(820);
+});
+
+// A tool's detail opened in the last row is being read: that is growth, not lost room.
+test('content opened at the end is not scrolled past when rows land', async () => {
+  const { wrapper, el, land } = await atTheEnd();
+  fakeScroller.resize(el, 'scrollHeight', 1100);
+  await land();
+  expect(wrapper.find('.new-activity').text()).toBe('1 new');
+  expect(el.scrollTop).toBe(800);
+});
+
 // A clear landing while scrolled up takes the operator to it (ADR 0034): the parent's window
 // opens at the marker, so the rows' top moves forward; that is a jump, not a "new" pill, and
 // the hold lifts with it.

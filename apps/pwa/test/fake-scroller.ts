@@ -1,6 +1,7 @@
 // happy-dom has no layout, so a scrolling element's geometry is pinned by hand for tests of
 // tail-following: a 1000 px log in a 200 px viewport, `scrollTop` writable so a component's
-// jumps show up, and a `scrollTo` that fires the `scroll` event a real scroll would.
+// jumps show up, a `scrollTo` that fires the `scroll` event a real scroll would, and a `resize`
+// of the viewport or the content that, as in a browser, fires none.
 
 import { flushPromises } from '@vue/test-utils';
 
@@ -17,4 +18,12 @@ const scrollTo = async (el: HTMLElement, top: number): Promise<void> => {
   await flushPromises();
 };
 
-export const fakeScroller: { pin: typeof pin; scrollTo: typeof scrollTo } = { pin, scrollTo };
+const resize = (el: HTMLElement, side: 'clientHeight' | 'scrollHeight', value: number): void => {
+  Object.defineProperty(el, side, { value, configurable: true });
+};
+
+export const fakeScroller: {
+  pin: typeof pin;
+  scrollTo: typeof scrollTo;
+  resize: typeof resize;
+} = { pin, scrollTo, resize };
