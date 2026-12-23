@@ -3,6 +3,7 @@ import { attachment } from '@flux/protocol';
 
 import { DaemonError } from './daemon-error.ts';
 import { nudgeTexts } from './nudge-texts.ts';
+import type { RefComment } from './render-refs.ts';
 import type { Context } from './supervisor-context.ts';
 import type { AttachedRecord, Reply, RideAlong, SendFrom } from './supervisor-types.ts';
 import { turnProvenance } from './turn-provenance.ts';
@@ -49,7 +50,8 @@ const rideOf = (
 // A write as the supervisor's `send` takes it.
 export interface Outgoing {
   text: string;
-  refs: CodeRef[];
+  // The review comments sent with it; the row logs their refs and ids, the prompt their words too.
+  comments: RefComment[];
   commentIds: string[];
   reply: Reply | null;
   attachments: AttachedRecord[];
@@ -65,7 +67,7 @@ export interface Outgoing {
 // the manager's.
 const payloadOf = (out: Outgoing, deferred: boolean) => ({
   text: out.text,
-  ...(out.refs.length === 0 ? {} : { refs: out.refs }),
+  ...(out.comments.length === 0 ? {} : { refs: out.comments.map((c) => c.ref) }),
   ...(out.commentIds.length === 0 ? {} : { commentIds: out.commentIds }),
   ...(out.reply === null ? {} : { replyTo: out.reply.seq }),
   ...(out.attachments.length === 0 ? {} : { attachments: logged(out.attachments) }),
