@@ -212,7 +212,10 @@ defineExpose({ jump: tail.jump, reset: tail.reset, keep });
   flex-direction: column;
 }
 
+/* Positioned, so the `.visually-hidden` labels of a report's Markdown (base.css, absolute)
+   scroll and clip with the rows rather than lengthening the screen around them. */
 .timeline {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

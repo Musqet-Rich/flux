@@ -319,7 +319,10 @@ const quoteLine = computed(
   color: var(--warn);
 }
 
+/* Positioned, so the `.visually-hidden` labels of a report's Markdown (base.css, absolute) scroll
+   and clip in here rather than lengthening the chat below its last row. */
 .detail {
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);

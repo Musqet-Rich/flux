@@ -192,7 +192,7 @@ const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   });
   await parts.control.close();
   await parts.supervisors.closeAll();
-  // The unread seqs a turn kept in memory (attention-row.ts) survive a stop or a self-update.
+  // The unread seqs and lines a turn kept in memory (attention-row.ts) survive a stop or a self-update.
   parts.services.attention.flush();
   parts.services.close();
   state.lock?.release();

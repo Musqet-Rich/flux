@@ -11,6 +11,9 @@ test.each([
   ],
   ['> 1. Go on item 2', '1. Go on item 2'],
   ['## Only a heading', 'Only a heading'],
+  ['edit `apps/**/*.ts` now, 2 ** 3', 'edit apps/**/*.ts now, 2 ** 3'],
+  ['**Merged `abc`.** Next.', 'Merged abc. Next.'],
+  ['```ts\r\nconst a = 1;\r\n```\r\n', 'const a = 1;'],
   ['Keep a * b, snake_case and #12.', 'Keep a * b, snake_case and #12.'],
 ])('%j reads as %j', (text, line) => {
   expect(replyLine(text)).toBe(line);

@@ -25,6 +25,8 @@ export interface Stack {
   agentStdin: string;
   // The daemon's SQLite file, the event log the timeline is checked against.
   database: string;
+  // The daemon's shared folder (ADR 0063 § 9) at its default, under the isolated home. Not created.
+  sharedFolder: string;
   stop: () => Promise<void>;
 }
 
@@ -183,6 +185,7 @@ export const startStack = async (label: string, fixture = defaultFixture): Promi
     pair: () => pair(daemonEnv),
     agentStdin,
     database: join(dataDir, 'flux.sqlite'),
+    sharedFolder: join(dir, '.flux', 'files'),
     stop: async () => {
       await daemon.stop();
       await relay.stop();

@@ -149,8 +149,8 @@ const interrupt = (ctx: HandlerContext, session: string): Promise<Record<string,
   return Promise.resolve({});
 };
 
-// The session list as a device gets it: the unread seqs a running turn kept in memory written
-// first (attention-row.ts), so a reconnect counts what it missed.
+// The session list as a device gets it: the unread seqs and lines a running turn kept in
+// memory written first (attention-row.ts), so a reconnect shows what it missed.
 const listed = (ctx: HandlerContext): SessionSummary[] => {
   ctx.attention?.flush();
   return ctx.sessions.list();

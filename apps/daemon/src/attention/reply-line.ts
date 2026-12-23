@@ -7,22 +7,28 @@ import { clipLine } from '../clip-line.ts';
 // Enough of the reply to fill the line, so a long one costs no more than a short one.
 const start = 2000;
 
+// Bold and code only as pairs, so a glob in a code span or a lone `**` keeps its stars.
 const plain = (line: string): string =>
   line
     .replace(/^[\s>]*(?:#{1,6}\s|[-*+]\s)?/u, '')
-    .replaceAll(/\*\*|`/gu, '')
+    .replaceAll(
+      /`([^`]*)`|\*\*(\S[^*]*)\*\*/gu,
+      (_, code?: string, bold?: string) => code ?? (bold ?? '').replaceAll('`', ''),
+    )
     .replaceAll(/\[([^[\]]*)\]\([^()]*\)/gu, '$1')
     .trim();
 
-const isMarks = (line: string): boolean => /^\s*(?:```.*|[-*_=\s]*)$/u.test(line);
+// A code fence, a rule, or a table's or heading's underline.
+const isMarks = (line: string): boolean => /^(?:(?:```|~~~).*|[-*_=|:\s]*)$/u.test(line);
 
 // Null when the reply has no words, so the row keeps the line it had.
 export const replyLine = (text: string): string | null => {
   const lines = text
     .slice(0, start)
     .split('\n')
+    .map((line) => line.trim())
     .filter((line) => !isMarks(line));
-  const body = lines.findIndex((line) => !/^\s*#{1,6}\s/u.test(line));
+  const body = lines.findIndex((line) => !/^#{1,6}\s/u.test(line));
   const words = lines
     .slice(Math.max(body, 0))
     .map((line) => plain(line))

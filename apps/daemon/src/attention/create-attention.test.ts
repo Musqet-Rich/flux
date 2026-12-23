@@ -431,3 +431,14 @@ test('an operator write mid-turn sends the reply held in memory', () => {
   t.attention.operatorWrote('p');
   expect(t.frames.at(-1)).toMatchObject({ session: 'p', lastStatus: 'Still stuck.' });
 });
+
+test('a session given a parent keeps its last line until it reports', () => {
+  const t = attentionHarness();
+  t.append('p', 'msg.assistant', { text: 'On my own.' });
+  t.db.exec("UPDATE sessions SET parent = 'm' WHERE session = 'p'");
+  t.append('p', 'msg.assistant', { text: 'Working.' });
+  t.state('p', 'idle');
+  expect(t.summary('p').lastStatus).toBe('On my own.');
+  t.append('p', 'report', { kind: 'done', status: 'PR open', needs: 'none', next: '' });
+  expect(t.summary('p').lastStatus).toBe('PR open');
+});
