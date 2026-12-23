@@ -85,10 +85,13 @@ const deliver = async (
   const { link } = i;
   // The message takes every comment pending on the box, so the log is brought up to date first:
   // one not opened, still on its first sync or behind after an outage would leave some out.
-  if (!(await boxLink.attempt(i, () => sessionLogs.open(i, session)))) return false;
+  let commentIds: string[] = [];
+  const read = await boxLink.attempt(i, async () => {
+    commentIds = await sessionLogs.pendingIds(i, session);
+  });
+  if (!read) return false;
   // Another daemon opened meanwhile (ADR 0037): the message is not for it.
   if (i.link !== link) return false;
-  const commentIds = sessionLogs.pendingIds(i, session);
   // Of the files there when it was sent, those not taken off since.
   const attachments = files.ready(draft).filter((id) => taken.includes(id));
   const params = {

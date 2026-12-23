@@ -51,11 +51,15 @@ const heldFirstPage = (requests: number[], boxLog: FluxEvent[]) => {
 // pages already on the wire may predate whatever prompted it.
 test('pages until complete and coalesces concurrent syncs of one session', async () => {
   const requests: number[] = [];
-  const sync = syncSession(fakeCall(requests));
-  const log = createSessionLog('s', [at(1)]);
+  const landed: number[] = [];
+  const sync = syncSession(fakeCall(requests), ({ lastSeq }) => {
+    landed.push(lastSeq());
+  });
+  const log = createSessionLog('s', 1);
   await Promise.all([sync(log), sync(log)]);
   expect(log.lastSeq()).toBe(5);
   expect(requests).toEqual([1, 3, 5]);
+  expect(landed).toEqual([3, 5, 5]);
   await sync(log);
   expect(requests).toEqual([1, 3, 5, 5]);
 });

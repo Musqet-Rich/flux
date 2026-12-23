@@ -5,12 +5,12 @@ import { ClientError } from '../client/client-error.ts';
 import type { Connection, ConnectionOptions } from '../client/create-connection.ts';
 import { syncSession } from '../client/sync-session.ts';
 import { deviceChoices } from './device-choices.ts';
-import { logCache } from './log-cache.ts';
+import { logLive } from './log-live.ts';
 import type { Pairing } from './pairings.ts';
 import { pairings } from './pairings.ts';
 import { sessionFrames } from './session-frames.ts';
 import { storeErrors } from './store-errors.ts';
-import type { ErrorKind, LogView, SessionLog, StoreInternals } from './store-state.ts';
+import type { ErrorKind, SessionLog, StoreInternals } from './store-state.ts';
 
 // The store's side of the connection (architecture.md § Sync model): what to do when the channel
 // comes up, when an event or delta arrives, and when a call fails. Everything here mutates
@@ -86,8 +86,7 @@ const attempt = async (i: StoreInternals, action: () => Promise<unknown>): Promi
 // Pulls a log up to date; a no-op while offline because reconnecting syncs every open log.
 const syncLog = async (i: StoreInternals, log: SessionLog): Promise<void> => {
   if (i.sync === null || i.connection?.status() !== 'connected') return;
-  await i.sync(log);
-  logCache.publish(i, log);
+  await logLive.sync(i, log, i.sync);
 };
 
 const refreshSessions = (i: StoreInternals): Promise<void> => {
@@ -194,7 +193,7 @@ const afterConnect = async (i: StoreInternals): Promise<void> => {
   // Push is on offer once the box has a key, unless this page can never subscribe.
   const offerPush = i.vapidPublicKey !== null && i.options.subscribePush !== undefined;
   if (i.state.push === 'unavailable' && offerPush) i.state.push = 'off';
-  await Promise.all([...i.logs.values()].map((log) => syncLog(i, log)));
+  await Promise.all([...i.logs.values()].map(({ log }) => syncLog(i, log)));
   await enablePush(i, false);
   // With a sound chosen the device needs the box's "Notify me when" settings to know which
   // events to ring for, and another device may have changed them since the last connect; until
@@ -239,41 +238,13 @@ const onEvent = (i: StoreInternals, event: FluxEvent, alert: boolean): void => {
   const wasRunning = i.state.sessions.find((s) => s.session === event.session)?.state === 'running';
   deviceChoices.sound.onEvent(i, event, wasRunning, alert);
   patchSummary(i, event);
-  const log = i.logs.get(event.session);
+  if (logLive.onEvent(i, event) !== 'gap') return;
+  const log = i.logs.get(event.session)?.log;
   if (log === undefined) return;
-  // A turn that ends mid-thought (interrupt, crash) never sends the block's stop.
-  if (
-    fluxEvent.isKnown(event) &&
-    event.type === 'session.state' &&
-    event.payload.state !== 'running'
-  ) {
-    const view = i.state.logs[event.session];
-    if (view !== undefined) view.thinking = null;
-  }
-  const receipt = log.receive(event);
-  if (receipt === 'applied') logCache.publish(i, log);
-  else if (receipt === 'gap') {
-    const link = i.link;
-    void syncLog(i, log).catch((error: unknown) => {
-      reportFor(i, link, error);
-    });
-  }
-};
-
-// Signals about a session that are shown, not logged (protocol.md § 6). Text arriving ends
-// the thinking indicator even without the block's stop, since the reply is what it was for.
-const onNotice = (view: LogView, data: Ephemeral): void => {
-  if (data.type === 'agent.thinking') {
-    view.thinking = data.active
-      ? { estimatedTokens: data.estimatedTokens ?? view.thinking?.estimatedTokens ?? null }
-      : null;
-  } else if (data.type === 'agent.context') {
-    view.context = { tokens: data.tokens, window: data.window ?? null };
-  } else if (data.type === 'vcs.changed') {
-    view.changes += 1;
-  } else if (data.type === 'delta' && data.text !== '') {
-    view.thinking = null;
-  }
+  const link = i.link;
+  void syncLog(i, log).catch((error: unknown) => {
+    reportFor(i, link, error);
+  });
 };
 
 // The runner's client scrollback is bounded (ADR 0026): a run keeps at most this much text, so a
@@ -316,7 +287,7 @@ const onContext = (
     if (contextTokens === undefined) Reflect.deleteProperty(summary, 'contextTokens');
     else summary.contextTokens = contextTokens;
   }
-  const view = i.state.logs[session];
+  const view = logLive.viewOf(i, session);
   if (view === undefined) return;
   view.context =
     contextTokens === undefined
@@ -402,12 +373,7 @@ const onEphemeral = (i: StoreInternals, data: Ephemeral, alert: boolean): void =
     sessionFrames.on(i, data);
     return;
   }
-  const log = i.logs.get(data.session);
-  const view = i.state.logs[data.session];
-  if (log === undefined || view === undefined) return;
-  log.delta(data);
-  view.streaming = log.streaming();
-  onNotice(view, data);
+  logLive.onSignal(i, data.session, data);
 };
 
 const onStatus = (i: StoreInternals, status: StoreInternals['state']['status']): void => {
@@ -465,7 +431,9 @@ const adopt = async (i: StoreInternals, connection: Connection, link: object): P
   await deviceChoices.load(i);
   i.connection = connection;
   i.link = link;
-  i.sync = syncSession(connection.call);
+  i.sync = syncSession(connection.call, (log) => {
+    logLive.landed(i, log);
+  });
   i.state.status = connection.status();
 };
 

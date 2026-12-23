@@ -55,10 +55,10 @@ test('main lists top-level rows and hides the types that show elsewhere', () => 
 const many = (from: number, to: number): FluxEvent[] =>
   Array.from({ length: to - from + 1 }, (_, i) => event(from + i, 'msg.assistant', { text: '' }));
 
-// The window is a count of rows left out at the top: `trim` sets it to keep the last 300,
-// new rows grow the timeline until the next trim, Show earlier takes 200 off it, and `reveal`
+// The window starts at a row: `trim` sets it to keep the last 300, as the log landing does,
+// new rows grow the timeline until the next trim, Show earlier moves it back 200, and `reveal`
 // takes it down to a given row.
-test('the window holds its top edge until trimmed, widened by a page or to a row', () => {
+test('the window holds its top edge until trimmed, widened by a page or to a row', async () => {
   // Reactive, as the store's log is, so a push reaches the computed rows.
   const events = reactive(many(1, 350));
   const chat = timelineOf(() => events);
@@ -66,23 +66,21 @@ test('the window holds its top edge until trimmed, widened by a page or to a row
     chat.timeline.value.length,
     chat.timeline.value[0]?.seq,
   ];
-  expect(seqs()).toEqual([350, 1]);
-  chat.trim();
-  expect(chat.earlier.value).toBe(50);
+  expect(chat.earlier.value).toBe(true);
   expect(seqs()).toEqual([300, 51]);
   events.push(...many(351, 360));
   expect(seqs()).toEqual([310, 51]);
   chat.trim();
   expect(seqs()).toEqual([300, 61]);
-  chat.reveal(61);
+  await chat.reveal(61);
   expect(seqs()).toEqual([300, 61]);
-  chat.reveal(999);
+  await chat.reveal(999);
   expect(seqs()).toEqual([300, 61]);
-  chat.reveal(40);
+  await chat.reveal(40);
   expect(seqs()).toEqual([321, 40]);
-  chat.showEarlier();
+  await chat.showEarlier();
   expect(seqs()).toEqual([360, 1]);
-  expect(chat.earlier.value).toBe(0);
+  expect(chat.earlier.value).toBe(false);
   chat.trim();
   chat.select(null);
   expect(seqs()).toEqual([300, 61]);
@@ -90,10 +88,10 @@ test('the window holds its top edge until trimmed, widened by a page or to a row
   events.push(...many(361, 900));
   chat.trim();
   expect(seqs()).toEqual([300, 601]);
-  chat.showEarlier();
-  expect(chat.earlier.value).toBe(400);
+  await chat.showEarlier();
+  expect(chat.earlier.value).toBe(true);
   expect(seqs()).toEqual([500, 401]);
-  chat.showEarlier();
+  await chat.showEarlier();
   expect(seqs()).toEqual([700, 201]);
   // A chat with fewer rows than the window shows them all; the count is clamped to the rows.
   chat.select('call-1');
@@ -105,7 +103,7 @@ test('the window holds its top edge until trimmed, widened by a page or to a row
 // A cleared context is where main's window opens (ADR 0034): the marker is its first row, a
 // clear landing moves the edge down to it, Show earlier and `reveal` still reach past it, and
 // the next trim puts the edge back on it. A task's chat has no markers and is unaffected.
-test('the window opens at the last Context cleared marker and Show earlier reaches past it', () => {
+test('the window opens at the last Context cleared marker and Show earlier reaches past it', async () => {
   const events = reactive([
     ...many(1, 5),
     event(6, 'session.cleared', {}),
@@ -115,12 +113,12 @@ test('the window opens at the last Context cleared marker and Show earlier reach
   const chat = timelineOf(() => events);
   const seqs = (): number[] => chat.timeline.value.map((e) => e.seq);
   expect(seqs()).toEqual([6, 7, 8, 9]);
-  expect(chat.earlier.value).toBe(5);
-  chat.showEarlier();
+  expect(chat.earlier.value).toBe(true);
+  await chat.showEarlier();
   expect(seqs()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
   chat.trim();
   expect(seqs()).toEqual([6, 7, 8, 9]);
-  chat.reveal(3);
+  await chat.reveal(3);
   expect(seqs()).toEqual([3, 4, 5, 6, 7, 8, 9]);
   events.push(event(11, 'session.cleared', {}), event(12, 'msg.user', { text: 'fresh' }));
   expect(seqs()).toEqual([11, 12]);
@@ -135,7 +133,7 @@ test('a log arriving after mount with a marker in it opens at the marker', () =>
   expect(chat.timeline.value).toEqual([]);
   events.push(...many(1, 3), event(4, 'session.cleared', {}), ...many(5, 6));
   expect(chat.timeline.value.map((e) => e.seq)).toEqual([4, 5, 6]);
-  expect(chat.earlier.value).toBe(3);
+  expect(chat.earlier.value).toBe(true);
 });
 
 test('a marker further back than the window keeps the window at its size', () => {
@@ -143,7 +141,7 @@ test('a marker further back than the window keeps the window at its size', () =>
   const chat = timelineOf(() => events);
   chat.trim();
   expect(chat.timeline.value.length).toBe(300);
-  expect(chat.earlier.value).toBe(100);
+  expect(chat.earlier.value).toBe(true);
 });
 
 // ADR 0042 § 20: a held message reads as held until the box delivers or drops it, kept up as the

@@ -2,6 +2,7 @@ import type { DOMWrapper, VueWrapper } from '@vue/test-utils';
 import { flushPromises, mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 
+import type { Handlers } from '../../test/fake-relay.ts';
 import type { PairedStore } from '../../test/paired-store.ts';
 import { pairedStore } from '../../test/paired-store.ts';
 import { rowText } from '../../test/row-text.ts';
@@ -60,8 +61,10 @@ const heading = (item: DOMWrapper<Element>): string =>
   item.find('summary').exists() ? item.find('summary').text() : rowText(item);
 
 // A session whose agent has spawned one subagent that has done one thing so far.
-const withSubagent = async (): Promise<{ box: PairedStore; wrapper: VueWrapper }> => {
-  const box = await pairedStore([]);
+const withSubagent = async (
+  handlers: Handlers = {},
+): Promise<{ box: PairedStore; wrapper: VueWrapper }> => {
+  const box = await pairedStore([], handlers);
   const { store, relay, event } = box;
   const wrapper = mount(SessionView, { props: { store, session: 's1' } });
   await until(() => store.state.logs['s1'] !== undefined);
@@ -175,5 +178,27 @@ test('the strip folds to one line for this session only, and opens again', async
   await flushPromises();
   expect(stripRows(wrapper)).toEqual(['main', 'Explore List files']);
   expect(wrapper.find('.agents .fold').attributes('aria-expanded')).toBe('true');
+  store.stop();
+});
+
+// The composer is gone by the time the box answers, so it cannot say so itself.
+test("a reply sent as a subagent's chat opens does not stay on the composer", async () => {
+  const { box, wrapper } = await withSubagent({ 'agent.send': () => ({ seq: 8 }) });
+  const { store, relay, event } = box;
+  await relay.emit(event(7, 'msg.assistant', { text: 'A or B?' }));
+  await until(() => store.state.logs['s1']?.lastSeq === 7);
+  await flushPromises();
+  await wrapper.find('.assistant .trigger').trigger('click');
+  await wrapper.findAll('.assistant [role="menuitem"]')[1]?.trigger('click');
+  await wrapper.find('textarea').setValue('B');
+  await wrapper.find('form.row').trigger('submit');
+  await wrapper.findAll('.agents .row')[1]?.trigger('click');
+  expect(wrapper.find('.composer').exists()).toBe(false);
+  await until(() => box.calls('agent.send').length === 1);
+  await until(() => store.composer('s1').sending === undefined);
+  await flushPromises();
+  await wrapper.findAll('.agents .row')[0]?.trigger('click');
+  expect(wrapper.find('.composer').exists()).toBe(true);
+  expect(wrapper.find('.composer .reply').exists()).toBe(false);
   store.stop();
 });

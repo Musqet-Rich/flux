@@ -196,10 +196,10 @@ test('opens a session from the cache, syncs it, then applies live events and del
   await storage.set('log:s1:0', [boxLog[0]]);
   await storage.set('log:s2:0', 'garbage');
   await store.pair('https://relay.example', link());
-  await store.open('s1');
   await store.open('s2');
-  expect(store.state.logs['s1']?.events).toEqual(boxLog);
   expect(store.state.logs['s2']?.events).toEqual([]);
+  await store.open('s1');
+  expect(store.state.logs['s1']?.events).toEqual(boxLog);
   await relay.ephemeral({ type: 'delta', session: 's1', forSeq: 3, text: 'wor' });
   await until(() => store.state.logs['s1']?.streaming === 'wor');
   const reply = ev(3, 'msg.assistant', { text: 'world' });

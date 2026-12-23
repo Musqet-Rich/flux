@@ -33,7 +33,10 @@ const focusHint = useFocusChord(
 );
 
 const log = computed(() => props.store.state.logs[props.session]);
-const chat = useSessionTimeline(() => log.value);
+const chat = useSessionTimeline(
+  () => log.value,
+  (before, to) => props.store.older(props.session, before, to),
+);
 const {
   facts,
   strip,
@@ -41,6 +44,7 @@ const {
   task,
   timeline,
   earlier,
+  loading,
   awaitingCompaction,
   reply,
   quoteOf,
@@ -91,6 +95,11 @@ const pick = (seq: number): void => {
   if (onMain.value) startReply(seq);
 };
 
+// A reply sent has used its target, unless the screen is on another by now.
+const replied = (session: string, seq: number): void => {
+  if (session === props.session && reply.value?.seq === seq) cancelReply();
+};
+
 // Landing at the tail is also when the window is cut back to size: rows the operator has read
 // past need not stay in the DOM, and cutting them above the viewport is invisible because the
 // jump sets the scroll from the end once the DOM has changed.
@@ -128,6 +137,8 @@ const onKey = (event: KeyboardEvent): void => {
   interrupt();
 };
 
+// Rows read in above an operator at the tail push it down; the end is kept.
+watch(chat.filled, keep, { flush: 'post' });
 onMounted(() => {
   window.addEventListener('keydown', onKey);
   void props.store.open(props.session);
@@ -187,6 +198,8 @@ watch(
       ref="list"
       :rows="timeline"
       :earlier="earlier"
+      :loading="loading"
+      :reveal="chat.reveal"
       :quote-of="quoteOf"
       :held-of="heldOf"
       :self-of="selfOf"
@@ -201,7 +214,6 @@ watch(
       @reply="pick"
       @earlier="chat.showEarlier"
       @trim="chat.trim"
-      @reveal="chat.reveal"
       @catch-up="catchUp"
     />
     <Composer
@@ -211,6 +223,7 @@ watch(
       :session="session"
       :comments="comments"
       :reply="reply"
+      :replied="replied"
       :hint="focusHint"
       :busy="busy"
       :offers="offers"

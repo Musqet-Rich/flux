@@ -143,6 +143,17 @@ const retry = (i: StoreInternals, session: string, key: string): void => {
   void run(i, session, entry);
 };
 
+// What is left of the composer's text once `sent` has gone: what was typed after it, or with a
+// dropped write `restored` meanwhile (dropped-drafts.ts), what now sits above it. Text that only
+// begins with the same letters ("no" sent, "not yet" there now) is another message, kept whole.
+const without = (text: string, sent: string, restored: boolean): string => {
+  const ended = text.trimEnd();
+  if (restored && ended.endsWith(`\n${sent}`)) return ended.slice(0, -sent.length).trimEnd();
+  const begun = text.trimStart();
+  const rest = begun.slice(sent.length);
+  return begun.startsWith(sent) && !/^[\p{L}\p{N}]/u.test(rest) ? rest.trimStart() : text;
+};
+
 // The message went: its text and files are done with, the previews released. What was typed or
 // added while it was on its way was not in it, and stays for the next one.
 const clear = (draft: ComposerDraft, i: StoreInternals, sent: SentDraft): void => {
@@ -152,10 +163,7 @@ const clear = (draft: ComposerDraft, i: StoreInternals, sent: SentDraft): void =
     if (entry.preview !== null) URL.revokeObjectURL(entry.preview);
   }
   draft.attachments = draft.attachments.filter((a) => !gone.includes(a));
-  const text = draft.text.trim();
-  if (text.startsWith(sent.text)) draft.text = text.slice(sent.text.length).trimStart();
-  // A dropped write restored meanwhile sits above it (dropped-drafts.ts).
-  else if (text.endsWith(`\n${sent.text}`)) draft.text = text.slice(0, -sent.text.length).trimEnd();
+  draft.text = without(draft.text, sent.text, draft.draftOf !== sent.draftOf);
   if (draft.draftOf === sent.draftOf) Reflect.deleteProperty(draft, 'draftOf');
 };
 

@@ -32,7 +32,8 @@ const mountTimeline = (rows: FluxEvent[]): VueWrapper<InstanceType<typeof Sessio
   mount(SessionTimeline, {
     props: {
       rows,
-      earlier: 0,
+      earlier: false,
+      reveal: () => Promise.resolve(true),
       quoteOf: () => null,
       thumbs: {},
       fetchFile: () => Promise.resolve(new Blob([])),
