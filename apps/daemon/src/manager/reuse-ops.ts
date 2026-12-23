@@ -15,7 +15,9 @@ import { unfinishedWork } from './unfinished-work.ts';
 export interface ReuseSources {
   git: () => Pick<GitService, 'status'>;
   log: Pick<EventLog, 'prHistory'>;
-  prPoller: Pick<PrPoller, 'known' | 'watch' | 'refresh'> & { cache: Pick<PrCache, 'state'> };
+  prPoller: Pick<PrPoller, 'known' | 'watch' | 'refresh' | 'settle'> & {
+    cache: Pick<PrCache, 'state'>;
+  };
   // How long GitHub has to answer before the send is refused as unchecked; tests shorten it.
   recheckMs?: number;
 }
@@ -60,9 +62,10 @@ const recheck = async (
 
 export const reuseOps = (
   sources: ReuseSources,
-): Required<Pick<ManagerControlOptions, 'unfinished'>> => {
+): Required<Pick<ManagerControlOptions, 'unfinished' | 'settlePrs'>> => {
   const { log, prPoller, recheckMs = defaultRecheckMs } = sources;
   return {
+    settlePrs: (session) => prPoller.settle(session),
     unfinished: (target, caller, refused) =>
       unfinishedWork.causes(
         {

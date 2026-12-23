@@ -39,7 +39,7 @@ const setup = async (options: Setup = {}) => {
     if (causes.length > 0) wake();
     return causes;
   };
-  return { h, check };
+  return { h, check, ops };
 };
 
 test('a PR merged since the last poll clears the send; the merge is logged but wakes no Builder', async () => {
@@ -115,6 +115,54 @@ test('a PR GitHub now refuses to show is named as that, not as open', async () =
   await expect(check()).resolves.toEqual([
     'it published 1 PR GitHub will not show this box, so not confirmed merged or closed: o/r#7',
   ]);
+});
+
+test('an archived Builder revived and cleared over its merge is not woken by the next poll', async () => {
+  const { h, check, ops } = await setup();
+  h.sessions.setArchived('s1', true);
+  await h.poller.tick();
+  h.github.set(key, { state: 'MERGED' });
+  await expect(check()).resolves.toEqual([]);
+  // The revive watches its PRs again (session-lifecycle.ts).
+  h.sessions.setArchived('s1', false);
+  for (const event of h.log.prHistory('s1')) h.poller.observe(event);
+  const wake = ops.settlePrs('s1');
+  await h.poller.tick();
+  expect(h.told).toEqual([]);
+  expect(h.changes('s1')).toMatchObject([{ change: 'merged' }]);
+  // The clear failed after all.
+  wake();
+  expect(h.told).toMatchObject([['s1', [{ change: 'merged' }]]]);
+});
+
+test('checks asked for while a read is out share the next read, each keeping its own news', async () => {
+  const { h } = await setup();
+  h.publish('s2', 'o/r', 8);
+  h.github.set('o/r#8', { state: 'MERGED' });
+  const answer = h.github.stall();
+  const first = h.poller.refresh([ref], 's1');
+  const eight = { ...ref, number: 8 };
+  const rest = [h.poller.refresh([eight], 's2'), h.poller.refresh([ref], 's1')];
+  answer();
+  await first;
+  const [second] = await Promise.all(rest);
+  expect(h.github.queries).toHaveLength(3);
+  expect(h.told).toEqual([]);
+  second?.wake();
+  expect(h.told).toMatchObject([['s2', [{ change: 'merged', number: 8 }]]]);
+});
+
+test('a daemon that starts stopping during the read refuses the send', async () => {
+  const { h, check } = await setup();
+  h.github.set(key, { state: 'MERGED' });
+  const answer = h.github.stall();
+  const causes = check();
+  await vi.waitFor(() => {
+    expect(h.github.queries).toHaveLength(2);
+  });
+  h.poller.halt();
+  answer();
+  await expect(causes).resolves.toEqual([expect.stringContaining('the daemon is stopping')]);
 });
 
 test('a PR GitHub would not show is asked about again, so restored access clears the send', async () => {

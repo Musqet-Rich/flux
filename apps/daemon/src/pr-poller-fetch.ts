@@ -25,6 +25,8 @@ export interface PrPollerFetchOptions {
   live: (session: string) => boolean;
   // A PR GitHub answered null about without saying it does not exist, and the error type it gave.
   refused?: (ref: PrRef, why: string) => void;
+  // What GitHub last said of a PR, watched or not (pr-known.ts); null when it says there is none.
+  lastState?: (ref: PrRef) => PrState | null | undefined;
   // The PR subscription (ADR 0063 § 7): what one poll told one owner about one PR, once it is in
   // the log, so the owner can be woken (pr-subscription.ts picks what wakes).
   told?: (session: string, changes: PrChanged[]) => void;
@@ -142,8 +144,25 @@ const ask =
       return [...unread, ...asked.filter((ref) => !answered(prPollerRef.key(ref)))];
     }, Promise.resolve([]));
 
+// Logs what is known of each PR one session owns, as a poll would, but leaves the session untold:
+// returns what tells it.
+const settle =
+  (options: PrPollerFetchOptions) =>
+  (session: string): (() => void) => {
+    const news: PrChanged[][] = [];
+    const told = (_session: string, changes: PrChanged[]): void => void news.push(changes);
+    for (const ref of options.cache.refs()) {
+      const state = options.lastState?.(ref) ?? null;
+      if (state !== null) applyOwner({ ...options, told }, ref, session, state);
+    }
+    return () => {
+      for (const changes of news.splice(0)) options.told?.(session, changes);
+    };
+  };
+
 export interface PrPollerFetch {
   poll: () => Promise<number>;
+  settle: (session: string) => () => void;
   refresh: ReturnType<typeof prPollerRefresh>['refresh'];
 }
 
@@ -183,5 +202,5 @@ export const prPollerFetch = (options: PrPollerFetchOptions): PrPollerFetch => {
   const { alone, refresh } = prPollerRefresh(ask(options), (session, changes) => {
     options.told?.(session, changes);
   });
-  return { poll: () => alone(poll), refresh };
+  return { poll: () => alone(poll), refresh, settle: settle(options) };
 };

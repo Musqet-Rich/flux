@@ -30,6 +30,7 @@ const setup = (watched = true) => {
         steps.push(`refresh ${refs.map((ref) => String(ref.number)).join(' ')}`);
         return Promise.resolve({ unread: [], wake: () => {} });
       },
+      settle: () => () => {},
       known: (ref) => sightings.get(ref.number),
       watch: (session, ref) => {
         steps.push(`watch ${session} ${String(ref.number)}`);

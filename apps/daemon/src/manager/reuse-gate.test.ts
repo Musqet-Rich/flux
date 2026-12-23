@@ -58,6 +58,10 @@ const reuseOps = (
     steps.push(`check ${target.session}`);
     return Promise.resolve({ causes, wake: () => void steps.push(`wake ${target.session}`) });
   },
+  settlePrs: (session: string) => {
+    steps.push(`settle ${session}`);
+    return () => void steps.push(`tell ${session}`);
+  },
   unarchiveSession: (session: string) => {
     steps.push(`unarchive ${session}`);
     if (full) throw new DaemonError('conflict', 'session lead already has 8 live Builders');
@@ -169,7 +173,13 @@ test('a fresh send to an archived Builder runs its checks, then unarchives and c
     fresh: true,
     revived: true,
   });
-  expect(steps).toEqual(['check arch', 'unarchive arch', 'clear arch', 'send arch: new task']);
+  expect(steps).toEqual([
+    'check arch',
+    'unarchive arch',
+    'settle arch',
+    'clear arch',
+    'send arch: new task',
+  ]);
 });
 
 test('a fresh send to an archived Builder with unfinished work leaves it archived', async () => {
@@ -301,7 +311,7 @@ const archiveB1 = (sessions: SessionStore): void => {
 test('a Builder archived during the check is revived before it is cleared', async () => {
   const { send, steps } = setup({ during: archiveB1 });
   await expect(send('b1', 'next', true)).resolves.toMatchObject({ fresh: true, revived: true });
-  expect(steps).toEqual(['check b1', 'unarchive b1', 'clear b1', 'send b1: next']);
+  expect(steps).toEqual(['check b1', 'unarchive b1', 'settle b1', 'clear b1', 'send b1: next']);
 });
 
 test('a Builder the operator took up during the check is not cleared', async () => {
@@ -315,4 +325,22 @@ test('a clear that fails tells the Builder the news the check held back', async 
   const { send, steps } = setup({ stuck: true });
   await expect(send('b1', 'next', true)).rejects.toThrow('stuck');
   expect(steps).toEqual(['check b1', 'clear b1', 'wake b1']);
+});
+
+test('a revived Builder whose clear fails is told what was logged at its revive', async () => {
+  const { send, steps } = setup({ stuck: true });
+  await expect(send('arch', 'next', true)).rejects.toThrow('stuck');
+  expect(steps.slice(-3)).toEqual(['clear arch', 'tell arch', 'wake arch']);
+});
+
+const moveB1 = (sessions: SessionStore): void => {
+  sessions.setChain('mgr');
+  sessions.setParent('mgr', 'boss');
+  sessions.setParent('b1', 'other');
+};
+
+test('a Builder moved out of the caller’s reach during the check is not cleared', async () => {
+  const { send, steps } = setup({ during: moveB1 });
+  await expect(send('b1', 'next', true)).rejects.toThrow(/outside your reach/u);
+  expect(steps).toEqual(['check b1', 'wake b1']);
 });

@@ -40,6 +40,9 @@ export interface ManagerControlOptions {
   // A PR not known ended is read from GitHub first, unless the send is `refused` already; one still
   // not ended that nobody watches is watched for `caller`. The gate calls `wake` unless it clears.
   unfinished?: (target: SessionRecord, caller: string, refused: boolean) => Promise<Unfinished>;
+  // Logs what is known of a revived Builder's PRs without waking it (pr-poller.ts `settle`), as it
+  // is about to be cleared; returns what wakes it if it is not.
+  settlePrs?: (session: string) => () => void;
   // The shared rename op (session-lifecycle.ts), logging `session.renamed` with `by`, the manager
   // renaming it, as its audit; returns the title as stored, trimmed.
   renameSession: (session: string, title: string, by: string) => string;

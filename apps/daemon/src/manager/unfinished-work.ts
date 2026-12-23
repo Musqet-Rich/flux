@@ -141,44 +141,71 @@ const has = (refs: PrRef[], ref: PrRef): boolean =>
 
 const doubtful = new Set<Standing>(['open', 'unconfirmed', 'refused']);
 
+// The PRs nobody watched, still not known ended, are watched for the caller.
+const watchLost = (sources: UnfinishedSources, before: Published[], after: Published[]): void => {
+  const lost = before.filter((p) => p.is === 'unconfirmed' || p.is === 'refused').map((p) => p.ref);
+  for (const { ref, is } of after) {
+    if (has(lost, ref) && is !== 'done' && is !== 'refused') sources.watch(ref);
+  }
+};
+
 const look = async (sources: UnfinishedSources, record: SessionRecord) => {
   const changed = await files(sources, record);
   const events = sources.log.prHistory(record.session);
   return { changed: changed.length, events, refs: publishedIn(events) };
 };
 
+type Look = Awaited<ReturnType<typeof look>>;
+
+const standings = (sources: UnfinishedSources, { refs, events }: Look): Published[] =>
+  refs.map((ref) => ({ ref, is: standing(sources, events, ref) }));
+
+const inWords = (
+  sources: UnfinishedSources,
+  changed: number,
+  published: Published[],
+  why = '',
+): string[] => [
+  ...(changed > 0 ? [`its worktree has ${plural(changed, 'uncommitted change')}`] : []),
+  ...words(sources, published, why),
+];
+
 // Everything is looked at again once GitHub has answered: that may take seconds, in which a short
 // turn can have left changes or published another PR.
+const recheckedCauses = async (
+  sources: UnfinishedSources,
+  record: SessionRecord,
+  before: Published[],
+  { unread, why }: Recheck,
+): Promise<string[]> => {
+  const now = await look(sources, record);
+  const doubted = before.filter((p) => doubtful.has(p.is)).map((p) => p.ref);
+  const after = now.refs.map((ref): Published => {
+    if (has(unread, ref)) return { ref, is: 'unread' };
+    return { ref, is: standing(sources, now.events, ref, has(doubted, ref)) };
+  });
+  // Watched only once read, so the caller is not told a merge this check already answers for.
+  watchLost(sources, before, after);
+  return inWords(sources, now.changed, after, why);
+};
+
 const causes = async (sources: UnfinishedSources, record: SessionRecord): Promise<Unfinished> => {
   const first = await look(sources, record);
-  const before = first.refs.map((ref) => ({ ref, is: standing(sources, first.events, ref) }));
+  const before = standings(sources, first);
   const doubted = before.filter((p) => doubtful.has(p.is)).map((p) => p.ref);
   const checked =
     first.changed === 0 && doubted.length > 0 ? await sources.recheck?.(doubted) : undefined;
-  const now =
-    checked === undefined
-      ? first
-      : await look(sources, record).catch((error: unknown) => {
-          checked.wake();
-          throw error;
-        });
-  const after = now.refs.map((ref): Published => {
-    if (checked !== undefined && has(checked.unread, ref)) return { ref, is: 'unread' };
-    const asked = checked !== undefined && has(doubted, ref);
-    return { ref, is: standing(sources, now.events, ref, asked) };
-  });
-  // Watched only once read, so the caller is not told a merge this check already answers for.
-  const unwatched = before
-    .filter((p) => p.is === 'unconfirmed' || p.is === 'refused')
-    .map((p) => p.ref);
-  for (const { ref, is } of after) {
-    if (has(unwatched, ref) && is !== 'done' && is !== 'refused') sources.watch(ref);
+  if (checked === undefined) {
+    watchLost(sources, before, before);
+    return { causes: inWords(sources, first.changed, before), wake: () => {} };
   }
-  const dirty = `its worktree has ${plural(now.changed, 'uncommitted change')}`;
-  return {
-    causes: [...(now.changed > 0 ? [dirty] : []), ...words(sources, after, checked?.why ?? '')],
-    wake: checked?.wake ?? (() => {}),
-  };
+  try {
+    const found = await recheckedCauses(sources, record, before, checked);
+    return { causes: found, wake: checked.wake };
+  } catch (error) {
+    checked.wake();
+    throw error;
+  }
 };
 
 // One value export per file (engineering.md § Code style).

@@ -58,6 +58,10 @@ export interface PrPoller {
   // is the one applied last. What it finds is logged and told as a poll's is, but for `held`, whose
   // news waits for the caller to `wake` it. Rejects when GitHub fails, that news told first.
   refresh: PrPollerFetch['refresh'];
+  // Logs what GitHub last said of a session's PRs without telling it, for a fresh send that revives
+  // its Builder: the PRs it is watched for again would wake it over their old merges. Returns what
+  // tells it after all.
+  settle: PrPollerFetch['settle'];
   // Resolves true when the next poll ends, fetched or failed, and false once the poller has
   // halted (at once after): the Flux PR tools wait on it to read `known` again.
   // A caller whose `signal` aborts is dropped from the list, its promise left unsettled.
@@ -212,7 +216,7 @@ const sighted = (
   cache: PrCache,
   known: PrKnown,
   now: () => string,
-): Pick<PrPollerFetchOptions, 'cache' | 'refused'> => ({
+): Pick<PrPollerFetchOptions, 'cache' | 'refused' | 'lastState'> => ({
   cache: {
     ...cache,
     put: (ref, state) => {
@@ -224,6 +228,7 @@ const sighted = (
       cache.forget(ref);
     },
   },
+  lastState: (ref) => known.get(ref)?.state,
   refused: (ref, why) => {
     known.see(ref, null, now(), why);
   },
@@ -278,6 +283,18 @@ const haltable = (
   },
 });
 
+// Rejects once the poller has halted, a read then in flight too: it logged nothing, so nobody may
+// act on it.
+const refresher =
+  (fetcher: PrPollerFetch, halted: () => boolean): PrPollerFetch['refresh'] =>
+  async (refs, held) => {
+    const stopping = new Error('the daemon is stopping');
+    if (halted()) throw stopping;
+    const read = await fetcher.refresh(refs, held);
+    if (halted()) throw stopping;
+    return read;
+  };
+
 export const prPoller = (options: PrPollerOptions): PrPoller => {
   const { store } = options;
   let halted = false;
@@ -320,8 +337,8 @@ export const prPoller = (options: PrPollerOptions): PrPoller => {
       cache.trim(session, maxAskedPerSession, ref);
     },
     tick: polls.tick,
-    refresh: (refs, held) =>
-      halted ? Promise.reject(new Error('the daemon is stopping')) : fetcher.refresh(refs, held),
+    refresh: refresher(fetcher, () => halted),
+    settle: fetcher.settle,
     polled: polls.polled,
     known: known.get,
     cache,

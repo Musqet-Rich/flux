@@ -1,5 +1,6 @@
 import type { SessionRecord } from '../create-session-store.ts';
 import { DaemonError } from '../daemon-error.ts';
+import { chainScope } from './chain-scope.ts';
 import { compactTarget } from './compact-target.ts';
 import { managerRefusals } from './manager-refusals.ts';
 import type { ManagerControlOptions, ManagerRequest } from './manager-types.ts';
@@ -105,7 +106,13 @@ const enter = async (
   const revived = live !== target;
   if (request.fresh !== true && !clearing) return { live, revived };
   const dropped = heldFrom(options, live.session);
-  const cleared = await options.clearSession(live.session, request.session);
+  const wake = revived ? options.settlePrs?.(live.session) : undefined;
+  const cleared = await options
+    .clearSession(live.session, request.session)
+    .catch((error: unknown) => {
+      wake?.();
+      throw error;
+    });
   return { live, revived, cleared, ...(dropped.length > 0 ? { dropped } : {}) };
 };
 
@@ -128,6 +135,8 @@ const enterFresh = async (
     (await options.unfinished?.(target, request.session, busy.length > 0)) ?? uncheckable;
   try {
     const now = options.sessions.get(target.session);
+    // The caller may have lost it too (ADR 0042 § 2).
+    chainScope.refuse(options.sessions, options.sessions.get(request.session), now, request.type);
     refuseCauses(now, [...(busy.length > 0 ? busy : busyCause(options, now)), ...causes]);
     managerRefusals.operatorActive(options, request.session, now, request.type);
     refuse(options, request, now, clearing);
