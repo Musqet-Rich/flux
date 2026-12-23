@@ -240,7 +240,8 @@ const stop = (event: MouseEvent): void => {
 const ready = computed(() => !blank.value && !sending.value && !uploading.value);
 const key = (event: KeyboardEvent): void => {
   if (nav(event)) return;
-  if (recall.key(event)) {
+  // Not while a message is on its way: its text is what the arrows would put back.
+  if (!sending.value && recall.key(event)) {
     recalled = recall.shown() ?? draft.value.text;
     return;
   }

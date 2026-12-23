@@ -115,6 +115,31 @@ test('what is typed or attached while a send waits is not sent, and stays', asyn
   store.stop();
 });
 
+// `draftOf` tells every device the dropped write was resent, so it goes with the message that
+// was that resend and no other.
+test('a dropped write restored while a send waits is not said to be resent by it', async () => {
+  const hooks = { during: (): void => {} };
+  const { store, calls } = await slowBox(() => {
+    hooks.during();
+  });
+  const draft = store.composer('s1');
+  draft.text = 'please';
+  hooks.during = () => {
+    store.restoreDraft('s1', { seq: 1, text: 'the dropped one', attachments: [], reason: '' });
+  };
+  expect(await store.send('s1', 'please')).toBe(true);
+  expect(draft).toMatchObject({ text: 'the dropped one', draftOf: 1 });
+  hooks.during = () => {
+    Reflect.deleteProperty(draft, 'draftOf');
+  };
+  expect(await store.send('s1', 'the dropped one')).toBe(true);
+  expect(calls('agent.send')).toEqual([
+    { session: 's1', text: 'please', commentIds: ['c1'] },
+    { session: 's1', text: 'the dropped one', commentIds: ['c1'], draftOf: 1 },
+  ]);
+  store.stop();
+});
+
 test('a file taken off while a send waits is not named in it', async () => {
   const hooks = { during: (): void => {} };
   const { store, calls } = await slowBox(() => {

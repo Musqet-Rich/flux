@@ -152,9 +152,11 @@ const clear = (draft: ComposerDraft, i: StoreInternals, sent: SentDraft): void =
     if (entry.preview !== null) URL.revokeObjectURL(entry.preview);
   }
   draft.attachments = draft.attachments.filter((a) => !gone.includes(a));
-  const text = draft.text.trimStart();
+  const text = draft.text.trim();
   if (text.startsWith(sent.text)) draft.text = text.slice(sent.text.length).trimStart();
-  Reflect.deleteProperty(draft, 'draftOf');
+  // A dropped write restored meanwhile sits above it (dropped-drafts.ts).
+  else if (text.endsWith(`\n${sent.text}`)) draft.text = text.slice(0, -sent.text.length).trimEnd();
+  if (draft.draftOf === sent.draftOf) Reflect.deleteProperty(draft, 'draftOf');
 };
 
 // The ids of the draft's attachments ready to go with the next message.
@@ -243,6 +245,7 @@ const leave = (i: StoreInternals, session: string): void => {
 interface SentDraft {
   text: string;
   attachments: string[];
+  draftOf: number | undefined;
 }
 
 export const attachmentActions = (

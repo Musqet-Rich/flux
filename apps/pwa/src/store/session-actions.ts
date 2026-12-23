@@ -81,6 +81,7 @@ const deliver = async (
 ): Promise<boolean> => {
   const draft = files.composer(session);
   const taken = files.ready(draft);
+  const { draftOf } = draft;
   const { link } = i;
   // The message takes every comment pending on the box, so the log is brought up to date first:
   // one not opened, still on its first sync or behind after an outage would leave some out.
@@ -90,7 +91,6 @@ const deliver = async (
   const commentIds = sessionLogs.pendingIds(i, session);
   // Of the files there when it was sent, those not taken off since.
   const attachments = files.ready(draft).filter((id) => taken.includes(id));
-  const { draftOf } = draft;
   const params = {
     session,
     text,
@@ -100,7 +100,7 @@ const deliver = async (
     ...(draftOf === undefined ? {} : { draftOf }),
   };
   const ok = await boxLink.attempt(i, () => boxLink.call(i, 'agent.send', params));
-  if (ok) files.clear(draft, { text, attachments });
+  if (ok) files.clear(draft, { text, attachments, draftOf });
   return ok;
 };
 
