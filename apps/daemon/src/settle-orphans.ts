@@ -1,7 +1,7 @@
 import type { EventLog } from './create-event-log.ts';
 import type { SessionStore } from './create-session-store.ts';
 import { settleAsks } from './settle-asks.ts';
-import type { SelfUpdate } from './self-update-marker.ts';
+import type { SelfUpdate, StoppedSession } from './self-update-marker.ts';
 import { selfUpdateMarker } from './self-update-marker.ts';
 import type { HeldAtStart } from './settle-held-writes.ts';
 import { settleHeldWrites } from './settle-held-writes.ts';
@@ -33,6 +33,9 @@ export interface Settled {
   // What that self-update's marker said: the sessions it stopped, to be told after the start
   // (ADR 0048). Absent after any other start.
   updated?: SelfUpdate;
+  // What the last clean stop stopped (self-update-marker.ts): its sessions are stored idle, since
+  // closing an agent settles it, so `interrupted` never names them. Empty after a crash.
+  stopped?: readonly StoppedSession[];
   // The sessions the start left a manager's `restarted` entry for (ADR 0042 § 12).
   restarted?: string[];
 }
@@ -54,7 +57,11 @@ export const settleOrphans = ({ log, sessions, heldWrites }: SettleOrphansOption
   }
   if (heldWrites === undefined) return settled;
   const updated = selfUpdateMarker.consume(heldWrites.dataDir, heldWrites.now);
+  const stop = selfUpdateMarker.consumeStop(heldWrites.dataDir);
+  // The marker's own record first: a version that writes no `last-stop` may have run since the one
+  // there was written.
+  const stopped = updated?.sessions ?? stop;
   const selfUpdate = updated !== null;
   const resume = settleHeldWrites.settle({ ...heldWrites, log, sessions }, selfUpdate);
-  return { ...settled, resume, selfUpdate, ...(updated === null ? {} : { updated }) };
+  return { ...settled, resume, selfUpdate, stopped, ...(updated === null ? {} : { updated }) };
 };

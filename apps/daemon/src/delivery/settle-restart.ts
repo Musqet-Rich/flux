@@ -1,6 +1,7 @@
 import type { FluxSettings } from '@flux/protocol';
 
 import type { PushMessage } from '../create-notifier.ts';
+import type { StoppedSession } from '../self-update-marker.ts';
 import type { EntriesOptions } from './restart-entries.ts';
 import { restartEntries } from './restart-entries.ts';
 import type { RestartPause } from './restart-pause.ts';
@@ -10,9 +11,10 @@ import type { RestartPause } from './restart-pause.ts';
 // 1. Every entry `in_flight` goes back to `queued` with a failure. (A held `wake` was already
 //    dropped after a self-update, settle-held-writes.ts, so its entries go only once.) An older
 //    box's open `ask` entries were dropped once, by migration 6 (run-migrations.ts).
-// 2. Each session caught mid-turn with routed work tells its nearest live manager
-//    (restart-entries.ts): a `restarted` entry, waking only after a self-update, so a stopped
-//    fleet doesn't restart itself; none with routing off, though the push still names them.
+// 2. Each session caught mid-turn, or whose background tasks a clean stop took, tells its nearest
+//    live manager (restart-entries.ts): a `restarted` entry, waking only after a self-update, so a
+//    stopped fleet doesn't restart itself; none with routing off, though the push still names the
+//    managers. They are all queued before delivery looks, so one wake lists them.
 // 3. After a self-update every manager is looked at, so what is queued goes; a pause a crash left
 //    set stays set, since only the operator lifts it, unless no `chain` manager is left. After any other start the deliveries pause
 //    is set if a `chain` manager exists, and cleared if none does (restart-pause.ts), and one
@@ -29,7 +31,10 @@ export interface RestartOptions extends EntriesOptions {
 
 export interface RestartFacts {
   selfUpdate: boolean;
+  // Stored mid-turn at the start: the last daemon crashed.
   interrupted: readonly string[];
+  // What the last daemon stopped, when it stopped cleanly.
+  stopped: readonly StoppedSession[];
   // The held-write `restarted` push settling made (settle-held-writes.ts), kept back for this one.
   held: readonly PushMessage[];
   now: Date;
@@ -96,7 +101,7 @@ const routingWork = (o: RestartOptions, f: RestartFacts, chain: readonly { sessi
   step('prune', () => o.inbox.prune(new Date(f.now.getTime() - keepMs)), 0);
   const managers = chain.map((s) => s.session);
   const inFlight = step('requeue', () => settleEntries(o, managers), new Set<string>());
-  const interrupted = { sessions: f.interrupted, inFlight };
+  const interrupted = { sessions: f.interrupted, stopped: f.stopped, inFlight };
   const routing = o.settings.getRouting();
   const tell = () => restartEntries.tell(o, interrupted, routing, f.selfUpdate);
   return step('entries', tell, { named: [], restarted: [] });

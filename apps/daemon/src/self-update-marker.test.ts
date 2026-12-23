@@ -82,3 +82,16 @@ test('what in a record is not one is left out', () => {
   writeFileSync(join(dir, 'self-update'), JSON.stringify({ at: '2026-11-30T10:00:00Z' }));
   expect(selfUpdateMarker.consume(dir, at('2026-11-30T10:01:00Z'))).toEqual(bare);
 });
+
+test('a stop leaves what it stopped in a file of its own, read once, never taken for an update', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flux-marker-'));
+  const sessions = [
+    { session: 'a', tasks: [{ description: 'npm test' }], idle: false, running: true },
+  ];
+  selfUpdateMarker.writeStop(dir, at('2026-11-30T10:00:00Z'), sessions);
+  expect(selfUpdateMarker.consume(dir, at('2026-11-30T10:01:00Z'))).toBeNull();
+  expect(selfUpdateMarker.consumeStop(dir)).toEqual(sessions);
+  expect(selfUpdateMarker.consumeStop(dir)).toEqual([]);
+  writeFileSync(join(dir, 'last-stop'), '{not json');
+  expect(selfUpdateMarker.consumeStop(dir)).toEqual([]);
+});

@@ -106,7 +106,8 @@ interface Parts {
   // 0042 §§ 12, 20).
   push: Notifier['push'];
   // Tells each session a self-update stopped, after its start (ADR 0048).
-  update: Pick<DaemonUpdate, 'tell'>;
+  // `recordStop`: before any agent is closed, a stop records what it stops, for the next start.
+  update: Pick<DaemonUpdate, 'tell' | 'recordStop'>;
   // Writes the manual every role card names (help/manual-file.ts), before any agent spawns.
   writeManual: () => void;
   // The push schedule's tick (ADR 0060 § 2), run from the start until the stop.
@@ -173,6 +174,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  // Only a daemon that owns the directory: a start that was refused stopped nothing.
+  if (state.lock !== null) parts.update.recordStop();
   parts.pushes.stop();
   parts.services.processes.stop();
   parts.services.housekeeping.stop();

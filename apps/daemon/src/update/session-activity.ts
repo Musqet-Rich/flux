@@ -117,8 +117,8 @@ const isBusy = (s: Session, now: number, pending: boolean): boolean =>
 
 const stopped = (session: string, s: Session): StoppedSession => ({
   session,
-  tasks: [...s.tasks.values()].map(({ description, agentType }) =>
-    agentType === undefined ? { description } : { description, agentType },
+  tasks: [...s.tasks].map(([id, { description, agentType }]) =>
+    agentType === undefined ? { id, description } : { id, description, agentType },
   ),
   idle: s.state === 'idle' && s.tasks.size === 0,
   running: s.state === 'running',
