@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      'A long session panel, a chat with long reports, the Help page and a long Markdown file in the Shared tab scroll inside themselves: the page behind them no longer grows or gets a second scrollbar.',
+    ],
+  },
+  {
     version: '2.0.1',
     bullets: [
       "A manager's replies in a wake turn always show in the chat, with or without a report, never folded under the 'Woke for N reports' row.",

@@ -128,7 +128,10 @@ h1 {
   margin: 0;
 }
 
+/* Positioned, so the inline code's `.visually-hidden` labels (base.css, absolute) scroll and clip
+   with the text rather than lengthening the page. */
 .body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

@@ -169,8 +169,10 @@ useSwitchChord(
 }
 
 /* The rows alone scroll, between the header and the foot; a scroll that reaches the end stops
-   here rather than moving the page behind. */
+   here rather than moving the page behind. Positioned, so the rows' `.visually-hidden` labels
+   (base.css, absolute) scroll and clip with them rather than lengthening the page. */
 .list {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
