@@ -1,8 +1,7 @@
 import type { FluxEvent } from '@flux/protocol';
 import type { ComputedRef, Ref } from 'vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, toRaw, watch } from 'vue';
 
-import { logWindow } from '../store/log-window.ts';
 import type { LogView } from '../store/store-state.ts';
 
 // The window over the open chat's rows. A chat renders the end of its rows, not all of them: a
@@ -20,29 +19,26 @@ import type { LogView } from '../store/store-state.ts';
 // in a lot of history for a quote from long ago; the next trim at the tail cuts it back. No
 // virtualisation: the rows in the window are all in the DOM.
 //
-// The log itself is held only in part (store/log-window.ts, ADR 0064), so there are two edges:
-// `top`, the seq the rows on screen start at, and the first event held, which `older` moves back
-// when the rows wanted lie before it. `floor` is what the store must keep for this screen.
+// The store holds only the newest events of the log and lets the rest go whatever is on screen
+// (store/log-window.ts, ADR 0064), so the rows are kept here: those of the events held when the
+// chat opened, each that has landed since, and those `older` reads back. Only this chat's rows
+// are, never the events between them, so a chat whose rows are far apart costs no more.
 
 const windowSize = 300;
 const pageSize = 200;
-// A chat showing fewer rows than this, the events held being mostly another chat's, reads
-// further back by itself, so the screen does not open near empty.
+// A chat opening with fewer rows than this, the events held being mostly another chat's, reads
+// further back by itself, so the screen does not open near empty; at most `fillReads` times.
 const fewRows = 50;
+const fillReads = 8;
 // The most reads one Show earlier makes once it has found any row.
 const readsPerTap = 8;
 
 // What the session screen reads of its log.
 export type ChatLog = Pick<LogView, 'events' | 'facts'>;
 
-// One chat's rows, main's or a task's, of the events held, and the seq of the last clear among
-// them: 0 with none, and always 0 in a task's chat, since the marker is top-level.
-export interface Chat {
-  rows: FluxEvent[];
-  clearedAt: number;
-}
-
-export type Older = (to?: number) => Promise<boolean>;
+// The log's events before a seq, towards another or back a page, joining on; none when there are
+// none, or they could not be read.
+export type Older = (before: number, to?: number) => Promise<FluxEvent[]>;
 
 export interface RowWindow {
   timeline: ComputedRef<FluxEvent[]>;
@@ -50,133 +46,182 @@ export interface RowWindow {
   earlier: ComputedRef<boolean>;
   // Rows are being read back from the cache or the box.
   loading: ComputedRef<boolean>;
-  // The oldest event the store must keep, null with no log.
-  floor: ComputedRef<number | null>;
   showEarlier: () => Promise<void>;
   // Cuts the window back to the last `windowSize` rows, or to the last clear.
   trim: () => void;
   // Widens the window to take in the row with this seq, if the chat has it.
   reveal: (seq: number) => Promise<void>;
-  // Bumps when rows came in above by themselves, the operator at the end of the chat.
+  // Bumps when rows came in above by themselves.
   filled: Ref<number>;
-  // Told whether the operator is at the end of the chat.
-  follow: (atTail: boolean) => void;
 }
 
 export interface RowSource {
   log: () => ChatLog | undefined;
-  chat: () => Chat;
+  // The open chat, and whether an event is a row of it.
+  view: Ref<string | null>;
+  isRow: (event: FluxEvent) => boolean;
   // The seq no row of the open chat comes before.
   start: () => number;
   older: Older;
 }
 
-// The rows held of the chat and where the window over them starts.
-const useEdges = ({ log, chat, start }: RowSource) => {
+// The seq of the last clear among a chat's rows, 0 with none: always so in a task's chat, since
+// the marker is top-level.
+const clearIn = (rows: readonly FluxEvent[]): number =>
+  rows.findLast((row) => row.type === 'session.cleared')?.seq ?? 0;
+
+// The rows kept: every one of the open chat from `from` to the end of the log, those on screen
+// starting at `top`.
+const useState = () => {
+  const rows = shallowRef<FluxEvent[]>([]);
+  const from = ref(0);
   const top = ref(0);
-  // The operator is scrolled up into the rows: none may go, however many come in below.
-  const reading = ref(false);
-  const first = computed(() => log()?.events[0]?.seq ?? 0);
-  const last = computed(() => log()?.events.at(-1)?.seq ?? 0);
+  // Bumps when they start over: another chat or log, or a log that has moved on too far to join.
+  const opened = ref(0);
+  const reads = ref(0);
+  // The last clear among them.
+  const clearedAt = ref(0);
   const above = computed(() => {
-    const at = chat().rows.findIndex((row) => row.seq >= top.value);
-    return at === -1 ? chat().rows.length : at;
+    const at = rows.value.findIndex((row) => row.seq >= top.value);
+    return at === -1 ? rows.value.length : at;
   });
+  return { rows, from, top, opened, reads, clearedAt, above };
+};
+
+const useKept = ({ log, isRow }: RowSource) => {
+  const state = useState();
+  const { rows, from, top, opened, reads, clearedAt, above } = state;
   const trim = (): void => {
-    reading.value = false;
-    const { rows, clearedAt } = chat();
-    const row = rows[Math.max(0, rows.length - windowSize)];
-    top.value = Math.max(clearedAt, row?.seq ?? first.value);
+    const row = rows.value[Math.max(0, rows.value.length - windowSize)];
+    top.value = Math.max(clearedAt.value, row?.seq ?? 0);
+    // Rows the store still has are kept for the next Show earlier; a read under way joins on to
+    // the first one, so none goes before it is through.
+    const keep = Math.min(top.value, log()?.events[0]?.seq ?? 0);
+    if (reads.value > 0 || above.value === 0 || keep <= from.value) return;
+    rows.value = rows.value.filter((kept) => kept.seq >= keep);
+    from.value = keep;
   };
-  // Synchronous, so the edge and the rows move in one step: the screen's own watcher on the rows
-  // then sees a marker that lands as the first row, never inside the old window, and a
-  // `select`'s trim and a test read the window in the same tick.
-  watch(
-    () => chat().clearedAt,
-    (at) => {
-      top.value = Math.max(top.value, at);
-    },
-    { immediate: true, flush: 'sync' },
-  );
-  // The log landing, or having moved on past the rows shown, opens the window at its end.
-  watch(
-    [first, () => log()?.facts],
-    ([at, facts], [before, shown]) => {
-      if (facts !== shown || (before ?? 0) === 0 || at > top.value) trim();
-    },
-    { immediate: true, flush: 'sync' },
-  );
   return {
-    top,
-    reading,
-    first,
-    last,
-    above,
-    // Whether the chat may have rows before the events held.
-    more: computed(() => first.value > Math.max(1, start())),
-    // The events held are mostly another chat's, this one's few rows not the whole of it.
-    few: computed(
-      () => first.value > start() && chat().rows.length < fewRows && chat().clearedAt === 0,
-    ),
+    ...state,
     trim,
+    restart: (events: readonly FluxEvent[]): void => {
+      rows.value = events.filter((event) => isRow(event));
+      from.value = events[0]?.seq ?? 0;
+      clearedAt.value = clearIn(rows.value);
+      opened.value += 1;
+      reads.value = 0;
+      trim();
+    },
+    append: (events: readonly FluxEvent[]): void => {
+      const landed = events.filter((event) => isRow(event));
+      if (landed.length === 0) return;
+      rows.value = [...rows.value, ...landed];
+      const cleared = clearIn(landed);
+      if (cleared === 0) return;
+      clearedAt.value = cleared;
+      top.value = cleared;
+    },
+    // Rows read back, which reach to `at`.
+    prepend: (found: readonly FluxEvent[], at: number): void => {
+      from.value = at;
+      if (found.length > 0) rows.value = [...found, ...rows.value];
+      if (clearedAt.value === 0) clearedAt.value = clearIn(found);
+    },
   };
 };
-type Edges = ReturnType<typeof useEdges>;
 
-// Reads back until `enough`, one caller at a time for each chat, then calls `land` to move the window over what
-// came. That is while the read still counts: once it does not, `floor` is the window's own again,
-// and what lies before it is let go. Another chat opened meanwhile, or another log, ends it, and
-// `land` is not called.
-const useReads = ({ log, start, older }: RowSource, { more }: Edges) => {
-  const reads = ref(0);
-  let queue: Promise<void> = Promise.resolve();
-  let turn = {};
-  // A log's facts are its own for as long as it is held, so they say which log this is. What was
-  // being read for the chat before is not waited for.
+// Keeps them up with the log. Synchronous, so the store may let events go as soon as they have
+// landed here, and so the edge and the rows move in one step: the screen's own watcher on the
+// rows then sees a marker that lands as the first row, never inside the old window.
+const useRows = (source: RowSource) => {
+  const { log, view } = source;
+  const kept = useKept(source);
+  let last = 0;
   watch(
-    [() => log()?.facts, start],
+    [() => log()?.facts, view, () => log()?.events, () => log()?.events.length],
+    ([facts, chat], [before, chatBefore]) => {
+      const events = toRaw(log()?.events) ?? [];
+      const first = events[0]?.seq ?? 0;
+      const joins = first > 0 && last > 0 && first <= last + 1;
+      // Gapless, so a seq is an index.
+      if (joins && facts === before && chat === chatBefore)
+        kept.append(events.slice(last + 1 - first));
+      else kept.restart(events);
+      last = events.at(-1)?.seq ?? 0;
+    },
+    { immediate: true, flush: 'sync' },
+  );
+  return kept;
+};
+type Rows = ReturnType<typeof useRows>;
+
+// What a read back has so far: how many reads, how far, and the rows found.
+interface Found {
+  reads: number;
+  at: number;
+  rows: FluxEvent[];
+}
+
+// Reads back until `enough` or the chat's start, one caller at a time, then puts the rows in and
+// calls `land`. Another chat or log opened meanwhile ends it, as does the screen going.
+const useReads = ({ isRow, start, older }: RowSource, { from, opened, reads, prepend }: Rows) => {
+  let queue: Promise<void> = Promise.resolve();
+  let gone = false;
+  onScopeDispose(() => {
+    gone = true;
+  }, true);
+  watch(
+    opened,
     () => {
-      turn = {};
       queue = Promise.resolve();
-      reads.value = 0;
     },
     { flush: 'sync' },
   );
-  const read = async (enough: () => boolean, land: () => void, to?: number): Promise<void> => {
-    const asked = turn;
-    const same = (): boolean => turn === asked;
-    const step = async (): Promise<void> => {
-      if (!same() || !more.value || enough()) return;
-      if (await older(to)) await step();
+  return async (enough: (found: Found) => boolean, land: () => void, to?: number) => {
+    const asked = opened.value;
+    const over = (): boolean => gone || opened.value !== asked;
+    const step = async (found: Found): Promise<Found> => {
+      if (over() || found.at <= Math.max(1, start()) || enough(found)) return found;
+      const events = await older(found.at, to);
+      const at = events[0]?.seq;
+      if (at === undefined) return found;
+      const more = [...events.filter((event) => isRow(event)), ...found.rows];
+      return step({ reads: found.reads + 1, at, rows: more });
     };
-    if (!more.value || enough()) {
+    const run = async (): Promise<void> => {
+      const found = await step({ reads: 0, at: from.value, rows: [] });
+      if (over()) return;
+      prepend(found.rows, found.at);
+      land();
+      reads.value -= 1;
+    };
+    const none: Found = { reads: 0, at: from.value, rows: [] };
+    if (none.at <= Math.max(1, start()) || enough(none)) {
       land();
       return;
     }
     reads.value += 1;
-    queue = queue.then(step);
+    queue = queue.then(run);
     await queue;
-    if (!same()) return;
-    land();
-    reads.value -= 1;
   };
-  return { reads, read };
 };
-type Read = ReturnType<typeof useReads>['read'];
 
-// Reads back for a chat with few rows among the events held, within a bound.
-const useFill = ({ start }: RowSource, edges: Edges, read: Read): Ref<number> => {
-  const { first, last, few, reading, trim } = edges;
+export const useRowWindow = (source: RowSource): RowWindow => {
+  const { start } = source;
+  const kept = useRows(source);
+  const { rows, from, top, opened, reads, clearedAt, above, trim } = kept;
+  const read = useReads(source, kept);
   const filled = ref(0);
-  const sparse = computed(() => few.value && last.value - first.value < logWindow.most / 2);
+  // Once for each chat opened, whatever it finds.
   watch(
-    [sparse, start],
-    ([wanted]) => {
-      if (!wanted) return;
+    opened,
+    () => {
+      const has = rows.value.length;
+      if (from.value <= Math.max(1, start()) || has >= fewRows || clearedAt.value > 0) return;
       void read(
-        () => !sparse.value,
+        (found) =>
+          found.reads >= fillReads || has + found.rows.length >= fewRows || clearIn(found.rows) > 0,
         () => {
-          if (reading.value) return;
           trim();
           filled.value += 1;
         },
@@ -184,69 +229,28 @@ const useFill = ({ start }: RowSource, edges: Edges, read: Read): Ref<number> =>
     },
     { immediate: true },
   );
-  return filled;
-};
-
-const useFloor = (
-  { start }: RowSource,
-  { top, reading, first, last, above, few, more }: Edges,
-  reads: Ref<number>,
-): ComputedRef<number | null> =>
-  computed(() => {
-    if (first.value === 0) return null;
-    if (reads.value > 0) return 1;
-    const bound = last.value - logWindow.most + 1;
-    // The whole chat is held and shown: from its start, not its first row, or what lies between
-    // would be let go and the chat seem to have more before it.
-    if (!more.value && above.value === 0) return Math.max(start(), reading.value ? 1 : bound);
-    // What was read back for a chat with few rows stays, or it would be read again at once.
-    if (few.value) return Math.min(bound, reading.value ? top.value : bound);
-    return reading.value ? top.value : Math.max(top.value, bound);
-  });
-
-export const useRowWindow = (source: RowSource): RowWindow => {
-  const { chat } = source;
-  const edges = useEdges(source);
-  const { top, reading, first, above, more, trim } = edges;
-  const { reads, read } = useReads(source, edges);
   return {
-    // Always a copy: the chat's rows are one array that grows in place, and the screen's
-    // watchers need a value that changes when it does.
-    timeline: computed(() => chat().rows.slice(above.value)),
-    earlier: computed(() => above.value > 0 || more.value),
+    timeline: computed(() => rows.value.slice(above.value)),
+    earlier: computed(() => above.value > 0 || from.value > Math.max(1, start())),
     loading: computed(() => reads.value > 0),
-    floor: useFloor(source, edges, reads),
     trim,
-    showEarlier: async () => {
-      reading.value = true;
-      const had = above.value;
-      let left = readsPerTap;
-      await read(
+    showEarlier: () =>
+      read(
+        (found) =>
+          above.value + found.rows.length >= pageSize ||
+          (found.reads >= readsPerTap && above.value + found.rows.length > 0),
         () => {
-          left -= 1;
-          return above.value >= pageSize || (left < 0 && above.value > had);
+          top.value = rows.value[Math.max(0, above.value - pageSize)]?.seq ?? top.value;
         },
+      ),
+    reveal: (seq) =>
+      read(
+        (found) => found.at <= seq,
         () => {
-          // A row that landed meanwhile, at the tail, had the window trimmed.
-          reading.value = true;
-          top.value = chat().rows[Math.max(0, above.value - pageSize)]?.seq ?? top.value;
-        },
-      );
-    },
-    reveal: async (seq) => {
-      reading.value = true;
-      await read(
-        () => first.value <= seq,
-        () => {
-          reading.value = true;
-          if (chat().rows.some((row) => row.seq === seq)) top.value = Math.min(top.value, seq);
+          if (rows.value.some((row) => row.seq === seq)) top.value = Math.min(top.value, seq);
         },
         seq,
-      );
-    },
-    filled: useFill(source, edges, read),
-    follow: (atTail) => {
-      reading.value = !atTail;
-    },
+      ),
+    filled,
   };
 };

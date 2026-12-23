@@ -52,8 +52,6 @@ const emit = defineEmits<{
   earlier: [];
   // Cut the window back to size: the operator is at the tail.
   trim: [];
-  // Whether the operator is at the tail, as it changes.
-  tail: [at: boolean];
   // The pill: the parent trims, then asks for the jump.
   catchUp: [];
 }>();
@@ -87,17 +85,10 @@ watch(
   () => tail.atTail.value,
   (at) => {
     if (at) hold.value = null;
-    emit('tail', at);
   },
 );
 
 const pill = computed(() => (unread.value > 0 ? `${unread.value} new` : 'New activity'));
-
-// Says where the operator is once rows came in above: at the end still, if they all fit.
-const place = (): void => {
-  tail.measure();
-  emit('tail', tail.atTail.value);
-};
 
 // Scrolls the quoted message into view, first having the parent widen the window to it when it
 // has slid out of the top, which can take a read of the log; a
@@ -107,7 +98,6 @@ const showQuoted = async (seq: number): Promise<void> => {
   await props.reveal(seq);
   await nextTick();
   scroller.value?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: 'center' });
-  place();
 };
 const jumpTo = (seq: number): void => {
   void showQuoted(seq);
@@ -164,7 +154,7 @@ watch(
 const keep = (): void => {
   if (tail.atTail.value) void tail.jump();
 };
-defineExpose({ jump: tail.jump, reset: tail.reset, keep, place });
+defineExpose({ jump: tail.jump, reset: tail.reset, keep });
 </script>
 
 <template>

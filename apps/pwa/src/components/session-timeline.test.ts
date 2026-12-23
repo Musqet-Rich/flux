@@ -258,16 +258,3 @@ test("a wake turn's final text after tool calls shows with no report", async () 
   expect(wrapper.findAll('details.fold')).toHaveLength(0);
   expect(replies(wrapper)).toEqual(['Reply.']);
 });
-
-// A chat that fits the screen has no scroll to say it by, and a screen thought to be scrolled up
-// has the store hold on to everything that comes in.
-test('a quote shown in a chat that all fits leaves the operator at the tail', async () => {
-  const answered = ev('msg.assistant', { text: 'A or B?' });
-  const answer = ev('msg.user', { text: 'B', replyTo: answered.seq });
-  const quotes = new Map([[answer, 'A or B?']]);
-  const wrapper = mountTimeline([answered, answer]);
-  await wrapper.setProps({ quoteOf: (e: FluxEvent) => quotes.get(e) });
-  await wrapper.find('.user .quote').trigger('click');
-  await flushPromises();
-  expect(wrapper.emitted('tail')).toEqual([[true]]);
-});

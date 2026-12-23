@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import { useFocusChord } from '../composables/useFocusChord.ts';
 import { useSessionTimeline } from '../composables/useSessionTimeline.ts';
@@ -35,7 +35,7 @@ const focusHint = useFocusChord(
 const log = computed(() => props.store.state.logs[props.session]);
 const chat = useSessionTimeline(
   () => log.value,
-  (to) => props.store.older(props.session, to),
+  (before, to) => props.store.older(props.session, before, to),
 );
 const {
   facts,
@@ -45,7 +45,6 @@ const {
   timeline,
   earlier,
   loading,
-  floor,
   awaitingCompaction,
   reply,
   quoteOf,
@@ -109,12 +108,6 @@ const catchUp = (): void => {
   void list.value?.jump();
 };
 
-const showEarlier = async (): Promise<void> => {
-  await chat.showEarlier();
-  await nextTick();
-  list.value?.place();
-};
-
 // The composer taking more room takes it from the timeline; at the tail, the end is kept.
 const keep = (): void => {
   list.value?.keep();
@@ -146,23 +139,12 @@ const onKey = (event: KeyboardEvent): void => {
 
 // Rows read in above an operator at the tail push it down; the end is kept.
 watch(chat.filled, keep, { flush: 'post' });
-// The store lets go of the log below what this screen shows.
-watch(
-  [log, floor],
-  () => {
-    props.store.hold(props.session, floor.value);
-  },
-  { immediate: true, flush: 'sync' },
-);
-
 onMounted(() => {
   window.addEventListener('keydown', onKey);
   void props.store.open(props.session);
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey);
-  // No screen now, so no more than the newest is needed.
-  props.store.hold(props.session, null);
   props.store.leave(props.session);
 });
 watch(
@@ -230,9 +212,8 @@ watch(
       :compacting="compacting"
       @task="select"
       @reply="pick"
-      @earlier="showEarlier"
+      @earlier="chat.showEarlier"
       @trim="chat.trim"
-      @tail="chat.follow"
       @catch-up="catchUp"
     />
     <Composer

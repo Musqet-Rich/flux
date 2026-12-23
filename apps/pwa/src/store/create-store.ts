@@ -1,4 +1,4 @@
-import type { CodeRef, RpcMethods, SessionSummary } from '@flux/protocol';
+import type { CodeRef, FluxEvent, RpcMethods, SessionSummary } from '@flux/protocol';
 
 import { ClientError } from '../client/client-error.ts';
 import type { Connection } from '../client/create-connection.ts';
@@ -55,11 +55,9 @@ export interface Store extends SettingsActions, SessionActions, PageActions {
   // Makes the log of the session on screen available in `state.logs`, its newest events: cache
   // first, then a sync. The one opened before it is let go (log-release.ts).
   open: (session: string) => Promise<void>;
-  // Brings older events into an open session's view, back to `to` or a page of them; false when
-  // there are none or they could not be read.
-  older: (session: string, to?: number) => Promise<boolean>;
-  // The oldest event the session's screen needs kept in the view (log-window.ts).
-  hold: (session: string, floor: number | null) => void;
+  // An open session's events before `before`, back a page or towards `to`, in order and joining
+  // on to it; empty when there are none or they could not be read.
+  older: (session: string, before: number, to?: number) => Promise<FluxEvent[]>;
   interrupt: (session: string) => Promise<boolean>;
   addComment: (session: string, ref: CodeRef, text: string) => Promise<boolean>;
   removeComment: (session: string, commentId: string) => Promise<boolean>;
@@ -257,15 +255,12 @@ export const createStore = (options: StoreOptions): Store => {
     open: async (session) => {
       await boxLink.attempt(i, () => sessionLogs.show(i, session));
     },
-    older: async (session, to) => {
-      let brought = false;
+    older: async (session, before, to) => {
+      let events: FluxEvent[] = [];
       await boxLink.attempt(i, async () => {
-        brought = await sessionLogs.older(i, session, to);
+        events = await sessionLogs.older(i, session, before, to);
       });
-      return brought;
-    },
-    hold: (session, floor) => {
-      sessionLogs.hold(i, session, floor);
+      return events;
     },
     interrupt: (session) =>
       boxLink.attempt(i, () => boxLink.call(i, 'agent.interrupt', { session })),

@@ -9,18 +9,17 @@ import type { LogView } from '../src/store/store-state.ts';
 import { storeInternals } from './store-internals.ts';
 
 // Session `s1`'s log as the store holds it, the whole of `events` in the device's cache, for
-// tests of what the screen asks of it. `reads` lists each read back; past `most` they are never
-// answered, so a screen that asks for ever fails its test instead of hanging it.
+// tests of what the screen asks of it. `reads` lists where each read back began; past `most`
+// they are never answered, so a screen that asks for ever fails its test instead of hanging it.
 
-const most = 50;
+const most = 100;
 
 export interface HeldLog {
   view: () => LogView | undefined;
-  reads: (number | undefined)[];
+  reads: number[];
   // More events, as one sync brings them.
   land: (events: FluxEvent[]) => void;
-  older: (to?: number) => Promise<boolean>;
-  hold: (floor: number | null) => void;
+  older: (before: number, to?: number) => Promise<FluxEvent[]>;
 }
 
 export const heldLog = (events: FluxEvent[]): HeldLog => {
@@ -31,22 +30,19 @@ export const heldLog = (events: FluxEvent[]): HeldLog => {
   const land = (more: FluxEvent[]): void => {
     log.applyPage(more);
     logWindow.publish(i, log);
+    for (const open of i.logs.values()) logCache.flush(i, open);
   };
   land(events);
-  for (const open of i.logs.values()) logCache.flush(i, open);
-  const reads: (number | undefined)[] = [];
+  const reads: number[] = [];
   return {
     view: () => i.state.logs['s1'],
     reads,
     land,
-    older: (to) => {
-      reads.push(to);
+    older: (before, to) => {
+      reads.push(before);
       return reads.length > most
-        ? Promise.withResolvers<boolean>().promise
-        : sessionLogs.older(i, 's1', to);
-    },
-    hold: (floor) => {
-      logWindow.hold(i, 's1', floor);
+        ? Promise.withResolvers<FluxEvent[]>().promise
+        : sessionLogs.older(i, 's1', before, to);
     },
   };
 };

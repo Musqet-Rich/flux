@@ -104,16 +104,16 @@ test('Show earlier and a reply chip reach rows the store no longer holds', async
   const raw = { type: 'raw', payload: { agent: 'claude', data: {} } };
   const events: FluxEvent[] = [
     ...rows(1, 260),
-    ...rows(261, 5900).map((row) => Object.assign(row, raw)),
-    ...rows(5901, 5999),
-    { seq: 6000, ts, session: 's1', type: 'msg.user', payload: { text: 'B', replyTo: 30 } },
+    ...rows(261, 14_900).map((row) => Object.assign(row, raw)),
+    ...rows(14_901, 14_999),
+    { seq: 15_000, ts, session: 's1', type: 'msg.user', payload: { text: 'B', replyTo: 30 } },
   ];
   const { store } = await pairedStore(events);
   const wrapper = mount(SessionView, { props: { store, session: 's1' } });
-  await until(() => store.state.logs['s1']?.lastSeq === 6000);
+  await until(() => store.state.logs['s1']?.lastSeq === 15_000);
   await flushPromises();
   expect(store.state.logs['s1']?.events).toHaveLength(2000);
-  expect(shown(wrapper)).toEqual([100, 'row 5901']);
+  expect(shown(wrapper)).toEqual([100, 'row 14901']);
   const el = pin(wrapper.find<HTMLElement>('.timeline').element);
   const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
   await scrollTo(el, 0);

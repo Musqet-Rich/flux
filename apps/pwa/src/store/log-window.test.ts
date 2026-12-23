@@ -80,25 +80,10 @@ test('a sync shows once, when it is through, its facts with it', () => {
   expect(i.state.logs['s1']?.facts.lastSeq).toBe(3000);
 });
 
-test('what the screen needs is kept, and goes once it does not', () => {
-  const { live, sync, ends, i } = opened();
-  live(run(1, 1000));
-  logWindow.hold(i, 's1', 900);
-  live(run(1001, 6000));
-  sync(run(6001, 9000));
-  const [first] = ends();
-  expect(first).toBeLessThanOrEqual(900);
-  expect(first).toBeGreaterThanOrEqual(900 - slack);
-  logWindow.hold(i, 's1', 8900);
-  expect(ends()).toEqual([9000 - size + 1, 9000]);
-});
-
-// More than a sync keeps landed while the operator was scrolled up: a gap must never show as if
-// the rows followed on.
+// More than a sync keeps: a gap must never show as if the rows followed on.
 test('a sync too long to join on opens the window at the end', () => {
-  const { live, sync, ends, i } = opened();
+  const { live, sync, ends } = opened();
   live(run(1, 1000));
-  logWindow.hold(i, 's1', 900);
   sync(run(1001, 30_000));
   expect(ends()).toEqual([30_000 - size + 1, 30_000]);
 });

@@ -15,18 +15,17 @@ import { useBoxTurns } from './useBoxTurns.ts';
 import { useLogFold } from './useLogFold.ts';
 import type { MessageReply } from './useMessageReply.ts';
 import { useMessageReply } from './useMessageReply.ts';
-import type { Chat, ChatLog, Older, RowWindow } from './useRowWindow.ts';
+import type { ChatLog, Older, RowWindow } from './useRowWindow.ts';
 import { useRowWindow } from './useRowWindow.ts';
 
 // What the session screen derives from its log: the subagent tasks and the strip's cut of
 // them (the current ones, plus the open chat's own row so Back has somewhere to be), which chat
 // is open (`main`, or a task's Agent call id), and that chat's rows.
 // Main shows top-level rows only; a subagent's chat shows the rows whose `parent` is its call.
-// Everything here is a fold over the log (store/log-fold, useLogFold): the chats' rows, the
-// tasks and the compact flag are each kept up an event at a time, so an incoming event costs a
-// step per fold and a copy of the window; only the tasks are walked again when one of them
-// changes, and a session runs tens, not thousands. The rows come from the stretch of the log in
-// memory (useRowWindow), everything told of the whole log from its facts. The reply state
+// The rows are the window's own (useRowWindow). Everything told of the whole log is a fold over
+// its facts (store/log-fold, useLogFold), kept up an event at a time, so an incoming event costs
+// a step per fold and a copy of the window; only the tasks are walked again when one of them
+// changes, and a session runs tens, not thousands. The reply state
 // (useMessageReply) rides along so the screen has one object for what its log means.
 
 // Agent lines Flux does not read (`raw`), rate-limit changes and `files.changed` stay in the log
@@ -61,23 +60,6 @@ const awaitingCompactFold: LogFold<boolean> = {
   },
 };
 
-const emptyChat: Chat = Object.freeze({ rows: [], clearedAt: 0 });
-
-// The chats by their key, null for main; a row returns a fresh wrapper, a hidden event the
-// value given.
-const chatsFold: LogFold<{ byView: Map<string | null, Chat> }> = {
-  init: () => ({ byView: new Map() }),
-  step: (acc, event) => {
-    if (hiddenTypes.has(event.type)) return acc;
-    const view = event.parent ?? null;
-    const chat = acc.byView.get(view) ?? { rows: [], clearedAt: 0 };
-    if (event.type === 'session.cleared') chat.clearedAt = event.seq;
-    chat.rows.push(event);
-    acc.byView.set(view, chat);
-    return { byView: acc.byView };
-  },
-};
-
 export interface SessionTimeline extends MessageReply, RowWindow, BoxTurns {
   // The open session's facts (store/session-facts), undefined until its log is open.
   facts: ComputedRef<ChatLog['facts'] | undefined>;
@@ -104,23 +86,22 @@ export interface SessionTimeline extends MessageReply, RowWindow, BoxTurns {
 
 // The rows come from the log's `events`; everything told of the whole log comes from its `facts`
 // (store/session-facts), which stay whole however much of the log is held. `older` brings more of
-// it into `events`, back to a given seq or a page (store/session-logs).
+// it, from before a given seq (store/session-logs).
 export const useSessionTimeline = (
   log: () => ChatLog | undefined,
-  older: Older = () => Promise.resolve(false),
+  older: Older = () => Promise.resolve([]),
 ): SessionTimeline => {
   const facts = computed(() => log()?.facts);
-  const events = (): readonly FluxEvent[] => log()?.events ?? [];
   const listed = (): readonly FluxEvent[] => facts.value?.list ?? [];
   const view = ref<string | null>(null);
   const collected = useLogFold(listed, sessionTasks.fold);
   const tasks = computed(() => sessionTasks.flatten(collected.value, facts.value));
   const task = computed(() => tasks.value.find((t) => t.toolUseId === view.value) ?? null);
   const strip = computed(() => tasks.value.filter((t) => t.current || t.toolUseId === view.value));
-  const chats = useLogFold(events, chatsFold);
   const rowWindow = useRowWindow({
     log,
-    chat: () => chats.value.byView.get(view.value) ?? emptyChat,
+    view,
+    isRow: (event) => !hiddenTypes.has(event.type) && (event.parent ?? null) === view.value,
     start: () => (view.value === null ? 1 : (task.value?.seq ?? 1)),
     older,
   });

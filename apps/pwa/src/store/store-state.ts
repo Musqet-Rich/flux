@@ -312,8 +312,6 @@ export interface OpenLog {
   log: SessionLog;
   // What a sync has applied so far, for the view once it is through (log-window.ts).
   staged: { events: FluxEvent[]; facts: SessionFacts };
-  // The oldest event the screen still needs, null while none says.
-  floor: number | null;
   // The cache's side (log-cache.ts): the prefix it is kept under, the events from the start of
   // the chunk still being filled, and the cancel of the write waiting on its delay.
   cache: string;

@@ -75,24 +75,24 @@ test.each([
   await store.open('s1');
   const events = () => store.state.logs['s1']?.events;
   expect(events()).toEqual(all.slice(-logWindow.size));
-  store.hold('s1', 1);
-  expect(await store.older('s1')).toBe(true);
-  expect(events()?.length).toBeGreaterThan(logWindow.size + 1000);
-  expect(await store.older('s1', 40)).toBe(true);
-  expect(events()).toEqual(all);
-  store.hold('s1', null);
-  expect(events()).toHaveLength(logWindow.size);
+  const page = await store.older('s1', 3001);
+  expect(page.length).toBeGreaterThanOrEqual(1024);
+  expect(page).toEqual(all.slice(3000 - page.length, 3000));
+  expect(await store.older('s1', 3001, 40)).toEqual(all.slice(0, 3000));
+  expect(await store.older('s1', 1)).toEqual([]);
+  // What is read back is the screen's to keep: the store holds no more for it.
+  expect(events()).toEqual(all.slice(-logWindow.size));
   store.stop();
 });
 
 test('with nothing older, or the box away, nothing changes', async () => {
   const storage = broken();
   const { store, relay } = await pairedStore([], paged({ s1: log('s1', 5000) }), { storage });
-  expect(await store.older('s1')).toBe(false);
+  expect(await store.older('s1', 3001)).toEqual([]);
   await store.open('s1');
   relay.dropGuests();
   await until(() => store.state.status !== 'connected');
-  expect(await store.older('s1')).toBe(false);
+  expect(await store.older('s1', 3001)).toEqual([]);
   expect(store.state.logs['s1']?.events).toHaveLength(logWindow.size);
   store.stop();
 });
