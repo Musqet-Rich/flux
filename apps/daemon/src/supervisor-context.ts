@@ -64,6 +64,10 @@ export interface Context extends SupervisorOptions {
   echoable: string | null;
   // The writes sent since a stop began waiting for an echo, any of whose echoes releases it.
   sentSince: string[];
+  // The main agent's reply as streamed so far, empty once it is logged (`keepStreamed`).
+  streamed: string;
+  // What the last exit logged of a reply cut short, for a late line that says it whole (`unsaid`).
+  cut: string;
   // Who the running turn is for, and the writes no turn has taken yet (turn-provenance.ts).
   provenance: Provenance;
   sequence: ContextSequence | null;
@@ -92,10 +96,54 @@ const lastSpec = (log: EventLog, session: string): RunningSpec | null => {
     : null;
 };
 
-const append = (ctx: Context, input: EventInput): FluxEvent => {
+const log = (ctx: Context, input: EventInput): FluxEvent => {
   const event = ctx.log.append(ctx.session, input);
   ctx.emit(event);
   return event;
+};
+
+// A reply the agent will never say whole (its process exited, its model call failed, its turn
+// ended) is logged as far as it streamed, so text the operator was reading stays.
+const keepStreamed = (ctx: Context): string => {
+  const text = ctx.streamed;
+  ctx.streamed = '';
+  if (text.trim() === '') return '';
+  log(ctx, { type: 'msg.assistant', payload: { text } });
+  return text;
+};
+
+// A reply logged whole is what was streamed, or, from pi, the first of the blocks that were. Any
+// other (an API error Claude words as a reply) comes after a reply cut short.
+const saidWhole = (ctx: Context, whole: string): void => {
+  const streamed = ctx.streamed.trim();
+  const said = whole.trim();
+  if (said.startsWith(streamed)) ctx.streamed = '';
+  else if (streamed.startsWith(said)) ctx.streamed = streamed.slice(said.length);
+  else keepStreamed(ctx);
+};
+
+const append = (ctx: Context, input: EventInput): FluxEvent => {
+  if (input.type === 'msg.assistant' && input.parent === undefined) {
+    saidWhole(ctx, input.payload.text);
+  }
+  if (input.type === 'turn.ended' && input.parent === undefined) keepStreamed(ctx);
+  return log(ctx, input);
+};
+
+// A line read after its process's exit was handled (architecture.md § Harness traps) may say whole
+// the reply that exit logged cut short: only what is not logged yet is, null when nothing is.
+const unsaid = (ctx: Context, event: EventInput): EventInput | null => {
+  if (event.type !== 'msg.assistant' || event.parent !== undefined || ctx.cut === '') return event;
+  const cut = ctx.cut.trim();
+  const said = event.payload.text.trim();
+  // One of the blocks pi streamed, logged with the others.
+  if (cut.startsWith(said)) {
+    ctx.cut = cut.slice(said.length);
+    return null;
+  }
+  if (!said.startsWith(cut)) return event;
+  ctx.cut = '';
+  return { ...event, payload: { ...event.payload, text: said.slice(cut.length) } };
 };
 
 // `writes`: the seqs of the writes the turn took as its own, so the router counts each once.
@@ -145,6 +193,8 @@ export const supervisorContext: {
   restates: typeof restates;
   lastSpec: typeof lastSpec;
   append: typeof append;
+  keepStreamed: typeof keepStreamed;
+  unsaid: typeof unsaid;
   setState: typeof setState;
   checkHead: typeof checkHead;
   stamped: typeof stamped;
@@ -159,6 +209,8 @@ export const supervisorContext: {
   restates,
   lastSpec,
   append,
+  keepStreamed,
+  unsaid,
   setState,
   checkHead,
   stamped,

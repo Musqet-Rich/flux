@@ -7,7 +7,7 @@ import { interruptStub } from '../test/interrupt-stub.ts';
 // itself open while the session still shows idle (a hook's, say), when the operator writes and
 // interrupts: that turn may say more, or end, before the write is read.
 
-const { stub, rigWith, until, idles, runs, flushed, echoOf, lines } = interruptStub;
+const { stub, rigWith, until, idles, runs, flushed, echoOf, lines, replies } = interruptStub;
 type Rig = Awaited<ReturnType<typeof rigWith>>;
 
 const send = (rig: Rig, text: string): Promise<number> =>
@@ -161,4 +161,100 @@ test("a later write's echo releases a stop whose own echo never came", async () 
   s.say(echoOf('then'));
   await flushed(rig, s);
   expect(s.stops).toBe(1);
+});
+
+// Claude streams a reply as deltas and says it whole only once the block is done, so one stopped
+// (or crashed) partway never says it: the deltas are all there is of what the operator was reading.
+const streaming = async () => {
+  const s = stub();
+  const rig = await rigWith([s]);
+  await send(rig, 'go');
+  s.begin();
+  for (const line of lines.reply.slice(0, 4)) s.say(line);
+  await flushed(rig, s);
+  return { s, rig };
+};
+
+test('a reply stopped while it streams is kept as far as it got', async () => {
+  const { rig } = await streaming();
+  expect(replies(rig)).toEqual([]);
+  rig.supervisor.interrupt();
+  await until(() => rig.supervisor.state() === 'ended');
+  expect(replies(rig)).toEqual(["I'll start the two background"]);
+});
+
+test('so is one a crash cuts short', async () => {
+  const { s, rig } = await streaming();
+  s.exit();
+  await until(() => rig.supervisor.state() === 'ended');
+  expect(replies(rig)).toEqual(["I'll start the two background"]);
+});
+
+test('a reply that landed whole is not logged again by a stop', async () => {
+  const { s, rig } = await streaming();
+  for (const line of lines.reply.slice(4)) s.say(line);
+  rig.supervisor.interrupt();
+  await until(() => rig.supervisor.state() === 'ended');
+  expect(replies(rig)).toHaveLength(1);
+});
+
+// A model call that fails partway is made again: the abandoned start is its own row, not joined on.
+test('a reply begun again keeps both starts apart', async () => {
+  const { s, rig } = await streaming();
+  for (const line of [lines.replyStart, ...lines.reply.slice(0, 2)]) s.say(line);
+  rig.supervisor.interrupt();
+  await until(() => rig.supervisor.state() === 'ended');
+  expect(replies(rig)).toEqual(["I'll start the two background", "I'll start the"]);
+});
+
+test('a turn that ends with its reply unfinished keeps it, before the end', async () => {
+  const { s, rig } = await streaming();
+  s.finish();
+  await until(() => rig.supervisor.state() === 'idle');
+  expect(replies(rig)).toEqual(["I'll start the two background"]);
+  const types = rig.emitted.map((e) => e.type);
+  expect(types.indexOf('msg.assistant')).toBeLessThan(types.indexOf('turn.ended'));
+});
+
+// The other block stands for the API error Claude words as a reply once its connection drops.
+test('a different reply logged whole does not take the place of the one cut short', async () => {
+  const { s, rig } = await streaming();
+  s.say(lines.otherReply);
+  await flushed(rig, s);
+  expect(replies(rig)).toHaveLength(2);
+  expect(replies(rig)[0]).toBe("I'll start the two background");
+});
+
+// `exit` can come before stdout has drained (architecture.md § Harness traps).
+test('a whole reply read after the exit adds only what was not kept', async () => {
+  const { s, rig } = await streaming();
+  s.exit();
+  await until(() => rig.supervisor.state() === 'ended');
+  for (const line of lines.reply.slice(4)) s.say(line);
+  await until(() => replies(rig).length === 2);
+  expect(replies(rig).join('')).toBe(
+    "I'll start the two background bash commands, then run a foreground command, and reply as requested.",
+  );
+});
+
+test('deltas read after the exit are not taken for the start of the next reply', async () => {
+  const [s, next] = [stub(), stub()];
+  const rig = await rigWith([s, next]);
+  await send(rig, 'go');
+  s.begin();
+  s.exit();
+  await until(() => rig.supervisor.state() === 'ended');
+  for (const line of lines.reply.slice(0, 4)) s.say(line);
+  await send(rig, 'again');
+  await runs(rig, next);
+  expect(replies(rig)).toEqual([]);
+});
+
+test("a subagent's reply does not break into the one streaming", async () => {
+  const { s, rig } = await streaming();
+  s.say(lines.subagentReply);
+  for (const line of lines.reply.slice(4)) s.say(line);
+  await flushed(rig, s);
+  expect(replies(rig)).toHaveLength(2);
+  expect(replies(rig)[1]).toMatch(/^I'll start the two .* as requested\.$/u);
 });
