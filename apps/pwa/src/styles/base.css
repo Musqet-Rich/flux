@@ -258,7 +258,10 @@ a.session-link {
   color: var(--accent);
 }
 
+/* Positioned, so the `.visually-hidden` labels in its cells scroll with the table rather than
+   widening what holds it. */
 .markdown .table {
+  position: relative;
   overflow-x: auto;
 }
 

@@ -19,7 +19,7 @@ export const whatsNew: WhatsNewSection[] = [
   {
     version: 'Unreleased',
     bullets: [
-      'A long session panel, and the Help page, scroll inside themselves: the page behind them no longer grows or gets a second scrollbar.',
+      'A long session panel, the Help page and a long Markdown file in the Shared tab scroll inside themselves: the page behind them no longer grows or gets a second scrollbar.',
     ],
   },
   {

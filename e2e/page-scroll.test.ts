@@ -1,5 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { stackTest as test } from './stack-test.ts';
 import type { Stack } from './start-stack.ts';
@@ -13,19 +15,23 @@ const desktop = { width: 1280, height: 300 };
 const phone = { width: 375, height: 300 };
 const sessions = 9;
 
-// How far each runs past its own height. A string, as in flow.test.ts: the harness has no DOM
-// types. `area` is the scroller on screen that should hold the length.
+// How far each runs past its own height, and the two past their width. A string, as in
+// flow.test.ts: the harness has no DOM types. `area` is the scroller on screen that should hold
+// the length.
 const overrun = (area: string): string => `(() => {
   const over = (el) => el.scrollHeight - el.clientHeight;
+  const wide = (el) => el.scrollWidth - el.clientWidth;
+  const root = document.documentElement;
   const shown = [...document.querySelectorAll('${area}')].find((el) => el.clientHeight > 0);
-  return { page: over(document.documentElement), area: shown === undefined ? 0 : over(shown) };
+  if (shown === undefined) return { page: over(root), area: 0, sideways: wide(root) };
+  return { page: over(root), area: over(shown), sideways: wide(root) + wide(shown) };
 })()`;
 
 const expectOnlyAreaScrolls = async (page: Page, area: string): Promise<void> => {
   await expect
     .poll(async () => (await page.evaluate<{ area: number }>(overrun(area))).area)
     .toBeGreaterThan(0);
-  expect(await page.evaluate(overrun(area))).toMatchObject({ page: 0 });
+  expect(await page.evaluate(overrun(area))).toMatchObject({ page: 0, sideways: 0 });
 };
 
 const pair = async (page: Page, stack: Stack): Promise<void> => {
@@ -84,4 +90,29 @@ test('the Help page scrolls inside itself', async ({ page, stack }) => {
   await expectOnlyAreaScrolls(page, '.help > .body');
   await page.setViewportSize(phone);
   await expectOnlyAreaScrolls(page, '.help > .body');
+});
+
+// A code span a paragraph, then a table wider than the window with one in every cell.
+const cells = Array.from({ length: 12 }, (_, i) => `\`a_long_column_name_${i}\``).join(' | ');
+const doc = [
+  ...Array.from({ length: 40 }, (_, i) => `Paragraph ${i} names \`code\`.\n`),
+  `| ${cells} |`,
+  `|${' --- |'.repeat(12)}`,
+  `| ${cells} |`,
+].join('\n');
+
+test('a Markdown file in the Shared tab scrolls inside itself', async ({ page, stack }) => {
+  await mkdir(stack.sharedFolder, { recursive: true });
+  await writeFile(join(stack.sharedFolder, 'long.md'), doc);
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await pair(page, stack);
+  await startSession(page, 'e2e/shared');
+  await page.getByRole('button', { name: 'Changes' }).click();
+  await page.getByRole('button', { name: 'Shared', exact: true }).click();
+  await page.locator('.shared').getByRole('button', { name: 'long.md' }).first().click();
+  await expect(page.locator('.shared .table')).toBeAttached();
+  await page.setViewportSize(desktop);
+  await expectOnlyAreaScrolls(page, '.shared > .body');
+  await page.setViewportSize(phone);
+  await expectOnlyAreaScrolls(page, '.shared > .body');
 });
