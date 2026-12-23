@@ -46,11 +46,11 @@ interface Setup {
   as?: Partial<SessionRecord>;
 }
 
-const causes = (
+const causes = async (
   { files = 0, events = [], polled = {}, known = {}, worktree, as = {} }: Setup,
   watched: number[] = [],
-) =>
-  unfinishedWork.causes(
+) => {
+  const found = await unfinishedWork.causes(
     {
       git: {
         status: () =>
@@ -71,6 +71,8 @@ const causes = (
     },
     { ...record, archived: false, ...(worktree === undefined ? {} : { worktree }), ...as },
   );
+  return found.causes;
+};
 
 test('a clean worktree with no PR of its own refuses nothing', async () => {
   await expect(causes({})).resolves.toEqual([]);
@@ -96,7 +98,7 @@ test('an unwatched PR last read open may have merged since: unconfirmed, and ask
   // Read open before its Builder was archived; never read at all (older than the poller).
   const known = { 2: { state: stateOf('OPEN'), at: 't' } };
   await expect(causes({ events, known }, watched)).resolves.toEqual([
-    'it published 2 PRs not yet confirmed merged or closed: o/n#2, o/n#8 (being read now: send with fresh again in a minute)',
+    'it published 2 PRs not yet confirmed merged or closed: o/n#2, o/n#8',
   ]);
   expect(watched).toEqual([2, 8]);
 });
@@ -129,7 +131,7 @@ test('a worktree gone from disk is refused as the unarchive refuses it', async (
 test('an archived worktree removed with its merged work holds nothing: its PRs still count', async () => {
   const gone = { worktree: '/nonexistent/flux-worktree', events: [published(1)] };
   await expect(causes({ ...gone, as: { archived: true } })).resolves.toEqual([
-    'it published 1 PR not yet confirmed merged or closed: o/n#1 (being read now: send with fresh again in a minute)',
+    'it published 1 PR not yet confirmed merged or closed: o/n#1',
   ]);
   await expect(
     causes({ ...gone, polled: { 1: 'MERGED' }, as: { archived: true } }),
