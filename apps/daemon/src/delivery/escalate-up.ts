@@ -56,8 +56,9 @@ const add = (
 // False when the entry was no longer open.
 const up = (o: Stores, edges: Edges, e: InboxEntry, heir: string): boolean => {
   if (!o.inbox.drop(e.manager, e.id)) return false;
-  const words = `a wake it has not taken: ${e.kind} from "${titleOf(o.sessions, e.child)}": ${e.text}`;
-  const text = entryText.clip(words);
+  const words = `a wake it has not taken: ${e.kind} from "${titleOf(o.sessions, e.child)}"`;
+  // The entry is gone from the inbox now, so its line goes up whole: every need it carries.
+  const text = entryText.prefixed(words, e.text, ': ');
   add(o, edges.emit, { manager: heir, child: e.manager, kind: 'stuck', waking: true, text });
   edges.poke?.(heir);
   return true;

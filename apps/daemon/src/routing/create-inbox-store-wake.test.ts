@@ -57,20 +57,51 @@ test('a failed wake requeues with a failure, a delivered one settles once', () =
   expect(t.states()).toEqual({ w: 'delivered', a: 'queued' });
 });
 
-test('a requeued state entry is absorbed by the newer queued one', () => {
+test('a requeued need stays beside the newer queued entry, its failure its own', () => {
   const t = inboxHarness();
-  t.add({ id: 'd1', kind: 'blocked', waking: true });
-  t.start(['d1']);
-  t.add({ id: 'd2', kind: 'done' });
+  t.add({ id: 'q', kind: 'needs', waking: true, replySeq: 3 });
+  t.start(['q']);
+  t.add({ id: 'i', kind: 'info' });
   t.inbox.settle('m', 1, 'failed');
-  expect(t.states()).toEqual({ d1: 'superseded', d2: 'queued' });
+  expect(t.inbox.entries('m', ['queued'])).toMatchObject([
+    { id: 'q', waking: true, failures: 1, replySeq: 3 },
+    { id: 'i', waking: false, failures: 0, history: '' },
+  ]);
+});
+
+test('requeued progress is absorbed by the next newer entry, never by an older one', () => {
+  const t = inboxHarness();
+  t.add({ id: 'd1', kind: 'done', waking: true });
+  t.add({ id: 'i', kind: 'info' });
+  t.start(['d1', 'i']);
+  t.inbox.settle('m', 1, 'failed');
+  expect(t.states()).toEqual({ d1: 'queued', i: 'queued' });
+  t.start(['d1', 'i']);
+  t.add({ id: 'd2', kind: 'done' });
+  t.add({ id: 'd3', kind: 'done' });
+  t.inbox.settle('m', 2, 'failed');
+  expect(t.states()).toEqual({ d1: 'queued', i: 'superseded', d2: 'queued', d3: 'queued' });
   expect(t.entry('d2')).toMatchObject({
-    waking: true,
-    failures: 1,
-    supersedes: ['d1'],
-    history: 'blocked 10:01 → done 10:02',
-    arrivedAt: '2026-12-04T10:01:00.000Z',
+    failures: 2,
+    supersedes: ['i'],
+    history: 'info 10:02 → done 10:03',
+    arrivedAt: '2026-12-04T10:02:00.000Z',
   });
+});
+
+test("moved entries keep each need, and progress folds into the heir's next newer entry", () => {
+  const t = inboxHarness();
+  t.db.prepare("UPDATE sessions SET chain = 1 WHERE session = 'p'").run();
+  t.add({ id: 'q1', kind: 'needs', waking: true, manager: 'p' });
+  t.add({ id: 'b1', kind: 'blocked', waking: true, manager: 'p' });
+  t.add({ id: 'i1', kind: 'info', manager: 'p' });
+  t.add({ id: 'd1', kind: 'done', waking: true });
+  t.inbox.move('p', 'm');
+  expect(t.inbox.entries('m', ['queued']).map((e) => [e.id, e.supersedes])).toEqual([
+    ['q1', []],
+    ['b1', []],
+    ['d1', ['i1']],
+  ]);
 });
 
 test('a requeued context-high is absorbed by the newer one, keeping its flags', () => {
@@ -85,7 +116,7 @@ test('a requeued context-high is absorbed by the newer one, keeping its flags', 
 
 test('a superseding entry keeps the most failures and the first arrival', () => {
   const t = inboxHarness();
-  t.add({ id: 'd1', kind: 'crashed', waking: true });
+  t.add({ id: 'd1', kind: 'info' });
   t.start(['d1']);
   t.inbox.settle('m', 1, 'failed');
   t.start(['d1']);
@@ -108,7 +139,7 @@ test('an in_flight entry escalated or dropped is left alone by its settle', () =
   expect(t.states()).toEqual({ a: 'dropped', b: 'escalated' });
 });
 
-test('a reopened database keeps its entries and coalesces against them', async () => {
+test('a reopened database keeps each need beside what comes after it', async () => {
   const path = join(await mkdtemp(join(tmpdir(), 'flux-inbox-')), 'flux.sqlite');
   const first = inboxHarness(path);
   first.add({ id: 'd1', kind: 'blocked', waking: true, replySeq: 4 });
@@ -116,7 +147,8 @@ test('a reopened database keeps its entries and coalesces against them', async (
   first.db.close();
   const second = inboxHarness(path, true);
   expect(second.entry('d1')).toMatchObject({ state: 'queued', replySeq: 4 });
-  second.add({ id: 'd2', kind: 'done' });
-  expect(second.states()).toEqual({ d1: 'superseded', q: 'queued', d2: 'queued' });
+  second.add({ id: 'i1', kind: 'info' });
+  second.add({ id: 'i2', kind: 'info' });
+  expect(second.states()).toEqual({ d1: 'queued', q: 'queued', i1: 'superseded', i2: 'queued' });
   second.db.close();
 });

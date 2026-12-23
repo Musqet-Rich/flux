@@ -68,7 +68,7 @@ test('a down sender, or one whose reach no longer covers the child, falls back t
   t.turn('c', { provenance: ['manager:fm'], writes: [t.from('fm', 'y')], reports: blocked });
   expect([...t.entries('g2'), ...t.entries('fm')]).toEqual([]);
   expect(t.entries('g').map((e) => [e.kind, e.state, e.waking])).toEqual([
-    ['done', 'superseded', true],
+    ['done', 'queued', true],
     ['blocked', 'queued', true],
   ]);
 });

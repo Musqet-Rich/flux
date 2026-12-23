@@ -45,7 +45,7 @@ test('on Claude a write folded into a turn never counts again', () => {
   c.end();
   expect(t.routed('c')).toHaveLength(2);
   expect(t.entries('g').map((e) => [e.state, e.operator])).toEqual([
-    ['superseded', 'and the docs'],
+    ['queued', 'and the docs'],
     ['queued', null],
   ]);
 });

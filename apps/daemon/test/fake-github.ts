@@ -36,6 +36,8 @@ export interface FakeGitHub {
   forbid: (key: string) => void;
   // The next calls fail with this message instead of answering.
   fail: (message: string | null) => void;
+  // Holds the next call's answer until the returned function is called.
+  stall: () => () => void;
   // What the answers say is left of the hour's budget, and when it resets.
   budget: (remaining: number, resetAt: string) => void;
 }
@@ -85,10 +87,28 @@ const node = (owner: string, name: string, number: number, pr: FakePr): unknown 
 const repoPattern = /^(r\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\)/u;
 const prPattern = /(p\d+): pullRequest\(number: (\d+)\)/gu;
 
+// Holds one call back until the test lets it go.
+const staller = () => {
+  let stalled: Promise<void> | undefined;
+  return {
+    pass: (): Promise<void> | undefined => {
+      const held = stalled;
+      stalled = undefined;
+      return held;
+    },
+    stall: (): (() => void) => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      stalled = promise;
+      return resolve;
+    },
+  };
+};
+
 export const fakeGitHub = (): FakeGitHub => {
   const prs = new Map<string, FakePr>();
   const forbidden = new Set<string>();
   const queries: string[] = [];
+  const stalls = staller();
   let failure: string | null = null;
   let rateLimit = { remaining: 4999, resetAt: '2026-12-04T21:00:00Z' };
   const answer = (query: string): string => {
@@ -109,8 +129,9 @@ export const fakeGitHub = (): FakeGitHub => {
     return JSON.stringify(errors.length === 0 ? { data } : { data, errors });
   };
   return {
-    graphql: (query) => {
+    graphql: async (query) => {
       queries.push(query);
+      await stalls.pass();
       return failure === null ? Promise.resolve(answer(query)) : Promise.reject(new Error(failure));
     },
     queries,
@@ -125,6 +146,7 @@ export const fakeGitHub = (): FakeGitHub => {
     fail: (message) => {
       failure = message;
     },
+    stall: stalls.stall,
     budget: (remaining, resetAt) => {
       rateLimit = { remaining, resetAt };
     },

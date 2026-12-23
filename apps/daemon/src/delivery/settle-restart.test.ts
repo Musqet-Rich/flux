@@ -15,12 +15,12 @@ test('after a self-update, the wake in flight goes again with the Builder’s re
   const h = midWake();
   const run = settle(h, { selfUpdate: true, interrupted: ['m', 'c'] });
   expect(kinds(h)).toEqual([
-    ['e1', 'done', true, 'superseded'],
+    ['e1', 'done', true, 'queued'],
     ['r1', 'restarted', true, 'queued'],
   ]);
-  expect(h.entries()[1]?.history).toContain('done');
   h.advance(5000);
   expect(h.sent).toHaveLength(1);
+  expect(h.sent[0]).toContain('[flux wake] 2 entries');
   expect(h.sent[0]).toContain('restarted: the daemon restarted during its turn');
   expect(run.pushes).toEqual([]);
   expect(paused(h)).toBe(false);
@@ -29,8 +29,11 @@ test('after a self-update, the wake in flight goes again with the Builder’s re
 test('after any other start, entries wait under the pause and one push says why', () => {
   const h = midWake();
   const run = settle(h, { interrupted: ['c'], held: [heldPush] });
-  // Digest, but it superseded the waking done that was in flight, so it wakes (§ 7).
-  expect(kinds(h).at(-1)).toEqual(['r1', 'restarted', true, 'queued']);
+  // The done that was in flight stays, waking, beside the digest restart note (§ 7).
+  expect(kinds(h)).toEqual([
+    ['e1', 'done', true, 'queued'],
+    ['r1', 'restarted', false, 'queued'],
+  ]);
   expect(paused(h)).toBe(true);
   expect(run.pushes).toEqual([
     {
