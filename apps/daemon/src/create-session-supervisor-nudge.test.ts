@@ -1,6 +1,6 @@
 import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -40,6 +40,12 @@ const setup = async (name: string, env: NodeJS.ProcessEnv = {}, interruptGraceMs
   const idles = (): number => states(h.emitted).filter((s) => s === 'idle').length;
   return { ...h, idles };
 };
+
+const lineOf = (path: string, n: number) => ({
+  path,
+  rev: 'worktree',
+  range: { startLine: n, endLine: n },
+});
 
 test('an operator write over a threshold waits for a notes turn and a compaction, then goes', async () => {
   const h = await setup('compact-manual');
@@ -132,6 +138,33 @@ test("a compaction that does nothing fails: a manager's held write still goes, a
   await h.supervisor.close();
 });
 
+test('a held write is delivered with the words of its comments, each by its own code', async () => {
+  const h = await setup('compact-manual');
+  await h.supervisor.send('go', [], [], null, [], 'operator');
+  await until(() => h.idles() === 1);
+  await writeFile(join(h.worktree, 'two.txt'), 'one\ntwo\n');
+  const comments = [
+    h.comments.add('s1', lineOf('two.txt', 2), 'second line first'),
+    h.comments.add('s1', lineOf('two.txt', 1), 'then this'),
+  ];
+  const ids = comments.map((c) => c.commentId);
+  const seq = await h.supervisor.send('carry on', comments, ids, null, [], 'operator');
+  expect(h.supervisor.holds(seq)).toBe(true);
+  await until(() => h.idles() === 2);
+  expect(h.sent().at(-1)).toBe(
+    [
+      'carry on',
+      'My comment on two.txt:2-2:',
+      '> second line first',
+      '```two.txt:2-2\ntwo\n```',
+      'My comment on two.txt:1-1:',
+      '> then this',
+      '```two.txt:1-1\none\n```',
+    ].join('\n\n'),
+  );
+  await h.supervisor.close();
+});
+
 test("with the operator's write held, a failed compaction pushes nothing and goes to the router", async () => {
   const h = await setup('compact-no-op');
   await h.supervisor.send('go', [], [], null, [], 'operator');
@@ -151,7 +184,8 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   await until(() => h.idles() === 1);
   const ref = { path: 'notes.txt', rev: 'worktree' };
   const { commentId } = h.comments.add('s1', ref, 'tidy this');
-  const seq = await h.supervisor.send('carry on', [ref], [commentId], null, [], 'operator');
+  const comments = h.comments.get('s1', [commentId]);
+  const seq = await h.supervisor.send('carry on', comments, [commentId], null, [], 'operator');
   h.comments.markSent([commentId], seq);
   await until(() => h.sent().length === 2);
   // The notes turn: the agent may not report or push.
@@ -165,15 +199,27 @@ test('an interrupt drops the held writes, takes back their comments and skips th
   expect(h.held.held('s1')).toEqual([]);
   expect(h.held.skipNudge('s1')).toBe(true);
   expect(h.supervisor.refusal('report')).toBeNull();
-  // "Send my message now, compact later": the operator's next send goes straight through, once.
-  const again = await h.supervisor.send('carry on', [], [], null, [], 'operator');
+  // "Send my message now, compact later": the operator's next send goes straight through, once,
+  // here the dropped write resent from its draft, with the comment that went back to pending.
+  const pending = h.comments.pending('s1');
+  const ids = pending.map((c) => c.commentId);
+  const again = await h.supervisor.send('carry on', pending, ids, null, [], 'operator', seq);
   expect(h.log.read('s1', again - 1, 1).events[0]?.payload).toEqual({
     text: 'carry on',
+    refs: [ref],
+    commentIds: [commentId],
+    draftOf: seq,
     from: 'operator',
   });
   expect(h.held.skipNudge('s1')).toBe(false);
-  await until(() => h.sent().at(-1) === 'carry on');
-  expect(h.sent()).toEqual(['go', nudgeTexts.nudge(19_535), 'carry on']);
+  await until(() => h.sent().length === 3);
+  expect(h.sent()).toEqual([
+    'go',
+    nudgeTexts.nudge(19_535),
+    expect.stringMatching(
+      /^carry on\n\nMy comment on notes\.txt:\n\n> tidy this\n\n```notes\.txt\n/u,
+    ),
+  ]);
   await h.supervisor.close();
 });
 

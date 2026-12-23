@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      'The words of a review comment on a diff now reach the agent, each with its own file, lines and code.',
+    ],
+  },
+  {
     version: '2.0.2',
     bullets: [
       "A session's question, blocked, done, stopped or crashed report is no longer replaced by a later one: each waits until its manager gets it. Routine progress is still replaced.",

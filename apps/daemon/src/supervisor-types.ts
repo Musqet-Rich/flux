@@ -1,4 +1,4 @@
-import type { CodeRef, Ephemeral, FluxEvent, FluxSettings, SessionState } from '@flux/protocol';
+import type { Ephemeral, FluxEvent, FluxSettings, SessionState } from '@flux/protocol';
 
 import type { AgentProcess } from './claude/spawn-claude.ts';
 import type { CommentStore } from './create-comment-store.ts';
@@ -139,13 +139,14 @@ export interface InFlight {
 }
 
 export interface SessionSupervisor {
+  // `comments` are the review comments sent with it, their ids in `commentIds`;
   // `reply` is the message this one answers, already read from the log by the caller;
   // `attachments` are the files stored for it (create-attachment-store.ts); `draftOf` the dropped
   // held write it resends (ADR 0042 § 20); `ride`, asked for the queued inbox entries that ride
   // along with an operator write starting a turn of its own (ADR 0042 § 7): their wake text.
   send: (
     text: string,
-    refs?: CodeRef[],
+    comments?: PromptInput['comments'],
     commentIds?: string[],
     reply?: Reply | null,
     attachments?: AttachedRecord[],
