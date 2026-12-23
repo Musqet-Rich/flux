@@ -92,6 +92,39 @@ test('the Help page scrolls inside itself', async ({ page, stack }) => {
   await expectOnlyAreaScrolls(page, '.help > .body');
 });
 
+// A report's Markdown is the one text in the chat outside a positioned bubble, and the fake agent
+// sends none, so a label like its code spans' goes in by hand, below the fold. The screen around
+// the chat hides its overflow, so it is measured rather than the page.
+const chatOverrun = `(() => {
+  const timeline = document.querySelector('.timeline');
+  const label = document.createElement('span');
+  label.className = 'visually-hidden';
+  label.textContent = 'code';
+  label.style.marginTop = '3000px';
+  const row = document.createElement('div');
+  row.style.cssText = 'flex: none; height: 3000px';
+  row.append(label);
+  timeline.append(row);
+  const log = timeline.parentElement;
+  return {
+    screen: log.scrollHeight - log.clientHeight,
+    scrolls: timeline.scrollHeight > timeline.clientHeight,
+  };
+})()`;
+
+test('a chat with a long report scrolls inside itself', async ({ page, stack }) => {
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await pair(page, stack);
+  await startSession(page, 'e2e/chat');
+  expect(await page.evaluate(chatOverrun)).toEqual({ screen: 0, scrolls: true });
+});
+
+// What a finger 4px right of the divider's bar lands on.
+const besideDivider = `(() => {
+  const bar = document.querySelector('[role="separator"]').getBoundingClientRect();
+  return document.elementFromPoint(bar.right + 4, bar.top + bar.height / 2).getAttribute('role');
+})()`;
+
 // A code span a paragraph, then a table wider than the window with one in every cell.
 const cells = Array.from({ length: 12 }, (_, i) => `\`a_long_column_name_${i}\``).join(' | ');
 const doc = [
@@ -113,6 +146,8 @@ test('a Markdown file in the Shared tab scrolls inside itself', async ({ page, s
   await expect(page.locator('.shared .table')).toBeAttached();
   await page.setViewportSize(desktop);
   await expectOnlyAreaScrolls(page, '.shared > .body');
+  // The scroller does not cover the divider's grab area, which reaches out over the pane's edge.
+  expect(await page.evaluate(besideDivider)).toBe('separator');
   await page.setViewportSize(phone);
   await expectOnlyAreaScrolls(page, '.shared > .body');
 });
