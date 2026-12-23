@@ -6,6 +6,11 @@ import { nextTick, ref } from 'vue';
 // reading anything earlier impossible. "At the tail" is measured, not assumed: within
 // `threshold` px of the bottom on the last `scroll` event, re-measured after each jump. New
 // content while scrolled up is counted for the "new activity" pill instead of moving the view.
+//
+// Room taken from the viewport is not a scroll: the status bar gains a line once the box
+// answers, a phone's keyboard opens. So the height it had when last at the end counts until the
+// operator leaves, or a session opened from the device's cache would hold part-way up when the
+// box's rows land. Content growing is different: they opened something there and are reading it.
 
 const threshold = 32;
 
@@ -20,32 +25,41 @@ export interface TailScroll {
   reset: () => void;
 }
 
-const nearBottom = (el: HTMLElement): boolean =>
-  el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+const nearBottom = (el: HTMLElement, height: number): boolean =>
+  el.scrollHeight - el.scrollTop - height <= threshold;
 
 export const useTailScroll = (): TailScroll => {
   const scroller = ref<HTMLElement | null>(null);
   const atTail = ref(true);
   const behind = ref(false);
   const unread = ref(0);
+  // The viewport's height when last at the end, 0 once scrolled up from it.
+  let room = 0;
+
+  const reset = (): void => {
+    atTail.value = true;
+    behind.value = false;
+    unread.value = 0;
+  };
 
   const measure = (): void => {
     const el = scroller.value;
     if (el === null) return;
-    atTail.value = nearBottom(el);
-    if (atTail.value) {
-      behind.value = false;
-      unread.value = 0;
-    }
+    const atEnd = nearBottom(el, el.clientHeight);
+    atTail.value = atEnd || nearBottom(el, room);
+    if (atEnd) room = el.clientHeight;
+    else if (!atTail.value) room = 0;
+    if (atTail.value) reset();
   };
 
   const jump = async (): Promise<void> => {
     await nextTick();
     const el = scroller.value;
-    if (el !== null) el.scrollTop = el.scrollHeight;
-    atTail.value = true;
-    behind.value = false;
-    unread.value = 0;
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight;
+      room = el.clientHeight;
+    }
+    reset();
   };
 
   // Measured again here, not only on `scroll`: the geometry can change without a scroll event
@@ -59,12 +73,6 @@ export const useTailScroll = (): TailScroll => {
     }
     behind.value = true;
     unread.value += added;
-  };
-
-  const reset = (): void => {
-    atTail.value = true;
-    behind.value = false;
-    unread.value = 0;
   };
 
   return { scroller, atTail, behind, unread, measure, follow, jump, reset };
