@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      "On a phone, reopening a session with messages this device has not loaded yet goes to its end, not part-way up with the 'new' button showing.",
+    ],
+  },
+  {
     version: '2.0.2',
     bullets: [
       "A session's question, blocked, done, stopped or crashed report is no longer replaced by a later one: each waits until its manager gets it. Routine progress is still replaced.",
