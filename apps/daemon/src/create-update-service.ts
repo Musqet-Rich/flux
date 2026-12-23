@@ -44,6 +44,9 @@ export interface UpdateDeps {
 }
 
 export interface DaemonUpdate extends UpdateService {
+  // The daemon is stopping, for an update or not: leaves the next start what it stops (ADR 0042 §
+  // 12). A record that cannot be written is logged, and the stop goes on.
+  recordStop: () => void;
   observe: SessionActivity['observe'];
   exited: SessionActivity['exited'];
   // After a start a self-update made: each session it stopped is told (ADR 0048); `routed`, the
@@ -195,6 +198,14 @@ export const createUpdateService = (
       activity.observe(event);
     },
     exited: activity.exited,
+    recordStop: () => {
+      if (config.dataDir === undefined) return;
+      try {
+        selfUpdateMarker.writeStop(config.dataDir, new Date(), activity.stopping());
+      } catch (error) {
+        console.error(`flux daemon: what this stop stopped was not recorded: ${String(error)}`);
+      }
+    },
     tell: (updated, routed) =>
       tellUpdated(updated, { version, send: write, routed: new Set(routed) }),
   };

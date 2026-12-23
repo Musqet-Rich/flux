@@ -21,7 +21,7 @@ const notes = (h: DeliveryHarness): string[] =>
     .filter((e) => e.kind === 'note')
     .map((e) => e.text);
 
-// A manager busy in a turn of its own, so nothing is delivered.
+// A manager that cannot be woken, though it logged no turn of its own, so nothing is delivered.
 const busy = (): DeliveryHarness => {
   const h = deliveryHarness();
   h.manager.state = 'running';
@@ -133,6 +133,57 @@ test('a stuck entry goes up with every need it carries', () => {
   expect(h.inbox.entries('top', ['queued', 'in_flight']).map((e) => e.text)).toEqual([
     `a wake it has not taken: blocked from "Builder": ${text}`,
   ]);
+});
+
+// The manager starts a turn of its own, or ends it.
+const state = (h: DeliveryHarness, now: 'running' | 'idle'): void => {
+  h.manager.state = now;
+  h.append('m', 'session.state', { state: now });
+};
+
+test('time the manager spends in a turn does not count, and time idle after it does', () => {
+  const h = deliveryHarness();
+  h.add({ id: 'e0', kind: 'note', waking: false });
+  state(h, 'running');
+  h.add({ id: 'e1' });
+  h.advance(90 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  // Idle now, but the wake cannot be sent.
+  h.manager.unconsumed = true;
+  state(h, 'idle');
+  h.advance(29 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
+test('idle time before and between turns adds up', () => {
+  const h = deliveryHarness();
+  h.manager.unconsumed = true;
+  h.add({ id: 'e1' });
+  h.advance(20 * minute);
+  state(h, 'running');
+  h.advance(60 * minute);
+  state(h, 'idle');
+  h.advance(9 * minute);
+  expect(h.states()['e1']).toBe('queued');
+  h.advance(minute);
+  expect(h.states()['e1']).toBe('escalated');
+});
+
+test('what has waited 30 minutes behind a single turn of 2 hours is stuck', () => {
+  const h = deliveryHarness();
+  state(h, 'running');
+  h.advance(10 * minute);
+  h.add({ id: 'early' });
+  h.advance(100 * minute);
+  h.add({ id: 'late' });
+  h.advance(9 * minute);
+  expect(h.states()).toEqual({ early: 'queued', late: 'queued' });
+  h.advance(minute);
+  expect(h.states()).toMatchObject({ early: 'escalated', late: 'queued' });
+  h.advance(20 * minute);
+  expect(h.states()['late']).toBe('escalated');
 });
 
 test('paused and stuck entries about one child never fold into each other or a report', () => {

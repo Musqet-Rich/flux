@@ -27,8 +27,8 @@ const text = ref('');
 const posting = ref(false);
 let editor: DiffEditor | null = null;
 
-const events = (): readonly FluxEvent[] => props.store.state.logs[props.session]?.events ?? [];
-const comments = useLogFold(events, pendingComments);
+const facts = (): readonly FluxEvent[] => props.store.state.logs[props.session]?.facts.list ?? [];
+const comments = useLogFold(facts, pendingComments);
 const pending = computed(() =>
   [...comments.value.added.values()].filter((c) => c.ref.path === props.path),
 );
@@ -38,7 +38,7 @@ const lines = computed(() => {
   return r.startLine === r.endLine ? `line ${r.startLine}` : `lines ${r.startLine}–${r.endLine}`;
 });
 
-const created = useLogFold(events, logFold.latest('session.created'));
+const created = useLogFold(facts, logFold.latest('session.created'));
 const baseRev = (): string | null => created.value?.base ?? null;
 
 // Only "the base has no such file" is an addition; any other failure is shown as one.

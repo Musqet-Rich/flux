@@ -2,9 +2,8 @@
 import type { FileStatus } from '@flux/protocol';
 import { computed, onMounted, ref, watch } from 'vue';
 
-import { useLogFold } from '../composables/useLogFold.ts';
 import type { Store } from '../store/create-store.ts';
-import { logFold } from '../store/log-fold.ts';
+import { sessionFacts } from '../store/session-facts.ts';
 import GitActions from './GitActions.vue';
 import Icon from './Icon.vue';
 
@@ -24,11 +23,9 @@ const fresh = ref<FileStatus[] | null>(null);
 const loading = ref(false);
 const selected = ref<string[]>([]);
 
-const changed = useLogFold(
-  () => props.store.state.logs[props.session]?.events ?? [],
-  logFold.latest('files.changed'),
+const fromLog = computed(
+  (): FileStatus[] => sessionFacts.changedFiles(props.store.state.logs[props.session]?.facts) ?? [],
 );
-const fromLog = computed((): FileStatus[] => changed.value?.files ?? []);
 const files = computed(() => fresh.value ?? fromLog.value);
 const selectedFiles = computed(() => files.value.filter((f) => selected.value.includes(f.path)));
 

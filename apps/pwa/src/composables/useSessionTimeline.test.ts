@@ -1,8 +1,26 @@
 import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
-import { reactive, ref } from 'vue';
+import { reactive, ref, shallowReactive, shallowRef, watch } from 'vue';
 
+import { sessionFacts } from '../store/session-facts.ts';
 import { useSessionTimeline } from './useSessionTimeline.ts';
+
+// The timeline over a log and the facts the store would keep for it as it grows.
+const timelineOf = (events: () => readonly FluxEvent[]) => {
+  const log = shallowRef({ events: shallowReactive<FluxEvent[]>([]), facts: sessionFacts.empty() });
+  watch(
+    [events, () => events().length],
+    ([now], [before]) => {
+      if (now !== before)
+        log.value = { events: shallowReactive<FluxEvent[]>([]), facts: sessionFacts.empty() };
+      const tail = now.slice(log.value.events.length);
+      sessionFacts.take(log.value.facts, tail);
+      log.value.events.push(...tail);
+    },
+    { immediate: true, flush: 'sync' },
+  );
+  return useSessionTimeline(() => log.value);
+};
 
 const event = (seq: number, type: string, payload: unknown, parent?: string): FluxEvent => ({
   seq,
@@ -28,7 +46,7 @@ test('main lists top-level rows and hides the types that show elsewhere', () => 
     event(8, 'msg.assistant', { text: 'done' }),
     event(9, 'turn.started', { provenance: ['operator'] }),
   ];
-  const { timeline, select } = useSessionTimeline(() => events);
+  const { timeline, select } = timelineOf(() => events);
   expect(timeline.value.map((e) => e.seq)).toEqual([1, 8]);
   select('call-1');
   expect(timeline.value.map((e) => e.seq)).toEqual([7]);
@@ -43,7 +61,7 @@ const many = (from: number, to: number): FluxEvent[] =>
 test('the window holds its top edge until trimmed, widened by a page or to a row', () => {
   // Reactive, as the store's log is, so a push reaches the computed rows.
   const events = reactive(many(1, 350));
-  const chat = useSessionTimeline(() => events);
+  const chat = timelineOf(() => events);
   const seqs = (): [number, number | undefined] => [
     chat.timeline.value.length,
     chat.timeline.value[0]?.seq,
@@ -94,7 +112,7 @@ test('the window opens at the last Context cleared marker and Show earlier reach
     ...many(7, 9),
     event(10, 'msg.assistant', { text: 'sub' }, 'call-1'),
   ]);
-  const chat = useSessionTimeline(() => events);
+  const chat = timelineOf(() => events);
   const seqs = (): number[] => chat.timeline.value.map((e) => e.seq);
   expect(seqs()).toEqual([6, 7, 8, 9]);
   expect(chat.earlier.value).toBe(5);
@@ -113,7 +131,7 @@ test('the window opens at the last Context cleared marker and Show earlier reach
 // A cached log lands after the composable is made (the store loads it, then syncs).
 test('a log arriving after mount with a marker in it opens at the marker', () => {
   const events = reactive<FluxEvent[]>([]);
-  const chat = useSessionTimeline(() => events);
+  const chat = timelineOf(() => events);
   expect(chat.timeline.value).toEqual([]);
   events.push(...many(1, 3), event(4, 'session.cleared', {}), ...many(5, 6));
   expect(chat.timeline.value.map((e) => e.seq)).toEqual([4, 5, 6]);
@@ -122,7 +140,7 @@ test('a log arriving after mount with a marker in it opens at the marker', () =>
 
 test('a marker further back than the window keeps the window at its size', () => {
   const events = [event(1, 'session.cleared', {}), ...many(2, 400)];
-  const chat = useSessionTimeline(() => events);
+  const chat = timelineOf(() => events);
   chat.trim();
   expect(chat.timeline.value.length).toBe(300);
   expect(chat.earlier.value).toBe(100);
@@ -136,7 +154,7 @@ test('held messages and the offers for dropped ones follow the log', () => {
     event(2, 'msg.user', { text: 'b', deferred: true }),
     event(3, 'msg.assistant', { text: 'noted' }),
   ]);
-  const { heldOf, offers } = useSessionTimeline(() => events);
+  const { heldOf, offers } = timelineOf(() => events);
   expect(events.map((e) => heldOf(e))).toEqual(['held', 'held', null]);
   events.push(
     event(4, 'write.dropped', { seq: 2, by: 'operator', reason: 'restart' }),
@@ -154,7 +172,7 @@ test('selfOf names the messages a self turn took', () => {
     event(3, 'msg.user', { text: '/compact' }),
     event(4, 'turn.started', { provenance: ['self'] }),
   ];
-  const { selfOf } = useSessionTimeline(() => events);
+  const { selfOf } = timelineOf(() => events);
   expect(events.map((e) => selfOf(e))).toEqual([false, false, true, false]);
 });
 
@@ -166,7 +184,7 @@ test("selfOf names a wake turn's text, and wakes are main's", () => {
     event(2, 'msg.user', { text: '[flux wake] 1 entries' }),
     event(3, 'turn.started', { provenance: ['wake'], writes: [2] }),
   ]);
-  const { selfOf, wakes, select } = useSessionTimeline(() => events);
+  const { selfOf, wakes, select } = timelineOf(() => events);
   expect(selfOf(event(2, 'msg.user', { text: 'x' }))).toBe(true);
   const before = wakes.value;
   expect(before.map((turn) => turn.seq)).toEqual([3]);
@@ -190,7 +208,7 @@ test("switching to another session's log hands over its wake turns", () => {
     event(6, 'turn.started', { provenance: ['wake'], writes: [5] }),
   ];
   const log = ref(first);
-  const { wakes, selfOf } = useSessionTimeline(() => log.value);
+  const { wakes, selfOf } = timelineOf(() => log.value);
   expect(wakes.value.map((turn) => turn.seq)).toEqual([2]);
   log.value = second;
   expect(wakes.value.map((turn) => turn.seq)).toEqual([6]);

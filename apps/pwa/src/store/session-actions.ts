@@ -4,10 +4,9 @@ import { attachmentActions } from './attachment-actions.ts';
 import { boxLink } from './box-link.ts';
 import { droppedDrafts } from './dropped-drafts.ts';
 import type { DraftOffer } from './held-writes.ts';
-import { logFold } from './log-fold.ts';
-import { pendingComments } from './pending-comments.ts';
 import { type ProcessActions, processActions } from './process-actions.ts';
 import { type SharedActions, sharedActions } from './shared-actions.ts';
+import { sessionLogs } from './session-logs.ts';
 import type { StoreInternals } from './store-state.ts';
 
 // Talking to a session, ending it and coming back (protocol.md § 7): send, clear the agent's
@@ -38,8 +37,8 @@ export type DeleteOutcome = { ok: true } | { ok: false; dirty: string | null };
 // The process registry's list and stop (process-actions.ts) are the session panel's too.
 export interface SessionActions extends AttachmentActions, SharedActions, ProcessActions {
   // Sends a message carrying every pending comment and every attachment the composer holds
-  // ready; `replyTo` is the seq of the message it answers. The composer draft is cleared once
-  // the box has the message.
+  // ready; `replyTo` is the seq of the message it answers. What it took is cleared from the
+  // composer draft once the box has the message.
   send: (session: string, text: string, replyTo?: number) => Promise<boolean>;
   // A quick reply (`flux_choices`, ADR 0063 § 3): the option's text alone. The composer's draft,
   // comments and files stay where they are, for the operator's own next message.
@@ -73,17 +72,25 @@ export interface SessionActions extends AttachmentActions, SharedActions, Proces
   deleteSession: (session: string, options: DeleteOptions) => Promise<DeleteOutcome>;
 }
 
-const send = async (
+const deliver = async (
   i: StoreInternals,
   files: ReturnType<typeof attachmentActions>,
   session: string,
   text: string,
   replyTo?: number,
 ): Promise<boolean> => {
-  const events = i.logs.get(session)?.events() ?? [];
-  const commentIds = [...logFold.run(events, pendingComments).added.keys()];
-  const attachments = files.ready(session);
-  const { draftOf } = files.composer(session);
+  const draft = files.composer(session);
+  const taken = files.ready(draft);
+  const { draftOf } = draft;
+  const { link } = i;
+  // The message takes every comment pending on the box, so the log is brought up to date first:
+  // one not opened, still on its first sync or behind after an outage would leave some out.
+  if (!(await boxLink.attempt(i, () => sessionLogs.open(i, session)))) return false;
+  // Another daemon opened meanwhile (ADR 0037): the message is not for it.
+  if (i.link !== link) return false;
+  const commentIds = sessionLogs.pendingIds(i, session);
+  // Of the files there when it was sent, those not taken off since.
+  const attachments = files.ready(draft).filter((id) => taken.includes(id));
   const params = {
     session,
     text,
@@ -93,8 +100,22 @@ const send = async (
     ...(draftOf === undefined ? {} : { draftOf }),
   };
   const ok = await boxLink.attempt(i, () => boxLink.call(i, 'agent.send', params));
-  if (ok) files.clear(session);
+  if (ok) files.clear(draft, { text, attachments, draftOf });
   return ok;
+};
+
+const send = async (
+  i: StoreInternals,
+  files: ReturnType<typeof attachmentActions>,
+  ...message: [session: string, text: string, replyTo?: number]
+): Promise<boolean> => {
+  const draft = files.composer(message[0]);
+  draft.sending = true;
+  try {
+    return await deliver(i, files, ...message);
+  } finally {
+    Reflect.deleteProperty(draft, 'sending');
+  }
 };
 
 const archive = async (i: StoreInternals, session: string): Promise<void> => {

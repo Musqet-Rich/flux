@@ -2,6 +2,8 @@ import type { FluxEvent } from '@flux/protocol';
 import { fluxEvent } from '@flux/protocol';
 
 import type { LogFold } from './log-fold.ts';
+import type { SessionFacts } from './session-facts.ts';
+import { sessionFacts } from './session-facts.ts';
 
 // The subagents a session has run, as the agents strip shows them (architecture.md § PWA):
 // one row per `task.started`, in start order, each nested task indented under the task whose
@@ -48,7 +50,6 @@ const stopped = new Set(['idle', 'ended']);
 
 const end = (c: Collected, task: SessionTask, status: string): void => {
   task.status = status;
-  task.progress = null;
   c.endedIn.set(task.taskId, c.turn);
 };
 
@@ -90,11 +91,6 @@ const step = (c: Collected, event: FluxEvent): Collected => {
       tokens: null,
       current: true,
     });
-  } else if (event.type === 'task.progress') {
-    const task = byId(tasks, event.payload.taskId);
-    if (task === undefined || task.status !== 'running') return c;
-    task.progress = event.payload.description;
-    task.tokens = event.payload.tokens ?? task.tokens;
   } else if (event.type === 'task.ended') {
     const task = byId(tasks, event.payload.taskId);
     if (task === undefined) return c;
@@ -155,9 +151,26 @@ const byParent = (tasks: SessionTask[]): Map<string | null, SessionTask[]> => {
   return children;
 };
 
-// The fold collects; `flatten` makes the strip's rows of what it has collected.
-export const sessionTasks: { fold: LogFold<Collected>; flatten: (c: Collected) => SessionTask[] } =
-  {
-    fold,
-    flatten: (c) => flatten(c, byParent(c.tasks), null, 0, []),
+// What a task is doing and the tokens it has used so far, which the facts keep the newest of
+// apart from their list; the count it ended with, once it has, is the one that stands. A task
+// the session left behind may still report: its count then goes on, its row stays interrupted.
+const withProgress = (facts: SessionFacts | undefined, task: SessionTask): SessionTask => {
+  const last = sessionFacts.progressOf(facts, task.taskId);
+  if (last === null) return task;
+  return {
+    ...task,
+    progress: task.status === 'running' ? last.description : null,
+    tokens: task.tokens ?? last.tokens ?? null,
   };
+};
+
+// The fold collects from the facts' list; `flatten` makes the strip's rows of what it has
+// collected and the tasks' latest progress.
+export const sessionTasks: {
+  fold: LogFold<Collected>;
+  flatten: (c: Collected, facts: SessionFacts | undefined) => SessionTask[];
+} = {
+  fold,
+  flatten: (c, facts) =>
+    flatten(c, byParent(c.tasks), null, 0, []).map((task) => withProgress(facts, task)),
+};

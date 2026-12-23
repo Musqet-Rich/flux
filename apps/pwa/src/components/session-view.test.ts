@@ -82,6 +82,29 @@ test('a failed action keeps the draft and surfaces the box error', async () => {
   store.stop();
 });
 
+// The send waits for the log, so the operator can be elsewhere before it lands: back on the
+// session it is still on its way, and another session is not held up by it.
+test('a message on its way is not offered again on coming back, and holds up no other session', async () => {
+  const seen: unknown[] = [];
+  const box = await pairedStore([], { 'agent.send': () => ({ seq: 1 }) });
+  const { store } = box;
+  const open = () => mount(SessionView, { props: { store, session: 's1' } });
+  const first = open();
+  await until(() => store.state.logs['s1'] !== undefined);
+  await first.find('textarea').setValue('once');
+  await first.find('form.row').trigger('submit');
+  first.unmount();
+  const again = open();
+  await again.find('form.row').trigger('submit');
+  seen.push(Reflect.get(again.findComponent(Composer).vm, 'sending'));
+  await again.setProps({ session: 's2' });
+  seen.push(Reflect.get(again.findComponent(Composer).vm, 'sending'));
+  expect(seen).toEqual([true, false]);
+  await until(() => store.composer('s1').sending === undefined);
+  expect(box.calls('agent.send')).toEqual([{ session: 's1', text: 'once' }]);
+  store.stop();
+});
+
 // On main's chat Stop is the composer's send button while the box is empty; the toolbar keeps
 // one button for the side pane (Changes, with Files as its other tab).
 test('offers to stop a running agent from the composer and asks the box to interrupt', async () => {

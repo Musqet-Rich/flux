@@ -40,15 +40,11 @@ export interface SpendStore {
   setStopLine: (key: string, stopLine: number | null) => boolean;
 }
 
-// CASE, not AND: SQLite may run `json_extract` on a key that is no JSON, and fail the query.
-const named = `CASE WHEN json_valid(u.key) THEN json_extract(u.key, '$.email') IS NOT NULL
-  ELSE 0 END`;
-
 const statements = (db: DatabaseSync) => ({
   windows: db.prepare(
     `SELECT u.key, u.name, u.utilisation, u.resets_at, u.read_at, u.first_utilisation, u.first_at,
-       ${named} AS named FROM account_usage u LEFT JOIN sessions s ON s.session = u.key
-     WHERE ${named} OR s.archived = 0 ORDER BY u.key, u.name`,
+       ${accountColumns.namedKey} AS named FROM account_usage u LEFT JOIN sessions s ON s.session = u.key
+     WHERE ${accountColumns.namedKey} OR s.archived = 0 ORDER BY u.key, u.name`,
   ),
   stopLines: db.prepare('SELECT key, stop_line FROM spend_stop_lines'),
   setStopLine: db.prepare(

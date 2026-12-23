@@ -2,9 +2,15 @@ import type { FluxEvent } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { logFold } from './log-fold.ts';
+import { sessionFacts } from './session-facts.ts';
 import { sessionTasks as strip } from './session-tasks.ts';
 
-const sessionTasks = (events: FluxEvent[]) => strip.flatten(logFold.run(events, strip.fold));
+// As the screen reads them: from the log's facts.
+const sessionTasks = (events: FluxEvent[]) => {
+  const facts = sessionFacts.empty();
+  sessionFacts.take(facts, events);
+  return strip.flatten(logFold.run(facts.list, strip.fold), facts);
+};
 
 let seq = 0;
 const ev = (type: string, payload: unknown, parent?: string): FluxEvent => {
@@ -238,10 +244,10 @@ test('the fold returns a new value for a change and the old one for none', () =>
   expect(one.turn).toBe(0);
   const idle = step(turned, ev('session.state', { state: 'idle' }));
   expect(idle).not.toBe(turned);
-  expect(strip.flatten(idle).map((t) => t.status)).toEqual(['interrupted']);
+  expect(strip.flatten(idle, sessionFacts.empty()).map((t) => t.status)).toEqual(['interrupted']);
   expect(step(idle, ev('session.state', { state: 'idle' }))).toBe(idle);
   // The flattened rows are copies: a later step leaves an earlier flatten as it was.
-  const rows = strip.flatten(idle);
+  const rows = strip.flatten(idle, sessionFacts.empty());
   step(idle, ev('session.cleared', {}));
   expect(rows[0]?.current).toBe(true);
 });

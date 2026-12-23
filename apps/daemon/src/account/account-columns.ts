@@ -18,6 +18,11 @@ const usageKey = `CASE WHEN NOT json_valid(sessions.account) THEN sessions.sessi
   WHEN json_extract(sessions.account, '$.email') IS NOT NULL THEN sessions.account
   ELSE sessions.session END`;
 
+// Whether a key of `account_usage u` names an account, rather than being a session's own id. CASE,
+// not AND: SQLite may run `json_extract` on a key that is no JSON, and fail the query.
+const namedKey = `CASE WHEN json_valid(u.key) THEN json_extract(u.key, '$.email') IS NOT NULL
+  ELSE 0 END`;
+
 const read = `account, (SELECT json_group_array(json_object('name', u.name,
   'utilisation', u.utilisation, 'resetsAt', u.resets_at)) FROM account_usage u
   WHERE u.key = ${usageKey}) AS account_usage`;
@@ -72,8 +77,9 @@ const serialise = (a: SessionAccount): string =>
 export const accountColumns: {
   read: string;
   usageKey: string;
+  namedKey: string;
   fields: typeof fields;
   copy: typeof copy;
   serialise: typeof serialise;
   isAccount: typeof isAccount;
-} = { read, usageKey, fields, copy, serialise, isAccount };
+} = { read, usageKey, namedKey, fields, copy, serialise, isAccount };

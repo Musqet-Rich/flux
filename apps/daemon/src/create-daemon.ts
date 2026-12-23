@@ -106,7 +106,8 @@ interface Parts {
   // 0042 §§ 12, 20).
   push: Notifier['push'];
   // Tells each session a self-update stopped, after its start (ADR 0048).
-  update: Pick<DaemonUpdate, 'tell'>;
+  // `recordStop`: before any agent is closed, a stop records what it stops, for the next start.
+  update: Pick<DaemonUpdate, 'tell' | 'recordStop'>;
   // Writes the manual every role card names (help/manual-file.ts), before any agent spawns.
   writeManual: () => void;
   // The push schedule's tick (ADR 0060 § 2), run from the start until the stop.
@@ -173,6 +174,8 @@ const startDaemon = async (parts: Parts, state: DaemonState) => {
 const stopDaemon = async (parts: Parts, state: DaemonState): Promise<void> => {
   if (state.stopped) return;
   state.stopped = true;
+  // Only a daemon that owns the directory: a start that was refused stopped nothing.
+  if (state.lock !== null) parts.update.recordStop();
   parts.pushes.stop();
   parts.services.processes.stop();
   parts.services.housekeeping.stop();
@@ -242,7 +245,8 @@ const env = (config: DaemonConfig) => ({
 // delivery (§ 7), which wakes managers from that inbox. Keep the router before delivery: a child's
 // idle marks § 6's progress flush in the router, and delivery reads it on that same idle. The
 // account usage files a `rate_limit` reading first, so a `session.account` frame for a `/login` it
-// finds reaches the devices before the event they fold under that account. The PR poller (ADR 0045)
+// finds reaches the devices before the event they fold under that account; `restate` then puts the
+// devices right after a reading it filed under no account. The PR poller (ADR 0045)
 // learns of each published PR from them, and the managers' session waits (ADR 0046 § 1) last,
 // once every other sink has read the event. Transport exists by the time anything emits.
 const emitter =
@@ -262,11 +266,12 @@ const emitter =
     > & { update: Pick<DaemonUpdate, 'observe'> },
   ) =>
   (event: FluxEvent): void => {
-    sinks.accountUsage.observe(event);
+    const restate = sinks.accountUsage.observe(event);
     // The push completes on its own; `notify` logs its failure, so nothing here awaits it.
     const { alert, sent } = notifier.notify(event);
     void sent;
     void transport().broadcast(alert ? { kind: 'event', event, alert } : { kind: 'event', event });
+    restate();
     sinks.holds.observe(event);
     sinks.router.observe(event);
     sinks.attention.observe(event);

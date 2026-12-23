@@ -1,7 +1,7 @@
 import type { HarnessKind, RateWindow } from '@flux/protocol';
 
 import { sendGate } from './send-gate.ts';
-import type { Hold } from './stuck-clock.ts';
+import type { Span } from './stuck-clock.ts';
 
 // The rate-limit holds on each harness (ADR 0042 § 7), from its `rate_limit` readings, for § 10's
 // clocks: a reading with a window at utilisation 1 before its `resetsAt` starts a hold, or carries
@@ -11,16 +11,16 @@ import type { Hold } from './stuck-clock.ts';
 export interface RateHolds {
   observe: (harness: HarnessKind, windows: readonly RateWindow[], at: number) => void;
   // The holds up to `t`, the running one cut at `t`.
-  until: (harness: HarnessKind, t: number) => Hold[];
+  until: (harness: HarnessKind, t: number) => Span[];
   // The hold running at `t`; null when none.
-  running: (harness: HarnessKind, t: number) => Hold | null;
+  running: (harness: HarnessKind, t: number) => Span | null;
 }
 
 const keepMs = 6 * 60 * 60_000;
 
 export const rateHolds = (): RateHolds => {
-  const holds = new Map<HarnessKind, Hold[]>();
-  const listOf = (harness: HarnessKind): Hold[] => holds.get(harness) ?? [];
+  const holds = new Map<HarnessKind, Span[]>();
+  const listOf = (harness: HarnessKind): Span[] => holds.get(harness) ?? [];
   return {
     observe: (harness, windows, at) => {
       const list = listOf(harness).filter((h) => at - h.to < keepMs);

@@ -8,6 +8,7 @@ import type { PushFold } from '../routing/create-push-fold.ts';
 import { createPushFold } from '../routing/create-push-fold.ts';
 import type { RateHolds } from './rate-holds.ts';
 import { rateHolds } from './rate-holds.ts';
+import { managerTurns } from './manager-turns.ts';
 import { stuckClock } from './stuck-clock.ts';
 import { escalationSides } from './escalation-sides.ts';
 import type { DownOptions, ManagerDown } from './manager-down.ts';
@@ -15,8 +16,8 @@ import { managerDown } from './manager-down.ts';
 
 // § 10's escalation, the safety valve (ADR 0042), run with the storms (create-storms.ts) for
 // delivery. Every 30 seconds while `live` (the chain gate open and routing on) it looks at each
-// live `chain` manager's queued entries (stuck-clock.ts): a waking entry not taken for 30 minutes
-// escalates, unless the manager's breaker is tripped (§ 11 then acts, in its batches). Only a
+// live `chain` manager's queued entries (stuck-clock.ts): a waking entry not taken for 30 minutes,
+// the manager's own turns aside, escalates, unless the manager's breaker is tripped (§ 11 then acts, in its batches). Only a
 // top-level manager pages (ADR 0063 § 8): a managed one's entry goes up to its own manager, a
 // top-level one's to the phone (escalation-sides.ts), and the manager is left a digest note so its
 // next wake says so. A harness held by a rate limit for over 10 minutes pushes once per hold,
@@ -96,9 +97,10 @@ const sweepManager = (s: State, edges: EscalationEdges, manager: string, t: numb
   const holds = harness === null ? [] : s.holds.until(harness, t);
   const paused = edges.paused(manager);
   const floor = s.floors.get(manager) ?? 0;
+  const turns = () => managerTurns(s.o.log, manager, t);
   for (const e of s.o.inbox.entries(manager, ['queued'])) {
     if (stuckClock.spent(e)) sides.spent(e);
-    else if (!paused && stuckClock.stuck(e, { now: t, holds, floor })) {
+    else if (!paused && stuckClock.stuck(e, { now: t, holds, turns, floor })) {
       sides.escalate(e, 'stuck');
     }
   }
