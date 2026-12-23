@@ -352,7 +352,7 @@ Three constraints govern every choice:
       - the session's role (Director, Lead, Builder) by indentation and an icon;
       - its title;
       - its unread count;
-      - the last report's `status:` on one line;
+      - one line: the last report's `status:`, or, for a session with no parent, the start of its latest reply without leading headings and Markdown marks, updated at the turn's end (amended 23 December 2026: since ADR 0063 a session with no parent has no `flux_report`, so its line stayed at the last one it wrote before; one that gains a parent keeps its line until it next reports);
       - one state chip.
     - **State chips:**
       - **needs you:** any of these that reached the operator, flat or escalated: an open ask, a `blocked`, a `crashed`, or a Director `done` with a `needs:` other than `none`;
