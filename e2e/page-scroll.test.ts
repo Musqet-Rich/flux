@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { stackTest as test } from './stack-test.ts';
 import type { Stack } from './start-stack.ts';
@@ -92,31 +93,45 @@ test('the Help page scrolls inside itself', async ({ page, stack }) => {
   await expectOnlyAreaScrolls(page, '.help > .body');
 });
 
-// A report's Markdown is the one text in the chat outside a positioned bubble, and the fake agent
-// sends none, so a label like its code spans' goes in by hand, below the fold. The screen around
-// the chat hides its overflow, so it is measured rather than the page.
-const chatOverrun = `(() => {
+// A report's Markdown is the one text in the chat outside a positioned bubble. The captured one is
+// short, so a tall row goes in by hand, then a label like a code span's at its foot: what the label
+// alone adds to the chat, and to the screen around it (which hides its overflow, so the page would
+// not tell).
+const labelAdds = (parent: string): string => `(() => {
   const timeline = document.querySelector('.timeline');
+  const log = timeline.parentElement;
+  const row = document.createElement('div');
+  row.style.cssText = 'flex: none; height: 3000px';
+  document.querySelector('${parent}').append(row);
+  const before = { chat: timeline.scrollHeight, screen: log.scrollHeight };
   const label = document.createElement('span');
   label.className = 'visually-hidden';
   label.textContent = 'code';
-  label.style.marginTop = '3000px';
-  const row = document.createElement('div');
-  row.style.cssText = 'flex: none; height: 3000px';
+  label.style.marginTop = '2990px';
   row.append(label);
-  timeline.append(row);
-  const log = timeline.parentElement;
-  return {
-    screen: log.scrollHeight - log.clientHeight,
-    scrolls: timeline.scrollHeight > timeline.clientHeight,
-  };
+  return { chat: timeline.scrollHeight - before.chat, screen: log.scrollHeight - before.screen };
 })()`;
 
-test('a chat with a long report scrolls inside itself', async ({ page, stack }) => {
-  await page.setViewportSize({ width: 1280, height: 812 });
-  await pair(page, stack);
-  await startSession(page, 'e2e/chat');
-  expect(await page.evaluate(chatOverrun)).toEqual({ screen: 0, scrolls: true });
+test.describe('with a subagent report', () => {
+  test.use({
+    capture: fileURLToPath(
+      new URL('../apps/daemon/test/fixtures/claude/session-subagents.jsonl', import.meta.url),
+    ),
+  });
+
+  test('a chat and an opened report scroll inside themselves', async ({ page, stack }) => {
+    await page.setViewportSize({ width: 1280, height: 812 });
+    await pair(page, stack);
+    await startSession(page, 'e2e/chat');
+    const report = page.locator('.timeline .disclosure:has(.detail.report)').first();
+    await report.locator('summary').click();
+    await expect(report.locator('.detail.report')).toBeVisible();
+    expect(await page.evaluate(labelAdds('.timeline .detail.report'))).toEqual({
+      chat: 0,
+      screen: 0,
+    });
+    expect(await page.evaluate(labelAdds('.timeline'))).toEqual({ chat: 0, screen: 0 });
+  });
 });
 
 // What a finger 4px right of the divider's bar lands on.
