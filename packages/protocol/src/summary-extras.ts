@@ -23,7 +23,7 @@ export interface SummaryExtras extends AttentionSummary {
   // opencode, until a Claude spawn or reading since this shipped, when the login cannot be read,
   // and from older daemons.
   account?: SessionAccount;
-  // The newest reading of each `rate_limit` window from any session on the same account (usage
+  // The windows of the newest `rate_limit` reading from any session on the same account (usage
   // limits are the account's), or from this session alone while it has no named account. Sent as
   // last read: a window past its `resetsAt` is stale. Absent until a reading.
   usage?: RateWindow[];
