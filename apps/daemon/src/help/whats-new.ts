@@ -17,6 +17,12 @@ export interface WhatsNewSection {
 
 export const whatsNew: WhatsNewSection[] = [
   {
+    version: 'Unreleased',
+    bullets: [
+      "The tree row of a session with no manager, the Director's included, shows the start of its latest reply once the turn ends, not a report from before 2.0.",
+    ],
+  },
+  {
     version: '2.0.1',
     bullets: [
       "A manager's replies in a wake turn always show in the chat, with or without a report, never folded under the 'Woke for N reports' row.",
