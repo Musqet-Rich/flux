@@ -76,10 +76,14 @@ test('the first event of the log is where Show earlier ends', async () => {
 test('reveal reads back to a row however far, and a row landing meanwhile does not undo it', async () => {
   const { chat, seen, land, reads } = stored(rows(1, 20_000));
   const reading = chat.reveal(20);
-  land(rows(20_001, 20_001));
+  // Once it is under way, enough to move the front of what the store holds.
+  await Promise.resolve();
+  expect(reads).toHaveLength(1);
+  land(rows(20_001, 21_000));
   chat.trim();
   await reading;
-  expect(seen()).toEqual([19_982, 20]);
+  expect(seen()).toEqual([20_981, 20]);
+  expect(chat.timeline.value.map((row) => row.seq)).toEqual(rows(20, 21_000).map((r) => r.seq));
   expect(reads.length).toBeLessThanOrEqual(3);
 });
 
@@ -133,6 +137,8 @@ test.each([
     await chat.showEarlier();
     expect(chat.timeline.value).toHaveLength(count);
     expect(chat.earlier.value).toBe(false);
+    // No read began at or before the start.
+    expect(Math.min(...reads)).toBeGreaterThan(at);
     const done = reads.length;
     chat.trim();
     await settled(reads);
@@ -141,6 +147,59 @@ test.each([
     expect(held()).toBe(size);
   },
 );
+
+test('Show earlier on a chat still empty brings a page of rows, not all it read', async () => {
+  const { chat, seen, reads } = stored([...rows(1, 3000), ...rows(3001, 16_000, 'call-1')]);
+  await settled(reads);
+  expect(seen()).toEqual([0, undefined]);
+  await chat.showEarlier();
+  expect(seen()).toEqual([200, 2801]);
+});
+
+const cleared = (seq: number): FluxEvent => ({
+  ...started(seq),
+  type: 'session.cleared',
+  payload: {},
+});
+
+// A clear is where the chat opens (ADR 0034), however few rows follow it.
+test('a chat with few rows since a clear reads nothing back', async () => {
+  const { seen, reads } = stored([...rows(1, 5000, 'call-1'), cleared(5001), ...rows(5002, 5010)]);
+  await settled(reads);
+  expect(reads).toEqual([]);
+  expect(seen()).toEqual([10, 5001]);
+});
+
+test('reading back for more rows stops at a clear, and Show earlier goes past it', async () => {
+  const { chat, seen, reads } = stored([
+    ...rows(1, 14_499),
+    cleared(14_500),
+    ...rows(14_501, 14_510),
+    ...rows(14_511, 26_000, 'call-1'),
+  ]);
+  await settled(reads);
+  await settled(reads);
+  expect(seen()[0]).toBe(0);
+  await chat.showEarlier();
+  chat.trim();
+  expect(seen()).toEqual([11, 14_500]);
+  await chat.showEarlier();
+  expect(seen()).toEqual([211, 14_300]);
+  chat.trim();
+  expect(seen()).toEqual([11, 14_500]);
+});
+
+test('a clear found while reading back for more rows is where the chat opens', async () => {
+  const { seen, reads } = stored([
+    ...rows(1, 1999, 'call-1'),
+    cleared(2000),
+    ...rows(2001, 2010),
+    ...rows(2011, 11_000, 'call-1'),
+  ]);
+  await settled(reads);
+  expect(seen()).toEqual([11, 2000]);
+  expect(Math.min(...reads)).toBeGreaterThan(2000);
+});
 
 test('scrolled up, the rows shown stay while the log grows past them', () => {
   const { seen, land, held } = stored(rows(1, 3000));

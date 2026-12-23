@@ -231,3 +231,38 @@ test('switching to a daemon that does not stamp falls back to the device rule', 
   expect(played).toEqual(['ping']);
   store.stop();
 });
+
+// The log was the other daemon's: it must reach neither the screen nor the cache of the one open.
+test('a log still being read when another daemon opens is not taken for its own', async () => {
+  const { work, hobby, storage, make } = await twoDaemons.setup();
+  const store = make();
+  await store.pair('https://relay.example', hobby.link);
+  await store.pair('https://relay.example', work.link);
+  const reading = Promise.withResolvers<null>();
+  vi.spyOn(storage, 'get').mockReturnValueOnce(reading.promise);
+  const opening = store.open('s1');
+  await store.switchDaemon(hobby.id);
+  await until(() => store.state.status === 'connected');
+  reading.resolve(null);
+  await opening;
+  expect(store.state.logs).toEqual({});
+  store.stop();
+});
+
+test('what one daemon’s sessions said live, and which was on screen, stay with it', async () => {
+  const { work, hobby, make } = await twoDaemons.setup();
+  hobby.handlers['agent.send'] = () => ({ seq: 2 });
+  const store = make();
+  await store.pair('https://relay.example', hobby.link);
+  await store.pair('https://relay.example', work.link);
+  await store.open('s1');
+  const reading = { type: 'agent.context', session: 's1', tokens: 9, model: 'm' } as const;
+  await work.relay.ephemeral(reading);
+  await until(() => store.state.logs['s1']?.context !== null);
+  await store.open('s2');
+  await store.switchDaemon(hobby.id);
+  await until(() => store.state.status === 'connected');
+  expect(await store.send('s1', 'hi')).toBe(true);
+  expect(store.state.logs['s1']?.context).toBeNull();
+  store.stop();
+});

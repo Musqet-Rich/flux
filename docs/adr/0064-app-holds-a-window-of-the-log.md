@@ -10,7 +10,7 @@ Two things needed the whole log: the rows on screen, which are its end, and what
 
 ## Decision
 
-1. **A window.** The store holds the newest 2,000 events of a log and no more, whatever is on screen. The screen keeps the rows it shows itself: those of the chat that is open, never the events between them, cut to the last 300 at the end of the chat as before. An earlier draft had the screen tell the store how far back to hold; the two then chased each other, and rows vanished or were read again for ever.
+1. **A window.** The store holds the newest 2,000 events of a log, cut in steps of 512, whatever is on screen. The screen keeps the rows it shows itself: those of the chat that is open, never the events between them, cut to the last 300 at the end of the chat as before. An earlier draft had the screen tell the store how far back to hold; the two then chased each other, and rows vanished or were read again for ever.
 2. **Facts.** What is derived from the whole log reads the session's facts: every event except tool traffic, raw lines, rate limits and a subagent's own messages. They are held whole and saved beside the log.
 3. **The cache is the log.** Events are written to the device's storage as they arrive and read back from it. Where it has none (cleared, blocked or full) the box is asked with `events.sync`, whose `since` reaches any point of a gapless log. No protocol change.
 4. **One session.** Opening a session lets the one before it go, unless a sync or a send is still using it. What is only ever told live (the reply being streamed, the thinking indicator, the context reading) is kept, a few fields a session.

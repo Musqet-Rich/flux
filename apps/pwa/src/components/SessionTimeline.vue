@@ -26,8 +26,8 @@ const props = withDefaults(
     // Whether the chat has rows before these, and whether they are being read.
     earlier: boolean;
     loading?: boolean;
-    // Widens the window to a row, once it has been read.
-    reveal: (seq: number) => Promise<void>;
+    // Widens the window to a row, once it has been read; false if another chat is open by then.
+    reveal: (seq: number) => Promise<boolean>;
     quoteOf: (event: FluxEvent) => string | null | undefined;
     // A message the box holds while the session compacts, or dropped (ADR 0042 § 20).
     heldOf?: (event: FluxEvent) => HeldState | null;
@@ -95,7 +95,7 @@ const pill = computed(() => (unread.value > 0 ? `${unread.value} new` : 'New act
 // source the log lacks leaves the scroll where it is. Only messages are quoted, and a message
 // is never inside a fold, so the row always has a box to scroll to.
 const showQuoted = async (seq: number): Promise<void> => {
-  await props.reveal(seq);
+  if (!(await props.reveal(seq))) return;
   await nextTick();
   scroller.value?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView({ block: 'center' });
 };

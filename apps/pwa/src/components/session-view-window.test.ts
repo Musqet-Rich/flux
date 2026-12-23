@@ -132,6 +132,64 @@ test('Show earlier and a reply chip reach rows the store no longer holds', async
   store.stop();
 });
 
+// A read back can take a while, and seqs are each session's own.
+test('a quote still being read when another session opens scrolls nothing there', async () => {
+  const raw = { type: 'raw', payload: { agent: 'claude', data: {} } };
+  const reply = {
+    seq: 15_000,
+    ts,
+    session: 's1',
+    type: 'msg.user',
+    payload: { text: 'B', replyTo: 30 },
+  };
+  const quiet = rows(1, 14_900).map((row) => Object.assign(row, raw));
+  const logs = new Map([
+    ['s1', [...quiet, ...rows(14_901, 14_999), reply]],
+    ['s2', rows(1, 60).map((row) => Object.assign(row, { session: 's2' }))],
+  ]);
+  const { store } = await pairedStore([], {
+    'events.sync': (p) => ({
+      events: (logs.get(p.session) as FluxEvent[]).slice(p.since),
+      complete: true,
+    }),
+  });
+  const wrapper = mount(SessionView, { props: { store, session: 's1' } });
+  await until(() => store.state.logs['s1']?.lastSeq === 15_000);
+  await flushPromises();
+  const read = Promise.withResolvers<FluxEvent[]>();
+  vi.spyOn(store, 'older').mockReturnValue(read.promise);
+  const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+  await wrapper.find('.user .quote').trigger('click');
+  await wrapper.setProps({ session: 's2' });
+  await until(() => store.state.logs['s2']?.lastSeq === 60);
+  await flushPromises();
+  expect(wrapper.find('[data-seq="30"]').exists()).toBe(true);
+  read.resolve([]);
+  await flushPromises();
+  expect(scroll).not.toHaveBeenCalled();
+  scroll.mockRestore();
+  store.stop();
+});
+
+// Main has few rows among the newest, so more come in above by themselves.
+test('rows read back as a session opens leave it at its end', async () => {
+  const events = [...rows(1, 400), ...rows(401, 13_000, 'u1'), ...rows(13_001, 13_010)];
+  const { store } = await pairedStore(events);
+  const read = Promise.withResolvers<FluxEvent[]>();
+  vi.spyOn(store, 'older').mockReturnValueOnce(read.promise);
+  const wrapper = mount(SessionView, { props: { store, session: 's1' } });
+  await until(() => store.state.logs['s1']?.lastSeq === 13_010);
+  await flushPromises();
+  expect(shown(wrapper)).toEqual([10, 'row 13001']);
+  const el = pin(wrapper.find<HTMLElement>('.timeline').element);
+  await scrollTo(el, 790);
+  read.resolve(rows(1, 3010));
+  await flushPromises();
+  expect(wrapper.findAll('.item')).toHaveLength(300);
+  expect(el.scrollTop).toBe(1000);
+  store.stop();
+});
+
 const started = (taskId: string, toolUseId: string, description: string): unknown => ({
   taskId,
   toolUseId,

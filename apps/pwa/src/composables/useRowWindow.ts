@@ -46,11 +46,12 @@ export interface RowWindow {
   earlier: ComputedRef<boolean>;
   // Rows are being read back from the cache or the box.
   loading: ComputedRef<boolean>;
-  showEarlier: () => Promise<void>;
+  showEarlier: () => Promise<boolean>;
   // Cuts the window back to the last `windowSize` rows, or to the last clear.
   trim: () => void;
-  // Widens the window to take in the row with this seq, if the chat has it.
-  reveal: (seq: number) => Promise<void>;
+  // Widens the window to take in the row with this seq, if the chat has it. Resolves to whether
+  // the chat is still the one it was asked of.
+  reveal: (seq: number) => Promise<boolean>;
   // Bumps when rows came in above by themselves.
   filled: Ref<number>;
 }
@@ -93,7 +94,9 @@ const useKept = ({ log, isRow }: RowSource) => {
   const { rows, from, top, opened, reads, clearedAt, above } = state;
   const trim = (): void => {
     const row = rows.value[Math.max(0, rows.value.length - windowSize)];
-    top.value = Math.max(clearedAt.value, row?.seq ?? 0);
+    // With no rows, those still to land are shown, and those read back are above them.
+    const next = (log()?.events.at(-1)?.seq ?? 0) + 1;
+    top.value = Math.max(clearedAt.value, row?.seq ?? next);
     // Rows the store still has are kept for the next Show earlier; a read under way joins on to
     // the first one, so none goes before it is through.
     const keep = Math.min(top.value, log()?.events[0]?.seq ?? 0);
@@ -163,7 +166,8 @@ interface Found {
 }
 
 // Reads back until `enough` or the chat's start, one caller at a time, then puts the rows in and
-// calls `land`. Another chat or log opened meanwhile ends it, as does the screen going.
+// calls `land`. Another chat or log opened meanwhile ends it, as does the screen going; it
+// resolves to whether it was let finish.
 const useReads = ({ isRow, start, older }: RowSource, { from, opened, reads, prepend }: Rows) => {
   let queue: Promise<void> = Promise.resolve();
   let gone = false;
@@ -198,11 +202,12 @@ const useReads = ({ isRow, start, older }: RowSource, { from, opened, reads, pre
     const none: Found = { reads: 0, at: from.value, rows: [] };
     if (none.at <= Math.max(1, start()) || enough(none)) {
       land();
-      return;
+      return true;
     }
     reads.value += 1;
     queue = queue.then(run);
     await queue;
+    return !over();
   };
 };
 

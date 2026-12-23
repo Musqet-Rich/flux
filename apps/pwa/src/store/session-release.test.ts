@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 import { pairedStore } from '../../test/paired-store.ts';
 import { until } from '../../test/until.ts';
 import { createMemoryStorage } from '../client/create-memory-storage.ts';
+import { ClientError } from '../client/client-error.ts';
 import { logWindow } from './log-window.ts';
 
 // Only the session on screen is held (log-release.ts), and what is not held is read back: from
@@ -148,5 +149,47 @@ test('a session on its first sync is not synced twice when the screen comes back
   expect(calls('events.sync').filter((c) => JSON.stringify(c).includes('"since":0'))).toHaveLength(
     2,
   );
+  store.stop();
+});
+
+// What happens to it out of sight must not come back as it was.
+test('a session let go still hears its reply land, its turn end and its files change', async () => {
+  const logs = { s1: log('s1', 1), s2: log('s2', 1) };
+  const { store, relay } = await pairedStore([], paged(logs));
+  await store.open('s1');
+  await relay.ephemeral({ type: 'agent.thinking', session: 's1', active: true });
+  await relay.ephemeral({ type: 'delta', session: 's1', forSeq: 2, text: '' });
+  await relay.ephemeral({ type: 'vcs.changed', session: 's1', kind: 'commit' });
+  await until(() => store.state.logs['s1']?.changes === 1);
+  await store.open('s2');
+  await relay.ephemeral({ type: 'delta', session: 's1', forSeq: 2, text: 'Hel' });
+  await relay.ephemeral({ type: 'agent.thinking', session: 's1', active: true });
+  logs.s1.push(ev('s1', 2), ev('s1', 3, 'session.state', { state: 'idle' }));
+  for (const event of logs.s1.slice(1)) void relay.emit(event);
+  await relay.ephemeral({ type: 'vcs.changed', session: 's1', kind: 'commit' });
+  await relay.ephemeral({ type: 'agent.context', session: 's2', tokens: 1, model: 'm' });
+  await until(() => store.state.logs['s2']?.context !== null);
+  // With the box away no sync puts it right.
+  relay.dropGuests();
+  await until(() => store.state.status !== 'connected');
+  await store.open('s1');
+  expect(store.state.logs['s1']).toMatchObject({ streaming: '', thinking: null, changes: 2 });
+  store.stop();
+});
+
+// A box that fails once asked for what comes after `at`.
+const failing = (all: FluxEvent[], at: number) => ({
+  'events.sync': ({ since }: { since: number }) => {
+    if (since >= at) throw new ClientError('internal', 'no more');
+    return { events: all.slice(since, since + 500), complete: false };
+  },
+});
+
+test('what came before a sync failed is shown, and kept', async () => {
+  const all = log('s1', 1200);
+  const { store } = await pairedStore([], failing(all, 1000));
+  await store.open('s1');
+  expect(store.state.error?.message).toContain('no more');
+  expect(store.state.logs['s1']?.events).toEqual(all.slice(0, 1000));
   store.stop();
 });
