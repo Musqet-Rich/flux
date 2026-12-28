@@ -1,7 +1,7 @@
 import { requests, topics } from '@flux/protocol';
 
 import type { Ask } from '../asking.ts';
-import type { Copier } from '../copier.ts';
+import type { Copier, Members } from '../copier.ts';
 import { copier } from '../copier.ts';
 import type { LogStore } from '../log-store.ts';
 import type { Random } from './random.ts';
@@ -20,8 +20,13 @@ interface Box {
 }
 
 export interface Net {
-  // `isFull` as this box sees the members.
-  add: (box: string, store: LogStore, isFull: (box: string) => boolean) => Copier;
+  // The members as this box sees them. If `others` is left out, they are all that were ever added.
+  add: (
+    box: string,
+    store: LogStore,
+    isFull: Members['isFull'],
+    others?: Members['others'],
+  ) => Copier;
   // A box that stops, with its connections.
   remove: (box: string) => void;
   join: (a: string, b: string) => void;
@@ -53,6 +58,7 @@ const answerTo = ({ store, copier: at }: Box, from: string, ask: Ask): unknown =
 
 interface Desk {
   boxes: Map<string, Box>;
+  known: Set<string>;
   lines: Map<string, Message[]>;
   sent: Net['sent'];
 }
@@ -98,26 +104,32 @@ const add = (
   desk: Desk,
   box: string,
   store: LogStore,
-  isFull: (box: string) => boolean,
+  isFull: Members['isFull'],
+  others: Members['others'] = () => [...desk.known].filter((other) => other !== box),
 ): Copier => {
-  const made = copier(store, box, isFull, {
-    ask: (to, ask) => {
-      send(desk, box, to, { sort: 'ask', ask });
+  desk.known.add(box);
+  const made = copier(
+    store,
+    { box, isFull, others },
+    {
+      ask: (to, ask) => {
+        send(desk, box, to, { sort: 'ask', ask });
+      },
+      tell: (to, entries) => {
+        send(desk, box, to, { sort: 'tell', entries });
+      },
     },
-    tell: (to, entries) => {
-      send(desk, box, to, { sort: 'tell', entries });
-    },
-  });
+  );
   desk.boxes.set(box, { store, copier: made });
   return made;
 };
 
 export const net = (): Net => {
-  const desk: Desk = { boxes: new Map(), lines: new Map(), sent: [] };
+  const desk: Desk = { boxes: new Map(), known: new Set(), lines: new Map(), sent: [] };
   const { boxes, lines, sent } = desk;
   return {
     sent,
-    add: (box, store, isFull) => add(desk, box, store, isFull),
+    add: (box, store, isFull, others) => add(desk, box, store, isFull, others),
     remove: (box) => {
       for (const other of boxes.keys()) cut(desk, box, other);
       boxes.delete(box);
