@@ -1,28 +1,40 @@
-import type { AnsweringHello, OpeningHello, OtherVersion } from '../handshake-hello.ts';
-import { handshakeHello } from '../handshake-hello.ts';
-import { handshakeVersion } from '../handshake-version.ts';
-import type { Reading } from '../read-json.ts';
-import { base64url } from './base64url.ts';
-import type { HandshakeInput } from './handshake-secrets.ts';
+import { commitment } from './commitment.ts';
 import { handshakeSecrets } from './handshake-secrets.ts';
+import { helloBytes } from './hello-bytes.ts';
 import type { KeyPair } from './key-pair.ts';
 import { keyPair } from './key-pair.ts';
 import { memberId } from './member-id.ts';
+import type { Newcomer } from './pairing-proof.ts';
+import { pairingProof } from './pairing-proof.ts';
 import type { SecureChannel } from './secure-channel.ts';
 import { secureChannel } from './secure-channel.ts';
-import { SecureError } from './secure-error.ts';
-import { utf8 } from './utf8.ts';
 
 // How two members open an encrypted channel (3-security, 2.3). The first data each way is a hello,
 // as the bytes of its JSON and nothing around it. All that follows is sealed frames.
 //
 // Whatever the other side sends, nothing here throws. It is `bad`, and the connection is closed.
 
-export interface Secured {
+// What the side that connected has.
+export interface Called {
   type: 'secured';
   channel: SecureChannel;
-  // See `HandshakeSecrets`.
-  digits: string;
+  // For a new member. Send `frame` first and only then show `digits`. A new try is a new connection
+  // with a new link, never by itself (3-security, 3.1).
+  pair: (newcomer: Newcomer) => Promise<{ frame: Uint8Array<ArrayBuffer>; digits: string }>;
+}
+
+// What the box that was called has.
+export interface Answered {
+  type: 'secured';
+  // The permanent key of the caller.
+  key: string;
+  // Seals nothing before the first frame of the caller has opened.
+  channel: SecureChannel;
+  // To be sent before any frame.
+  hello: Uint8Array<ArrayBuffer>;
+  // The digits, once a `pair` has brought `reveal`. Nothing if that does not fit the caller's hello.
+  // `openPairing` asks for them.
+  digits: (reveal: string) => Promise<string | undefined>;
 }
 
 // The other side speaks another version, and one of the two has to be updated.
@@ -39,7 +51,7 @@ export interface Call {
   // To send first.
   hello: Uint8Array<ArrayBuffer>;
   // Takes the box's hello, once. That it is the right box shows when its first frame opens.
-  finish: (answering: Uint8Array<ArrayBuffer>) => Promise<Secured | FromOtherVersion | Bad>;
+  finish: (answering: Uint8Array<ArrayBuffer>) => Promise<Called | FromOtherVersion | Bad>;
 }
 
 export interface Caller {
@@ -47,83 +59,65 @@ export interface Caller {
   // Who it says it is. It has proved that when its first frame opens, and not before.
   key: string;
   id: string;
-  // Only for a member, a removed one that is to be told so, or anyone while pairing is open. A
-  // stranger otherwise gets no answer. `hello` is to be sent before any frame.
-  answer: (own: KeyPair) => Promise<(Secured & { hello: Uint8Array<ArrayBuffer> }) | Bad>;
+  // Only for a member, or a removed one that is to be told so. A stranger gets no answer, except
+  // while pairing is open, from `openPairing`.
+  answer: (own: KeyPair) => Promise<Answered | Bad>;
 }
 
 const bad: Bad = { type: 'bad' };
-const nonceLength = 16;
 
-const makeNonce = (): string =>
-  base64url.encode(crypto.getRandomValues(new Uint8Array(nonceLength)));
-
-const write = (hello: OpeningHello | AnsweringHello): Uint8Array<ArrayBuffer> =>
-  utf8.encode(JSON.stringify(hello));
-
-const read = <T>(
-  data: Uint8Array<ArrayBuffer>,
-  reader: (input: unknown) => Reading<T | OtherVersion>,
-): T | OtherVersion | undefined => {
-  const reading = reader(utf8.decode(data));
-  return reading.ok ? reading.value : undefined;
-};
-
-const secure = async (input: HandshakeInput): Promise<Secured | Bad> => {
-  try {
-    const { keys, digits } = await handshakeSecrets(input);
-    return { type: 'secured', channel: secureChannel(keys), digits };
-  } catch (error) {
-    // A key that cannot be used. Anything else is a fault of ours.
-    if (error instanceof SecureError) return bad;
-    throw error;
-  }
-};
+// What both hellos have of their own, new for every connection.
+const fresh = async (): Promise<{ once: KeyPair; nonce: string }> => ({
+  once: await keyPair.make(),
+  nonce: helloBytes.makeNonce(),
+});
 
 // The side that connects. `box` is the permanent key of the box, from the member list or the link.
 const call = async (own: KeyPair, box: string): Promise<Call> => {
-  const once = await keyPair.make();
-  const callerNonce = makeNonce();
-  const opening = write({
-    v: handshakeVersion,
+  const { once, nonce } = await fresh();
+  const reveal = commitment.make();
+  const opening = helloBytes.opening({
     key: own.publicKey,
     once: once.publicKey,
-    nonce: callerNonce,
+    nonce,
+    commit: await commitment.of(reveal),
   });
   let finished = false;
   return {
     hello: opening,
     finish: async (data) => {
       // The same answer a second time would give a second channel with the same keys and counters.
+      // And a second answer would come from someone who may know `reveal`.
       if (finished) return bad;
       finished = true;
       const answering = data.slice();
-      const hello = read(answering, handshakeHello.answering);
-      if (hello === undefined) return bad;
-      if ('otherVersion' in hello) return { type: 'other_version', v: hello.v };
-      return secure({
+      const theirs = helloBytes.readAnswering(answering);
+      if (theirs === undefined) return bad;
+      if ('otherVersion' in theirs) return { type: 'other_version', v: theirs.v };
+      const secrets = await handshakeSecrets({
         side: 'caller',
         own,
         once,
         other: box,
-        otherOnce: hello.once,
-        callerNonce,
-        boxNonce: hello.nonce,
+        otherOnce: theirs.once,
+        callerNonce: nonce,
+        boxNonce: theirs.nonce,
         opening,
         answering,
       });
+      if (secrets === undefined) return bad;
+      const channel = secureChannel({ keys: secrets.keys, waits: false });
+      return {
+        type: 'secured',
+        channel,
+        pair: async (newcomer) => {
+          const message = await pairingProof.write(newcomer, { own: own.publicKey, box, reveal });
+          const frame = await channel.seal(message);
+          return { frame, digits: await secrets.digits(reveal) };
+        },
+      };
     },
   };
-};
-
-const makeAnswer = async (): Promise<{
-  once: KeyPair;
-  nonce: string;
-  hello: Uint8Array<ArrayBuffer>;
-}> => {
-  const once = await keyPair.make();
-  const nonce = makeNonce();
-  return { once, nonce, hello: write({ v: handshakeVersion, once: once.publicKey, nonce }) };
 };
 
 // The box that was called.
@@ -131,11 +125,12 @@ const receive = async (
   data: Uint8Array<ArrayBuffer>,
 ): Promise<Caller | (FromOtherVersion & { hello: Uint8Array<ArrayBuffer> }) | Bad> => {
   const opening = data.slice();
-  const theirs = read(opening, handshakeHello.opening);
+  const theirs = helloBytes.readOpening(opening);
   if (theirs === undefined) return bad;
   if ('otherVersion' in theirs) {
     // Our own hello says our version, and nothing else about us.
-    const { hello } = await makeAnswer();
+    const { once, nonce } = await fresh();
+    const hello = helloBytes.answering({ once: once.publicKey, nonce });
     return { type: 'other_version', v: theirs.v, hello };
   }
   return {
@@ -143,8 +138,9 @@ const receive = async (
     key: theirs.key,
     id: await memberId.of(theirs.key),
     answer: async (own) => {
-      const { once, nonce, hello } = await makeAnswer();
-      const secured = await secure({
+      const { once, nonce } = await fresh();
+      const hello = helloBytes.answering({ once: once.publicKey, nonce });
+      const secrets = await handshakeSecrets({
         side: 'box',
         own,
         once,
@@ -155,7 +151,15 @@ const receive = async (
         opening,
         answering: hello,
       });
-      return secured.type === 'bad' ? secured : { ...secured, hello };
+      if (secrets === undefined) return bad;
+      return {
+        type: 'secured',
+        key: theirs.key,
+        channel: secureChannel({ keys: secrets.keys, waits: true }),
+        hello,
+        digits: async (reveal) =>
+          (await commitment.fits(theirs.commit, reveal)) ? secrets.digits(reveal) : undefined,
+      };
     },
   };
 };

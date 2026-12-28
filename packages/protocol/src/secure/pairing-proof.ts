@@ -1,3 +1,4 @@
+import type { DoorMessage } from '../door-message.ts';
 import { ids } from '../ids.ts';
 import { base64url } from './base64url.ts';
 import { concat } from './concat.ts';
@@ -10,18 +11,12 @@ import { SecureError } from './secure-error.ts';
 // It is sent inside the channel. A right one lets nobody in: the operator still compares the six
 // digits of that same connection (`handshake`) and approves.
 
-export interface OpenPairing {
-  // For the link.
+export interface Newcomer {
+  // From the link.
   secret: string;
-  // Whether this proof comes from someone with the link. `key` is the permanent key of the
-  // connection that the proof came in on. It says yes to one proof only, and nothing after three
-  // wrong ones or ten minutes.
-  check: (key: string, proof: string) => Promise<boolean>;
+  name?: string;
+  as?: 'app' | 'box';
 }
-
-const secretLength = 16;
-const mostTries = 3;
-const lasts = 10 * 60_000;
 
 const hmacKey = (secret: string, use: 'sign' | 'verify'): Promise<CryptoKey> =>
   crypto.subtle.importKey(
@@ -42,38 +37,28 @@ const make = async (own: string, box: string, secret: string): Promise<string> =
   return base64url.encode(new Uint8Array(await crypto.subtle.sign('HMAC', key, message(own, box))));
 };
 
-// The box's side: a new secret, for one new member. `now` gives milliseconds.
-const open = (box: string, now: () => number = Date.now): OpenPairing => {
-  const secret = base64url.encode(crypto.getRandomValues(new Uint8Array(secretLength)));
-  const start = now();
-  let tries = 0;
-  let used = false;
-  // A clock that was put back ends it too, or the link could last longer than it says.
-  const isOver = (): boolean => {
-    const age = now() - start;
-    return tries >= mostTries || age < 0 || age >= lasts;
-  };
-  return {
-    secret,
-    check: async (member, proof) => {
-      if (isOver()) return false;
-      // Counted before the check, so that many at once are no more than three either.
-      tries += 1;
-      if (!ids.isKey(member) || !ids.isKey(proof)) return false;
-      const key = await hmacKey(secret, 'verify');
-      // `verify` compares in constant time.
-      const right = await crypto.subtle.verify(
-        'HMAC',
-        key,
-        base64url.decode(proof),
-        message(member, box),
-      );
-      // Only the first right one counts, also when two are looked at side by side.
-      if (!right || used) return false;
-      used = true;
-      return true;
-    },
-  };
+// The `pair` message of the new member. `reveal` is that of its connection (`commitment`).
+const write = async (
+  { secret, name, as }: Newcomer,
+  { own, box, reveal }: { own: string; box: string; reveal: string },
+): Promise<string> => {
+  const proof = await make(own, box, secret);
+  return JSON.stringify({ type: 'pair', name, proof, reveal, as } satisfies DoorMessage);
 };
 
-export const pairingProof: { make: typeof make; open: typeof open } = { make, open };
+// The box's side: whether the proof was made with this secret, for these two keys.
+const fits = async (
+  proof: string,
+  { secret, member, box }: { secret: string; member: string; box: string },
+): Promise<boolean> => {
+  if (!ids.isKey(member) || !ids.isKey(proof)) return false;
+  const key = await hmacKey(secret, 'verify');
+  // `verify` compares in constant time.
+  return crypto.subtle.verify('HMAC', key, base64url.decode(proof), message(member, box));
+};
+
+export const pairingProof: { make: typeof make; write: typeof write; fits: typeof fits } = {
+  make,
+  write,
+  fits,
+};

@@ -27,6 +27,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 2. **Now or never: text messages at the relay are control, binary ones are data. Relay, hosts and guests ignore a control message they do not know.** One that has a `type` is read by its `type` alone, whatever other fields it carries.
 3. The handshake, the encryption, and pairing (link, proof and six digits), under one version number of their own. The handshake's hello carries it, and a box answers another version with its own, as V2 does. So a flaw can be mended.
    - Both hellos may be up to 65,536 bytes. Every later hello stays a JSON record no longer than that, with a whole number `v`, so that an old side can always read the version and answer with its own.
+   - The opening hello always carries `commit`, the SHA-256 of 32 random bytes that are new for each connection, and `pair` carries those bytes as `reveal` (3-security, 3.1). A hello without `commit` is refused, and so is a `pair` without a `reveal` that fits.
    - In a pairing link, whatever follows a second dot is ignored, so a later link can carry more. A link has at most 4,096 characters.
 4. Member records come first on every connection, and a `remove` wins. A `remove` needs only its id: a bad or missing time does not undo it.
 5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.** An `add` may carry a `name` (3-security, 2.4). One that is missing or unusable never makes the record invalid.

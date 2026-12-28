@@ -15,11 +15,15 @@ import { readJson } from './read-json.ts';
 // bytes, and its `v` is a whole number from 1.
 
 // From the side that connects. `key` is its permanent key, `once` the key for this connection.
+// `commit` is the SHA-256 of 32 random bytes, new for every connection. Only a new member ever shows
+// them, in `pair`, and only then can the box work out the six digits (3-security, 3.1). It is there on
+// every connection, so that nobody on the way can tell a pairing from any other.
 export interface OpeningHello {
   v: number;
   key: string;
   once: string;
   nonce: string;
+  commit: string;
 }
 
 // From the box that was called. It does not name its permanent key: the caller has that from the
@@ -43,6 +47,7 @@ const isOpening = guards.isShape<OpeningHello>({
   key: ids.isKey,
   once: ids.isKey,
   nonce: ids.isSecret,
+  commit: ids.isKey,
 });
 const isAnswering = guards.isShape<AnsweringHello>({
   v: isVersion,

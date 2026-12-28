@@ -6,6 +6,8 @@ export type SecureErrorCode =
   | 'weak_key'
   // The channel is closed, by us or by one of the errors below.
   | 'closed'
+  // The other side has not shown yet that it holds its key.
+  | 'too_early'
   // Not a sealed frame, or one that holds no text.
   | 'bad_frame'
   // A frame was left out, repeated or moved.

@@ -1,5 +1,6 @@
 import { limits } from '../limits.ts';
 import { compression } from './compression.ts';
+import { mostFrames } from './most-frames.ts';
 import type { SealedFrame } from './sealed-frame.ts';
 import { sealedFrame } from './sealed-frame.ts';
 import { SecureError } from './secure-error.ts';
@@ -21,7 +22,7 @@ export interface ChannelKeys {
 
 export interface SecureChannel {
   // The frame to send. Frames come out in the order in which `seal` was called, and have to be sent
-  // in that order. Rejects with `too_long` without closing the channel.
+  // in that order. Rejects with `too_long` or `too_early` without closing the channel.
   seal: (message: string) => Promise<Uint8Array<ArrayBuffer>>;
   // The message in a frame. Frames go in as they arrive. Any error closes the channel, and the
   // connection has to be closed with it.
@@ -29,8 +30,6 @@ export interface SecureChannel {
   close: () => void;
 }
 
-// Far below what AES-GCM allows with one key, and more than a connection ever needs.
-const mostFrames = 2n ** 32n;
 // Below this, packing saves next to nothing.
 const packAbove = 1024;
 
@@ -108,14 +107,23 @@ const opener = (key: CryptoKey, most: bigint) => {
   };
 };
 
-// `most` is there for tests, which cannot seal four thousand million frames. Only the handshake makes
-// a channel, and it leaves `most` alone.
-export const secureChannel = (keys: ChannelKeys, most: bigint = mostFrames): SecureChannel => {
+export interface ChannelOptions {
+  keys: ChannelKeys;
+  // Seal nothing before a frame of the other side has opened. For the box that was called: a hello
+  // proves nothing, and what is sealed for someone who only plays a member can be read by whoever
+  // steals that member's key later.
+  waits: boolean;
+  // For tests, which cannot seal four thousand million frames.
+  most?: bigint;
+}
+
+export const secureChannel = ({ keys, waits, most }: ChannelOptions): SecureChannel => {
   const sealing = inOrder();
   const opening = inOrder();
-  const encrypt = sealer(keys.send, most);
-  const read = opener(keys.receive, most);
+  const encrypt = sealer(keys.send, most ?? mostFrames);
+  const read = opener(keys.receive, most ?? mostFrames);
   let closed = false;
+  let heard = false;
   const stillOpen = (): void => {
     if (closed) throw new SecureError('closed');
   };
@@ -134,6 +142,7 @@ export const secureChannel = (keys: ChannelKeys, most: bigint = mostFrames): Sec
   return {
     seal: (message) =>
       sealing(async () => {
+        if (waits && !heard) throw new SecureError(closed ? 'closed' : 'too_early');
         const { deflated, body } = await pack(message);
         stillOpen();
         // A frame that failed here would be missing at the other side.
@@ -144,6 +153,7 @@ export const secureChannel = (keys: ChannelKeys, most: bigint = mostFrames): Sec
         stillOpen();
         const message = await orClose(read(data));
         stillOpen();
+        heard = true;
         return message;
       }),
     close,

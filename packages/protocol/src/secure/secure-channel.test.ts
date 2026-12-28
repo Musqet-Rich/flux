@@ -17,9 +17,10 @@ const makeKey = (): Promise<CryptoKey> =>
 
 const makeEnds = async (most?: bigint): Promise<{ keys: ChannelKeys; ends: SecureChannel[] }> => {
   const [send, receive] = await Promise.all([makeKey(), makeKey()]);
+  const rest = most === undefined ? {} : { most };
   const ends = [
-    secureChannel({ send, receive }, most),
-    secureChannel({ send: receive, receive: send }, most),
+    secureChannel({ keys: { send, receive }, waits: false, ...rest }),
+    secureChannel({ keys: { send: receive, receive: send }, waits: false, ...rest }),
   ];
   return { keys: { send, receive }, ends };
 };
@@ -206,8 +207,9 @@ test('a channel ends before a counter could be used again', async () => {
 
 test('the side that receives ends there too', async () => {
   const { keys } = await makeEnds();
-  const sender = secureChannel(keys);
-  const receiver = secureChannel({ send: keys.receive, receive: keys.send }, 1n);
+  const sender = secureChannel({ keys, waits: false });
+  const turned = { send: keys.receive, receive: keys.send };
+  const receiver = secureChannel({ keys: turned, waits: false, most: 1n });
   await receiver.open(await sender.seal('1'));
   await expect(receiver.open(await sender.seal('2'))).rejects.toMatchObject({ code: 'used_up' });
 });
@@ -258,4 +260,24 @@ test('takes its text strictly', async () => {
   const marked = '\u{FEFF}{}';
   const frame = await forge(keys.send, false, utf8.encode(marked));
   expect(await ends[1]?.open(frame)).toBe(marked);
+});
+
+test('a side that has to wait seals nothing before it has heard from the other', async () => {
+  const { keys } = await makeEnds();
+  const caller = secureChannel({ keys, waits: false });
+  const turned = { send: keys.receive, receive: keys.send };
+  const box = secureChannel({ keys: turned, waits: true });
+  await expect(box.seal('early')).rejects.toMatchObject({ code: 'too_early' });
+  expect(await box.open(await caller.seal('first'))).toBe('first');
+  // The refused one did not use up a counter.
+  expect(await caller.open(await box.seal('answer'))).toBe('answer');
+});
+
+test('a frame that does not open is not heard', async () => {
+  const [{ keys }, stranger] = await Promise.all([makeEnds(), makePair()]);
+  const box = secureChannel({ keys, waits: true });
+  await expect(box.open(await stranger.one.seal('hi'))).rejects.toMatchObject({
+    code: 'not_genuine',
+  });
+  await expect(box.seal('answer')).rejects.toMatchObject({ code: 'closed' });
 });

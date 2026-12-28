@@ -3,14 +3,15 @@
   "opening": [
     {
       "name": "from an app or a box",
-      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\"}",
+      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\",\"commit\":\"secrets-allow_made-up-commit-1____________M\"}",
       "reads": {
         "ok": true,
         "value": {
           "v": 3,
           "key": "secrets-allow_made-up-key-1_______________E",
           "once": "secrets-allow_made-up-key-2_______________I",
-          "nonce": "secrets-allow_made-u1Q"
+          "nonce": "secrets-allow_made-u1Q",
+          "commit": "secrets-allow_made-up-commit-1____________M"
         }
       }
     },
@@ -27,7 +28,7 @@
     },
     {
       "name": "without a one-time key",
-      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"nonce\":\"secrets-allow_made-u1Q\"}",
+      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"nonce\":\"secrets-allow_made-u1Q\",\"commit\":\"secrets-allow_made-up-commit-1____________M\"}",
       "reads": {
         "ok": false,
         "refusal": "bad_shape"
@@ -35,7 +36,23 @@
     },
     {
       "name": "without a version",
-      "text": "{\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\"}",
+      "text": "{\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\",\"commit\":\"secrets-allow_made-up-commit-1____________M\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "with a commitment of the wrong length",
+      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\",\"commit\":\"abc\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "without a commitment",
+      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\"}",
       "reads": {
         "ok": false,
         "refusal": "bad_shape"

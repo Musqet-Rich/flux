@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from 'vitest';
 
 import golden from '../golden/secure.json' with { type: 'json' };
 import { base64url } from './base64url.ts';
+import { commitment } from './commitment.ts';
 import type { HandshakeInput, HandshakeSecrets } from './handshake-secrets.ts';
 import { handshakeSecrets } from './handshake-secrets.ts';
 import { keyPair } from './key-pair.ts';
@@ -67,26 +68,39 @@ const unpacked = (texts: string[], frames: Example['fromBox']): string[] =>
 const frameTexts = (frames: Example['fromBox']): string[] =>
   frames.map((one) => one['frame, secrets-allow']);
 
+const secretsOf = async (input: HandshakeInput): Promise<HandshakeSecrets> => {
+  const secrets = await handshakeSecrets(input);
+  if (secrets === undefined) throw new TypeError('no secrets');
+  return secrets;
+};
+
+const readJsonOf = (data: Uint8Array<ArrayBuffer>): { commit: string } =>
+  JSON.parse(utf8.decode(data) ?? '') as { commit: string };
+
+const channelOf = ({ keys }: HandshakeSecrets): SecureChannel =>
+  secureChannel({ keys, waits: false });
+
 let caller: HandshakeInput;
 let box: HandshakeInput;
 let expected: HandshakeSecrets;
+let reveal: string;
+let digits: string;
 
 beforeAll(async () => {
   const [example] = golden.handshakes;
   if (example === undefined) throw new TypeError('no example');
   ({ caller, box } = await fromExample(example));
-  expected = await handshakeSecrets(box);
+  ({ reveal, digits } = example);
+  expected = await secretsOf(box);
 });
 
 test.each(golden.handshakes)('frozen: $name', async (example) => {
   const inputs = await fromExample(example);
-  const [atCaller, atBox] = await Promise.all([
-    handshakeSecrets(inputs.caller),
-    handshakeSecrets(inputs.box),
-  ]);
-  expect([atCaller.digits, atBox.digits]).toEqual([example.digits, example.digits]);
+  const [atCaller, atBox] = await Promise.all([secretsOf(inputs.caller), secretsOf(inputs.box)]);
+  expect(await atCaller.digits(example.reveal)).toBe(example.digits);
+  expect(await atBox.digits(example.reveal)).toBe(example.digits);
 
-  const [callerEnd, boxEnd] = [secureChannel(atCaller.keys), secureChannel(atBox.keys)];
+  const [callerEnd, boxEnd] = [channelOf(atCaller), channelOf(atBox)];
   const { fromCaller, fromBox } = example;
   expect(await openAll(boxEnd, fromCaller)).toEqual(messages(fromCaller));
   expect(await openAll(callerEnd, fromBox)).toEqual(messages(fromBox));
@@ -128,10 +142,10 @@ test.each([
   'the answering hello',
   'where one hello ends and the next begins',
 ])('%s decides the keys and the digits', async (what) => {
-  const made = await handshakeSecrets({ ...caller, ...(await changed(what)) });
-  expect(made.digits).not.toBe(expected.digits);
-  const frame = await secureChannel(made.keys).seal('hi');
-  await expect(secureChannel(expected.keys).open(frame)).rejects.toMatchObject({
+  const made = await secretsOf({ ...caller, ...(await changed(what)) });
+  expect(await made.digits(reveal)).not.toBe(digits);
+  const frame = await channelOf(made).seal('hi');
+  await expect(channelOf(expected).open(frame)).rejects.toMatchObject({
     code: 'not_genuine',
   });
 });
@@ -141,8 +155,8 @@ test.each([
 test('another way to write the key of the box gives other keys', async () => {
   const bytes = base64url.decode(caller.other);
   bytes[31] = Number(bytes[31]) | 0x80;
-  const made = await handshakeSecrets({ ...caller, other: base64url.encode(bytes) });
-  expect(made.digits).not.toBe(expected.digits);
+  const made = await secretsOf({ ...caller, other: base64url.encode(bytes) });
+  expect(await made.digits(reveal)).not.toBe(digits);
 });
 
 test('the keys can be used for one thing only and never copied', () => {
@@ -152,14 +166,34 @@ test('the keys can be used for one thing only and never copied', () => {
   expect(send.algorithm).toMatchObject({ name: 'AES-GCM', length: 256 });
 });
 
-test('a key of low order is refused, whichever it is', async () => {
+test('a key of low order gives nothing, whichever it is', async () => {
   const weak = base64url.encode(new Uint8Array(32));
-  await expect(handshakeSecrets({ ...box, other: weak })).rejects.toMatchObject({
-    code: 'weak_key',
-  });
-  await expect(handshakeSecrets({ ...box, otherOnce: weak })).rejects.toMatchObject({
-    code: 'weak_key',
-  });
+  expect(await handshakeSecrets({ ...box, other: weak })).toBeUndefined();
+  expect(await handshakeSecrets({ ...box, otherOnce: weak })).toBeUndefined();
+});
+
+test('another reveal gives other digits', async () => {
+  expect(await expected.digits(commitment.make())).not.toBe(digits);
+});
+
+// Whoever answers sees the opening hello first, and could try answers until the digits are the ones
+// it wants. So before `pair` it may not be able to work out the digits of any answer.
+test('the side that answers cannot work out the digits from all it has before pair', async () => {
+  const other = await keyPair.make();
+  const answers: HandshakeInput[] = [
+    box,
+    { ...box, once: other, boxNonce: box.callerNonce, answering: utf8.encode('{}') },
+  ];
+  const { commit } = readJsonOf(box.opening);
+  const zeros = base64url.encode(new Uint8Array(32));
+  const known = [commit, box.other, box.otherOnce, box.own.publicKey, box.once.publicKey, zeros];
+  const secrets = await Promise.all(answers.map((one) => secretsOf(one)));
+  const guesses = await Promise.all(
+    secrets.flatMap((one) => known.map((guess) => one.digits(guess))),
+  );
+  const real = await Promise.all(secrets.map((one) => one.digits(reveal)));
+  expect(new Set(real).size).toBe(2);
+  expect(guesses.filter((guess) => real.includes(guess))).toEqual([]);
 });
 
 // Digits made from the public key alone, as first designed: SHA-256, first four bytes, modulo a
@@ -179,7 +213,10 @@ test('a key made to fit the digits of another gets digits of its own', async () 
   const old = await Promise.all(members.map(({ publicKey }) => oldDigits(publicKey)));
   expect(old).toEqual([976_288, 976_288]);
   const made = await Promise.all(
-    members.map(({ publicKey }) => handshakeSecrets({ ...box, other: publicKey })),
+    members.map(async ({ publicKey }) => {
+      const secrets = await secretsOf({ ...box, other: publicKey });
+      return secrets.digits(reveal);
+    }),
   );
-  expect(new Set(made.map(({ digits }) => digits)).size).toBe(2);
+  expect(new Set(made).size).toBe(2);
 });

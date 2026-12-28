@@ -9,7 +9,7 @@ test('claims its own types, well made or not, and no others', () => {
 });
 
 test('a name or a sort that cannot be used is left out, and the rest stays', () => {
-  const pair = { type: 'pair', proof: 'A'.repeat(43), later: 1 };
+  const pair = { type: 'pair', proof: 'A'.repeat(43), reveal: 'A'.repeat(43), later: 1 };
   const longest = { ...pair, name: 'x'.repeat(200), as: 'app' };
   expect(doorMessage.read(longest)).toEqual(longest);
   for (const name of ['x'.repeat(201), '', null, 5]) {

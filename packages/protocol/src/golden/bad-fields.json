@@ -1285,11 +1285,13 @@
         "type": "pair",
         "name": "Phone",
         "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "reveal": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
         "as": "box"
       },
       "bad": {
         "type": ["odd", null],
-        "proof": ["x", null]
+        "proof": ["x", null],
+        "reveal": ["x", null]
       }
     },
     {
