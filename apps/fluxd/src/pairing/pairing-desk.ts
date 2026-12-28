@@ -15,6 +15,9 @@ export interface PairingDesk {
   // Only for a caller whose hello was read just now. Without an open pairing the line is closed and
   // nothing is said.
   take: (caller: Caller, line: Line) => Stranger;
+  // Before the box closes, or an open pairing would keep its strangers and the program. It ends as
+  // cancelled. One that is approved just now goes on to its end by itself.
+  close: () => void;
 }
 
 const nobody: Stranger = { data: () => {}, gone: () => {} };
@@ -23,8 +26,10 @@ const nobody: Stranger = { data: () => {}, gone: () => {} };
 export const pairingDesk = (self: string, options: PairingOptions): PairingDesk => {
   const { members } = options;
   let pairing: Pairing | undefined;
+  let isClosed = false;
   return {
     open: (type, screen) => {
+      if (isClosed) throw new PairingRefusedError('closed');
       if (!members.isFull(self)) throw new PairingRefusedError('not_a_full_box');
       if (pairing?.isOver === false) throw new PairingRefusedError('already_open');
       pairing = new Pairing(options, type, screen);
@@ -37,6 +42,10 @@ export const pairingDesk = (self: string, options: PairingOptions): PairingDesk 
       }
       line.close();
       return nobody;
+    },
+    close: () => {
+      isClosed = true;
+      pairing?.cancel();
     },
   };
 };

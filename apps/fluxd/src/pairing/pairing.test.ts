@@ -31,11 +31,17 @@ test('lets one in: the same digits, then the record, the others, the list', asyn
   const digits = await phone.prove({ secret, name: 'Phone', as: 'app' });
   const question = await questions.next();
   const id = await idOf(phone);
-  expect(question).toEqual({ id, digits, name: 'Phone', type: 'app', isOdd: false });
+  expect(question).toEqual({
+    id: expect.any(String) as string,
+    member: id,
+    digits,
+    name: 'Phone',
+    type: 'app',
+  });
   // Before that it is told nothing, and nothing is stored.
   expect(phone.got.all).toHaveLength(1);
   expect(world.box.members.standing(id)).toBe('stranger');
-  await pairing.approve(question);
+  await pairing.approve(question.id);
   expect(await over).toEqual({ type: 'joined', id });
   expect(world.events).toEqual(['sent', 'told 1', 'sent', 'joined', 'over joined']);
   expect(await phone.read()).toEqual({ type: 'members', ...world.box.members.listFor(id) });
@@ -135,7 +141,7 @@ test('once one waits the others are closed, and it stays for as long as it takes
   seconds(1);
   expect(await phone.read()).toEqual({ type: 'wait' });
   seconds(700);
-  await pairing.approve(question);
+  await pairing.approve(question.id);
   expect(await over).toMatchObject({ type: 'joined' });
 });
 
@@ -177,21 +183,22 @@ test('if the one that waits goes away, it needs a new link', async () => {
   const question = await questions.next();
   phone.at.gone();
   expect(await over).toEqual(ended('newcomer_left'));
-  await pairing.approve(question);
-  expect(world.box.members.standing(question.id)).toBe('stranger');
+  await pairing.approve(question.id);
+  expect(world.box.members.standing(question.member)).toBe('stranger');
   // The same key on a new connection has a new question, and the old answer is not for it.
   const next = world.open();
   const again = await world.call(phone.pair);
   await again.prove({ secret: next.secret });
   const other = await next.questions.next();
-  expect(other.id).toBe(question.id);
-  await next.pairing.approve(question);
-  next.pairing.refuse(question);
+  expect(other.member).toBe(question.member);
+  expect(other.id).not.toBe(question.id);
+  await next.pairing.approve(question.id);
+  next.pairing.refuse(question.id);
   expect(next.pairing.isOver).toBe(false);
-  next.pairing.refuse(other);
+  next.pairing.refuse(other.id);
   expect(await next.over).toEqual(ended('refused'));
   expect(again.isClosed()).toBe(true);
-  expect(world.box.members.standing(question.id)).toBe('stranger');
+  expect(world.box.members.standing(question.member)).toBe('stranger');
 });
 
 test('cancelled while a right proof is looked at, it lets nobody in', async () => {
@@ -244,7 +251,7 @@ test('gone before that, the link still works for the next', async () => {
   await phone.prove({ secret });
   phone.at.gone();
   await next.prove({ secret });
-  expect((await questions.next()).id).toBe(await idOf(next));
+  expect((await questions.next()).member).toBe(await idOf(next));
 });
 
 test('a second message before the first is judged closes the line', async () => {

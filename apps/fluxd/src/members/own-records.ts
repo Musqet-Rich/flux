@@ -2,6 +2,7 @@ import type { MemberRecord } from '@flux/protocol';
 import { memberRecord } from '@flux/protocol';
 
 import { addRecord } from './add-record.ts';
+import { DisputedMemberError } from './disputed-member-error.ts';
 import { NotAMemberError } from './not-a-member-error.ts';
 import { oneType } from './one-type.ts';
 import { OtherTypeError } from './other-type-error.ts';
@@ -36,12 +37,16 @@ const keep = (id: string, list: MemberList, self: string, time: number): ReadMem
   return written('add', { id, type, key, time, through: self, name });
 };
 
-// Throws if an `add` would change nothing, or a type. To be asked in the same step as it is stored.
-const refuseUseless = (record: ReadMemberRecord, list: MemberList, self: string): void => {
+// Throws if an `add` would let nobody in, or change a type. To be asked in the same step as it is
+// stored.
+const refuseUnserved = (record: ReadMemberRecord, list: MemberList, self: string): void => {
   const id = record.record.kind === 'add' ? record.record.id : '';
-  if (standings(self, list).of(id) === 'removed') throw new RemovedMemberError();
+  const after = { ...list, records: [...list.records, { ...record, heard: 0 }] };
+  const standing = standings(self, after).of(id);
+  if (standing === 'removed') throw new RemovedMemberError();
+  if (standing !== 'served') throw new DisputedMemberError();
   const { ignored } = oneType(list.records, [{ from: self, one: record }]);
   if (ignored.length > 0) throw new OtherTypeError();
 };
 
-export const ownRecords = { add: addRecord, refuseUseless, keep, remove };
+export const ownRecords = { add: addRecord, refuseUnserved, keep, remove };

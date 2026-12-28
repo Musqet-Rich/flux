@@ -1,4 +1,4 @@
-import type { ListPart } from './members.ts';
+import type { ListPart } from './member-news.ts';
 
 // Well below the limit of one message and far above the longest record, so that a slow line has something whole often enough.
 const mostBytes = 262_144;

@@ -10,13 +10,12 @@ import type {
 import { openPairing } from '@flux/protocol';
 
 import { listMessages } from '../members/list-messages.ts';
+import type { News } from '../members/member-news.ts';
 import type { Members } from '../members/members.ts';
-import { NotStoredError } from '../members/not-stored-error.ts';
-import { OtherTypeError } from '../members/other-type-error.ts';
-import { RemovedMemberError } from '../members/removed-member-error.ts';
-import { shownName } from '../members/shown-name.ts';
+import { askAbout } from './ask-about.ts';
 import type { Line, Stranger } from './line.ts';
 import type { Outcome, PairingScreen, Question, WhyEnded } from './pairing-screen.ts';
+import { whyNotAdded } from './why-not-added.ts';
 
 export interface Joined {
   id: string;
@@ -27,8 +26,8 @@ export interface Joined {
 export interface PairingOptions {
   own: KeyPair;
   members: Members;
-  // A new record, for every open connection.
-  tell: (records: string[]) => void;
+  // There is a new member. `news.for(id)` is what goes to each connected member, if anything.
+  tell: (news: News) => void;
   // The newcomer has the member list, and its connection is one of a member from here on.
   joined: (member: Joined) => void;
   now?: () => number;
@@ -58,12 +57,6 @@ const mostSeconds = 10;
 const saySomething = 25;
 const stillHere = JSON.stringify({ type: 'wait' });
 const mostWaiting = 16;
-
-const whyNotAdded = (error: unknown): WhyEnded | undefined => {
-  if (error instanceof OtherTypeError) return 'other_type';
-  if (error instanceof RemovedMemberError) return 'removed';
-  return error instanceof NotStoredError ? 'not_stored' : undefined;
-};
 
 // One pairing at a box, from its link to its end (3-security, 3.1). The five rules there are kept
 // here and in `openPairing`: that one counts and checks, this one closes and asks.
@@ -113,35 +106,33 @@ export class Pairing {
   }
 
   // The operator compared the digits and they are the same.
-  async approve(question: Question): Promise<void> {
+  async approve(question: Question['id']): Promise<void> {
     const stage = this.#stage;
-    if (stage.is !== 'asking' || stage.question !== question) return;
+    if (stage.is !== 'asking' || stage.question.id !== question) return;
     // From here on it is let in, also if its connection closes: it is known by its key then.
     this.#stage = { ...stage, is: 'approving' };
     const { key, name } = stage.candidate;
-    let record: string;
+    let news: News;
     try {
-      record = await this.#options.members.add({ key, type: this.#type, name });
+      news = await this.#options.members.add({ key, type: this.#type, name });
     } catch (error) {
       const why = whyNotAdded(error);
       this.#end(why ?? 'not_stored');
       if (why === undefined) throw error;
       return;
     }
-    const { id } = question;
-    // Somebody who is not believed may say that it was removed.
-    if (this.#options.members.standing(id) !== 'served') {
-      this.#end('removed');
-      return;
+    try {
+      this.#options.tell(news);
+      await this.#letIn(stage.guest);
+    } finally {
+      // It is a member now, whatever went wrong with its line or with telling others.
+      this.#over(stage.question.member);
     }
-    this.#options.tell([record]);
-    await this.#letIn(stage.guest);
-    this.#finish({ type: 'joined', id });
   }
 
-  refuse(question: Question): void {
+  refuse(question: Question['id']): void {
     const stage = this.#stage;
-    if (stage.is === 'asking' && stage.question === question) this.#end('refused');
+    if (stage.is === 'asking' && stage.question.id === question) this.#end('refused');
   }
 
   // Whoever opened it does not want it any more, or is gone. Too late once it is approved.
@@ -154,7 +145,11 @@ export class Pairing {
     const answered = await this.#open.answer(guest.caller);
     if (answered?.type === 'secured' && this.#guests.has(guest)) {
       guest.answered = answered;
-      guest.line.send(answered.hello);
+      try {
+        guest.line.send(answered.hello);
+      } catch {
+        this.#drop(guest);
+      }
       return;
     }
     this.#drop(guest);
@@ -194,15 +189,7 @@ export class Pairing {
       this.#end('newcomer_left');
       return;
     }
-    const { digits, name, as } = candidate;
-    const type = this.#type;
-    const question: Question = Object.freeze({
-      id: guest.caller.id,
-      digits,
-      name: shownName(name),
-      type,
-      isOdd: as !== undefined && (as === 'app') !== (type === 'app'),
-    });
+    const question = askAbout(candidate, { member: guest.caller.id, type: this.#type });
     this.#stage = { is: 'asking', guest, candidate, question };
     this.#seconds = 0;
     for (const other of this.#guests) if (other !== guest) this.#drop(other);
@@ -216,15 +203,27 @@ export class Pairing {
     try {
       const messages = listMessages(this.#options.members.listFor(caller.id));
       const frames = await Promise.all(messages.map((message) => channel.seal(message)));
-      if (!this.#guests.has(guest)) return;
+      // It may have left meanwhile, or been removed. Nothing is waited for from here to `joined`.
+      if (!this.#guests.has(guest) || !this.#isServed(caller.id)) return;
       for (const frame of frames) line.send(frame);
     } catch {
       this.#drop(guest);
       return;
     }
+    this.#options.joined({ id: caller.id, line, channel });
     // Not ours any more, so it stays open.
     this.#guests.delete(guest);
-    this.#options.joined({ id: caller.id, line, channel });
+    this.#over(caller.id);
+  }
+
+  #isServed(id: string): boolean {
+    return this.#options.members.standing(id) === 'served';
+  }
+
+  // Once it is stored. It may have been removed since, and then it did not join.
+  #over(id: string): void {
+    if (this.#isServed(id)) this.#finish({ type: 'joined', id });
+    else this.#end(this.#options.members.standing(id) === 'dispute' ? 'in_dispute' : 'removed');
   }
 
   #tick(): void {

@@ -2,7 +2,7 @@ import { channelMessage } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { listMessages } from './list-messages.ts';
-import type { ListPart } from './members.ts';
+import type { ListPart } from './member-news.ts';
 
 const heard = { ['b'.repeat(22)]: 5 };
 

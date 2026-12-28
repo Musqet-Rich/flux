@@ -8,11 +8,13 @@ import { StartError } from './start-error.ts';
 // wrong with the machine, and the error as it is if something is wrong with fluxd.
 export const startTrouble = (error: unknown, folder: string): unknown => {
   if (error instanceof StartError) return error;
-  const isPlain =
-    error instanceof NotStoredError ||
-    error instanceof DiskFullError ||
-    error instanceof ForeignFileError;
-  if (isPlain) return new StartError(error.message);
+  if (error instanceof DiskFullError || (error instanceof NotStoredError && error.isFull)) {
+    return new StartError(
+      `fluxd cannot start, as the disk is full. Make room on the disk with ${folder} and start it again.`,
+    );
+  }
+  if (error instanceof NotStoredError || error instanceof ForeignFileError)
+    return new StartError(error.message);
   const code = errorCode(error);
   return code === undefined
     ? error

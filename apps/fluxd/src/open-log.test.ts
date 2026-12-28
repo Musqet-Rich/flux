@@ -1,7 +1,7 @@
-import { rmSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, expect, test } from 'vitest';
+import { DatabaseSync, StatementSync } from 'node:sqlite';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { Person } from '../test/people.ts';
 import { added, person, removed } from '../test/people.ts';
@@ -88,6 +88,50 @@ test('on a full disk the member is one all the same, and the log follows later',
     expect(inForce()).toEqual([]);
   });
   expect(box.log.catchUp()).toBe(true);
+  expect(inForce()).toEqual([100_001]);
+});
+
+test('a log that fails takes nothing back of a change of the members, and says so', async () => {
+  const warn = vi.fn<(sentence: string) => void>();
+  box.close();
+  box = await openBox(folder, () => 5, warn);
+  vi.spyOn(StatementSync.prototype, 'get').mockImplementation(() => {
+    throw Object.assign(new TypeError('disk I/O error'), { errcode: 10 });
+  });
+  await box.members.add({ key: a.key, type: 'full' });
+  expect(() => box.log.catchUp()).toThrow('disk I/O error');
+  vi.restoreAllMocks();
+  expect(box.members.standing(a.id)).toBe('served');
+  expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('disk I/O error'));
+});
+
+test('is closed with the box', () => {
+  const { store } = box.log;
+  box.close();
+  expect(() => store.take([setting(a, 100_001)])).toThrow('not open');
+});
+
+test('a damaged log is named, with the number of SQLite', async () => {
+  box.close();
+  const file = join(folder, 'log.db');
+  writeFileSync(file, 'no database '.repeat(500));
+  await expect(openBox(folder)).rejects.toMatchObject({
+    name: 'StartError',
+    message: `the log ${file} cannot be used: SQLite error 26`,
+  });
+});
+
+test('without room for what the log has to work out, it says that fluxd cannot start', async () => {
+  box.log.store.take([setting(a, 100_001)]);
+  await whenLogIsFull(async () => {
+    await box.members.add({ key: a.key, type: 'full' });
+    box.close();
+    await expect(openBox(folder)).rejects.toMatchObject({
+      name: 'StartError',
+      message: expect.stringMatching(/^fluxd cannot start, as the disk is full/u) as string,
+    });
+  });
+  box = await openBox(folder);
   expect(inForce()).toEqual([100_001]);
 });
 

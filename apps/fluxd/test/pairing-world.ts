@@ -35,8 +35,8 @@ export const pairingWorld = async (folder: string): Promise<World> => {
   const desk = pairingDesk(box.id, {
     own: box.pair,
     members: box.members,
-    tell: (records) => {
-      events.push(`told ${records.length}`);
+    tell: (news) => {
+      events.push(`told ${news.for(box.id).length}`);
     },
     joined: (member) => {
       events.push('joined');

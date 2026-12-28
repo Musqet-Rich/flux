@@ -29,16 +29,16 @@ test('approved is approved: a line that closes then finds a member at the next c
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  const approving = pairing.approve(question);
+  const approving = pairing.approve(question.id);
   phone.at.gone();
   pairing.cancel();
   await approving;
-  expect(await over).toEqual({ type: 'joined', id: question.id });
+  expect(await over).toEqual({ type: 'joined', id: question.member });
   expect(world.joined).toEqual([]);
   expect(world.events).toContain('told 1');
   world.box.close();
   const later = await openBox(folder);
-  expect(later.members.standing(question.id)).toBe('served');
+  expect(later.members.standing(question.member)).toBe('served');
   later.close();
 });
 
@@ -50,26 +50,59 @@ test('one that leaves while the list is made ready is sent nothing, and nobody t
   during('encrypt', () => {
     phone.at.gone();
   });
-  await pairing.approve(question);
-  expect(await over).toEqual({ type: 'joined', id: question.id });
+  await pairing.approve(question.id);
+  expect(await over).toEqual({ type: 'joined', id: question.member });
   expect(phone.got.all).toHaveLength(1);
   expect(world.joined).toEqual([]);
 });
 
-test('one that only a member in dispute calls removed is not let in', async () => {
+// Two that say of each other that they were removed, and one of them of a third.
+const dispute = async (about: string): Promise<void> => {
+  const { members } = world.box;
+  const [one, other] = [await person(), await person()];
+  await members.add({ key: one.key, type: 'full' });
+  await members.add({ key: other.key, type: 'full' });
+  await members.take([
+    { from: one.id, texts: [removed(other), removed({ id: about })] },
+    { from: other.id, texts: [removed(one)] },
+  ]);
+};
+
+test('one that only a member in dispute calls removed is not stored, nor let in', async () => {
   const { pairing, secret, questions, over } = world.open();
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  const [one, other] = [await person(), await person()];
-  await world.box.members.add({ key: one.key, type: 'full' });
-  await world.box.members.add({ key: other.key, type: 'full' });
-  await world.box.members.take([
-    { from: one.id, texts: [removed(other), removed(question)] },
-    { from: other.id, texts: [removed(one)] },
-  ]);
-  await pairing.approve(question);
+  await dispute(question.member);
+  await pairing.approve(question.id);
+  expect(await over).toEqual(ended('in_dispute'));
+  expect(world.box.members.standing(question.member)).toBe('stranger');
+  expect(world.joined).toEqual([]);
+});
+
+test('one that is removed while its list is made ready gets none, and did not join', async () => {
+  const { pairing, secret, questions, over } = world.open();
+  const phone = await world.call();
+  await phone.prove({ secret });
+  const question = await questions.next();
+  during('encrypt', () => {
+    world.box.members.remove(question.member);
+  });
+  await pairing.approve(question.id);
   expect(await over).toEqual(ended('removed'));
+  expect(phone.isClosed()).toBe(true);
+  expect(phone.got.all).toHaveLength(1);
+  expect(world.joined).toEqual([]);
+});
+
+test('one that comes into dispute at that moment did not join either', async () => {
+  const { pairing, secret, questions, over } = world.open();
+  const phone = await world.call();
+  await phone.prove({ secret });
+  const question = await questions.next();
+  during('encrypt', () => dispute(question.member));
+  await pairing.approve(question.id);
+  expect(await over).toEqual(ended('in_dispute'));
   expect(world.joined).toEqual([]);
 });
 
@@ -78,7 +111,7 @@ test('approved twice it is let in once', async () => {
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  await Promise.all([pairing.approve(question), pairing.approve(question)]);
+  await Promise.all([pairing.approve(question.id), pairing.approve(question.id)]);
   expect(world.joined).toHaveLength(1);
   expect(world.events.filter((event) => event === 'told 1')).toHaveLength(1);
 });
@@ -88,11 +121,11 @@ test('on a full disk nobody is let in, and the operator is told why', async () =
   const phone = await world.call();
   await phone.prove({ secret });
   const question = await questions.next();
-  await whenListIsFull(() => pairing.approve(question));
+  await whenListIsFull(() => pairing.approve(question.id));
   expect(await over).toEqual(ended('not_stored'));
   expect(phone.isClosed()).toBe(true);
   expect(phone.got.all).toHaveLength(1);
-  expect(world.box.members.standing(question.id)).toBe('stranger');
+  expect(world.box.members.standing(question.member)).toBe('stranger');
   expect(world.events).not.toContain('told 1');
 });
 
@@ -104,8 +137,8 @@ test('one that was removed while it waited stays out', async () => {
   const { publicKey } = await keyPair.make();
   await world.box.members.add({ key: publicKey, type: 'full' });
   const from = await memberId.of(publicKey);
-  await world.box.members.take([{ from, texts: [removed(question)] }]);
-  await pairing.approve(question);
+  await world.box.members.take([{ from, texts: [removed({ id: question.member })] }]);
+  await pairing.approve(question.id);
   expect(await over).toEqual(ended('removed'));
   expect(phone.isClosed()).toBe(true);
   expect(world.joined).toEqual([]);
@@ -117,28 +150,29 @@ test('one that came in meanwhile as something else is not made what the link say
   await phone.prove({ secret });
   const question = await questions.next();
   await world.box.members.add({ key: phone.pair.publicKey, type: 'limited' });
-  await pairing.approve(question);
+  await pairing.approve(question.id);
   expect(await over).toEqual(ended('other_type'));
   expect(phone.isClosed()).toBe(true);
   expect(world.box.members.all().at(-1)?.type).toBe('limited');
 });
 
 test.each([
-  ['app', { as: 'app' }, false],
-  ['app', { as: 'box' }, true],
-  ['full', { as: 'box' }, false],
-  ['limited', { as: 'box' }, false],
-  ['full', { as: 'app' }, true],
-  ['limited', { as: 'app' }, true],
-  ['full', {}, false],
-  ['app', {}, false],
-] as const)('a link for %s, opened by %j: warn is %s', async (type, sort, isOdd) => {
+  ['app', { as: 'app' }, undefined],
+  ['app', { as: 'box' }, 'says_box'],
+  ['full', { as: 'box' }, undefined],
+  ['limited', { as: 'box' }, undefined],
+  ['full', { as: 'app' }, 'says_app'],
+  ['limited', { as: 'app' }, 'says_app'],
+  ['full', {}, 'says_nothing'],
+  ['app', {}, 'says_nothing'],
+] as const)('a link for %s, opened by %j: the warning is %s', async (type, sort, warning) => {
   const { pairing, secret, questions } = world.open(type);
   const phone = await world.call();
   await phone.prove({ secret, name: 'a\nb‮', ...sort });
   const question = await questions.next();
-  expect(question).toMatchObject({ type, isOdd, name: 'a b' });
+  expect(question).toMatchObject({ type, name: 'a b' });
+  expect(question.warning).toBe(warning);
   expect(Object.isFrozen(question)).toBe(true);
-  await pairing.approve(question);
+  await pairing.approve(question.id);
   expect(world.box.members.all().at(-1)).toMatchObject({ type, name: 'a\nb‮' });
 });

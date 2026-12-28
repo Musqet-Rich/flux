@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { Person } from '../../test/people.ts';
 import { added, person, removed } from '../../test/people.ts';
@@ -17,12 +17,13 @@ const [b, a, c, t, app] = await Promise.all([person(), person(), person(), perso
 
 let path = '';
 let time = 0;
+const warn = vi.fn<(sentence: string) => void>();
 let file: MembersFile;
 let store: Members;
 
 const open = async (): Promise<void> => {
   file = membersFile(path);
-  store = await members(file, b.id, path, () => time);
+  store = await members(file, b.id, path, () => time, warn);
 };
 const reopen = async (): Promise<void> => {
   store.close();
@@ -45,12 +46,13 @@ beforeEach(async () => {
   };
 });
 
-const bring = (from: Person, ...texts: readonly unknown[]): Promise<string[]> =>
-  store.take([{ from: from.id, texts }]);
+// What is passed on of it to a full box.
+const bring = async (from: Person, ...texts: readonly unknown[]): Promise<string[]> =>
+  (await store.take([{ from: from.id, texts }])).for(b.id);
 const now = (...people: readonly Person[]): string[] => people.map(({ id }) => store.standing(id));
 
 test('adds a member through this box, with the name it gave itself', async () => {
-  const text = await store.add({ key: app.key, type: 'app', name: 'Phone' });
+  const [text = ''] = (await store.add({ key: app.key, type: 'app', name: 'Phone' })).for(b.id);
   expect(JSON.parse(text)).toEqual({
     kind: 'add',
     id: app.id,
@@ -71,9 +73,9 @@ test('adds a member through this box, with the name it gave itself', async () =>
 test.each(['', 'x'.repeat(201), 'x'.repeat(20_000), undefined])(
   'a name that cannot be shown is left out',
   async (name) => {
-    expect(JSON.parse(await store.add({ key: app.key, type: 'app', name }))).not.toHaveProperty(
-      'name',
-    );
+    await store.add({ key: app.key, type: 'app', name });
+    expect(store.all().at(-1)).toMatchObject({ id: app.id });
+    expect(store.all().at(-1)).not.toHaveProperty('name');
   },
 );
 
@@ -120,7 +122,7 @@ test('a dispute outlives a restart, and only a removal at this box settles it', 
     { from: a.id, texts: [removed(t)] },
     { from: t.id, texts: [removed(a), added(app, t)] },
   ];
-  expect(await store.take(both)).toEqual([]);
+  expect((await store.take(both)).isEmpty).toBe(true);
   await reopen();
   expect(now(a, t, app)).toEqual(['dispute', 'dispute', 'stranger']);
   await bring(c, removed(t));
@@ -191,6 +193,36 @@ test('a limited member gets the full boxes and what was removed, and no more', a
   ]);
   expect(rest).toEqual({});
   expect(store.listFor('x'.repeat(22))).toEqual({ records: [] });
+});
+
+test('new records go to each member as the whole list would, and to nobody else', async () => {
+  const limited = await person();
+  await store.add({ key: limited.key, type: 'limited' });
+  const box = await person();
+  const texts = [added(app, a, { type: 'app' }), added(box, a), '{"kind":"vouch"}', removed(t)];
+  const news = await store.take([{ from: a.id, texts }]);
+  expect(news.isEmpty).toBe(false);
+  expect(news.for(c.id)).toEqual(texts);
+  expect(news.for(limited.id)).toEqual([texts[1], texts[3]]);
+  expect([t.id, 'x'.repeat(22)].map((id) => news.for(id))).toEqual([[], []]);
+  // Whoever is removed before it is sent gets nothing.
+  store.remove(c.id);
+  expect(news.for(c.id)).toEqual([]);
+});
+
+test('whoever listens changes nothing about what is stored or said', async () => {
+  const later = vi.fn<() => void>();
+  store.watch(() => {
+    throw new TypeError('the log is broken');
+  });
+  store.watch(later);
+  await store.add({ key: app.key, type: 'app' });
+  expect(later).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining('the log is broken'));
+  readOnly(1);
+  await expect(bring(a, removed(t))).rejects.toMatchObject({ removals: [removed(t)] });
+  readOnly(0);
+  expect(now(app, t)).toEqual(['served', 'removed']);
 });
 
 const room = (pages: number): void => {

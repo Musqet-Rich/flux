@@ -13,10 +13,14 @@ test.each([
   ['a\u200Bb\uFEFFc\u3164d\u00ADe', 'abcde'],
   ['note\uFFF9d', 'noted'],
   ['priv\uE000ate', 'private'],
+  [`a${'\u0301'.repeat(190)}b\u0301`, `a${'\u0301'.repeat(4)}b\u0301`],
 ])('%j is shown as %j', (name, shown) => {
   expect(shownName(name)).toBe(shown);
 });
 
-test.each([undefined, '', '  ', '\u202E\u200B', '\n'])('nothing is left to show of %j', (name) => {
-  expect(shownName(name)).toBeUndefined();
-});
+test.each([undefined, '', '  ', '\u202E\u200B', '\n', '\u2800\u2800'])(
+  'nothing is left to show of %j',
+  (name) => {
+    expect(shownName(name)).toBeUndefined();
+  },
+);
