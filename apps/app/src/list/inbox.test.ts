@@ -2,11 +2,12 @@ import type { SessionRow } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
 import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
+import { countGroups } from './count-groups.ts';
 import type { InboxItem, InboxOptions } from './inbox.ts';
 import { inbox } from './inbox.ts';
 import { teamOf } from './team-of.ts';
 
-const options: InboxOptions = { now: noon, settleAfter: 3 };
+const options: InboxOptions = { now: noon, settleAfter: 3, leads: new Set() };
 const working = madeState({ run: 'working' });
 const needs = madeState({ run: 'needs_you' });
 
@@ -24,7 +25,7 @@ const show = (rows: SessionRow[], more: Partial<InboxOptions> = {}): Record<stri
   );
 };
 
-test('puts each session in its group, and leaves out what was deleted', () => {
+test('puts each session in its group', () => {
   const until = noon + 1000;
   const rows = [
     madeRow('done'),
@@ -32,11 +33,9 @@ test('puts each session in its group, and leaves out what was deleted', () => {
     madeRow('busy', { state: working }),
     madeRow('later', { place: { place: 'snoozed', until } }),
     madeRow('past', { place: { place: 'settled', turn: 'turn-1' } }),
-    madeRow('gone', { deleted: noon }),
-    madeRow('back', { deleted: null, active: noon - 1 }),
   ];
   expect(show(rows)).toEqual({
-    needs: 'asks done back',
+    needs: 'asks done',
     working: 'busy',
     snoozed: 'later',
     settled: 'past',
@@ -57,6 +56,10 @@ test('goes by the operator first, then by who came to stand so last', () => {
   ];
   expect(show(rows)).toEqual({ working: 'first second b a' });
   expect(show(rows.toReversed())).toEqual({ working: 'first second b a' });
+  // With nothing between them the order is still the same each time.
+  const same = [madeRow('x', at(1)), madeRow('y', at(1))];
+  expect(show(same)).toEqual({ working: 'x y' });
+  expect(show(same.toReversed())).toEqual({ working: 'x y' });
 });
 
 test('shows a team below its head, whatever it does itself', () => {
@@ -97,7 +100,29 @@ test('loses nobody who reports to someone unknown, to itself or in a circle', ()
 
 test('the one that is open stays in its place, and says how it stands now', () => {
   const rows = [madeRow('open', { state: working }), madeRow('other', { state: working })];
-  const hold = { session: idOf('open'), standing: 'needs_you' } as const;
+  const hold = { session: idOf('open'), standing: 'needs_you', since: noon } as const;
   expect(show(rows, { hold })).toEqual({ needs: 'open', working: 'other' });
   expect(inbox(rows, { ...options, hold }).needs[0]?.standing).toBe('working');
+});
+
+const asks = (name: string, since: number): SessionRow =>
+  madeRow(name, { state: madeState({ run: 'needs_you', since }) });
+
+test('the open one does not move inside its group either, while it works and is done', () => {
+  const others = [asks('a', 30), asks('b', 20)];
+  const hold = { session: idOf('open'), standing: 'needs_you', since: 10 } as const;
+  const order = { needs: 'a b open' };
+  expect(show([...others, asks('open', 10)], { hold })).toEqual(order);
+  const later = { state: madeState({ run: 'working', since: 40 }) };
+  expect(show([...others, madeRow('open', later)], { hold })).toEqual(order);
+  expect(show([...others, asks('open', 50)], { hold })).toEqual(order);
+  expect(show([...others, asks('open', 50)])).toEqual({ needs: 'open a b' });
+});
+
+test('a group counts those that belong in it, also while one is held elsewhere', () => {
+  const rows = [madeRow('open', { state: working }), madeRow('other', { state: working })];
+  const hold = { session: idOf('open'), standing: 'needs_you', since: 1 } as const;
+  const groups = inbox(rows, { ...options, hold });
+  expect(groups.needs).toHaveLength(1);
+  expect(countGroups(groups)).toEqual({ needs: 0, working: 2, snoozed: 0, settled: 0 });
 });

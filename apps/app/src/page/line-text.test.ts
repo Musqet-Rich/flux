@@ -4,6 +4,7 @@ import { madeRow } from '../../test/made-row.ts';
 import type { LineState } from '../connection/connection.ts';
 import type { SessionsView } from '../connection/session-list.ts';
 import { lineText } from './line-text.ts';
+import { missingText } from './missing-text.ts';
 
 const ready: LineState = { state: 'ready', box: 'b', version: '3', features: [], ahead: 0 };
 const loading: SessionsView = { state: 'loading', sessions: [] };
@@ -39,4 +40,16 @@ test('a list that failed says why, and that old rows may be old', () => {
   expect(lineText(ready, failed).list).toContain('(bad_answer)');
   expect(lineText(ready, failed).list).not.toContain('old');
   expect(lineText(ready, { ...failed, sessions: rows }).list).toContain('may be old');
+  // Without a line there is something else to say.
+  expect(lineText({ state: 'away' }, { ...failed, sessions: rows }).list).toBeUndefined();
+});
+
+test('that a session is not there is said once the whole list is, and not before', () => {
+  const gone = 'This session is not in your list.';
+  expect(missingText(ready, { state: 'ready', sessions: rows })).toBe(gone);
+  expect(missingText({ state: 'connecting' }, loading)).toBe('Connecting to your boxes.');
+  expect(missingText(ready, loading)).toBe('Loading your sessions.');
+  expect(missingText(ready, { state: 'catching_up', sessions: rows })).toBe(
+    'Loading your sessions.',
+  );
 });

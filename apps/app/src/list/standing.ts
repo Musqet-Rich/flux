@@ -20,6 +20,8 @@ export interface Judge {
   settleAfter: number | 'off';
   // The Director's session, if it is known.
   director?: string | undefined;
+  // Those that others report to. While the Director is not known, it may be any of them.
+  leads: ReadonlySet<string>;
 }
 
 const aDay = 24 * 60 * 60 * 1000;
@@ -29,8 +31,8 @@ const needsYou = ({ state }: SessionRow): boolean => state?.run === 'needs_you';
 const isUnseen = ({ seen, state }: SessionRow): boolean =>
   state?.turn !== undefined && state.turn !== null && state.turn.id !== seen;
 
-const isQuiet = (row: SessionRow, { now, settleAfter }: Judge): boolean => {
-  if (settleAfter === 'off') return false;
+const isQuiet = (row: SessionRow, { now, settleAfter, director, leads }: Judge): boolean => {
+  if (settleAfter === 'off' || (director === undefined && leads.has(row.session))) return false;
   if ((row.reportsTo ?? undefined) !== undefined || needsYou(row) || isUnseen(row)) return false;
   if (row.queued > 0 || (row.state?.background ?? []).length > 0) return false;
   // One that was brought back stays for as long as one in which something happened.

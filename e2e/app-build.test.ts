@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { build } from 'vite';
+import { build, resolveConfig } from 'vite';
 
 // The pretend fluxd is in no release of the app (ADR 0067). `pnpm run e2e` builds the app as a
 // release does before this runs.
@@ -53,6 +53,15 @@ await test('the build of the demo is caught by the same search', { timeout: 60_0
   for (const mark of ['attic-laptop', 'made-up-org', 'example.invalid', 'Check the guide']) {
     assert.ok(caught.includes(mark), `${mark} is not in the demo any more: choose another name`);
   }
+});
+
+const folderOf = async (mode: string): Promise<string> =>
+  (await resolveConfig({ root: app, mode }, 'build', mode)).build.outDir;
+
+// Whoever packs `dist` without building it first would ship the invented boxes.
+await test('a demo is not built where a release is', async () => {
+  assert.equal(await folderOf('production'), 'dist');
+  assert.notEqual(await folderOf('demo'), 'dist');
 });
 
 // The relay lets the page run its own files only.

@@ -74,12 +74,17 @@
   padding: 24px;
   color: var(--muted);
 }
-.toast {
+.toasts {
   position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 30;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.toast {
   display: flex;
   align-items: center;
   gap: 10px;

@@ -34,7 +34,13 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/fixtures/**"],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/dist-demo/**",
+    "**/coverage/**",
+    "**/fixtures/**"
+  ],
   "rules": {
     // TypeScript (engineering.md § TypeScript)
     "typescript/no-explicit-any": "error",

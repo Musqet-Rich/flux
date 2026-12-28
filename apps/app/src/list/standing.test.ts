@@ -6,7 +6,7 @@ import type { Judge } from './standing.ts';
 import { standing } from './standing.ts';
 
 const day = 24 * 60 * 60 * 1000;
-const judge: Judge = { now: noon, settleAfter: 3 };
+const judge: Judge = { now: noon, settleAfter: 3, leads: new Set() };
 const of = (more: Partial<SessionRow>, change: Partial<Judge> = {}): string =>
   standing(madeRow('one', more), { ...judge, ...change });
 
@@ -65,4 +65,10 @@ test('what must not settle by itself does not', () => {
   expect(of({ active: old, state: work })).toBe('finished');
   expect(of({ active: old, reportsTo: 'director' })).toBe('finished');
   expect(of({ active: old, place: settled }, { director: idOf('one') })).toBe('finished');
+});
+
+test('one with a team may be the Director, so it does not settle while that is not known', () => {
+  const leads = new Set([idOf('one')]);
+  expect(of({ active: old }, { leads })).toBe('finished');
+  expect(of({ active: old }, { leads, director: idOf('boss') })).toBe('settled');
 });

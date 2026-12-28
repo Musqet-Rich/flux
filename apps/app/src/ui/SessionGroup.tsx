@@ -9,6 +9,8 @@ import { SessionItem } from './SessionItem.tsx';
 interface Props {
   title: string;
   items: readonly InboxItem[];
+  // Said beside the title.
+  count: number;
   now: number;
   current: string | undefined;
   director: string | undefined;
@@ -22,19 +24,19 @@ interface Props {
 
 // A part of the list with its title and how many are in it.
 export const SessionGroup = (props: Props): ReactElement => {
-  const { title, items, now, current, director, actions } = props;
+  const { title, items, count, now, current, director, actions } = props;
   const { isHot = false, isFolded = false, empty } = props;
   const id = useId();
   const [chosen, setChosen] = useState<boolean>();
   const isOpen = !isFolded || (chosen ?? items.some(({ row }) => row.session === current));
   const heading = (
     <>
-      {title} <span>{items.length}</span>
+      {title} <span>{count}</span>
     </>
   );
   return (
     <section aria-labelledby={id}>
-      <h2 id={id} className={`gh${isHot ? ' hot' : ''}`}>
+      <h2 id={id} className={`gh${isHot ? ' hot' : ''}`} tabIndex={-1}>
         {isFolded ? (
           <button
             type="button"

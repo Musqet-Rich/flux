@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { expect, test, vi } from 'vitest';
 
 import { madeRow, noon } from '../../test/made-row.ts';
+import { ChatScreen } from './ChatScreen.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { SessionItem } from './SessionItem.tsx';
 
@@ -30,4 +31,22 @@ test('each session of the list is inside a guard of its own', () => {
   expect((first as ReactElement).type).toBe(ItemGuard);
   // The row is in it and not beside it.
   expect(rest).toEqual([null]);
+});
+
+test('the title of the open session is in a guard, and the way back is not', () => {
+  const found = { row: madeRow('one'), standing: 'finished' } as const;
+  const back = vi.fn<() => void>();
+  const drawn = ChatScreen({ found, missing: '', isOpen: true, now: noon, back });
+  expect(drawn).toMatchObject({
+    props: {
+      children: [
+        {
+          props: {
+            children: [{ type: 'button' }, { props: { children: { type: ItemGuard } } }],
+          },
+        },
+        {},
+      ],
+    },
+  });
 });

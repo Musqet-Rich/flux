@@ -6,6 +6,8 @@ import type { Watched } from '../connection/watched.ts';
 import type { BoxClock } from '../page/box-clock.ts';
 import { noticeBoard } from '../page/notice-board.ts';
 import type { Notice, NoticeBoard } from '../page/notice-board.ts';
+import { placeHolds } from './place-holds.ts';
+import { standing } from './standing.ts';
 import { whenText } from './when-text.ts';
 
 export interface InboxPlaces {
@@ -13,9 +15,9 @@ export interface InboxPlaces {
   // Until a moment by this device's clock.
   snooze: (row: SessionRow, until: number) => void;
   bringBack: (row: SessionRow) => void;
-  // What came of the last one, for a few seconds. It outlives the screen it was done on.
-  notice: Watched<Notice | null>;
-  dismiss: () => void;
+  // What came of them, for a few seconds. It outlives the screen it was done on.
+  notices: Watched<readonly Notice[]>;
+  dismiss: (notice: Notice) => void;
 }
 
 const failure = (error: unknown): string => {
@@ -51,13 +53,19 @@ const putter =
       const changed = await connection.set({ kind: 'session.mark', session, body, stamp });
       board.show(done(changed.stamp));
     } catch (error) {
-      board.show({ text: failure(error) });
+      board.show({ text: failure(error), isRefusal: true });
     }
   };
 
+// Settling one at work waits until its turn is over.
+const isAtWork = (row: SessionRow, now: number): boolean =>
+  ['working', 'waiting', 'moving'].includes(
+    standing(row, { now, settleAfter: 'off', leads: new Set() }),
+  );
+
 // Settles, snoozes and brings back sessions. The row moves only when the box says so.
 export const inboxPlaces = (
-  connection: Pick<Connection, 'set' | 'now'>,
+  connection: Pick<Connection, 'set' | 'now' | 'sessions'>,
   clock: Pick<BoxClock, 'ahead'>,
 ): InboxPlaces => {
   const board = noticeBoard();
@@ -65,30 +73,42 @@ export const inboxPlaces = (
   const put = putter(connection, board);
 
   const change = (row: SessionRow, place: InboxPlace, text: string): void => {
-    const undo = (stamp: number): void => {
-      void put(row, row.place ?? null, stamp, () => ({ text: 'Undone' }));
+    // The box writes a new time with it, so being put away would begin again if it was over.
+    const isOver = row.place?.place !== 'normal' && !placeHolds(row, Date.now() + clock.ahead());
+    const before = isOver ? null : (row.place ?? null);
+    const done = (stamp: number): Notice => {
+      const notice: Notice = {
+        text,
+        undo: () => {
+          board.take(notice);
+          void put(row, before, stamp, () => ({ text: 'Undone' }));
+        },
+      };
+      return notice;
     };
-    const done = (stamp: number): Notice => ({
-      text,
-      undo: () => {
-        undo(stamp);
-      },
-    });
     void put(row, place, row.stamps?.place ?? null, done);
   };
 
+  // A menu may have been open for a while, and what is put away is the session as it is now.
+  const latest = (row: SessionRow): SessionRow =>
+    connection.sessions.now().sessions.find(({ session }) => session === row.session) ?? row;
+
   return {
-    settle: (row) => {
-      change(row, placeOf(row, 'settled'), 'Settled');
+    settle: (from) => {
+      const row = latest(from);
+      const isLater = isAtWork(row, Date.now() + clock.ahead());
+      change(row, placeOf(row, 'settled'), isLater ? 'Settles when it is done' : 'Settled');
     },
-    snooze: (row, until) => {
+    snooze: (from, until) => {
+      const row = latest(from);
       const place = placeOf(row, 'snoozed', until + clock.ahead());
       change(row, place, `Snoozed, back ${whenText(until, Date.now())}`);
     },
-    bringBack: (row) => {
+    bringBack: (from) => {
+      const row = latest(from);
       change(row, placeOf(row, 'normal'), 'Back in the inbox');
     },
-    notice: board,
-    dismiss: board.clear,
+    notices: board,
+    dismiss: board.take,
   };
 };

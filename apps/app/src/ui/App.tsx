@@ -18,7 +18,7 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   const { session, isChat } = useWatched(navigation);
   const isPhone = useWatched(parts.isPhone);
   // A phone that shows the list has no chat on screen that must not jump.
-  const { inbox, state, now, director, text, found, release } = useInbox(
+  const { inbox, state, now, director, text, found, missing, release } = useInbox(
     parts,
     session,
     isPhone && !isChat ? undefined : session,
@@ -46,7 +46,11 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
           />
         </nav>
         <main className="mid" aria-label="Conversation" inert={isPhone && !isChat}>
-          <ChatScreen {...{ found, now }} isOpen={session !== undefined} back={navigation.back} />
+          <ChatScreen
+            {...{ found, missing, now }}
+            isOpen={session !== undefined}
+            back={navigation.back}
+          />
         </main>
       </div>
       <Toast places={places} />

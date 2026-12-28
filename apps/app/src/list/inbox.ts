@@ -1,5 +1,8 @@
 import type { SessionRow } from '@flux/protocol';
 
+import type { GroupName } from './group-of.ts';
+import { groupOf } from './group-of.ts';
+import { sinceOf } from './since-of.ts';
 import type { Judge, Standing } from './standing.ts';
 import { standing } from './standing.ts';
 
@@ -10,13 +13,12 @@ export interface InboxItem {
   team: readonly InboxItem[];
 }
 
-export type GroupName = 'needs' | 'working' | 'snoozed' | 'settled';
 export type Inbox = Readonly<Record<GroupName, readonly InboxItem[]>>;
 
 export interface InboxOptions extends Judge {
   // The session that is open keeps the place it had when it was opened, so that it does not jump
   // away under the finger.
-  hold?: { session: string; standing: Standing } | undefined;
+  hold?: { session: string; standing: Standing; since: number } | undefined;
 }
 
 interface Placed {
@@ -24,21 +26,10 @@ interface Placed {
   standing: Standing;
   // Where it is put, which differs for the one that is held.
   put: Standing;
+  since: number;
 }
 
-const groups: Readonly<Record<Standing, GroupName>> = {
-  needs_you: 'needs',
-  finished: 'needs',
-  starting: 'working',
-  working: 'working',
-  waiting: 'working',
-  moving: 'working',
-  snoozed: 'snoozed',
-  settled: 'settled',
-};
-
 const rank = ({ put }: Placed): number => (put === 'finished' ? 1 : 0);
-const since = ({ row }: Placed): number => row.state?.since ?? row.active;
 
 // Those that ask something before those that are done, then as the operator has put them, then the
 // newest first. By when it came to stand so and not by the last thing in it, or the rows of
@@ -48,7 +39,7 @@ const inOrder = (a: Placed, b: Placed): number => {
   return (
     rank(a) - rank(b) ||
     (Number.isNaN(byHand) ? 0 : byHand) ||
-    since(b) - since(a) ||
+    b.since - a.since ||
     (a.row.session < b.row.session ? -1 : 1)
   );
 };
@@ -84,10 +75,12 @@ const teamsOf = (placed: readonly Placed[], director: string | undefined): Inbox
 export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): Inbox => {
   const { hold, director } = options;
   const placed = sessions
-    .filter(({ deleted }) => typeof deleted !== 'number')
     .map((row): Placed => {
       const now = standing(row, options);
-      return { row, standing: now, put: hold?.session === row.session ? hold.standing : now };
+      const own = { row, standing: now, put: now, since: sinceOf(row) };
+      return hold?.session === row.session
+        ? { ...own, put: hold.standing, since: hold.since }
+        : own;
     })
     .toSorted(inOrder);
   const puts = new Map(placed.map(({ row, put }) => [row.session, put]));
@@ -100,7 +93,7 @@ export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): I
     ...placed.filter((one) => isSettled(one)).map((one) => alone(one)),
   ];
   const of = (name: GroupName): InboxItem[] =>
-    items.filter(({ row }) => groups[puts.get(row.session) ?? 'finished'] === name);
+    items.filter(({ row }) => groupOf(puts.get(row.session) ?? 'finished') === name);
   return {
     needs: of('needs'),
     working: of('working'),

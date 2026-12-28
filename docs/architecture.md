@@ -66,7 +66,7 @@ Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, s
 
 fluxd itself prints its data folder and exits.
 
-The app shows the session list and the title of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`. A release has no way to a box yet, so it shows one line.
+The app shows the session list and the title of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has no way to a box yet, so it shows one line.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 

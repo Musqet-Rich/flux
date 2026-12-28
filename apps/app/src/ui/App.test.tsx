@@ -65,6 +65,14 @@ test('marks the open session, and shows it with its standing and repo', () => {
   expect(draw([], { open: idOf('one') })).toContain('This session is not in your list.');
 });
 
+test('what was deleted is not shown, also not by its address', () => {
+  const rows = [madeRow('gone', { deleted: noon })];
+  const page = draw(rows, { open: idOf('gone') });
+  expect(page).toContain('No sessions yet.');
+  expect(page).toContain('This session is not in your list.');
+  expect(page).not.toContain('>gone<');
+});
+
 test('on a phone the screen that is not shown cannot be reached', () => {
   const rows = [madeRow('one')];
   const phone = { isPhone: true };

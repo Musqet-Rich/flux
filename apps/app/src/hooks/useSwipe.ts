@@ -9,14 +9,16 @@ export interface SwipeHandlers {
   onTouchEnd: TouchEventHandler;
 }
 
-// Hears a swipe to the side with one finger. What scrolls sideways itself keeps its own.
+// Hears a swipe to the side with one finger. What scrolls sideways itself keeps its own, and while
+// a menu is open the finger is for that.
 export const useSwipe = (swiped: (direction: 'left' | 'right') => void): SwipeHandlers => {
   const from = useRef<Point>(undefined);
   return {
     onTouchStart: ({ touches, target }) => {
       const touch = touches.item(0);
       const isOwn = target instanceof Element && target.closest('pre, textarea, input') !== null;
-      const isSwipe = touch !== null && touches.length === 1 && !isOwn;
+      const isMenu = document.querySelector(':popover-open') !== null;
+      const isSwipe = touch !== null && touches.length === 1 && !isOwn && !isMenu;
       from.current = isSwipe ? { x: touch.clientX, y: touch.clientY } : undefined;
     },
     onTouchEnd: ({ changedTouches }) => {

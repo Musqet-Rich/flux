@@ -1,14 +1,15 @@
-import type { SessionRow } from '@flux/protocol';
 import { settings } from '@flux/protocol';
 
 import type { SessionsView } from '../connection/session-list.ts';
+import type { FoundSession } from '../list/find-session.ts';
+import { findSession } from '../list/find-session.ts';
 import type { Inbox } from '../list/inbox.ts';
 import { inbox } from '../list/inbox.ts';
-import type { Standing } from '../list/standing.ts';
-import { standing } from '../list/standing.ts';
+import { shownSessions } from '../list/shown-sessions.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import type { LineText } from '../page/line-text.ts';
 import { lineText } from '../page/line-text.ts';
+import { missingText } from '../page/missing-text.ts';
 import { useHold } from './useHold.ts';
 import { useWatched } from './useWatched.ts';
 
@@ -23,7 +24,9 @@ export interface InboxView {
   director: string | undefined;
   text: LineText;
   // The session that is open, if it is in the list.
-  found: { row: SessionRow; standing: Standing } | undefined;
+  found: FoundSession | undefined;
+  // Said in its place if it is not.
+  missing: string | undefined;
   release: () => void;
 }
 
@@ -35,12 +38,11 @@ export const useInbox = (
   held: string | undefined,
 ): InboxView => {
   const line = useWatched(parts.connection);
-  const view = useWatched(parts.connection.sessions);
+  const view = shownSessions(useWatched(parts.connection.sessions));
   const now = useWatched(parts.clock);
-  const judge = { now, settleAfter, director };
-  const row = view.sessions.find((one) => one.session === session);
-  const found = row === undefined ? undefined : { row, standing: standing(row, judge) };
-  const { hold, release } = useHold(held, found?.standing);
+  const judge = { now, settleAfter, director, leads: view.leads };
+  const found = findSession(session, view.sessions, judge);
+  const { hold, release } = useHold(held, found);
   return {
     inbox: inbox(view.sessions, { ...judge, hold }),
     state: view.state,
@@ -48,6 +50,7 @@ export const useInbox = (
     director,
     text: lineText(line, view),
     found,
+    missing: missingText(line, view),
     release,
   };
 };

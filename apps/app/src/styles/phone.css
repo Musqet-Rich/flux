@@ -26,8 +26,13 @@
     padding: env(safe-area-inset-top) 6px 0;
     min-height: calc(56px + env(safe-area-inset-top));
   }
-  .banner + .screens .left {
+  /* The banner has kept clear of the notch already. */
+  output:has(.banner) + .screens .left {
     padding-top: 0;
+  }
+  output:has(.banner) + .screens .bar {
+    padding-top: 0;
+    min-height: 56px;
   }
   .phone-only {
     display: inline-flex;

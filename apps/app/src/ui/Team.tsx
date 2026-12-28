@@ -34,7 +34,7 @@ export const Team = ({ item, current, isInside, children }: Props): ReactElement
         }}
       >
         <Icon name="chevron" />
-        <span className="ell">
+        <span className="grow">
           Team of {members.length}, {count('working')} working
           {needs === 0 ? null : (
             <>
