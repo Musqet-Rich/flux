@@ -42,6 +42,7 @@ const ask = async (
 const subscription = JSON.stringify({
   loggedIn: true,
   authMethod: 'claude.ai',
+  apiProvider: 'firstParty',
   // A key made at an API account's login can be kept beside a subscription.
   apiKeySource: '/login managed key',
   email: 'person@example.invalid',
@@ -51,6 +52,7 @@ const subscription = JSON.stringify({
 const api = JSON.stringify({
   loggedIn: true,
   authMethod: 'api_key',
+  apiProvider: 'firstParty',
   apiKeySource: '/login managed key',
   loginExpiresAt: null,
 });
@@ -79,13 +81,31 @@ test('nobody signed in is an answer', async () => {
   expect(await found).toEqual({ pays: 'nobody', others: [] });
 });
 
+const firstParty = { loggedIn: true, apiProvider: 'firstParty' };
 test.each([
-  { loggedIn: true, authMethod: 'api_key', apiKeySource: 'ANTHROPIC_API_KEY' }, // secrets-allow: a name
-  { loggedIn: true, authMethod: 'third_party' },
-  { loggedIn: true, authMethod: 'oauth_token', apiKeySource: '/login managed key' },
+  { ...firstParty, authMethod: 'api_key', apiKeySource: 'ANTHROPIC_API_KEY' }, // secrets-allow: a name
+  { ...firstParty, authMethod: 'third_party' },
+  { ...firstParty, authMethod: 'oauth_token', apiKeySource: '/login managed key' },
+  // These say it is a subscription, and something else as well.
+  { ...firstParty, authMethod: 'claude.ai', apiKeySource: 'ANTHROPIC_API_KEY' }, // secrets-allow: a name
+  { ...firstParty, authMethod: 'claude.ai', apiProvider: 'bedrock' },
+  { loggedIn: true, authMethod: 'claude.ai' },
 ])('a sign-in that is no account is not known to be one: %j', async (status) => {
   const { found } = await ask(JSON.stringify(status));
   expect(await found).toEqual({ pays: 'unknown', others: [] });
+});
+
+test('a good answer from a program that then fails names no account', async () => {
+  const { found } = await ask(subscription, { FAKE_STATUS_CODE: '3' });
+  expect(await found).toEqual({ pays: 'unknown', others: [] });
+});
+
+test('a subscription is one also when no key is named, or none', async () => {
+  const plain = { ...firstParty, authMethod: 'claude.ai' };
+  const answers = [plain, { ...plain, apiKeySource: 'none' }];
+  const all = await Promise.all(answers.map((status) => ask(JSON.stringify(status))));
+  const found = await Promise.all(all.map((each) => each.found));
+  expect(found).toMatchObject([{ pays: 'subscription' }, { pays: 'subscription' }]);
 });
 
 test.each(['', 'not JSON, with a hidden part', '{"loggedIn":"yes"}', '[]'])(
@@ -105,6 +125,17 @@ test.each([{ program: '/nowhere/claude' }, { withinMs: 1 }])(
     await expect(found).rejects.toThrow(NoSignInAnswerError);
   },
 );
+
+test('a program that cannot be started is no answer, and nothing of the environment is told', async () => {
+  const proxy = 'http://user:hidden@proxy.example\0'; // secrets-allow: made up
+  const { found, privateFolder } = await ask(
+    subscription,
+    {},
+    { person: { env: { HTTPS_PROXY: proxy } } },
+  );
+  await expect(found).rejects.toThrow(new NoSignInAnswerError());
+  expect(await filesIn(privateFolder)).toEqual([]);
+});
 
 test('the account is asked for with all else held back, and is told beside it', async () => {
   const { found, how, folder, privateFolder } = await ask(

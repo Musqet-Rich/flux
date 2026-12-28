@@ -22,7 +22,7 @@ if (args.includes('auth')) {
   const asked = { args, folder: process.cwd(), env: process.env, settings };
   writeFileSync(process.env['FAKE_ASKED'] ?? '/dev/null', JSON.stringify(asked));
   console.log(status);
-  process.exit(status.includes('true') ? 0 : 1);
+  process.exit(Number(process.env['FAKE_STATUS_CODE'] ?? (status.includes('true') ? 0 : 1)));
 }
 const path = args.find((arg) => arg.startsWith('--settings='))?.slice('--settings='.length);
 say({

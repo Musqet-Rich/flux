@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process';
-
 import type { SignInFound, SignInPlace } from '../agent.ts';
 import { NoSignInAnswerError } from '../no-sign-in-answer-error.ts';
+import { askProgram } from './ask-program.ts';
 import type { Box } from './box.ts';
 import { holdSignIn } from './hold-sign-in.ts';
 import { parseJson } from './parse-json.ts';
@@ -25,10 +24,14 @@ export interface AskSignInStatus {
 // With these Claude does not try out a key it finds, and does not update itself.
 const quiet = { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1' };
 
+// Only what fits an account in every part. Anything odd means that something else signs in, from
+// a place Flux does not know.
 const paysOf = (status: Readonly<Record<string, unknown>>): 'subscription' | 'api' | undefined => {
-  if (status['authMethod'] === 'claude.ai') return 'subscription';
-  const madeAtLogin = status['apiKeySource'] === '/login managed key';
-  return status['authMethod'] === 'api_key' && madeAtLogin ? 'api' : undefined;
+  const { authMethod, apiProvider, apiKeySource = 'none' } = status;
+  const madeAtLogin = apiKeySource === '/login managed key';
+  if (apiProvider !== 'firstParty' || (apiKeySource !== 'none' && !madeAtLogin)) return undefined;
+  if (authMethod === 'claude.ai') return 'subscription';
+  return authMethod === 'api_key' && madeAtLogin ? 'api' : undefined;
 };
 
 const accountIn = (status: Readonly<Record<string, unknown>>): SignInFound['account'] => {
@@ -58,17 +61,13 @@ export const signInStatus = async (
   );
   // The option has to come first. When nobody is signed in it answers as well, with exit code 1.
   const args = [`--settings=${file.path}`, 'auth', 'status', '--json'];
-  const options = { cwd: place.folder, env: { ...env, ...quiet }, timeout: withinMs };
+  const options = { folder: place.folder, env: { ...env, ...quiet }, withinMs };
   try {
-    const text = await new Promise<string>((resolve) => {
-      execFile(program, args, options, (_, output) => {
-        resolve(output);
-      });
-    });
-    const status = record(parseJson(text));
+    const { output, ended } = await askProgram(program, args, options);
+    const status = record(parseJson(output));
     const { loggedIn } = status;
     if (typeof loggedIn !== 'boolean') throw new NoSignInAnswerError();
-    const account = loggedIn ? accountIn(status) : undefined;
+    const account = loggedIn && ended ? accountIn(status) : undefined;
     return { signedIn: loggedIn, ...(account && { account }) };
   } finally {
     await file.remove();

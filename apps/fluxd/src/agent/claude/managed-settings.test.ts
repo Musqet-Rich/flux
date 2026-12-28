@@ -66,6 +66,20 @@ test('settings from the server are found in either form', async () => {
   ]);
 });
 
+test('what is empty in one form does not hide what is set beside it', async () => {
+  const text = JSON.stringify({
+    apiKeyHelper: 'x',
+    env: { ANTHROPIC_AUTH_TOKEN: 'x', ANTHROPIC_API_KEY: 'x' },
+    settings: { apiKeyHelper: '', env: { ANTHROPIC_AUTH_TOKEN: '', ANTHROPIC_API_KEY: 'x' } },
+  });
+  const names = ['ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_API_KEY', 'apiKeyHelper'];
+  const server = await managed({ 'home/.claude/remote-settings.json': text });
+  expect((await findSignIns(server.place, server.box)).map(({ name }) => name)).toEqual(names);
+  // `settings` means nothing in any other file.
+  const file = await managed({ 'managed-settings.json': '{"settings":{"apiKeyHelper":"x"}}' });
+  expect(await findSignIns(file.place, file.box)).toEqual([]);
+});
+
 test('preferences of macOS are read with its own program', async () => {
   const { box, place, path } = await managed({
     'claudecode.plist': setting('ANTHROPIC_API_KEY'),
@@ -83,6 +97,15 @@ test.each([
   const { box, place } = await managed(files);
   await expect(findSignIns(place, box)).rejects.toThrow(SettingsUnreadableError);
   await expect(findSignIns(place, box)).rejects.not.toThrow('hidden');
+});
+
+test('preferences that take too long to read are an error', async () => {
+  const slow = "#!/bin/sh\ntrap '' TERM; echo '{}'; for i in $(seq 40); do sleep 0.1; done\n";
+  const { box, place } = await managed({ 'claudecode.plist': '{}', plutil: slow });
+  const hurried = { ...box, managed: { ...box.managed, withinMs: 500 } };
+  const before = performance.now();
+  await findSignIns(place, hurried).catch(() => {});
+  expect(performance.now() - before).toBeLessThan(3000);
 });
 
 test('a folder of them that cannot be read is an error', async () => {
@@ -145,4 +168,20 @@ test('another account folder is told, and cannot be agreed to', async () => {
   expect(beside).toMatchObject([{ kind: 'other', name: 'CLAUDE_CONFIG_DIR' }]);
   const { notHeld } = await holdSignIn({ ...place, agreed: { beside } }, box);
   expect(notHeld).toEqual(['CLAUDE_CONFIG_DIR']);
+});
+
+test('a second address in the other form of the server’s settings needs its own yes', async () => {
+  const file = 'home/.claude/remote-settings.json';
+  const settings = { env: { ANTHROPIC_BASE_URL: 'https://two.example' } };
+  const env = { ANTHROPIC_BASE_URL: 'https://one.example' };
+  const text = JSON.stringify({ env, settings });
+  const { box, place } = await managed({ [file]: text });
+  const both = (await findSignIns(place, box)) as AgreedSignIn['beside'];
+  expect(both).toMatchObject([
+    { origin: 'https://one.example' },
+    { origin: 'https://two.example' },
+  ]);
+  const agreed = { beside: both.slice(0, 1) };
+  const { notHeld } = await holdSignIn({ ...place, agreed }, box);
+  expect(notHeld).toEqual(['ANTHROPIC_BASE_URL']);
 });

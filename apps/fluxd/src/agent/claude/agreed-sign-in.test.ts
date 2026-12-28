@@ -22,7 +22,7 @@ const run = async (agent: Agent, env: Readonly<Record<string, string>> = {}): Pr
 test('the sign-in is asked of the installed program', async () => {
   const agent = await agentWith();
   const home = await tempFolder();
-  const FAKE_STATUS = '{"loggedIn":true,"authMethod":"claude.ai"}';
+  const FAKE_STATUS = '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty"}';
   const env = { PATH: String(process.env['PATH']), HOME: home, FAKE_STATUS };
   expect(await agent.signIn({ folder: home, env })).toEqual({
     pays: 'subscription',
@@ -38,9 +38,10 @@ test('a turn with another sign-in than agreed is stopped', async () => {
 });
 
 test('managed settings nobody agreed to keep a session from starting, but not the check', async () => {
-  const box = boxOf(await tempFolder());
+  const managed = await tempFolder();
+  const box = boxOf(managed);
   const settings = '{"apiKeyHelper":"x"}';
-  await writeFile(join(box.managed.folder, 'managed-settings.json'), settings);
+  await writeFile(join(managed, 'managed-settings.json'), settings);
   const agent = await agentWith(box);
   const refused = new SignInChangedError('apiKeyHelper');
   await expect(run(agent)).rejects.toThrow(refused);

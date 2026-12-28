@@ -10,8 +10,9 @@ export const fakeProgram = fileURLToPath(new URL('fake-claude.ts', import.meta.u
 export const boxOf = (folder = '/nowhere'): Box => ({
   key: Buffer.from('a made-up key'),
   managed: {
-    folder,
+    folders: [folder],
     preferences: [join(folder, 'claudecode.plist')],
     plutil: join(folder, 'plutil'),
+    withinMs: 10_000,
   },
 });

@@ -22,17 +22,18 @@ export interface Agent {
   // only the PATH is used.
   readonly check: (env: Readonly<Record<string, string>>) => Promise<AgentCheck>;
   // What the agent would sign in with there, found without starting it, sending anything as the
-  // person, or running anything a repo brings. To be asked before every turn: a repo's settings
-  // can change at any time, and so can the login, by hand. Rejects with NoSignInAnswerError when
-  // the agent does not answer, and with SettingsUnreadableError as `start` does; then nothing may
-  // be sent.
+  // person, or running anything a repo brings. Of a repo it reads the settings where the agent
+  // starts, and the local ones also at its root and in the main checkout. To be asked before every
+  // turn, as all this can change at any time. Rejects with NoSignInAnswerError when the agent does
+  // not answer, and with SettingsUnreadableError as `start` does; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
   // Resolves when the agent is ready for a message. No event comes before that. Rejects with
   // NoHistoryError when it has no history to resume, with SessionRunningError when an earlier
-  // process of that session is not gone yet, with SignInChangedError when something in `agreed`
-  // is gone or is another one by now, or managed settings hold more than that, with SettingsUnreadableError when it cannot be told what
-  // the person or the repo has set, and with AgentGoneError when the process ends, or
-  // has to be ended, before it was ready. After a rejection nothing is left running.
+  // process of that session is not gone yet, with SettingsUnreadableError when it cannot be told
+  // what the person or the repo has set, and with AgentGoneError when the process ends, or has to
+  // be ended, before it was ready. With SignInChangedError when something in `agreed` is gone or
+  // is another one by now, or is also set in a place that was not agreed to, or when managed
+  // settings hold more than was agreed to. After a rejection nothing is left running.
   readonly start: (options: AgentStart) => Promise<AgentSession>;
   // What the agent itself has kept of a session, or undefined when it has nothing. Rejects when it
   // cannot be looked at: nothing may be given again on that. Only true once
@@ -161,7 +162,7 @@ export interface AgentMessage {
 export interface AgentSession {
   readonly id: string;
   // `repeat`: the agent has read this message or still holds it, and nothing was sent.
-  // `given` is no proof that it was never read: after a `doubtful` history the agent cannot tell.
+  // `given` is no proof that it was never read, after a `doubtful` history.
   // `resume-first`: this process dropped it before, and would now ignore it without a word. Nothing
   // was sent. End the session and start it again, with `resume` if it has a history, and give the
   // message there.

@@ -2,41 +2,43 @@ import type { PayingSignIn, RoutingSignIn, SettingPlace, SignInPlace } from '../
 import type { Box } from './box.ts';
 import { carriesSignIn } from './carries-sign-in.ts';
 import { describeAddress } from './describe-address.ts';
-import { record } from './record.ts';
 import { settingsFiles } from './settings-files.ts';
-import { settingsText } from './settings-text.ts';
+import { signInEntries } from './sign-in-entries.ts';
 import { signInKind } from './sign-in-kind.ts';
 import { signInNames } from './sign-in-names.ts';
+import { signInSettings } from './sign-in-settings.ts';
 
 type Found = PayingSignIn | RoutingSignIn;
 
-const describe = (place: SettingPlace, value: string, boxKey: Uint8Array): readonly Found[] => {
+const { folder, trust, cloudLogin } = signInNames;
+const folders = new Set<string>(folder);
+// The person's own proxy, whom they trust behind it, and their own login of a cloud they agreed
+// to are used without a question.
+const askedOnlyOfOthers = new Set<string>([...trust, ...cloudLogin, 'proxyAuthHelper']);
+const onlyBesideCloud = new Set<string>([...cloudLogin, ...signInSettings.cloud]);
+
+const describe = (
+  where: Omit<SettingPlace, 'name'>,
+  [name, value]: readonly [string, string],
+  boxKey: Uint8Array,
+): readonly Found[] => {
+  const place = { name, ...where };
   const kind = signInKind(place.name);
-  // The person's own proxy, and whom they trust behind it, are used without a question.
   const own = place.from === 'environment' || place.from === 'person';
-  const askedOnlyOfOthers =
-    kind === 'proxy' ||
-    place.name === 'proxyAuthHelper' ||
-    signInNames.trust.some((name) => name === place.name);
   // Nothing can be held against managed settings, so a folder set there has to be seen.
-  if (place.from === 'managed' && signInNames.folder.some((name) => name === place.name)) {
-    return [{ kind: 'other', ...place }];
+  if (place.from === 'managed' && folders.has(place.name)) return [{ kind: 'other', ...place }];
+  if (kind === undefined) return [];
+  if (own && (kind === 'proxy' || askedOnlyOfOthers.has(place.name))) return [];
+  if (kind === 'headers') {
+    // What a command will print is not known, and so in doubt.
+    const isCommand = place.name === 'customHeadersHelper';
+    return [{ kind, ...place, carriesSignIn: isCommand || carriesSignIn(value) }];
   }
-  if (kind === undefined || (own && askedOnlyOfOthers)) return [];
-  if (kind === 'headers') return [{ kind, ...place, carriesSignIn: carriesSignIn(value) }];
   if (kind === 'address' || kind === 'proxy') {
     return [{ kind, ...place, ...describeAddress(value, boxKey) }];
   }
   return [{ kind, ...place }];
 };
-
-const entries = (
-  values: Readonly<Record<string, unknown>>,
-): readonly (readonly [string, string])[] =>
-  Object.entries(values).flatMap(([name, value]) => {
-    const text = settingsText(value);
-    return text === undefined ? [] : [[name, text] as const];
-  });
 
 // All that is set for a session and decides who pays or where its messages go, by name and
 // place. Whatever `holdSignIn` leaves out because nobody agreed to it is in this list, so that
@@ -45,16 +47,20 @@ export const findSignIns = async (place: SignInPlace, box: Box): Promise<readonl
   const files = await settingsFiles.all(place, box);
   const inFiles = await Promise.all(
     files.map(async (one) => {
-      const { env: set, apiKeyHelper, proxyAuthHelper } = await settingsFiles.read(one, box);
-      // A variable that has the name of a setting is not that setting.
-      const variables = entries(record(set)).filter(([name]) => !name.endsWith('Helper'));
-      return [...variables, ...entries({ apiKeyHelper, proxyAuthHelper })].flatMap(
-        ([name, value]) => describe({ ...one, name }, value, box.key),
-      );
+      const forms = await settingsFiles.read(one, box);
+      return forms
+        .flatMap((settings) => signInEntries(settings, one.from))
+        .flatMap((entry) => describe(one, entry, box.key));
     }),
   );
-  const inEnvironment = entries(place.env)
-    .filter(([name]) => !name.endsWith('Helper'))
-    .flatMap(([name, value]) => describe({ name, from: 'environment' }, value, box.key));
-  return [...inEnvironment, ...inFiles.flat()];
+  const inEnvironment = signInEntries({ env: place.env }, 'environment').flatMap((entry) =>
+    describe({ from: 'environment' }, entry, box.key),
+  );
+  // The same thing in two forms of one file is one thing.
+  const byText = new Map(
+    [...inEnvironment, ...inFiles.flat()].map((one) => [JSON.stringify(one), one] as const),
+  );
+  const all = [...byText.values()];
+  const hasCloud = all.some(({ kind }) => kind === 'cloud');
+  return hasCloud ? all : all.filter(({ name }) => !onlyBesideCloud.has(name));
 };

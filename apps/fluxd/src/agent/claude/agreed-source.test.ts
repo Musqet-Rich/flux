@@ -22,3 +22,8 @@ test('Claude does not name a token or a cloud, but it would name a key', () => {
   expect(fitting(key('ANTHROPIC_AUTH_TOKEN'))).toEqual(others);
   expect(fitting({ ...key('CLAUDE_CODE_USE_VERTEX'), kind: 'cloud' })).toEqual(others);
 });
+
+test.each(['policyHelper', 'policyHelpers'])('with %s agreed to, any it names fits', (name) => {
+  const beside = [{ kind: 'other', name, from: 'managed' } as const];
+  expect(all.filter(agreedSource({ beside }))).toEqual(all.slice(0, -1));
+});

@@ -209,7 +209,7 @@ test("a proxy in the person's own settings wins, as it does for Claude", async (
     env: { HTTPS_PROXY: 'http://own.example', NODE_EXTRA_CA_CERTS: '/own.pem' },
   };
   const { settings } = await hold({ HTTPS_PROXY: 'http://other.example' }, {}, { person });
-  expect(settings.proxyAuthHelper).toBe('their own');
+  expect(settings['proxyAuthHelper']).toBe('their own');
   expect(settings.env).toMatchObject({
     HTTPS_PROXY: 'http://own.example',
     NODE_EXTRA_CA_CERTS: '/own.pem',
