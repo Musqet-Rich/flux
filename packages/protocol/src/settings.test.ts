@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { carryOver } from './carry-over.ts';
 import { settings } from './settings.ts';
 
 const box = 'boxA-boxA_boxA-boxA_01';
@@ -137,4 +138,12 @@ test('a field that is missing or null is at its own default', () => {
     quiet: null,
     'muted-until': null,
   });
+});
+
+test('a theme without a colour the old one had leaves it to Flux', () => {
+  const before = { colours: { light: { text: 'black', accent: 'red' }, dark: {} } };
+  const change = { colours: { light: { text: 'grey', accent: null }, dark: {} } };
+  const after = carryOver.intoChanged(before, change);
+  expect(settings.understands('theme', after)).toBe(true);
+  expect(settings.resolve('theme', after, 'full')).toEqual({ mode: 'system', ...change });
 });

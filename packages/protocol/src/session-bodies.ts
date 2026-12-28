@@ -1,8 +1,10 @@
-import type { Attachment, Place, Repo } from './fields.ts';
+import type { Place, Repo } from './fields.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { Message } from './message.ts';
+import { message } from './message.ts';
 import type { SessionState } from './session-state.ts';
 import { sessionState } from './session-state.ts';
 import type { TurnHow } from './turn-how.ts';
@@ -12,11 +14,6 @@ import { turnHow } from './turn-how.ts';
 //
 // In a value, a field with `null` in its type may be missing too: `null` says there is none, and
 // missing says the writer did not know the field. A writer of 3.0 always writes it.
-
-export interface Message {
-  text: string;
-  attachments?: Attachment[] | null | undefined;
-}
 
 export interface SessionCreated {
   agent: string;
@@ -34,6 +31,8 @@ export interface SessionOwner {
   position: Place;
 }
 
+// The queue is in this order: steers first, then by the first entry each item ever had (`stamps`).
+// The entry in force is a later one, so going by that would put a returned message last.
 export interface QueueItem {
   // The id of the message, and of the command that brought it, if one did.
   id: string;
@@ -52,20 +51,20 @@ export interface UserMessage extends Message {
   id: string;
   from: string;
   turn: string;
-  // The detail with the whole text, if it was cut to fit an entry.
-  whole?: string | null | undefined;
 }
 
 export interface AgentMessage {
   turn: string;
   text: string;
+  // As in `Message`.
   whole?: string | null | undefined;
 }
 
-// One model in one turn. What the agent does not give is left out, never 0. A number below zero is
+// One model in one turn, and only once in the list. What the agent does not give is left out, never 0. A number below zero is
 // kept and does not count (3-security, 3.5).
 export interface Usage {
-  model: string;
+  // Of the model.
+  name: string;
   input?: number | null | undefined;
   cacheRead?: number | null | undefined;
   cacheWrite5m?: number | null | undefined;
@@ -86,8 +85,10 @@ export interface TurnEnded {
   read: string[];
   unsure?: string[] | null | undefined;
   account?: string | null | undefined;
-  tools: number;
-  files: number;
+  // Missing if not known, as after a takeover or from an agent that does not say. Shown as nothing,
+  // never as 0.
+  tools?: number | null | undefined;
+  files?: number | null | undefined;
   fast?: boolean | null | undefined;
   usage?: Usage[] | null | undefined;
 }
@@ -105,6 +106,7 @@ export interface Report {
   // Flux itself writes `stopped`, with the reason in `status`.
   kind: 'progress' | 'done' | 'blocked' | 'question' | 'stopped';
   needs: 'none' | 'manager' | 'operator';
+  // Too long for an entry is refused, never cut. So are `notes`.
   status: string;
   next?: string | null | undefined;
 }
@@ -135,11 +137,10 @@ const { isShape, isOneOf, isMaybe, isEither, isList, isText, isMatch, isBoolean,
   guards;
 const { isCount, isName, isWords, isPlace, isRepo, isAttachments } = fields;
 
-const isMessage = isShape<Message>({ text: isWords, attachments: isAttachments });
 const isFrom = isEither(isOneOf(['operator', 'flux']), isMatch(/^session:[\w-]{22}-[\w-]{1,64}$/u));
 
 const isUsage = isShape<Usage>({
-  model: isName,
+  name: isName,
   input: isMaybe(isNumber),
   cacheRead: isMaybe(isNumber),
   cacheWrite5m: isMaybe(isNumber),
@@ -152,13 +153,15 @@ const isUsage = isShape<Usage>({
 
 const isWordsOnly = isShape<{ text: string }>({ text: isWords });
 
-export const sessionBodies: { [K in keyof SessionBodies]: Guard<SessionBodies[K]> } = {
+type Bodies = { [K in keyof SessionBodies]: Guard<SessionBodies[K]> };
+
+export const sessionBodies: Bodies = {
   'session.created': isShape<SessionCreated>({
     agent: isName,
     repo: isMaybe(isRepo),
     reportsTo: isMaybe(isEither(isOneOf(['director']), ids.isSession)),
     title: isWords,
-    message: isMessage,
+    message,
   }),
   'session.owner': isShape<SessionOwner>({
     box: ids.isMember,
@@ -180,7 +183,7 @@ export const sessionBodies: { [K in keyof SessionBodies]: Guard<SessionBodies[K]
         }),
       ),
     ),
-    message: isMaybe(isMessage),
+    message: isMaybe(message),
   }),
   'msg.user': isShape<UserMessage>({
     id: ids.isRandom,
@@ -202,8 +205,8 @@ export const sessionBodies: { [K in keyof SessionBodies]: Guard<SessionBodies[K]
     read: isList(ids.isRandom),
     unsure: isMaybe(isList(ids.isRandom)),
     account: isMaybe(isName),
-    tools: isCount,
-    files: isCount,
+    tools: isMaybe(isCount),
+    files: isMaybe(isCount),
     fast: isMaybe(isBoolean),
     usage: isMaybe(isList(isUsage)),
   }),

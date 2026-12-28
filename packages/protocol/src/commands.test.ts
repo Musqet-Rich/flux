@@ -21,15 +21,33 @@ test('an unknown name is no command', () => {
   expect(commands.has('constructor')).toBe(false);
 });
 
-test('how long a command may wait', () => {
-  expect(commands.lifetime('session.stop', 'app')).toBe(hour / 30);
-  expect(commands.lifetime('session.stop', 'session')).toBe(hour / 30);
-  expect(commands.lifetime('worktree.remove', 'app')).toBe(hour / 6);
-  expect(commands.lifetime('session.move', 'session')).toBe(hour / 6);
-  expect(commands.lifetime('session.send', 'session')).toBe(24 * hour);
-  expect(commands.lifetime('session.send', 'app')).toBe(7 * 24 * hour);
-  expect(commands.lifetime('session.open', 'app')).toBe(7 * 24 * hour);
-  expect(commands.lifetime('box.update', 'app')).toBe(7 * 24 * hour);
+// Command, from an app, from a session.
+const [stop, box, day, week] = [hour / 30, hour / 6, 24 * hour, 7 * 24 * hour];
+const lifetimes = [
+  ['session.open', week, day],
+  ['session.send', week, day],
+  ['session.stop', stop, stop],
+  ['session.continue', box, box],
+  ['session.clear', box, box],
+  ['session.move', box, box],
+  ['session.take', box, box],
+  ['session.model', week, day],
+  ['queue.edit', week, week],
+  ['queue.remove', week, week],
+  ['queue.now', week, week],
+  ['task.stop', box, box],
+  ['worktree.remove', box, box],
+  ['box.update', week, week],
+  ['cancel', week, day],
+] as const;
+
+test.each(lifetimes)('how long %s may wait', (name, app, session) => {
+  expect(commands.lifetime(name, 'app')).toBe(app);
+  expect(commands.lifetime(name, 'session')).toBe(session);
+});
+
+test('the lifetime of every command is there', () => {
+  expect(lifetimes.map(([name]) => name).toSorted()).toEqual(commands.all.toSorted());
 });
 
 test('a cancel lives as long as what it cancels', () => {

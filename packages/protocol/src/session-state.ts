@@ -50,6 +50,9 @@ export type WhyCode =
 
 export interface SessionState {
   run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';
+  // When it entered `run`. A snoozed session shows again if this is Needs you and later than the
+  // `at` of its place.
+  since?: number | null | undefined;
   // Why it is in Needs you or Waiting for account: a `WhyCode` in 3.0. A reader that meets a code from a later 3.x
   // shows the state without the reason.
   why?: string | null | undefined;
@@ -116,6 +119,7 @@ const isBackgroundWork = isShape<BackgroundWork>({
 
 export const sessionState: Guard<SessionState> = isShape<SessionState>({
   run: isOneOf(['working', 'waiting_for_account', 'needs_you', 'finished']),
+  since: isMaybe(isTime),
   why: isMaybe(isText(64)),
   doing: isOneOf(['none', 'turn', 'compact', 'stop', 'worktree', 'move', 'take']),
   afterTurn: isMaybe(isAfterTurn),

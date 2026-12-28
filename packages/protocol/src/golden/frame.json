@@ -104,6 +104,23 @@
       }
     },
     {
+      "name": "an error with the value in force",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"ok\":false,\"error\":{\"code\":\"newer\",\"text\":\"It has changed\",\"entry\":\"{\\\"log\\\":\\\"x\\\"}\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "res",
+          "id": "1",
+          "ok": false,
+          "error": {
+            "code": "newer",
+            "text": "It has changed",
+            "entry": "{\"log\":\"x\"}"
+          }
+        }
+      }
+    },
+    {
       "name": "something live",
       "text": "{\"type\":\"live\",\"topic\":\"entries\",\"data\":{\"entries\":[]}}",
       "reads": {

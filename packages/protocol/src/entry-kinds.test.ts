@@ -1,10 +1,11 @@
-import { expect, test } from 'vitest';
+import { expect, expectTypeOf, test } from 'vitest';
 
 import type { Entry } from './entry.ts';
 import { entry } from './entry.ts';
-import type { EntryKind, KnownEntry } from './entry-kinds.ts';
+import type { EntryBodies, EntryKind, KnownEntry } from './entry-kinds.ts';
 import { entryKinds } from './entry-kinds.ts';
 import golden from './golden/entry-kinds.json' with { type: 'json' };
+import type { SettingValues } from './setting-values.ts';
 
 const read = (text: string): Entry => {
   const result = entry.read(text);
@@ -60,4 +61,45 @@ test('the kinds that count from a limited member are those of 3-security, 3.5, a
     'turn.ended',
     'visual',
   ]);
+});
+
+// The rule for lists in `carry-over`. What is found is an item with neither a text `id` nor a text
+// `name`, however deep.
+type Nameless<T> = T extends readonly (infer Item)[]
+  ? Item extends object
+    ? Item extends { id: string } | { name: string }
+      ? NamelessIn<Item>
+      : Item
+    : never
+  : T extends object
+    ? NamelessIn<T>
+    : never;
+type NamelessIn<T> = { [K in keyof T]-?: Nameless<T[K]> }[keyof T];
+
+test('every item of every list in an entry has an id or a name', () => {
+  expectTypeOf<Nameless<{ deep: { list: { at: number }[] | null } }>>().toEqualTypeOf<{
+    at: number;
+  }>();
+  expectTypeOf<Nameless<EntryBodies>>().toBeNever();
+  expectTypeOf<Nameless<SettingValues>>().toBeNever();
+});
+
+const listsIn = (value: unknown): unknown[][] => {
+  if (typeof value !== 'object' || value === null) return [];
+  const inside = Object.values(value).flatMap((one) => listsIn(one));
+  return Array.isArray(value) ? [value, ...inside] : inside;
+};
+const isTwice = (list: unknown[]): boolean => {
+  const found = list
+    .filter((item) => typeof item === 'object' && item !== null)
+    .map((item) => ('id' in item ? ['id', item.id] : ['name', 'name' in item && item.name]));
+  return new Set(found.map((one) => JSON.stringify(one))).size < found.length;
+};
+
+test('and no other in the list has the same', () => {
+  expect(isTwice([{ name: 'a' }, { name: 'a' }])).toBe(true);
+  const lists = [...golden.values, ...golden.others].flatMap(({ text }) =>
+    listsIn(read(text).body),
+  );
+  expect(lists.filter((list) => isTwice(list))).toEqual([]);
 });

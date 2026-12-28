@@ -1,3 +1,5 @@
+import type { BoxPresence } from './box-presence.ts';
+import { boxPresence } from './box-presence.ts';
 import type { Place } from './fields.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
@@ -14,6 +16,13 @@ import { sessionRow } from './session-row.ts';
 // Logs, and the highest number of each that is held.
 type Held = Record<string, number>;
 
+// `month` is the calendar month in UTC, as `2026-12`. In any other it no longer counts.
+export interface Spent {
+  account: string;
+  month: string;
+  dollars: number;
+}
+
 export interface Requests {
   // Both sides say what they hold.
   'log.have': { params: { logs: Held }; result: { logs: Held } };
@@ -21,6 +30,13 @@ export interface Requests {
   'log.page': { params: { log: string; after: number }; result: { entries: string[] } };
   // Always whole, in parts.
   'sessions.list': { params: Record<string, unknown>; result: { sessions: SessionRow[] } };
+  // What is in force and not about a session: settings, accounts and how they stand, and what each
+  // box is and can do. Each is the exact entry, so it has the stamp that `value.set` asks for. Then
+  // new ones come by the topic `entries`, and changes in `boxes` by the topic of that name.
+  'values.list': {
+    params: Record<string, unknown>;
+    result: { entries: string[]; boxes: BoxPresence[] };
+  };
   // The newest 50, the 50 before a place, or everything new since `seen`. The app sends what it
   // has seen, and a box that holds less answers `behind`.
   'session.page': {
@@ -30,6 +46,8 @@ export interface Requests {
       before?: Place | undefined;
       newer?: boolean | undefined;
     };
+    // `older`: there are more than these, either way. With `newer` there is then more than a page of
+    // new ones, and the app drops the session and loads its end (1-log, 3.3).
     result: { entries: string[]; seen: Held; older: boolean };
   };
   search: {
@@ -53,7 +71,7 @@ export interface Requests {
     };
     result: Record<string, unknown>;
   };
-  // Only the fields that change. `stamp` is that of the value the app saw, or `null` if it saw none.
+  // Only the fields that change. `session` is there for the two kinds about one. `stamp` is that of the value the app saw, or `null` if it saw none.
   'value.set': {
     params: {
       kind: 'setting' | 'session.mark' | 'session.deleted' | 'account';
@@ -72,8 +90,8 @@ export interface Requests {
       own?: string[] | undefined;
       // The full boxes, and what was removed.
       members?: string[] | undefined;
-      // This month's spending by other boxes, in dollars, for each account it holds.
-      spent?: { account: string; dollars: number }[] | undefined;
+      // Spending by other boxes, for each account it holds.
+      spent?: Spent[] | undefined;
       attachment?: { id: string; from: number; data: string; size: number } | undefined;
       // "That is everything", once per connection.
       complete?: boolean | undefined;
@@ -94,12 +112,27 @@ const isTexts = isList(isString);
 const isData = guards.isMatch(/^[\w-]*$/u);
 const isLogs = isShape<{ logs: Held }>({ logs: isHeld });
 
+const isMonth = guards.isMatch(/^\d{4}-(?:0[1-9]|1[0-2])$/u);
+
 type Half<H extends 'params' | 'result'> = { [M in Method]: Guard<Requests[M][H]> };
+
+type Change = Requests['value.set']['params'];
+
+const isChangeShape = isShape<Change>({
+  kind: isOneOf(['setting', 'session.mark', 'session.deleted', 'account']),
+  session: isOptional(ids.isSession),
+  body: isRecord,
+  stamp: isEither(isNull, isCount),
+});
+// The kinds about a session name it and the others do not, or no box could read the entry.
+const isChange: Guard<Change> = (value): value is Change =>
+  isChangeShape(value) && value.kind.startsWith('session.') === (value.session !== undefined);
 
 const params: Half<'params'> = {
   'log.have': isLogs,
   'log.page': isShape<Requests['log.page']['params']>({ log: ids.isLog, after: isCount }),
   'sessions.list': isRecord,
+  'values.list': isRecord,
   'session.page': isShape<Requests['session.page']['params']>({
     session: ids.isSession,
     seen: isHeld,
@@ -120,18 +153,13 @@ const params: Half<'params'> = {
     needs: isOptional(isList(isText(64))),
     until: isTime,
   }),
-  'value.set': isShape<Requests['value.set']['params']>({
-    kind: isOneOf(['setting', 'session.mark', 'session.deleted', 'account']),
-    session: isOptional(ids.isSession),
-    body: isRecord,
-    stamp: isEither(isNull, isCount),
-  }),
+  'value.set': isChange,
   give: isShape<Requests['give']['params']>({
     entries: isOptional(isTexts),
     own: isOptional(isTexts),
     members: isOptional(isTexts),
     spent: isOptional(
-      isList(isShape<{ account: string; dollars: number }>({ account: isName, dollars: isNumber })),
+      isList(isShape<Spent>({ account: isName, month: isMonth, dollars: isNumber })),
     ),
     attachment: isOptional(
       isShape<{ id: string; from: number; data: string; size: number }>({
@@ -149,6 +177,10 @@ const results: Half<'result'> = {
   'log.have': isLogs,
   'log.page': isShape<{ entries: string[] }>({ entries: isTexts }),
   'sessions.list': isShape<{ sessions: SessionRow[] }>({ sessions: isList(sessionRow) }),
+  'values.list': isShape<Requests['values.list']['result']>({
+    entries: isTexts,
+    boxes: isList(boxPresence),
+  }),
   'session.page': isShape<Requests['session.page']['result']>({
     entries: isTexts,
     seen: isHeld,

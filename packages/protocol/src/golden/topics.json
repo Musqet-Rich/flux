@@ -112,6 +112,16 @@
         "state": "odd"
       },
       "good": false
+    },
+    {
+      "name": "a box went away",
+      "of": "boxes",
+      "value": {
+        "box": "boxA-boxA_boxA-boxA_01",
+        "awake": false,
+        "last": 1798000000000
+      },
+      "good": true
     }
   ]
 }

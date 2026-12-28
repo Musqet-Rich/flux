@@ -1,9 +1,14 @@
+import type { BoxPresence } from './box-presence.ts';
+import { boxPresence } from './box-presence.ts';
 import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
 
 // What a `live` frame can be about (2-messages-versions, 2.3). An unknown topic is ignored.
+//
+// To an app that opens a session in the middle of a turn, the box first sends the piece so far,
+// from 0, and every tool that is running.
 
 export interface TopicData {
   // New entries, each as the exact text `entry.read` takes.
@@ -31,6 +36,8 @@ export interface TopicData {
     // It cannot write its log. New turns fail with this reason (1-log, 3.5).
     diskFull?: boolean | undefined;
   };
+  // Whenever a box wakes or goes away. All of them are in `values.list`.
+  boxes: BoxPresence;
   // Entries still to come before this box is caught up.
   copying: { left: number };
 }
@@ -66,6 +73,7 @@ const topicData: { [K in Topic]: Guard<TopicData[K]> } = {
     disk: isShape<{ free: number; size: number }>({ free: isCount, size: isCount }),
     diskFull: isOptional(isBoolean),
   }),
+  boxes: boxPresence,
   copying: isShape<{ left: number }>({ left: isCount }),
 };
 

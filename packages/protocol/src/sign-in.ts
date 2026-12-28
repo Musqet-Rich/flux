@@ -28,7 +28,8 @@ export interface FoundAddress {
 export interface FoundSignIn {
   // Of the name and the place, and the last part of the name of the setting with the answer.
   id: string;
-  // Such as `ANTHROPIC_API_KEY`.
+  // Such as `ANTHROPIC_API_KEY`. Who pays follows from it; if the app does not know it, it shows
+  // "not known".
   name: string;
   // For a repo's file, the name of the repo and the file, not the worktree.
   place: string;

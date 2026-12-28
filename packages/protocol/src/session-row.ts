@@ -3,7 +3,7 @@ import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
-import type { Place } from './network-bodies.ts';
+import type { InboxPlace } from './network-bodies.ts';
 import { networkBodies } from './network-bodies.ts';
 import type { SessionState } from './session-state.ts';
 import { sessionState } from './session-state.ts';
@@ -21,7 +21,7 @@ export interface SessionRow {
   owner: string;
   term: number;
   state?: SessionState | null | undefined;
-  place?: Place | null | undefined;
+  place?: InboxPlace | null | undefined;
   order?: number | null | undefined;
   seen?: string | null | undefined;
   // Messages waiting or held, and when something last happened in it.
@@ -34,7 +34,7 @@ export interface SessionRow {
 const { isShape, isMaybe, isEither, isOneOf, isNumber, isWhole } = guards;
 const { isTime, isCount, isName, isWords, isRepo } = fields;
 
-const isPlace: Guard<Place> = (value): value is Place =>
+const isPlace: Guard<InboxPlace> = (value): value is InboxPlace =>
   value !== null && networkBodies['session.mark']({ name: 'place', value });
 
 export const sessionRow: Guard<SessionRow> = isShape<SessionRow>({

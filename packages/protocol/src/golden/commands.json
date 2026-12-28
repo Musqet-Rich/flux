@@ -71,6 +71,23 @@
       "good": true
     },
     {
+      "name": "another model, and the default effort",
+      "of": "session.model",
+      "value": {
+        "model": "large",
+        "effort": null
+      },
+      "good": true
+    },
+    {
+      "name": "another effort",
+      "of": "session.model",
+      "value": {
+        "effort": "high"
+      },
+      "good": true
+    },
+    {
       "name": "edit a queued message",
       "of": "queue.edit",
       "value": {

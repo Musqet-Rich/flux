@@ -36,3 +36,12 @@ test('a mark has the value its name asks for', () => {
   expect(guard({ name: 'seen', value: 5 })).toBe(false);
   expect(guard({ name: 'seen' })).toBe(false);
 });
+
+test('a box that uses no account says so', () => {
+  expect(networkBodies['account.using']({ account: null })).toBe(true);
+  expect(networkBodies['account.using']({})).toBe(false);
+});
+
+test('a setting is a record', () => {
+  expect(networkBodies.setting(null)).toBe(false);
+});

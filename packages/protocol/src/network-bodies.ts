@@ -45,8 +45,9 @@ export interface Command {
   to: string;
   name: string;
   args: unknown;
-  // Features. A box that lacks one refuses it.
-  needs: string[];
+  // Names of features, for `features.meets` alone to read: a box that lacks one, or cannot read
+  // this, refuses the command.
+  needs?: unknown;
   // `app:<id>`, or `session:<id>` with its term. Filled in by the box that accepts it.
   by: string;
   term?: number | null | undefined;
@@ -62,21 +63,25 @@ export interface CommandResult {
   answer?: unknown;
 }
 
-export interface Place {
+// Where a session is in the inbox.
+export interface InboxPlace {
   place: 'normal' | 'settled' | 'snoozed';
   until?: number | null | undefined;
-  // The latest turn when it was set.
+  // The latest turn when it was set, and when that was.
   turn?: string | null | undefined;
+  at?: number | null | undefined;
 }
 
 export type SessionMark =
   | { name: 'title'; value: string | null }
-  | { name: 'place'; value: Place | null }
+  | { name: 'place'; value: InboxPlace | null }
   | { name: 'order'; value: number | null }
   // The last turn whose result the operator has had on screen.
   | { name: 'seen'; value: string | null };
 
 export interface Account {
+  // As the agent has it: organisation, email and type. Of an account made from a key that was found,
+  // a hash of the box, the name and the place (`FoundSignIn`).
   id: string;
   // The email until it is changed.
   name: string;
@@ -134,10 +139,11 @@ const isSetting: Guard<Setting> = (value): value is Setting =>
   typeof value['name'] === 'string' &&
   settings.understands(value['name'], value['value']);
 
-const isMarkPlace = isShape<Place>({
+const isMarkPlace = isShape<InboxPlace>({
   place: isOneOf(['normal', 'settled', 'snoozed']),
   until: isMaybe(isTime),
   turn: isMaybe(ids.isRandom),
+  at: isMaybe(isTime),
 });
 
 const isMark: Guard<SessionMark> = (value): value is SessionMark => {
@@ -176,7 +182,7 @@ export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]
     to: isEither(ids.isSession, ids.isMember),
     name: isName,
     args: isAnything,
-    needs: features.isFeatures,
+    needs: (_value): _value is unknown => true,
     by: isEither(isMatch(/^app:[\w-]{22}$/u), isMatch(/^session:[\w-]{22}-[\w-]{1,64}$/u)),
     term: isMaybe(isWhole(1)),
     until: isTime,

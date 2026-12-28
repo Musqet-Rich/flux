@@ -25,9 +25,13 @@ export interface Notifications {
   'muted-until'?: number | null | undefined;
 }
 
+// By names that a theme is free to choose. `null` is Flux's own colour: a writer that changes to a
+// theme without a name writes it so, or `carryOver` keeps the colour of the old theme.
+type Palette = Record<string, string | null>;
+
 export interface Colours {
-  light: Record<string, string>;
-  dark: Record<string, string>;
+  light: Palette;
+  dark: Palette;
 }
 
 export interface Theme {
@@ -80,8 +84,9 @@ const isClock = isMatch(/^(?:[01]\d|2[0-3]):[0-5]\d$/u);
 const isDays = isWhole(1);
 const isName = isText(300);
 
-const isPalette: Guard<Record<string, string>> = (value): value is Record<string, string> =>
-  guards.isRecord(value) && Object.values(value).every((colour) => isText(100)(colour));
+const isPalette: Guard<Palette> = (value): value is Palette =>
+  guards.isRecord(value) &&
+  Object.values(value).every((colour) => colour === null || isText(100)(colour));
 
 export const settingValues: { [K in keyof SettingValues]: Guard<SettingValues[K]> } = {
   send: isOneOf(['steer', 'queue']),

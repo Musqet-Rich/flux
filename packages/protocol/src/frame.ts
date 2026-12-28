@@ -7,6 +7,13 @@ import { ids } from './ids.ts';
 // (2-messages-versions, 2.3). What is in `params`, `result` and `data` is checked by method and
 // by topic: `requests` and `topics`.
 
+export interface FrameError {
+  code: string;
+  text: string;
+  // With `newer`: the exact text of the entry in force, for the app to show instead.
+  entry?: string | undefined;
+}
+
 export type Frame =
   // First, both ways. `clock` is the sender's, to correct times by.
   | {
@@ -21,7 +28,7 @@ export type Frame =
   | { type: 'req'; id: string; method: string; params: unknown; to?: string | undefined }
   // In parts if `more` is true, each with the id of the request.
   | { type: 'res'; id: string; ok: true; result: unknown; more?: boolean | undefined }
-  | { type: 'res'; id: string; ok: false; error: { code: string; text: string } }
+  | { type: 'res'; id: string; ok: false; error: FrameError }
   // No answer expected.
   | { type: 'live'; topic: string; data: unknown };
 
@@ -61,7 +68,7 @@ const isError = isShape<Extract<Frame, { ok: false }>>({
   type: isOneOf(['res']),
   id: ids.isRandom,
   ok: isOneOf([false]),
-  error: isShape<{ code: string; text: string }>({ code: isName, text: isString }),
+  error: isShape<FrameError>({ code: isName, text: isString, entry: isOptional(isString) }),
 });
 const isLive = isShape<Of<'live'>>({
   type: isOneOf(['live']),

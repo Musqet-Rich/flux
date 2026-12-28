@@ -88,6 +88,25 @@
       }
     },
     {
+      "name": "everything in force, and the boxes",
+      "method": "values.list",
+      "params": {},
+      "result": {
+        "entries": ["{\"log\":\"x\"}"],
+        "boxes": [
+          {
+            "box": "boxA-boxA_boxA-boxA_01",
+            "awake": true,
+            "last": 1798000000000
+          },
+          {
+            "box": "boxB-boxB_boxB-boxB_02",
+            "awake": false
+          }
+        ]
+      }
+    },
+    {
       "name": "the end of a session",
       "method": "session.page",
       "params": {
@@ -227,7 +246,8 @@
         "spent": [
           {
             "account": "x",
-            "dollars": 1.5
+            "dollars": 1.5,
+            "month": "2026-12"
           }
         ],
         "attachment": {

@@ -220,6 +220,36 @@
       "name": "buttons under a question",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":83,\"stamp\":1083,\"time\":1798000000083,\"kind\":\"choices\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"options\":[\"Yes\",\"No\"]}}",
       "key": "[\"choices\",\"boxA-boxA_boxA-boxA_01-s1\",\"t1\"]"
+    },
+    {
+      "name": "a message that was cut, and where the whole of it is",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":92,\"stamp\":1092,\"time\":1798000000092,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m4\",\"from\":\"operator\",\"mode\":\"queue\",\"status\":\"waiting\",\"message\":{\"text\":\"The first part\",\"whole\":\"d1\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m4\"]"
+    },
+    {
+      "name": "a message that is only a file of an unknown sort",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":93,\"stamp\":1093,\"time\":1798000000093,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m5\",\"from\":\"operator\",\"mode\":\"queue\",\"status\":\"waiting\",\"message\":{\"text\":\"\",\"attachments\":[{\"id\":\"a1\",\"name\":\"x\",\"mime\":\"\",\"size\":1},{\"id\":\"a2\",\"name\":\"x\",\"size\":1}]}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m5\"]"
+    },
+    {
+      "name": "a repo that has got a remote",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":94,\"stamp\":1094,\"time\":1798000000094,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"repo\":{\"remote\":\"example.com/team/web\",\"box\":null,\"folder\":null}}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a theme that leaves a colour to Flux",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":95,\"stamp\":1095,\"time\":1798000000095,\"kind\":\"setting\",\"body\":{\"name\":\"theme\",\"value\":{\"mode\":null,\"colours\":{\"light\":{\"accent\":null},\"dark\":{}}}}}",
+      "key": "[\"setting\",\"\",\"theme\"]"
+    },
+    {
+      "name": "snoozed, and when",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":96,\"stamp\":1096,\"time\":1798000000096,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"place\",\"value\":{\"place\":\"snoozed\",\"until\":null,\"turn\":\"t1\",\"at\":1798000000000}}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"place\"]"
+    },
+    {
+      "name": "since when it needs someone",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":97,\"stamp\":1097,\"time\":1798000000097,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"since\":1798000000001,\"why\":\"away\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     }
   ],
   "others": [
@@ -261,7 +291,7 @@
     },
     {
       "name": "a turn ended",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":30,\"stamp\":1030,\"time\":1798000000030,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"finished\",\"read\":[\"m1\"],\"unsure\":null,\"account\":\"org-1 a@example.com subscription\",\"tools\":24,\"files\":3,\"fast\":true,\"usage\":[{\"model\":\"large\",\"input\":10,\"cacheRead\":2000,\"cacheWrite5m\":30,\"cacheWrite1h\":40,\"output\":500,\"webSearches\":1,\"cost\":0.0123,\"guess\":false},{\"model\":\"small\",\"output\":-1}]}}"
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":30,\"stamp\":1030,\"time\":1798000000030,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"finished\",\"read\":[\"m1\"],\"unsure\":null,\"account\":\"org-1 a@example.com subscription\",\"tools\":24,\"files\":3,\"fast\":true,\"usage\":[{\"name\":\"large\",\"input\":10,\"cacheRead\":2000,\"cacheWrite5m\":30,\"cacheWrite1h\":40,\"output\":500,\"webSearches\":1,\"cost\":0.0123,\"guess\":false},{\"name\":\"small\",\"output\":-1}]}}"
     },
     {
       "name": "a turn ended as the service was away",
@@ -278,6 +308,18 @@
     {
       "name": "a page from the agent",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":34,\"stamp\":1034,\"time\":1798000000034,\"kind\":\"visual\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"page\":\"<p>Hi</p>\",\"text\":\"Hi\"}}"
+    },
+    {
+      "name": "a command whose needs cannot be read, for its owner to refuse",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":61,\"stamp\":1061,\"time\":1798000000061,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"needs\":\"steer\",\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
+    },
+    {
+      "name": "a turn cut by a takeover, of which nobody knows what it did",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":90,\"stamp\":1090,\"time\":1798000000090,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"cut\",\"read\":[]}}"
+    },
+    {
+      "name": "a command that says nothing about needs",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":91,\"stamp\":1091,\"time\":1798000000091,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
     }
   ],
   "notUnderstood": [
@@ -330,10 +372,6 @@
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":60,\"stamp\":1060,\"time\":1798000000060,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"merged\",\"read\":[],\"tools\":0,\"files\":0}}"
     },
     {
-      "name": "a command whose needs cannot be read",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":61,\"stamp\":1061,\"time\":1798000000061,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"needs\":\"steer\",\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
-    },
-    {
       "name": "a command from nobody",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":62,\"stamp\":1062,\"time\":1798000000062,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"needs\":[],\"until\":5}}"
     },
@@ -360,6 +398,14 @@
     {
       "name": "no buttons at all",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":84,\"stamp\":1084,\"time\":1798000000084,\"kind\":\"choices\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"options\":[]}}"
+    },
+    {
+      "name": "a session that opens with nothing",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":98,\"stamp\":1098,\"time\":1798000000098,\"kind\":\"session.created\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"agent\":\"claude\",\"title\":\"x\",\"message\":{\"text\":\"\"}}}"
+    },
+    {
+      "name": "a repo in both forms",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":99,\"stamp\":1099,\"time\":1798000000099,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"repo\":{\"remote\":\"example.com/team/web\",\"box\":\"boxA-boxA_boxA-boxA_01\",\"folder\":\"/work/web\"}}}"
     }
   ]
 }
