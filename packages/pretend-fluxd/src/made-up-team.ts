@@ -10,6 +10,7 @@ export interface MadeUp {
   name: string;
   box: string;
   title: string;
+  // `director` stands for whoever is that now (6-director).
   reportsTo?: string;
   repo?: string;
   // Milliseconds since the last thing in it.
@@ -56,7 +57,7 @@ const first: readonly MadeUp[] = [
     name: 'export',
     box: network.workshop,
     title: 'Export rounding',
-    reportsTo: idOf(director),
+    reportsTo: 'director',
     repo: lantern,
     quiet: 18 * minute,
     talk: [['Totals are a cent off.', 'They now round once, at the end. All **212 tests** pass.']],

@@ -91,9 +91,7 @@ class Box {
         questions.ask(app, frame);
       },
     });
-    for (const { session, owner } of sessions.rows()) {
-      if (presence.isAwake(owner)) runner.next(session);
-    }
+    for (const { session } of sessions.rows()) runner.next(session);
   }
 
   // First the log, then every app that is connected (1-log, 3.1). A queue whose order or set has

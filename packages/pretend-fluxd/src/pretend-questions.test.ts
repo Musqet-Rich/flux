@@ -5,7 +5,6 @@ import { first, readAll, TestApp } from '../test/test-app.ts';
 import { network } from './network.ts';
 
 const guide = `${network.harbour}-guide`;
-const director = `${network.harbour}-director`;
 
 test('lists every session with its owner and state', () => {
   const { sessions } = new TestApp().ask('sessions.list', {});
@@ -17,7 +16,7 @@ test('lists every session with its owner and state', () => {
     ['Sort the old photos', network.attic, 'finished'],
   ]);
   expect(sessions[0]?.state).toMatchObject({ why: 'question' });
-  expect(sessions[1]).toMatchObject({ reportsTo: director, queued: 0 });
+  expect(sessions[1]).toMatchObject({ reportsTo: 'director', queued: 0 });
 });
 
 test('there is a session in every state, for every reason, and in every place', () => {

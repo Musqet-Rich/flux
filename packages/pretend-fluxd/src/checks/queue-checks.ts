@@ -68,7 +68,9 @@ export const queueChecks: readonly SharedCheck[] = [
       await stop(app, session, turn);
       await app.done(session, 'queue.now', { message: edited });
       await app.rest(session, 2);
-      must(given(app, session).join() === `${bench.long},Now,Better`, 'the edit is what is given');
+      // The agent may not have read "Now" before the stop. Then it comes again.
+      const after = given(app, session).slice(2);
+      must(after.filter((text) => text !== 'Now').join() === 'Better', 'the edit is what is given');
       const late = await app.command(session, 'queue.edit', better);
       must(await refused(app, late), 'once it is given, an edit is refused');
     },

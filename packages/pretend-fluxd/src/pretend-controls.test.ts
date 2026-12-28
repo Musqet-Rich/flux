@@ -74,6 +74,9 @@ test('a box that sleeps stands still, and goes on where it was when it wakes', (
   expect(app.bodies('turn.ended').filter(({ how }) => how === 'finished').length).toBeGreaterThan(
     1,
   );
+  // One frame each: nothing is said when it sleeps already.
+  const said = app.frames.map((one) => JSON.stringify(one));
+  expect(said.filter((text) => text.includes('"topic":"boxes"'))).toHaveLength(2);
   expect(app.live('boxes')).toMatchObject([
     { box: network.workshop, awake: false },
     { box: network.workshop, awake: true },
@@ -89,8 +92,16 @@ test('one that sleeps while it stops a turn does not go on with it', () => {
   app.box.wake(network.workshop);
   app.clock.pass(20_000);
   expect(states(app, stop)).toEqual(['started', 'done']);
-  expect(app.bodies('turn.ended').filter(({ how }) => how === 'stopped')).toHaveLength(1);
+  expect(app.bodies('turn.ended').map(({ how }) => how)).toEqual(['stopped']);
   expect(app.row(exported).state?.run).toBe('finished');
+});
+
+test('the turns of other boxes go on', () => {
+  const app = new TestApp();
+  send(app, director, 'Hello');
+  app.box.sleep(network.workshop);
+  app.clock.pass(20_000);
+  expect(app.bodies('turn.ended')).toHaveLength(1);
 });
 
 test('what waited for a box is done once, however often it wakes', () => {
@@ -124,6 +135,9 @@ test('a word in the message chooses how the turn ends', () => {
   app.clock.pass(20_000);
   expect(app.row(director).state).toMatchObject({ run: 'needs_you', why: 'failed' });
   expect(app.bodies('turn.ended').at(-1)).toMatchObject({ how: 'failed' });
+  send(app, director, 'I was longing for this');
+  app.clock.pass(5000);
+  expect(app.row(director).state?.run).toBe('finished');
   send(app, director, 'Take a long while');
   app.clock.pass(5000);
   expect(app.row(director).state?.run).toBe('working');

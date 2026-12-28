@@ -192,3 +192,18 @@ test('tells the box when it is closed, once nobody else follows the session', ()
   seam.line.hello();
   expect(seam.line.asked('session.leave').map(({ params }) => params)).toEqual([{ session }]);
 });
+
+test('asks again by itself some time after a refusal, and then misses nothing', () => {
+  const { seam, feed } = start();
+  seam.line.refuse(seam.line.last('session.page'), 'failed');
+  seam.line.entries(made({ seq: 2 }));
+  vi.advanceTimersByTime(29_999);
+  expect(seam.line.asked('session.page')).toHaveLength(1);
+  expect(feed.now().state).toBe('failed');
+  vi.advanceTimersByTime(1);
+  expect(seam.line.asked('session.page')).toHaveLength(2);
+  seam.line.page([made({ seq: 1 })], 1);
+  expect(feed.now()).toMatchObject({ state: 'ready', entries: [{ seq: 1 }, { seq: 2 }] });
+  vi.advanceTimersByTime(60_000);
+  expect(seam.line.asked('session.page')).toHaveLength(2);
+});

@@ -193,6 +193,18 @@ const queue: Broken[] = [
   },
 ];
 
+const steers: Broken[] = [
+  {
+    // Only the message that opened the turn.
+    check: 'a steer is read once, also one that comes as its turn ends',
+    toApp: texts(/"read":\["([^"]+)"[^\]]*\]/u, '"read":["$1"]'),
+  },
+  {
+    check: 'a turn that opens takes all steers that wait, in order',
+    toApp: texts(/"text":"S2"/u, '"text":"S4"'),
+  },
+];
+
 const sleep: Broken[] = [
   {
     check: 'a question for a box that sleeps is refused as away, and for no box as not found',
@@ -257,6 +269,7 @@ export const brokenVersions: readonly Broken[] = [
   ...pages,
   ...turns,
   ...queue,
+  ...steers,
   ...sleep,
   ...live,
   ...details,

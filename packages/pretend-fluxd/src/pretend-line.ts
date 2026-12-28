@@ -93,7 +93,6 @@ export class PretendLine implements OpenLine {
 
   // Nothing arrives any more, and nobody is told until both sides give up.
   silence(): void {
-    if (this.#isSilent) return;
     this.#isSilent = true;
     this.#parts.clock.after(patience, () => {
       this.cut();

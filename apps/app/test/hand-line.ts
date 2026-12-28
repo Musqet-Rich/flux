@@ -47,20 +47,20 @@ export class HandLine implements Line {
   // Which box it is a line to.
   reached = box;
   readonly events: LineEvents;
-  readonly #givesList: boolean;
+  readonly #leaves: () => string | undefined;
 
-  // `givesList`: answers the question for the list of sessions by itself, with an empty one. Every
-  // connection asks it, and most tests are not about it.
-  constructor(events: LineEvents, givesList: boolean) {
+  // `leaves`: the question for a list that is left to the test. Every connection asks for the
+  // sessions and the values, and as most tests are about neither, empty ones are given by itself.
+  constructor(events: LineEvents, leaves: () => string | undefined) {
     this.events = events;
-    this.#givesList = givesList;
+    this.#leaves = leaves;
   }
 
   readonly send = (frame: Frame): void => {
     this.sent.push(frame);
-    if (this.#givesList && frame.type === 'req' && frame.method === 'sessions.list') {
-      this.answer(frame, { sessions: [] });
-    }
+    if (frame.type !== 'req' || frame.method === this.#leaves()) return;
+    if (frame.method === 'sessions.list') this.answer(frame, { sessions: [] });
+    if (frame.method === 'values.list') this.answer(frame, { entries: [], boxes: [] });
   };
 
   readonly close = (): void => {

@@ -3,13 +3,15 @@ import { commands } from '@flux/protocol';
 
 import type { AskError } from './ask-error.ts';
 import type { Asker } from './asker.ts';
+import { CommandList } from './command-list.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
 
 // How a command stands (2-messages-versions, 2.5 and 3.2). `sending`: no box has it yet.
 // `accepted`: it waits for the box that acts on it, which may be asleep. A command that no box
 // would take is `refused` with the code of the answer, or `closed` if the connection is.
-// `no_answer`: its time ran out. A result that still arrives replaces either.
+// `no_answer`: its time ran out. A result that still arrives replaces either. So one that had gone
+// out more than once is looked into again on each new line: an earlier box may have done it.
 export type CommandState =
   | { state: 'sending' | 'accepted' | 'started' | 'no_answer' }
   // For `commands.isAnswer`.
@@ -21,6 +23,16 @@ export interface SentCommand extends Watched<CommandState> {
   readonly id: string;
 }
 
+export interface ListedCommand {
+  readonly id: string;
+  readonly name: CommandName;
+  readonly to: string;
+  readonly args: CommandArgs[CommandName];
+  // When it was given, by our clock.
+  readonly made: number;
+  readonly state: CommandState;
+}
+
 type Timer = ReturnType<typeof setTimeout>;
 
 interface Open {
@@ -30,14 +42,13 @@ interface Open {
   readonly order: Omit<Requests['command.send']['params'], 'until'>;
   // Set when it is first sent, by the clock of the box, and the same ever after.
   until?: number;
+  // How often it went out.
+  times: number;
   // While a box has not said that it has it.
   drop?: (() => void) | undefined;
   repeat?: Timer | undefined;
   end?: Timer | undefined;
 }
-
-const isOver = ({ state }: CommandState): boolean =>
-  state === 'done' || state === 'refused' || state === 'failed';
 
 // With no result by then it is sent once more, in case the box that took it could not pass it on.
 const resultExpected = 10_000;
@@ -47,6 +58,7 @@ const resultExpected = 10_000;
 // there is a result.
 export class Commander {
   readonly #asker: Asker;
+  readonly list = new CommandList();
   readonly #all = new Map<string, Open>();
   // By how much the box's clock is later than ours, while there is a line.
   #ahead: number | undefined;
@@ -59,18 +71,21 @@ export class Commander {
   send<K extends CommandName>(name: K, to: string, args: CommandArgs[K]): SentCommand {
     const id = crypto.randomUUID();
     const lifetime = commands.lifetime(name, 'app');
-    if (this.#isClosed) {
-      const { now, watch } = watched<CommandState>({ state: 'refused', code: 'closed' });
-      return { id, now, watch };
-    }
-    const state = watched<CommandState>({ state: 'sending' });
-    const open: Open = { state, made: Date.now(), lifetime, order: { id, to, name, args } };
+    const made = Date.now();
+    const state = watched<CommandState>(
+      this.#isClosed ? { state: 'refused', code: 'closed' } : { state: 'sending' },
+    );
+    const sent = { id, now: state.now, watch: state.watch };
+    this.list.add({ id, name, to, args, made }, state);
+    if (this.#isClosed) return sent;
+    const order = { id, to, name, args };
+    const open: Open = { state, made, lifetime, order, times: 0 };
     this.#all.set(id, open);
     open.end = setTimeout(() => {
       this.#ended(open);
     }, lifetime);
     this.#put(open, true);
-    return { id, now: state.now, watch: state.watch };
+    return sent;
   }
 
   result({ id, state, code, answer }: CommandResult): void {
@@ -87,13 +102,27 @@ export class Commander {
     open.state.set(state === 'done' ? { state, answer } : { state, code: code ?? 'unknown' });
   }
 
+  // Takes one off the list that failed, was refused or got no answer. It is let go as well, so
+  // nobody learns of a result that comes after all. One that is on its way stays.
+  dismiss(id: string): void {
+    const state = this.list.view.now().find((one) => one.id === id)?.state.state;
+    if (state !== 'failed' && state !== 'refused' && state !== 'no_answer') return;
+    this.list.remove(id);
+    const open = this.#all.get(id);
+    if (open === undefined) return;
+    Commander.#rest(open);
+    clearTimeout(open.end);
+    this.#all.delete(id);
+  }
+
   ready(ahead: number): void {
     this.#ahead = ahead;
     for (const open of this.#all.values()) {
-      const now = open.state.now();
+      const { state } = open.state.now();
       // One whose time ran out may have been done while we were away. A box that never had it
       // refuses it as expired, so nothing is done late.
-      if (!isOver(now)) this.#put(open, now.state !== 'no_answer');
+      const isLate = state === 'no_answer' || state === 'refused';
+      if (state !== 'refused' || open.times > 1) this.#put(open, !isLate);
     }
   }
 
@@ -116,7 +145,7 @@ export class Commander {
   // result still comes.
   #ended(open: Open): void {
     const { state } = open.state.now();
-    if (state === 'refused') this.#all.delete(open.order.id);
+    if (state === 'refused' && open.times < 2) this.#all.delete(open.order.id);
     if (state !== 'sending' && state !== 'accepted') return;
     Commander.#rest(open);
     open.state.set({ state: 'no_answer' });
@@ -129,6 +158,9 @@ export class Commander {
       method: 'command.send',
       params: { ...open.order, until: open.until },
       insist: true,
+      sent: () => {
+        open.times += 1;
+      },
       answered: () => {
         this.#accepted(open, again);
       },
