@@ -38,6 +38,23 @@
     display: inline-flex;
   }
 }
+/* The browser of an iPhone zooms in on a field whose text is smaller than this. */
+@media (pointer: coarse) {
+  .field {
+    font-size: max(16px, 1em);
+  }
+}
+@media (max-width: 760px) {
+  .msgs {
+    padding: 0 16px;
+  }
+  .col {
+    padding: 16px 0;
+  }
+  .comp {
+    padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+}
 /* A finger needs 44 px, on a phone and on a tablet. */
 @media (max-width: 760px), (pointer: coarse) {
   .btn,
@@ -49,7 +66,8 @@
     height: 44px;
   }
   .gh > button,
-  .team {
+  .team,
+  .act > button {
     min-height: 46px;
   }
 }
