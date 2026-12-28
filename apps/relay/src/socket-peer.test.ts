@@ -19,8 +19,10 @@ test.each(['end', 'cut'] as const)('%s forgets what waits, and does not wait for
   const { socket, got } = fakeSocket();
   const peer = socketPeer(socket, new Outbox(socket, () => {}));
   let gone = 0;
-  peer.send(long, () => {
-    gone += 1;
+  peer.send(long, {
+    gone: () => {
+      gone += 1;
+    },
   });
   peer[how]('dropped');
   expect(gone).toBe(1);

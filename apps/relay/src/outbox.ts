@@ -1,14 +1,13 @@
 import type { WebSocket } from 'ws';
 
 import { frameCost } from './frame-cost.ts';
+import type { Sending } from './peer.ts';
 
 interface Item {
   data: string | Uint8Array;
   // How much of it has been handed over.
   at: number;
-  // Whose data it is, so that it can be taken back.
-  from: object | undefined;
-  gone: () => void;
+  sending: Sending;
   next: Item | undefined;
 }
 
@@ -17,7 +16,7 @@ const pieceBytes = 65_536;
 const flyingCost = frameCost(pieceBytes);
 
 const callAll = (items: readonly Item[]): void => {
-  for (const item of items) item.gone();
+  for (const { sending } of items) sending.gone?.();
 };
 
 // What waits to be sent on one connection. `ws` would take everything at once, and then nobody can
@@ -50,25 +49,24 @@ export class Outbox {
     return this.isHolding || this.#cost > 0;
   }
 
-  // `gone` is called once: when the message has left, or will never leave.
-  send(data: string | Uint8Array, gone: () => void = () => {}, from?: object): void {
+  send(data: string | Uint8Array, sending: Sending = {}): void {
     if (this.#isClosed) {
-      gone();
+      sending.gone?.();
       return;
     }
-    const item: Item = { data, at: 0, from, gone, next: undefined };
+    const item: Item = { data, at: 0, sending, next: undefined };
     if (this.#last === undefined) this.#first = item;
     else this.#last.next = item;
     this.#last = item;
     this.#handOver();
   }
 
-  // Takes back all data of one sender, except a message that has partly left.
+  // Takes back all data of one sender, except what has started.
   forget(from: object): void {
     const forgotten: Item[] = [];
     let kept: Item | undefined;
     for (let item = this.#first; item !== undefined; item = item.next) {
-      if (item.from === from && item.at === 0) {
+      if (item.sending.from === from && item.at === 0) {
         forgotten.push(item);
         if (kept === undefined) this.#first = item.next;
         else kept.next = item.next;
@@ -94,13 +92,16 @@ export class Outbox {
   }
 
   #handOver(): void {
-    while (this.#first !== undefined && !this.#isClosed) {
+    while (this.#first !== undefined) {
       const item = this.#first;
       const size = Math.min(item.data.length - item.at, pieceBytes);
       const cost = frameCost(size);
       if (this.#cost + cost > flyingCost) return;
       this.#cost += cost;
+      const isStart = item.at === 0;
       this.#sendPiece(item, size, cost);
+      // Whoever hears this may close us, or forget others. Nothing is half done here.
+      if (isStart) item.sending.started?.();
     }
   }
 
@@ -137,7 +138,7 @@ export class Outbox {
     this.#cost -= cost;
     if (fin) {
       this.#flying.delete(item);
-      item.gone();
+      item.sending.gone?.();
     }
     this.#handOver();
   }

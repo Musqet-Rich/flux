@@ -34,7 +34,9 @@ export const relayNumbers: RelayNumbers = {
   waitingForHost: limits.frame / 4,
   mostForHost: 4 * limits.frame,
   // For all connections of one address, and for the whole relay. Eight addresses that do their
-  // worst are needed to reach the second, and a small server has that much.
+  // worst are needed to reach the second, and a small server has that much. Outside both is a
+  // message of which only a part has come: `ws` holds up to one frame for each open connection, so
+  // up to 128 MiB for one address. A time limit would cut an honest phone on a slow line.
   waitingPerAddress: 32 * limits.frame,
   waitingInRelay: 256 * limits.frame,
   joinMs: 10_000,

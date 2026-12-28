@@ -10,26 +10,31 @@ interface Watched extends FakeSocket {
   outbox: Outbox;
   // The names of what has gone, and `left` each time that something left which had to wait.
   gone: string[];
+  // The names of what has started.
+  started: string[];
   // Sends some bytes under a name.
   send: (name: string, bytes: number, from?: object) => void;
 }
 
 const watched = (): Watched => {
   const gone: string[] = [];
+  const started: string[] = [];
   const fake = fakeSocket();
   const outbox = new Outbox(fake.socket, () => {
     gone.push('left');
   });
   const send = (name: string, bytes: number, from?: object): void => {
-    outbox.send(
-      new Uint8Array(bytes),
-      () => {
+    outbox.send(new Uint8Array(bytes), {
+      ...(from !== undefined && { from }),
+      started: () => {
+        started.push(name);
+      },
+      gone: () => {
         gone.push(name);
       },
-      from,
-    );
+    });
   };
-  return Object.assign(fake, { outbox, gone, send });
+  return Object.assign(fake, { outbox, gone, started, send });
 };
 
 test('a long message goes in pieces, one at a time, and is gone after the last', () => {
@@ -140,4 +145,30 @@ test('the first in the list can be forgotten too, and the only one', () => {
   leave();
   expect(gone).toEqual(['first', 'sent']);
   expect(got).toHaveLength(2);
+});
+
+test('each message starts once, when its first piece goes', () => {
+  const { started, send, leave } = watched();
+  send('long', piece + 1);
+  send('next', piece);
+  expect(started).toEqual(['long']);
+  leave();
+  expect(started).toEqual(['long']);
+  leave();
+  expect(started).toEqual(['long', 'next']);
+});
+
+test('it may be closed by whoever hears that a message starts', () => {
+  const { outbox, got, gone, send } = watched();
+  outbox.send(new Uint8Array(piece + 1), {
+    started: () => {
+      outbox.close();
+    },
+    gone: () => {
+      gone.push('closed');
+    },
+  });
+  send('late', 1);
+  expect(got).toHaveLength(1);
+  expect(gone).toEqual(['closed', 'late']);
 });

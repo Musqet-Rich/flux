@@ -105,22 +105,36 @@ const status = async (
 };
 
 // A connection that has joined and then does nothing by itself: it answers no ping, and while it
-// is paused it reads nothing. WebSocket can do neither.
-const bare = async (port: number, role: 'guest' | 'host', name = room): Promise<Socket> => {
-  const asked = upgrade(port, `/v3/${name}`);
+// is paused it reads nothing. WebSocket can do neither. `address` is where it comes from, for a
+// relay that trusts its proxy.
+const bare = async (
+  port: number,
+  role: 'guest' | 'host',
+  name = room,
+  address = '192.0.2.1',
+): Promise<Socket> => {
+  const asked = upgrade(port, `/v3/${name}`, { 'x-forwarded-for': address });
   const [, socket] = (await once(asked, 'upgrade')) as [IncomingMessage, Socket];
   // The relay may cut it off while a test is still writing.
   socket.on('error', () => {});
-  const say = async (message: object): Promise<void> => {
+  const say = async (message: object, answer: string): Promise<void> => {
     const text = Buffer.from(JSON.stringify(message));
     // One text frame with a mask of zeros, so the bytes go as they are. Up to 125 of them.
     socket.write(Buffer.concat([Buffer.from([0x81, 0x80 + text.length, 0, 0, 0, 0]), text]));
-    await once(socket, 'data');
+    // Not just any data: a ping may come first.
+    await new Promise<void>((resolve) => {
+      const read = (data: Buffer): void => {
+        if (!data.includes(answer)) return;
+        socket.off('data', read);
+        resolve();
+      };
+      socket.on('data', read);
+    });
   };
-  if (role === 'guest') await say({ v: 3, role });
+  if (role === 'guest') await say({ v: 3, role }, 'ok');
   else {
-    await say({ v: 3, role, key: fakeAskHost.keyOf(name) });
-    await say({ proof: fakeAskHost.rightProof });
+    await say({ v: 3, role, key: fakeAskHost.keyOf(name) }, 'prove');
+    await say({ proof: fakeAskHost.rightProof }, 'ok');
   }
   socket.pause();
   return socket;

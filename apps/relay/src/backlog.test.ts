@@ -14,15 +14,18 @@ const waiter = (address: string, given: Waiter[]): Waiter => {
   return one;
 };
 
-test('one that still has something waiting after it was given up is not given up again', () => {
+test('nobody is given up when that cannot bring what waits under the ceiling', () => {
   const given: Waiter[] = [];
   const backlog = new Backlog({ waitingPerAddress: 10, waitingInRelay: 10 });
-  const [large, small] = [waiter('a', given), waiter('a', given)];
-  backlog.add(small, 20);
-  backlog.add(large, 30);
-  // `giveUp` frees nothing here, as with a message that has partly left.
-  backlog.hold('a');
-  expect(given).toEqual([large, small]);
+  const [stuck, small, stranger] = [waiter('a', given), waiter('a', given), waiter('b', given)];
+  backlog.add(small, 2);
+  backlog.add(stranger, 2);
+  backlog.add(stranger, 1);
+  // Its `giveUp` frees nothing here. It is asked once, and nobody else has to go in vain.
+  backlog.add(stuck, 30);
+  backlog.add(stuck, 1);
+  backlog.hold(stuck, 1);
+  expect(given).toEqual([stuck]);
 });
 
 test('it knows nobody for whom nothing waits', () => {

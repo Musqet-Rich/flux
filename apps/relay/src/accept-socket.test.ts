@@ -177,3 +177,39 @@ test('a guest that reads slowly but steadily stays, longer than silence would ta
   expect(await readBytes(slow, 5 * limits.frame)).toBeGreaterThanOrEqual(5 * limits.frame);
   slow.destroy();
 });
+
+// A room whose host reads nothing, with a guest that sends to it for all it is worth, both from one
+// address. Resolves when the host is gone.
+const stick = async (port: number, name: string): Promise<void> => {
+  await relayClient.bare(port, 'host', name, '203.0.113.9');
+  const guest = await relayClient.bare(port, 'guest', name, '203.0.113.9');
+  const hostLeft = new Promise<void>((resolve) => {
+    guest.on('data', (data: Buffer) => {
+      if (data.includes('host_left')) resolve();
+    });
+  });
+  const header = Buffer.from([0x82, 0xff, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0]);
+  const message = Buffer.concat([header, Buffer.alloc(limits.frame)]);
+  guest.resume();
+  for (let sent = 0; sent < 8; sent += 1) guest.write(message);
+  await hostLeft;
+  guest.destroy();
+};
+
+test('hosts that are stuck are cut for it, and a guest elsewhere is not', async () => {
+  const ceilings = { waitingPerAddress: 2 * limits.frame, waitingInRelay: 4 * limits.frame };
+  const port = await startRelay(ceilings, { trustProxy: true });
+  const host = await relayClient.host(port, otherRoom);
+  const guest = await relayClient.guest(port, otherRoom);
+  await host.next();
+  // More than fit under either ceiling. Those that do fit stay, and are not waited for.
+  const rooms = Array.from({ length: 8 }, (_, n) => `${n}`.padStart(22, 'C'));
+  const cut = rooms.map((name) => stick(port, name));
+  await Promise.any(cut);
+  for (const n of [1, 2, 3]) host.send(new Uint8Array([0, 0, 0, 1, n]));
+  expect([await guest.next(), await guest.next(), await guest.next()]).toEqual(
+    [1, 2, 3].map((n) => new Uint8Array([n])),
+  );
+  guest.send(new Uint8Array([4]));
+  expect(await host.next()).toEqual(new Uint8Array([0, 0, 0, 1, 4]));
+});

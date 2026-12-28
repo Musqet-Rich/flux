@@ -124,10 +124,10 @@ export class RelayConnection {
 
   // One attempt per connection.
   async #takeProof(question: HostQuestion, proof: string): Promise<void> {
-    const { rooms, room } = this.#options;
+    const { rooms, room, address } = this.#options;
     const isRight = await this.#check(question.check(proof));
     if (this.#isOver()) return;
-    if (isRight === true) this.#enter(rooms.joinHost(room, this.#member));
+    if (isRight === true) this.#enter(rooms.joinHost(room, address, this.#member));
     else this.#refuse('bad_proof');
   }
 

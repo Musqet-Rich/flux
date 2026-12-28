@@ -5,6 +5,7 @@ import type { Peer } from './peer.ts';
 
 // Close codes. A box whose place was taken by another connection with its key gets one of its
 // own, so that two programs on one key can tell and need not throw each other out for ever.
+// One that is not reading does not get it: it is cut off, and may come back and do the same.
 const codes = {
   malformed: 1002,
   refused: 1008,
@@ -20,8 +21,8 @@ export const socketPeer = (socket: WebSocket, outbox: Outbox): Peer => {
     socket.terminate();
   };
   return {
-    send: (data, gone, from) => {
-      outbox.send(data, gone, from);
+    send: (data, sending) => {
+      outbox.send(data, sending);
     },
     forget: (from) => {
       outbox.forget(from);

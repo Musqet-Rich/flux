@@ -1,11 +1,19 @@
 export type Ending = 'malformed' | 'too_large' | 'refused' | 'dropped' | 'replaced';
 
+// What the sender of a message hears of it. Each is called once at most.
+export interface Sending {
+  // Whose data it is.
+  from?: object;
+  // Its first part is on its way, so from here on only the end of the connection takes it back.
+  started?: () => void;
+  // It has left the relay's memory: sent, or forgotten.
+  gone?: () => void;
+}
+
 // One connection, as a room sees it. The room knows no sockets.
 export interface Peer {
-  // `gone` is called once, when the data has left the relay's memory: sent, or forgotten because
-  // the connection ended. `from` is whose data it is.
-  send: (data: string | Uint8Array, gone?: () => void, from?: object) => void;
-  // Takes back what waits here from one sender.
+  send: (data: string | Uint8Array, sending?: Sending) => void;
+  // Takes back what waits here from one sender and has not started.
   forget: (from: object) => void;
   // Stop and go on reading from it.
   pause: () => void;

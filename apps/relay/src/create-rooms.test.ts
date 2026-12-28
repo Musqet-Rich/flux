@@ -11,7 +11,7 @@ test('a guest is told at once that there is no host, and later that one came and
   rooms.joinGuest('room', 'a', guest);
   expect(guest.got).toEqual([{ ok: true }, { type: 'no_host' }]);
   const host = fakePeer();
-  const member = rooms.joinHost('room', host);
+  const member = rooms.joinHost('room', 'host', host);
   expect(host.got).toEqual([{ ok: true }, { type: 'guest_joined', guest: 1 }]);
   member.leave();
   expect(guest.got.slice(2)).toEqual([{ type: 'host_joined' }, { type: 'host_left' }]);
@@ -68,7 +68,7 @@ test('a new host takes the place of the old one, which can do nothing any more',
   const old = addHost(rooms);
   guest.peer.got.length = 0;
   const host = fakePeer();
-  rooms.joinHost('room', host);
+  rooms.joinHost('room', 'host', host);
   expect(old.peer.got).toEqual(['replaced']);
   expect(host.got).toEqual([{ ok: true }, { type: 'guest_joined', guest: 1 }]);
   expect(guest.peer.got).toEqual([{ type: 'host_left' }, { type: 'host_joined' }]);

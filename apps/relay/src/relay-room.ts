@@ -17,10 +17,15 @@ export interface RoomOptions {
   mostForHost: number;
 }
 
+interface Host extends Waiter {
+  peer: Peer;
+}
+
 export interface Guest extends Waiter {
   number: number;
   peer: Peer;
-  // The parts of `waiting`: from it for the host, and for it.
+  // What it has sent and the host has not taken, and what waits for it. Of the first, what has
+  // started counts in the `waiting` of the host, since only the host's end takes it back.
   forHost: number;
   forIt: number;
 }
@@ -36,7 +41,7 @@ const joined = JSON.stringify({ ok: true });
 // One box's room: who is in it, and who gets what (2-messages-versions, 2.2). A guest's data goes
 // to the host only, and the host's to the one guest it names.
 export class RelayRoom {
-  #host: Peer | undefined;
+  #host: Host | undefined;
   readonly #guests = new Map<number, Guest>();
   readonly #options: RoomOptions;
   readonly #backlog: Backlog;
@@ -59,20 +64,28 @@ export class RelayRoom {
 
   // Whoever calls this has checked the proof, so it is the same box, and the connection it had
   // before is dead or about to be. What waits for that one is forgotten, so its guests can go on.
-  addHost(peer: Peer): void {
+  addHost(address: string, peer: Peer): void {
     const old = this.#host;
     if (old !== undefined) {
-      this.removeHost(old);
-      old.end('replaced');
+      this.removeHost(old.peer);
+      old.peer.end('replaced');
     }
-    this.#host = peer;
+    this.#host = {
+      address,
+      peer,
+      waiting: 0,
+      giveUp: () => {
+        this.removeHost(peer);
+        peer.cut();
+      },
+    };
     peer.send(joined);
     for (const guest of this.#guests.keys()) peer.send(notice({ type: 'guest_joined', guest }));
     this.#tellGuests('host_joined');
   }
 
   removeHost(peer: Peer): void {
-    if (this.#host !== peer) return;
+    if (this.#host?.peer !== peer) return;
     this.#host = undefined;
     this.#tellGuests('host_left');
   }
@@ -92,18 +105,18 @@ export class RelayRoom {
     this.#guests.set(number, guest);
     peer.send(joined);
     if (this.#host === undefined) peer.send(notice({ type: 'no_host' }));
-    else this.#host.send(notice({ type: 'guest_joined', guest: number }));
+    else this.#host.peer.send(notice({ type: 'guest_joined', guest: number }));
     return guest;
   }
 
   removeGuest(guest: Guest): void {
     if (!this.#guests.delete(guest.number)) return;
-    this.#host?.send(notice({ type: 'guest_left', guest: guest.number }));
+    this.#host?.peer.send(notice({ type: 'guest_left', guest: guest.number }));
   }
 
   // Only the host may, and only for a guest of its own room.
   drop(from: Peer, number: number): void {
-    const guest = this.#host === from ? this.#guests.get(number) : undefined;
+    const guest = this.#host?.peer === from ? this.#guests.get(number) : undefined;
     if (guest === undefined) return;
     this.removeGuest(guest);
     guest.peer.end('dropped');
@@ -114,7 +127,7 @@ export class RelayRoom {
     const frame = guestFrame.read(data);
     if (frame === undefined) return 'malformed';
     // None if it has just left, and the host does not know yet.
-    const guest = this.#host === from ? this.#guests.get(frame.guest) : undefined;
+    const guest = this.#host?.peer === from ? this.#guests.get(frame.guest) : undefined;
     if (guest === undefined) return undefined;
     // A slow guest cannot be waited for: the host's other guests would wait with it.
     const cost = frameCost(frame.sealed.length);
@@ -124,11 +137,13 @@ export class RelayRoom {
     }
     guest.forIt += cost;
     this.#backlog.add(guest, cost);
-    guest.peer.send(frame.sealed, () => {
-      guest.forIt -= cost;
-      this.#backlog.remove(guest, cost);
+    guest.peer.send(frame.sealed, {
+      gone: () => {
+        guest.forIt -= cost;
+        this.#backlog.remove(guest, cost);
+      },
     });
-    this.#backlog.hold(guest.address, guest.waiting === cost ? guest : undefined);
+    this.#backlog.hold(guest, cost);
     return undefined;
   }
 
@@ -136,29 +151,39 @@ export class RelayRoom {
   fromGuest(guest: Guest, sealed: Uint8Array<ArrayBuffer>): Ending | undefined {
     if (sealed.length === 0) return 'malformed';
     if (sealed.length > limits.frame) return 'too_large';
-    if (this.#host === undefined || this.#guests.get(guest.number) !== guest) return undefined;
+    const host = this.#host;
+    if (host === undefined || this.#guests.get(guest.number) !== guest) return undefined;
     // The host is not cut off for being slow, or any guest could shut everybody out by sending a
     // lot. The guest that sends too fast waits instead, so each has little in memory.
     const { waitingForHost, mostForHost } = this.#options;
     const cost = frameCost(sealed.length);
     guest.forHost += cost;
-    this.#backlog.add(guest, cost);
+    let holder: Waiter = guest;
+    this.#backlog.add(holder, cost);
     if (guest.forHost > waitingForHost) guest.peer.pause();
-    const gone = (): void => {
-      guest.forHost -= cost;
-      this.#backlog.remove(guest, cost);
-      if (guest.forHost <= waitingForHost) guest.peer.resume();
-    };
-    this.#host.send(guestFrame.write({ guest: guest.number, sealed }), gone, guest);
+    host.peer.send(guestFrame.write({ guest: guest.number, sealed }), {
+      from: guest,
+      started: () => {
+        this.#backlog.remove(guest, cost);
+        holder = host;
+        this.#backlog.add(host, cost);
+        this.#backlog.hold(host, cost);
+      },
+      gone: () => {
+        guest.forHost -= cost;
+        this.#backlog.remove(holder, cost);
+        if (guest.forHost <= waitingForHost) guest.peer.resume();
+      },
+    });
     // What had been read before the pause still comes. That can be ten thousand tiny frames.
     if (guest.forHost > mostForHost) this.#giveUp(guest);
-    else this.#backlog.hold(guest.address, guest.waiting === cost ? guest : undefined);
+    else if (holder === guest) this.#backlog.hold(guest, cost);
     return undefined;
   }
 
   // The guest may have left already, with its data still waiting for the host.
   #giveUp(guest: Guest): void {
-    this.#host?.forget(guest);
+    this.#host?.peer.forget(guest);
     this.removeGuest(guest);
     guest.peer.cut();
   }

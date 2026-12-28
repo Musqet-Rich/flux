@@ -1,7 +1,7 @@
 import { guestFrame } from '@flux/protocol';
 
 import type { GuestJoin, Member, Rooms, RoomsOptions } from '../src/create-rooms.ts';
-import type { Peer } from '../src/peer.ts';
+import type { Peer, Sending } from '../src/peer.ts';
 
 // For the rules of a room without sockets. What a peer is sent or told is written down in `got`.
 
@@ -18,29 +18,42 @@ export const numbers: RoomsOptions = {
 
 export interface FakePeer extends Peer {
   got: unknown[];
+  // Whether each message starts as soon as it is sent.
+  isQuick: boolean;
+  // The oldest message that has not started does.
+  start: () => void;
   // Everything sent so far leaves.
   flush: () => void;
 }
 
 export const fakePeer = (): FakePeer => {
   const got: unknown[] = [];
-  let waiting: { gone: () => void; from: object | undefined }[] = [];
-  const release = (which: (from: object | undefined) => boolean): void => {
-    const leaving = waiting.filter(({ from }) => which(from));
-    waiting = waiting.filter(({ from }) => !which(from));
-    for (const { gone } of leaving) gone();
+  let waiting: Sending[] = [];
+  const started = new Set<Sending>();
+  const release = (which: (sending: Sending) => boolean): void => {
+    const leaving = waiting.filter((sending) => which(sending));
+    waiting = waiting.filter((sending) => !which(sending));
+    for (const { gone } of leaving) gone?.();
   };
   const peer: FakePeer = {
     got,
+    isQuick: false,
+    start: () => {
+      const next = waiting.find((sending) => !started.has(sending));
+      if (next === undefined) return;
+      started.add(next);
+      next.started?.();
+    },
     flush: () => {
       release(() => true);
     },
-    send: (data, gone, from) => {
+    send: (data, sending) => {
       got.push(typeof data === 'string' ? JSON.parse(data) : [...data]);
-      if (gone !== undefined) waiting.push({ gone, from });
+      if (sending !== undefined) waiting.push(sending);
+      if (peer.isQuick) peer.start();
     },
     forget: (from) => {
-      release((one) => one === from);
+      release((sending) => sending.from === from && !started.has(sending));
     },
     pause: () => {
       got.push('pause');
@@ -77,9 +90,9 @@ export const addGuest = (rooms: Rooms, address = 'a', room = 'room'): Guest => {
   return { peer, member };
 };
 
-export const addHost = (rooms: Rooms, room = 'room'): Guest => {
+export const addHost = (rooms: Rooms, room = 'room', address = 'host'): Guest => {
   const peer = fakePeer();
-  const member = rooms.joinHost(room, peer);
+  const member = rooms.joinHost(room, address, peer);
   peer.got.length = 0;
   return { peer, member };
 };

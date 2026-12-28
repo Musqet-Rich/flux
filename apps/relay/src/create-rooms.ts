@@ -16,7 +16,7 @@ export interface Member {
 export type GuestJoin = { ok: true; member: Member } | { ok: false; error: string };
 
 export interface Rooms {
-  joinHost: (name: string, peer: Peer) => Member;
+  joinHost: (name: string, address: string, peer: Peer) => Member;
   joinGuest: (name: string, address: string, peer: Peer) => GuestJoin;
   // How many rooms have somebody in them.
   size: () => number;
@@ -42,9 +42,9 @@ export const createRooms = (options: RoomsOptions): Rooms => {
     if (room.isEmpty() && rooms.get(name) === room) rooms.delete(name);
   };
 
-  const joinHost = (name: string, peer: Peer): Member => {
+  const joinHost = (name: string, address: string, peer: Peer): Member => {
     const room = rooms.get(name) ?? new RelayRoom(options, backlog);
-    room.addHost(peer);
+    room.addHost(address, peer);
     // Only now: the host that was replaced has left, and may have been the last one there.
     rooms.set(name, room);
     return {

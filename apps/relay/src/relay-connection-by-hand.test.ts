@@ -110,7 +110,7 @@ test('the timer for joining stops when the connection closes', () => {
 test('a connection that the room ends says nothing to the room any more', () => {
   const { connection, got, rooms } = byHand();
   const host = byHand(rooms);
-  const member = rooms.joinHost(room, host.peer);
+  const member = rooms.joinHost(room, 'b', host.peer);
   connection.onText('{"v":3,"role":"guest"}');
   member.drop(1);
   connection.onText('{');
@@ -120,9 +120,21 @@ test('a connection that the room ends says nothing to the room any more', () => 
 test('nor does one that the room cuts off', () => {
   const rooms = createRooms({ ...relayNumbers, waitingForGuest: 0 });
   const { connection, got } = byHand(rooms);
-  const member = rooms.joinHost(room, byHand(rooms).peer);
+  const member = rooms.joinHost(room, 'b', byHand(rooms).peer);
   connection.onText('{"v":3,"role":"guest"}');
   member.receive(new Uint8Array([0, 0, 0, 1, 7]));
   connection.onText('{');
   expect(got).toEqual(['{"ok":true}']);
+});
+
+test('a host joins with the address it comes from', async () => {
+  const { connection, question, rooms } = byHand();
+  const joined = vi.spyOn(rooms, 'joinHost');
+  question.resolve({ prove, check: () => Promise.resolve(true) });
+  connection.onText(joinText);
+  await setImmediate();
+  connection.onText(JSON.stringify({ proof: fakeAskHost.rightProof }));
+  await setImmediate();
+  expect(joined).toHaveBeenCalledWith(room, 'a', expect.anything());
+  connection.onClose();
 });

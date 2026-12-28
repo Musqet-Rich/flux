@@ -1,8 +1,9 @@
 export interface Waiter {
   address: string;
-  // Everything that waits because of this one, from it and for it, as `frameCost` counts.
+  // Everything that `giveUp` would free, as `frameCost` counts. What it would not free must be
+  // counted for somebody else, or others are cut off in vain.
   waiting: number;
-  // Closes it, and forgets what waits from it and for it.
+  // Closes it, and forgets that at once.
   giveUp: () => void;
 }
 
@@ -22,6 +23,11 @@ const largest = <T>(all: Iterable<T>, sizeOf: (one: T) => number): T | undefined
   return found;
 };
 
+const sum = <T>(all: readonly T[], sizeOf: (one: T) => number): number =>
+  all.reduce((total, one) => total + sizeOf(one), 0);
+
+const nobody: Address = { total: 0, waiters: new Set() };
+
 // All that waits in the relay, held under two ceilings: one for each address, so that no machine
 // can use up what is there for everybody, and one for the relay.
 export class Backlog {
@@ -40,7 +46,7 @@ export class Backlog {
   // Whom it knows at the moment.
   get size(): { addresses: number; waiters: number } {
     const waiters = [...this.#addresses.values()].map((address) => address.waiters.size);
-    return { addresses: waiters.length, waiters: waiters.reduce((sum, one) => sum + one, 0) };
+    return { addresses: waiters.length, waiters: sum(waiters, (one) => one) };
   }
 
   add(waiter: Waiter, cost: number): void {
@@ -62,28 +68,33 @@ export class Backlog {
     if (address.waiters.size === 0) this.#addresses.delete(waiter.address);
   }
 
-  // Gives up the largest waiters until both ceilings hold. At the relay's it takes one of the
-  // address that has most, so that many small ones at one place do not cost somebody else his
-  // connection. Never `spared`: the one that has nothing waiting but what has just come for it.
-  hold(name: string, spared?: Waiter): void {
-    const given = new Set([spared]);
-    const giveUp = (address: Address | undefined): boolean => {
-      const waiters = [...(address?.waiters ?? [])].filter((waiter) => !given.has(waiter));
-      const most = largest(waiters, (waiter) => waiter.waiting);
-      if (most === undefined) return false;
-      given.add(most);
-      most.giveUp();
-      return true;
-    };
-    while (
-      (this.#addresses.get(name)?.total ?? 0) > this.#options.waitingPerAddress &&
-      giveUp(this.#addresses.get(name))
-    );
-    while (this.#total > this.#options.waitingInRelay) {
-      const others = [...this.#addresses.values()].filter((address) =>
-        [...address.waiters].some((waiter) => !given.has(waiter)),
+  // After `cost` was added for this one: gives up the largest waiters until both ceilings hold. At
+  // the relay's it takes one of the address that has most, so that many small ones at one place do
+  // not cost somebody else his connection. One that has nothing else waiting is spared.
+  hold(newest: Waiter, cost: number): void {
+    const kept = new Set(newest.waiting === cost ? [newest] : []);
+    const own = (): Address[] => [this.#addresses.get(newest.address) ?? nobody];
+    this.#bringUnder(this.#options.waitingPerAddress, kept, own);
+    if (this.#total <= this.#options.waitingInRelay) return;
+    this.#bringUnder(this.#options.waitingInRelay, kept, () => [...this.#addresses.values()]);
+  }
+
+  // Never `kept`, and nobody at all if that could not bring them under the ceiling.
+  #bringUnder(ceiling: number, kept: Set<Waiter>, among: () => Address[]): void {
+    for (;;) {
+      const addresses = among();
+      if (sum(addresses, ({ total }) => total) <= ceiling) return;
+      const held = addresses.flatMap(({ waiters }) => [...waiters].filter((one) => kept.has(one)));
+      if (sum(held, ({ waiting }) => waiting) > ceiling) return;
+      const others = addresses.filter(({ waiters }) => [...waiters].some((one) => !kept.has(one)));
+      const waiters = [...(largest(others, ({ total }) => total)?.waiters ?? [])];
+      const most = largest(
+        waiters.filter((one) => !kept.has(one)),
+        ({ waiting }) => waiting,
       );
-      if (!giveUp(largest(others, (address) => address.total))) return;
+      if (most === undefined) return;
+      kept.add(most);
+      most.giveUp();
     }
   }
 }
