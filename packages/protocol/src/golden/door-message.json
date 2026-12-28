@@ -108,6 +108,50 @@
       }
     },
     {
+      "name": "a new member without a name",
+      "text": "{\"type\":\"pair\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "an empty name is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a name over 200 characters is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a name that is not text is left out",
+      "text": "{\"type\":\"pair\",\"name\":5,\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
       "name": "it is not let in",
       "text": "{\"type\":\"not_paired\",\"error\":\"secret_used\"}",
       "reads": {
