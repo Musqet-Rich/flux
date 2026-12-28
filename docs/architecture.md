@@ -37,3 +37,5 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 `packages/protocol` has the shapes that are frozen at 3.0 (document 2, section 2.1): one reader per message, from untrusted text to a typed value or a named refusal. The three apps have one small file each and its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
+
+`src/agent/claude/` is the only place that knows Claude Code. It runs the person's own installed `claude` and exchanges JSON lines with it. `start-claude.ts` is the one way to start it, always with the sign-in, server address and proxy that were agreed to held against a repo's settings. What it relies on that Anthropic does not document is in `undocumented.ts`. `claude-history.ts` reads which messages it has read, and keeps its histories from being cleaned up.

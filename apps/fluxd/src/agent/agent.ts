@@ -17,7 +17,8 @@ export interface Agent {
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
   // Resolves when the agent is ready for a message. No event comes before that. Rejects with
   // NoHistoryError when it has no history of `resume`, with SessionRunningError when an earlier
-  // process of that session is not gone yet, and with AgentGoneError when the process ends, or
+  // process of that session is not gone yet, with SignInChangedError when something in `agreed`
+  // is gone or is another one by now, and with AgentGoneError when the process ends, or
   // has to be ended, before it was ready. After a rejection nothing is left running.
   readonly start: (options: AgentStart) => Promise<AgentSession>;
   // What the agent itself has kept of a session, or undefined when it has nothing. Only true once
