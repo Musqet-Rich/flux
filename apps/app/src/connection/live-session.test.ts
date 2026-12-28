@@ -31,7 +31,7 @@ const pages = (seam: HandSeam): unknown[] =>
 test('loads the end, then adds what comes live, each once and in order', () => {
   const { seam, feed, held } = start();
   expect(pages(seam)).toEqual([{ session, seen: {} }]);
-  expect(feed.now()).toEqual({ state: 'loading', entries: [], older: false, tools: [] });
+  expect(feed.now()).toEqual({ state: 'loading', entries: [], queue: [], older: false, tools: [] });
   seam.line.page([made({ seq: 1 }), made({ seq: 2 })], 2);
   expect(feed.now().state).toBe('ready');
   seam.line.entries(made({ seq: 2 }), made({ seq: 5 }), made({ seq: 4, session: other }));
@@ -74,93 +74,11 @@ test('after a break it asks for all since what it has seen, not since what came 
   expect(feed.now().state).toBe('ready');
 });
 
-test('with more than a page of new ones it starts again at the end', () => {
-  const { seam, held } = start();
-  seam.line.page([made({ seq: 1 })], 1);
-  reconnect(seam);
-  seam.line.page([made({ seq: 80 })], 80, true);
-  expect(pages(seam).at(-1)).toEqual({ session, seen: {} });
-  seam.line.page([made({ seq: 79 }), made({ seq: 80 })], 80, true);
-  expect(held()).toEqual([79, 80]);
-});
-
-test('older pages go in front, one at a time, until there are none', () => {
-  const { seam, feed, held } = start();
-  seam.line.page([made({ seq: 5 }), made({ seq: 6 })], 6, true);
-  expect(feed.now().older).toBe(true);
-  feed.loadOlder();
-  feed.loadOlder();
-  expect(pages(seam)).toHaveLength(2);
-  expect(pages(seam)[1]).toEqual({
-    session,
-    seen: seen(6),
-    before: { log: `${box}.run1`, seq: 5 },
-  });
-  seam.line.page([made({ seq: 3 }), made({ seq: 4 })], 6);
-  expect(held()).toEqual([3, 4, 5, 6]);
-  expect(feed.now().older).toBe(false);
-  feed.loadOlder();
-  expect(pages(seam)).toHaveLength(2);
-});
-
-test('one copied late that belongs before what is held waits for its page', () => {
-  const { seam, feed, held } = start();
-  seam.line.page([made({ seq: 50 })], 50, true);
-  const late = made({ seq: 1, log: `${box}.run0`, stamp: 10 });
-  seam.line.entries(late);
-  expect(held()).toEqual([50]);
-  feed.loadOlder();
-  expect(pages(seam).at(-1)).toMatchObject({ before: { seq: 50 } });
-  seam.line.page([late, made({ seq: 49 })], 50);
-  expect(held()).toEqual([1, 49, 50]);
-});
-
 test('a hole takes its entry away', () => {
   const { seam, held } = start();
   seam.line.page([made({ seq: 1 }), made({ seq: 2 })], 2);
   seam.line.entries(JSON.stringify({ log: `${box}.run1`, seq: 1, gone: true }));
   expect(held()).toEqual([2]);
-});
-
-test('a box that is behind is asked again for 10 seconds, then its copy is taken', () => {
-  const { seam, feed, held } = start();
-  seam.line.page([made({ seq: 8 })], 8);
-  reconnect(seam);
-  for (let tries = 0; tries < 5; tries += 1) {
-    seam.line.refuse(seam.line.last('session.page'), 'behind');
-    expect(feed.now().state).toBe('catching_up');
-    expect(held()).toEqual([8]);
-    vi.advanceTimersByTime(2000);
-  }
-  expect(pages(seam)).toHaveLength(6);
-  expect(pages(seam).at(-1)).toMatchObject({ seen: seen(8), newer: true });
-  seam.line.refuse(seam.line.last('session.page'), 'behind');
-  expect(pages(seam).at(-1)).toEqual({ session, seen: {} });
-  // A box that says so even then is not asked without a pause.
-  seam.line.refuse(seam.line.last('session.page'), 'behind');
-  expect(pages(seam)).toHaveLength(7);
-  vi.advanceTimersByTime(2000);
-  seam.line.page([made({ seq: 6 })], 6);
-  expect(held()).toEqual([6]);
-});
-
-test('a box that catches up in time gives the rest', () => {
-  const { seam, held } = start();
-  seam.line.page([made({ seq: 8 })], 8);
-  reconnect(seam);
-  seam.line.refuse(seam.line.last('session.page'), 'behind');
-  vi.advanceTimersByTime(2000);
-  seam.line.page([made({ seq: 9 })], 9);
-  expect(held()).toEqual([8, 9]);
-});
-
-test('an older page from a box that is behind changes nothing, and what is held is looked at', () => {
-  const { seam, feed, held } = start();
-  seam.line.page([made({ seq: 8 })], 8, true);
-  feed.loadOlder();
-  seam.line.refuse(seam.line.last('session.page'), 'behind');
-  expect(held()).toEqual([8]);
-  expect(pages(seam).at(-1)).toEqual({ session, seen: seen(8), newer: true });
 });
 
 test('one that is refused says so, and is asked for again on the next line', () => {
@@ -243,30 +161,34 @@ test('a break while the page is on its way leaves nothing of the old line behind
   expect(feed.now().writing).toBeUndefined();
 });
 
-test('a break while it waits for a box that is behind ends that wait', () => {
-  const { seam } = start();
-  seam.line.page([made({ seq: 8 })], 8);
-  reconnect(seam);
-  seam.line.refuse(seam.line.last('session.page'), 'behind');
-  reconnect(seam);
-  vi.advanceTimersByTime(3000);
-  expect(pages(seam)).toHaveLength(1);
+test('one of an earlier turn that is copied late leaves the text being written alone', () => {
+  const { seam, feed } = start();
+  seam.line.page([], 0);
+  const tool = { session, turn: 't2', id: 'tool1', name: 'Read', title: 'a.ts', state: 'running' };
+  seam.line.live('tool', tool);
+  seam.line.live('stream', { session, turn: 't2', at: 0, text: 'Now' });
+  const log = `${box}.run0`;
+  const body = { turn: 't1', how: 'finished', read: [] };
+  seam.line.entries(made({ seq: 1, log }), made({ seq: 2, log, kind: 'turn.ended', body }));
+  expect(feed.now()).toMatchObject({ writing: { turn: 't2', text: 'Now' }, tools: [tool] });
+  seam.line.entries(made({ seq: 3, kind: 'turn.ended', body: { ...body, turn: 't2' } }));
+  expect(feed.now().writing).toBeUndefined();
+  expect(feed.now().tools).toEqual([]);
 });
 
-test('an older page asked for before it started again at the end is not used', () => {
-  const { seam, feed, held } = start();
-  seam.line.page([made({ seq: 8 })], 8, true);
-  feed.loadOlder();
-  reconnect(seam);
-  const old = seam.line.first('session.page');
-  expect(old.params).toHaveProperty('before');
-  seam.line.page([], 90, true);
-  seam.line.page([made({ seq: 90 })], 90, true);
-  seam.line.answer(old, {
-    entries: [made({ seq: 7 })],
-    seen: {},
-    older: false,
-  });
-  expect(held()).toEqual([90]);
-  expect(feed.now().older).toBe(true);
+test('tells the box when it is closed, once nobody else follows the session', () => {
+  const seam = new HandSeam();
+  const connection = new Connection(seam, { version: '3.0.0' });
+  const feeds = [connection.follow(session), connection.follow(session), connection.follow(other)];
+  seam.line.hello();
+  feeds[0]?.close();
+  expect(seam.line.asked('session.leave')).toHaveLength(0);
+  feeds[1]?.close();
+  expect(seam.line.asked('session.leave').map(({ params }) => params)).toEqual([{ session }]);
+  // Without a line the box has forgotten it by itself.
+  seam.line.events.closed();
+  feeds[2]?.close();
+  vi.advanceTimersByTime(500);
+  seam.line.hello();
+  expect(seam.line.asked('session.leave').map(({ params }) => params)).toEqual([{ session }]);
 });

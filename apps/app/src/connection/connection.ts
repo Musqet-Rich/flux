@@ -5,27 +5,38 @@ import { Asker } from './asker.ts';
 import { Commander } from './commander.ts';
 import { LiveSession } from './live-session.ts';
 import type { SessionFeed } from './live-session.ts';
-import type { Line, Seam } from './seam.ts';
+import type { SessionsView } from './session-list.ts';
+import { SessionList } from './session-list.ts';
+import type { Line, LineEvents, Member, MemberAction, Seam } from './seam.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
+import { wholeDetail } from './whole-detail.ts';
 
 // `away`: no box can be reached. It goes on trying, and what is on screen stays. `refused`: a
 // release candidate of another format (2-messages-versions, 3.5); one of the two has to be updated.
 export type LineState =
-  | { state: 'connecting' | 'away' }
-  // `ahead`: by how many milliseconds the box's clock is later than ours.
-  | { state: 'ready'; version: string; features: readonly string[]; ahead: number }
+  // `closed`: by us, for good.
+  | { state: 'connecting' | 'away' | 'closed' }
+  // `box`: the one reached. `ahead`: by how many milliseconds its clock is later than ours.
+  | {
+      state: 'ready';
+      box: string | undefined;
+      version: string;
+      features: readonly string[];
+      ahead: number;
+    }
   | { state: 'refused'; version: string };
 
 export interface ConnectionOptions {
   version: string;
 }
 
-type Read = 'sessions.list' | 'values.list' | 'search' | 'detail.get';
+type Read = 'values.list' | 'search';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
 const patience = 15_000;
 const firstRetry = 500;
+const nothing = (): void => {};
 const lastRetry = 15_000;
 
 // The app's side of a connection, the same over the real way to a box and over a pretend one. Its
@@ -36,15 +47,25 @@ export class Connection implements Watched<LineState> {
   readonly #state: Watchable<LineState> = watched<LineState>({ state: 'connecting' });
   readonly #asker = new Asker(patience);
   readonly #commander = new Commander(this.#asker);
+  readonly #list = new SessionList(this.#asker);
   readonly #sessions = new Set<LiveSession>();
   readonly #listeners = new Map<string, Set<(data: unknown) => void>>();
+  // Boxes of another format. Another is asked for as long as there may be one.
+  readonly #avoid = new Set<string>();
   #line: Line | undefined;
   #isUp = false;
   #retry: ReturnType<typeof setTimeout> | undefined;
   #delay = firstRetry;
 
+  // Who is in the network, and how to add or remove one. Both missing if there is no such thing, as
+  // with a pretend box.
+  readonly members: Watched<readonly Member[]> | undefined;
+  readonly changeMembers: ((action: MemberAction) => Promise<void>) | undefined;
+
   constructor(seam: Seam, { version }: ConnectionOptions) {
     this.#seam = seam;
+    this.members = seam.members;
+    this.changeMembers = seam.changeMembers;
     this.#hello = () => ({
       type: 'hello',
       version,
@@ -58,16 +79,22 @@ export class Connection implements Watched<LineState> {
   readonly now = this.#state.now;
   readonly watch = this.#state.watch;
 
+  // The list of all sessions, kept up to date.
+  readonly sessions: Watched<SessionsView> = this.#list.view;
+
   // Reads something. Asked again by itself if the line breaks. Fails with an `AskError`.
   readonly ask = <M extends Read>(
     method: M,
     params: Requests[M]['params'],
     to?: string,
-  ): Promise<Requests[M]['result']> => {
-    const { promise, resolve, reject } = Promise.withResolvers<Requests[M]['result']>();
-    this.#asker.ask({ method, params, to, answered: resolve, failed: reject });
-    return promise;
-  };
+  ): Promise<Requests[M]['result']> => this.#read(method, params, to);
+
+  // The whole of a detail, such as a text that was too long for an entry.
+  readonly detail = (
+    { sort, id }: Pick<Requests['detail.get']['params'], 'sort' | 'id'>,
+    to?: string,
+  ): Promise<Uint8Array<ArrayBuffer>> =>
+    wholeDetail((params) => this.#read('detail.get', params, to), { sort, id });
 
   // Changes a value, and insists until a box has answered. Fails with `newer` and the entry in
   // force if it has changed since.
@@ -87,7 +114,8 @@ export class Connection implements Watched<LineState> {
   readonly follow = (id: string): SessionFeed => {
     const session = new LiveSession(this.#asker, id);
     this.#sessions.add(session);
-    if (this.#isUp) session.load();
+    if (this.#state.now().state === 'closed') session.end();
+    else if (this.#isUp) session.load();
     return {
       now: session.view.now,
       watch: session.view.watch,
@@ -97,12 +125,13 @@ export class Connection implements Watched<LineState> {
       close: () => {
         this.#sessions.delete(session);
         session.close();
+        this.#leave(id);
       },
     };
   };
 
-  // What a box says unasked. Some is missed while there is no line, so whoever keeps a list asks
-  // for it again each time the state becomes `ready`.
+  // What a box says unasked. Some is missed while there is no line, so whoever keeps the values or
+  // the boxes asks for them again each time the state becomes `ready`.
   readonly hear = <K extends Topic>(
     topic: K,
     heard: (data: TopicData[K]) => void,
@@ -117,26 +146,55 @@ export class Connection implements Watched<LineState> {
     };
   };
 
+  // For when the operator opens the app, or asks: does not wait for the next try. Does nothing if
+  // there is a line, or one is being opened.
+  readonly tryNow = (): void => {
+    if (this.#line !== undefined || this.#state.now().state === 'closed') return;
+    clearTimeout(this.#retry);
+    this.#open();
+  };
+
   readonly close = (): void => {
     clearTimeout(this.#retry);
     this.#line?.close();
     this.#line = undefined;
     this.#isUp = false;
-    for (const session of this.#sessions) session.close();
-    this.#sessions.clear();
     this.#commander.close();
     this.#asker.close();
+    this.#list.end();
+    for (const session of this.#sessions) session.end();
+    this.#sessions.clear();
+    this.#state.set({ state: 'closed' });
   };
 
+  // The box need not send what is being written there any more, unless another screen shows it too.
+  #leave(id: string): void {
+    if (!this.#isUp || [...this.#sessions].some(({ session }) => session === id)) return;
+    const params = { session: id };
+    const method = 'session.leave';
+    this.#asker.ask({ method, params, answered: nothing, failed: nothing });
+  }
+
+  #read<M extends Read | 'detail.get'>(
+    method: M,
+    params: Requests[M]['params'],
+    to?: string,
+  ): Promise<Requests[M]['result']> {
+    const { promise, resolve, reject } = Promise.withResolvers<Requests[M]['result']>();
+    this.#asker.ask({ method, params, to, answered: resolve, failed: reject });
+    return promise;
+  }
+
   #open(): void {
-    const line = this.#seam.open({
+    const events: LineEvents = {
       frame: (frame) => {
         if (this.#line === line) this.#heard(line, frame);
       },
       closed: () => {
         if (this.#line === line) this.#lost();
       },
-    });
+    };
+    const line = this.#seam.open(events, [...this.#avoid]);
     this.#line = line;
     line.send(this.#hello());
   }
@@ -160,8 +218,12 @@ export class Connection implements Watched<LineState> {
     if (theirs !== rcFormat) {
       this.#line = undefined;
       line.close();
+      const box = line.box();
+      const isNew = box !== undefined && !this.#avoid.has(box);
+      if (isNew) this.#avoid.add(box);
+      // Another box may be of our format. Once it is one we have seen, there is none.
+      this.#retryIn(isNew ? firstRetry : lastRetry);
       this.#state.set({ state: 'refused', version });
-      this.#retryIn(lastRetry);
       return;
     }
     this.#isUp = true;
@@ -169,8 +231,9 @@ export class Connection implements Watched<LineState> {
     const ahead = clock - Date.now();
     this.#asker.ready(line.send);
     this.#commander.ready(ahead);
+    this.#list.load();
     for (const session of this.#sessions) session.load();
-    this.#state.set({ state: 'ready', version, features, ahead });
+    this.#state.set({ state: 'ready', box: line.box(), version, features, ahead });
   }
 
   #lost(): void {
@@ -178,6 +241,7 @@ export class Connection implements Watched<LineState> {
     this.#isUp = false;
     this.#asker.lost();
     this.#commander.lost();
+    this.#list.lost();
     for (const session of this.#sessions) session.lost();
     this.#retryIn(this.#delay);
     this.#delay = Math.min(this.#delay * 2, lastRetry);
@@ -193,6 +257,10 @@ export class Connection implements Watched<LineState> {
   // What nobody here understands is ignored (2-messages-versions, 2.6).
   #live({ topic, data }: Of<'live'>): void {
     if (topic === 'entries' && topics.understands(topic, data)) this.#entries(data.entries);
+    if (topic === 'session' && topics.understands(topic, data)) this.#list.row(data);
+    if (topic === 'queue' && topics.understands(topic, data)) {
+      for (const session of this.#sessions) session.queue(data);
+    }
     if (topic === 'stream' && topics.understands(topic, data)) {
       for (const session of this.#sessions) session.stream(data);
     }

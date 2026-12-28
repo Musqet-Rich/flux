@@ -25,6 +25,8 @@ export interface ReadPage {
   entries: KnownEntry[];
   seen: Record<string, number>;
   older: boolean;
+  // Only beside the end of a session.
+  queue: KnownEntry[] | undefined;
 }
 
 const isOf =
@@ -99,9 +101,9 @@ export class CheckApp {
   }
 
   // Every part of the answer to a question, whatever it is.
-  async parts(method: string, params: unknown): Promise<Answer[]> {
+  async parts(method: string, params: unknown, to?: string): Promise<Answer[]> {
     const id = crypto.randomUUID();
-    this.send({ type: 'req', id, method, params });
+    this.send({ type: 'req', id, method, params, ...(to === undefined ? {} : { to }) });
     return this.wait(`an answer to ${method}`, () => {
       const parts = this.frames.filter((one): one is Answer => one.type === 'res' && one.id === id);
       const last = parts.at(-1);
@@ -122,8 +124,8 @@ export class CheckApp {
   }
 
   // Why it was refused.
-  async refusal(method: string, params: unknown): Promise<FrameError> {
-    const [answer] = await this.parts(method, params);
+  async refusal(method: string, params: unknown, to?: string): Promise<FrameError> {
+    const [answer] = await this.parts(method, params, to);
     must(answer !== undefined && !answer.ok, `${method} is refused`);
     return answer.error;
   }
@@ -147,7 +149,9 @@ export class CheckApp {
     const last = parts.at(-1);
     must(last !== undefined, 'a page has a part');
     const entries = this.read(parts.flatMap((part) => part.entries));
-    return { entries, seen: last.seen, older: last.older };
+    const waiting = parts.flatMap(({ queue }) => (queue === undefined ? [] : [queue]));
+    const queue = waiting.length === 0 ? undefined : this.read(waiting.flat());
+    return { entries, seen: last.seen, older: last.older, queue };
   }
 
   // What came live of one topic.

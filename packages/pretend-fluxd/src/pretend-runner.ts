@@ -61,9 +61,6 @@ export class PretendRunner {
 
   // It also lets go of what was held (3.4).
   tell(session: string, { id, mode, message }: Told, from = 'operator'): Draft[] {
-    const freed = this.#queued(session, 'held').map((item) =>
-      this.item(session, { ...item, status: 'waiting' }),
-    );
     const item: QueueItem = {
       id,
       from,
@@ -73,16 +70,25 @@ export class PretendRunner {
       reports: null,
       message: message ?? null,
     };
-    return [...freed, ...(mode === 'steer' ? this.now(session, item) : [this.item(session, item)])];
+    return [
+      ...this.#freed(session),
+      ...(mode === 'steer' ? this.now(session, item) : [this.item(session, item)]),
+    ];
   }
 
-  // As a steer: into the turn that runs, or first in the queue for the next one.
+  // "Send now". It becomes a steer and keeps its place, so an older steer still goes before it (3.3).
+  // On a held message it lets go of all that was held (3.4).
+  sendNow(session: string, item: QueueItem): Draft[] {
+    return [...this.#freed(session), ...this.now(session, item)];
+  }
+
+  // As a steer: into the turn that runs, or among the steers for the next one.
   now(session: string, item: QueueItem): Draft[] {
     const turn = this.#turns.get(session);
-    if (turn === undefined) {
+    if (turn?.takesSteers() !== true) {
       return [this.item(session, { ...item, mode: 'steer', status: 'waiting' })];
     }
-    turn.steer(item.id, item.message?.text ?? '');
+    turn.steer(item);
     return this.#given(session, { ...item, mode: 'steer' }, turn.id);
   }
 
@@ -92,12 +98,13 @@ export class PretendRunner {
 
   // Starts a turn with the first message that waits, if none runs.
   next(session: string): void {
+    const { clock, pace, stream, tool, write } = this.#parts;
     const [first] = this.#queued(session, 'waiting');
     if (first === undefined || this.#turns.has(session)) return;
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
     const openedBy = first.from === 'flux' ? 'carry_on' : 'message';
-    this.#parts.write([
+    write([
       ...this.#given(session, first, id),
       this.state(session, {
         run: 'working',
@@ -107,7 +114,6 @@ export class PretendRunner {
         turn: { id, openedBy, ended: null, how: null },
       }),
     ]);
-    const { clock, pace, stream, tool, write } = this.#parts;
     const turn = new PretendTurn({
       session,
       id,
@@ -130,17 +136,38 @@ export class PretendRunner {
     this.#turns.set(session, turn);
   }
 
-  // Ends the turn and holds the queue. Nothing if no turn runs.
-  stop(session: string): Draft[] {
+  // Holds the queue at once and ends the turn, if one runs, as soon as the agent has let go of it.
+  // `then` is written in one go with its end.
+  stop(session: string, then: Draft[] = []): Draft[] {
+    const held = this.#queued(session, 'waiting').map((item) =>
+      this.item(session, { ...item, status: 'held' }),
+    );
     const turn = this.#turns.get(session);
-    if (turn === undefined) return [];
-    turn.stop();
-    return [
-      ...this.#ended(session, turn, { how: 'stopped', why: null }),
-      ...this.#queued(session, 'waiting').map((item) =>
-        this.item(session, { ...item, status: 'held' }),
-      ),
-    ];
+    if (turn?.takesSteers() !== true) return held;
+    const unread = turn.stop();
+    const { clock, pace, write } = this.#parts;
+    clock.after(pace, () => {
+      // Back to the front, and held as well unless somebody has written since.
+      const status = this.#queued(session, 'waiting').length > 0 ? 'waiting' : 'held';
+      write([
+        ...this.#ended(session, turn, { how: 'stopped', why: null }),
+        ...unread.map((item) => this.item(session, { ...item, mode: 'steer', status, turn: null })),
+        ...then,
+      ]);
+      this.next(session);
+    });
+    return [this.state(session, { doing: 'stop' }), ...held];
+  }
+
+  // The owner stops what is deleted, and bringing it back does not start it (1-log, 3.7).
+  deleted(session: string): void {
+    if (this.#parts.sessions.isDeleted(session)) this.#parts.write(this.stop(session));
+  }
+
+  #freed(session: string): Draft[] {
+    return this.#queued(session, 'held').map((item) =>
+      this.item(session, { ...item, status: 'waiting' }),
+    );
   }
 
   #on(box: string): PretendTurn[] {
@@ -155,10 +182,14 @@ export class PretendRunner {
 
   #given(session: string, item: QueueItem, turn: string): Draft[] {
     const { id, from, message } = item;
-    const { text = '', attachments = null } = message ?? {};
+    const { text = '', attachments = null, whole = null } = message ?? {};
     return [
       this.item(session, { ...item, status: 'given', turn, message: null }),
-      { ...this.#owned(session), kind: 'msg.user', body: { id, from, turn, text, attachments } },
+      {
+        ...this.#owned(session),
+        kind: 'msg.user',
+        body: { id, from, turn, text, attachments, whole },
+      },
     ];
   }
 

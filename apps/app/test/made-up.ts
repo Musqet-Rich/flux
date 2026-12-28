@@ -4,9 +4,10 @@ import { commands } from '@flux/protocol';
 
 import type { Connection } from '../src/connection/connection.ts';
 import type { SessionFeed } from '../src/connection/live-session.ts';
+import type { SessionsView } from '../src/connection/session-list.ts';
 
 // The session with several pages.
-export const long = ({ sessions }: Requests['sessions.list']['result']): string => {
+export const long = ({ sessions }: SessionsView): string => {
   const found = sessions.find(({ title }) => title === 'Check the guide');
   if (found === undefined) throw new Error('there is no long session');
   return found.session;

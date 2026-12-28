@@ -1,11 +1,12 @@
+import { agentChecks } from './agent-checks.ts';
 import { commandChecks } from './command-checks.ts';
+import { detailChecks } from './detail-checks.ts';
 import { lineChecks } from './line-checks.ts';
 import { listChecks } from './list-checks.ts';
+import { liveChecks } from './live-checks.ts';
 import { pageChecks } from './page-checks.ts';
-import { queueChecks } from './queue-checks.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sleepChecks } from './sleep-checks.ts';
-import { turnChecks } from './turn-checks.ts';
 import { valueChecks } from './value-checks.ts';
 
 // What the design promises an app, frames in and frames out. The same list runs against the pretend
@@ -16,7 +17,8 @@ export const sharedChecks: readonly SharedCheck[] = [
   ...valueChecks,
   ...commandChecks,
   ...pageChecks,
-  ...turnChecks,
-  ...queueChecks,
+  ...agentChecks,
   ...sleepChecks,
+  ...liveChecks,
+  ...detailChecks,
 ];

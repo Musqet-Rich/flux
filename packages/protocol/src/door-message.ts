@@ -14,12 +14,14 @@ export type DoorMessage =
   | { type: 'refused'; see: string }
   // From a new member: its name, and the HMAC made with the secret of the link. Its keys are in
   // its opening hello. Once it is approved it gets `members`. `as` is what it is, so that whoever
-  // approves is warned if the link was made for the other sort. A name or `as` that is missing or
+  // approves is warned if the link was made for the other sort. `reveal` is what `commit` in its
+  // opening hello is the SHA-256 of, and the box refuses the pairing if it is not. A name or `as` that is missing or
   // cannot be used is left out, and never keeps a member out (3-security, 2.4).
   | {
       type: 'pair';
       name?: string | undefined;
       proof: string;
+      reveal: string;
       as?: 'app' | 'box' | undefined;
     }
   // The box said no: a wrong or used-up secret, too late, or not approved.
@@ -42,6 +44,7 @@ const isPair = isShape<Of<'pair'>>({
   type: isOneOf(['pair']),
   name: isOptional(isName),
   proof: ids.isKey,
+  reveal: ids.isKey,
   as: isOptional(isSort),
 });
 const isNotPaired = isShape<Of<'not_paired'>>({

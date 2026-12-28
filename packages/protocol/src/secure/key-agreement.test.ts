@@ -64,6 +64,23 @@ test('an all-zero secret is refused also where the platform lets it through', as
   });
 });
 
+// Firefox does this.
+test('a key that the platform refuses to read is of low order', async () => {
+  const [own, other] = await Promise.all([keyPair.make(), keyPair.make()]);
+  vi.spyOn(crypto.subtle, 'importKey').mockRejectedValue(new DOMException('', 'DataError'));
+  await expect(keyAgreement(own.privateKey, other.publicKey)).rejects.toMatchObject({
+    code: 'weak_key',
+  });
+});
+
+test.each([0, 15, 31])('a secret is good if only byte %i is not zero', async (at) => {
+  const [own, other] = await Promise.all([keyPair.make(), keyPair.make()]);
+  const secret = new Uint8Array(32);
+  secret[at] = 1;
+  vi.spyOn(crypto.subtle, 'deriveBits').mockResolvedValue(secret.buffer);
+  expect(await keyAgreement(own.privateKey, other.publicKey)).toEqual(secret);
+});
+
 test('what is no key is refused', async () => {
   const { privateKey } = await keyPair.make();
   await expect(keyAgreement(privateKey, 'AAAA')).rejects.toMatchObject({ code: 'bad_key' });

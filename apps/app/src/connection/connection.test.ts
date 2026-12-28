@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { box, other } from '../../test/hand-line.ts';
 import { HandSeam } from '../../test/hand-seam.ts';
 import { Connection } from './connection.ts';
+import type { Member, MemberAction } from './seam.ts';
+import { watched } from './watched.ts';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
@@ -19,7 +21,7 @@ const start = (): { seam: HandSeam; connection: Connection } => {
 
 test('greets first, asks nothing before the box has greeted, and then says how it stands', () => {
   const { seam, connection } = start();
-  void connection.ask('sessions.list', {});
+  void connection.ask('search', { text: 'x' });
   expect(seam.line.sent).toEqual([
     { type: 'hello', version: '3.0.0', features: [], clock: 1_000_000, rcFormat },
   ]);
@@ -28,13 +30,14 @@ test('greets first, asks nothing before the box has greeted, and then says how i
   seam.line.hello({ version: '3.1.0', features: ['glow'], clock: 1_000_500 });
   expect(connection.now()).toEqual({
     state: 'ready',
+    box,
     version: '3.1.0',
     features: ['glow'],
     ahead: 500,
   });
-  expect(seam.line.asked('sessions.list')).toHaveLength(1);
+  expect(seam.line.asked('search')).toHaveLength(1);
   seam.line.hello();
-  expect(seam.line.asked('sessions.list')).toHaveLength(1);
+  expect(seam.line.asked('search')).toHaveLength(1);
 });
 
 test('says when the state changes, until told to stop', () => {
@@ -49,76 +52,6 @@ test('says when the state changes, until told to stop', () => {
   vi.advanceTimersByTime(500);
   seam.line.hello();
   expect(states).toEqual(['ready', 'away']);
-});
-
-test('puts an answer in parts together, and asks each question by its own id', async () => {
-  const { seam, connection } = start();
-  seam.line.hello();
-  const values = connection.ask('values.list', {});
-  const list = connection.ask('sessions.list', {});
-  const question = seam.line.last('values.list');
-  seam.line.answer(question, { entries: ['a'], boxes: [{ box, awake: true }] }, true);
-  seam.line.answer(seam.line.last('sessions.list'), { sessions: [] });
-  seam.line.answer(question, { entries: ['b'], boxes: [] });
-  await expect(list).resolves.toEqual({ sessions: [] });
-  await expect(values).resolves.toEqual({
-    entries: ['a', 'b'],
-    boxes: [{ box, awake: true }],
-  });
-});
-
-test('one that is refused, senseless or unanswered leaves the others alone', async () => {
-  const { seam, connection } = start();
-  seam.line.hello();
-  const refused = connection.ask('search', { text: 'a' });
-  seam.line.refuse(seam.line.last('search'), 'failed');
-  const senseless = connection.ask('search', { text: 'b' });
-  seam.line.answer(seam.line.last('search'), { hits: 'none' });
-  const empty = connection.ask('search', { text: 'd' });
-  seam.line.answer(seam.line.last('search'), null, true);
-  seam.line.answer(seam.line.last('search'), { hits: [] });
-  const silent = connection.ask('search', { text: 'c' });
-  const fine = connection.ask('sessions.list', {});
-  seam.line.answer(seam.line.last('sessions.list'), { sessions: [] });
-
-  await expect(refused).rejects.toMatchObject({ name: 'AskError', code: 'failed' });
-  await expect(senseless).rejects.toMatchObject({ code: 'bad_answer' });
-  await expect(empty).rejects.toMatchObject({ code: 'bad_answer' });
-  await expect(fine).resolves.toEqual({ sessions: [] });
-  vi.advanceTimersByTime(15_000);
-  await expect(silent).rejects.toMatchObject({ code: 'no_answer' });
-});
-
-test('a slow answer in parts is waited for as long as parts keep coming', async () => {
-  const { seam, connection } = start();
-  seam.line.hello();
-  const list = connection.ask('sessions.list', {});
-  const question = seam.line.last('sessions.list');
-  for (let part = 0; part < 3; part += 1) {
-    vi.advanceTimersByTime(14_000);
-    seam.line.answer(question, { sessions: [] }, true);
-  }
-  vi.advanceTimersByTime(14_000);
-  seam.line.answer(question, { sessions: [] });
-  await expect(list).resolves.toEqual({ sessions: [] });
-});
-
-test('asks again on the next line, and forgets the parts of the last one', async () => {
-  const { seam, connection } = start();
-  seam.line.hello();
-  const values = connection.ask('values.list', {});
-  seam.line.answer(seam.line.last('values.list'), { entries: ['a'], boxes: [] }, true);
-  const before = seam.line;
-  before.events.closed();
-  // Time without a line does not count against the box.
-  vi.advanceTimersByTime(500);
-  vi.advanceTimersByTime(60_000);
-  expect(seam.lines).toHaveLength(2);
-  seam.line.hello();
-  // The old line has nothing more to say.
-  before.answer(before.last('values.list'), { entries: ['late'], boxes: [] });
-  seam.line.answer(seam.line.last('values.list'), { entries: ['a', 'b'], boxes: [] });
-  await expect(values).resolves.toEqual({ entries: ['a', 'b'], boxes: [] });
 });
 
 test('waits longer after each line that never came up, and starts over after one that did', () => {
@@ -179,38 +112,23 @@ test('tells a box that asks it something that it answers no questions', () => {
   });
 });
 
-test('a changed value is sent until it is answered, and a newer one comes back with its entry', async () => {
-  const { seam, connection } = start();
-  seam.line.hello();
-  const change = { kind: 'setting', body: { name: 'send', value: 'queue' }, stamp: null } as const;
-  const changed = connection.set(change);
-  vi.advanceTimersByTime(15_000);
-  expect(seam.line.asked('value.set')).toHaveLength(2);
-  seam.line.events.closed();
-  vi.advanceTimersByTime(500);
-  seam.line.hello();
-  expect(seam.line.last('value.set').params).toEqual(change);
-  const { id } = seam.line.last('value.set');
-  const error = { code: 'newer', text: 'changed since', entry: '{"log":"x"}' };
-  seam.line.events.frame({ type: 'res', id, ok: false, error });
-  await expect(changed).rejects.toMatchObject({ code: 'newer', entry: '{"log":"x"}' });
-});
-
-test('asks another box by name', () => {
-  const { seam, connection } = start();
-  seam.line.hello();
-  void connection.ask('detail.get', { sort: 'tools', id: 't1', from: 0 }, other);
-  expect(seam.line.last('detail.get').to).toBe(other);
-});
-
 test('once closed, nothing is open any more', async () => {
   const { seam, connection } = start();
   seam.line.hello();
-  const open = connection.ask('sessions.list', {});
-  connection.follow(other);
+  const open = connection.ask('search', { text: 'x' });
+  const feed = connection.follow(other);
+  const sent = connection.command('session.stop', other, { turn: 't1' });
   connection.close();
+  expect(feed.now()).toMatchObject({ state: 'failed', code: 'closed' });
+  expect(sent.now()).toEqual({ state: 'no_answer' });
   await expect(open).rejects.toMatchObject({ code: 'closed' });
-  await expect(connection.ask('sessions.list', {})).rejects.toMatchObject({ code: 'closed' });
+  await expect(connection.ask('search', { text: 'x' })).rejects.toMatchObject({ code: 'closed' });
+  expect(connection.now()).toEqual({ state: 'closed' });
+  const stop = connection.command('session.stop', other, { turn: 't1' });
+  expect(stop.now()).toEqual({ state: 'refused', code: 'closed' });
+  expect(connection.follow(other).now()).toMatchObject({ state: 'failed', code: 'closed' });
+  connection.tryNow();
+  expect(seam.lines).toHaveLength(1);
   expect(seam.line.isClosed).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -235,4 +153,61 @@ test.each([
   happens(seam);
   connection.close();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test('after a box of another format it asks for another one, and rests once there is none', () => {
+  const { seam, connection } = start();
+  const refuse = (reached: string): void => {
+    seam.line.reached = reached;
+    seam.line.hello({ rcFormat: 99 });
+  };
+  refuse('first');
+  vi.advanceTimersByTime(500);
+  refuse('second');
+  vi.advanceTimersByTime(500);
+  expect(seam.avoided).toEqual([[], ['first'], ['first', 'second']]);
+  // There is no third, so it got the first again.
+  refuse('first');
+  vi.advanceTimersByTime(14_999);
+  expect(seam.lines).toHaveLength(3);
+  vi.advanceTimersByTime(1);
+  expect(seam.lines).toHaveLength(4);
+  seam.line.hello();
+  expect(connection.now()).toMatchObject({ state: 'ready', box });
+});
+
+test('tries now if it is asked to, once, and only without a line', () => {
+  const { seam, connection } = start();
+  connection.tryNow();
+  expect(seam.lines).toHaveLength(1);
+  seam.line.events.closed();
+  connection.tryNow();
+  connection.tryNow();
+  expect(seam.lines).toHaveLength(2);
+  vi.advanceTimersByTime(60_000);
+  expect(seam.lines).toHaveLength(2);
+  seam.line.hello();
+  connection.tryNow();
+  expect(seam.lines).toHaveLength(2);
+});
+
+test('passes on who is in the network and how to change that, if there is such a thing', async () => {
+  const { connection } = start();
+  expect(connection.members).toBeUndefined();
+  expect(connection.changeMembers).toBeUndefined();
+
+  const phone = { id: other.slice(0, 22), type: 'app', through: box, time: 5 } as const;
+  const members = watched<readonly Member[]>([phone]);
+  const done: MemberAction[] = [];
+  const changeMembers = (action: MemberAction): Promise<void> => {
+    done.push(action);
+    members.set([]);
+    return Promise.resolve();
+  };
+  const { open } = new HandSeam();
+  const real = new Connection({ open, members, changeMembers }, { version: '3.0.0' });
+  expect(real.members?.now()).toEqual([phone]);
+  await real.changeMembers?.({ do: 'remove', member: phone.id });
+  expect(done).toEqual([{ do: 'remove', member: phone.id }]);
+  expect(real.members?.now()).toEqual([]);
 });

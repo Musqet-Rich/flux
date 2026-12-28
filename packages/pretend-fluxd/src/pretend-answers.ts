@@ -1,5 +1,6 @@
 import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
 
+import type { LongTexts } from './long-texts.ts';
 import type { PretendLog } from './pretend-log.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -63,6 +64,24 @@ const pageStart = (entries: readonly KnownEntry[]): number => {
   return messages.length <= pageSize ? 0 : (messages.at(-pageSize) ?? 0);
 };
 
+// The queue as it stands goes beside the entries, unless this is an older page. The two share the
+// size of a part.
+const withQueue = (
+  entries: readonly string[],
+  queue: readonly string[] | undefined,
+  size: number,
+): { entries: string[]; queue?: string[] }[] => {
+  const all = [
+    ...(queue ?? []).map((text) => ({ text, isQueue: true })),
+    ...entries.map((text) => ({ text, isQueue: false })),
+  ];
+  return inParts(all, size).map((part) => {
+    const waiting = part.filter(({ isQueue }) => isQueue).map(({ text }) => text);
+    const rest = part.filter(({ isQueue }) => !isQueue).map(({ text }) => text);
+    return queue === undefined ? { entries: rest } : { entries: rest, queue: waiting };
+  });
+};
+
 const page = (
   { log, sessions, partSize, isBehind }: AnswersFrom,
   { session, seen: has, before, newer = false }: Requests['session.page']['params'],
@@ -81,8 +100,17 @@ const page = (
   const wanted = newer ? all.filter((one) => one.seq > (has[one.log] ?? 0)) : all.slice(0, end);
   const start = pageStart(wanted);
   const texts = wanted.slice(start).map((one) => textOf(one));
+  const logs = new Set(all.map((one) => one.log));
+  const ofSession = Object.fromEntries(Object.entries(seen).filter(([name]) => logs.has(name)));
+  const queue = before ? undefined : sessions.waiting(session).map((one) => textOf(one));
   return {
-    parts: inParts(texts, partSize).map((entries) => ({ entries, seen, older: start > 0 })),
+    parts: withQueue(texts, queue, partSize).map(({ entries, queue: part }) => ({
+      entries,
+      seen: ofSession,
+      older: start > 0,
+      // Left out as JSON leaves it out.
+      queue: part,
+    })),
   };
 };
 
@@ -99,9 +127,21 @@ const search = (
   return { parts: [{ hits: hits.slice(-pageSize) }] };
 };
 
+// The next piece, for as long as whoever asks has not got it all.
+const detail = (
+  long: LongTexts,
+  { sort, id, from }: Requests['detail.get']['params'],
+): Answered<'detail.get'> => {
+  const piece = sort === 'text' ? long.piece(id, from) : undefined;
+  return piece === undefined
+    ? no('not_found', 'the pretend box keeps only long texts')
+    : { parts: [piece] };
+};
+
 export const pretendAnswers: {
   list: typeof list;
   values: typeof values;
   page: typeof page;
   search: typeof search;
-} = { list, values, page, search };
+  detail: typeof detail;
+} = { list, values, page, search, detail };

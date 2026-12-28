@@ -21,8 +21,8 @@ interface QuestionParts {
   presence: PretendPresence;
   partSize: number;
   isBehind: () => boolean;
-  // Tells every app of new entries.
-  toAll: (entries: string[]) => void;
+  // Tells every app of new entries, and of the row of the session they are about.
+  toAll: (entries: string[], session?: string) => void;
 }
 
 interface Asking {
@@ -45,8 +45,9 @@ export class PretendQuestions {
     this.#parts = parts;
   }
 
-  ask(app: Asking, { id, method, params }: Request): void {
-    const answered = this.#read(method, params) ?? this.#write(app, method, params);
+  ask(app: Asking, { id, method, params, to }: Request): void {
+    const answered =
+      this.#away(to) ?? this.#read(method, params) ?? this.#write(app, method, params);
     if ('error' in answered) {
       app.line.tell({ type: 'res', id, ok: false, error: answered.error });
       return;
@@ -59,8 +60,19 @@ export class PretendQuestions {
     this.#answered(app, method, params);
   }
 
+  // One that is not for this box is passed on, if the other can be reached.
+  #away(to: string | undefined): Answered | undefined {
+    const { sessions, presence } = this.#parts;
+    if (to === undefined) return undefined;
+    const box = sessions.has(to) ? sessions.owner(to).box : to;
+    if (!presence.has(box)) return no('not_found', 'nobody here knows that box or session');
+    return presence.isAwake(box)
+      ? undefined
+      : no('away', 'that box is asleep or cannot be reached');
+  }
+
   #read(method: string, params: unknown): Answered | undefined {
-    const { log, sessions, presence, partSize, isBehind } = this.#parts;
+    const { log, sessions, commands, presence, partSize, isBehind } = this.#parts;
     const from: AnswersFrom = {
       log,
       sessions,
@@ -72,7 +84,9 @@ export class PretendQuestions {
     if (!requests.isParams(method, params)) return no('bad_request', 'this makes no sense');
     if (method === 'sessions.list') return pretendAnswers.list(from);
     if (method === 'values.list') return pretendAnswers.values(from);
-    if (method === 'detail.get') return no('not_found', 'the pretend box keeps no details');
+    if (method === 'detail.get' && requests.isParams(method, params)) {
+      return pretendAnswers.detail(commands.long, params);
+    }
     if (method === 'search' && requests.isParams(method, params)) {
       return pretendAnswers.search(from, params);
     }
@@ -82,10 +96,16 @@ export class PretendQuestions {
     return undefined;
   }
 
-  #write({ line }: Asking, method: string, params: unknown): Answered {
-    const { log, commands, clock, toAll } = this.#parts;
+  #write({ line, opened }: Asking, method: string, params: unknown): Answered {
+    const { log, runner, commands, clock, toAll } = this.#parts;
+    if (method === 'session.leave' && requests.isParams(method, params)) {
+      opened.delete(params.session);
+      return { parts: [{}] };
+    }
     if (method === 'command.send' && requests.isParams(method, params)) {
-      const result = commands.accept(params);
+      const order = commands.long.shorten(params);
+      if (!commands.takes(order)) return no('bad_request', 'this does not fit in the log');
+      const result = commands.accept(order);
       // An app that was away when the result came has no other way to learn of it.
       if (result !== undefined) {
         line.tell({ type: 'live', topic: 'entries', data: { entries: [result] } });
@@ -95,7 +115,10 @@ export class PretendQuestions {
     if (method === 'value.set' && requests.isParams(method, params)) {
       const changed = pretendChange(log, params, clock.now());
       if ('error' in changed) return changed;
-      if (changed.written !== undefined) toAll([changed.written]);
+      if (changed.written !== undefined) {
+        toAll([changed.written], params.session);
+        if (params.kind === 'session.deleted') runner.deleted(params.session ?? '');
+      }
       return { parts: [{ stamp: changed.stamp }] };
     }
     // What is left is for another full box to ask, not an app.

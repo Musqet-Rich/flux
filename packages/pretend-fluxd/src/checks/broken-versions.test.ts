@@ -1,9 +1,9 @@
 import type { Frame } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import type { Broken, Message } from '../../test/broken-versions.ts';
 import { brokenVersions } from '../../test/broken-versions.ts';
 import { onPretend } from '../../test/pretend-bench.ts';
+import type { Broken, Message } from '../../test/spoil.ts';
 import type { Bench } from './bench.ts';
 import { sharedChecks } from './shared-checks.ts';
 
@@ -28,19 +28,16 @@ const spoil =
           for (const next of [up(message as Message)].filter((left) => left !== undefined))
             line.send(next);
         };
-        return { send, close: line.close };
+        return { ...line, send };
       },
     };
   };
 
-test.each(brokenVersions)('one version fails at: $check', async (broken) => {
+test.concurrent.for(brokenVersions)('one version fails at: $check', async (broken) => {
   const checks = sharedChecks.filter(({ name }) => name === broken.check);
   expect(checks).toHaveLength(1);
-  for (const check of checks) {
-    const run = onPretend(check, broken.options, spoil(broken));
-    // oxlint-disable-next-line no-await-in-loop
-    await expect(run).rejects.toMatchObject({ name: 'CheckFailed' });
-  }
+  const runs = checks.map(async (check) => onPretend(check, broken.options, spoil(broken)));
+  await expect(Promise.all(runs)).rejects.toMatchObject({ name: 'CheckFailed' });
 });
 
 test('every check has a version that fails it, so none of them passes whatever happens', () => {

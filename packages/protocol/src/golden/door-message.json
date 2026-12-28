@@ -47,107 +47,116 @@
     },
     {
       "name": "a new member shows it has the secret",
-      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
           "name": "Phone",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "an app",
-      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"app\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"app\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
           "name": "Phone",
           "proof": "secrets-allow_made-up-key-1_______________E",
-          "as": "app"
+          "as": "app",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "a box",
-      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"box\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"box\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
           "name": "Phone",
           "proof": "secrets-allow_made-up-key-1_______________E",
-          "as": "box"
+          "as": "box",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "future: a sort nobody knows is left out",
-      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"screen\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"screen\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
           "name": "Phone",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "a senseless sort is left out",
-      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":{\"x\":1}}",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":{\"x\":1},\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
           "name": "Phone",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "a new member without a name",
-      "text": "{\"type\":\"pair\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "text": "{\"type\":\"pair\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "an empty name is left out",
-      "text": "{\"type\":\"pair\",\"name\":\"\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "a name over 200 characters is left out",
-      "text": "{\"type\":\"pair\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
     {
       "name": "a name that is not text is left out",
-      "text": "{\"type\":\"pair\",\"name\":5,\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "text": "{\"type\":\"pair\",\"name\":5,\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
       "reads": {
         "ok": true,
         "value": {
           "type": "pair",
-          "proof": "secrets-allow_made-up-key-1_______________E"
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "reveal": "secrets-allow_made-up-reveal-1____________Q"
         }
       }
     },
@@ -201,7 +210,23 @@
     },
     {
       "name": "no proof",
-      "text": "{\"type\":\"pair\",\"name\":\"Phone\"}",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"reveal\":\"secrets-allow_made-up-reveal-1____________Q\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "nothing revealed",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "what is revealed has the wrong length",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"reveal\":\"abc\"}",
       "reads": {
         "ok": false,
         "refusal": "bad_shape"

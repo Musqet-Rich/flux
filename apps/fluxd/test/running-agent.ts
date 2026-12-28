@@ -1,4 +1,6 @@
 // Shared by the tests of the agent layer. Not a test itself.
+import { randomUUID } from 'node:crypto';
+
 import type { Agent, AgentEvent, AgentSession, AgentStart } from '../src/agent/agent.ts';
 import type { Script, Step } from '../src/agent/script.ts';
 
@@ -28,6 +30,7 @@ export const open = async (
     return next(kind);
   };
   const session = await agent.start({
+    session: randomUUID(),
     folder: '/work',
     model: 'large',
     permission: 'allow-all',

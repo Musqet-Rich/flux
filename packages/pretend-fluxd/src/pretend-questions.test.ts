@@ -127,7 +127,7 @@ test('gives what is new since, says if that is more than a page, and says if it 
   const app = new TestApp();
   const { seen, entries } = app.ask('session.page', { session: guide, seen: {} });
   const none = app.ask('session.page', { session: guide, seen, newer: true });
-  expect(none).toEqual({ entries: [], seen, older: false });
+  expect(none).toEqual({ entries: [], queue: [], seen, older: false });
   const last = first(readAll(entries).toReversed());
   const some = { ...seen, [last.log]: last.seq - 3 };
   const few = app.ask('session.page', { session: guide, seen: some, newer: true });

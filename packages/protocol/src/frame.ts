@@ -33,8 +33,20 @@ export type Frame =
   | { type: 'live'; topic: string; data: unknown };
 
 // The codes a 3.0 box answers with. `unsupported` is for a method it does not know, `behind` for a
-// box that holds less than the app has seen, `newer` for a value that has changed since.
-export type ErrorCode = 'unsupported' | 'behind' | 'newer' | 'bad_request' | 'not_found' | 'failed';
+// box that holds less than the app has seen, `newer` for a value that has changed since, and `away`
+// for a request with `to` whose box is asleep or cannot be reached: ask again when it is awake. It
+// is `away` too if that box goes away after the request was passed on, so it may have been done. An
+// app whose own time for an answer runs out takes that the same way. A `to` that will never come,
+// as it is no member, or a session that nobody knows or that is on a box that is no member, is
+// `not_found`.
+export type ErrorCode =
+  | 'unsupported'
+  | 'behind'
+  | 'newer'
+  | 'bad_request'
+  | 'not_found'
+  | 'away'
+  | 'failed';
 
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 

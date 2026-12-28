@@ -8,7 +8,8 @@ import { PretendLine } from './pretend-line.ts';
 export interface ConnectedApp {
   line: PretendLine;
   isGreeted: boolean;
-  // The sessions this app has opened. What is being written in others is not sent to it.
+  // The sessions this app has opened. The queue's order and what is being written in others is not
+  // sent to it.
   opened: Set<string>;
 }
 
@@ -67,8 +68,8 @@ export class PretendApps {
     }
   }
 
-  // What is being written or done in a session, to the apps that have opened it.
-  toOpened<K extends 'stream' | 'tool'>(topic: K, data: TopicData[K]): void {
+  // How the queue of a session goes on and what is being written or done in it, to the apps that have opened it.
+  toOpened<K extends 'queue' | 'stream' | 'tool'>(topic: K, data: TopicData[K]): void {
     for (const { line, opened } of this.#apps) {
       if (opened.has(data.session)) line.tell({ type: 'live', topic, data });
     }

@@ -44,19 +44,30 @@ export const seen = (last: number): Record<string, number> => ({ [run]: last });
 export class HandLine implements Line {
   readonly sent: Frame[] = [];
   isClosed = false;
+  // Which box it is a line to.
+  reached = box;
   readonly events: LineEvents;
+  readonly #givesList: boolean;
 
-  constructor(events: LineEvents) {
+  // `givesList`: answers the question for the list of sessions by itself, with an empty one. Every
+  // connection asks it, and most tests are not about it.
+  constructor(events: LineEvents, givesList: boolean) {
     this.events = events;
+    this.#givesList = givesList;
   }
 
   readonly send = (frame: Frame): void => {
     this.sent.push(frame);
+    if (this.#givesList && frame.type === 'req' && frame.method === 'sessions.list') {
+      this.answer(frame, { sessions: [] });
+    }
   };
 
   readonly close = (): void => {
     this.isClosed = true;
   };
+
+  readonly box = (): string => this.reached;
 
   hello(more: Partial<Hello> = {}): void {
     // As the app's own clock had it when it opened this line.
@@ -106,7 +117,7 @@ export class HandLine implements Line {
     this.live('entries', { entries });
   }
 
-  page(entries: string[], last: number, older = false): void {
-    this.answer(this.last('session.page'), { entries, seen: seen(last), older });
+  page(entries: string[], last: number, older = false, queue: string[] = []): void {
+    this.answer(this.last('session.page'), { entries, queue, seen: seen(last), older });
   }
 }

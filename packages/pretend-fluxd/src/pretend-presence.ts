@@ -22,6 +22,10 @@ export class PretendPresence {
     );
   }
 
+  has(box: string): boolean {
+    return this.#boxes.has(box);
+  }
+
   isAwake(box: string): boolean {
     return this.#boxes.get(box)?.awake === true;
   }

@@ -4,9 +4,13 @@ import { HandLine } from './hand-line.ts';
 
 export class HandSeam implements Seam {
   readonly lines: HandLine[] = [];
+  givesList = true;
+  // What each line was to avoid.
+  readonly avoided: (readonly string[])[] = [];
 
-  readonly open = (events: LineEvents): Line => {
-    const line = new HandLine(events);
+  readonly open = (events: LineEvents, avoid: readonly string[] = []): Line => {
+    this.avoided.push(avoid);
+    const line = new HandLine(events, this.givesList);
     this.lines.push(line);
     return line;
   };

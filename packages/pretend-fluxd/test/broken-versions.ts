@@ -1,84 +1,9 @@
 // Boxes that each break one promise, by spoiling what crosses the line. Not a test itself.
-import type { PretendOptions } from '../src/index.ts';
 import { network } from '../src/network.ts';
+import type { Broken } from './spoil.ts';
+import { spoil } from './spoil.ts';
 
-// Whatever crosses, with the fields that are spoiled here.
-interface Fields {
-  [name: string]: unknown;
-  sessions?: Fields[];
-  boxes?: Fields[];
-  entries?: string[];
-  args?: Fields;
-  place?: Fields | null;
-  until?: number;
-  text?: string;
-}
-
-export interface Message extends Fields {
-  type?: string;
-  method?: string;
-  params?: Fields;
-  result?: Fields;
-  data?: Fields;
-  error?: Fields;
-}
-
-export interface Broken {
-  // The name of the check that has to notice.
-  check: string;
-  options?: PretendOptions;
-  // Called for each line with its number, from 0. Gives back what a message becomes, or nothing if
-  // it is lost.
-  toBox?: (line: number) => (message: Message) => Message | undefined;
-  toApp?: (line: number) => (message: Message) => Message | undefined;
-}
-
-const params =
-  (method: string, change: (params: Fields) => Fields | undefined) =>
-  () =>
-  (message: Message): Message | undefined => {
-    if (message.method !== method) return message;
-    const next = change(message.params ?? {});
-    return next && { ...message, params: next };
-  };
-
-const results = (change: (result: Fields) => Fields) => () => (message: Message) =>
-  message.type === 'res' && message['ok'] === true
-    ? { ...message, result: change(message.result ?? {}) }
-    : message;
-
-const rows = (change: (row: Fields) => Fields) =>
-  results((result) =>
-    result.sessions === undefined
-      ? result
-      : { ...result, sessions: result.sessions.map((row) => change(row)) },
-  );
-
-const withEntries = (fields: Fields | undefined, change: (texts: string[]) => string[]): object =>
-  fields?.entries === undefined ? {} : { ...fields, entries: change(fields.entries) };
-
-// Changes the entries, wherever they are.
-const entries =
-  (change: (texts: string[]) => string[]) =>
-  () =>
-  (message: Message): Message => ({
-    ...message,
-    ...(message.data && { data: { ...message.data, ...withEntries(message.data, change) } }),
-    ...(message.result && {
-      result: { ...message.result, ...withEntries(message.result, change) },
-    }),
-  });
-
-const texts = (from: RegExp, to: string): (() => (message: Message) => Message) =>
-  entries((all) => all.map((text) => text.replace(from, to)));
-
-const isLive = (message: Message, topic: string): boolean =>
-  message.type === 'live' && message['topic'] === topic;
-
-const command = (name: string, change: (order: Fields) => Fields) =>
-  params('command.send', (order) => (order['name'] === name ? change(order) : order));
-
-const later = (order: Fields): Fields => ({ ...order, until: (order.until ?? 0) + 3_600_000 });
+const { params, results, rows, entries, texts, isLive, command, later } = spoil;
 
 const line: Broken[] = [
   {
@@ -270,6 +195,10 @@ const queue: Broken[] = [
 
 const sleep: Broken[] = [
   {
+    check: 'a question for a box that sleeps is refused as away, and for no box as not found',
+    toBox: () => (message) => ({ ...message, to: undefined }),
+  },
+  {
     check: 'an app hears when a box goes away and when it wakes',
     toApp: () => (message) =>
       isLive(message, 'boxes') && message.data?.['awake'] === true ? undefined : message,
@@ -288,6 +217,38 @@ const sleep: Broken[] = [
   },
 ];
 
+const live: Broken[] = [
+  {
+    check: 'a changed row of the list goes whole to every app',
+    toApp: () => (message) => (isLive(message, 'session') ? undefined : message),
+  },
+  {
+    check: 'the queue is beside the end of a session, in the order it will run',
+    toApp: results(({ queue: waiting, ...result }) =>
+      Array.isArray(waiting) ? { ...result, queue: waiting.toReversed() } : result,
+    ),
+  },
+  {
+    check: 'the order of the queue goes to who has the session open',
+    toApp: () => (message) => (isLive(message, 'queue') ? undefined : message),
+  },
+  {
+    check: 'an app that has left a session is not told what is written there',
+    toBox: params('session.leave', () => ({ session: `${network.harbour}-guide` })),
+  },
+];
+
+const details: Broken[] = [
+  {
+    check: 'a text too long for the log is cut there, and can be fetched whole',
+    toApp: results((result) => (result['size'] === undefined ? result : { ...result, size: 1 })),
+  },
+  {
+    check: 'a detail that is not there is not found',
+    toBox: params('detail.get', () => ({})),
+  },
+];
+
 export const brokenVersions: readonly Broken[] = [
   ...line,
   ...lists,
@@ -297,4 +258,6 @@ export const brokenVersions: readonly Broken[] = [
   ...turns,
   ...queue,
   ...sleep,
+  ...live,
+  ...details,
 ];

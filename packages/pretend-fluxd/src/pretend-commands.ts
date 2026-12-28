@@ -2,6 +2,7 @@ import type { Command, CommandArgs, CommandResult, QueueItem, Requests } from '@
 import { commands, features, ids } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
+import { LongTexts } from './long-texts.ts';
 import { network } from './network.ts';
 import type { Draft, PretendLog } from './pretend-log.ts';
 import type { PretendPresence } from './pretend-presence.ts';
@@ -19,7 +20,8 @@ export interface CommandParts {
 
 // What a command comes to: entries that are written in one go with its result.
 interface Outcome {
-  state: 'done' | 'refused';
+  // `started`: the result comes later, by itself.
+  state: 'started' | 'done' | 'refused';
   code?: string;
   answer?: unknown;
   drafts?: Draft[];
@@ -33,19 +35,25 @@ type Order = Requests['command.send']['params'];
 
 // Takes commands, and does those for a box that is awake (2-messages-versions, 2.5 and 3.2).
 export class PretendCommands {
+  readonly long = new LongTexts();
   readonly #parts: CommandParts;
 
   constructor(parts: CommandParts) {
     this.#parts = parts;
   }
 
-  // Gives back the text of the result if there is one already. A repeat is not written again.
+  // Whether it fits in the log.
+  takes(order: Order): boolean {
+    return this.#parts.log.takes(PretendCommands.#entry(order));
+  }
+
+  // Gives back the text of the newest result if there is one already. A repeat is not written again.
   accept(order: Order): string | undefined {
     const known = this.#parts.log
       .all()
       .some((one) => one.kind === 'command' && one.body.id === order.id);
     if (known) return this.#result(order.id)?.text;
-    this.#parts.write([{ kind: 'command', body: { ...order, by: `app:${network.app}` } }]);
+    this.#parts.write([PretendCommands.#entry(order)]);
     this.#parts.clock.after(0, () => {
       this.#act(order);
     });
@@ -60,11 +68,15 @@ export class PretendCommands {
     for (const command of waiting) this.#act(command);
   }
 
+  static #entry(order: Order): Draft {
+    return { kind: 'command', body: { ...order, by: `app:${network.app}` } };
+  }
+
   #result(id: string): { text: string; body: CommandResult } | undefined {
     return this.#parts.log
       .all()
       .flatMap((one) => (one.kind === 'command.result' ? [one] : []))
-      .find(({ body }) => body.id === id);
+      .findLast(({ body }) => body.id === id);
   }
 
   // Whether somebody has withdrawn it. One that slept sees that before it starts.
@@ -98,11 +110,13 @@ export class PretendCommands {
     if (name === 'session.open' && commands.understands(name, args))
       return this.#open(id, to, args);
     if (name === 'cancel' && commands.understands(name, args)) return this.#cancel(to, args);
-    if (!this.#parts.sessions.has(to)) return refused('not_possible');
+    const { sessions } = this.#parts;
+    if (!sessions.has(to) || sessions.isDeleted(to)) return refused('not_possible');
     if (name === 'session.send' && commands.understands(name, args)) {
       return this.#send(id, to, args);
     }
-    if (name === 'session.stop' && commands.understands(name, args)) return this.#stop(to, args);
+    if (name === 'session.stop' && commands.understands(name, args))
+      return this.#stop(id, to, args);
     if (name === 'session.continue' && commands.understands(name, args))
       return this.#continue(id, to);
     if (name === 'task.stop' && commands.understands(name, args)) return this.#stopTask(to, args);
@@ -149,10 +163,13 @@ export class PretendCommands {
   }
 
   // Names its turn, so it cannot stop a later one.
-  #stop(session: string, { turn }: CommandArgs['session.stop']): Outcome {
-    const { runner } = this.#parts;
-    if (runner.turn(session)?.id !== turn) return refused('not_possible');
-    return { state: 'done', drafts: runner.stop(session) };
+  #stop(id: string, session: string, { turn }: CommandArgs['session.stop']): Outcome {
+    const { runner, sessions } = this.#parts;
+    const running = runner.turn(session);
+    if (running?.id !== turn || !running.takesSteers()) return refused('not_possible');
+    const { box } = sessions.owner(session);
+    const done: Draft = { kind: 'command.result', box, body: { id, state: 'done', code: null } };
+    return { state: 'started', drafts: runner.stop(session, [done]) };
   }
 
   // "Go on?" and "Try again".
@@ -214,7 +231,7 @@ export class PretendCommands {
       if (item === undefined) return refused('not_possible');
       return {
         state: 'done',
-        drafts: runner.now(session, item),
+        drafts: runner.sendNow(session, item),
         after: () => {
           runner.next(session);
         },

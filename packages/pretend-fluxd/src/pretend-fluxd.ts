@@ -45,6 +45,7 @@ class Box {
   readonly #runner: PretendRunner;
   readonly #commands: PretendCommands;
   #isBehind = false;
+  readonly #sessions: PretendSessions;
 
   constructor({ clock = clocks.real, pace = 60, delay = 0, partSize = 200_000 }: PretendOptions) {
     const log = new PretendLog(network.harbour, clock);
@@ -53,6 +54,7 @@ class Box {
     const sessions = new PretendSessions(log);
     const presence = new PretendPresence(clock);
     this.#presence = presence;
+    this.#sessions = sessions;
     const { write } = this;
     const runner = new PretendRunner({
       sessions,
@@ -78,8 +80,8 @@ class Box {
       presence,
       partSize,
       isBehind: () => this.#isBehind,
-      toAll: (entries) => {
-        this.apps.toAll('entries', { entries });
+      toAll: (entries, session) => {
+        this.#toAll(entries, session === undefined ? [] : [session]);
       },
     });
     this.apps = new PretendApps({
@@ -94,10 +96,31 @@ class Box {
     }
   }
 
-  // First the log, then every app that is connected (1-log, 3.1).
+  // First the log, then every app that is connected (1-log, 3.1). A queue whose order or set has
+  // changed goes after the entries that changed it, to those that have the session open.
   readonly write = (drafts: readonly Draft[]): void => {
-    this.apps.toAll('entries', { entries: this.#log.write(drafts) });
+    const about = drafts.flatMap(({ session }) => (session === undefined ? [] : [session]));
+    const sessions = [...new Set(about)];
+    const before = new Map(sessions.map((session) => [session, this.#queueOf(session).join(' ')]));
+    this.#toAll(this.#log.write(drafts), sessions);
+    for (const session of sessions) {
+      const queued = this.#queueOf(session);
+      if (queued.join(' ') !== before.get(session)) {
+        this.apps.toOpened('queue', { session, ids: queued });
+      }
+    }
   };
+
+  #queueOf(session: string): string[] {
+    return this.#sessions.waiting(session).map(({ body }) => body.id);
+  }
+
+  // The entries, and the new row of each session they are about.
+  #toAll(entries: string[], about: readonly string[]): void {
+    const rows = about.flatMap((session) => this.#sessions.row(session));
+    this.apps.toAll('entries', { entries });
+    for (const row of rows) this.apps.toAll('session', row);
+  }
 
   readonly behind = (isBehind: boolean): void => {
     this.#isBehind = isBehind;

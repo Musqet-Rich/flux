@@ -48,6 +48,25 @@ const pause = async (milliseconds: number): Promise<void> => {
 export const sleepChecks: readonly SharedCheck[] = [
   sharedCheck(
     {
+      section: '2-messages-versions, 2.3',
+      name: 'a question for a box that sleeps is refused as away, and for no box as not found',
+      needs,
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const sleeper = sleeperOf(bench);
+      await asleep(app, sleeper);
+      const params = { sort: 'text', id: crypto.randomUUID(), from: 0 };
+      const { code } = await app.refusal('detail.get', params, sleeper.box);
+      must(code === 'away', `the code is away, and not ${code}`);
+      const nobody = `${'x'.repeat(22)}-${crypto.randomUUID()}`;
+      const other = await app.refusal('detail.get', params, nobody);
+      must(other.code === 'not_found', `the code is not_found, and not ${other.code}`);
+    },
+  ),
+
+  sharedCheck(
+    {
       section: '2-messages-versions, 2.4',
       name: 'an app hears when a box goes away and when it wakes',
       needs,

@@ -1,23 +1,32 @@
-import type { Entry, Hole, Requests, TopicData } from '@flux/protocol';
-import { entry } from '@flux/protocol';
+import type { Entry, Hole, QueueItem, Requests, TopicData } from '@flux/protocol';
+import { entry, entryKinds } from '@flux/protocol';
 
-import type { AskError } from './ask-error.ts';
+import { AskError } from './ask-error.ts';
 import type { Asker } from './asker.ts';
 import type { LiveTurn, ToolCall } from './live-turn.ts';
 import { liveTurn } from './live-turn.ts';
 import type { SessionEntries } from './session-entries.ts';
 import { sessionEntries } from './session-entries.ts';
+import type { SessionQueue } from './session-queue.ts';
+import { sessionQueue } from './session-queue.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
 
 export interface SessionView extends LiveTurn {
-  // `loading`: nothing to show yet. `ready`: all there is. `catching_up`: the line broke, or the box
-  // holds less than we have seen; what is shown is right but may lack the newest. `failed`: the
-  // box refused, with this code; it is asked again when a line next comes up.
+  // `loading`: nothing to show yet. `ready`: all there is. `catching_up`: the line broke, the box
+  // holds less than we have seen, or a queued message has to be fetched; what is shown is right but may lack the newest. `failed`: the
+  // box refused, with this code; it is asked again when a line next comes up. Also with `closed`,
+  // once the whole connection is.
   state: 'loading' | 'ready' | 'catching_up' | 'failed';
   code?: string | undefined;
   entries: readonly Entry[];
+  // What waits or is held, in the order it will run, as the box gives it. Part of it may have been written before the
+  // first of `entries`.
+  queue: readonly QueueItem[];
+  // Whether there are more before the first one.
   older: boolean;
+  // While they are asked for, or after that did not work: then `loadOlder` tries again.
+  olderPage?: 'loading' | 'failed' | undefined;
 }
 
 export interface SessionFeed extends Watched<SessionView> {
@@ -41,14 +50,17 @@ const readAll = (texts: readonly string[]): (Entry | Hole)[] =>
 // and after a break everything since what was seen. The app's copy is only a cache.
 export class LiveSession {
   readonly #asker: Asker;
-  readonly #session: string;
+  readonly session: string;
   readonly view: Watchable<SessionView> = watched<SessionView>({
     state: 'loading',
     entries: [],
+    queue: [],
     older: false,
     tools: [],
   });
   #held: SessionEntries | undefined;
+  #queue: SessionQueue | undefined;
+  readonly #askedFor = new Set<string>();
   // The highest number of each log up to which `held` lacks nothing of this session.
   #seen: Record<string, number> = {};
   // What came live while a page was on its way. It is used after the page, in the same order.
@@ -59,10 +71,11 @@ export class LiveSession {
   #again: ReturnType<typeof setTimeout> | undefined;
   #dropPage: (() => void) | undefined;
   #dropOlder: (() => void) | undefined;
+  #olderPage: SessionView['olderPage'];
 
   constructor(asker: Asker, session: string) {
     this.#asker = asker;
-    this.#session = session;
+    this.session = session;
   }
 
   // The line is up. Also used to ask again.
@@ -72,7 +85,7 @@ export class LiveSession {
     this.#dropPage = this.#asker.ask({
       method: 'session.page',
       params: {
-        session: this.#session,
+        session: this.session,
         seen: { ...this.#seen },
         ...(this.#held === undefined ? {} : { newer: true }),
       },
@@ -97,24 +110,38 @@ export class LiveSession {
     this.#drop();
   }
 
+  // There will be no line any more.
+  end(): void {
+    this.#stopAsking();
+    this.#dropOlder?.();
+    this.#olderPage = undefined;
+    this.#live = liveTurn.none;
+    this.#show('failed', 'closed');
+  }
+
   loadOlder(): void {
     const before = this.#held?.first();
     if (this.#held?.older() !== true || before === undefined || this.#dropOlder) return;
     const { log, seq } = before;
+    this.#olderPage = 'loading';
     this.#dropOlder = this.#asker.ask({
       method: 'session.page',
-      params: { session: this.#session, seen: { ...this.#seen }, before: { log, seq } },
+      params: { session: this.session, seen: { ...this.#seen }, before: { log, seq } },
       answered: ({ entries, older }) => {
         this.#dropOlder = undefined;
+        this.#olderPage = undefined;
         this.#held?.addBefore(this.#mine(readAll(entries)), older);
         this.#show(this.view.now().state);
       },
       failed: ({ code }) => {
         this.#dropOlder = undefined;
+        this.#olderPage = 'failed';
+        this.#show(this.view.now().state);
         // It holds less than we have seen, so what is held needs looking at first.
         if (code === 'behind') this.load();
       },
     });
+    this.#show(this.view.now().state);
   }
 
   // Entries of every session come by, as they arrive.
@@ -127,20 +154,31 @@ export class LiveSession {
   }
 
   stream(data: TopicData['stream']): void {
-    if (data.session !== this.#session) return;
+    if (data.session !== this.session) return;
     this.#whenLoaded(() => {
       this.#live = liveTurn.wrote(this.#live, data);
     });
   }
 
+  // The running order. The page on its way brings a newer one.
+  queue({ session, ids }: TopicData['queue']): void {
+    if (session !== this.session || this.#early !== undefined) return;
+    this.#queue?.order(ids);
+    this.#current();
+  }
+
   tool(data: ToolCall): void {
-    if (data.session !== this.#session) return;
+    if (data.session !== this.session) return;
     this.#whenLoaded(() => {
       this.#live = liveTurn.used(this.#live, data);
     });
   }
 
-  #loaded({ entries: texts, seen, older }: Page): void {
+  #loaded({ entries: texts, queue, seen, older }: Page): void {
+    if (queue === undefined) {
+      this.#failed(AskError.own('bad_answer', 'a page came without its queue'));
+      return;
+    }
     if (this.#held !== undefined && older) {
       // More than a page of new ones, so there may be a gap: start at the end again.
       this.#drop();
@@ -148,6 +186,9 @@ export class LiveSession {
       return;
     }
     const entries = this.#mine(readAll(texts));
+    this.#queue = sessionQueue(this.#mine(readAll(queue)));
+    // Those that are over are in it too, so that nothing older brings them back.
+    this.#queue.add(entries);
     if (this.#held === undefined) this.#held = sessionEntries(entries, older);
     else this.#take(entries);
     for (const [log, last] of Object.entries(seen)) this.#sawUpTo(log, last);
@@ -155,7 +196,7 @@ export class LiveSession {
     const early = this.#early ?? [];
     this.#early = undefined;
     for (const use of early) use();
-    this.#show('ready');
+    this.#current();
   }
 
   #failed({ code }: AskError): void {
@@ -188,16 +229,31 @@ export class LiveSession {
       return;
     }
     use();
-    this.#show('ready');
+    this.#current();
+  }
+
+  // Up to date, unless the queue names a message we never got: only a page brings that. One that a
+  // page was asked for once is not worth another, as we cannot read it.
+  #current(): void {
+    const missing = this.#queue?.missing().filter((id) => !this.#askedFor.has(id)) ?? [];
+    if (missing.length === 0) {
+      this.#show('ready');
+      return;
+    }
+    for (const id of missing) this.#askedFor.add(id);
+    this.#show('catching_up');
+    this.load();
   }
 
   #take(own: readonly (Entry | Hole)[]): void {
     this.#held?.add(own);
+    this.#queue?.add(own);
     for (const one of own) {
       if (one.type === 'hole') continue;
       this.#sawUpTo(one.log, one.seq);
-      if (one.kind === 'msg.agent') this.#live = liveTurn.pieceEnded(this.#live);
-      if (one.kind === 'turn.ended') this.#live = liveTurn.none;
+      if (!entryKinds.understands(one)) continue;
+      if (one.kind === 'msg.agent') this.#live = liveTurn.pieceEnded(this.#live, one.body.turn);
+      if (one.kind === 'turn.ended') this.#live = liveTurn.turnEnded(this.#live, one.body.turn);
     }
   }
 
@@ -207,7 +263,7 @@ export class LiveSession {
 
   // A hole does not say of which session it was.
   #mine(entries: readonly (Entry | Hole)[]): (Entry | Hole)[] {
-    return entries.filter((one) => one.type === 'hole' || one.session === this.#session);
+    return entries.filter((one) => one.type === 'hole' || one.session === this.session);
   }
 
   #show(state: SessionView['state'], code?: string): void {
@@ -215,17 +271,21 @@ export class LiveSession {
       state,
       ...(code === undefined ? {} : { code }),
       entries: this.#held?.list() ?? [],
+      queue: this.#queue?.list() ?? [],
       older: this.#held?.older() ?? false,
+      ...(this.#olderPage === undefined ? {} : { olderPage: this.#olderPage }),
       ...this.#live,
     });
   }
 
   #drop(): void {
     this.#held = undefined;
+    this.#queue = undefined;
     this.#seen = {};
     this.#behindSince = undefined;
     this.#dropOlder?.();
     this.#dropOlder = undefined;
+    this.#olderPage = undefined;
   }
 
   #stopAsking(): void {

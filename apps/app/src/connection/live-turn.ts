@@ -30,11 +30,19 @@ const used = (live: LiveTurn, tool: ToolCall): LiveTurn => {
   return { ...live, tools };
 };
 
-const pieceEnded = (live: LiveTurn): LiveTurn => ({ ...live, writing: undefined });
+// An entry copied late may be of a turn long over, and says nothing about the one that runs.
+const pieceEnded = (live: LiveTurn, turn: string): LiveTurn =>
+  live.writing?.turn === turn ? { ...live, writing: undefined } : live;
+
+const turnEnded = (live: LiveTurn, turn: string): LiveTurn => ({
+  ...pieceEnded(live, turn),
+  tools: live.tools.filter((tool) => tool.turn !== turn),
+});
 
 export const liveTurn: {
   none: LiveTurn;
   wrote: typeof wrote;
   used: typeof used;
   pieceEnded: typeof pieceEnded;
-} = { none, wrote, used, pieceEnded };
+  turnEnded: typeof turnEnded;
+} = { none, wrote, used, pieceEnded, turnEnded };

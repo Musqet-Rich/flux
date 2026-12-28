@@ -10,7 +10,9 @@ const given = (app: CheckApp, session: string): string[] =>
   app.bodies('msg.user', session).map(({ text }) => text);
 
 const stop = async (app: CheckApp, session: string, turn: string): Promise<void> => {
-  await app.done(session, 'session.stop', { turn });
+  const id = await app.done(session, 'session.stop', { turn });
+  const states = app.bodies('command.result').flatMap((one) => (one.id === id ? [one.state] : []));
+  must(states.join() === 'started,done', 'a stop has started, and is done with the turn');
   await app.rest(session, 1);
 };
 

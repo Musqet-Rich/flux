@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
-
 import type { Agent, AgentFeatures, SignInFound } from './agent.ts';
+import { AgentGoneError } from './agent-gone-error.ts';
 import { NoHistoryError } from './no-history-error.ts';
 import { NoSignInAnswerError } from './no-sign-in-answer-error.ts';
 import type { Script, ScriptedOptions } from './script.ts';
@@ -33,12 +32,12 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
         : Promise.resolve(found);
     },
     start: (start) => {
-      const id = start.resume ?? randomUUID();
+      const { session: id, resume = false } = start;
       if (running.has(id)) return Promise.reject(new SessionRunningError(id));
       const known = histories.get(id);
-      if (start.resume !== undefined && known === undefined) {
-        return Promise.reject(new NoHistoryError(id));
-      }
+      if (resume && !known) return Promise.reject(new NoHistoryError(id));
+      // A real agent refuses to begin a session it already has.
+      if (!resume && known) return Promise.reject(new AgentGoneError());
       const read = known ?? new Set<string>();
       histories.set(id, read);
       running.add(id);
@@ -51,7 +50,7 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
     },
     history: ({ session }) => {
       const read = histories.get(session);
-      return Promise.resolve(read && { read: new Set(read) });
+      return Promise.resolve(read && { read: new Set(read), doubtful: false });
     },
     renewHistory: () => Promise.resolve(),
   };
