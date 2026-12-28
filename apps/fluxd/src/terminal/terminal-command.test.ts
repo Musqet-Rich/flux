@@ -1,0 +1,30 @@
+import { expect, test } from 'vitest';
+
+import { terminalCommand } from './terminal-command.ts';
+
+const id = 'A'.repeat(22);
+
+test.each([
+  [['pair'], { type: 'pair', member: 'app' }],
+  [['pair', 'app'], { type: 'pair', member: 'app' }],
+  [['pair', 'box'], { type: 'pair', member: 'full' }],
+  [['pair', 'limited'], { type: 'pair', member: 'limited' }],
+  [['members'], { type: 'members' }],
+  [['members', 'remove', id], { type: 'remove', id }],
+])('%j is a command', (args, command) => {
+  expect(terminalCommand(args)).toEqual(command);
+});
+
+test.each([
+  [[]],
+  [['']],
+  [['help']],
+  [['pair', 'full']],
+  [['pair', 'app', 'box']],
+  [['members', 'remove']],
+  [['members', 'remove', id.slice(1)]],
+  [['members', 'remove', id, id]],
+  [['members', id]],
+])('%j is none', (args) => {
+  expect(terminalCommand(args)).toBeUndefined();
+});
