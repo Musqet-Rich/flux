@@ -1,0 +1,245 @@
+# 2. Messages and versions
+
+Status: settled design, 28 December 2026. Marked points are still untested where the mark says so. Marks: **[proved]** tested here, **[V2]** read in V2's code or records, **[docs]** read in a product's documentation, **[assumed]** none of these.
+
+## 1. What this settles
+
+1. Four frames carry everything between an app and a box, and between two boxes.
+2. Work for an agent or a box is a command: an entry in the log, done once however often it is sent, that survives sleep. Reading is a request, and needs the box awake.
+3. Any 3.x talks to any 3.x. Within 3.x we only add. Each side lists its features, and a command names the features it relies on.
+4. An older box keeps and passes on entries it does not understand, byte for byte. After an update it reads them properly.
+5. App, relay and fluxd can be updated in any order. Release candidates and V2 run beside each other with nothing shared.
+
+## 2. Records and states
+
+### 2.1 Layers
+
+| Layer                                                                         | Who reads it        | Within 3.x                              |
+| ----------------------------------------------------------------------------- | ------------------- | --------------------------------------- |
+| Relay envelope (2.2)                                                          | the relay           | Frozen, as listed below                 |
+| Handshake, encryption, pairing, member records (3-security, 2.3, 2.4 and 3.1) | the two ends        | Frozen, as listed below                 |
+| Frames (2.3)                                                                  | the two ends        | Fields, methods and topics may be added |
+| Entries (1-log, 2.2)                                                          | everyone, for years | Kinds and fields may be added           |
+
+**Frozen at 3.0. Those marked "now or never" cannot be added later, because a 3.0 box or relay would not obey them.**
+
+1. The room's name and address (`/v3/<room>`), joining, `prove`, `drop`, guest numbers, and 1 MiB per frame.
+2. **Now or never: text messages at the relay are control, binary ones are data. Relay, hosts and guests ignore a control message they do not know.** One that has a `type` is read by its `type` alone, whatever other fields it carries.
+3. The handshake, the encryption, and pairing (link, proof and six digits), under one version number of their own. The handshake's hello carries it, and a box answers another version with its own, as V2 does. So a flaw can be mended.
+   - Both hellos may be up to 65,536 bytes. Every later hello stays a JSON record no longer than that, with a whole number `v`, so that an old side can always read the version and answer with its own.
+   - In a pairing link, whatever follows a second dot is ignored, so a later link can carry more.
+4. Member records come first on every connection, and a `remove` wins. A `remove` needs only its id: a bad or missing time does not undo it.
+5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.** An `add` may carry a `name` (3-security, 2.4). One that is missing or unusable never makes the record invalid.
+6. `needs` on a command (2.5). A malformed one is refused as `unsupported`.
+7. **Now or never: one setting `required/<feature>` for each required feature (2.6). Its value is yes or no; only yes counts.** A box that lacks one runs no sessions.
+8. **Now or never: a hole may stand for any entry, and is passed on** (1-log, 2.4), not only for those of a deleted session.
+9. **Now or never: a member type that a box does not know counts as Limited** (3-security, 2.1).
+10. How a box finds, checks and unpacks a release (3.4). Otherwise a 3.0 box could no longer update itself.
+11. **Now or never: whoever writes a new version of a value copies into it, unchanged, every field of the one it replaces that it does not know.** `value.set` carries only the fields that change.
+    - A field is any named part at any depth. In a list of records, an item that stays keeps all its fields, and an item of an unknown sort stays too. Two items are the same if their ids match, when both have one, and otherwise if their names match. So every record in a list has a text id, or a name that is unique in that list.
+    - In `value.set` a list is sent whole and replaces the old one; the app has kept the items it does not know, and the unknown fields of the others. So the box adds nothing to that list, and an item missing from it is removed.
+    - A field is removed only by writing it as `null`. Leaving it out, or leaving it undefined in the program, means "I do not know it". A setting written as `null` is back at its default.
+    - A box writes its own `box.info` afresh and carries nothing over.
+
+**Not frozen:** every other number, such as guests per room, connections a minute, and the 30 and 75 seconds.
+
+### 2.2 Relay envelope
+
+Each box has a room, at `/v3/<room>` on the relay, and is its host. Apps and other boxes join as guests. Control messages are text, data is binary.
+
+| Message          | Shape                                                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guest joins      | `{v:3, role:"guest"}`                                                                                                                                                                                                           |
+| Host joins       | `{v:3, role:"host", key}`, its public key. The relay checks that it hashes to the room's name and answers `{prove: <one-time X25519 key>}`. The host replies with an HMAC of the room's name under the secret the two keys give |
+| Answer to either | `{ok:true}` or `{ok:false, error}`                                                                                                                                                                                              |
+| Relay to guests  | `host_joined`, `host_left`, `no_host`                                                                                                                                                                                           |
+| Relay to host    | `guest_joined`, `guest_left`, with a guest number                                                                                                                                                                               |
+| Host to relay    | `drop`, with a guest number                                                                                                                                                                                                     |
+| Data             | guest side: the sealed frame. Host side: guest number (4 bytes), then the sealed frame                                                                                                                                          |
+
+What changed from V2, and why:
+
+1. **The host proves its key**, needed for (a) and (b) of 3-security, 1. V2's relay remembers the first token it sees for a room, so after a relay restart anyone who knows a sleeping box's room can take it. Now nobody can, and the relay stores nothing.
+2. **Guest numbers.** Not for security. V2 sends everything the host says to every guest, so copying 200 MB to a new box would also go to the phone.
+3. **`drop`**, needed for (a) and (b). A box can throw out a guest. It does so to strangers who have not shown who they are in 10 seconds, to removed members, and to limited members, which never join a room.
+
+Limits: 1 MiB per frame, 32 guests per room and at most 16 of them from one address, 30 new connections a minute per address. **An IPv6 address counts as its /64 block,** since one machine usually has all of it. So one machine cannot fill a room and shut the phone out.
+
+### 2.3 Frames, and the seam for a pretend fluxd
+
+JSON inside the encrypted channel. Member records are exchanged first, by the layer below (3-security, 2.4).
+
+| Frame   | Fields                                                                                         | Use                                                                                                                                                                                                                                                                                                                                                     |
+| ------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello` | `version`, `features`, `clock`                                                                 | first, both ways                                                                                                                                                                                                                                                                                                                                        |
+| `req`   | `id`, `method`, `params`, `to` (a box or a session, if not for the box connected to)           | ask                                                                                                                                                                                                                                                                                                                                                     |
+| `res`   | `id`, `ok`, `result` or `error {code, text}`, `more`; a `newer` refusal also has `entry` (3.3) | answer, in parts if large                                                                                                                                                                                                                                                                                                                               |
+| `live`  | `topic`, `data`                                                                                | no answer expected: new entries (`entries`), a box that woke or went away (`boxes`: the same row as in `values.list`, 2.4), streaming text, a tool call of the running turn (`tool`: `running`, then `done` or `failed`; afterwards it is a detail, `detail.get`), box stats (processor and memory as 1 and 5 minute averages, and disk), copy progress |
+
+- An app that opens a session in mid-turn is first sent the piece being written, from 0, and the tools that are running.
+- An unknown frame, topic or field is ignored. An unknown method gets `error: unsupported`.
+- Each side sends something at least every 30 seconds, and gives up on 75 seconds of silence **[V2's times]**.
+- `to` is passed on once: app, connected box, owner. Never further.
+
+**The seam.** The rest of the app knows a connection by five operations only: open, send a frame, a frame arrived, closed, and one **member action** (add or remove a device or box).
+
+| Above it, always the same code                                                                              | Below it, one of two, chosen when the app is built                                                   |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Every other screen, `hello`, the list and pages, commands, sending again, what is shown while a box is away | **Real:** relay, choice of box, handshake, encryption, keys, member records, pairing and its screens |
+|                                                                                                             | **Pretend:** a small fluxd inside the page with made-up data. It offers no member actions            |
+
+- What the pretend one cannot do is missing from its `features`, so it is hidden like anything an old box lacks.
+- **One set of tests, frames in and frames out, runs against both the pretend and the real fluxd at every release.**
+- It exists from stage 1. It can be told to be slow, to close, to be behind, or to show a sleeping box. The public demo is this build (3-security, 3.9).
+
+### 2.4 Requests
+
+| Method                                    | From                          | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `log.have`, `log.page`                    | full box                      | copying (1-log, 3.2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `sessions.list`, `session.page`, `search` | app                           | 1-log, 3.3                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `detail.get`                              | app, full box                 | tool details, an attachment, a move pack by its move id; in parts, can be resumed                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `files.*`, `diff.*`, `box.*`              | app                           | views of one box                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `terminal.*`                              | app                           | a terminal on one box. **Input is never sent again by itself.** After a break the app says "not sure this arrived"                                                                                                                                                                                                                                                                                                                                                                  |
+| `command.send`                            | app                           | hand in a command (3.2)                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `values.list`                             | app                           | the values in force that are not about a session. `entries`: the exact entries (settings, accounts, `account.state`, `account.using`, `box.info`, required features), in parts if large. `boxes`: `{box, awake, last}` for each member box; `last` is the last contact as this box knows it, left out if unknown. Changes then come live, by `entries` and `boxes` (2.3)                                                                                                            |
+| `value.set`                               | app                           | change a value (3.3); carries the `stamp` of the value the app saw                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `give`                                    | full box, to a limited member | what it needs, since it may not ask: commands, attachments, settings (those marked in 4-session-life, 3.8: model, effort and agent instructions among them, notifications and theme not), the list of full boxes **and what was removed**, the spending and the month it is for, deletions and marks that concern it (3-security, 3.5), and its own entries that it lost. The field `complete` says "that is everything", and is sent once per connection, after the first full set |
+
+A page or part is at most 256 KB, one at a time per log or file, so chat is never stuck behind a copy.
+An attachment goes to the owner, or to the connected box if the owner is asleep or limited. That box keeps it until the owner has it.
+
+### 2.5 Commands
+
+A `command` entry, in the log of the box that accepted it:
+
+| Field          | Meaning                                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | random, made by the asker before the first try                                                                                                                                                                  |
+| `to`           | a session, or a box if it is about none. **For a session, its owner acts on it**, whoever that is when the command is read. `take` goes to the box that is to take over                                         |
+| `name`, `args` | what to do                                                                                                                                                                                                      |
+| `needs`        | names of the features it relies on. A box that lacks one refuses it, and so does any box if the field is malformed, as `unsupported`. In 3.0 already, because a 3.0 box would ignore the field if it came later |
+| `by`           | `app:<id>`, or `session:<id>` with its `term`. Filled in by the accepting box, never taken from the asker                                                                                                       |
+| `until`        | must not be started after this                                                                                                                                                                                  |
+
+A `command.result` entry, in the log of the box that acted on it:
+
+| State     | Meaning                                                                                                              |
+| --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `started` | begun; it touches files or processes                                                                                 |
+| `done`    | finished, with any answer: for `session.open` the id of the new session, for a cancel whether it came in time        |
+| `refused` | nothing was changed. Code: `unsupported`, `expired`, `cancelled`, `not_allowed`, `not_possible`                      |
+| `failed`  | tried, did not work, with the reason as a code. `interrupted`: fluxd went down part-way. Never tried again by itself |
+
+`until` by type: `stop`, 2 minutes. Anything else that acts on a box or worktree, 10 minutes. A manager's order, 24 hours (6-director). An update, and the operator's message (steer or queue), new session or `session.model`, 7 days; the app shows "waiting for (box)" with a cancel button.
+
+**`session.model`** changes the model or effort of an open session. It carries `model` and `effort`, each optional; `null` goes back to the default. It holds from the next turn. It waits as long as a message does, 24 hours from a manager, so it never runs out before one sent with it.
+
+### 2.6 Features and unknown things
+
+`features` is a list of names. The same list, the version, the box's direct addresses and its relays are in its `box.info` entry, so a sleeping box's features are known too.
+
+| Case                                                  | Rule                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unknown kind                                          | Kept as the exact text received and copied on. No effect. In a session it shows as "something newer happened here, update (box)"                                                                                                                                                                                                  |
+| Unknown field                                         | Kept, passed on, ignored. Copied into the next version of a value (2.1, item 11)                                                                                                                                                                                                                                                  |
+| A value whose newest entry this box cannot understand | It uses the newest one it does understand, and the app shows "update (box)". So a setting with a choice it does not know stays as it last understood it, or at the default if there is none. A limited member goes by the values it was given. An app that is given a choice it does not know uses the default and shows "reload" |
+| Known kind, senseless body                            | Kept and passed on, not used, counted on the box's page                                                                                                                                                                                                                                                                           |
+
+**The rule for adding to 3.x:** an older box that ignores the new thing must still be right, only less informed. A field added to a value must also still be right when an older box carries it along unchanged. What cannot meet that has two gates:
+
+1. **Something new is asked of a box:** `needs` in the command, checked by whoever ends up acting on it. The app also hides or greys what a box lacks.
+2. **Something new changes how shared entries are read:** it may not be written until every member box lists the feature. New values of a session's `doing` (3.0 has those in 4-session-life, 2.1) or of how a turn ended fall under this gate. The first box to use the feature sets `required/<feature>` to yes; no withdraws it. One setting each, so that two boxes starting two features while apart lose neither. **A box that lacks a required feature runs no sessions and says "update me".** So a box that is put back, or joins later with an old version, cannot misread who owns what. This check too is in 3.0, and these settings are sent to limited members.
+
+No 3.x release may remove or rename a kind, field, method or state, change what one means, or make an optional field required.
+
+## 3. Flows
+
+### 3.1 Connecting
+
+**App.** It tries the box it used last, then the others in turn. The relay says at once if a host is away. If a box goes to sleep, the same again. The app shows what the first box gives it, but **sends nothing until it has member records from a second full box too,** or the relay has said that the others are away, or 5 seconds have passed. Otherwise a box that another device removed could still be given work. While only one box is awake the screen says "only (T) is awake". Reads in flight are asked again, commands and values are sent again.
+
+**Box to box.** A full box tries the direct addresses in the other's `box.info` and the relay at the same time, and keeps the direct connection if both come up. At the relay the box with the lower id joins the other's room. If the other is away it stays there, so that `host_joined` tells it the moment the other wakes. Direct addresses are tried again when a box's own network changes. A limited member never dials; full boxes dial it. After a start, a wake or a time offline comes the wait of 1-log, 3.2.
+
+### 3.2 A command
+
+1. The app makes the `id` and sends `command.send`.
+2. The connected box writes the `command` and answers "accepted".
+3. The entry reaches the owner like any other, at once if it is awake. For a limited member, a full box first checks `by` (is the sender still this session's manager, and did the sender's owner write it), because a limited member cannot know. It then hands over the command with `give`, and repeats this until there is a result.
+4. The owner checks, in this order: was it accepted by a box that is a member, and, if an app sent it, has that app not been removed; am I the owner; is there a result for this `id`; `needs`; cancelled; past `until`; allowed for `by`.
+5. **If the whole effect is entries,** they are written in one go with `done`. **If it touches files or processes,** `started` is written first, then `done` or `failed`.
+6. The result is copied back. The app shows it.
+
+| If it fails                                                            | Then                                                                                                                                                 |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before 2 is on disk                                                    | No answer; the app sends it again                                                                                                                    |
+| After 2, before the answer, or the accepting box falls asleep before 3 | The app sends it again, perhaps to another box, also when the target is awake and no result has come in 10 seconds. Two entries, one `id`, done once |
+| The owner sleeps                                                       | It waits until `until`. On waking the box first catches up (1-log, 3.2), so it sees a cancel or a new owner before it acts                           |
+| The owner crashes after `started`                                      | On restart it writes `failed`, code `interrupted`. A person or the Director looks                                                                    |
+| No result by `until`                                                   | The asker is told "no answer in time". A result that still arrives replaces that                                                                     |
+| The session changes owner                                              | After a hand-over the new owner has all results of the old one, and does the open commands. After a takeover messages are held (4-session-life, 3.7) |
+
+A **cancel** is a command with the first one's id. Whichever the owner writes first wins, and the result says which. Commands in one log are done in order. `until` is corrected by the difference last measured between the two boxes' clocks.
+
+### 3.3 A changed setting
+
+1. The app sends `value.set`: a setting, `setting/director` too; a session's mark; `session.deleted`, yes or no; an account's name or limit. The connected box writes the entry in its own log and answers. No command is needed, as no single box has to act.
+2. The entry goes to every connected box and app at once.
+3. A full box passes it to limited members with `give`, if it is one they need (3-security, 3.5).
+
+What each box then does with it, also one that was asleep, and what the app shows, is in 4-session-life, 3.8.
+
+If it fails here: no answer to 1, and the app sends it again. If a value newer than the one the app saw is in force, the box refuses with `newer` and sends that value's exact entry along as `entry`; the app shows it, so a late repeat cannot undo a newer choice. **Only a repeat of the same request is answered without writing.** It is known by the value in force being newer than the one the app saw, and the one the app sent. Choosing the same value again on purpose is a new choice and is written.
+
+### 3.4 Updating
+
+| Part          | How                                                                                                                                                                   | Meanwhile                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Relay and app | Whoever runs the relay redeploys one image, as in V2                                                                                                                  | Everyone reconnects in seconds. An open app goes on with its old code and offers "Reload" |
+| fluxd         | From the app: `box.update` to each box. It finds, checks and installs the signed release itself, waits for running turns, and restarts **[V2: ADR 0021, 0022, 0048]** | Other boxes go on. Its sessions carry on afterwards                                       |
+
+Any order works, because each pair only uses what both have. If the connected box is old and a newer one is awake, the app changes over. "Update all" sends each box its own command, sleeping ones too, with 7 days to live.
+
+**Flux runs Claude Code, and a release does not contain it.** fluxd runs the `claude` that the person installed on the box, unmodified, over JSON lines through a small client of our own. It fetches nothing. Much of that message format is not documented by Anthropic, so tests against recorded output fail when a message changes, each release names the versions of `claude` it was tested with, and fluxd checks at the start that what it needs is there. With an untested version the box's page says so. With no `claude`, or one that lacks something fluxd needs, the box starts no Claude turns and says why. How a release of Flux is found, checked and unpacked does not change (2.1, item 10).
+
+**An entry from the future** is stored as its exact text and handed on. When the box is updated, everything worked out from entries is rebuilt (1-log, 2.4) and the entry counts in its right place. It never acts late on an old command, because it refused that as `unsupported` at the time.
+
+**Going back** to an earlier 3.x is done from the box's terminal. Entries stay and the rest is rebuilt. The details file only gains tables and columns within 3.x.
+
+**Testing.** Each release runs against the first and the latest 3.x before it, both ways round, with a recorded log holding every kind ever released plus invented ones.
+
+### 3.5 Release candidates and V2
+
+|                                 | V2             | V3 candidates     | V3 released     |
+| ------------------------------- | -------------- | ----------------- | --------------- |
+| App and relay                   | `fluxagent.me` | `rc.fluxagent.me` | `fluxagent.me`  |
+| Box program                     | the V2 daemon  | `fluxd`           | `fluxd`         |
+| Data folder, port, service name | V2's           | its own           | the candidates' |
+
+- Both run on one machine. Two addresses keep the browser's storage and notifications apart. They share the agents' sign-ins and the repos, with different worktree folders and branch names.
+- **Before 3.0.0 the "only add" rule does not hold.** Candidates carry a number, `rcFormat`, in `hello`. If it differs, the two refuse each other and say which to update. A candidate that raises it starts with an empty log. The last ones before 3.0 must not raise it, so their data carries over.
+- A released box is never offered a candidate.
+
+**The setting `relays`** lists the addresses at which every box hosts its room. With two in it, a network can move from one to the other while boxes sleep. The steps of the move to `fluxagent.me` belong in the release notes.
+
+## 4. Known limits
+
+| Limit                                                                                                            | How likely                                  | Effect                                                                                | Why not fixed                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Only a limited member is awake                                                                                   | Common if every full box is one that sleeps | The app cannot connect, so the limited member cannot be managed                       | A limited member must not hold others' data. The help text advises one full box that is always on |
+| Two messages sent within seconds through two different boxes                                                     | Very rare                                   | They may arrive in the other order                                                    | Needs waiting rules for a case that needs a box to sleep in between                               |
+| A box's clock is put right while it sleeps                                                                       | Very rare                                   | One waiting command expires early or runs late                                        | Corrected at the next meeting                                                                     |
+| A long-sleeping old box holds back a gate 2 feature                                                              | Rare                                        | The feature waits, and the app names the box                                          | The operator can remove it                                                                        |
+| A limited member on the same network as the phone or other boxes uses up that address's connections at the relay | Rare                                        | Phone and boxes behind it cannot reach the relay; direct routes and mobile data go on | Put the limited member on another network                                                         |
+| A signed release that crashes at start                                                                           | Rare                                        | The box stays down until someone uses its terminal                                    | As in V2. An automatic way back can also undo a good release                                      |
+
+## 5. Left out on purpose
+
+- Deciding by version number. Only features count; the version is for people.
+- Turning entries from one version's shape into another's.
+- A second, faster way of delivering commands. The log is the fast way.
+- Direct connections from the phone. Binary formats.
+
+## 6. Open questions for the operator
+
+None.
