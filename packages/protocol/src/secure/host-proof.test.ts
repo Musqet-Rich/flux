@@ -37,6 +37,11 @@ const flip = (proof: string, at: number): string => {
   return base64url.encode(new Uint8Array(data.buffer));
 };
 
+const nextCharacter = (character: string): string => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  return alphabet.charAt(alphabet.indexOf(character) + 1);
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -70,6 +75,16 @@ test('the holder of the key is believed, once', async () => {
   const proof = await answered(own, question.prove);
   expect(await Promise.all([question.check(proof), question.check(proof)])).toEqual([true, false]);
   expect(await question.check(proof)).toBe(false);
+});
+
+test('no key that the relay makes for a question can be copied out', async () => {
+  const { own, room } = await makeHost();
+  const generate = vi.spyOn(crypto.subtle, 'generateKey');
+  const read = vi.spyOn(crypto.subtle, 'importKey');
+  await asked(room, own.publicKey);
+  expect(generate.mock.calls.map(([, copyable]) => copyable)).toEqual([false]);
+  const hmac = read.mock.calls.filter(([, , algorithm]) => typeof algorithm === 'object');
+  expect(hmac.map(([, , , copyable]) => copyable)).toEqual([false]);
 });
 
 test('there is one try for each question', async () => {
@@ -109,6 +124,8 @@ test.each<[string, (proof: string) => string]>([
   ['with its first bit changed', (proof) => flip(proof, 0)],
   ['with its last bit changed', (proof) => flip(proof, 31)],
   ['that is no base64url', () => '!'],
+  // The last character stands for four bits of the proof and two that are left over.
+  ['with a stray bit at the end', (proof) => proof.slice(0, -1) + nextCharacter(proof.slice(-1))],
   ['cut in half', (proof) => base64url.encode(base64url.decode(proof).slice(0, 16))],
 ])('a proof is refused %s', async (_, change) => {
   const { own, room } = await makeHost();
