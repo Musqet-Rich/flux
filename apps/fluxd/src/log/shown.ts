@@ -1,4 +1,5 @@
 import type { LogFile } from './log-file.ts';
+import { stored } from './stored.ts';
 
 // An entry that apps are given as it comes.
 export interface Shown {
@@ -14,7 +15,7 @@ export interface Shown {
 export const shown = (file: LogFile, log: string, after: number): Shown[] =>
   file
     .sql(
-      `SELECT f.kind, f.session, text FROM d_facts AS f JOIN entries USING (log, seq)
+      `SELECT log, seq, f.kind, f.session, text FROM d_facts AS f JOIN entries USING (log, seq)
        WHERE f.log = ? AND f.seq > ? AND substr(f.kind, 1, 5) <> 'push.' AND (
          (chat = 1 AND (f.session IS NOT NULL OR (counts = 1 AND known = 1)))
          OR EXISTS (SELECT 1 FROM d_in_force AS v
@@ -22,8 +23,8 @@ export const shown = (file: LogFile, log: string, after: number): Shown[] =>
        ) ORDER BY f.seq`,
     )
     .all(log, after)
-    .map(({ kind, session, text }) => ({
-      text: String(text),
-      kind: String(kind),
-      session: session === null ? undefined : String(session),
+    .map((row) => ({
+      text: stored.sound(row).text,
+      kind: String(row['kind']),
+      session: row['session'] === null ? undefined : String(row['session']),
     }));

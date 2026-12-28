@@ -98,7 +98,10 @@ export class Answers {
   #changed({ logs, sessions }: Change): void {
     const { store } = this.#options;
     const fresh = [...logs].flatMap((log) => {
-      const entries = store.shown(log, this.#given.get(log) ?? 0);
+      const last = this.#given.get(log);
+      const entries = store.shown(log, last ?? 0);
+      // If that found something damaged, this was called for that meanwhile, and has told of them.
+      if (this.#given.get(log) !== last) return [];
       this.#given.set(log, store.last(log));
       return entries;
     });

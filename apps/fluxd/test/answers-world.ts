@@ -13,6 +13,8 @@ import { tempFolder } from './temp-folder.ts';
 export interface AnswersWorld {
   box: Omit<Box, 'log'>;
   store: LogStore;
+  // The file of its log.
+  file: string;
   answers: Answers;
   warnings: string[];
   // A session that was opened here.
@@ -25,7 +27,9 @@ export interface AnswersWorld {
 }
 
 // Its log goes by the clock of the test too.
-const testBox = async (now: () => number): Promise<Pick<AnswersWorld, 'box' | 'store'>> => {
+const testBox = async (
+  now: () => number,
+): Promise<Pick<AnswersWorld, 'box' | 'store' | 'file'>> => {
   const folder = await tempFolder();
   const box = await openBox(folder, now);
   const isFull = (id: string): boolean => box.members.isFull(id);
@@ -36,14 +40,14 @@ const testBox = async (now: () => number): Promise<Pick<AnswersWorld, 'box' | 's
     store.close();
     box.close();
   });
-  return { box, store };
+  return { box, store, file };
 };
 
 // A box with a real log and a real list of members, and what answers its apps.
 export const answersWorld = async (): Promise<AnswersWorld> => {
   let time = 1_000_000;
   const now = (): number => time;
-  const { box, store } = await testBox(now);
+  const { box, store, file } = await testBox(now);
   const warnings: string[] = [];
   const session = `${box.id}-one`;
   const append = (...drafts: Draft[]): void => {
@@ -69,6 +73,7 @@ export const answersWorld = async (): Promise<AnswersWorld> => {
   return {
     box,
     store,
+    file,
     answers,
     warnings,
     session,
