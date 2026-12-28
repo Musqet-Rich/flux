@@ -1,0 +1,64 @@
+import type { KnownEntry } from '@flux/protocol';
+import { ids } from '@flux/protocol';
+
+import type { LogFile } from './log-file.ts';
+
+export interface Place {
+  log: string;
+  seq: number;
+}
+
+// Which commands and results are about a session. They are not of it, and a message or a title in
+// one has to go with it all the same (1-log, 3.7).
+export interface About {
+  add: (entry: KnownEntry) => void;
+  forget: (place: Place) => void;
+  // Commands to the session, that take it over or that opened it, and their results. Not the result
+  // that says which session a command opened: it has no words, and a copy of that command which
+  // comes later is known by it.
+  of: (session: string) => Place[];
+}
+
+const textIn = (record: unknown, name: string): string | null => {
+  if (typeof record !== 'object' || record === null) return null;
+  const value: unknown = Object.entries(record).find(([key]) => key === name)?.[1];
+  return typeof value === 'string' ? value : null;
+};
+
+const sessionOf = (entry: KnownEntry): string | null => {
+  if (entry.kind === 'command') {
+    const { to, args } = entry.body;
+    return ids.isSession(to) ? to : textIn(args, 'session');
+  }
+  return entry.kind === 'command.result' ? textIn(entry.body.answer, 'session') : null;
+};
+
+export const about = ({ sql }: LogFile): About => ({
+  add: (entry) => {
+    if (entry.kind !== 'command' && entry.kind !== 'command.result') return;
+    const isResult = entry.kind === 'command.result';
+    sql('INSERT INTO d_about VALUES (?, ?, ?, ?, ?)').run(
+      entry.log,
+      entry.seq,
+      entry.body.id,
+      sessionOf(entry),
+      isResult ? 1 : 0,
+    );
+  },
+
+  forget: ({ log, seq }) => {
+    sql('DELETE FROM d_about WHERE log = ? AND seq = ?').run(log, seq);
+  },
+
+  // Only a result that counts may name the session, or a limited member could have the commands of
+  // others erased.
+  of: (session) =>
+    sql(
+      `SELECT log, seq FROM d_about WHERE (result = 0 OR session IS NOT ?1) AND id IN (
+         SELECT id FROM d_about JOIN d_facts USING (log, seq)
+         WHERE d_about.session = ?1 AND (result = 0 OR counts = 1)
+       )`,
+    )
+      .all(session)
+      .map((row) => ({ log: String(row['log']), seq: Number(row['seq']) })),
+});

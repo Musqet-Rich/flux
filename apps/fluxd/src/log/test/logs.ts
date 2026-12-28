@@ -95,6 +95,13 @@ const table = (folder: string, name: string): Record<string, unknown>[] => {
   return rows;
 };
 
+// Damages the file as a bad disk would.
+const edit = (folder: string, statement: string): void => {
+  const db = new DatabaseSync(join(folder, 'log.db'));
+  db.exec(statement);
+  db.close();
+};
+
 const bodies = (texts: readonly string[]): unknown[] =>
   texts.map((text) => {
     const reading = entry.read(text);
@@ -108,6 +115,7 @@ export const logs = {
   session: (box: string, name = 's1'): string => `${boxId(box)}-${name}`,
   give,
   table,
+  edit,
   bodies,
   limited,
 };
