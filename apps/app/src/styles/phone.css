@@ -1,0 +1,55 @@
+/* One screen at a time, side by side, so that they slide. The same width as `isPhone` in
+   `page/app-parts.ts`. */
+@media (max-width: 760px) {
+  .page {
+    overflow: clip;
+  }
+  .screens {
+    display: flex;
+    width: 200vw;
+    overflow: visible;
+    transition: transform 0.22s;
+  }
+  .screens.chat {
+    transform: translateX(-100vw);
+  }
+  .left,
+  .mid {
+    width: 100vw;
+    flex: none;
+    border: 0;
+  }
+  .left {
+    padding-top: env(safe-area-inset-top);
+  }
+  .mid .bar {
+    padding: env(safe-area-inset-top) 6px 0;
+    min-height: calc(56px + env(safe-area-inset-top));
+  }
+  /* The banner has kept clear of the notch already. */
+  output:has(.banner) + .screens .left {
+    padding-top: 0;
+  }
+  output:has(.banner) + .screens .bar {
+    padding-top: 0;
+    min-height: 56px;
+  }
+  .phone-only {
+    display: inline-flex;
+  }
+}
+/* A finger needs 44 px, on a phone and on a tablet. */
+@media (max-width: 760px), (pointer: coarse) {
+  .btn,
+  .menu button {
+    min-height: 44px;
+  }
+  .ico {
+    width: 44px;
+    height: 44px;
+  }
+  .gh > button,
+  .team {
+    min-height: 46px;
+  }
+}

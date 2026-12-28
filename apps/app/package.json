@@ -8,10 +8,14 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@flux/protocol": "workspace:*"
+    "@flux/protocol": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@flux/pretend-fluxd": "workspace:*"
+    "@flux/pretend-fluxd": "workspace:*",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
   },
   "engines": {
     "node": ">=24.11"

@@ -58,7 +58,7 @@ Two marks work while the owner sleeps: `place` (normal, settled, or snoozed unti
 
 1. Working, Waiting for account or Moving: shown as that.
 2. Snoozed, the time has not come, and it has not entered Needs you since (in Needs you, with `since` later than the mark's `at`): Snoozed.
-3. Settled by hand, and no turn has started since: Settled.
+3. Settled by hand, no turn has started since, and it has not entered Needs you since (as in 2): Settled. Settling one that already asks something works.
 4. Quiet for the "settle after" time (default 3 days; it can be off), and not in the next paragraph: Settled.
 5. Otherwise Needs you or Finished.
 

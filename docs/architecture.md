@@ -41,6 +41,17 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 `packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions, and lines that break, go silent or slow down on request. It is never in a release. Its `sharedChecks` say, frame by frame, what the design promises an app; they run against it now and against the real fluxd once there is one.
 
+## The app's screens
+
+`apps/app/src/` beside `connection/`:
+
+- **`list/`** and **`page/`** are plain TypeScript: where a session stands in the inbox (4-session-life, 2.3), the groups and teams, the words on a row, the address, the clock of the box. They hold what outlives a screen, as a `Watched`.
+- **`hooks/useWatched.ts`** is the only way a component listens to a `Watched`.
+- **`ui/`** has the components. They show what they are given. Each session of the list is in an `ItemGuard`, so a fault in one leaves the rest.
+- **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
+
+`choose-seam.ts` picks the way to a box when the app is built. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
+
 ## What exists today
 
 `packages/protocol` has every message definition of 3.0, one reader per message, from untrusted text to a typed value or a named refusal:
@@ -54,9 +65,19 @@ An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The relay is complete. fluxd prints its data folder and exits. The app is a page with one line on it.
+The relay is complete. fluxd opens its data folder, says where it is and exits.
+
+The app shows the session list and the title of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has no way to a box yet, so it shows one line.
 
 In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
+
+In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/open-box.ts` opens this box in it. One fluxd at a time has the folder, by a lock that ends with the process. In it are:
+
+- `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
+- `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
+- `fluxd.lock`, always empty.
+
+`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network. Whoever opens the log opens the members first, since the log asks them who is a full box.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
