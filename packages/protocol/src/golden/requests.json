@@ -267,6 +267,86 @@
         "complete": true
       },
       "result": {}
+    },
+    {
+      "name": "the session list, with the stamps of what was set",
+      "method": "sessions.list",
+      "params": {},
+      "result": {
+        "sessions": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "agent": "claude",
+            "title": "Fix it",
+            "owner": "boxA-boxA_boxA-boxA_01",
+            "term": 1,
+            "place": null,
+            "queued": 1,
+            "active": 5,
+            "stamps": {
+              "title": 7,
+              "place": 8,
+              "order": 9,
+              "seen": 10,
+              "deleted": 0
+            }
+          },
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "agent": "claude",
+            "title": "Fix it",
+            "owner": "boxA-boxA_boxA-boxA_01",
+            "term": 1,
+            "place": null,
+            "queued": 1,
+            "active": 5,
+            "stamps": {}
+          }
+        ]
+      }
+    },
+    {
+      "name": "the end of a session, with its queue",
+      "method": "session.page",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": {}
+      },
+      "result": {
+        "entries": ["{\"log\":\"x\"}"],
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "older": true,
+        "queue": ["{\"log\":\"y\"}", "{\"log\":\"z\"}"]
+      }
+    },
+    {
+      "name": "what is new, with nothing in the queue",
+      "method": "session.page",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "newer": true
+      },
+      "result": {
+        "entries": [],
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "older": false,
+        "queue": []
+      }
+    },
+    {
+      "name": "leaving a session",
+      "method": "session.leave",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "result": {}
     }
   ]
 }

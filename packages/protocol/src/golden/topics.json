@@ -122,6 +122,64 @@
         "last": 1798000000000
       },
       "good": true
+    },
+    {
+      "name": "a session changed",
+      "of": "session",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "agent": "claude",
+        "title": "Fix it",
+        "owner": "boxA-boxA_boxA-boxA_01",
+        "term": 1,
+        "place": null,
+        "queued": 1,
+        "active": 5,
+        "stamps": {
+          "title": 7
+        }
+      },
+      "good": true
+    },
+    {
+      "name": "a session without its owner",
+      "of": "session",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "agent": "claude",
+        "title": "Fix it",
+        "term": 1,
+        "place": null,
+        "queued": 1,
+        "active": 5
+      },
+      "good": false
+    },
+    {
+      "name": "a queue in its new order",
+      "of": "queue",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "ids": ["m2", "m1"]
+      },
+      "good": true
+    },
+    {
+      "name": "a queue that is empty",
+      "of": "queue",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "ids": []
+      },
+      "good": true
+    },
+    {
+      "name": "a queue without its list",
+      "of": "queue",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "good": false
     }
   ]
 }

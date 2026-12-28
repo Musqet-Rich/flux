@@ -18,7 +18,7 @@ const cases: Record<SettingSort, { good: unknown[]; bad: unknown[] }> = {
     good: [
       {},
       { 'needs-you': false, idle: true, done: null, later: 1 },
-      { quiet: { from: '22:00', to: '07:30', zone: 'Europe/London' }, 'muted-until': 5 },
+      { quiet: { from: '22:00', to: '07:30', zone: 'Asia/Tokyo' }, 'muted-until': 5 },
     ],
     bad: [null, { idle: 'on' }, { quiet: { from: '24:00', to: '7:30', zone: 'UTC' } }],
   },

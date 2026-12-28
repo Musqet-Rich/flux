@@ -26,3 +26,11 @@ test('its state and place are checked like the entries they come from', () => {
   expect(sessionRow({ ...row, place: { place: 'settled' } })).toBe(true);
   expect(sessionRow({ ...row, place: 'settled' })).toBe(false);
 });
+
+test('its stamps are there for what was set, and only for that', () => {
+  expect(sessionRow({ ...row, stamps: {} })).toBe(true);
+  // Set once and taken back: the row shows no value, and still says what to answer.
+  expect(sessionRow({ ...row, order: null, stamps: { order: 7 } })).toBe(true);
+  expect(sessionRow({ ...row, stamps: { order: null } })).toBe(false);
+  expect(sessionRow({ ...row, stamps: 7 })).toBe(false);
+});

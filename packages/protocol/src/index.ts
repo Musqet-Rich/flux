@@ -56,7 +56,7 @@ export type {
   UserMessage,
   Visual,
 } from './session-bodies.ts';
-export type { SessionRow } from './session-row.ts';
+export type { RowStamps, SessionRow } from './session-row.ts';
 export type {
   BackgroundWork,
   LatestTurn,

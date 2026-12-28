@@ -8,6 +8,18 @@ import { networkBodies } from './network-bodies.ts';
 import type { SessionState } from './session-state.ts';
 import { sessionState } from './session-state.ts';
 
+// The stamp of the entry in force for each value that can be set, as `value.set` asks for it. Left
+// out if nobody has set it: a title that is still the one the session was opened with has none.
+// One that was set and taken back has a stamp, though the row then shows no value.
+export interface RowStamps {
+  title?: number | undefined;
+  place?: number | undefined;
+  order?: number | undefined;
+  seen?: number | undefined;
+  // Of yes or no: a session that was brought back has one too.
+  deleted?: number | undefined;
+}
+
 // One line of the session list (1-log, 3.3). It holds facts, and the app works out from them
 // whether a session is settled, snoozed or needs someone (4-session-life, 2.3), as that changes
 // with the clock.
@@ -29,9 +41,11 @@ export interface SessionRow {
   active: number;
   // When it was deleted, if it still can be brought back.
   deleted?: number | null | undefined;
+  // Left out only if nothing in it has ever been set. A change without a stamp is then right.
+  stamps?: RowStamps | undefined;
 }
 
-const { isShape, isMaybe, isEither, isOneOf, isNumber, isWhole } = guards;
+const { isShape, isMaybe, isEither, isOneOf, isNumber, isWhole, isOptional } = guards;
 const { isTime, isCount, isName, isWords, isRepo } = fields;
 
 const isPlace: Guard<InboxPlace> = (value): value is InboxPlace =>
@@ -52,4 +66,13 @@ export const sessionRow: Guard<SessionRow> = isShape<SessionRow>({
   queued: isCount,
   active: isTime,
   deleted: isMaybe(isTime),
+  stamps: isOptional(
+    isShape<RowStamps>({
+      title: isOptional(isCount),
+      place: isOptional(isCount),
+      order: isOptional(isCount),
+      seen: isOptional(isCount),
+      deleted: isOptional(isCount),
+    }),
+  ),
 });

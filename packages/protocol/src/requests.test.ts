@@ -41,3 +41,11 @@ test('only values that no box has to act on are set', () => {
   expect(requests.isParams('value.set', { ...change, kind: 'session.owner' })).toBe(false);
   expect(requests.isParams('value.set', { kind: 'account', body: {} })).toBe(false);
 });
+
+// Such an answer is a bad one without `before`, and the app has to see to that. The oldest golden
+// example of a page, `the end of a session`, lacks it for the same reason.
+test('a page is not asked here for its queue, as the guard does not know the question', () => {
+  const page = { entries: [], seen: {}, older: false };
+  expect(requests.isResult('session.page', page)).toBe(true);
+  expect(requests.isResult('session.page', { ...page, queue: null })).toBe(false);
+});
