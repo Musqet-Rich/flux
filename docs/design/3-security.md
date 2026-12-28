@@ -157,11 +157,11 @@ If it fails here: before 5 nothing is stored. After it, the new member connects 
 
 **Threat.** A repo's own `.claude/settings.json`, and so any pull request, can send the account's token to any address or put in another key, as soon as a session starts there. Claude does not ask first. A file that changes while a turn runs, as a pull does, takes effect at that turn's next request, and an address added that way got the person's sign-in **[proved on a stand-in]**.
 
-**The guard,** on every box, is in 5-accounts, 3.6: nothing found is used without the person's yes, and every Claude is started with the rest held off.
+**The guard,** on every box, is in 5-accounts, 3.6: nothing found is used without the person's yes, and every Claude is started with the rest held off, as far as Claude allows (its gaps are in 5-accounts, 3.6 and section 4, limit 5).
 
 **What is left:**
 
-- The guard is proved for subscriptions and API accounts on a stand-in only. Not proved: Anthropic's real servers, managed settings, a proxy set by a repo, and that we know every name that can redirect traffic.
+- The guard is proved on a stand-in, with a subscription as the picked account. **It must be tested with an API account as the picked one before API accounts ship.** Also not proved: Anthropic's real servers, real cloud providers, Linux, managed settings, certificate settings in a repo, and that we know every name that can redirect traffic.
 - **Hooks and MCP servers in the repo still run commands,** as the user, and can read that box's logins. So the guard does not make an untrusted repo safe. Code that is not trusted, such as that of pull requests, belongs on limited members only, with a git key that can do no more than their work needs.
 - **Any account can be added to a limited member, and each one there is a login that such code can take.** The app advises keeping few and says why (5-accounts, 3.1). It never blocks. A login that was taken works outside Flux, past any limit set in Flux, until it is signed out or its key is withdrawn at Anthropic. It can use up an account that other boxes share, so that their work stops too, and an API key costs money up to the limit in the Anthropic Console. Nothing in (a) to (d) depends on how many accounts there are.
 

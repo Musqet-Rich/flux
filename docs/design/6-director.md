@@ -24,7 +24,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 **Roles** follow the tree **[V2]**: the Director; Leads, which report to it; Builders, which report to a Lead; and ordinary sessions, which report to nobody. A Builder opens nothing. At most 8 Leads may be open, and 8 Builders under each. That number is a setting (4-session-life, 3.8). A settled session does not count.
 
-**Report fields [V2].** `kind`: `progress`, `done`, `blocked`, `question`. `needs`: `none`, `manager`, `operator`. Flux itself writes a `stopped` report, with the reason, when a managed turn ends without one, and **whenever a managed session enters Needs you without one**, turn or no turn: a failed fetch, a crash loop, messages held after a takeover (it lists them, so the manager can send them again). A turn that ended `out` writes none, with one exception: when the service cannot be reached (5-accounts, 3.4), the session writes one when it first stops for that, and one when it goes to Needs you. The tries in between write none.
+**Report fields [V2].** `kind`: `progress`, `done`, `blocked`, `question`. `needs`: `none`, `manager`, `operator`. Flux itself writes a `stopped` report, with the reason, when a managed turn ends without one, and **whenever a managed session enters Needs you without one**, turn or no turn: a failed fetch, a crash loop, messages held after a takeover (it lists them, so the manager can send them again). For a sign-in that was found (5-accounts, 3.6) its `needs` is `operator`. A turn that ended `out` writes none, with one exception: when the service cannot be reached (5-accounts, 3.4), the session writes one when it first stops for that, and one when it goes to Needs you. The tries in between write none.
 
 **Tools.** V2's eight, with small changes, and three new ones:
 
@@ -116,7 +116,7 @@ Its box switches to the next account and the Director carries on (5-accounts, 3.
 
 ### 3.7 When a Lead or the Director is stuck
 
-If a report that would wake a Lead has waited as long as in 3.5, the Director is woken once about it. A top-level session that is down rings the phone **[V2]**. So does a Director that enters Needs you after `failed` or `cut`, or with a full context, at once.
+If a report that would wake a Lead has waited as long as in 3.5, the Director is woken once about it. A top-level session that is down rings the phone **[V2]**. So does a Director that enters Needs you after `failed` or `cut`, with a full context, or because a sign-in was found (5-accounts, 3.6), at once.
 
 ## 4. Known limits
 

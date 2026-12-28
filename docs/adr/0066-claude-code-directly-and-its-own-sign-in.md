@@ -12,7 +12,7 @@ Tests against a pretend server showed three things. The installed `claude` does 
 
 1. **No Agent SDK.** fluxd runs the person's installed, unmodified `claude` through a small client of our own. Nothing is fetched (2-messages-versions, 3.4).
 2. **Sign-in is Claude's own,** by the person, in a terminal on the box: `claude auth login`, with `--console` for an API account. Flux never collects, stores, shows or passes on a sign-in or a key (5-accounts, 3.1).
-3. **A key, token, address or cloud switch that is found is shown, with who pays, and the person chooses.** Until then nothing is sent. Every Claude is started with everything not agreed to held off (5-accounts, 3.6).
+3. **A key, token, address or cloud switch that is found is shown, with who pays, and the person chooses.** Until then nothing is sent. Every Claude is started with everything not agreed to held off, as far as Claude allows (5-accounts, 3.6, and limit 5 there).
 4. **Chat histories stay in Claude's folder.** fluxd renews their dates every few hours. A folder of Flux's own would need another sign-in on every box (4-session-life, 3.2).
 5. **An `add` record may carry the member's `name`,** so that every app can show it (3-security, 2.4). It is the one change to the shapes frozen at 3.0, made before 3.0.
 
