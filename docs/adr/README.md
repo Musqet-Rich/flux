@@ -81,3 +81,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0064 | The app holds a window of a session's log, not all of it                                           | accepted           |
 | 0065 | V3 starts clean on its own branch                                                                  | accepted           |
 | 0066 | fluxd runs the installed Claude Code, and the person's own sign-in decides who pays                | accepted           |
+| 0067 | The pretend fluxd and the shared checks are a package of their own                                 | accepted           |

@@ -10,6 +10,9 @@
   "dependencies": {
     "@flux/protocol": "workspace:*"
   },
+  "devDependencies": {
+    "@flux/pretend-fluxd": "workspace:*"
+  },
   "engines": {
     "node": ">=24.11"
   }

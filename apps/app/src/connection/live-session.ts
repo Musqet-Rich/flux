@@ -1,0 +1,236 @@
+import type { Entry, Hole, Requests, TopicData } from '@flux/protocol';
+import { entry } from '@flux/protocol';
+
+import type { AskError } from './ask-error.ts';
+import type { Asker } from './asker.ts';
+import type { LiveTurn, ToolCall } from './live-turn.ts';
+import { liveTurn } from './live-turn.ts';
+import type { SessionEntries } from './session-entries.ts';
+import { sessionEntries } from './session-entries.ts';
+import type { Watchable, Watched } from './watched.ts';
+import { watched } from './watched.ts';
+
+export interface SessionView extends LiveTurn {
+  // `loading`: nothing to show yet. `ready`: all there is. `catching_up`: the line broke, or the box
+  // holds less than we have seen; what is shown is right but may lack the newest. `failed`: the
+  // box refused, with this code; it is asked again when a line next comes up.
+  state: 'loading' | 'ready' | 'catching_up' | 'failed';
+  code?: string | undefined;
+  entries: readonly Entry[];
+  older: boolean;
+}
+
+export interface SessionFeed extends Watched<SessionView> {
+  // The 50 messages before those held. Does nothing if there are none, or if it is at it already.
+  loadOlder: () => void;
+  close: () => void;
+}
+
+type Page = Requests['session.page']['result'];
+
+const askAgain = 2000;
+const waitForOthers = 10_000;
+
+const readAll = (texts: readonly string[]): (Entry | Hole)[] =>
+  texts.flatMap((text) => {
+    const reading = entry.read(text);
+    return reading.ok ? [reading.value] : [];
+  });
+
+// One session as the app follows it (1-log, 3.3): its end first, then live, older pages on demand,
+// and after a break everything since what was seen. The app's copy is only a cache.
+export class LiveSession {
+  readonly #asker: Asker;
+  readonly #session: string;
+  readonly view: Watchable<SessionView> = watched<SessionView>({
+    state: 'loading',
+    entries: [],
+    older: false,
+    tools: [],
+  });
+  #held: SessionEntries | undefined;
+  // The highest number of each log up to which `held` lacks nothing of this session.
+  #seen: Record<string, number> = {};
+  // What came live while a page was on its way. It is used after the page, in the same order.
+  // Nothing if no page is.
+  #early: (() => void)[] | undefined = [];
+  #live: LiveTurn = liveTurn.none;
+  #behindSince: number | undefined;
+  #again: ReturnType<typeof setTimeout> | undefined;
+  #dropPage: (() => void) | undefined;
+  #dropOlder: (() => void) | undefined;
+
+  constructor(asker: Asker, session: string) {
+    this.#asker = asker;
+    this.#session = session;
+  }
+
+  // The line is up. Also used to ask again.
+  load(): void {
+    this.#stopAsking();
+    this.#early ??= [];
+    this.#dropPage = this.#asker.ask({
+      method: 'session.page',
+      params: {
+        session: this.#session,
+        seen: { ...this.#seen },
+        ...(this.#held === undefined ? {} : { newer: true }),
+      },
+      answered: (page) => {
+        this.#loaded(page);
+      },
+      failed: (error) => {
+        this.#failed(error);
+      },
+    });
+  }
+
+  lost(): void {
+    this.#stopAsking();
+    this.#early = [];
+    this.#live = liveTurn.none;
+    this.#show(this.#held === undefined ? 'loading' : 'catching_up');
+  }
+
+  close(): void {
+    this.#stopAsking();
+    this.#drop();
+  }
+
+  loadOlder(): void {
+    const before = this.#held?.first();
+    if (this.#held?.older() !== true || before === undefined || this.#dropOlder) return;
+    const { log, seq } = before;
+    this.#dropOlder = this.#asker.ask({
+      method: 'session.page',
+      params: { session: this.#session, seen: { ...this.#seen }, before: { log, seq } },
+      answered: ({ entries, older }) => {
+        this.#dropOlder = undefined;
+        this.#held?.addBefore(this.#mine(readAll(entries)), older);
+        this.#show(this.view.now().state);
+      },
+      failed: ({ code }) => {
+        this.#dropOlder = undefined;
+        // It holds less than we have seen, so what is held needs looking at first.
+        if (code === 'behind') this.load();
+      },
+    });
+  }
+
+  // Entries of every session come by, as they arrive.
+  entries(entries: readonly (Entry | Hole)[]): void {
+    const own = this.#mine(entries);
+    if (own.length === 0) return;
+    this.#whenLoaded(() => {
+      this.#take(own);
+    });
+  }
+
+  stream(data: TopicData['stream']): void {
+    if (data.session !== this.#session) return;
+    this.#whenLoaded(() => {
+      this.#live = liveTurn.wrote(this.#live, data);
+    });
+  }
+
+  tool(data: ToolCall): void {
+    if (data.session !== this.#session) return;
+    this.#whenLoaded(() => {
+      this.#live = liveTurn.used(this.#live, data);
+    });
+  }
+
+  #loaded({ entries: texts, seen, older }: Page): void {
+    if (this.#held !== undefined && older) {
+      // More than a page of new ones, so there may be a gap: start at the end again.
+      this.#drop();
+      this.load();
+      return;
+    }
+    const entries = this.#mine(readAll(texts));
+    if (this.#held === undefined) this.#held = sessionEntries(entries, older);
+    else this.#take(entries);
+    for (const [log, last] of Object.entries(seen)) this.#sawUpTo(log, last);
+    this.#behindSince = undefined;
+    const early = this.#early ?? [];
+    this.#early = undefined;
+    for (const use of early) use();
+    this.#show('ready');
+  }
+
+  #failed({ code }: AskError): void {
+    if (code === 'behind') {
+      this.#behind();
+    } else if (code === 'no_answer') {
+      this.load();
+    } else {
+      this.#show('failed', code);
+    }
+  }
+
+  #behind(): void {
+    this.#behindSince ??= Date.now();
+    if (Date.now() - this.#behindSince >= waitForOthers) {
+      // Nobody has it any more. Kept, it would block the older pages for ever.
+      this.#drop();
+      this.load();
+      return;
+    }
+    this.#again = setTimeout(() => {
+      this.load();
+    }, askAgain);
+    if (this.#held !== undefined) this.#show('catching_up');
+  }
+
+  #whenLoaded(use: () => void): void {
+    if (this.#early !== undefined) {
+      this.#early.push(use);
+      return;
+    }
+    use();
+    this.#show('ready');
+  }
+
+  #take(own: readonly (Entry | Hole)[]): void {
+    this.#held?.add(own);
+    for (const one of own) {
+      if (one.type === 'hole') continue;
+      this.#sawUpTo(one.log, one.seq);
+      if (one.kind === 'msg.agent') this.#live = liveTurn.pieceEnded(this.#live);
+      if (one.kind === 'turn.ended') this.#live = liveTurn.none;
+    }
+  }
+
+  #sawUpTo(log: string, seq: number): void {
+    this.#seen[log] = Math.max(this.#seen[log] ?? 0, seq);
+  }
+
+  // A hole does not say of which session it was.
+  #mine(entries: readonly (Entry | Hole)[]): (Entry | Hole)[] {
+    return entries.filter((one) => one.type === 'hole' || one.session === this.#session);
+  }
+
+  #show(state: SessionView['state'], code?: string): void {
+    this.view.set({
+      state,
+      ...(code === undefined ? {} : { code }),
+      entries: this.#held?.list() ?? [],
+      older: this.#held?.older() ?? false,
+      ...this.#live,
+    });
+  }
+
+  #drop(): void {
+    this.#held = undefined;
+    this.#seen = {};
+    this.#behindSince = undefined;
+    this.#dropOlder?.();
+    this.#dropOlder = undefined;
+  }
+
+  #stopAsking(): void {
+    clearTimeout(this.#again);
+    this.#dropPage?.();
+    this.#dropPage = undefined;
+  }
+}

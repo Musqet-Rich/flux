@@ -1,0 +1,104 @@
+import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
+
+import type { PretendLog } from './pretend-log.ts';
+import type { PretendSessions } from './pretend-sessions.ts';
+
+// An answer in one or more parts, or why there is none.
+export type Answered<M extends Method> = { parts: Requests[M]['result'][] } | { error: FrameError };
+
+export interface AnswersFrom {
+  log: PretendLog;
+  sessions: PretendSessions;
+  boxes: BoxPresence[];
+  // Characters in one part.
+  partSize: number;
+}
+
+const pageSize = 50;
+
+const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
+
+const inParts = <T>(items: readonly T[], size: number): T[][] => {
+  const parts: T[][] = [[]];
+  let left = size;
+  for (const item of items) {
+    const length = JSON.stringify(item).length;
+    if (length > left && parts.at(-1)?.length !== 0) {
+      parts.push([]);
+      left = size;
+    }
+    parts.at(-1)?.push(item);
+    left -= length;
+  }
+  return parts;
+};
+
+const textOf = ({ text }: Pick<Entry, 'text'>): string => text;
+
+const list = ({ sessions, partSize }: AnswersFrom): Answered<'sessions.list'> => ({
+  parts: inParts(sessions.rows(), partSize).map((rows) => ({ sessions: rows })),
+});
+
+// Everything in force that is not about a session, but for what notifications are signed with and
+// sent to.
+const values = ({ log, boxes, partSize }: AnswersFrom): Answered<'values.list'> => {
+  const kinds = ['setting', 'box.info', 'account', 'account.state', 'account.using'] as const;
+  const texts = kinds.flatMap((kind) => log.inForce(kind).map((one) => textOf(one)));
+  return {
+    parts: inParts(texts, partSize).map((entries, at) => ({
+      entries,
+      boxes: at === 0 ? boxes : [],
+    })),
+  };
+};
+
+const isMessage = ({ kind }: KnownEntry): boolean => kind === 'msg.user' || kind === 'msg.agent';
+
+// Where the last `pageSize` messages begin. What stands before the first of them, such as how the
+// session was opened, belongs to the page that reaches the start.
+const pageStart = (entries: readonly KnownEntry[]): number => {
+  const messages = entries.flatMap((one, at) => (isMessage(one) ? [at] : []));
+  return messages.length <= pageSize ? 0 : (messages.at(-pageSize) ?? 0);
+};
+
+const page = (
+  { log, sessions, partSize }: AnswersFrom,
+  { session, seen: has, before, newer = false }: Requests['session.page']['params'],
+): Answered<'session.page'> => {
+  const seen = log.last();
+  if (Object.entries(has).some(([name, last]) => last > (seen[name] ?? 0))) {
+    return no('behind', 'this box holds less than you have seen');
+  }
+  if (!sessions.has(session)) return no('not_found', 'there is no such session');
+  const all = log.ofSession(session);
+  const end = before
+    ? all.findIndex((one) => one.log === before.log && one.seq === before.seq)
+    : all.length;
+  if (end === -1) return no('not_found', 'there is no such entry');
+  const wanted = newer ? all.filter((one) => one.seq > (has[one.log] ?? 0)) : all.slice(0, end);
+  const start = pageStart(wanted);
+  const texts = wanted.slice(start).map((one) => textOf(one));
+  return {
+    parts: inParts(texts, partSize).map((entries) => ({ entries, seen, older: start > 0 })),
+  };
+};
+
+const search = (
+  { log }: AnswersFrom,
+  { text }: Requests['search']['params'],
+): Answered<'search'> => {
+  const wanted = text.toLowerCase();
+  const hits = log.all().flatMap((one) => {
+    if (one.kind !== 'msg.user' && one.kind !== 'msg.agent') return [];
+    if (one.session === undefined || !one.body.text.toLowerCase().includes(wanted)) return [];
+    return [{ session: one.session, place: { log: one.log, seq: one.seq }, text: one.body.text }];
+  });
+  return { parts: [{ hits: hits.slice(-pageSize) }] };
+};
+
+export const pretendAnswers: {
+  list: typeof list;
+  values: typeof values;
+  page: typeof page;
+  search: typeof search;
+} = { list, values, page, search };

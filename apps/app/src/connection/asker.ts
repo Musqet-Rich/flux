@@ -1,0 +1,131 @@
+import type { Frame, Method, Requests } from '@flux/protocol';
+import { requests } from '@flux/protocol';
+
+import { AskError } from './ask-error.ts';
+import { mergeParts } from './merge-parts.ts';
+
+type Send = (frame: Frame) => void;
+
+export interface Question<M extends Method> {
+  method: M;
+  params: Requests[M]['params'];
+  // A box or a session, if the question is not for the box connected to.
+  to?: string | undefined;
+  // For what must not get lost, commands and changed values: silence means ask again, not give up.
+  insist?: boolean | undefined;
+  answered: (result: Requests[M]['result']) => void;
+  failed: (error: AskError) => void;
+}
+
+interface Open {
+  frame: Frame;
+  insist: boolean;
+  parts: unknown[];
+  timer?: ReturnType<typeof setTimeout> | undefined;
+  finish: (parts: unknown[]) => void;
+  fail: (error: AskError) => void;
+}
+
+const closed = (): AskError => AskError.own('closed', 'the connection was closed');
+
+// Every question that has no answer yet.
+export class Asker {
+  readonly #open = new Map<string, Open>();
+  readonly #patience: number;
+  #send: Send | undefined;
+  #isClosed = false;
+
+  // `patience`: how long a box may be silent about a question before it counts as unanswered. Each
+  // part of a long answer starts it anew, so a slow link finishes. It does not run while there is
+  // no line.
+  constructor(patience: number) {
+    this.#patience = patience;
+  }
+
+  // Gives back how to stop asking. Then neither `answered` nor `failed` is called.
+  ask<M extends Method>(question: Question<M>): () => void {
+    const { method, params, to, insist = false, answered, failed } = question;
+    if (this.#isClosed) {
+      failed(closed());
+      return () => {};
+    }
+    const id = crypto.randomUUID();
+    const open: Open = {
+      frame: { type: 'req', id, method, params, ...(to === undefined ? {} : { to }) },
+      insist,
+      parts: [],
+      finish: (parts) => {
+        const result = mergeParts(parts);
+        if (requests.isResult(method, result)) answered(result);
+        else failed(AskError.own('bad_answer', `the answer to ${method} made no sense`));
+      },
+      fail: failed,
+    };
+    this.#open.set(id, open);
+    this.#put(open);
+    return () => {
+      this.#forget(id);
+    };
+  }
+
+  // An answer to nothing that is open is left alone: to a question dropped, or a second one.
+  answer(frame: Extract<Frame, { type: 'res' }>): void {
+    const open = this.#open.get(frame.id);
+    if (open === undefined) return;
+    if (!frame.ok) {
+      this.#forget(frame.id);
+      open.fail(new AskError(frame.error));
+      return;
+    }
+    open.parts.push(frame.result);
+    if (frame.more === true) {
+      this.#wait(open);
+      return;
+    }
+    this.#forget(frame.id);
+    open.finish(open.parts);
+  }
+
+  // The line is up: everything still open is asked again, in the order it was first asked.
+  ready(send: Send): void {
+    this.#send = send;
+    for (const open of this.#open.values()) this.#put(open);
+  }
+
+  lost(): void {
+    this.#send = undefined;
+    for (const { timer } of this.#open.values()) clearTimeout(timer);
+  }
+
+  close(): void {
+    this.lost();
+    this.#isClosed = true;
+    const left = [...this.#open.values()];
+    this.#open.clear();
+    for (const { fail } of left) fail(closed());
+  }
+
+  #forget(id: string): void {
+    clearTimeout(this.#open.get(id)?.timer);
+    this.#open.delete(id);
+  }
+
+  #put(open: Open): void {
+    if (this.#send === undefined) return;
+    open.parts = [];
+    this.#wait(open);
+    this.#send(open.frame);
+  }
+
+  #wait(open: Open): void {
+    clearTimeout(open.timer);
+    open.timer = setTimeout(() => {
+      if (open.insist) {
+        this.#put(open);
+        return;
+      }
+      if (open.frame.type === 'req') this.#forget(open.frame.id);
+      open.fail(AskError.own('no_answer', 'the box did not answer in time'));
+    }, this.#patience);
+  }
+}

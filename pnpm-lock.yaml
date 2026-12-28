@@ -41,6 +41,10 @@ importers:
       '@flux/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+    devDependencies:
+      '@flux/pretend-fluxd':
+        specifier: workspace:*
+        version: link:../../packages/pretend-fluxd
 
   apps/fluxd:
     dependencies:
@@ -59,6 +63,12 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+
+  packages/pretend-fluxd:
+    dependencies:
+      '@flux/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/protocol: {}
 

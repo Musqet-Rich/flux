@@ -32,6 +32,15 @@ V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd r
 
 The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates TLS.
 
+## The app's connection
+
+`apps/app/src/connection/` has two layers (document 2, section 2.3):
+
+- **`seam.ts`** is all the app knows of how it reaches a box: open, send a frame, a frame arrived, closed, and one member action. Below it is the real way or `packages/pretend-fluxd`.
+- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result, and a session followed live without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
+
+`packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions. It is never in a release.
+
 ## What exists today
 
 `packages/protocol` has every message definition of 3.0, one reader per message, from untrusted text to a typed value or a named refusal:

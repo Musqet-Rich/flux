@@ -201,9 +201,10 @@
       }
     },
     {
-      // Browser code and the zero-dependency protocol package: no Node built-ins. `ws` itself is
+      // Browser code, the pretend fluxd that runs inside the page, and the zero-dependency protocol
+      // package: no Node built-ins. `ws` itself is
       // absent from their package.json, so tsc and the bundler reject a bare `ws` import there.
-      "files": ["apps/app/**", "packages/protocol/**"],
+      "files": ["apps/app/**", "packages/protocol/**", "packages/pretend-fluxd/**"],
       "rules": {
         "import/no-nodejs-modules": "error"
       }
