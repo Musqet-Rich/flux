@@ -1,5 +1,11 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "singleQuote": true,
-  "ignorePatterns": ["**/dist/**", "**/coverage/**", "**/test-results/**", "pnpm-lock.yaml"]
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/dist-demo/**",
+    "**/coverage/**",
+    "**/test-results/**",
+    "pnpm-lock.yaml"
+  ]
 }
