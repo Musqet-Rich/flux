@@ -8,6 +8,8 @@ import { watched } from './watched.ts';
 
 export interface SessionsView extends Standing {
   sessions: readonly SessionRow[];
+  // How many the box sent that this app can make no sense of. They are not among `sessions`.
+  leftOut: number;
 }
 
 const aDay = 24 * 60 * 60 * 1000;
@@ -19,20 +21,23 @@ export class SessionList {
   readonly view: Watchable<SessionsView> = watched<SessionsView>({
     state: 'loading',
     sessions: [],
+    leftOut: 0,
   });
   readonly keptUp: KeptUp<'sessions.list'>;
   #rows: readonly SessionRow[] = [];
+  #leftOut = 0;
 
   constructor(asker: Asker) {
     this.keptUp = new KeptUp({
       asker,
       method: 'sessions.list',
       every: aDay,
-      answered: ({ sessions }) => {
+      answered: ({ sessions }, leftOut) => {
         this.#rows = sessions;
+        this.#leftOut = leftOut;
       },
       stands: (standing) => {
-        this.view.set({ ...standing, sessions: this.#rows });
+        this.view.set({ ...standing, sessions: this.#rows, leftOut: this.#leftOut });
       },
     });
   }

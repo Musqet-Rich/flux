@@ -18,7 +18,7 @@ interface KeptUpParts<M extends Method> {
   method: M;
   // Milliseconds after which it is asked again on a line that stays, if at all.
   every?: number | undefined;
-  answered: (result: Requests[M]['result']) => void;
+  answered: (result: Requests[M]['result'], leftOut: number) => void;
   // How it stands now. After an answer this comes second.
   stands: (standing: Standing) => void;
 }
@@ -50,9 +50,9 @@ export class KeptUp<M extends Method> {
     asker.ask({
       method,
       params: {},
-      answered: (result) => {
+      answered: (result, leftOut) => {
         this.#isAsked = false;
-        answered(result);
+        answered(result, leftOut);
         this.#stands({ state: 'ready' });
         if (every !== undefined) this.#loadIn(every);
       },

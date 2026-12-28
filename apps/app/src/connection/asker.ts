@@ -15,7 +15,8 @@ export interface Question<M extends Method> {
   insist?: boolean | undefined;
   // Each time it goes out, the first time too.
   sent?: (() => void) | undefined;
-  answered: (result: Requests[M]['result']) => void;
+  // `leftOut`: how many rows of a list made no sense, and are not in it.
+  answered: (result: Requests[M]['result'], leftOut: number) => void;
   failed: (error: AskError) => void;
 }
 
@@ -77,7 +78,8 @@ export class Asker {
         // A detail has one part for each question: put together, these would be a piece of it.
         const isWhole = method !== 'detail.get' || parts.length === 1;
         const result = isWhole ? mergeParts(parts) : undefined;
-        if (requests.isResult(method, result)) answered(result);
+        const read = requests.readResult(method, result);
+        if (read) answered(read.result, read.leftOut);
         else failed(AskError.own('bad_answer', `the answer to ${method} made no sense`));
       },
       fail: failed,
