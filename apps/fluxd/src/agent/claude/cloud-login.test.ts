@@ -70,7 +70,13 @@ test('beside a cloud each is held at the person’s own, whatever a repo says', 
 });
 
 test('one the person has not set is held empty, unless that alone would break aws', async () => {
-  const breaking = new Set(['AWS_CONFIG_FILE', 'AWS_PROFILE', 'AWS_SHARED_CREDENTIALS_FILE']);
+  const breaking = new Set([
+    'AWS_CONFIG_FILE',
+    'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+    'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI',
+    'AWS_PROFILE',
+    'AWS_SHARED_CREDENTIALS_FILE',
+  ]);
   const { settings } = await hold(cloud);
   const isHeld = names.filter((name) => name in settings.env);
   expect(isHeld).toEqual(names.filter((name) => !breaking.has(name)));

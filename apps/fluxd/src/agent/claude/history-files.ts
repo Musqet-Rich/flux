@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import type { HistoryPlace } from '../agent.ts';
 import { HistoryUnreadableError } from '../history-unreadable-error.ts';
 import { claudeFolder } from './claude-folder.ts';
+import { deadLink } from './dead-link.ts';
 import { isMissing } from './is-missing.ts';
-import { leadsNowhere } from './leads-nowhere.ts';
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
@@ -16,7 +16,8 @@ const noneIfMissing = (error: unknown): [] => {
 
 // A link that leads nowhere, as to a disk that is not there now, says nothing about what it held.
 const mustBeAbsent = async (path: string, session: string): Promise<void> => {
-  if (await leadsNowhere(path)) throw new HistoryUnreadableError(session);
+  const link = await deadLink(path);
+  if (link !== undefined) throw new HistoryUnreadableError(session, link);
 };
 
 // Whatever else is wrong with it must not pass for "no history": the messages in it would be

@@ -6,7 +6,13 @@ import { signInSettings } from './sign-in-settings.ts';
 const compacting = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'DISABLE_AUTO_COMPACT', 'DISABLE_COMPACT'];
 
 // Held empty, these break the `aws` program for whatever the agent runs.
-const brokenByEmpty = new Set(['AWS_CONFIG_FILE', 'AWS_PROFILE', 'AWS_SHARED_CREDENTIALS_FILE']);
+const brokenByEmpty = new Set([
+  'AWS_CONFIG_FILE',
+  'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+  'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI',
+  'AWS_PROFILE',
+  'AWS_SHARED_CREDENTIALS_FILE',
+]);
 
 const isSetting = new Set<string>(Object.values(signInSettings).flat());
 

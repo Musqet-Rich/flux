@@ -12,10 +12,10 @@ test('what it said is told, and whether it ended well', async () => {
 
 test('one that ignores being told to end is not waited for', async () => {
   const before = performance.now();
-  const slow = "trap '' TERM; echo started; for i in $(seq 40); do sleep 0.1; done";
-  expect(await sh(slow, 500)).toMatchObject({ ended: false });
-  expect(performance.now() - before).toBeLessThan(3000);
-});
+  const slow = "trap '' TERM; echo started; for i in $(seq 80); do sleep 0.1; done";
+  expect(await sh(slow, 2000)).toEqual({ output: 'started\n', ended: false });
+  expect(performance.now() - before).toBeLessThan(6000);
+}, 15_000);
 
 test.each([
   { program: '/nowhere/program' },
