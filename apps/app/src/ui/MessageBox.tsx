@@ -1,5 +1,4 @@
-import type { ReactElement } from 'react';
-import { useRef } from 'react';
+import type { ReactElement, RefObject } from 'react';
 
 import { isSendKey } from '../chat/is-send-key.ts';
 import type { Watchable } from '../connection/watched.ts';
@@ -10,14 +9,14 @@ interface Props {
   title: string;
   draft: Watchable<string>;
   isTouch: boolean;
+  field: RefObject<HTMLTextAreaElement | null>;
   // Whether there was anything to send.
   send: (text: string) => boolean;
 }
 
 // Where the operator writes. It grows with the text, up to the height in `styles/chat.css`.
-export const MessageBox = ({ title, draft, isTouch, send }: Props): ReactElement => {
+export const MessageBox = ({ title, draft, isTouch, field, send }: Props): ReactElement => {
   const text = useWatched(draft);
-  const field = useRef<HTMLTextAreaElement>(null);
 
   const submit = (): void => {
     if (send(text)) draft.set('');

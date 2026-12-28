@@ -1,5 +1,7 @@
 import type { ChatActions } from '../chat/chat-actions.ts';
 import { chatActions } from '../chat/chat-actions.ts';
+import type { Deliveries } from '../chat/deliveries.ts';
+import { deliveries } from '../chat/deliveries.ts';
 import type { Drafts } from '../chat/drafts.ts';
 import { drafts } from '../chat/drafts.ts';
 import type { Chat } from '../chat/open-chat.ts';
@@ -19,6 +21,7 @@ export interface AppParts extends Omit<Screen, 'lastMode'> {
   places: InboxPlaces;
   chat: Chat;
   drafts: Drafts;
+  deliveries: Deliveries;
   // What a normal send does.
   mode: ReturnType<typeof sendMode>;
   actions: ChatActions;
@@ -28,6 +31,7 @@ export const appParts = (connection: Connection, { lastMode, ...screen }: Screen
   const clock = boxClock(connection);
   const written = drafts();
   const chat = openChat(connection, screen.navigation);
+  const sent = deliveries(connection, chat);
   return {
     ...screen,
     connection,
@@ -35,7 +39,8 @@ export const appParts = (connection: Connection, { lastMode, ...screen }: Screen
     places: inboxPlaces(connection, clock),
     chat,
     drafts: written,
+    deliveries: sent,
     mode: sendMode(connection.values, lastMode),
-    actions: chatActions(connection, written),
+    actions: chatActions(connection, written, sent),
   };
 };

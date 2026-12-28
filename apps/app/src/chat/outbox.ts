@@ -1,10 +1,8 @@
-import type { Entry, QueueItem } from '@flux/protocol';
-import { entryKinds } from '@flux/protocol';
-
 import type { ListedCommand } from '../connection/commander.ts';
 import { commandFacts } from './command-facts.ts';
+import type { DeliveriesView } from './deliveries.ts';
 
-const { asOf, isLost, sendNote, failureText, argsOf } = commandFacts;
+const { asOf, isLost, sendNote, failureText, argsOf, tooLate } = commandFacts;
 
 // A message that is not in the chat or its queue yet, or never will be.
 export interface Send {
@@ -12,7 +10,7 @@ export interface Send {
   text: string;
   // How it stands.
   note: string;
-  // `open`: on its way. `lost`: it was not sent, or nobody can say.
+  // `open`: on its way, or taken by a box and not in the chat yet. `lost`: it was not sent, or nobody can say.
   state: 'open' | 'lost';
   // While nobody has acted on it, it can be withdrawn.
   canWithdraw: boolean;
@@ -33,37 +31,32 @@ export interface Outbox {
   isAsked: (message: string) => boolean;
 }
 
-// The ids of the messages that are already in the chat. An answer to the command may still be on
-// its way then, and the message is not to be there twice.
-const arrived = (entries: readonly Entry[], queue: readonly QueueItem[]): ReadonlySet<string> =>
-  new Set([
-    ...queue.map(({ id }) => id),
-    ...entries.flatMap((entry) =>
-      entryKinds.understands(entry) && entry.kind === 'msg.user' ? [entry.body.id] : [],
-    ),
-  ]);
-
-// What the operator has asked of one session and is not done, whichever screen it was asked on.
+// What the operator has asked of one session and is not done, whichever screen it was asked on. A
+// message that has arrived is in the chat, and is not to be there twice.
 export const outbox = (
   all: readonly ListedCommand[],
   { session, isUp, now }: { session: string; isUp: boolean; now: number },
-  { entries, queue }: { entries: readonly Entry[]; queue: readonly QueueItem[] },
+  { sent, arrived, late }: DeliveriesView,
 ): Outbox => {
-  const own = all.filter(({ to }) => to === session).map((one) => asOf(now, one));
+  const own = [...sent, ...all]
+    .filter(({ to }) => to === session)
+    .map((one) => asOf(now, one))
+    .toSorted((a, b) => a.made - b.made);
   const open = own.filter(({ state }) => !isLost(state));
   const withdrawn = new Set(open.map((one) => argsOf(one, 'cancel')?.command));
-  const isThere = own.length === 0 ? new Set<string>() : arrived(entries, queue);
   return {
     sends: own.flatMap((one): Send[] => {
       const args = argsOf(one, 'session.send');
-      if (args === undefined || isThere.has(one.id)) return [];
+      if (args === undefined || arrived.has(one.id)) return [];
       const { id, state } = one;
+      const isLate = state.state === 'done' && late.has(id);
+      const note = isLate ? tooLate : sendNote(state, isUp);
       const waits = state.state === 'accepted' || state.state === 'sending';
       return [
         {
           id,
           text: args.message.text,
-          note: withdrawn.has(id) ? 'Being withdrawn' : sendNote(state, isUp),
+          note: withdrawn.has(id) ? 'Being withdrawn' : note,
           state: isLost(state) ? 'lost' : 'open',
           canWithdraw: waits && !withdrawn.has(id),
         },

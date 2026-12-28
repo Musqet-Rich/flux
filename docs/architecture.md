@@ -45,8 +45,8 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 `apps/app/src/` beside `connection/`:
 
-- **`list/`** and **`page/`** are plain TypeScript: where a session stands in the inbox (4-session-life, 2.3), the groups and teams, the words on a row, the address, the clock of the box. They hold what outlives a screen, as a `Watched`.
-- **`chat/`** is the same for one session: what to show of each entry, what an agent wrote cut into text, links and code, drafts, and what became of each command. A command that did not work is shown in its session's chat, and above the list when that chat is not on screen.
+- **`list/`** and **`page/`** are plain TypeScript: where a session stands in the inbox (4-session-life, 2.3), the groups and teams, the words on a row, the address, the clock of the box. They hold what outlives a screen, as a `Watched`. `stay-put.ts` keeps what is being read in its place while the chat grows. One thing is kept on the device, by `send-mode.ts`: what a normal send does, as last known, for the time until the settings are in.
+- **`chat/`** is the same for one session: what to show of each entry, what an agent wrote cut into text, links and code, drafts, and what became of each command. A command that did not work is shown in its session's chat, and above the list when that chat is not on screen. `deliveries.ts` knows which messages have arrived, as the connection lets a command go before the chat is loaded that shows it. A code of a box is put into words in `reason-of.ts` and never shown.
 - **`hooks/useWatched.ts`** is the only way a component listens to a `Watched`.
 - **`ui/`** has the components. They show what they are given. Each session of the list, each message and the open chat is in an `ItemGuard`, so a fault in one leaves the rest.
 - **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.

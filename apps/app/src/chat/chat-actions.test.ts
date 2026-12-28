@@ -3,10 +3,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { HandSeam } from '../../test/hand-seam.ts';
 import { idOf, noon } from '../../test/made-row.ts';
 import { Connection } from '../connection/connection.ts';
+import { watched } from '../connection/watched.ts';
 import type { ChatActions } from './chat-actions.ts';
 import { chatActions } from './chat-actions.ts';
+import { deliveries } from './deliveries.ts';
 import type { Drafts } from './drafts.ts';
 import { drafts } from './drafts.ts';
+import { openChat } from './open-chat.ts';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: noon });
@@ -26,20 +29,22 @@ const start = (): {
   const seam = new HandSeam();
   const connection = new Connection(seam, { version: '3.0.0' });
   const written = drafts();
-  return { seam, connection, written, actions: chatActions(connection, written) };
+  const nowhere = watched({ session: undefined, isChat: false });
+  const sent = deliveries(connection, openChat(connection, nowhere));
+  return { seam, connection, written, actions: chatActions(connection, written, sent) };
 };
 
 test('each button asks its session for one thing', () => {
   const { seam, actions } = start();
   seam.line.hello();
-  expect(actions.send(session, '  Hello\n', 'queue')).toBe(true);
+  expect(actions.send(session, '\n  Hello\n \n', 'queue')).toBe(true);
   actions.stop(session, 't1');
   actions.sendNow(session, 'm1');
   actions.remove(session, 'm2');
   actions.withdraw(session, 'm3');
   const asked = seam.line.asked('command.send').map(({ params }) => params);
   expect(asked).toMatchObject([
-    { to: session, name: 'session.send', args: { message: { text: 'Hello' }, mode: 'queue' } },
+    { to: session, name: 'session.send', args: { message: { text: '  Hello' }, mode: 'queue' } },
     { to: session, name: 'session.stop', args: { turn: 't1' } },
     { to: session, name: 'queue.now', args: { message: 'm1' } },
     { to: session, name: 'queue.remove', args: { message: 'm2' } },

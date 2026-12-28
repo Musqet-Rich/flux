@@ -2,18 +2,11 @@ import type { CommandArgs } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { CommandState, ListedCommand } from '../connection/commander.ts';
+import { reasonOf } from './reason-of.ts';
 
-const reasons: ReadonlyMap<string, string> = new Map([
-  ['unsupported', 'its box is too old for this'],
-  ['expired', 'its box was away for too long'],
-  ['not_allowed', 'it is not allowed'],
-  ['not_possible', 'it is not possible any more'],
-  ['interrupted', 'Flux stopped part-way'],
-  ['closed', 'the connection was closed'],
-  ['too_big', 'it is too long'],
-]);
-
-const why = (code: string): string => reasons.get(code) ?? code;
+// A box that cannot take a command at all has no room to write it down.
+const why = ({ state, code }: { state: 'refused' | 'failed'; code: string }): string =>
+  state === 'refused' && code === 'failed' ? 'the disk of this box is full' : reasonOf(code);
 
 // One that started and has no result though its time is over: its box may never come back.
 const asOf = (now: number, one: ListedCommand): ListedCommand =>
@@ -38,7 +31,7 @@ const sendNote = (state: CommandState, isUp: boolean): string => {
       return 'No answer in time. It may have arrived.';
     case 'refused':
     case 'failed':
-      return `Not sent: ${why(state.code)}.`;
+      return `Not sent: ${why(state)}.`;
     default:
       return state satisfies never;
   }
@@ -53,7 +46,7 @@ const undone: Readonly<Partial<Record<ListedCommand['name'], string>>> = {
 
 const failureText = ({ name, state }: ListedCommand): string => {
   const what = undone[name] ?? 'Something you asked for was not done';
-  if (state.state === 'refused' || state.state === 'failed') return `${what}: ${why(state.code)}.`;
+  if (state.state === 'refused' || state.state === 'failed') return `${what}: ${why(state)}.`;
   return `${what}: no answer in time.`;
 };
 
@@ -65,5 +58,7 @@ const argsOf = <K extends ListedCommand['name']>(
 ): Args<K> | undefined =>
   command.name === name && commands.understands(name, command.args) ? command.args : undefined;
 
+const tooLate = 'It was too late to withdraw this.';
+
 // How a command stands, in words, and what it asked for.
-export const commandFacts = { asOf, isLost, sendNote, failureText, argsOf };
+export const commandFacts = { tooLate, asOf, isLost, sendNote, failureText, argsOf };

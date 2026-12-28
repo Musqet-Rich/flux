@@ -2,6 +2,7 @@ import type { QueueItem } from '@flux/protocol';
 import type { ReactElement } from 'react';
 
 import type { ChatActions } from '../chat/chat-actions.ts';
+import { commandFacts } from '../chat/command-facts.ts';
 import type { Outbox } from '../chat/outbox.ts';
 import { ItemGuard } from './ItemGuard.tsx';
 import { WaitingMessage } from './WaitingMessage.tsx';
@@ -10,6 +11,8 @@ interface OneProps {
   session: string;
   item: QueueItem;
   out: Pick<Outbox, 'isAsked'>;
+  // The ids of messages that could not be withdrawn in time.
+  late: ReadonlySet<string>;
   actions: Pick<ChatActions, 'sendNow' | 'remove'>;
 }
 
@@ -29,8 +32,11 @@ const noteOf = ({ status, mode, from }: QueueItem): string => {
   return `${mode === 'steer' ? 'Read as soon as it can be.' : 'Waits for its turn.'}${who}`;
 };
 
-const Waiting = ({ session, item, out, actions }: OneProps): ReactElement => (
-  <WaitingMessage text={textOf(item)} note={noteOf(item)}>
+const Waiting = ({ session, item, out, late, actions }: OneProps): ReactElement => (
+  <WaitingMessage
+    text={textOf(item)}
+    note={late.has(item.id) ? `${commandFacts.tooLate} ${noteOf(item)}` : noteOf(item)}
+  >
     {out.isAsked(item.id) ? null : (
       <>
         {item.mode === 'steer' && item.status === 'waiting' ? null : (

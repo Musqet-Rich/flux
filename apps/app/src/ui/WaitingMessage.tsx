@@ -10,7 +10,7 @@ interface Props {
 
 // A message that the agent has not read, how it stands, and what can be done about it.
 export const WaitingMessage = ({ text, note, isBad = false, children }: Props): ReactElement => (
-  <div className="waits">
+  <div className="waits" data-row tabIndex={-1}>
     <p className="me words" dir="auto">
       {text}
     </p>

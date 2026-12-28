@@ -1,9 +1,9 @@
-import type { CommandArgs, CommandName, QueueItem } from '@flux/protocol';
+import type { CommandArgs, CommandName } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import { madeEntries, said } from '../../test/made-entries.ts';
 import { idOf } from '../../test/made-row.ts';
 import type { CommandState, ListedCommand } from '../connection/commander.ts';
+import type { DeliveriesView } from './deliveries.ts';
 import { lostElsewhere } from './lost-elsewhere.ts';
 import type { Outbox } from './outbox.ts';
 import { outbox } from './outbox.ts';
@@ -20,12 +20,15 @@ const listed = <K extends CommandName>(
 const message = (id: string, state: CommandState): ListedCommand =>
   listed(id, 'session.send', { message: { text: `text of ${id}` }, mode: 'steer' }, state);
 
-const nothing = { entries: [], queue: [] };
-const look = (
-  all: ListedCommand[],
-  isUp = true,
-  view: Parameters<typeof outbox>[2] = nothing,
-): Outbox => outbox(all, { session, isUp, now: 50 }, view);
+const nobody: ReadonlySet<string> = new Set();
+const nothing: DeliveriesView = { sent: [], arrived: nobody, late: nobody };
+const at = (now: number): { now: number; arrived: ReadonlySet<string> } => ({
+  now,
+  arrived: nobody,
+});
+
+const look = (all: ListedCommand[], isUp = true, more: Partial<DeliveriesView> = {}): Outbox =>
+  outbox(all, { session, isUp, now: 50 }, { ...nothing, ...more });
 
 test('says of each message on its way how it stands, and lets it be withdrawn until it is read', () => {
   const { sends } = look([
@@ -51,17 +54,45 @@ test('a message that failed, was refused or got no answer stays and says so', ()
   ]);
   expect(sends.map(({ text, note, state }) => [text, note, state])).toEqual([
     ['text of a', 'Not sent: Flux stopped part-way.', 'lost'],
-    ['text of b', 'Not sent: from_later.', 'lost'],
+    ['text of b', 'Not sent: for a reason this app does not know.', 'lost'],
     ['text of c', 'No answer in time. It may have arrived.', 'lost'],
   ]);
   expect(sends.some(({ canWithdraw }) => canWithdraw)).toBe(false);
 });
 
-test('a message that is in the chat or the queue already is not there twice', () => {
-  const queue: QueueItem[] = [{ id: 'b', from: 'operator', mode: 'queue', status: 'waiting' }];
-  const all = ['a', 'b', 'c'].map((id) => message(id, { state: 'accepted' }));
-  const { sends } = look(all, true, { entries: madeEntries(said('a')), queue });
-  expect(sends.map(({ id }) => id)).toEqual(['c']);
+test('a message that has arrived is not there twice, nor called lost elsewhere', () => {
+  const arrived = new Set(['a']);
+  const all = ['a', 'b'].map((id) => message(id, { state: 'no_answer' }));
+  expect(look(all, true, { arrived }).sends.map(({ id }) => id)).toEqual(['b']);
+  const lost = lostElsewhere(all, [], idOf('two'), { now: 50, arrived });
+  expect(lost.map(({ id }) => id)).toEqual(['b']);
+});
+
+test('one that a box has taken is said to be sent, in the order they were written', () => {
+  const sent = [{ ...message('b', { state: 'done' }), made: 2 }];
+  const all = [
+    message('a', { state: 'sending' }),
+    { ...message('c', { state: 'sending' }), made: 3 },
+  ];
+  const { sends } = look(all, true, { sent });
+  expect(sends.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  expect(sends[1]).toMatchObject({ note: 'Sent', state: 'open', canWithdraw: false });
+  expect(look(all, true, { sent, late: new Set(['b']) }).sends[1]?.note).toBe(
+    'It was too late to withdraw this.',
+  );
+});
+
+test('says in words why a message was not sent, and never with a code', () => {
+  const refused = (code: string): unknown =>
+    look([message('a', { state: 'refused', code })]).sends[0]?.note;
+  expect(refused('failed')).toBe('Not sent: the disk of this box is full.');
+  expect(refused('away')).toBe('Not sent: its box could not be reached.');
+  expect(refused('bad_request')).toBe('Not sent: its box did not understand it.');
+  expect(refused('not_found')).toBe('Not sent: its box does not have it.');
+  // A command that was tried and failed says nothing about a disk.
+  expect(look([message('a', { state: 'failed', code: 'failed' })]).sends[0]?.note).toBe(
+    'Not sent: its box had a fault.',
+  );
 });
 
 test('one that is being withdrawn is not withdrawn twice', () => {
@@ -109,7 +140,7 @@ test('what did not work elsewhere is told outside its session, also of one that 
     listed('s', 'session.stop', { turn: 't1' }, failed),
   ];
   const note = 'Not sent: Flux stopped part-way.';
-  expect(lostElsewhere(all, [{ session, title: 'One' }], idOf('two'), 50)).toEqual([
+  expect(lostElsewhere(all, [{ session, title: 'One' }], idOf('two'), at(50))).toEqual([
     { id: 'a', session, title: 'One', text: 'text of a', note },
     {
       id: 's',
@@ -119,17 +150,17 @@ test('what did not work elsewhere is told outside its session, also of one that 
       note: 'It was not stopped: Flux stopped part-way.',
     },
   ]);
-  expect(lostElsewhere(all, [], idOf('two'), 50)[0]).toMatchObject({ title: undefined, note });
+  expect(lostElsewhere(all, [], idOf('two'), at(50))[0]).toMatchObject({ title: undefined, note });
   // The chat on screen says it itself.
-  expect(lostElsewhere(all, [], session, 50)).toEqual([]);
+  expect(lostElsewhere(all, [], session, at(50))).toEqual([]);
 });
 
 test('one that started and whose box never came back can be let go once its time is over', () => {
   const all = [message('a', { state: 'started' })];
-  const at = (now: number): unknown => outbox(all, { session, isUp: true, now }, nothing).sends;
-  expect(at(99)).toMatchObject([{ state: 'open', note: 'Being read' }]);
+  const sends = (now: number): unknown => outbox(all, { session, isUp: true, now }, nothing).sends;
+  expect(sends(99)).toMatchObject([{ state: 'open', note: 'Being read' }]);
   const note = 'No answer in time. It may have arrived.';
-  expect(at(100)).toMatchObject([{ state: 'lost', note }]);
-  expect(lostElsewhere(all, [], idOf('two'), 99)).toEqual([]);
-  expect(lostElsewhere(all, [], idOf('two'), 100)).toMatchObject([{ id: 'a', note }]);
+  expect(sends(100)).toMatchObject([{ state: 'lost', note }]);
+  expect(lostElsewhere(all, [], idOf('two'), at(99))).toEqual([]);
+  expect(lostElsewhere(all, [], idOf('two'), at(100))).toMatchObject([{ id: 'a', note }]);
 });

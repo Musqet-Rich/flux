@@ -1,4 +1,5 @@
 import type { SessionView } from '../connection/live-session.ts';
+import { reasonOf } from './reason-of.ts';
 
 // What there is to say of how the messages were loaded, if anything. A line that broke is said at
 // the top of the page.
@@ -14,5 +15,5 @@ export const viewText = ({
     entries.length === 0
       ? 'The messages could not be loaded'
       : 'Newer messages could not be loaded';
-  return `${what} (${code ?? 'unknown'}).${again}`;
+  return `${what}: ${reasonOf(code)}.${again}`;
 };

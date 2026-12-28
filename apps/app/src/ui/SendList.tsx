@@ -8,12 +8,15 @@ interface Props {
   session: string;
   out: Pick<Outbox, 'sends' | 'failures'>;
   actions: Pick<ChatActions, 'withdraw' | 'dismiss' | 'writeAgain'>;
+  // The operator goes on in the message box.
+  toBox: () => void;
 }
 
 const SendButtons = ({
   session,
   send,
   actions,
+  toBox,
 }: Omit<Props, 'out'> & { send: Send }): ReactElement => (
   <>
     {send.state === 'lost' ? (
@@ -23,6 +26,7 @@ const SendButtons = ({
           className="btn"
           onClick={() => {
             actions.writeAgain(session, send);
+            toBox();
           }}
         >
           Edit and send again
@@ -54,15 +58,15 @@ const SendButtons = ({
 
 // What was asked in this session and is not done. It is kept by the connection, so it is still here
 // after another session was looked at.
-export const SendList = ({ session, out, actions }: Props): ReactElement => (
+export const SendList = ({ session, out, actions, toBox }: Props): ReactElement => (
   <>
     {out.sends.map((send) => (
       <WaitingMessage key={send.id} text={send.text} note={send.note} isBad={send.state === 'lost'}>
-        <SendButtons {...{ session, send, actions }} />
+        <SendButtons {...{ session, send, actions, toBox }} />
       </WaitingMessage>
     ))}
     {out.failures.map(({ id, text }) => (
-      <div key={id} className="acts">
+      <div key={id} className="acts" data-row tabIndex={-1}>
         <output className="small bad">{text}</output>
         <button
           type="button"

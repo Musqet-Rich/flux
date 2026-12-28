@@ -231,3 +231,12 @@
   max-width: 100%;
   font-weight: 600;
 }
+.lost .link.small {
+  min-height: 32px;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+.lost .words {
+  max-height: 12em;
+  overflow-y: auto;
+}

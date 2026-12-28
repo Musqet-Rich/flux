@@ -62,9 +62,9 @@ test('says why there are no messages, or no newer ones', () => {
   expect(viewText({ state: 'catching_up', entries: [] })).toBeUndefined();
   expect(viewText({ state: 'loading', entries: [] })).toBe('Loading the messages.');
   expect(viewText({ state: 'failed', code: 'failed', entries: [] })).toBe(
-    'The messages could not be loaded (failed). Flux asks again by itself.',
+    'The messages could not be loaded: its box had a fault. Flux asks again by itself.',
   );
   expect(viewText({ state: 'failed', code: 'closed', entries: [] })).toBe(
-    'The messages could not be loaded (closed).',
+    'The messages could not be loaded: the connection was closed.',
   );
 });

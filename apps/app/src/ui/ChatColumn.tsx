@@ -17,6 +17,7 @@ interface Props {
   released: () => void;
   read: ReadWhole;
   send: (text: string) => boolean;
+  toBox: () => void;
 }
 
 const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement | null => {
@@ -40,16 +41,16 @@ const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement |
 
 // All that scrolls in a chat, from the oldest to what has not been read yet.
 export const ChatColumn = (props: Props): ReactElement => {
-  const { parts, shown, found, released, read, send } = props;
+  const { parts, shown, found, released, read, send, toBox } = props;
   const { actions, places } = parts;
-  const { view, text, items, running, out, choices } = shown;
+  const { view, text, items, running, out, late, choices } = shown;
   const { row, line } = found;
   const { session } = row;
   const turn = running?.stops;
   return (
     <>
       <Older shown={shown} parts={parts} />
-      <ChatHistory items={items} read={read} />
+      <ChatHistory {...{ items, late, read }} />
       <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
       <RunningTurn
         {...{ view, running, line }}
@@ -76,9 +77,9 @@ export const ChatColumn = (props: Props): ReactElement => {
         </fieldset>
       )}
       {view.queue.length === 0 ? null : (
-        <QueueList {...{ session, out, actions }} queue={view.queue} />
+        <QueueList {...{ session, out, late, actions }} queue={view.queue} />
       )}
-      <SendList {...{ session, out, actions }} />
+      <SendList {...{ session, out, actions, toBox }} />
       <ChatEnd {...{ found, places, released }} />
     </>
   );

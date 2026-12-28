@@ -19,7 +19,10 @@ export interface ChatView {
   items: readonly ChatItem[];
   running: RunningTurn | undefined;
   out: Outbox;
-  // Answers the agent offers. None once the operator has written something.
+  // The ids of messages that could not be withdrawn in time.
+  late: ReadonlySet<string>;
+  // Answers the agent offers. None once the operator has written something, and none while what is
+  // here may lack the newest: an answer may be there already.
   choices: readonly string[];
 }
 
@@ -27,11 +30,17 @@ const nothing: SessionView = { state: 'loading', entries: [], queue: [], older: 
 
 // The chat of the session that is open, as it is now.
 export const useChat = (
-  { chat, clock, connection }: Pick<AppParts, 'chat' | 'clock' | 'connection'>,
+  {
+    chat,
+    clock,
+    connection,
+    deliveries,
+  }: Pick<AppParts, 'chat' | 'clock' | 'connection' | 'deliveries'>,
   { row }: FoundSession,
 ): ChatView => {
   const open = useWatched(chat);
   const commands = useWatched(connection.commands);
+  const delivered = useWatched(deliveries);
   const isUp = useWatched(connection).state === 'ready';
   const { session } = row;
   // The time of a command is over by our own clock.
@@ -40,7 +49,7 @@ export const useChat = (
   // The same list for as long as no entry comes, so that the history is not drawn again.
   const items = useKept(view.entries, chatItems);
   const offered = useKept(view.entries, openChoices);
-  const out = outbox(commands, { session, isUp, now }, view);
+  const out = outbox(commands, { session, isUp, now }, delivered);
   const hasAnswer = view.queue.length > 0 || out.sends.some(({ state }) => state === 'open');
   return {
     view,
@@ -48,6 +57,7 @@ export const useChat = (
     items,
     running: runningTurn(row, view),
     out,
-    choices: hasAnswer ? [] : offered,
+    late: delivered.late,
+    choices: hasAnswer || view.state !== 'ready' ? [] : offered,
   };
 };

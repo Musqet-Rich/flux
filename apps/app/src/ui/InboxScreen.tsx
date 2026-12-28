@@ -17,14 +17,15 @@ interface Props {
 
 // The list of sessions, and above it what went wrong in one that is not on screen.
 export const InboxScreen = ({ parts, view, current, shown }: Props): ReactElement => {
-  const { clock, connection, navigation, places } = parts;
+  const { clock, connection, deliveries, navigation, places } = parts;
   const { inbox, state, now, director, text, release } = view;
+  const { arrived } = useWatched(deliveries);
   const commands = useWatched(connection.commands);
   const { sessions } = useWatched(connection.sessions);
   return (
     <>
       <LostList
-        lost={lostElsewhere(commands, sessions, shown, now - clock.ahead())}
+        lost={lostElsewhere(commands, sessions, shown, { now: now - clock.ahead(), arrived })}
         open={navigation.open}
         dismiss={connection.dismiss}
       />

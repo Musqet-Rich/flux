@@ -16,16 +16,17 @@ export interface Lost {
   note: string;
 }
 
-// All that did not work, but for the session whose chat is on screen and says so itself.
+// All that did not work, but for the session whose chat is on screen and says so itself, and for
+// messages that are in their chat all the same.
 export const lostElsewhere = (
   all: readonly ListedCommand[],
   sessions: readonly Pick<SessionRow, 'session' | 'title'>[],
   shown: string | undefined,
-  now: number,
+  { now, arrived }: { now: number; arrived: ReadonlySet<string> },
 ): readonly Lost[] =>
   all
     .map((one) => asOf(now, one))
-    .filter(({ to, state }) => isLost(state) && to !== shown)
+    .filter(({ id, to, state }) => isLost(state) && to !== shown && !arrived.has(id))
     .map((one) => {
       const { id, to, state } = one;
       const send = argsOf(one, 'session.send');

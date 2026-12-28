@@ -1,4 +1,6 @@
 import type { Connection } from '../connection/connection.ts';
+import { cutEnds } from './cut-ends.ts';
+import type { Deliveries } from './deliveries.ts';
 import type { Drafts } from './drafts.ts';
 import type { Send } from './outbox.ts';
 
@@ -21,10 +23,12 @@ export interface ChatActions {
 export const chatActions = (
   { command, dismiss }: Pick<Connection, 'command' | 'dismiss'>,
   drafts: Drafts,
+  { sending, withdrawing }: Pick<Deliveries, 'sending' | 'withdrawing'>,
 ): ChatActions => ({
   send: (session, text, mode) => {
-    if (text.trim() === '') return false;
-    command('session.send', session, { message: { text: text.trim() }, mode });
+    const cut = cutEnds(text);
+    if (cut === '') return false;
+    sending(command('session.send', session, { message: { text: cut }, mode }));
     return true;
   },
   stop: (session, turn) => {
@@ -37,7 +41,7 @@ export const chatActions = (
     command('queue.remove', session, { message });
   },
   withdraw: (session, send) => {
-    command('cancel', session, { command: send });
+    withdrawing(send, command('cancel', session, { command: send }));
   },
   dismiss,
   writeAgain: (session, { id, text }) => {
