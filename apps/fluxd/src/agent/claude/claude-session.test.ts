@@ -37,7 +37,7 @@ test('a message is dropped only when it was never read', async () => {
   // Said of a message that was read, when its turn failed.
   claude.say(result({ is_error: true }), moved(read, 'cancelled'));
   expect(kinds(claude.events).filter((kind) => kind.endsWith('dropped'))).toEqual(['late dropped']);
-  expect(claude.session.send({ id: 'late', text: '' })).toBe('given');
+  expect(claude.session.send({ id: 'late', text: '' })).toBe('resume-first');
   claude.answers['cancel_async_message'] = () => ({ cancelled: false });
   await expect(claude.session.cancel('late')).resolves.toBe(false);
 });

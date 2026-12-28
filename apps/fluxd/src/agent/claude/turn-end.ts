@@ -34,7 +34,7 @@ export const turnEnd = (
   result: Readonly<Record<string, unknown>>,
   { stopping, limit }: TurnSoFar,
 ): TurnEnd => {
-  if (result['is_error'] !== true) return { how: 'finished' };
+  if (result['is_error'] === false) return { how: 'finished' };
   // Claude calls a turn that was stopped an error too.
   const aborted = String(result['terminal_reason']).startsWith('aborted');
   if (stopping && aborted) return { how: 'stopped' };

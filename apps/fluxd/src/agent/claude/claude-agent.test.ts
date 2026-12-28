@@ -104,3 +104,13 @@ test('one that refuses to begin is ended, and leaves nothing behind', async () =
   await expect(run(agent, { env: { FAKE_ANSWER: 'error' } })).rejects.toThrow(AgentGoneError);
   await expect.poll(() => filesIn(privateFolder)).toEqual([]);
 });
+
+test('whoever starts a session has it in hand before its first event', async () => {
+  const order: string[] = [];
+  const { session } = await run(await agentWith(), { env: { FAKE_EARLY: '1' } }, () => {
+    order.push('event');
+  });
+  order.push('started');
+  await expect.poll(() => order).toEqual(['started', 'event']);
+  await session.end();
+});

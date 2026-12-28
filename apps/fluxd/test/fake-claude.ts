@@ -71,13 +71,16 @@ interface Line {
   readonly type?: string;
   readonly uuid?: string;
   readonly request_id?: string;
+  readonly request?: { readonly subtype?: string };
 }
 
 // The least of what the real one does, for the tests that run it as a session.
 const session = args.find((arg) => /^--(?:session-id|resume)=/u.test(arg))?.replace(/^.*?=/u, '');
-const asSession = ({ type, uuid, request_id }: Line): void => {
+const asSession = ({ type, uuid, request_id, request }: Line): void => {
   if (process.env['FAKE_SILENT'] !== undefined) return;
   if (type === 'control_request') {
+    if (process.env['FAKE_EARLY'] !== undefined && request?.subtype === 'initialize')
+      say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
     const subtype = process.env['FAKE_ANSWER'] ?? 'success';
     say({ type: 'control_response', response: { subtype, request_id, response: {} } });
   }

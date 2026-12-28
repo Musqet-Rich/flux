@@ -170,6 +170,19 @@ test('only a limit that was reached is the reason of an end', () => {
   expect(claude.events.at(-1)).toMatchObject({ how: 'out', why: 'limit' });
 });
 
+test.each([
+  ['allowed', 'service'],
+  ['allowed_warning', 'service'],
+  ['rejected', 'limit'],
+])('a limit with extra usage %s makes an overloaded turn out for %s', (extra, why) => {
+  const claude = pretendClaude();
+  const passed = { type: 'rate_limit_event', rate_limit_info: limit('rejected') };
+  const paid = { ...limit('rejected'), isUsingOverage: true, overageStatus: extra };
+  claude.say(init, passed, { type: 'rate_limit_event', rate_limit_info: paid });
+  claude.say(result({ is_error: true, api_error_status: 529 }));
+  expect(claude.events.at(-1)).toMatchObject({ how: 'out', why });
+});
+
 test('a compaction that has begun ends with its result, whatever is said of it before', async () => {
   const claude = pretendClaude();
   const compacted = claude.session.compact('');
@@ -198,4 +211,14 @@ test('kinds that are known and of no use are not logged', () => {
   const claude = pretendClaude();
   claude.say({ type: 'keep_alive' }, { type: 'system', subtype: 'task_started' });
   expect(claude.logged).toEqual([]);
+});
+
+test('a resumed session that got no totals does not count the earlier ones as used', async () => {
+  const claude = pretendClaude({ read: ['old'] });
+  claude.answers['get_usage'] = () => ({ session: { model_usage: null } });
+  await claude.session.ready(() => Promise.resolve());
+  claude.say(init, result({ modelUsage: totals(1200) }));
+  expect(claude.events.at(-1)).toMatchObject({ usage: [] });
+  claude.say(init, result({ modelUsage: totals(1300) }));
+  expect(claude.events.at(-1)).toMatchObject({ usage: [{ input: 100 }] });
 });

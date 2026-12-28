@@ -151,7 +151,10 @@ export interface AgentSession {
   readonly id: string;
   // `repeat`: the agent has read this message or still holds it, and nothing was sent.
   // `given` is no proof that it was never read: after a `doubtful` history the agent cannot tell.
-  readonly send: (message: AgentMessage) => 'given' | 'repeat';
+  // `resume-first`: this process dropped it before, and would now ignore it without a word. Nothing
+  // was sent. End the session and start it again, with `resume` if it has a history, and give the
+  // message there.
+  readonly send: (message: AgentMessage) => 'given' | 'repeat' | 'resume-first';
   // True only when the agent says it dropped the message unread.
   readonly cancel: (messageId: string) => Promise<boolean>;
   // Drops every unread message, then ends the turn. Background work goes on. It can take

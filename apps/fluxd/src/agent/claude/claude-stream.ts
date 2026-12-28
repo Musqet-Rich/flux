@@ -7,13 +7,14 @@ import { record } from './record.ts';
 import { turnEnd } from './turn-end.ts';
 import { undocumented } from './undocumented.ts';
 import { unknownKinds } from './unknown-kinds.ts';
-import { usageMeter } from './usage-meter.ts';
+import { type UsageMeter, usageMeter } from './usage-meter.ts';
 
 type Message = Readonly<Record<string, unknown>>;
 
 export interface ClaudeStreamParts {
   // The id of the session.
   readonly id: string;
+  readonly resumed: boolean;
   readonly emit: (event: AgentEvent) => void;
   readonly log: (text: string) => void;
   // Claude went on as another session than this one.
@@ -37,15 +38,16 @@ const ignored = new Set([
 export class ClaudeStream {
   readonly #parts: ClaudeStreamParts;
   readonly #unknown: (kind: unknown) => void;
-  readonly meter = usageMeter();
-  // The messages given to this process. One that was dropped is taken out again.
-  readonly messages = new Map<string, 'waiting' | 'read'>();
+  readonly meter: UsageMeter;
+  // The messages given to this process.
+  readonly messages = new Map<string, 'waiting' | 'read' | 'dropped'>();
   turn: ClaudeTurn | undefined;
   compaction: ClaudeCompaction | undefined;
   model = '';
 
   constructor(parts: ClaudeStreamParts) {
     this.#parts = parts;
+    this.meter = usageMeter(parts.resumed);
     this.#unknown = unknownKinds(parts.log);
   }
 
@@ -74,8 +76,7 @@ export class ClaudeStream {
         this.#system(message);
         return;
       case 'rate_limit_event': {
-        const limit = message['rate_limit_info'];
-        if (this.turn && record(limit)['status'] === 'rejected') this.turn.limit = limit;
+        this.#limited(message['rate_limit_info']);
         return;
       }
       case 'assistant':
@@ -91,10 +92,18 @@ export class ClaudeStream {
     }
   }
 
+  #limited(limit: unknown): void {
+    const { status, overageStatus: extra } = record(limit);
+    if (!this.turn || status !== 'rejected') return;
+    // Extra usage that is paid for goes on where the limit ends, until it is used up as well.
+    this.turn.limit = String(extra).startsWith('allowed') ? undefined : limit;
+  }
+
   #moved(message: Message): void {
     const { id, state } = undocumented.lifecycle(message);
     if (typeof id !== 'string') return;
     if (state === 'started') this.#read(id);
+    if (state === 'completed') this.#completed(id);
     if (state === 'cancelled') this.drop(id);
   }
 
@@ -106,10 +115,19 @@ export class ClaudeStream {
     this.turn.read(id);
   }
 
+  // Said last, and mostly after the end of its turn. It must have been read, even if nothing said
+  // so before, but no turn begins with it.
+  #completed(id: string): void {
+    if (this.turn) this.#read(id);
+    if (this.messages.get(id) !== 'waiting') return;
+    this.messages.set(id, 'read');
+    this.#parts.emit({ kind: 'message', id, state: 'read' });
+  }
+
   drop(id: string): void {
     if (id === this.compaction?.id && this.turn?.hidden !== true) this.#compacted('it was stopped');
     if (this.messages.get(id) !== 'waiting') return;
-    this.messages.delete(id);
+    this.messages.set(id, 'dropped');
     this.#parts.emit({ kind: 'message', id, state: 'dropped' });
   }
 

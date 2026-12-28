@@ -78,7 +78,7 @@ const answerTo = (sent: Message, answers: PretendClaude['answers']): readonly Me
 };
 
 export const pretendClaude = ({
-  read = [],
+  read,
   stopWithinMs = 60_000,
 }: { readonly read?: readonly string[]; readonly stopWithinMs?: number } = {}): PretendClaude => {
   const [events, logged, got]: [AgentEvent[], string[], Message[]] = [[], [], []];
@@ -104,7 +104,7 @@ export const pretendClaude = ({
         return Promise.resolve();
       },
     },
-    read: new Set(read),
+    read: read && new Set(read),
     emit: (event) => {
       events.push(event);
     },

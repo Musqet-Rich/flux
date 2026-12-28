@@ -40,8 +40,8 @@ const holdEvents = (onEvent: (event: AgentEvent) => void): HeldEvents => {
   };
 };
 
-const readBefore = async (start: AgentStart): Promise<ReadonlySet<string>> => {
-  if (start.resume !== true) return new Set();
+const readBefore = async (start: AgentStart): Promise<ReadonlySet<string> | undefined> => {
+  if (start.resume !== true) return undefined;
   const history = await claudeHistory.read(start);
   if (!history) throw new NoHistoryError(start.session);
   return history.read;

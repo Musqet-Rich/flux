@@ -10,6 +10,14 @@ test('a turn without an error is finished, also when a stop came too late for it
   expect(turnEnd({ is_error: false }, { stopping: true })).toEqual({ how: 'finished' });
 });
 
+test.each([{}, { is_error: 'no' }, { is_error: null }])(
+  'a turn that does not say it went well has failed: %j',
+  (more) => {
+    const end = { how: 'failed', why: 'other', reason: 'error_during_execution' };
+    expect(turnEnd({ subtype: 'error_during_execution', ...more }, going)).toEqual(end);
+  },
+);
+
 test('a turn is stopped only when it was broken off and Flux asked for that', () => {
   const aborted = { ...failed, terminal_reason: 'aborted_tools' };
   expect(turnEnd(aborted, { stopping: true })).toEqual({ how: 'stopped' });

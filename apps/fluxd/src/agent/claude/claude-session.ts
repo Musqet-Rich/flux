@@ -23,8 +23,8 @@ type Message = Readonly<Record<string, unknown>>;
 export interface ClaudeSessionParts {
   readonly id: string;
   readonly process: ClaudeProcess;
-  // The ids of the messages its history held before it began.
-  readonly read: ReadonlySet<string>;
+  // The ids of the messages its history held before it began. Undefined for a new session.
+  readonly read: ReadonlySet<string> | undefined;
   readonly emit: (event: AgentEvent) => void;
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
@@ -57,6 +57,7 @@ export class ClaudeSession implements AgentSession {
     this.#questions = claudeQuestions(process.write, emit);
     this.#stream = new ClaudeStream({
       id,
+      resumed: parts.read !== undefined,
       emit,
       log,
       // Its history would be looked for under the wrong id, and messages given twice.
@@ -88,9 +89,12 @@ export class ClaudeSession implements AgentSession {
     else this.#stream.hear(message);
   }
 
-  send({ id, text }: AgentMessage): 'given' | 'repeat' {
+  send({ id, text }: AgentMessage): 'given' | 'repeat' | 'resume-first' {
     this.#mustLive();
-    if (this.#parts.read.has(id) || this.#stream.messages.has(id)) return 'repeat';
+    const known = this.#stream.messages.get(id);
+    // Claude keeps the id of what it dropped, and would only say this one back.
+    if (known === 'dropped') return 'resume-first';
+    if (known || this.#parts.read?.has(id) === true) return 'repeat';
     this.#stream.messages.set(id, 'waiting');
     this.#parts.process.write(undocumented.userMessage(id, text));
     this.#emit({ kind: 'message', id, state: 'waiting' });
