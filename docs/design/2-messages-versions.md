@@ -23,27 +23,29 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 **Frozen at 3.0. Those marked "now or never" cannot be added later, because a 3.0 box or relay would not obey them.**
 
-1. The room's name, joining, `prove`, `drop`, guest numbers, and 1 MiB per frame.
-2. **Now or never: text messages at the relay are control, binary ones are data. Relay, hosts and guests ignore a control message they do not know.**
+1. The room's name and address (`/v3/<room>`), joining, `prove`, `drop`, guest numbers, and 1 MiB per frame.
+2. **Now or never: text messages at the relay are control, binary ones are data. Relay, hosts and guests ignore a control message they do not know.** One that has a `type` is read by its `type` alone, whatever other fields it carries.
 3. The handshake, the encryption, and pairing (link, proof and six digits), under one version number of their own. The handshake's hello carries it, and a box answers another version with its own, as V2 does. So a flaw can be mended.
-4. Member records come first on every connection, and a `remove` wins.
+   - Both hellos may be up to 65,536 bytes. Every later hello stays a JSON record no longer than that, with a whole number `v`, so that an old side can always read the version and answer with its own.
+   - In a pairing link, whatever follows a second dot is ignored, so a later link can carry more.
+4. Member records come first on every connection, and a `remove` wins. A `remove` needs only its id: a bad or missing time does not undo it.
 5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.** An `add` may carry a `name` (3-security, 2.4). One that is missing or unusable never makes the record invalid.
-6. `needs` on a command (2.5).
+6. `needs` on a command (2.5). A malformed one is refused as `unsupported`.
 7. **Now or never: one setting `required/<feature>` for each required feature (2.6). Its value is yes or no; only yes counts.** A box that lacks one runs no sessions.
 8. **Now or never: a hole may stand for any entry, and is passed on** (1-log, 2.4), not only for those of a deleted session.
 9. **Now or never: a member type that a box does not know counts as Limited** (3-security, 2.1).
 10. How a box finds, checks and unpacks a release (3.4). Otherwise a 3.0 box could no longer update itself.
 11. **Now or never: whoever writes a new version of a value copies into it, unchanged, every field of the one it replaces that it does not know.** `value.set` carries only the fields that change.
-    - A field is any named part at any depth. In a list of records, an item that stays is found by its id or name and keeps all its fields, and an item of an unknown sort stays too.
+    - A field is any named part at any depth. In a list of records, an item that stays keeps all its fields, and an item of an unknown sort stays too. Two items are the same if their ids match, when both have one, and otherwise if their names match. So every record in a list has a text id, or a name that is unique in that list.
     - In `value.set` a list is sent whole and replaces the old one; the app has kept the items it does not know, and the unknown fields of the others. So the box adds nothing to that list, and an item missing from it is removed.
-    - A field is removed only by writing it as `null`. Leaving it out means "I do not know it". A setting written as `null` is back at its default.
+    - A field is removed only by writing it as `null`. Leaving it out, or leaving it undefined in the program, means "I do not know it". A setting written as `null` is back at its default.
     - A box writes its own `box.info` afresh and carries nothing over.
 
 **Not frozen:** every other number, such as guests per room, connections a minute, and the 30 and 75 seconds.
 
 ### 2.2 Relay envelope
 
-Each box has a room and is its host. Apps and other boxes join as guests. Control messages are text, data is binary.
+Each box has a room, at `/v3/<room>` on the relay, and is its host. Apps and other boxes join as guests. Control messages are text, data is binary.
 
 | Message          | Shape                                                                                                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -109,14 +111,14 @@ An attachment goes to the owner, or to the connected box if the owner is asleep 
 
 A `command` entry, in the log of the box that accepted it:
 
-| Field          | Meaning                                                                                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`           | random, made by the asker before the first try                                                                                                                          |
-| `to`           | a session, or a box if it is about none. **For a session, its owner acts on it**, whoever that is when the command is read. `take` goes to the box that is to take over |
-| `name`, `args` | what to do                                                                                                                                                              |
-| `needs`        | names of the features it relies on. A box that lacks one refuses it. In 3.0 already, because a 3.0 box would ignore the field if it came later                          |
-| `by`           | `app:<id>`, or `session:<id>` with its `term`. Filled in by the accepting box, never taken from the asker                                                               |
-| `until`        | must not be started after this                                                                                                                                          |
+| Field          | Meaning                                                                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`           | random, made by the asker before the first try                                                                                                                                                                  |
+| `to`           | a session, or a box if it is about none. **For a session, its owner acts on it**, whoever that is when the command is read. `take` goes to the box that is to take over                                         |
+| `name`, `args` | what to do                                                                                                                                                                                                      |
+| `needs`        | names of the features it relies on. A box that lacks one refuses it, and so does any box if the field is malformed, as `unsupported`. In 3.0 already, because a 3.0 box would ignore the field if it came later |
+| `by`           | `app:<id>`, or `session:<id>` with its `term`. Filled in by the accepting box, never taken from the asker                                                                                                       |
+| `until`        | must not be started after this                                                                                                                                                                                  |
 
 A `command.result` entry, in the log of the box that acted on it:
 

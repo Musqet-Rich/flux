@@ -57,7 +57,7 @@ Each box and app keeps its own list, outside the log:
 | Record   | Fields                                                                                        |
 | -------- | --------------------------------------------------------------------------------------------- |
 | `add`    | id, type, public key, time, **added through**: which box, and `name` if there is a usable one |
-| `remove` | id, time                                                                                      |
+| `remove` | id, and time if known. Only the id decides                                                    |
 
 1. Both are taken from apps and full boxes, never from a limited member. **(a)**
 2. **A `remove` is final and wins over every `add` of that id, in any order.** One that comes back has a new key and id. So any two lists merge to one answer. **(b)**
@@ -122,9 +122,9 @@ _Not in the model:_ false `add` records, apps, limited members, and all that fol
 One flow for the first app, another device, another box, and after losing all apps.
 
 1. **Open.** Run `fluxd pair` at any full box's terminal, or tap "Add a device" or "Add a box" (Full or Limited) in an app, which asks the box it is connected to. That box makes a secret that works once, for 10 minutes; three wrong tries end it **[V2]**. **(d)**
-2. **Show.** A QR code for a device, or a line for the new machine's terminal, `fluxd join <link>`. Both are `https://<relay>/#<box public key>.<secret>`. The part after `#` never reaches a server's logs. **(c), (d)**
-3. **Prove.** The new member connects to that box and sends its keys and name, with an HMAC over both sides' keys made with the secret **[V2]**. **(c), (d)**
-4. **Approve.** The new member's screen and the one from step 1 show the same six digits, made from the new member's keys. The operator compares them and approves. **(d)**: otherwise whoever scans the code first is in, with every power.
+2. **Show.** A QR code for a device, or a line for the new machine's terminal, `fluxd join <link>`. Both are `https://<relay>/#<box public key>.<secret>`. The part after `#` never reaches a server's logs. Whatever follows a second dot is ignored. **(c), (d)**
+3. **Prove.** The new member connects to that box and sends its keys and name, with an HMAC over both sides' keys made with the secret **[V2]**. It may also say what it is, in `as`: `app` or `box`. **(c), (d)**
+4. **Approve.** The new member's screen and the one from step 1 show the same six digits, made from the new member's keys. The operator compares them and approves. If `as` does not fit the link, such as a phone that opened a link for a box, the screen warns first. **(d)**: otherwise whoever scans the code first is in, with every power.
 5. The box writes the `add`, tells the others, and gives the new member the list. A box then joins the log (1-log, 3.8).
 
 If it fails here: before 5 nothing is stored. After it, the new member connects again and is known by its key.
