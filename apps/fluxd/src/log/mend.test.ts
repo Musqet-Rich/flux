@@ -66,7 +66,7 @@ test('one that is whole is not touched', () => {
   const say = vi.fn<(sentence: string) => void>();
   const store = world.open({ say });
   expect(say).not.toHaveBeenCalled();
-  expect(store.putAside).toBeUndefined();
+  expect(store.putAside).toEqual([]);
   expect(names()).toEqual(['log.db', 'log.db-shm', 'log.db-wal']);
 });
 
@@ -80,7 +80,7 @@ test('one that cannot be read at all is put aside as it was, and the log starts 
   });
   const store = world.open({ say });
   expect(say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('may take some minutes'));
-  expect(store.putAside).toBe(aside());
+  expect(store.putAside).toEqual([aside()]);
   expect(readFileSync(aside()).equals(before)).toBe(true);
   expect(statSync(path).mode % 0o1000).toBe(0o600);
   expect(store.held()).toEqual({});
@@ -88,13 +88,14 @@ test('one that cannot be read at all is put aside as it was, and the log starts 
   logs.give(store, ...texts);
   expect(values(store)).toBe(100_000 + count - 1);
   store.close();
-  expect(world.open().putAside).toBeUndefined();
+  // At every later start too, until somebody deletes it.
+  expect(world.open().putAside).toEqual([aside()]);
 });
 
 test('what can still be read stays, up to the damage and without a gap', () => {
   spoil(Math.floor(statSync(path).size / pageSize / 2));
   const store = world.open();
-  expect(store.putAside).toBe(aside());
+  expect(store.putAside).toEqual([aside()]);
   const last = store.last(by.log);
   expect(last).toBeGreaterThan(10);
   expect(last).toBeLessThan(count);
@@ -136,7 +137,7 @@ test.each([
     const written = [1, 2].flatMap((time) => {
       spoil(page());
       const store = world.open();
-      expect(store.putAside).toBe(`${path}.damaged-${time}`);
+      expect(store.putAside).toHaveLength(time);
       expect(store.last(first.log)).toBeLessThan(mine);
       expect(store.last(first.log) > 0).toBe(isLeft);
       const now = store.append([draft(300_000), draft(300_001)]);
@@ -160,20 +161,23 @@ test.each([
 test('if only what is worked out is damaged, nothing is lost', () => {
   spoil(pageOf("SELECT rootpage FROM sqlite_schema WHERE name = 'd_facts'"));
   const store = world.open();
-  expect(store.putAside).toBe(aside());
+  expect(store.putAside).toEqual([aside()]);
   expect(store.last(by.log)).toBe(count);
   expect(values(store)).toBe(100_000 + count - 1);
 });
 
-test('what was lost before is still counted, and a wrong number leaves no gap', () => {
+test('what was lost before is still counted, clocks are kept, and a wrong number leaves no gap', () => {
   logs.edit(
     world.folder,
-    `INSERT INTO lost VALUES ('${by.log}', 7); UPDATE entries SET seq = 900 WHERE seq = 150`,
+    `INSERT INTO lost VALUES ('${by.log}', 7); INSERT INTO clocks VALUES ('${by.log}', 5000);
+     UPDATE entries SET seq = 900 WHERE seq = 150`,
   );
   spoil(pageOf("SELECT rootpage FROM sqlite_schema WHERE name = 'd_facts'"));
   const store = world.open();
   expect(store.odd().lost).toBe(1);
   expect(store.last(by.log)).toBe(149);
+  // How far the clocks of others are off, for one that is away.
+  expect(logs.table(world.folder, 'clocks')).toEqual([{ box: by.log, ahead: 5000 }]);
 });
 
 test('its side files go with it, and nothing put aside is ever replaced', () => {
@@ -181,7 +185,7 @@ test('its side files go with it, and nothing put aside is ever replaced', () => 
   spoil(0);
   writeFileSync(`${path}-wal`, 'its side file');
   const store = world.open();
-  expect(store.putAside).toBe(`${path}.damaged-2`);
+  expect(store.putAside).toEqual([aside(), `${path}.damaged-2`]);
   expect(readFileSync(`${path}.damaged-2-wal`, 'utf8')).toBe('its side file');
   expect(readFileSync(aside(), 'utf8')).toBe('earlier');
   expect(names().filter((name) => name.includes('.new'))).toEqual([]);
@@ -193,7 +197,8 @@ test('killed before the new file took its place, it goes on with that', () => {
   // Everything was done but the last step.
   renameSync(path, `${path}.new`);
   const store = world.open();
-  expect(store.putAside).toBeUndefined();
+  // The start that was killed may not have said so.
+  expect(store.putAside).toEqual([aside()]);
   expect(store.held()).toEqual({});
   expect(names()).not.toContain('log.db.new');
 });
@@ -215,7 +220,7 @@ test('if the new file cannot be made, the damaged one stays where it is', () => 
   expect(readFileSync(path).equals(before)).toBe(true);
   expect(names()).not.toContain('log.db.damaged-1');
   rmdirSync(`${path}.new-wal`);
-  expect(world.open().putAside).toBe(aside());
+  expect(world.open().putAside).toEqual([aside()]);
 });
 
 test('a database of something else is never put aside', () => {

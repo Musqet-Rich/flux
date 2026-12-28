@@ -33,7 +33,9 @@ export interface Copier {
   wrote: (entries: readonly { log: string; seq: number; text: string }[]) => void;
   // Whether this box holds, for every log, at least what the peer held when they connected.
   isCaughtUp: (peer: string) => boolean;
-  // After a full disk: asks again for what is lacking.
+  // Asks again for what is lacking. To be called when the disk has room again, and whenever a read of
+  // the log has found something damaged (`damaged` of the store): nothing else asks for that until
+  // the next message comes.
   resume: () => void;
 }
 
@@ -141,10 +143,12 @@ const readPage = (desk: Desk, peer: Peer, log: string, after: number, result: un
   const taken = store.take(result.entries, (of) => of === log);
   desk.repairing.answered(peer, log, after);
   const last = store.whole(log);
+  // No more than it gave. This box may hold more, if what came took the place of a damaged entry.
+  const shown = Math.min(last, after + result.entries.length);
   if (taken.some((one) => isRefusal(one))) peer.spoilt.add(log);
   // Without the second it would be asked the same for ever.
-  if (peer.spoilt.has(log) || last <= after) desk.asking.giveUpOn(peer, log, last);
-  desk.asking.learn(peer, log, last);
+  if (peer.spoilt.has(log) || last <= after) desk.asking.giveUpOn(peer, log, shown);
+  desk.asking.learn(peer, log, shown);
   if (taken.includes('taken')) announce(desk, log, last);
 };
 
@@ -226,6 +230,7 @@ export const copier = (store: LogStore, { box, isFull, others }: Members, line: 
   return {
     met: (id) => {
       peers.set(id, newPeer(id, isFull(id)));
+      desk.repairing.met(id);
       // A limited member may not ask.
       if (desk.isFull) line.ask(id, { method: 'log.have', params: { logs: heldFor(desk) } });
     },

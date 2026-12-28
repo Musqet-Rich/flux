@@ -123,6 +123,30 @@ test('what the disk damaged is not sent, and another box’s copy takes its plac
   expect(one.store.odd()).toMatchObject({ damaged: 0 });
 });
 
+test('a peer is known to have no more than it gave', () => {
+  const [one] = [boxes.start(a), boxes.start(b), boxes.start(c)];
+  const by = logs.writer('w');
+  const texts = Array.from({ length: 5 }, (_, at) => by.text('later', { at }));
+  const page = (after: number, ...entries: string[]): void => {
+    one.copier.answered(b, { method: 'log.page', params: { log: by.log, after } }, { entries });
+  };
+  lines.join(a, b);
+  lines.join(a, c);
+  page(0, String(texts[0]), String(texts[0]));
+  one.copier.told(c, texts.slice(1));
+  expect(boxes.told()).toContain(b);
+  // Also if it puts an entry right here, and then gives one that nobody can read.
+  logs.edit(one.world.folder, "UPDATE entries SET text = '{' WHERE seq = 2");
+  one.store.after(by.log, 0);
+  lines.cut(a, b);
+  lines.join(a, b);
+  lines.sent.length = 0;
+  page(1, String(texts[1]), '{');
+  expect(one.store.whole(by.log)).toBe(5);
+  expect(boxes.asked('log.have', a)).toContainEqual({ logs: { [by.log]: 5 } });
+  expect(boxes.askedOf('log.have')).toContain(b);
+});
+
 test('a peer that says it has more than it gives is not asked for ever', () => {
   const one = boxes.start(a);
   const { log } = logs.writer('c');

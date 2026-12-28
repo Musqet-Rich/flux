@@ -73,9 +73,10 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // For the page of this box: entries that make no sense to it, those it can read no more, and those
   // that were lost for good that way.
   odd: Facts['odd'];
-  // Set if the disk had damaged the whole file. That is where it is now, and this log has what could
-  // still be read. The other boxes give the rest. For the operator to know; Flux never deletes it.
-  putAside: string | undefined;
+  // The files of this log that the disk had damaged. What could be read before the damage is in this
+  // log, and the other boxes give the rest. For the operator to know, who may delete them; Flux never
+  // does.
+  putAside: readonly string[];
   membersChanged: () => void;
   // Calls after each step that changed something, once it is stored, with what may read differently
   // now: also what came by copying. It may name more than has changed. A listener must not throw, or

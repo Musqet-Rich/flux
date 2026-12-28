@@ -1,5 +1,5 @@
 import { entry } from '@flux/protocol';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 
 import type { Boxes, TestBox } from './test/boxes.ts';
 import { testBoxes } from './test/boxes.ts';
@@ -124,6 +124,90 @@ test('those that answered need not all be there at once', () => {
   lines.join(a, c);
   lines.settle();
   expect(one.store.odd()).toEqual({ senseless: 0, damaged: 0, lost: 1 });
+});
+
+// A few boxes more, for who has what when somebody is removed.
+const withMembers = (others: string[]): { one: TestBox; texts: string[] } => {
+  const world = logs.world();
+  const store = world.open({ box: a });
+  const copier = lines.add(a, store, boxes.isFull, () => others);
+  const texts = settings(3);
+  logs.give(store, ...texts);
+  const one = { store, copier, world };
+  spoil(one, theirs.log, 2);
+  onTestFinished(world.close);
+  return { one, texts };
+};
+const d = logs.boxId('d');
+const remove = (others: string[], box: string): void => {
+  others.splice(others.indexOf(box), 1);
+};
+
+test('one that answered is asked again when it is back, as it may have got a good copy', () => {
+  const others = [b, c];
+  const { one, texts } = withMembers(others);
+  const [two] = start(b) as [TestBox];
+  joinAll(a, b);
+  lines.cut(a, b);
+  logs.give(two.store, ...texts.slice(1));
+  // The answer of c comes before a word of b.
+  start(c);
+  lines.join(a, c);
+  lines.join(a, b);
+  lines.settle();
+  expect(one.store.after(theirs.log, 0)).toEqual(texts);
+});
+
+test('if one is removed before it answered, the answers of the others count no more', () => {
+  const others = [b, c, d];
+  const { one, texts } = withMembers(others);
+  const [two] = start(b, d) as [TestBox, TestBox];
+  joinAll(a, b);
+  lines.cut(a, b);
+  // From c, which is then removed.
+  logs.give(two.store, ...texts.slice(1));
+  remove(others, c);
+  joinAll(a, d);
+  expect(one.store.odd()).toEqual({ senseless: 0, damaged: 1, lost: 0 });
+  joinAll(a, b);
+  expect(one.store.after(theirs.log, 0)).toEqual(texts);
+});
+
+test('if one is removed that had answered, or a new one comes, the other answers stand', () => {
+  const others = [b, c, d];
+  const { one } = withMembers(others);
+  start(b, c, d);
+  joinAll(a, b);
+  lines.cut(a, b);
+  joinAll(a, c);
+  lines.cut(a, c);
+  remove(others, c);
+  joinAll(a, d);
+  expect(one.store.odd()).toEqual({ senseless: 0, damaged: 0, lost: 1 });
+});
+
+test('what was put right and is damaged again is searched for anew', () => {
+  const others = [b, c];
+  const { one, texts } = withMembers(others);
+  const [two] = start(b, c) as [TestBox, TestBox];
+  joinAll(a, b);
+  logs.give(two.store, ...texts.slice(1));
+  one.copier.told(b, texts);
+  expect(one.store.odd().damaged).toBe(0);
+  spoil(one, theirs.log, 2);
+  joinAll(a, c);
+  expect(one.store.after(theirs.log, 0)).toEqual(texts);
+});
+
+test('a box that put an entry right here still gets what it lacks itself', () => {
+  const [one, two] = start(a, b) as [TestBox, TestBox];
+  const texts = settings(10);
+  logs.give(one.store, ...texts);
+  logs.give(two.store, ...texts.slice(0, 4));
+  spoil(one, theirs.log, 2);
+  joinAll(a, b);
+  expect(one.store.after(theirs.log, 0)).toEqual(texts);
+  expect(two.store.after(theirs.log, 0)).toEqual(texts);
 });
 
 test('each is asked once, and only one at a time', () => {

@@ -80,6 +80,8 @@ const spoil = (desk: Desk, one: Machine): void => {
   const [log = '', seq] = desk.dice.pick(places).split(' ');
   logs.edit(one.folder(), `UPDATE entries SET text = '{' WHERE log = '${log}' AND seq = ${seq}`);
   one.store.after(log, Number(seq) - 1);
+  // As whoever reads has to do.
+  one.copier.resume();
   network.connectAll(desk.network);
 };
 

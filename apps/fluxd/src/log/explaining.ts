@@ -35,7 +35,9 @@ const hasNoRoom = (path: string, write: typeof writeSome): boolean => {
 // SQLITE_FULL says so itself. If there is no room for a side file, SQLite only says SQLITE_IOERR or
 // SQLITE_CANTOPEN, depending on the file system.
 const full = 13;
-const perhapsFull = new Set([10, 14]);
+// SQLITE_IOERR. It may pass, as when a drive went away, so it is no damage.
+const unread = 10;
+const perhapsFull = new Set([unread, 14]);
 // SQLITE_CORRUPT and SQLITE_NOTADB.
 const damaged = new Set([11, 26]);
 
@@ -56,4 +58,6 @@ const run = <T>(path: string, step: () => T, write = writeSome): T => {
   }
 };
 
-export const explaining = { codeOf, writeSome, run };
+const isUnread = (error: unknown): boolean => codeOf(error) === unread;
+
+export const explaining = { codeOf, isUnread, writeSome, run };
