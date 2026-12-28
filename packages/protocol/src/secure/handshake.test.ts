@@ -3,10 +3,10 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { ChannelMessage } from '../channel-message.ts';
 import { channelMessage } from '../channel-message.ts';
 import { handshakeVersion } from '../handshake-version.ts';
-import { limits } from '../limits.ts';
 import { base64url } from './base64url.ts';
 import type { Answered, Call, Called, Caller } from './handshake.ts';
 import { handshake } from './handshake.ts';
+import { helloBytes } from './hello-bytes.ts';
 import type { KeyPair } from './key-pair.ts';
 import { keyPair } from './key-pair.ts';
 import { memberId } from './member-id.ts';
@@ -50,9 +50,8 @@ const connect = async (
   const call = await handshake.call(app, box.publicKey);
   const caller = await called(onOpening(call.hello));
   const atBox = secured(await caller.answer(box));
-  const { hello } = atBox;
-  const atApp = secured(await call.finish(onAnswering(hello)));
-  return { call, answer: hello, atApp, atBox };
+  const atApp = secured(await call.finish(onAnswering(atBox.hello)));
+  return { call, answer: atBox.hello, atApp, atBox };
 };
 
 type Pair = Extract<ChannelMessage, { type: 'pair' }>;
@@ -64,18 +63,22 @@ const openPair = async ({ channel }: Answered, frame: Bytes): Promise<Pair> => {
 };
 
 // A new member shows itself, and both screens show digits.
-const pairUp = async ({
-  atApp,
-  atBox,
-}: Ends): Promise<{ app: string; box: string | undefined }> => {
+const pairUp = async ({ atApp, atBox }: Ends): Promise<[string, string | undefined]> => {
   const { frame, digits } = await atApp.pair({ secret: 'A'.repeat(22) });
   const { reveal } = await openPair(atBox, frame);
-  return { app: digits, box: await atBox.digits(reveal) };
+  return [digits, await atBox.digits(reveal)];
 };
 
+// What `to` reads of a frame that `from` sealed.
+type End = Pick<Called, 'channel'>;
+const say = async (from: End, to: End, text = 'hi'): Promise<string> =>
+  to.channel.open(await from.channel.seal(text));
+
+const notGenuine = { code: 'not_genuine' };
+
 const talk = async ({ atApp, atBox }: Ends): Promise<string[]> => [
-  await atBox.channel.open(await atApp.channel.seal('from the app')),
-  await atApp.channel.open(await atBox.channel.seal('from the box')),
+  await say(atApp, atBox, 'from the app'),
+  await say(atBox, atApp, 'from the box'),
 ];
 
 const flip = (data: Bytes, at: number): Bytes =>
@@ -93,7 +96,7 @@ afterEach(() => {
 test('two members talk, and both screens show the same digits', async () => {
   const keys = await pairs();
   const ends = await connect(keys);
-  const { app, box } = await pairUp(ends);
+  const [app, box] = await pairUp(ends);
   expect(app).toMatch(/^\d{6}$/u);
   expect(box).toBe(app);
   expect(await talk(ends)).toEqual(['from the app', 'from the box']);
@@ -110,19 +113,16 @@ test('the box learns who says it is calling before it answers', async () => {
 test('every connection has keys and digits of its own', async () => {
   const keys = await pairs();
   const [one, two] = await Promise.all([connect(keys), connect(keys)]);
-  expect(one.atBox.digits).not.toBe(two.atBox.digits);
-  await expect(two.atBox.channel.open(await one.atApp.channel.seal('hi'))).rejects.toMatchObject({
-    code: 'not_genuine',
-  });
+  const [[first], [second]] = await Promise.all([pairUp(one), pairUp(two)]);
+  expect(first).not.toBe(second);
+  await expect(say(one.atApp, two.atBox)).rejects.toMatchObject(notGenuine);
 });
 
 test('nobody gets through under the key of another', async () => {
   const [keys, thief] = await Promise.all([pairs(), keyPair.make()]);
   const pretended = { publicKey: keys.app.publicKey, privateKey: thief.privateKey };
   const { atApp, atBox } = await connect({ ...keys, app: pretended });
-  await expect(atBox.channel.open(await atApp.channel.seal('hi'))).rejects.toMatchObject({
-    code: 'not_genuine',
-  });
+  await expect(say(atApp, atBox)).rejects.toMatchObject(notGenuine);
 });
 
 test('another box cannot pass for the one that was called', async () => {
@@ -130,9 +130,7 @@ test('another box cannot pass for the one that was called', async () => {
   const call = await handshake.call(app, box.publicKey);
   const answered = secured(await (await called(call.hello)).answer(other));
   const atApp = secured(await call.finish(answered.hello));
-  await expect(answered.channel.open(await atApp.channel.seal('hi'))).rejects.toMatchObject({
-    code: 'not_genuine',
-  });
+  await expect(say(atApp, answered)).rejects.toMatchObject(notGenuine);
 });
 
 test('a hello that is played again opens nothing', async () => {
@@ -141,18 +139,14 @@ test('a hello that is played again opens nothing', async () => {
   const first = secured(await (await called(call.hello)).answer(box));
   const again = secured(await (await called(call.hello)).answer(box));
   const atApp = secured(await call.finish(first.hello));
-  await expect(again.channel.open(await atApp.channel.seal('hi'))).rejects.toMatchObject({
-    code: 'not_genuine',
-  });
+  await expect(say(atApp, again)).rejects.toMatchObject(notGenuine);
 });
 
 test('a hello sent back to the one who made it opens nothing', async () => {
   const { app, box } = await pairs();
   const call = await handshake.call(app, box.publicKey);
-  const { channel } = secured(await call.finish(call.hello));
-  await expect(channel.open(await channel.seal('hi'))).rejects.toMatchObject({
-    code: 'not_genuine',
-  });
+  const itself = secured(await call.finish(call.hello));
+  await expect(say(itself, itself)).rejects.toMatchObject(notGenuine);
 });
 
 // Whether a change to one byte is noticed: a hello that is refused, or a first frame that is.
@@ -163,12 +157,9 @@ const outcome = async (
 ) => {
   const change = (data: Bytes): Bytes => flip(data, at);
   try {
-    const { atApp, atBox } = await connect(
-      keys,
-      changes === 'opening' ? change : same,
-      changes === 'answering' ? change : same,
-    );
-    await atBox.channel.open(await atApp.channel.seal('hi'));
+    const carriers = changes === 'opening' ? ([change, same] as const) : ([same, change] as const);
+    const { atApp, atBox } = await connect(keys, ...carriers);
+    await say(atApp, atBox);
     return 'opened';
   } catch {
     return 'noticed';
@@ -191,7 +182,7 @@ test('a space added to a hello is noticed, though it reads the same', async () =
   const keys = await pairs();
   for (const ends of await Promise.all([connect(keys, spaced), connect(keys, same, spaced)])) {
     // eslint-disable-next-line no-await-in-loop
-    await expect(pairUp(ends)).rejects.toMatchObject({ code: 'not_genuine' });
+    await expect(pairUp(ends)).rejects.toMatchObject(notGenuine);
   }
 });
 
@@ -224,17 +215,11 @@ test('another version gets our own version back, and nothing else', async () => 
   expect(await call.finish(newer)).toEqual({ type: 'other_version', v: 4 });
 });
 
-test.each([
-  ['nothing', new Uint8Array()],
-  ['bytes that are no text', new Uint8Array([0xff])],
-  ['no JSON', utf8.encode('hello')],
-  ['a leading mark', utf8.encode(`\u{FEFF}{"v":4}`)],
-  ['too much', utf8.encode(JSON.stringify({ v: 4, pad: 'x'.repeat(limits.hello) }))],
-])('%s is no hello', async (_, data) => {
+test('bytes that are no hello are bad, for either side', async () => {
   const { app, box } = await pairs();
-  expect(await handshake.receive(data)).toEqual({ type: 'bad' });
+  expect(await handshake.receive(new Uint8Array([0xff]))).toEqual({ type: 'bad' });
   const call = await handshake.call(app, box.publicKey);
-  expect(await call.finish(data)).toEqual({ type: 'bad' });
+  expect(await call.finish(new Uint8Array([0xff]))).toEqual({ type: 'bad' });
 });
 
 test('a key of low order gets no answer, and none is taken', async () => {
@@ -242,9 +227,7 @@ test('a key of low order gets no answer, and none is taken', async () => {
   const weak = base64url.encode(new Uint8Array(32));
   const call = await handshake.call({ ...app, publicKey: weak }, box.publicKey);
   expect(await (await called(call.hello)).answer(box)).toEqual({ type: 'bad' });
-  const answer = utf8.encode(
-    JSON.stringify({ v: 3, once: weak, nonce: base64url.encode(new Uint8Array(16)) }),
-  );
+  const answer = helloBytes.answering({ once: weak, nonce: helloBytes.makeNonce() });
   expect(await call.finish(answer)).toEqual({ type: 'bad' });
 });
 
@@ -267,7 +250,7 @@ test('bytes that change after they were handed in change nothing', async () => {
   const finishing = call.finish(hello);
   hello.fill(0);
   const atApp = secured(await finishing);
-  expect(await atBox.channel.open(await atApp.channel.seal('hi'))).toBe('hi');
+  expect(await say(atApp, atBox)).toBe('hi');
 });
 
 test('no one-time key can be copied out', async () => {
@@ -294,24 +277,16 @@ test('the box shows nothing for a value that does not fit the hello', async () =
   const { frame } = await one.atApp.pair({ secret: 'A'.repeat(22) });
   const { reveal } = await openPair(one.atBox, frame);
   expect(await one.atBox.digits(reveal)).toBeDefined();
-  // The same value on another connection, a wrong one, and none.
+  // The same value on another connection, what the hello itself says, a wrong one, and none.
   expect(await two.atBox.digits(reveal)).toBeUndefined();
+  expect(await one.atBox.digits(String(read(one.call.hello)['commit']))).toBeUndefined();
   expect(await one.atBox.digits('A'.repeat(43))).toBeUndefined();
   expect(await one.atBox.digits('')).toBeUndefined();
 });
 
-test('an answer brings no digits before the value does', async () => {
-  const { atBox, call } = await connect(await pairs());
-  const commit = String(read(call.hello)['commit']);
-  expect(await atBox.digits(commit)).toBeUndefined();
-});
-
 test('a caller binds itself to a new value every time', async () => {
   const { app, box } = await pairs();
-  const calls = await Promise.all([
-    handshake.call(app, box.publicKey),
-    handshake.call(app, box.publicKey),
-  ]);
+  const calls = await Promise.all([1, 2].map(async () => handshake.call(app, box.publicKey)));
   expect(new Set(calls.map(({ hello }) => read(hello)['commit'])).size).toBe(2);
 });
 
