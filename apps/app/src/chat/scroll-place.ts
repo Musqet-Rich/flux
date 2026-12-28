@@ -17,9 +17,10 @@ const isAtEnd = ({ scrollTop }: Pick<ScrollBox, 'scrollTop'>): boolean => scroll
 const isNearStart = ({ scrollTop, scrollHeight, clientHeight }: ScrollBox): boolean =>
   scrollHeight - clientHeight + scrollTop < 2 * clientHeight;
 
-// As far up as it goes, but for a rounding.
+// As far up as it goes. A browser gives whole numbers for the heights, each rounded, and stops up to
+// two pixels short of what they say.
 const isAtStart = ({ scrollTop, scrollHeight, clientHeight }: ScrollBox): boolean =>
-  scrollHeight - clientHeight + scrollTop < 1;
+  scrollHeight - clientHeight + scrollTop < 2;
 
 export const scrollPlace: {
   isAtEnd: typeof isAtEnd;

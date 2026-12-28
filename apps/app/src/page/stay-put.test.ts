@@ -194,6 +194,7 @@ test.each([-325, -225])('at %i what is not shown is not taken for what is read',
     const { things, scroll } = start();
     grow(things.slice(hidden, hidden + 1), 0);
     scroll(place);
+    grown();
     const shown = things.filter(({ height }) => height > 0);
     const at = shown.findIndex((one) => one.getBoundingClientRect().top > 0);
     const [cut, first, second] = shown.slice(at - 1) as [Thing, Thing, Thing];
@@ -264,6 +265,53 @@ test('the oldest message stays in sight from its start when it gets its real siz
   expect(box.scrollTop).toBe(-1100);
 });
 
+test('after a page up in a long message that message stays while those above get their real size', () => {
+  const { things, scroll } = start();
+  const [first, second, long] = things.slice(9, 12) as [Thing, Thing, Thing];
+  grow([long], 300);
+  // The last 50 of it are in sight, and then its first 70, at the bottom of the box.
+  scroll(-350);
+  scroll(-630);
+  const { top } = long.getBoundingClientRect();
+  expect(top).toBe(30);
+  grow([first, second], 200);
+  expect(long.getBoundingClientRect().top).toBe(top);
+});
+
+test('the first page up from the end skips nothing either', () => {
+  const { things, scroll } = start();
+  const [first, second, before] = things.slice(16, 19) as [Thing, Thing, Thing];
+  scroll(-60);
+  const { top } = before.getBoundingClientRect();
+  expect(top).toBe(60);
+  grow([first, second], 200);
+  expect(before.getBoundingClientRect().top).toBe(top);
+});
+
+test('two pages up, with nothing between them that grows, skip nothing', () => {
+  const { things, scroll } = start();
+  scroll(-300);
+  scroll(-380);
+  scroll(-460);
+  // At the bottom of the box, and in sight before the last page up.
+  const [first, second, before] = things.slice(8, 11) as [Thing, Thing, Thing];
+  const { top } = before.getBoundingClientRect();
+  expect(top).toBe(60);
+  grow([first, second], 200);
+  expect(before.getBoundingClientRect().top).toBe(top);
+});
+
+test('on the way up a message is held, and not what comes after the last one', () => {
+  const { things, box, scroll } = start();
+  scroll(-20);
+  const [read] = things.slice(-3) as [Thing];
+  const { top } = read.getBoundingClientRect();
+  // One more is written, above what is there now.
+  things.splice(-1, 0, new Thing(70, things, box));
+  grown();
+  expect(read.getBoundingClientRect().top).toBe(top);
+});
+
 test('after a jump far up what was read before holds nothing any more', () => {
   const { things, scroll } = start();
   scroll(-125);
@@ -276,15 +324,20 @@ test('after a jump far up what was read before holds nothing any more', () => {
   expect(first.getBoundingClientRect().top).toBe(25);
 });
 
-test('a page up to the very start shows the oldest message from its start', () => {
-  const { things, scroll } = start();
-  things.shift();
-  scroll(-820);
-  scroll(-850);
-  const [oldest] = things as [Thing];
-  grow([oldest], 300);
-  expect(oldest.getBoundingClientRect().top).toBe(0);
-});
+// A browser may stop one pixel short, see `chat/scroll-place.ts`.
+test.each([-850, -849])(
+  'a page up to the very start, at %i, shows the oldest message from its start',
+  (end) => {
+    const { things, scroll } = start();
+    things.shift();
+    scroll(-820);
+    scroll(end);
+    const [oldest] = things as [Thing];
+    const { top } = oldest.getBoundingClientRect();
+    grow([oldest], 300);
+    expect(oldest.getBoundingClientRect().top).toBe(top);
+  },
+);
 
 test('small steps up ask for older ones as well', () => {
   const { scroll, nearStart } = start();
