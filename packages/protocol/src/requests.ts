@@ -30,7 +30,8 @@ export interface Requests {
   'log.page': { params: { log: string; after: number }; result: { entries: string[] } };
   // Always whole, in parts. Asked on every new connection, and once a day on one that stays, as
   // nothing tells of a row that has left the list. Changed rows come by the topic `session`, and no
-  // app works a row out from entries. One that came before the answer is older than the answer.
+  // app works a row out from entries. One that came before the answer is older than the answer. A row
+  // that makes no sense is left out by whoever reads it, and does not spoil the rest (`readResult`).
   'sessions.list': { params: Record<string, unknown>; result: { sessions: SessionRow[] } };
   // What is in force and not about a session: settings, accounts and how they stand, and what each
   // box is and can do. Each is the exact entry, so it has the stamp that `value.set` asks for. Then
@@ -232,9 +233,32 @@ const isParams = <M extends Method>(method: M, value: unknown): value is Request
 const isResult = <M extends Method>(method: M, value: unknown): value is Requests[M]['result'] =>
   results[method](value);
 
+export interface ReadResult<M extends Method> {
+  result: Requests[M]['result'];
+  // How many rows were left out, as they made no sense.
+  leftOut: number;
+}
+
+const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: number } => {
+  if (method !== 'sessions.list' || !isRecord(value) || !Array.isArray(value['sessions'])) {
+    return { value, leftOut: 0 };
+  }
+  const all: unknown[] = value['sessions'];
+  const sessions = all.filter((row) => sessionRow(row));
+  return { value: { ...value, sessions }, leftOut: all.length - sessions.length };
+};
+
+// An answer as an app takes it: the same as `isResult`, but one bad row does not cost it the whole
+// list of sessions. Nothing if the answer makes no sense.
+const readResult = <M extends Method>(method: M, value: unknown): ReadResult<M> | undefined => {
+  const { value: result, leftOut } = withoutBadRows(method, value);
+  return isResult(method, result) ? { result, leftOut } : undefined;
+};
+
 export const requests: {
   all: readonly string[];
   has: typeof has;
   isParams: typeof isParams;
   isResult: typeof isResult;
-} = { all: Object.keys(params), has, isParams, isResult };
+  readResult: typeof readResult;
+} = { all: Object.keys(params), has, isParams, isResult, readResult };

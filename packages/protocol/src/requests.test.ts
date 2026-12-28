@@ -49,3 +49,49 @@ test('a page is not asked here for its queue, as the guard does not know the que
   expect(requests.isResult('session.page', page)).toBe(true);
   expect(requests.isResult('session.page', { ...page, queue: null })).toBe(false);
 });
+
+const row = {
+  session: 'boxA-boxA_boxA-boxA_01-s1',
+  agent: 'claude',
+  title: 'One',
+  owner: 'boxA-boxA_boxA-boxA_01',
+  term: 1,
+  queued: 0,
+  active: 1,
+};
+
+test('a row that makes no sense is left out and counted, and the others stay as they came', () => {
+  const later = { ...row, title: 'Two', glow: 'a field of a later version' };
+  const sessions = [row, { ...row, owner: 7 }, later, null, 'row'];
+  expect(requests.readResult('sessions.list', { sessions, glow: 1 })).toEqual({
+    result: { sessions: [row, later], glow: 1 },
+    leftOut: 3,
+  });
+  expect(requests.readResult('sessions.list', { sessions: [null] })).toEqual({
+    result: { sessions: [] },
+    leftOut: 1,
+  });
+  // To send one is still wrong.
+  expect(requests.isResult('sessions.list', { sessions })).toBe(false);
+});
+
+test.each([null, [], {}, { sessions: null }, { sessions: { 0: row } }])(
+  'a list of sessions that is no list is no answer: %j',
+  (value) => {
+    expect(requests.readResult('sessions.list', value)).toBeUndefined();
+  },
+);
+
+test.each(golden.requests)('$name is read as it is', ({ method, result }) => {
+  expect(requests.readResult(method as Method, result)).toEqual({ result, leftOut: 0 });
+  expect(requests.readResult(method as Method, null)).toBeUndefined();
+});
+
+test('nothing is left out of any other answer', () => {
+  const values = { entries: [], boxes: [{ box: 7 }] };
+  expect(requests.readResult('values.list', values)).toBeUndefined();
+  expect(requests.readResult('search', { hits: [], sessions: [null] })).toEqual({
+    result: { hits: [], sessions: [null] },
+    leftOut: 0,
+  });
+});
