@@ -201,65 +201,6 @@ test('on the next line all of them go again in the order they were made', () => 
   expect(again).toMatchObject([{ id: one.id }, { id: two.id }, { id: three.id }]);
 });
 
-test('a result replaces a refusal that was only an answer to a repeat', () => {
-  const { seam, say } = start();
-  seam.line.hello();
-  // The first box did it, and its answer was lost.
-  const sent = say();
-  reconnect(seam);
-  seam.line.refuse(seam.line.last('command.send'), 'failed');
-  expect(sent.now()).toEqual({ state: 'refused', code: 'failed' });
-  seam.line.entries(result(1, { id: sent.id, state: 'done' }));
-  expect(sent.now()).toEqual({ state: 'done' });
-});
-
-test('a refusal is not sent again, and stands when its time is over', () => {
-  const { seam, say } = start();
-  seam.line.hello();
-  const sent = say();
-  seam.line.refuse(seam.line.last('command.send'), 'failed');
-  reconnect(seam);
-  expect(seam.line.asked('command.send')).toHaveLength(0);
-  vi.advanceTimersByTime(8 * 24 * 3_600_000);
-  expect(sent.now()).toEqual({ state: 'refused', code: 'failed' });
-  // Nobody waits for a result any more.
-  seam.line.entries(result(1, { id: sent.id, state: 'done' }));
-  expect(sent.now()).toEqual({ state: 'refused', code: 'failed' });
-  // The daily question for the list is the only one left.
-  expect(vi.getTimerCount()).toBe(1);
-});
-
-test('a refusal of one that went out before is looked into again on each new line', () => {
-  const { seam, say } = start();
-  seam.line.hello();
-  // The first box took it, its answer was lost, and the next one refuses.
-  const sent = say();
-  reconnect(seam);
-  seam.line.refuse(seam.line.last('command.send'), 'failed');
-  reconnect(seam);
-  expect(seam.line.asked('command.send')).toHaveLength(1);
-  seam.line.answer(seam.line.last('command.send'), {});
-  expect(sent.now()).toEqual({ state: 'refused', code: 'failed' });
-  // Its time is over now, and that changes nothing.
-  vi.advanceTimersByTime(8 * 24 * 3_600_000);
-  expect(seam.line.asked('command.send')).toHaveLength(1);
-  reconnect(seam);
-  expect(seam.line.last('command.send').params).toMatchObject({ id: sent.id });
-  seam.line.entries(result(1, { id: sent.id, state: 'done' }));
-  expect(sent.now()).toEqual({ state: 'done' });
-});
-
-test('one that was sent again on the same line, as there was no answer, counts too', () => {
-  const { seam, say } = start();
-  seam.line.hello();
-  const sent = say();
-  vi.advanceTimersByTime(15_000);
-  expect(seam.line.asked('command.send')).toHaveLength(2);
-  seam.line.refuse(seam.line.last('command.send'), 'failed');
-  reconnect(seam);
-  expect(seam.line.last('command.send').params).toMatchObject({ id: sent.id });
-});
-
 test('one with a result is let go, so a second result finds nothing', () => {
   const { seam, say } = start();
   seam.line.hello();

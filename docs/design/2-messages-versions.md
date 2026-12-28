@@ -72,6 +72,29 @@ What changed from V2, and why:
 
 Limits: 1 MiB per frame, 32 guests per room and at most 16 of them from one address, 30 new connections a minute per address. **An IPv6 address counts as its /64 block,** since one machine usually has all of it. So one machine cannot fill a room and shut the phone out.
 
+**What waits in the relay's memory** is limited too, since anybody can make a key and host a room. Each waiting frame counts as its bytes and 1 KB more, which is what it costs; otherwise a million frames of one byte would count as 1 MB and take 700.
+
+| What waits                         | At most | Then                                                                                                                                                                                      |
+| ---------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| For one guest                      | 8 MiB   | It is cut off. The host's other guests cannot wait for it                                                                                                                                 |
+| From one guest, for the host       | 256 KiB | The relay reads no more from it until some has gone. The host is not cut off, or any guest could shut everybody out. What was read before still comes; past 4 MiB the guest is cut off    |
+| A message a host has begun to take | 1 MiB   | It counts for the host's address and no longer for the guest's, since only the end of the host's connection frees it. So hosts that read nothing pay for that themselves                  |
+| For all of one address             | 32 MiB  | Its largest waiter is cut off. Whoever could be paused is by then                                                                                                                         |
+| In the whole relay                 | 256 MiB | The largest waiter of the address that has most is cut off. No address can fill more than an eighth of this, and many small waiters at one place do not cost somebody else the connection |
+
+A frame for or from a guest with nothing else waiting is always taken, however full the relay is: others make room. Nobody is cut off when that could not bring what waits under the ceiling.
+
+Three known limits:
+
+- **A message of which only a part has come is not counted.** It can hold 1 MiB for each open connection, so 128 MiB for one address. A time limit would cut an honest phone on a slow line.
+- **Whoever has a whole IPv6 /48 has 65,536 blocks of /64,** and each counts as an address of its own. That is enough to reach the ceiling of the relay, and then to be the many small ones while somebody honest has most.
+- **An address with more than about 30 boxes that are all busy at one time can lose some of them,** also through guests from elsewhere who know the names of their rooms. Each box can hold one message of 1 MiB that it has begun to take, and 31 of those fill what one address may have. A box that is cut off can connect again.
+
+- **A connection is given up after 75 seconds of silence.** While something waits for it, only taking that counts as life: a slow phone stays, and one that takes nothing goes, whatever it says.
+- **When a host leaves or is replaced, what waits for it is forgotten,** and its guests go on at once.
+- **A new host can get frames that a guest sent for the old one,** before that guest's new hello. The relay cannot tell them apart. The box must expect them, and drop what comes from a guest before its hello.
+- A guest that is dropped, or a host that is replaced, while much waits for it is cut off without a reason.
+
 ### 2.3 Frames, and the seam for a pretend fluxd
 
 JSON inside the encrypted channel. Member records are exchanged first, by the layer below (3-security, 2.4).
@@ -173,7 +196,7 @@ No 3.x release may remove or rename a kind, field, method or state, change what 
 1. The app makes the `id` and sends `command.send`.
 2. The connected box writes the `command` and answers "accepted".
 3. The entry reaches the owner like any other, at once if it is awake. For a limited member, a full box first checks `by` (is the sender still this session's manager, and did the sender's owner write it), because a limited member cannot know. It then hands over the command with `give`, and repeats this until there is a result.
-4. The owner checks, in this order: was it accepted by a box that is a member, and, if an app sent it, has that app not been removed; am I the owner; is there a result for this `id`; `needs`; cancelled; past `until`; allowed for `by`.
+4. The owner checks, in this order: was it accepted by a box that is a member, and, if an app sent it, has that app not been removed; am I the owner; is there a result for this `id`; `needs`; cancelled; past `until`; is the session it acts on deleted (`refused`, code `not_possible`, unless it brings the session back); allowed for `by`.
 5. **If the whole effect is entries,** they are written in one go with `done`. **If it touches files or processes,** `started` is written first, then `done` or `failed`.
 6. The result is copied back. The app shows it.
 

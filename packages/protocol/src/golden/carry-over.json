@@ -556,6 +556,149 @@
           }
         ]
       }
+    },
+    {
+      "name": "two old items with one id: the first is used",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "later": 1,
+            "sort": "known"
+          },
+          {
+            "id": "1",
+            "later": 2,
+            "sort": "known"
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "1"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "1",
+            "later": 1,
+            "sort": "known"
+          }
+        ]
+      }
+    },
+    {
+      "name": "two old items with one name: the first is used",
+      "before": {
+        "l": [
+          {
+            "name": "a",
+            "later": 1,
+            "sort": "known"
+          },
+          {
+            "name": "a",
+            "later": 2,
+            "sort": "known"
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "name": "a",
+            "later": 1,
+            "sort": "known"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an old item found by its id does not hide another with the same name",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a"
+          },
+          {
+            "id": "2",
+            "name": "a",
+            "later": 2
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "1",
+            "name": "b"
+          },
+          {
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "1",
+            "name": "b"
+          },
+          {
+            "name": "a",
+            "id": "2",
+            "later": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "an id or a name that is not text finds nothing",
+      "before": {
+        "l": [
+          {
+            "id": 5,
+            "later": 1,
+            "sort": "known"
+          },
+          {
+            "name": 5,
+            "later": 2,
+            "sort": "known"
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": 5
+          },
+          {
+            "name": 5
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": 5
+          },
+          {
+            "name": 5
+          }
+        ]
+      }
     }
   ],
   "intoChanged": [

@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.11",
+    "@types/ws": "8.18.2",
     "@vitest/coverage-v8": "5.1.2",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",

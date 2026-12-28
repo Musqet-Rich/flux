@@ -1,9 +1,10 @@
 import type { PayingSignIn, RoutingSignIn } from '../agent.ts';
 import { signInNames } from './sign-in-names.ts';
+import { signInSettings } from './sign-in-settings.ts';
 
 type Kind = (PayingSignIn | RoutingSignIn)['kind'];
 
-const { key, cloud, headers, address, other, proxy, trust } = signInNames;
+const { key, cloud, headers, address, other, proxy, trust, cloudLogin } = signInNames;
 
 const listed = new Map<string, Kind>([
   ...key.map((name) => [name, 'key'] as const),
@@ -11,10 +12,13 @@ const listed = new Map<string, Kind>([
   ...headers.map((name) => [name, 'headers'] as const),
   ...address.map((name) => [name, 'address'] as const),
   ...proxy.map((name) => [name, 'proxy'] as const),
-  ...[...other, ...trust].map((name) => [name, 'other'] as const),
-  // These two are settings of their own and not variables.
+  ...[...other, ...trust, ...cloudLogin].map((name) => [name, 'other'] as const),
+  // These are settings of their own and not variables.
+  ...Object.values(signInSettings)
+    .flat()
+    .map((name) => [name, 'other'] as const),
   ['apiKeyHelper', 'key'],
-  ['proxyAuthHelper', 'other'],
+  ['customHeadersHelper', 'headers'],
 ]);
 
 // They name a model, what is logged, or a tool.

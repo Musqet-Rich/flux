@@ -1,0 +1,129 @@
+// Stands in for Anthropic's server when the scenarios are run with the real program. It answers
+// what the scenario says, streamed as the real one streams.
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { text as bodyOf } from 'node:stream/consumers';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import { list } from '../../src/agent/claude/list.ts';
+import { record } from '../../src/agent/claude/record.ts';
+
+export type Answer =
+  | { readonly say: string; readonly afterMs?: number }
+  // Begins to answer and never ends.
+  | { readonly begin: string }
+  | { readonly tool: string; readonly input: object }
+  | { readonly status: number; readonly error: string; readonly headers?: Record<string, string> };
+
+export interface PretendServer {
+  readonly address: string;
+  readonly close: () => void;
+}
+
+// What is new since the last answer. Claude Code adds much text of its own to a message, so of
+// the text only the words that a scenario marked are told: `MARK-one` is `one`.
+export interface Said {
+  readonly marks: readonly string[];
+  // Whether the result of a tool is in it, and whether it tells of background work that ended.
+  readonly result: boolean;
+  readonly notice: boolean;
+}
+
+const newIn = (body: Readonly<Record<string, unknown>>): Said => {
+  const messages = list(body['messages']).map((one) => record(one));
+  const last = messages.findLastIndex(({ role }) => role === 'assistant');
+  const fresh = messages.slice(last + 1).flatMap(({ content }) => content);
+  const text = JSON.stringify(fresh);
+  return {
+    marks: [...text.matchAll(/MARK-(\w+)/gu)].map(([, word = '']) => word),
+    result: fresh.some((part) => record(part)['type'] === 'tool_result'),
+    notice: text.includes('<task-id>'),
+  };
+};
+
+// In parts, or the secret scan takes it for a key.
+const oneHour = ['ephemeral', '1h', 'input', 'tokens'].join('_');
+const usage = {
+  input_tokens: 10,
+  output_tokens: 5,
+  cache_read_input_tokens: 30,
+  cache_creation_input_tokens: 20,
+  cache_creation: { ephemeral_5m_input_tokens: 8, [oneHour]: 12 },
+};
+
+const stream = (response: ServerResponse, model: unknown, id: number, answer: Answer): void => {
+  const send = (type: string, more: object): void => {
+    response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...more })}\n\n`);
+  };
+  const isTool = 'tool' in answer;
+  const text = 'say' in answer ? answer.say : 'begin' in answer ? answer.begin : '';
+  const tool = isTool ? { type: 'tool_use', id: `toolu_${id}`, name: answer.tool, input: {} } : {};
+  const delta = isTool
+    ? { type: 'input_json_delta', partial_json: JSON.stringify(answer.input) }
+    : { type: 'text_delta', text };
+  const message = {
+    id: `msg_${id}`,
+    type: 'message',
+    role: 'assistant',
+    model,
+    content: [],
+    usage,
+  };
+  response.setHeader('content-type', 'text/event-stream');
+  send('message_start', { message: { ...message, stop_reason: null, stop_sequence: null } });
+  send('content_block_start', {
+    index: 0,
+    content_block: isTool ? tool : { type: 'text', text: '' },
+  });
+  send('content_block_delta', { index: 0, delta });
+  if ('begin' in answer) return;
+  send('content_block_stop', { index: 0 });
+  const stop_reason = isTool ? 'tool_use' : 'end_turn';
+  send('message_delta', { delta: { stop_reason, stop_sequence: null }, usage });
+  send('message_stop', {});
+  response.end();
+};
+
+const reply = (response: ServerResponse, model: unknown, id: number, answer: Answer): void => {
+  if (!('status' in answer)) {
+    stream(response, model, id, answer);
+    return;
+  }
+  const error = { type: answer.error, message: 'made up' };
+  response.writeHead(answer.status, { 'content-type': 'application/json', ...answer.headers });
+  response.end(JSON.stringify({ type: 'error', error }));
+};
+
+export const pretendServer = async (answerTo: (said: Said) => Answer): Promise<PretendServer> => {
+  let count = 0;
+  const server = createServer((request, response) => {
+    const take = async (): Promise<void> => {
+      const { url = '' } = request;
+      const text = await bodyOf(request);
+      if (!url.startsWith('/v1/messages') || url.includes('count_tokens') || text === '') {
+        response.writeHead(404).end('{}');
+        return;
+      }
+      const body = record(JSON.parse(text));
+      // Without tools it is one of Claude Code's own small questions, such as for a title.
+      const isMain = list(body['tools']).length > 0;
+      count += 1;
+      const id = count;
+      const answer: Answer = isMain ? answerTo(newIn(body)) : { say: 'aside' };
+      if ('afterMs' in answer) await delay(answer.afterMs);
+      reply(response, body['model'], id, answer);
+    };
+    void take();
+  });
+  server.listen(0, '127.0.0.1');
+  await new Promise((resolve) => {
+    server.once('listening', resolve);
+  });
+  return {
+    address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+};

@@ -25,6 +25,7 @@ export const scriptedAgent = (script: Script, options: ScriptedOptions = {}): Ag
   const running = new Set<string>();
   return {
     features,
+    check: () => Promise.resolve(options.check ?? { usable: true, version: '1.0.0', tested: true }),
     signIn: () => {
       const found = options.signIn ? options.signIn() : ordinary;
       return found === 'no answer'

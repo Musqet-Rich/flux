@@ -1,4 +1,6 @@
 import type { AgentStart } from '../agent.ts';
+import { SignInChangedError } from '../sign-in-changed-error.ts';
+import type { Box } from './box.ts';
 import { type ClaudeProcess, claudeProcess } from './claude-process.ts';
 import { holdSignIn } from './hold-sign-in.ts';
 import { settingsFile } from './settings-file.ts';
@@ -7,10 +9,11 @@ import { undocumented } from './undocumented.ts';
 export interface StartClaude {
   readonly program: string;
   readonly start: AgentStart;
-  // Random, kept by this box and never shared. See `describeAddress`.
-  readonly boxKey: Uint8Array;
+  readonly box: Box;
   // See `privateFolder`.
   readonly privateFolder: string;
+  // Nothing will be sent, so managed settings cannot make anyone pay.
+  readonly asNobody?: boolean;
   readonly onMessage: (message: Readonly<Record<string, unknown>>) => void;
   readonly log: (text: string) => void;
 }
@@ -29,13 +32,16 @@ const belowWindow = 33_000;
 export const startClaude = async ({
   program,
   start,
-  boxKey,
+  box,
   privateFolder,
+  asNobody = false,
   onMessage,
   log,
 }: StartClaude): Promise<StartedClaude> => {
   const { compactAt, effort, folder, model, permission, resume = false, session } = start;
-  const held = await holdSignIn(start, boxKey);
+  const held = await holdSignIn(start, box);
+  const [notHeld] = held.notHeld;
+  if (notHeld !== undefined && !asNobody) throw new SignInChangedError(notHeld);
   if (held.leftOut.length > 0) log(`started without ${held.leftOut.join(', ')}`);
   const settings = await settingsFile(
     {
