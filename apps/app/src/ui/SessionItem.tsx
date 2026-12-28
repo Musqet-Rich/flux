@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 
+import { canPutAway } from '../list/can-put-away.ts';
 import { describeSession } from '../list/describe-session.ts';
 import type { InboxItem } from '../list/inbox.ts';
 import { roleOf } from '../list/role-of.ts';
@@ -25,14 +26,8 @@ interface Props {
   isMember?: boolean;
 }
 
-// The Director stays where it is, and those with a manager are for the manager to put away. While
-// we do not know who the Director is, it may be anyone with a team.
-const hasMenu = ({ row, team }: InboxItem, director: string | undefined): boolean => {
-  if (typeof row.reportsTo === 'string') return false;
-  return director === undefined ? team.length === 0 : row.session !== director;
-};
-
-const Row = ({ item, now, current, director, actions, isMember = false }: Props): ReactElement => {
+const Row = (props: Props): ReactElement => {
+  const { item, now, current, director, actions, isMember = false } = props;
   const { row, standing } = item;
   const title = row.title.trim() === '' ? 'No title' : row.title;
   const isCurrent = row.session === current;
@@ -60,7 +55,7 @@ const Row = ({ item, now, current, director, actions, isMember = false }: Props)
         </span>
         <span className="s ell">{describeSession(row, standing, now).line}</span>
       </button>
-      {hasMenu(item, director) ? (
+      {canPutAway(row, item.team.length > 0, director) ? (
         <button
           type="button"
           className="ico"

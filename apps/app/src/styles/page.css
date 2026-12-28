@@ -1,4 +1,6 @@
 .page {
+  /* Where the keyboard of a phone leaves room, `App` says so in `top` and `height`. */
+  position: relative;
   height: 100dvh;
   display: flex;
   flex-direction: column;

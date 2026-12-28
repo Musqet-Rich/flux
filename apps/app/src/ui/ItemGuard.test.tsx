@@ -1,7 +1,9 @@
 import type { ReactElement, ReactNode } from 'react';
 import { expect, test, vi } from 'vitest';
 
+import { drawPage } from '../../test/DrawPage.tsx';
 import { madeRow, noon } from '../../test/made-row.ts';
+import { findSession } from '../list/find-session.ts';
 import { ChatScreen } from './ChatScreen.tsx';
 import { ItemGuard } from './ItemGuard.tsx';
 import { SessionItem } from './SessionItem.tsx';
@@ -33,20 +35,23 @@ test('each session of the list is inside a guard of its own', () => {
   expect(rest).toEqual([null]);
 });
 
-test('the title of the open session is in a guard, and the way back is not', () => {
-  const found = { row: madeRow('one'), standing: 'finished' } as const;
-  const back = vi.fn<() => void>();
-  const drawn = ChatScreen({ found, missing: '', isOpen: true, now: noon, back });
-  expect(drawn).toMatchObject({
-    props: {
-      children: [
-        {
-          props: {
-            children: [{ type: 'button' }, { props: { children: { type: ItemGuard } } }],
-          },
-        },
-        {},
-      ],
-    },
+test('the title and the chat of the open session are each in a guard, the way back is not', () => {
+  const { parts } = drawPage([]);
+  const row = madeRow('one');
+  const judge = { now: noon, settleAfter: 3, leads: new Set<string>() };
+  const drawn = ChatScreen({
+    parts,
+    found: findSession(row.session, [row], [], judge),
+    missing: '',
+    isOpen: true,
+    isShown: true,
+    now: noon,
+    mode: 'steer',
+    released: vi.fn<() => void>(),
   });
+  // Each is tried again with another session, or when this one changes.
+  const guarded = { type: ItemGuard, props: { of: row } };
+  const title = { props: { children: guarded } };
+  const bar = { props: { children: [{ type: 'button' }, title] } };
+  expect(drawn).toMatchObject({ props: { children: [bar, guarded] } });
 });
