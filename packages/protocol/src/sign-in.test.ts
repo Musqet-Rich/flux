@@ -79,3 +79,19 @@ test('at most 20 are asked about at once', () => {
   expect(signIn.isFoundList(Array.from({ length: 20 }, () => found))).toBe(true);
   expect(signIn.isFoundList(Array.from({ length: 21 }, () => found))).toBe(false);
 });
+
+// No real host is this long, but `URL` takes one.
+const origin = (length: number): string => `https://${'a.'.repeat(200)}`.slice(0, length - 1) + 'a';
+
+test('an origin has at most 300 characters', () => {
+  for (const [length, good] of [
+    [300, true],
+    [301, false],
+  ] as const) {
+    const long = { ...address, origin: origin(length) };
+    expect(long.origin).toHaveLength(length);
+    expect(new URL(long.origin).origin).toBe(long.origin);
+    expect(signIn.isFoundList([{ ...found, address: long }])).toBe(good);
+    expect(signIn.isAnswer({ ...answer, address: long })).toBe(good);
+  }
+});
