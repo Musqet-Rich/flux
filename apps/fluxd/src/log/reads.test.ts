@@ -1,0 +1,192 @@
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import type { LogStore } from './log-store.ts';
+import type { LogWorld, Writer } from './test/logs.ts';
+import { logs } from './test/logs.ts';
+
+const [me, session] = [logs.boxId('me'), logs.session('a')];
+
+let world: LogWorld;
+let store: LogStore;
+let now: number;
+beforeEach(() => {
+  world = logs.world();
+  now = 1000;
+  store = world.open({ now: () => now });
+});
+afterEach(() => {
+  world.close();
+});
+
+const item = (by: Writer, id: string, more: object = {}, at: object = {}): string => {
+  const body = { id, from: 'operator', mode: 'queue', status: 'waiting', ...more };
+  return by.text('queue', body, { session, term: 1, ...at });
+};
+const queued = (of = session): string[] => store.queue(of).map(({ body }) => body.id);
+
+test('the queue has steers first, then goes by the first entry of each message', () => {
+  const a = logs.writer('a');
+  logs.give(store, ...['one', 'two', 'three', 'four'].map((id) => item(a, id)));
+  logs.give(store, item(a, 'elsewhere', {}, { session: logs.session('a', 's2') }));
+  expect(queued()).toEqual(['one', 'two', 'three', 'four']);
+  // Sent now; given; edited; given and come back.
+  logs.give(store, item(a, 'four', { mode: 'steer' }), item(a, 'two', { status: 'given' }));
+  logs.give(store, item(a, 'one', { message: { text: 'edited' } }), item(a, 'late'));
+  expect(queued()).toEqual(['four', 'one', 'three', 'late']);
+  expect(store.queue(session)[1]?.body.message?.text).toBe('edited');
+  logs.give(store, item(a, 'two', { status: 'held' }), item(a, 'three', { status: 'removed' }));
+  expect(queued()).toEqual(['four', 'one', 'two', 'late']);
+  expect(queued(logs.session('a', 's2'))).toEqual(['elsewhere']);
+  expect(queued(logs.session('b'))).toEqual([]);
+});
+
+test('a message keeps its place when another box takes the session over', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(store, item(a, 'one'), item(a, 'two'));
+  const taken = { box: logs.boxId('b'), how: 'taken', position: { log: a.log, seq: 2 } };
+  logs.give(store, b.text('session.owner', taken, { session, term: 2, stamp: 10 }));
+  const next = { term: 2, stamp: 11 };
+  logs.give(store, item(b, 'two', { status: 'held' }, next), item(b, 'new', {}, next));
+  logs.give(store, item(b, 'one', { status: 'held' }, next));
+  // Late, so it does not count.
+  logs.give(store, item(a, 'zero', {}, { stamp: 3 }));
+  // Nor does what a box writes that never had it.
+  logs.give(store, item(logs.writer('c'), 'new', {}, { stamp: 1 }));
+  expect(queued()).toEqual(['one', 'two', 'new']);
+});
+
+test('the queue comes with the end of a session and with what is new, not with older pages', () => {
+  const a = logs.writer('a');
+  const waiting = item(a, 'old', { later: { kept: true } });
+  const say = (): string =>
+    a.text('msg.agent', { turn: 't', text: 'x' }, { session, term: 1, stamp: store.last(a.log) });
+  logs.give(store, waiting);
+  for (let at = 0; at < 6; at += 1) logs.give(store, ...Array.from({ length: 10 }, say));
+  const end = store.page({ session, seen: {} });
+  expect(end).toMatchObject({ queue: [waiting], older: true });
+  const seen = { [a.log]: store.last(a.log) };
+  expect(store.page({ session, seen, newer: true })).toMatchObject({ queue: [waiting] });
+  // More than a page of new ones.
+  expect(store.page({ session, seen: {}, newer: true })).toEqual({
+    entries: [],
+    seen: {},
+    older: true,
+    queue: [waiting],
+  });
+  expect(store.page({ session, seen, before: { log: a.log, seq: 30 } })).not.toHaveProperty(
+    'queue',
+  );
+  logs.give(store, item(a, 'old', { status: 'given' }, { stamp: 99 }));
+  expect(store.page({ session, seen: {} })).toMatchObject({ queue: [] });
+});
+
+test('active is when the chat last showed something, by the clock of this box', () => {
+  const a = logs.writer('a');
+  const at = { session, term: 1 };
+  expect(store.activity(session)).toEqual({ queued: 0, active: undefined });
+  const created = { agent: 'x', title: 't', message: { text: 't' } };
+  logs.give(store, a.text('session.created', created, { session, time: 100 }));
+  expect(store.activity(session)).toEqual({ queued: 0, active: 100 });
+  logs.give(store, a.text('msg.agent', { turn: 't', text: 'x' }, { ...at, time: 200 }));
+  logs.give(store, item(a, 'm', {}, { time: 300 }), item(a, 'n', { status: 'held' }));
+  const state = { run: 'finished', doing: 'none', folder: null };
+  logs.give(store, a.text('session.state', state, { ...at, time: 400 }));
+  logs.give(store, a.text('session.mark', { name: 'seen', value: 't' }, { session, time: 500 }));
+  expect(store.activity(session)).toEqual({ queued: 2, active: 200 });
+  // The clock of that box is 50 ahead.
+  store.met(logs.boxId('a'), now + 50);
+  expect(store.activity(session)).toEqual({ queued: 2, active: 150 });
+  store.met(logs.boxId('a'), now + 5000);
+  expect(store.activity(session).active).toBe(0);
+});
+
+test('what an owner of before wrote late does not make a session active', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  const taken = { box: logs.boxId('b'), how: 'taken', position: { log: a.log, seq: 1 } };
+  const say = (time: number, stamp: number): string =>
+    a.text('msg.agent', { turn: 't', text: 'x' }, { session, term: 1, time, stamp });
+  logs.give(store, say(1, 1), say(900, 50));
+  expect(store.activity(session).active).toBe(900);
+  logs.give(store, b.text('session.owner', taken, { session, term: 2, stamp: 9, time: 20 }));
+  expect(store.activity(session).active).toBe(20);
+  // Nor one that never owned it.
+  const strange = { session, term: 2, time: 900, stamp: 99 };
+  logs.give(store, logs.writer('c').text('msg.agent', { turn: 't', text: 'x' }, strange));
+  expect(store.activity(session).active).toBe(20);
+});
+
+const command = (by: Writer, id: string, until = 2000, more: object = {}): string => {
+  const by1 = `app:${logs.boxId('app')}`;
+  return by.text('command', { id, to: me, name: 'x', args: {}, by: by1, until, ...more });
+};
+const result = (by: Writer, id: string, state = 'done'): string =>
+  by.text('command.result', { id, state });
+const open = (): string[] => store.openCommands().map(({ command: { body } }) => body.id);
+
+test('a command is open until it has a result, or may not be started any more', () => {
+  const a = logs.writer('a');
+  const ids = ['done', 'failed', 'refused', 'started', 'waiting'];
+  logs.give(store, ...ids.map((id) => command(a, id)));
+  expect(open()).toEqual(ids);
+  const [mine, other] = [logs.writer('me', 'before'), logs.writer('b')];
+  logs.give(store, ...ids.slice(0, 4).map((id) => result(mine, id, id)));
+  expect(open()).toEqual(['started', 'waiting']);
+  now = 2000;
+  expect(open()).toEqual(['started', 'waiting']);
+  now = 2001;
+  // It was begun in time, so it has to come to an end.
+  expect(open()).toEqual(['started']);
+  expect(store.openCommands()[0]?.results.map(({ body }) => body.state)).toEqual(['started']);
+  logs.give(store, result(mine, 'started', 'failed'));
+  expect(open()).toEqual([]);
+  // The result can be here first.
+  logs.give(store, result(mine, 'early'), command(other, 'early', 9000));
+  expect(open()).toEqual([]);
+});
+
+test('the oldest is first, and of two with one id only the first counts', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(
+    store,
+    a.text('later', {}),
+    a.text('later', {}),
+    command(a, 'x', 2000),
+    command(a, 'z'),
+  );
+  logs.give(store, command(b, 'y'), command(b, 'x', 1500));
+  expect(open()).toEqual(['y', 'x', 'z']);
+  expect(store.command('x')?.command).toMatchObject({ log: b.log, body: { until: 1500 } });
+});
+
+test('the end of a command is corrected by the clock of the box that wrote it', () => {
+  const [fast, slow] = [logs.writer('a'), logs.writer('b')];
+  store.met(logs.boxId('a'), now + 300);
+  store.met(logs.boxId('b'), now - 300);
+  logs.give(store, command(fast, 'f', 1300), command(slow, 's', 700));
+  expect(open()).toEqual(['f', 's']);
+  now += 1;
+  expect(open()).toEqual([]);
+});
+
+test('what a limited member says of a command for others is no result', () => {
+  const [a, limited] = [logs.writer('a'), logs.writer('limited')];
+  logs.give(store, command(a, 'its', 2000, { to: logs.limited }), command(a, 'mine', 1100));
+  logs.give(store, result(limited, 'mine'), result(limited, 'its'));
+  expect(open()).toEqual(['mine']);
+  expect(store.command('mine')?.results).toEqual([]);
+  expect(store.command('its')?.results).toHaveLength(1);
+  logs.give(store, command(a, 'gone', 1100), result(limited, 'gone', 'started'));
+  now = 1200;
+  expect(open()).toEqual([]);
+});
+
+test('all the results of a command are found by its id, oldest first', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  expect(store.command('x')).toBeUndefined();
+  logs.give(store, result(b, 'x', 'started'));
+  // Nothing is known of what it was to do.
+  expect(store.command('x')).toBeUndefined();
+  logs.give(store, command(a, 'x', 10), result(b, 'x'), result(b, 'y'));
+  const [first, second] = store.after(b.log, 0);
+  expect(store.command('x')?.results.map(({ text }) => text)).toEqual([first, second]);
+});

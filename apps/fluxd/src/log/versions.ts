@@ -36,7 +36,7 @@ export const versions = ({ sql }: LogFile): Versions => ({
   choose: (key) => {
     sql('DELETE FROM d_in_force WHERE key = ?').run(key);
     sql(
-      `INSERT INTO d_in_force SELECT key, kind, session, log, seq FROM d_facts
+      `INSERT INTO d_in_force SELECT key, kind, session, log, seq, waits FROM d_facts
        WHERE key = ? AND counts = 1 AND understood = 1 ${newestFirst}`,
     ).run(key);
   },

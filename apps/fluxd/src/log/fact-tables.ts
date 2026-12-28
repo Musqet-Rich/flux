@@ -8,13 +8,15 @@
 // - `chat`: shown in the session in its place, whether or not it counts.
 // - `message`: one of the messages that a page is so many of.
 // - `command`: of a result that a limited member gave, the command.
+// - `waits`: a message that waits in the queue or is held.
+// - `until`: as its writer wrote it. - `ended`: a result other than `started`.
 export const factTables = `
   CREATE TABLE d_facts (
     log TEXT NOT NULL, seq INTEGER NOT NULL, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
     session TEXT, kind TEXT NOT NULL, key TEXT, known INTEGER NOT NULL,
     understood INTEGER NOT NULL, owned INTEGER NOT NULL, counts INTEGER NOT NULL,
     raises INTEGER NOT NULL, chat INTEGER NOT NULL, message INTEGER NOT NULL,
-    command TEXT,
+    command TEXT, waits INTEGER NOT NULL,
     PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_facts_order ON d_facts (session, chat, term, stamp, log, seq)
@@ -26,19 +28,23 @@ export const factTables = `
   CREATE INDEX d_facts_senseless ON d_facts (log) WHERE known = 1 AND understood = 0;
   CREATE INDEX d_facts_results ON d_facts (command) WHERE command IS NOT NULL;
   CREATE TABLE d_in_force (
-    key TEXT PRIMARY KEY, kind TEXT NOT NULL, session TEXT, log TEXT NOT NULL, seq INTEGER NOT NULL
+    key TEXT PRIMARY KEY, kind TEXT NOT NULL, session TEXT, log TEXT NOT NULL, seq INTEGER NOT NULL,
+    waits INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_in_force_kind ON d_in_force (kind, session);
+  CREATE INDEX d_in_force_waits ON d_in_force (session) WHERE waits = 1;
   CREATE TABLE d_commands (
     id TEXT NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL, seq INTEGER NOT NULL,
-    box TEXT NOT NULL, PRIMARY KEY (id, stamp, log, seq)
+    box TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
+  CREATE INDEX d_commands_until ON d_commands (until, id);
   CREATE TABLE d_writers (box TEXT PRIMARY KEY, is_full INTEGER NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE d_about (
     log TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, session TEXT,
-    result INTEGER NOT NULL, PRIMARY KEY (log, seq)
+    result INTEGER NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_about_id ON d_about (id);
+  CREATE INDEX d_about_started ON d_about (id) WHERE result = 1 AND ended = 0;
   CREATE INDEX d_about_session ON d_about (session) WHERE session IS NOT NULL;
   CREATE TABLE d_damaged (
     log TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (log, seq)

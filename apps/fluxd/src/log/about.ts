@@ -37,12 +37,13 @@ export const about = ({ sql }: LogFile): About => ({
   add: (entry) => {
     if (entry.kind !== 'command' && entry.kind !== 'command.result') return;
     const isResult = entry.kind === 'command.result';
-    sql('INSERT INTO d_about VALUES (?, ?, ?, ?, ?)').run(
+    sql('INSERT INTO d_about VALUES (?, ?, ?, ?, ?, ?)').run(
       entry.log,
       entry.seq,
       entry.body.id,
       sessionOf(entry),
       isResult ? 1 : 0,
+      entry.kind === 'command.result' && entry.body.state !== 'started' ? 1 : 0,
     );
   },
 

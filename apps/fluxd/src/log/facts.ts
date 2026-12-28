@@ -16,6 +16,13 @@ import { versions } from './versions.ts';
 // What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
 // in force. It depends on the entries alone, not on the order in which they came: an entry that
 // changes how others count judges those again. So a rebuild gives what was there before.
+// What may read differently than before.
+export interface Change {
+  sessions: Set<string>;
+  // Of the entries that came.
+  kinds: Set<string>;
+}
+
 export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   about: About['of'];
   // To be called once for each entry, in the step that stores it.
@@ -31,11 +38,14 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   bringUpToDate: (version: string) => void;
   // The same whatever was there, for a step that is already open.
   rebuild: (version: string) => void;
+  // Since the last call. After a step that was undone it names what did not change too.
+  changes: () => Change;
 }
 
 interface Desk extends Court {
   versions: Versions;
   about: About;
+  changed: Change;
 }
 
 type CommandEntry = Extract<KnownEntry, { kind: 'command' }>;
@@ -43,7 +53,8 @@ type CommandEntry = Extract<KnownEntry, { kind: 'command' }>;
 const bit = (yes: boolean): 0 | 1 => (yes ? 1 : 0);
 
 // After something about the owners of a session became known.
-const judgeSession = ({ file, box, isFull, owned, versions: values }: Desk, session: string) => {
+const judgeSession = (desk: Desk, session: string): void => {
+  const { file, box, isFull, owned, changed, versions: values } = desk;
   const groups = file
     .sql(
       `SELECT term, log, min(stamp) AS stamp FROM d_facts
@@ -55,14 +66,15 @@ const judgeSession = ({ file, box, isFull, owned, versions: values }: Desk, sess
     const [term, log] = [Number(row['term']), String(row['log'])];
     const writer = ids.boxOf(log);
     const upTo = owned.countsUpTo(session, term, log, Number(row['stamp']));
-    const changed = file
+    const judged = file
       .sql(
         `UPDATE d_facts SET counts = seq <= ?1, raises = ?2 OR (?3 AND seq <= ?1)
          WHERE session = ?4 AND owned = 1 AND term = ?5 AND log = ?6 AND counts <> (seq <= ?1)
          RETURNING key`,
       )
       .all(upTo, bit(writer === box), bit(isFull(writer)), session, term, log);
-    for (const { key } of changed) if (typeof key === 'string') keys.add(key);
+    if (judged.length > 0) changed.sessions.add(session);
+    for (const { key } of judged) if (typeof key === 'string') keys.add(key);
   }
   for (const key of keys) values.choose(key);
 };
@@ -76,8 +88,8 @@ const judgeResults = (file: LogFile, id: string): void => {
 
 const addCommand = (file: LogFile, { stamp, log, seq, body }: CommandEntry): void => {
   file
-    .sql('INSERT INTO d_commands VALUES (?, ?, ?, ?, ?)')
-    .run(body.id, stamp, log, seq, ids.boxOf(body.to));
+    .sql('INSERT INTO d_commands VALUES (?, ?, ?, ?, ?, ?)')
+    .run(body.id, stamp, log, seq, ids.boxOf(body.to), body.until);
   judgeResults(file, body.id);
 };
 
@@ -98,7 +110,8 @@ const add = (desk: Desk, one: Entry): void => {
   file
     .sql(
       `INSERT INTO d_facts (log, seq, stamp, term, session, kind, key, known, understood, owned,
-         counts, raises, chat, message, command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         counts, raises, chat, message, command, waits)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       log,
@@ -111,7 +124,10 @@ const add = (desk: Desk, one: Entry): void => {
       ...[entryKinds.has(kind), is.understood, is.onlyOwner].map((yes) => bit(yes)),
       ...[is.counts, is.raises, is.chat, is.message].map((yes) => bit(yes)),
       is.command,
+      bit(is.waits),
     );
+  desk.changed.kinds.add(kind);
+  if (is.session !== null) desk.changed.sessions.add(is.session);
   if (isFirst) {
     const writer = ids.boxOf(log);
     file.sql('INSERT OR IGNORE INTO d_writers VALUES (?, ?)').run(writer, bit(isFull(writer)));
@@ -133,6 +149,7 @@ const beginning = ({ sql }: LogFile, log: string): unknown =>
 const forget = (desk: Desk, session: string, places: readonly Place[]): void => {
   const { file, owned, versions: values } = desk;
   const { sql } = file;
+  desk.changed.sessions.add(session);
   const begins = new Map(
     [...new Set(places.map(({ log }) => log))].map((log) => [log, beginning(file, log)]),
   );
@@ -205,6 +222,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     owned: owners(file),
     versions: values,
     about: about(file),
+    changed: { sessions: new Set(), kinds: new Set() },
   };
   return {
     replacedBy: values.replacedBy,
@@ -218,6 +236,11 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     },
     rebuild: (version) => {
       rebuild(desk, version);
+    },
+    changes: () => {
+      const { changed } = desk;
+      desk.changed = { sessions: new Set(), kinds: new Set() };
+      return changed;
     },
     highestStamp: () => {
       const row = file.sql('SELECT max(stamp) AS stamp FROM d_facts WHERE raises = 1').get();
