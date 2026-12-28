@@ -261,10 +261,10 @@ test('a box that joins takes nothing damaged with it either', () => {
   reopen('3.0.1');
   store.keepSessionsOnly();
   expect(texts(a)[0]).toBe(entry.writeHole(a.log, 1));
-  expect(store.odd()).toEqual({ senseless: 0, damaged: 0 });
+  expect(store.odd()).toEqual({ senseless: 0, damaged: 0, lost: 1 });
 });
 
-test('a damaged entry that is erased is damaged no more, and its words do not come back', () => {
+test('a damaged entry of an erased session is erased as soon as somebody brings it back', () => {
   const a = logs.writer('a');
   const [first, second] = [say(a, 'x', 1), say(a, 'secret', 2)];
   logs.give(store, first, second, deleted(a, true, 1, 3));
@@ -272,8 +272,11 @@ test('a damaged entry that is erased is damaged no more, and its words do not co
   expect(texts(a)).toEqual([first]);
   expect(store.whole(a.log)).toBe(1);
   store.erase(session);
-  expect([store.whole(a.log), store.odd().damaged]).toEqual([3, 0]);
-  expect(store.take([second])).toEqual(['held']);
+  expect([store.whole(a.log), store.odd().damaged]).toEqual([1, 1]);
+  expect(store.toErase()).toEqual([]);
+  expect(store.take([second])).toEqual(['taken']);
+  expect(store.toErase()).toEqual([session]);
+  store.erase(session);
   expect(holesIn(a)).toEqual([1, 2]);
 });
 

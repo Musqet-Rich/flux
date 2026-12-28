@@ -27,6 +27,7 @@ V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd r
 | ------------------------------------------------ | ---------- | ------------------------- | --------- |
 | data folder                                      | `~/.fluxd` | `FLUXD_DATA`              | `~/.flux` |
 | relay port                                       | 8797       | `FLUX3_RELAY_PORT`        | 8787      |
+| relay that fluxd uses, if none is set            | Flux's own | `FLUXD_RELAY`             |           |
 | fluxd port, for direct connections between boxes | 8798       | not built yet             | none      |
 | app dev server                                   | 5183       | `apps/app/vite.config.ts` | 5173      |
 
@@ -66,7 +67,7 @@ An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The relay is complete. fluxd opens its data folder, says where it is and exits.
+The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It connects to nothing yet, so nobody can use a link of `fluxd pair` yet.
 
 The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has no way to a box yet, so it shows one line.
 
@@ -76,11 +77,20 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
-- `fluxd.lock`, always empty.
+- `fluxd.lock`, always empty;
+- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 
 `src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 
 `src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network.
+
+`src/terminal/` has the commands. `terminal-client.ts` is all that runs where one is typed: it shows what fluxd says and sends the line typed after a question. `terminal-server.ts` takes it in, and each command is a file of its own. When the program at the terminal ends, its command does too. What asks a question begins only at a real terminal, never with a pipe.
+
+`src/relays.ts` picks the relay, for the link and for the connection: the setting `relays`, else `FLUXD_RELAY`, for a first box that has no app yet to set it with, else Flux's own. Tests and trials set `FLUXD_RELAY` to an address on the same machine.
+
+`src/connection/` is this box's room at the relay. `relay-line.ts` keeps one connection open and tries again when it ends, `relay-socket.ts` is one such connection, and `room.ts` is all that the rest knows of it. `front-door.ts` has everybody who calls, and `guest-line.ts` is one of them from its hello to its end: who is not a served member gets no further. Whether a member is served is asked again after everything that is waited for. The relay is not trusted: whatever it sends, or does not send, costs a connection at most. What answers a member is given to `front-door.ts` as `serve`, and there is nothing to give yet, so fluxd does not start it.
+
+Its limits: 64 guests, 16 lines of one member, 32 hellos answered in a second, 8 MiB waiting for one guest and 64 MiB for all, and 4 MiB read and not dealt with, past which it stops reading.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
@@ -90,11 +100,13 @@ In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: st
 
 `src/log/log-store.ts` is the only way to the log: write entries, take those of other boxes, read the values in force and the pages of a session, and hear what changed (`watch`). `reads.ts` answers what those who run sessions and keep the session list ask: the queue in order, open commands, the results of one. The log's file has two sorts of table:
 
-- `entries`, the exact texts, and `clocks`, how far each box's clock is off. A step in `log-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
+- `entries`, the exact texts, `clocks`, how far each box's clock is off, and `lost`, the places of damaged entries that nobody had. A step in `open-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
 - `d_...`, everything worked out from the entries: which count, what is in force. It is thrown away and made again after every change of fluxd's version. Change these tables freely.
+
+`open-file.ts` opens the file, also on a full disk, where it can then only be read. `log-file.ts` runs the steps, and keeps in memory what is worked out until there is room for it. `mend.ts` puts a damaged file aside and saves what can be read of it. If a step meets an entry that has been damaged since, `steps.ts` works everything out again without it and repeats the step.
 
 `src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
 
-`src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `test/net.ts` joins boxes without a network. `test/model.ts` lets anything happen to a few of them in any order: connections that come and go, kills, backups put back, joining, removal, erasing. In the end all must hold the same. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `holding.ts` says what the box has of each log.
+`src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `repairing.ts` asks every box that could have it for a good copy of a damaged entry, and gives the entry up when none has. `test/net.ts` joins boxes without a network. `test/model.ts` lets anything happen to a few of them in any order: connections that come and go, kills, backups put back, joining, removal, erasing. In the end all must hold the same. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `holding.ts` says what the box has of each log.
 
 The copier has no connections to work on yet.

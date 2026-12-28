@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync, StatementSync } from 'node:sqlite';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { Person } from '../test/people.ts';
 import { added, person, removed } from '../test/people.ts';
 import { tempFolder } from '../test/temp-folder.ts';
 import { whenLogIsFull } from '../test/when-log-is-full.ts';
+import { faults } from './log/test/faults.ts';
 import type { Box } from './open-box.ts';
 import { openBox } from './open-box.ts';
 
@@ -79,16 +80,17 @@ test('nobody can make it leave out what a full box wrote', async () => {
   expect(inForce()).toEqual([100_001]);
 });
 
-test('on a full disk the member is one all the same, and the log follows later', async () => {
+test('on a full disk the member is one all the same, and the log follows', async () => {
   box.log.store.take([setting(a, 100_001)]);
   await whenLogIsFull(async () => {
     await box.members.add({ key: a.key, type: 'full' });
     expect(box.members.standing(a.id)).toBe('served');
-    expect(box.log.catchUp()).toBe(false);
-    expect(inForce()).toEqual([]);
+    // Worked out in memory.
+    expect(inForce()).toEqual([100_001]);
+    expect(() => box.log.store.take([setting(a, 100_002, 2)])).toThrow('disk is full');
   });
-  expect(box.log.catchUp()).toBe(true);
-  expect(inForce()).toEqual([100_001]);
+  expect(box.log.store.take([setting(a, 100_003, 2)])).toEqual(['taken']);
+  expect(inForce()).toEqual([100_003]);
 });
 
 test('a log that fails takes nothing back of a change of the members, and says so', async () => {
@@ -99,7 +101,7 @@ test('a log that fails takes nothing back of a change of the members, and says s
     throw Object.assign(new TypeError('disk I/O error'), { errcode: 10 });
   });
   await box.members.add({ key: a.key, type: 'full' });
-  expect(() => box.log.catchUp()).toThrow('disk I/O error');
+  expect(box.log.store.membersChanged).toThrow('disk I/O error');
   vi.restoreAllMocks();
   expect(box.members.standing(a.id)).toBe('served');
   expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('disk I/O error'));
@@ -111,28 +113,59 @@ test('is closed with the box', () => {
   expect(() => store.take([setting(a, 100_001)])).toThrow('not open');
 });
 
-test('a damaged log is named, with the number of SQLite', async () => {
+test('a damaged log is put aside, and the operator hears it before and after', async () => {
   box.close();
   const file = join(folder, 'log.db');
   writeFileSync(file, 'no database '.repeat(500));
+  const warn = vi.fn<(sentence: string) => void>();
+  box = await openBox(folder, () => 5, warn);
+  expect(warn.mock.calls.map(([sentence]) => sentence)).toEqual([
+    expect.stringContaining(`the log ${file} is damaged`),
+    expect.stringContaining(`kept as ${file}.damaged-1`),
+  ]);
+  expect(existsSync(`${file}.damaged-1`)).toBe(true);
+  // Again at the next start, as the one before may have been killed first.
+  box.close();
+  box = await openBox(folder, () => 5, warn);
+  expect(warn).toHaveBeenCalledTimes(3);
+});
+
+test('a disk that cannot be read stops the start in plain words, and nothing is put aside', async ({
+  onTestFinished,
+}) => {
+  box.close();
+  const end = faults.inStatement('quick_check', 266);
+  onTestFinished(end);
   await expect(openBox(folder)).rejects.toMatchObject({
     name: 'StartError',
-    message: `the log ${file} cannot be used: SQLite error 26`,
+    message: expect.stringContaining('could not read or write the log') as string,
+  });
+  end();
+  expect(readdirSync(folder).filter((name) => name.includes('damaged'))).toEqual([]);
+  box = await openBox(folder);
+});
+
+test('a log that cannot be opened is named, with the number of SQLite', async () => {
+  box.close();
+  const file = join(folder, 'log.db');
+  mkdirSync(`${file}-wal`);
+  await expect(openBox(folder)).rejects.toMatchObject({
+    name: 'StartError',
+    message: `the log ${file} cannot be used: SQLite error 14`,
   });
 });
 
-test('without room for what the log has to work out, it says that fluxd cannot start', async () => {
+test('without room for what the log has to work out, it starts, and the log follows later', async () => {
   box.log.store.take([setting(a, 100_001)]);
   await whenLogIsFull(async () => {
     await box.members.add({ key: a.key, type: 'full' });
     box.close();
-    await expect(openBox(folder)).rejects.toMatchObject({
-      name: 'StartError',
-      message: expect.stringMatching(/^fluxd cannot start, as the disk is full/u) as string,
-    });
+    box = await openBox(folder);
+    expect(inForce()).toEqual([100_001]);
+    expect(() => box.log.store.take([setting(a, 100_002, 2)])).toThrow('disk is full');
   });
-  box = await openBox(folder);
-  expect(inForce()).toEqual([100_001]);
+  expect(box.log.store.take([setting(a, 100_002, 2)])).toEqual(['taken']);
+  expect(inForce()).toEqual([100_002]);
 });
 
 test('a log that is something else stops the start with a plain message', async () => {

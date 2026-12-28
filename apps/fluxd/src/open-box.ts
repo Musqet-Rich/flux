@@ -43,7 +43,7 @@ export const openBox = async (
     file = membersFile(path);
     const { id, pair } = await findKey(folder, file, now());
     const list = await members(file, id, path, now, warn);
-    log = openLog(folder, { box: id, version, members: list });
+    log = openLog(folder, { box: id, version, members: list, warn });
     return { id, pair, members: list, log, close };
   } catch (error) {
     close();
