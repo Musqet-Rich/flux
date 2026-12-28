@@ -1,5 +1,7 @@
 import type { SessionRow } from '@flux/protocol';
 
+import { placeHolds } from './place-holds.ts';
+
 // Where a session stands in the inbox (4-session-life, 2.3). `starting`: its box has not said yet.
 export type Standing =
   | 'starting'
@@ -24,14 +26,6 @@ const aDay = 24 * 60 * 60 * 1000;
 
 const needsYou = ({ state }: SessionRow): boolean => state?.run === 'needs_you';
 
-const isSnoozed = ({ place, state }: SessionRow, now: number): boolean => {
-  if (place?.place !== 'snoozed' || (place.until ?? 0) <= now) return false;
-  return state?.run !== 'needs_you' || (state.since ?? 0) <= (place.at ?? 0);
-};
-
-const isSettledByHand = ({ place, state }: SessionRow): boolean =>
-  place?.place === 'settled' && (place.turn ?? undefined) === (state?.turn?.id ?? undefined);
-
 const isUnseen = ({ seen, state }: SessionRow): boolean =>
   state?.turn !== undefined && state.turn !== null && state.turn.id !== seen;
 
@@ -53,8 +47,8 @@ export const standing = (row: SessionRow, judge: Judge): Standing => {
   if (state.run === 'working') return 'working';
   if (state.run === 'waiting_for_account') return 'waiting';
   if (row.session !== judge.director) {
-    if (isSnoozed(row, judge.now)) return 'snoozed';
-    if (isSettledByHand(row) || isQuiet(row, judge)) return 'settled';
+    if (placeHolds(row, judge.now)) return row.place?.place === 'snoozed' ? 'snoozed' : 'settled';
+    if (isQuiet(row, judge)) return 'settled';
   }
   return needsYou(row) ? 'needs_you' : 'finished';
 };

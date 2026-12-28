@@ -31,6 +31,8 @@ test('a snooze lasts until its time, or until the session comes to need someone'
   expect(of({ place: snoozed, state: needsYou })).toBe('needs_you');
   const before = madeState({ run: 'needs_you', since: noon - 3000 });
   expect(of({ place: snoozed, state: before })).toBe('snoozed');
+  const atOnce = madeState({ run: 'needs_you', since: snoozed.at });
+  expect(of({ place: snoozed, state: atOnce })).toBe('snoozed');
 });
 
 test('settled by hand holds until another turn', () => {
@@ -39,6 +41,13 @@ test('settled by hand holds until another turn', () => {
   expect(of({ place: { place: 'settled', turn: null }, state: madeState({ turn: null }) })).toBe(
     'settled',
   );
+});
+
+test('settled by hand shows again once it comes to need someone, but not if it did already', () => {
+  const place = { ...settled, at: noon - 2000 };
+  expect(of({ place, state: needsYou })).toBe('needs_you');
+  expect(of({ place, state: madeState({ run: 'needs_you', since: noon - 3000 }) })).toBe('settled');
+  expect(of({ place, state: madeState({ since: noon - 1000 }) })).toBe('settled');
 });
 
 test('a quiet one settles by itself, but not before its time and not if that is off', () => {
