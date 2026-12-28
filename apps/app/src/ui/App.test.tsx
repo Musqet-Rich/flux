@@ -29,7 +29,7 @@ const draw = (
   { open, isPhone = false }: { open?: string; isPhone?: boolean } = {},
 ): string => {
   const seam = new HandSeam();
-  seam.givesList = false;
+  seam.leaves = 'sessions.list';
   const connection = new Connection(seam, { version: '3.0.0' });
   seam.line.hello();
   seam.line.answer(seam.line.last('sessions.list'), { sessions });
