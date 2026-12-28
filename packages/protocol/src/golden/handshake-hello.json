@@ -1,0 +1,86 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong. The keys and secrets are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "opening": [
+    {
+      "name": "from an app or a box",
+      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "v": 3,
+          "key": "secrets-allow_made-up-key-1_______________E",
+          "once": "secrets-allow_made-up-key-2_______________I",
+          "nonce": "secrets-allow_made-u1Q"
+        }
+      }
+    },
+    {
+      "name": "another version, of which only the number is read",
+      "text": "{\"v\":4,\"suite\":\"x\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "v": 4,
+          "otherVersion": true
+        }
+      }
+    },
+    {
+      "name": "without a one-time key",
+      "text": "{\"v\":3,\"key\":\"secrets-allow_made-up-key-1_______________E\",\"nonce\":\"secrets-allow_made-u1Q\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "without a version",
+      "text": "{\"key\":\"secrets-allow_made-up-key-1_______________E\",\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u1Q\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "not JSON",
+      "text": "\u0001",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_json"
+      }
+    }
+  ],
+  "answering": [
+    {
+      "name": "from the box",
+      "text": "{\"v\":3,\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"secrets-allow_made-u2g\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "v": 3,
+          "once": "secrets-allow_made-up-key-2_______________I",
+          "nonce": "secrets-allow_made-u2g"
+        }
+      }
+    },
+    {
+      "name": "another version",
+      "text": "{\"v\":2,\"boxEph\":\"x\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "v": 2,
+          "otherVersion": true
+        }
+      }
+    },
+    {
+      "name": "with a nonce of the wrong length",
+      "text": "{\"v\":3,\"once\":\"secrets-allow_made-up-key-2_______________I\",\"nonce\":\"abc\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    }
+  ]
+}

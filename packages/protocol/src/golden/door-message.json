@@ -1,0 +1,243 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong. The keys and secrets are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "messages": [
+    {
+      "name": "the whole member list",
+      "text": "{\"type\":\"members\",\"records\":[\"{\\\"kind\\\":\\\"remove\\\"}\"]}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "members",
+          "records": ["{\"kind\":\"remove\"}"]
+        }
+      }
+    },
+    {
+      "name": "a part of it",
+      "text": "{\"type\":\"members\",\"records\":[],\"more\":true}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "members",
+          "records": [],
+          "more": true
+        }
+      }
+    },
+    {
+      "name": "you were removed",
+      "text": "{\"type\":\"removed\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "removed"
+        }
+      }
+    },
+    {
+      "name": "you are in dispute, settle it at this box",
+      "text": "{\"type\":\"refused\",\"see\":\"boxA-boxA_boxA-boxA_01\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "refused",
+          "see": "boxA-boxA_boxA-boxA_01"
+        }
+      }
+    },
+    {
+      "name": "a new member shows it has the secret",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "an app",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"app\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "as": "app"
+        }
+      }
+    },
+    {
+      "name": "a box",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"box\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E",
+          "as": "box"
+        }
+      }
+    },
+    {
+      "name": "future: a sort nobody knows is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":\"screen\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a senseless sort is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\",\"proof\":\"secrets-allow_made-up-key-1_______________E\",\"as\":{\"x\":1}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "name": "Phone",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a new member without a name",
+      "text": "{\"type\":\"pair\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "an empty name is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a name over 200 characters is left out",
+      "text": "{\"type\":\"pair\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "a name that is not text is left out",
+      "text": "{\"type\":\"pair\",\"name\":5,\"proof\":\"secrets-allow_made-up-key-1_______________E\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "pair",
+          "proof": "secrets-allow_made-up-key-1_______________E"
+        }
+      }
+    },
+    {
+      "name": "it is not let in",
+      "text": "{\"type\":\"not_paired\",\"error\":\"secret_used\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "not_paired",
+          "error": "secret_used"
+        }
+      }
+    },
+    {
+      "name": "future: a new field",
+      "text": "{\"type\":\"removed\",\"since\":5}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "removed",
+          "since": 5
+        }
+      }
+    },
+    {
+      "name": "future: a new type",
+      "text": "{\"type\":\"vouch\",\"for\":\"x\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "members that are not text",
+      "text": "{\"type\":\"members\",\"records\":[{\"kind\":\"remove\"}]}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "refused by nobody",
+      "text": "{\"type\":\"refused\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "no proof",
+      "text": "{\"type\":\"pair\",\"name\":\"Phone\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "no reason",
+      "text": "{\"type\":\"not_paired\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "no type",
+      "text": "{\"records\":[]}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "not a record",
+      "text": "1",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "not JSON",
+      "text": "{\"type\"",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_json"
+      }
+    }
+  ]
+}

@@ -1,0 +1,431 @@
+{
+  "about": "Written by hand from docs/design, not captured: these shapes are frozen at 3.0. An example may be added. One that is here never changes, neither its text nor how it reads. If a test fails on one, the code is wrong.",
+  "understoodSorts": ["known"],
+  "intoNew": [
+    {
+      "name": "an unknown field is copied",
+      "before": {
+        "title": "a",
+        "colour": "red"
+      },
+      "after": {
+        "title": "b"
+      },
+      "gives": {
+        "title": "b",
+        "colour": "red"
+      }
+    },
+    {
+      "name": "at any depth",
+      "before": {
+        "a": {
+          "b": {
+            "c": 1,
+            "later": [
+              1,
+              {
+                "x": null
+              }
+            ]
+          }
+        }
+      },
+      "after": {
+        "a": {
+          "b": {
+            "c": 2
+          }
+        }
+      },
+      "gives": {
+        "a": {
+          "b": {
+            "c": 2,
+            "later": [
+              1,
+              {
+                "x": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "null removes, and stays written",
+      "before": {
+        "folder": "/x",
+        "later": 1
+      },
+      "after": {
+        "folder": null
+      },
+      "gives": {
+        "folder": null,
+        "later": 1
+      }
+    },
+    {
+      "name": "an old null is carried too",
+      "before": {
+        "next": null
+      },
+      "after": {
+        "now": 1
+      },
+      "gives": {
+        "now": 1,
+        "next": null
+      }
+    },
+    {
+      "name": "null removes everything under it",
+      "before": {
+        "a": {
+          "later": 1
+        }
+      },
+      "after": {
+        "a": null
+      },
+      "gives": {
+        "a": null
+      }
+    },
+    {
+      "name": "an item found by its id keeps its unknown fields",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "sort": "known",
+            "later": 5
+          },
+          {
+            "id": "2",
+            "sort": "known",
+            "later": 6
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "2",
+            "sort": "known",
+            "seen": true
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "2",
+            "sort": "known",
+            "seen": true,
+            "later": 6
+          }
+        ]
+      }
+    },
+    {
+      "name": "an item found by its name",
+      "before": {
+        "l": [
+          {
+            "name": "a",
+            "later": 5
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "name": "b"
+          },
+          {
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "name": "b"
+          },
+          {
+            "name": "a",
+            "later": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "an id is not a name",
+      "before": {
+        "l": [
+          {
+            "id": "a",
+            "sort": "known",
+            "later": 5
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "name": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "future: ids were added to a list of names",
+      "before": {
+        "l": [
+          {
+            "name": "a",
+            "id": "1",
+            "later": 5
+          },
+          {
+            "name": "b",
+            "id": "2",
+            "sort": "known"
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "name": "a",
+            "seen": 1
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "name": "a",
+            "seen": 1,
+            "id": "1",
+            "later": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "two ids are two items, whatever their names",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a",
+            "sort": "known",
+            "later": 5
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "2",
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "2",
+            "name": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an item of an unknown sort stays, at the end",
+      "before": {
+        "l": [
+          {
+            "id": "9",
+            "sort": "new",
+            "q": 1
+          },
+          {
+            "id": "1",
+            "sort": "known"
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "3",
+            "sort": "known"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "3",
+            "sort": "known"
+          },
+          {
+            "id": "9",
+            "sort": "new",
+            "q": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "an item without id or name that was handed through is not doubled",
+      "before": {
+        "l": [
+          {
+            "sort": "new",
+            "q": 1
+          },
+          {
+            "sort": "new",
+            "q": 2
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "sort": "new",
+            "q": 1
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "sort": "new",
+            "q": 1
+          },
+          {
+            "sort": "new",
+            "q": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "a list of plain values is replaced",
+      "before": {
+        "l": ["a", "b"]
+      },
+      "after": {
+        "l": ["c"]
+      },
+      "gives": {
+        "l": ["c"]
+      }
+    },
+    {
+      "name": "another type replaces",
+      "before": {
+        "a": {
+          "later": 1
+        },
+        "b": [1]
+      },
+      "after": {
+        "a": "x",
+        "b": {
+          "c": 1
+        }
+      },
+      "gives": {
+        "a": "x",
+        "b": {
+          "c": 1
+        }
+      }
+    }
+  ],
+  "intoChanged": [
+    {
+      "name": "only what changes is sent",
+      "before": {
+        "name": "theme",
+        "value": {
+          "mode": "dark",
+          "colours": "x",
+          "later": 1
+        }
+      },
+      "after": {
+        "value": {
+          "mode": "light"
+        }
+      },
+      "gives": {
+        "name": "theme",
+        "value": {
+          "mode": "light",
+          "colours": "x",
+          "later": 1
+        }
+      }
+    },
+    {
+      "name": "a list is whole, and nothing is added to it",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "later": 1
+          },
+          {
+            "id": "2",
+            "sort": "new"
+          }
+        ],
+        "k": 1
+      },
+      "after": {
+        "l": [
+          {
+            "id": "1"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "1"
+          }
+        ],
+        "k": 1
+      }
+    },
+    {
+      "name": "null goes back to the default",
+      "before": {
+        "name": "send",
+        "value": "queue"
+      },
+      "after": {
+        "value": null
+      },
+      "gives": {
+        "name": "send",
+        "value": null
+      }
+    }
+  ]
+}
