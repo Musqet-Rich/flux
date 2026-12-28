@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { boxOf } from '../../../test/fake-program.ts';
 import { personAndRepo, type TheirSettings } from '../../../test/person-and-repo.ts';
 import type { RoutingSignIn } from '../agent.ts';
 import { SettingsUnreadableError } from '../settings-unreadable-error.ts';
@@ -8,7 +9,7 @@ import { describeAddress } from './describe-address.ts';
 import { findSignIns } from './find-sign-ins.ts';
 import { type HeldSignIn, type HoldFor, holdSignIn } from './hold-sign-in.ts';
 
-const boxKey = Buffer.from('a made-up key');
+const box = boxOf();
 const gateway = 'https://gateway.example/v1';
 
 interface Held extends HeldSignIn {
@@ -24,7 +25,7 @@ const hold = async (
 ): Promise<Held> => {
   const { home, folder } = await personAndRepo(settings);
   const start = { folder, agreed: { beside: [] }, ...more, env: { HOME: home, ...env } };
-  const held = await holdSignIn(start, boxKey);
+  const held = await holdSignIn(start, box);
   const { HOME: _, ...without } = held.env;
   return { ...held, env: without };
 };
@@ -95,8 +96,8 @@ test('a name no release had so far is held and left out too, wherever it is', as
 test('whatever is left out unasked is in the list the person sees', async () => {
   const { home, folder } = await personAndRepo();
   const env = { HOME: home, ...all([...everyName, 'CLAUDE_CODE_USE_NEW'], 'x') };
-  const { leftOut } = await holdSignIn({ folder, env, agreed: { beside: [] } }, boxKey);
-  const found = await findSignIns({ folder, env }, boxKey);
+  const { leftOut } = await holdSignIn({ folder, env, agreed: { beside: [] } }, box);
+  const found = await findSignIns({ folder, env }, box);
   expect(new Set(found.map(({ name }) => name))).toEqual(new Set(leftOut));
 });
 
@@ -153,7 +154,7 @@ test('an address agreed to is held at its value, so a repo cannot swap it', asyn
       name: 'ANTHROPIC_BASE_URL',
       from: 'repo',
       file: path,
-      ...describeAddress(gateway, boxKey),
+      ...describeAddress(gateway, box.key),
     },
     {
       kind: 'headers',
@@ -177,7 +178,7 @@ test('what was agreed to and is gone, or is another one now, stops the start', a
   const place = { kind: 'address', name: 'ANTHROPIC_BASE_URL', from: 'environment' } as const;
   const swapped = hold(
     { ANTHROPIC_BASE_URL: 'https://gateway.example/hidden' },
-    { agreed: { beside: [{ ...place, ...describeAddress(gateway, boxKey) }] } },
+    { agreed: { beside: [{ ...place, ...describeAddress(gateway, box.key) }] } },
   );
   await expect(swapped).rejects.toThrow(SignInChangedError);
   await expect(swapped).rejects.not.toThrow('hidden');
@@ -185,7 +186,7 @@ test('what was agreed to and is gone, or is another one now, stops the start', a
   await expect(
     hold(
       { ANTHROPIC_BASE_URL: secret },
-      { agreed: { beside: [{ ...place, ...describeAddress(secret, boxKey) }] } },
+      { agreed: { beside: [{ ...place, ...describeAddress(secret, box.key) }] } },
     ),
   ).rejects.toThrow(SignInChangedError);
 });
@@ -208,7 +209,7 @@ test("a proxy in the person's own settings wins, as it does for Claude", async (
     env: { HTTPS_PROXY: 'http://own.example', NODE_EXTRA_CA_CERTS: '/own.pem' },
   };
   const { settings } = await hold({ HTTPS_PROXY: 'http://other.example' }, {}, { person });
-  expect(settings.proxyAuthHelper).toBe('their own');
+  expect(settings['proxyAuthHelper']).toBe('their own');
   expect(settings.env).toMatchObject({
     HTTPS_PROXY: 'http://own.example',
     NODE_EXTRA_CA_CERTS: '/own.pem',
@@ -219,12 +220,20 @@ test('a proxy of the repo that was agreed to is held in both spellings', async (
   const proxy = 'http://repo.example';
   const { repoFile: file } = await personAndRepo({ repo: { env: { https_proxy: proxy } } });
   const place = { kind: 'proxy', name: 'https_proxy', from: 'repo', file } as const;
-  const beside = [{ ...place, ...describeAddress(proxy, boxKey) }];
+  const beside = [{ ...place, ...describeAddress(proxy, box.key) }];
   const own = { HTTPS_PROXY: 'http://own.example', HTTP_PROXY: 'http://own.example' };
   const { env, settings } = await hold(own, { agreed: { beside } });
   const held = { HTTPS_PROXY: proxy, https_proxy: proxy, HTTP_PROXY: 'http://own.example' };
   expect(settings.env).toMatchObject(held);
   expect(env).toMatchObject(held);
+});
+
+test('a proxy of the repo that is another one by now stops the start', async () => {
+  const now = { env: { HTTPS_PROXY: 'http://now.example' } };
+  const { repoFile: file } = await personAndRepo({ repo: now });
+  const place = { kind: 'proxy', name: 'HTTPS_PROXY', from: 'repo', file } as const;
+  const beside = [{ ...place, ...describeAddress('http://then.example', box.key) }];
+  await expect(hold({}, { agreed: { beside } })).rejects.toThrow(SignInChangedError);
 });
 
 test("a person's settings that cannot be read stop the start, as their proxy is in them", async () => {

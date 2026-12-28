@@ -134,3 +134,17 @@ test('renewing gives a new date to the history and all beside it, and to no othe
     claudeHistory.renew({ session: randomUUID(), accountFolder, env: {} }),
   ).resolves.toBe(undefined);
 });
+
+test('one file in doubt leaves the whole session in doubt', async () => {
+  const accountFolder = await tempFolder();
+  const session = randomUUID();
+  const place = (project: string): string =>
+    join(accountFolder, 'projects', project, `${session}.jsonl`);
+  await put(place('a'), `${user('first')}\n`);
+  await put(place('b'), 'broken\n');
+  await put(place('c'), `${user('last')}\n`);
+  expect(await claudeHistory.read({ session, accountFolder, env: {} })).toEqual({
+    read: new Set(['first', 'last']),
+    doubtful: true,
+  });
+});

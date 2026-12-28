@@ -1,7 +1,15 @@
-import type { AgentFeatures, AgentMessage, ModelUsage, SignInFound, TurnEnd } from './agent.ts';
+import type {
+  AgentCheck,
+  AgentFeatures,
+  AgentMessage,
+  ModelUsage,
+  SignInFound,
+  TurnEnd,
+} from './agent.ts';
 
 export interface ScriptedOptions {
   readonly features?: Partial<AgentFeatures>;
+  readonly check?: AgentCheck;
   readonly signIn?: () => SignInFound | 'no answer';
   // How long the agent takes over each stop, and what comes of it. `killed`: it did not stop, and
   // its process had to be ended. Left out, every stop works at once.

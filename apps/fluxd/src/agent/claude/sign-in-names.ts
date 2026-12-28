@@ -73,6 +73,26 @@ export const signInNames = {
     'CLAUDE_CODE_SKIP_MANTLE_AUTH',
     'CLAUDE_CODE_SKIP_VERTEX_AUTH',
   ],
+  // Which login of a cloud is used. They pay nothing without the switch of that cloud, so they
+  // count only beside one, and the person's own are then used without a question.
+  cloudLogin: [
+    'AWS_ACCESS_KEY_ID',
+    'AWS_CONFIG_FILE',
+    'AWS_CONTAINER_CREDENTIALS_FULL_URI',
+    'AWS_CONTAINER_CREDENTIALS_RELATIVE_URI',
+    'AWS_PROFILE',
+    'AWS_ROLE_ARN',
+    'AWS_SECRET_ACCESS_KEY',
+    'AWS_SESSION_TOKEN',
+    'AWS_SHARED_CREDENTIALS_FILE',
+    'AWS_WEB_IDENTITY_TOKEN_FILE',
+    'AZURE_CLIENT_CERTIFICATE_PATH',
+    'AZURE_CLIENT_ID',
+    'AZURE_CLIENT_SECRET',
+    'AZURE_FEDERATED_TOKEN_FILE',
+    'AZURE_TENANT_ID',
+    'GOOGLE_APPLICATION_CREDENTIALS',
+  ],
   // Which login is read. fluxd sets this itself, so one found anywhere is never used.
   folder: ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'],
   // The person's own are used without a question.
