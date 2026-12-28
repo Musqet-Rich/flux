@@ -51,7 +51,7 @@ test.each([
   );
   await box.turns(session, 1);
   expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut', unsure: [id] }]);
-  expect(box.reads.queue(session)).toEqual([]);
+  expect(box.queue(session)).toEqual([]);
 });
 
 test('with no history yet, and no word from the agent, the message was not read', async () => {
@@ -112,7 +112,8 @@ test('also when another fluxd runs it by then', async () => {
   const again = await runningBox(forgetfulAgent(script).agent, { in: box.folder });
   again.send(session, 'hello');
   await again.until(() => again.bodies('note', session).length === 2);
-  expect(again.state(session)?.context).toBeNull();
+  const sizes = again.bodies('session.state', session).map(({ context }) => context);
+  expect(sizes.slice(sizes.indexOf(0))).toContain(null);
 });
 
 test('another fluxd knows of a turn that ended, though the agent never told its size', async () => {

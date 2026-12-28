@@ -1,7 +1,6 @@
-import type { Agent, AgreedSignIn } from '../agent/agent.ts';
+import type { Agent } from '../agent/agent.ts';
 import type { LogStore } from '../log/log-store.ts';
 import type { Live } from './live.ts';
-import type { LogReads } from './log-reads.ts';
 
 export interface AgentHere {
   readonly agent: Agent;
@@ -9,18 +8,16 @@ export interface AgentHere {
   readonly ownModel: string;
 }
 
-// What an agent of this box signs in with.
+// Where an agent of this box finds its sign-in.
 export interface SignInHere {
   readonly env: Readonly<Record<string, string>>;
   readonly accountFolder?: string;
-  readonly agreed: AgreedSignIn;
 }
 
 // What every session on this box shares.
 export interface SessionParts {
   readonly box: string;
   readonly log: LogStore;
-  readonly reads: LogReads;
   // By the name that `session.created` gives.
   readonly agents: ReadonlyMap<string, AgentHere>;
   readonly signIn: () => SignInHere;

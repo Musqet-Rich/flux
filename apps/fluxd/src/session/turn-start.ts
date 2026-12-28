@@ -1,0 +1,172 @@
+import type { QueueItem } from '@flux/protocol';
+
+import { SignInChangedError } from '../agent/sign-in-changed-error.ts';
+import type { AgentProcess } from './agent-process.ts';
+import type { CurrentTurn } from './current-turn.ts';
+import type { SignInVerdict } from './judge-sign-in.ts';
+import { lacksFeature } from './lacks-feature.ts';
+import type { SessionLog } from './session-log.ts';
+import type { SessionParts } from './session-parts.ts';
+import { type Looked, SignInGate } from './sign-in-gate.ts';
+import { type GivenMessage, turnEntries } from './turn-entries.ts';
+
+type MayGo = Extract<SignInVerdict, { go: true }>;
+
+export interface TurnStartParts {
+  readonly parts: SessionParts;
+  readonly log: SessionLog;
+  readonly current: CurrentTurn;
+  readonly process: AgentProcess;
+  // Whether nothing may be written any more.
+  readonly isOver: () => boolean;
+  // Whether something could not be written, and has to be put right first.
+  readonly isBroken: () => boolean;
+  // Ends the agent. The session looks again once it is gone.
+  readonly end: () => void;
+  // Closes the turn that was begun, as the agent will not. `goOn`: the message may be tried again.
+  readonly fail: (text: string, goOn?: boolean) => Promise<void>;
+  readonly stopped: () => Promise<void>;
+}
+
+interface Giving extends Pick<MayGo, 'agreed'> {
+  readonly looked: Looked;
+}
+
+const textOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+// Takes a session from a message that waits to one the agent has: who pays, then the entries, then
+// a process that signs in as agreed, then the message.
+export class TurnStart {
+  readonly #parts: TurnStartParts;
+  #isLooking = false;
+  // What was asked for when something else had to be put right first.
+  #isAsked = false;
+  // The last start found another sign-in than the look just before it.
+  #hasChanged = false;
+
+  constructor(parts: TurnStartParts) {
+    this.#parts = parts;
+  }
+
+  // Nothing if no turn is due. What it gives back never rejects.
+  next(again: boolean): Promise<void> | undefined {
+    const isAsked = again || this.#isAsked;
+    if (this.#parts.isBroken()) {
+      this.#isAsked = isAsked;
+      return undefined;
+    }
+    if (this.#isLooking || !this.#due() || !this.#parts.current.gate.isDue(isAsked)) {
+      return undefined;
+    }
+    this.#isAsked = false;
+    return this.#look(isAsked);
+  }
+
+  // The message that is to get a turn now.
+  #due(): QueueItem | undefined {
+    const { parts, log, current } = this.#parts;
+    const isReady =
+      !current.isBusy &&
+      // Anything else was left by a fluxd that is gone, and has to be put right first.
+      log.state()?.doing === 'none' &&
+      log.isOurs() &&
+      !log.isDeleted() &&
+      !lacksFeature(parts);
+    return isReady ? log.queue().find(({ status }) => status === 'waiting') : undefined;
+  }
+
+  async #look(isAsked: boolean): Promise<void> {
+    const { parts, current, process, isOver, isBroken } = this.#parts;
+    const { gate } = current;
+    this.#isLooking = true;
+    // An agent that is being ended may take a while, and no other can start until it is gone.
+    if (process.ending) await process.ending;
+    const looked = await gate.look();
+    if (process.ending) await process.ending;
+    this.#isLooking = false;
+    if (isBroken()) {
+      this.#isAsked = isAsked;
+      return;
+    }
+    // Much can have happened meanwhile.
+    const item = isOver() ? undefined : this.#due();
+    if (!item) return;
+    try {
+      const verdict = gate.judge(looked);
+      if (verdict.go) await this.#begin(item, verdict, looked);
+      else this.#wait(verdict, looked);
+    } catch (error) {
+      parts.trouble(error);
+    }
+  }
+
+  // Nothing was sent, and the message still waits.
+  #wait({ state, entries, isManaged }: Exclude<SignInVerdict, MayGo>, { trouble }: Looked): void {
+    const { log, current, end } = this.#parts;
+    if (isManaged) end();
+    const change = { ...state, ...(isManaged && { background: null }) };
+    const drafts = [...entries, ...turnEntries.waits(log, change, trouble)];
+    if (drafts.length > 0) current.write(drafts);
+  }
+
+  async #begin(item: QueueItem, verdict: MayGo, looked: Looked): Promise<void> {
+    const { log, current, process } = this.#parts;
+    const { agreed } = verdict;
+    const isStart = !process.isFor(agreed);
+    const lost = process.isRunning && isStart ? turnEntries.lost(log) : [];
+    process.expectHistory();
+    const entries = [...verdict.entries, ...lost];
+    const given = current.begin({ ...verdict, item, entries, isStart });
+    if (given) await this.#give(given, { agreed, looked });
+  }
+
+  async #give(given: GivenMessage, how: Giving, isFresh = false): Promise<void> {
+    const { log, current, process, fail, stopped } = this.#parts;
+    const { turn } = current;
+    try {
+      const session = process.isFor(how.agreed) ? process.session : await this.#start(how);
+      // It is gone, or fluxd is ending, or the turn was closed already.
+      if (!session || process.session !== session || current.turn !== turn) return;
+      if (current.isStopping) {
+        await stopped();
+        return;
+      }
+      const answer = session.send({ id: given.item.id, text: given.message.text });
+      if (answer === 'resume-first' && !isFresh) {
+        // It dropped this message before, as at a Stop, and only another process takes it again.
+        current.write([...turnEntries.lost(log), turnEntries.background(log, [])]);
+        await process.end();
+        await this.#give(given, how, true);
+        return;
+      }
+      given.sent = true;
+      if (answer !== 'given') await fail(`The agent did not take the message: ${answer}`);
+    } catch (error) {
+      await this.#notGiven(error, how.looked);
+    }
+  }
+
+  // Nothing if it was let go of meanwhile.
+  async #start({ agreed }: Giving): Promise<AgentProcess['session']> {
+    const { log, current, process, isOver } = this.#parts;
+    await process.end();
+    if (isOver()) return undefined;
+    const started = await process.start(agreed);
+    if (!started) return undefined;
+    this.#hasChanged = false;
+    if (started.isLost) current.write(turnEntries.lostHistory(log));
+    return started.session;
+  }
+
+  async #notGiven(error: unknown, looked: Looked): Promise<void> {
+    const { fail } = this.#parts;
+    if (!(error instanceof SignInChangedError)) {
+      await fail(textOf(error));
+      return;
+    }
+    // Between the look and the start. A second look tells the person what it is, but not for ever.
+    const isFirst = !this.#hasChanged;
+    this.#hasChanged = true;
+    await fail(SignInGate.placed(error.message, looked), isFirst);
+  }
+}

@@ -24,13 +24,22 @@ export interface BoxOptions extends Partial<CommandParts> {
   readonly around?: (store: Box['store']) => Box['store'];
 }
 
+// The scripted agent does not say which organisation its account is of, as a real one does.
+const named = (agent: Agent): Agent => ({
+  ...agent,
+  signIn: async (place) => {
+    const { account, ...found } = await agent.signIn(place);
+    return { ...found, ...(account && { account: { organisation: 'org', ...account } }) };
+  },
+});
+
 // A box with a real log in this folder, and this agent under the name `claude`. Whoever starts it
 // also closes it and its store.
 export const startBox = (agent: Agent, folder: string, options: BoxOptions = {}): RunningBox => {
   const { around = (one: Box['store']): Box['store'] => one, ...parts } = options;
   const { now = (): number => 1000, newId = randomUUID } = parts;
   const written = boxLog(folder, now);
-  const { store, reads } = written;
+  const { store } = written;
   const live: Live[] = [];
   const troubles: unknown[] = [];
   const { ring, until } = bell();
@@ -43,9 +52,8 @@ export const startBox = (agent: Agent, folder: string, options: BoxOptions = {})
   const sessions = runSessions({
     box: BOX,
     log: around(store),
-    reads,
-    agents: new Map([['claude', { agent, ownModel: 'large' }]]),
-    signIn: () => ({ env: {}, agreed: { beside: [] } }),
+    agents: new Map([['claude', { agent: named(agent), ownModel: 'large' }]]),
+    signIn: () => ({ env: {} }),
     reposFolder: folder,
     features: [],
     live: keepIn(live),

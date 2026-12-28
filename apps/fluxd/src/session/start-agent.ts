@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentSession } from '../agent/agent.ts';
+import type { AgentEvent, AgentSession, AgreedSignIn } from '../agent/agent.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
@@ -15,6 +15,7 @@ export const startAgent = async (
   parts: Pick<SessionParts, 'log' | 'reposFolder' | 'signIn'>,
   { agent, ownModel }: AgentHere,
   session: SessionLog,
+  agreed: AgreedSignIn,
   onEvent: (event: AgentEvent) => void,
 ): Promise<StartedAgent> => {
   const { log, reposFolder } = parts;
@@ -33,6 +34,7 @@ export const startAgent = async (
     ...(effort !== null && { effort }),
     ...(compactAt !== null && { compactAt }),
     permission: 'allow-all',
+    agreed,
     onEvent,
   });
   return { process, isNew: history === undefined };

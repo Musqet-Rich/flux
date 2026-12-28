@@ -1,17 +1,17 @@
-import type { EntryBodies, EntryKind } from '@flux/protocol';
+import type { EntryBodies, EntryKind, QueueItem } from '@flux/protocol';
 import { join } from 'node:path';
 
 import type { LogStore } from '../src/log/log-store.ts';
 import { logStore } from '../src/log/log-store.ts';
-import type { LogReads } from '../src/session/log-reads.ts';
-import { entriesIn, logReads, ofKind } from './log-reads.ts';
+import { entriesIn, ofKind } from './entries-in.ts';
 
 export const BOX = 'this-box'.padEnd(22, '_');
 export const APP = 'an-app'.padEnd(22, '_');
 
 export interface BoxLog {
   readonly store: LogStore;
-  readonly reads: LogReads;
+  // What waits or is held in a session, in the order it will run.
+  readonly queue: (session: string) => QueueItem[];
   // The bodies of all entries of a kind, oldest first.
   readonly bodies: <K extends EntryKind>(kind: K, session?: string) => EntryBodies[K][];
   // The kinds of all entries of a session, in order.
@@ -30,7 +30,7 @@ export const boxLog = (folder: string, now: () => number): BoxLog => {
       .map((one) => one.body as EntryBodies[K]);
   return {
     store,
-    reads: logReads(file, store),
+    queue: (session) => store.queue(session).map(({ body }) => body),
     bodies,
     written: (session) =>
       entriesIn(file)

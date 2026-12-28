@@ -88,12 +88,12 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   };
   const isQuiet = (): boolean =>
     box.state(session)?.doing === 'none' &&
-    box.reads.queue(session).every(({ status }) => status === 'held');
+    box.queue(session).every(({ status }) => status === 'held');
   const finish = async (tries: number): Promise<void> => {
     // It lets go of what is held.
     send('hello');
     await box.until(isQuiet);
-    if (tries > 0 && box.reads.queue(session).length > 0) await finish(tries - 1);
+    if (tries > 0 && box.queue(session).length > 0) await finish(tries - 1);
   };
   await goOn(steps);
   disk.full = false;

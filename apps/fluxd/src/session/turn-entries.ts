@@ -1,5 +1,6 @@
 import type { Message, QueueItem, SessionState, TurnHow } from '@flux/protocol';
 import { ids } from '@flux/protocol';
+import { isDeepStrictEqual } from 'node:util';
 
 import type { AgentHistory, BackgroundWork, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
@@ -20,10 +21,20 @@ export interface GivenMessage {
   saidRead: boolean;
 }
 
+export interface End {
+  // The messages it had read.
+  readonly read: string[];
+  // Who paid, if that is known.
+  readonly account: string | null;
+  // What the session comes to, if its account says more about it than the turn.
+  readonly state?: Partial<SessionState>;
+}
+
 export interface Cut {
-  readonly how: 'cut' | 'failed';
+  readonly how: 'cut' | 'failed' | 'stopped';
+  readonly account: string | null;
   // For the person.
-  readonly text: string;
+  readonly text?: string | undefined;
   readonly given: readonly GivenMessage[];
   // Nothing if the agent has none and need not have one, as no turn has ended in it yet.
   readonly history: AgentHistory | undefined;
@@ -39,7 +50,7 @@ const noteText = (log: SessionLog, text: string): Draft =>
 const working = (
   log: SessionLog,
   { id, openedBy }: Turn,
-  more: Pick<Partial<SessionState>, 'background'> = {},
+  more: Pick<Partial<SessionState>, 'background' | 'foundSignIns'> = {},
 ): Draft =>
   log.change({
     ...more,
@@ -54,7 +65,7 @@ const over = (
   log: SessionLog,
   { id, openedBy }: Turn,
   how: TurnHow,
-  change: Pick<SessionState, 'run' | 'why' | 'background'>,
+  change: Partial<SessionState>,
 ): Draft => log.change({ ...change, doing: 'none', turn: { id, openedBy, how, ended: log.now() } });
 
 // `isStart`: no process of the agent runs yet, so none of its background work does either.
@@ -66,13 +77,18 @@ const begin = (
 ): Draft[] => [
   log.entry('queue', { ...item, status: 'given', turn: turn.id, message: null }),
   log.entry('msg.user', { ...message, id: item.id, from: item.from, turn: turn.id }),
-  working(log, turn, isStart ? { background: null } : {}),
+  working(log, turn, { foundSignIns: null, ...(isStart && { background: null }) }),
 ];
 
 const say = (log: SessionLog, turn: Turn, text: string): Draft[] =>
   splitText(text).map((piece) => log.entry('msg.agent', { turn: turn.id, text: piece }));
 
-const end = (log: SessionLog, turn: Turn, event: TurnEnded, read: string[]): readonly Draft[] => {
+const end = (
+  log: SessionLog,
+  turn: Turn,
+  event: TurnEnded,
+  { read, account, state }: End,
+): readonly Draft[] => {
   const { how, reason, text, run, why } = turnResult(event, turn.said);
   const { files, fast } = event;
   return [
@@ -81,13 +97,14 @@ const end = (log: SessionLog, turn: Turn, event: TurnEnded, read: string[]): rea
       how,
       reason,
       read,
+      account,
       tools: turn.tools,
       ...(files !== undefined && { files }),
       ...(fast !== undefined && { fast }),
       usage: usageLines(event.usage),
     }),
     ...(text === undefined ? [] : [noteText(log, text)]),
-    over(log, turn, how, { run, why }),
+    over(log, turn, how, { run, why, ...state }),
   ];
 };
 
@@ -139,9 +156,35 @@ const isUntouched = (turn: Turn, { given, history }: Pick<Cut, 'given' | 'histor
   return turn.openedBy === 'message' && unread.length > 0 && unread.length === given.length;
 };
 
+// What was held may go.
+const letGo = (log: SessionLog): Draft[] =>
+  log
+    .queue()
+    .filter(({ status }) => status === 'held')
+    .map((item) => log.entry('queue', { ...item, status: 'waiting' }));
+
+const stopping = (log: SessionLog): Draft[] => [log.change({ doing: 'stop' }), ...holdAll(log)];
+
+// Why no turn may start, unless that is known already. `trouble`: more about it, for the person.
+const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string): Draft[] => {
+  const before = Object.entries(log.state() ?? {});
+  const known = Object.fromEntries(before.filter(([name]) => name in change));
+  if (isDeepStrictEqual(known, change)) return [];
+  return [...(trouble === undefined ? [] : [noteText(log, trouble)]), log.change(change)];
+};
+
+// The agent has to be started again, with what its process had left running.
+const lost = (log: SessionLog): Draft[] => {
+  const titles = (log.state()?.background ?? []).map(({ title }) => title);
+  if (titles.length === 0) return [];
+  const text = 'The agent had to be started again. What it had left running ended:';
+  return [noteText(log, `${text} ${titles.join(', ')}`)];
+};
+
 // For a turn that the agent did not close itself, once its process is gone. Its history says what
 // it had read (4-session-life, 3.2).
-const cut = (log: SessionLog, turn: Turn, { how, text, given, history, hold }: Cut): Draft[] => {
+const cut = (log: SessionLog, turn: Turn, ending: Cut): Draft[] => {
+  const { how, account, text, given, history, hold } = ending;
   const { read, unsure, unread } = sortOut(turn, given, history);
   return [
     log.entry('turn.ended', {
@@ -149,13 +192,16 @@ const cut = (log: SessionLog, turn: Turn, { how, text, given, history, hold }: C
       how,
       read: read.map(({ item }) => item.id),
       unsure: unsure.map(({ item }) => item.id),
+      account,
       tools: turn.tools,
     }),
-    noteText(log, text),
+    ...(text === undefined ? [] : [noteText(log, text)]),
     ...unread.map((one) => takeBack(log, one, hold ? 'held' : 'waiting')),
     ...(hold ? holdAll(log) : []),
     over(log, turn, how, {
-      ...(hold ? { run: 'needs_you', why: how } : { run: 'finished', why: null }),
+      ...(hold && how !== 'stopped'
+        ? { run: 'needs_you', why: how }
+        : { run: 'finished', why: null }),
       background: null,
     }),
   ];
@@ -178,13 +224,17 @@ const background = (log: SessionLog, work: readonly BackgroundWork[]): Draft => 
 export const turnEntries = {
   lostHistory,
   isUntouched,
-  hold: holdAll,
   working,
   begin,
   say,
   end,
   cut,
   takeBack,
+  hold: holdAll,
+  letGo,
+  stopping,
+  waits,
+  lost,
   background,
   note: noteText,
 };
