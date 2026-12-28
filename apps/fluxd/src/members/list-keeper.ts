@@ -9,10 +9,14 @@ export type NewChange = Omit<Change, 'records'> & { records: readonly NewRecord[
 
 const none: Kept = { records: [], claims: [], settled: [] };
 
-const joined = (list: MemberList, { records, claims, settled }: Kept): MemberList => ({
-  records: [...list.records, ...records],
-  claims: [...list.claims, ...claims].filter(({ by }) => !settled.includes(by)),
-});
+const joined = (list: MemberList, { records, claims, settled }: Kept): MemberList => {
+  // Both can be long: a thief's members can each claim something about all others.
+  const isSettled = new Set(settled);
+  return {
+    records: [...list.records, ...records],
+    claims: [...list.claims, ...claims].filter(({ by }) => !isSettled.has(by)),
+  };
+};
 
 const both = (one: Kept, other: Kept): Kept => ({
   ...joined(one, other),

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -95,23 +95,41 @@ await test('any second signal ends the built relay at once', { timeout: 30_000 }
   assert.deepEqual(await endTwice(t, 'SIGINT', 'SIGTERM'), [null, 'SIGTERM']);
 });
 
-await test('the built fluxd starts on the folder it is given, and again as the same box', async (t) => {
+await test('the built fluxd runs on the folder it is given, and again as the same box', async (t) => {
   const folder = await realpath(await mkdtemp(join(tmpdir(), 'fluxd-e2e-')));
   t.after(() => rm(folder, { recursive: true }));
-  const start = (): string =>
-    execFileSync(process.execPath, [built('fluxd')], {
+  const data = join(folder, 'data');
+  // On a relay that is not there: nothing here may reach a real one.
+  const env = { ...process.env, FLUXD_DATA: data, FLUXD_RELAY: 'http://127.0.0.1:9' };
+  const startAndStop = async (): Promise<void> => {
+    const fluxd = spawn(process.execPath, [built('fluxd')], {
+      env,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    t.after(() => {
+      fluxd.kill('SIGKILL');
+    });
+    const exited = once(fluxd, 'exit');
+    const [said] = await once(fluxd.stdout.setEncoding('utf8'), 'data');
+    assert.equal(said, `fluxd, protocol 3, data folder ${data}\n`);
+    const members = execFileSync(process.execPath, [built('fluxd'), 'members'], {
       encoding: 'utf8',
-      env: { ...process.env, FLUXD_DATA: join(folder, 'data') },
+      env,
       timeout: 30_000,
     });
-  const said = `fluxd, protocol 3, data folder ${join(folder, 'data')}\n`;
-  assert.equal(start(), said);
-  const key = await readFile(join(folder, 'data/key'));
-  assert.equal(start(), said);
-  assert.deepEqual(await readFile(join(folder, 'data/key')), key);
+    assert.match(members, /^this box, full box, /u);
+    fluxd.kill('SIGTERM');
+    assert.deepEqual(await exited, [0, null]);
+  };
+  await startAndStop();
+  const key = await readFile(join(data, 'key'));
+  await startAndStop();
+  assert.deepEqual(await readFile(join(data, 'key')), key);
 
   // What stops it is one plain line, not a stack.
-  await rm(join(folder, 'data/key'));
+  await rm(join(data, 'key'));
+  const start = (): string =>
+    execFileSync(process.execPath, [built('fluxd')], { encoding: 'utf8', env, timeout: 30_000 });
   assert.throws(start, (error: { status: number; stderr: string }) => {
     assert.equal(error.status, 1);
     assert.match(error.stderr, /^fluxd: .* has no key any more.*\n$/u);

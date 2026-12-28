@@ -19,22 +19,34 @@ const written = (kind: MemberRecord['kind'], fields: object): ReadMemberRecord =
   return reading.value;
 };
 
-const remove = (id: string, self: string, time: number): ReadMemberRecord => {
+const remove = (ids: readonly string[], self: string, time: number): ReadMemberRecord[] => {
   // Not this box at itself: what is kept is written here (3-security, 3.3).
-  if (id === self) throw new NotAMemberError();
-  return written('remove', { id, time });
+  if (ids.includes(self)) throw new NotAMemberError();
+  return ids.map((id) => written('remove', { id, time }));
 };
 
-// Says "keep" for a member: a new `add` through this box. It has the type just as the first record
-// of that member has it. One from a later 3.x would otherwise become Limited by the word of a box
-// that does not know it.
-const keep = (id: string, list: MemberList, self: string, time: number): ReadMemberRecord => {
-  const member = standings(self, list).members.find((one) => one.id === id);
-  if (member === undefined || member.standing === 'removed') throw new NotAMemberError();
-  const { key, name } = member;
-  const first = list.records.find(({ record }) => record.kind === 'add' && record.id === id);
-  const type = first?.laterType ?? member.type;
-  return written('add', { id, type, key, time, through: self, name });
+// Says "keep" for members: a new `add` through this box for each. It has the type just as the first
+// record of that member has it. One from a later 3.x would otherwise become Limited by the word of a
+// box that does not know it.
+const keep = (
+  ids: readonly string[],
+  list: MemberList,
+  self: string,
+  time: number,
+): ReadMemberRecord[] => {
+  const known = new Map(standings(self, list).members.map((one) => [one.id, one]));
+  const later = new Map(
+    list.records
+      .toReversed()
+      .flatMap(({ record, laterType }) => (record.kind === 'add' ? [[record.id, laterType]] : [])),
+  );
+  return ids.map((id) => {
+    const member = known.get(id);
+    if (member === undefined || member.standing === 'removed') throw new NotAMemberError();
+    const { key, name } = member;
+    const type = later.get(id) ?? member.type;
+    return written('add', { id, type, key, time, through: self, name });
+  });
 };
 
 // Throws if an `add` would let nobody in, or change a type. To be asked in the same step as it is
