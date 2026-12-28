@@ -25,6 +25,8 @@ export interface ClaudeSessionParts {
   readonly process: ClaudeProcess;
   // The ids of the messages its history held before it began. Undefined for a new session.
   readonly read: ReadonlySet<string> | undefined;
+  // See `agreedSource`.
+  readonly agreed: (source: unknown) => boolean;
   readonly emit: (event: AgentEvent) => void;
   readonly log: (text: string) => void;
   readonly stopWithinMs: number;
@@ -49,7 +51,7 @@ export class ClaudeSession implements AgentSession {
   #gone = false;
 
   constructor(parts: ClaudeSessionParts) {
-    const { id, process, emit, log } = parts;
+    const { id, process, agreed, emit, log } = parts;
     this.id = id;
     this.#parts = parts;
     this.#emit = emit;
@@ -58,8 +60,13 @@ export class ClaudeSession implements AgentSession {
     this.#stream = new ClaudeStream({
       id,
       resumed: parts.read !== undefined,
+      agreed,
       emit,
       log,
+      // Also drops what is unread, which would open the next turn with that sign-in.
+      otherSignIn: () => {
+        void this.stop();
+      },
       // Its history would be looked for under the wrong id, and messages given twice.
       lost: () => {
         void this.#endAs('died', 'it went on as another session');

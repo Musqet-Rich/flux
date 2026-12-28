@@ -2,7 +2,8 @@
 // is asked as the installed program does, and says what a test tells it to.
 import { randomUUID } from 'node:crypto';
 
-import type { AgentEvent } from '../src/agent/agent.ts';
+import type { AgentEvent, AgreedSignIn } from '../src/agent/agent.ts';
+import { agreedSource } from '../src/agent/claude/agreed-source.ts';
 import { ClaudeSession } from '../src/agent/claude/claude-session.ts';
 import { record } from '../src/agent/claude/record.ts';
 
@@ -32,6 +33,7 @@ export const init: Message = {
   subtype: 'init',
   session_id: ID,
   model: 'large',
+  apiKeySource: 'none',
 };
 export const moved = (id: string, state: string): Message => ({
   type: 'command_lifecycle',
@@ -77,10 +79,17 @@ const answerTo = (sent: Message, answers: PretendClaude['answers']): readonly Me
   return [{ type: 'control_response', response }];
 };
 
+interface PretendOptions {
+  readonly read?: readonly string[];
+  readonly stopWithinMs?: number;
+  readonly agreed?: AgreedSignIn;
+}
+
 export const pretendClaude = ({
   read,
   stopWithinMs = 60_000,
-}: { readonly read?: readonly string[]; readonly stopWithinMs?: number } = {}): PretendClaude => {
+  agreed = { beside: [] },
+}: PretendOptions = {}): PretendClaude => {
   const [events, logged, got]: [AgentEvent[], string[], Message[]] = [[], [], []];
   const gone = Promise.withResolvers<string>();
   let endings = 0;
@@ -105,9 +114,8 @@ export const pretendClaude = ({
       },
     },
     read: read && new Set(read),
-    emit: (event) => {
-      events.push(event);
-    },
+    agreed: agreedSource(agreed),
+    emit: (event) => void events.push(event),
     log: (text) => {
       logged.push(text);
     },

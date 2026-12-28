@@ -161,6 +161,14 @@ test('a message Claude drops by itself is dropped', () => {
 
 const limit = (status: string): object => ({ status, resetsAt: 1_900_000_000 });
 
+test('a limit told between two turns is no reason for how the next one ends', () => {
+  const claude = pretendClaude();
+  const reached = { type: 'rate_limit_event', rate_limit_info: limit('rejected') };
+  claude.say(reached, init, result(), reached, init, result({ is_error: true }));
+  const ends = claude.events.filter(({ kind }) => kind === 'turn-ended');
+  expect(ends).toMatchObject([{ how: 'finished' }, { how: 'failed' }]);
+});
+
 test('only a limit that was reached is the reason of an end', () => {
   const claude = pretendClaude();
   const broken = result({ is_error: true, api_error_status: 529 });

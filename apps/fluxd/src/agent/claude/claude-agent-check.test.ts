@@ -2,15 +2,15 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
-import { fakeProgram } from '../../../test/fake-program.ts';
+import { boxOf, fakeProgram } from '../../../test/fake-program.ts';
 import { tempFolder } from '../../../test/temp-folder.ts';
 import type { Agent } from '../agent.ts';
 import { claudeAgent } from './claude-agent.ts';
 
-const agentWith = async (program: string, readyWithinMs: number): Promise<Pick<Agent, 'check'>> =>
+const agentWith = async (program: string, readyWithinMs: number): Promise<Agent> =>
   claudeAgent({
     program,
-    boxKey: Buffer.from('a made-up key'),
+    box: boxOf(),
     privateFolder: await tempFolder(),
     log: () => {},
     readyWithinMs,

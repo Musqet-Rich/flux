@@ -4,12 +4,14 @@ import { record } from './record.ts';
 export interface ClaudeTurn {
   // For a compaction Flux asked for.
   readonly compacting: boolean;
-  // Nobody is told of such a turn, unless a message was read in it.
+  // Nobody is told of such a turn, unless a message was read in it or the wrong account pays.
   readonly hidden: boolean;
   readonly answered: readonly string[];
   // Resolves when it is over, also when the process went with it.
   readonly over: PromiseWithResolvers<void>;
   stopping: boolean;
+  // It uses another sign-in than was agreed to.
+  otherSignIn: boolean;
   limit?: unknown;
   // A message was read. Told at once, or as soon as the turn is announced.
   readonly read: (id: string) => void;
@@ -42,19 +44,20 @@ export const claudeTurn = (emit: (event: AgentEvent) => void, compacting = false
     emit({ kind: 'message', id, state: 'read' });
   };
   const announce = (): void => {
-    if (announced || (compacting && answered.length === 0)) return;
+    if (announced || turn.hidden) return;
     announced = true;
     emit({ kind: 'turn-opened', by: answered.length > 0 ? 'message' : 'agent' });
     for (const id of answered) tellRead(id);
   };
-  return {
+  const turn: ClaudeTurn = {
     compacting,
     get hidden() {
-      return compacting && answered.length === 0;
+      return compacting && answered.length === 0 && !turn.otherSignIn;
     },
     answered,
     over: Promise.withResolvers(),
     stopping: false,
+    otherSignIn: false,
     read: (id) => {
       answered.push(id);
       if (announced) tellRead(id);
@@ -77,4 +80,5 @@ export const claudeTurn = (emit: (event: AgentEvent) => void, compacting = false
     },
     facts: () => ({ files: written.size, ...(fast !== undefined && { fast }) }),
   };
+  return turn;
 };

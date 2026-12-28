@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from 'vitest';
 
-import { fakeProgram } from '../../../test/fake-program.ts';
+import { boxOf, fakeProgram as program } from '../../../test/fake-program.ts';
 import { historyOf } from '../../../test/history-of.ts';
 import { kinds, open, type Running } from '../../../test/running-agent.ts';
 import { filesIn, tempFolder } from '../../../test/temp-folder.ts';
@@ -8,21 +8,21 @@ import type { Agent, AgentStart } from '../agent.ts';
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { NoHistoryError } from '../no-history-error.ts';
 import { SessionRunningError } from '../session-running-error.ts';
-import { type ClaudeAgentOptions, claudeAgent } from './claude-agent.ts';
+import { claudeAgent } from './claude-agent.ts';
 
 const old = '00000000-0000-4000-8000-000000000001';
 const nobody = '00000000-0000-4000-8000-000000000002';
 
-const agentWith = async (more: Partial<ClaudeAgentOptions> = {}): Promise<Agent> => ({
-  signIn: () => Promise.resolve({ pays: 'nobody', others: [] }),
-  ...claudeAgent({
-    program: fakeProgram,
-    boxKey: Buffer.from('a made-up key'),
+type Options = Parameters<typeof claudeAgent>[0];
+
+const agentWith = async (more: Partial<Options> = {}): Promise<Agent> =>
+  claudeAgent({
+    program,
+    box: boxOf(),
     privateFolder: await tempFolder(),
     log: () => {},
     ...more,
-  }),
-});
+  });
 
 const run = async (
   agent: Agent,

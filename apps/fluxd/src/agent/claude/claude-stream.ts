@@ -15,8 +15,12 @@ export interface ClaudeStreamParts {
   // The id of the session.
   readonly id: string;
   readonly resumed: boolean;
+  // See `agreedSource`.
+  readonly agreed: (source: unknown) => boolean;
   readonly emit: (event: AgentEvent) => void;
   readonly log: (text: string) => void;
+  // The open turn uses another sign-in than was agreed to, and has to be stopped.
+  readonly otherSignIn: () => void;
   // Claude went on as another session than this one.
   readonly lost: () => void;
 }
@@ -125,7 +129,10 @@ export class ClaudeStream {
   }
 
   drop(id: string): void {
-    if (id === this.compaction?.id && this.turn?.hidden !== true) this.#compacted('it was stopped');
+    // One whose turn is open is over only when that is.
+    if (id === this.compaction?.id && this.turn?.compacting !== true) {
+      this.#compacted('it was stopped');
+    }
     if (this.messages.get(id) !== 'waiting') return;
     this.messages.set(id, 'dropped');
     this.#parts.emit({ kind: 'message', id, state: 'dropped' });
@@ -169,8 +176,10 @@ export class ClaudeStream {
       return;
     }
     this.turn ??= claudeTurn(this.#parts.emit);
+    if (!this.#parts.agreed(message['apiKeySource'])) this.turn.otherSignIn = true;
     this.turn.announce();
     this.#uses(message['model']);
+    if (this.turn.otherSignIn) this.#parts.otherSignIn();
   }
 
   #uses(model: unknown): void {
@@ -201,8 +210,9 @@ export class ClaudeStream {
     for (const id of answered) if (typeof id === 'string') this.#read(id);
     const turn = this.turn ?? claudeTurn(this.#parts.emit);
     this.turn = undefined;
+    const end = turnEnd(result, turn);
     if (turn.compacting || answered.includes(this.compaction?.id))
-      this.#compacted(result['result']);
+      this.#compacted('reason' in end ? end.reason : result['result']);
     if (!turn.hidden) {
       turn.announce();
       this.#parts.emit({
@@ -210,7 +220,7 @@ export class ClaudeStream {
         answered: turn.answered,
         usage: this.meter.take(result['modelUsage']),
         ...turn.facts(),
-        ...turnEnd(result, turn),
+        ...end,
       });
     }
     turn.over.resolve();
