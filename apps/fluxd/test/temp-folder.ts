@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 
-// A folder of its own for one test, in the system's temp folder, gone when the test ends.
-export const tempFolder = async (): Promise<string> => {
+// A folder of its own for one test, in the system's temp folder, gone when the test ends. A test that
+// runs beside others gives the `onTestFinished` of its own context.
+export const tempFolder = async (onFinished = onTestFinished): Promise<string> => {
   const folder = await mkdtemp(join(tmpdir(), 'fluxd-test-'));
-  onTestFinished(() => rm(folder, { recursive: true, force: true }));
+  onFinished(() => rm(folder, { recursive: true, force: true }));
   return folder;
 };
 
