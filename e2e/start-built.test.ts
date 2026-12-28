@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -95,12 +95,26 @@ await test('any second signal ends the built relay at once', { timeout: 30_000 }
   assert.deepEqual(await endTwice(t, 'SIGINT', 'SIGTERM'), [null, 'SIGTERM']);
 });
 
-await test('the built fluxd starts on the folder it is given', () => {
-  const folder = join(tmpdir(), 'fluxd-e2e-no-such-folder');
-  const stdout = execFileSync(process.execPath, [built('fluxd')], {
-    encoding: 'utf8',
-    env: { ...process.env, FLUXD_DATA: folder },
-    timeout: 30_000,
+await test('the built fluxd starts on the folder it is given, and again as the same box', async (t) => {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), 'fluxd-e2e-')));
+  t.after(() => rm(folder, { recursive: true }));
+  const start = (): string =>
+    execFileSync(process.execPath, [built('fluxd')], {
+      encoding: 'utf8',
+      env: { ...process.env, FLUXD_DATA: join(folder, 'data') },
+      timeout: 30_000,
+    });
+  const said = `fluxd, protocol 3, data folder ${join(folder, 'data')}\n`;
+  assert.equal(start(), said);
+  const key = await readFile(join(folder, 'data/key'));
+  assert.equal(start(), said);
+  assert.deepEqual(await readFile(join(folder, 'data/key')), key);
+
+  // What stops it is one plain line, not a stack.
+  await rm(join(folder, 'data/key'));
+  assert.throws(start, (error: { status: number; stderr: string }) => {
+    assert.equal(error.status, 1);
+    assert.match(error.stderr, /^fluxd: .* has no key any more.*\n$/u);
+    return true;
   });
-  assert.equal(stdout, `fluxd, protocol 3, data folder ${folder}\n`);
 });

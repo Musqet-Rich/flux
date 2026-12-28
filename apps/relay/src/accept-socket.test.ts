@@ -13,13 +13,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const readBytes = async (socket: Socket, atLeast: number): Promise<number> => {
+// Reads until this many bytes have come since the first reading. A chunk goes past the mark by up to
+// 64 KB, so what it has too much counts for the next one.
+const readerOf = (socket: Socket): ((upTo: number) => Promise<number>) => {
   let bytes = 0;
-  for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
-    bytes += (chunk as Buffer).length;
-    if (bytes >= atLeast) return bytes;
-  }
-  throw new TypeError('closed too early');
+  return async (upTo) => {
+    if (bytes >= upTo) return bytes;
+    for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
+      bytes += (chunk as Buffer).length;
+      if (bytes >= upTo) return bytes;
+    }
+    throw new TypeError('closed too early');
+  };
 };
 
 // The next frame of one byte. What comes before it is left out.
@@ -73,7 +78,7 @@ test('a guest that floods a slow host waits, and nothing is lost', async () => {
   const guest = await relayClient.guest(port);
   const frames = 40;
   for (let sent = 0; sent < frames; sent += 1) guest.send(new Uint8Array(limits.frame));
-  await readBytes(host, frames * limits.frame);
+  await readerOf(host)(frames * limits.frame);
   expect(guest.socket.readyState).toBe(WebSocket.OPEN);
   host.destroy();
 });
@@ -181,15 +186,17 @@ test('a guest that reads slowly but steadily stays, longer than silence would ta
   await host.next();
   const frame = guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) });
   for (let sent = 0; sent < 6; sent += 1) host.send(frame);
+  const readTo = readerOf(slow);
   // There is always more waiting than the system takes by itself.
-  for (let step = 0; step < 20; step += 1) {
+  for (let step = 1; step <= 20; step += 1) {
     host.send(frame);
     await talk(host, other, 2); // oxlint-disable-line no-await-in-loop -- step by step
-    await readBytes(slow, limits.frame); // oxlint-disable-line no-await-in-loop -- step by step
+    await readTo(step * limits.frame); // oxlint-disable-line no-await-in-loop -- step by step
     vi.advanceTimersByTime(50);
   }
   await closed;
-  expect(await readBytes(slow, 5 * limits.frame)).toBeGreaterThanOrEqual(5 * limits.frame);
+  // It gets all that was sent.
+  expect(await readTo(26 * limits.frame)).toBeGreaterThanOrEqual(26 * limits.frame);
   slow.destroy();
 });
 

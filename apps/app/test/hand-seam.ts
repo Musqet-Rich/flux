@@ -4,13 +4,14 @@ import { HandLine } from './hand-line.ts';
 
 export class HandSeam implements Seam {
   readonly lines: HandLine[] = [];
-  givesList = true;
+  // The question for a list that no line answers by itself.
+  leaves: string | undefined;
   // What each line was to avoid.
   readonly avoided: (readonly string[])[] = [];
 
   readonly open = (events: LineEvents, avoid: readonly string[] = []): Line => {
     this.avoided.push(avoid);
-    const line = new HandLine(events, this.givesList);
+    const line = new HandLine(events, () => this.leaves);
     this.lines.push(line);
     return line;
   };

@@ -1,0 +1,21 @@
+/* Every colour, the type and the spacing that others are made of. A theme is another set of these. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3ead9, #110b00);
+  --fg: light-dark(#3a2e1c, #ffb000);
+  --muted: light-dark(#6b5636, #b87c00);
+  --panel: light-dark(#f7f0e0, #1c1300);
+  --panel2: light-dark(#e7ddc6, #281c00);
+  --border: light-dark(#d3c5a8, #3f2d00);
+  --accent: light-dark(#96460c, #ff6c00);
+  --accentfg: light-dark(#f7f0e0, #1c1300);
+  --need: light-dark(#96460c, #ff6c00);
+  --danger: light-dark(#ad2a1a, #ff3800);
+  --dangerfg: light-dark(#f7f0e0, #1c1300);
+  --ok: light-dark(#3d6a12, #8fd000);
+  --warn: light-dark(#6e5d00, #ffe000);
+  --code: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Of the browser's own size, so that whoever has set that larger gets it here too. */
+  --fs: 0.9375rem;
+  --left: 290px;
+}
