@@ -35,7 +35,9 @@ export interface CommandArgs {
   'session.take': { session: string; term: number };
   // From the next turn. `null` is back to the default, and what is left out stays.
   'session.model': { model?: string | null | undefined; effort?: string | null | undefined };
-  'queue.edit': { message: string; text: string };
+  // `message` is the id, `edited` all that it is to say now, its attachments too. For what `edited`
+  // lacks, the owner writes `null` (`whole`, `attachments`), or the item would keep the old ones.
+  'queue.edit': { message: string; edited: Message };
   'queue.remove': { message: string };
   // "Send now", which also lets go of a held message.
   'queue.now': { message: string };
@@ -95,7 +97,10 @@ const args: { [K in CommandName]: Guard<CommandArgs[K]> } = {
     model: isMaybe(isName),
     effort: isMaybe(isName),
   }),
-  'queue.edit': isShape<CommandArgs['queue.edit']>({ message: ids.isRandom, text: isWords }),
+  'queue.edit': isShape<CommandArgs['queue.edit']>({
+    message: ids.isRandom,
+    edited: message,
+  }),
   'queue.remove': isMessageId,
   'queue.now': isMessageId,
   'task.stop': isShape<{ task: string }>({ task: ids.isRandom }),

@@ -188,6 +188,14 @@
       }
     },
     {
+      "name": "a request without params",
+      "text": "{\"type\":\"req\",\"id\":\"1\",\"method\":\"x\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
       "name": "an answer that is neither yes nor no",
       "text": "{\"type\":\"res\",\"id\":\"1\",\"result\":{}}",
       "reads": {

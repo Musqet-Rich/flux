@@ -85,7 +85,9 @@ const notForLimited: ReadonlySet<SettingSort> = new Set<SettingSort>([
 ]);
 
 // No session may write these, the Director's neither (3-security, 3.6). An entry does not say who
-// asked for it, so the box that accepts the change has to look.
+// asked for it, so the box that accepts the change has to look. It also has to check that the
+// Director does not choose an API account as `current` or `next`: that depends on the account's
+// type, which is not known here.
 const forApps: ReadonlySet<SettingSort> = new Set<SettingSort>(['director', 'sign-in']);
 
 const pick = <T extends string>(options: readonly T[], text: string): T | undefined =>

@@ -29,6 +29,12 @@ test('what a side holds is a number for each log', () => {
   expect(requests.isParams('log.have', { logs: [] })).toBe(false);
 });
 
+test('a command is not sent without its arguments', () => {
+  const command = { id: 'c1', to: 'boxA-boxA_boxA-boxA_01', name: 'box.update', until: 5 };
+  expect(requests.isParams('command.send', { ...command, args: {} })).toBe(true);
+  expect(requests.isParams('command.send', command)).toBe(false);
+});
+
 test('only values that no box has to act on are set', () => {
   const change = { body: {}, stamp: null };
   expect(requests.isParams('value.set', { ...change, kind: 'account' })).toBe(true);

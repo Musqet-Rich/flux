@@ -92,7 +92,9 @@
       "of": "queue.edit",
       "value": {
         "message": "m1",
-        "text": "x"
+        "edited": {
+          "text": "x"
+        }
       },
       "good": true
     },
@@ -173,6 +175,18 @@
         "session": "boxA-boxA_boxA-boxA_01-s1"
       },
       "good": false
+    },
+    {
+      "name": "a long edit, cut, with the detail that holds the whole",
+      "of": "queue.edit",
+      "value": {
+        "message": "m1",
+        "edited": {
+          "text": "The first part",
+          "whole": "d1"
+        }
+      },
+      "good": true
     }
   ]
 }

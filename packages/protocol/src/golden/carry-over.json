@@ -355,6 +355,207 @@
           "c": 1
         }
       }
+    },
+    {
+      "name": "the same id wins over the same name, wherever it is in the list",
+      "before": {
+        "l": [
+          {
+            "name": "a",
+            "sort": "known",
+            "later": 1
+          },
+          {
+            "id": "1",
+            "name": "b",
+            "later": 2
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a",
+            "later": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same id wins also for a later item in the new list",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a",
+            "later": 1
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "name": "a"
+          },
+          {
+            "id": "1",
+            "name": "b"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "name": "a"
+          },
+          {
+            "id": "1",
+            "name": "b",
+            "later": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a name is used once the ids are paired, if one of the two has no id",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a",
+            "later": 1
+          },
+          {
+            "name": "b",
+            "later": 2
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "2",
+            "name": "b"
+          },
+          {
+            "id": "1",
+            "name": "c"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "2",
+            "name": "b",
+            "later": 2
+          },
+          {
+            "id": "1",
+            "name": "c",
+            "later": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "an old item is never found twice, by its id nor by its name",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "later": 1
+          },
+          {
+            "name": "a",
+            "later": 2
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "1"
+          },
+          {
+            "id": "1"
+          },
+          {
+            "name": "a"
+          },
+          {
+            "id": "3",
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "1",
+            "later": 1
+          },
+          {
+            "id": "1"
+          },
+          {
+            "name": "a",
+            "later": 2
+          },
+          {
+            "id": "3",
+            "name": "a"
+          }
+        ]
+      }
+    },
+    {
+      "name": "an old item of an unknown sort stays if its name was not needed",
+      "before": {
+        "l": [
+          {
+            "name": "a",
+            "sort": "new",
+            "later": 1
+          },
+          {
+            "id": "1",
+            "name": "a",
+            "later": 2
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a",
+            "later": 2
+          },
+          {
+            "name": "a",
+            "sort": "new",
+            "later": 1
+          }
+        ]
+      }
     }
   ],
   "intoChanged": [

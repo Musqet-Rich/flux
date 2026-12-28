@@ -6,8 +6,9 @@ const found = {
   id: 'h1',
   name: 'ANTHROPIC_BASE_URL',
   place: 'example.com/team/web .claude/settings.json',
+  from: 'repo',
 };
-const answer = { answer: 'use', name: found.name, place: found.place };
+const answer = { answer: 'use', name: found.name, place: found.place, from: found.from };
 const address = { origin: 'https://gateway.example.com', hasPath: true, hash: 'A'.repeat(43) };
 
 test.each([
@@ -73,6 +74,25 @@ test('what was found has an id, a name and a place', () => {
   expect(signIn.isFoundList([{ ...found, id: 'a/b' }])).toBe(false);
   expect(signIn.isFoundList([{ ...found, name: '' }])).toBe(false);
   expect(signIn.isFoundList([{ ...found, place: null }])).toBe(false);
+});
+
+test('it says where it was found, also in a way that only a later 3.x knows', () => {
+  for (const from of ['environment', 'person', 'repo', 'managed', 'a_later_one']) {
+    expect(signIn.isFoundList([{ ...found, from }])).toBe(true);
+    expect(signIn.isAnswer({ ...answer, from })).toBe(true);
+  }
+  for (const from of ['', 'x'.repeat(65), null]) {
+    expect(signIn.isFoundList([{ ...found, from }])).toBe(false);
+    expect(signIn.isAnswer({ ...answer, from })).toBe(false);
+  }
+});
+
+test('headers say whether they carry a sign-in', () => {
+  const headers = { ...found, name: 'ANTHROPIC_CUSTOM_HEADERS' };
+  for (const carriesSignIn of [true, false, null]) {
+    expect(signIn.isFoundList([{ ...headers, carriesSignIn }])).toBe(true);
+  }
+  expect(signIn.isFoundList([{ ...headers, carriesSignIn: 'yes' }])).toBe(false);
 });
 
 test('at most 20 are asked about at once', () => {

@@ -26,13 +26,21 @@ export interface FoundAddress {
 }
 
 export interface FoundSignIn {
-  // Of the name and the place, and the last part of the name of the setting with the answer.
+  // A hash of the name and the place, made only by the box that found it. It is the last part of the name of the setting with the answer.
   id: string;
-  // Such as `ANTHROPIC_API_KEY`. Who pays follows from it; if the app does not know it, it shows
-  // "not known".
+  // Such as `ANTHROPIC_API_KEY`. Who pays follows from it, for headers with `carriesSignIn`; if the
+  // app does not know it, it shows "not known".
   name: string;
   // For a repo's file, the name of the repo and the file, not the worktree.
   place: string;
+  // How far an answer reaches: `environment` and `person` (their own settings) every session on the
+  // box, `repo` every session in that repo on it. `managed` settings may outrank Flux, so the
+  // picked account is not offered. Of another, from a later 3.x, the app says that it does not know
+  // how far the answer reaches, and does not offer the picked account.
+  from: string;
+  // Only for headers: whether they carry a sign-in, and so make an account. The box judges by their
+  // names, and says yes if in doubt. On headers, missing or `null` counts as yes.
+  carriesSignIn?: boolean | null | undefined;
   // Only if what was found is an address.
   address?: FoundAddress | null | undefined;
 }
@@ -43,6 +51,8 @@ export interface SignInAnswer {
   answer: 'use' | 'picked';
   name: string;
   place: string;
+  // As in `FoundSignIn`, for the list of answers on the box's page.
+  from: string;
   // What the answer is about. Another address is asked about again.
   address?: ServerAddress | null | undefined;
 }
@@ -53,6 +63,7 @@ const isNull = (value: unknown): value is null => value === null;
 const isName = isText(300);
 // A repo's name or a folder, and a file in it.
 const isPlace = isText(8192);
+const isFrom = isText(64);
 
 // Only an address that is its own origin has nothing else in it. Other letters than ASCII are
 // written as `xn--`, so a person sees where their sign-in would go.
@@ -66,6 +77,8 @@ const isFound = isShape<FoundSignIn>({
   id: ids.isRandom,
   name: isName,
   place: isPlace,
+  from: isFrom,
+  carriesSignIn: isMaybe(isBoolean),
   address: isMaybe(
     isShape<FoundAddress>({
       origin: isEither(isNull, isOrigin),
@@ -86,6 +99,7 @@ export const signIn: {
     answer: isOneOf(['use', 'picked']),
     name: isName,
     place: isPlace,
+    from: isFrom,
     address: isMaybe(
       isShape<ServerAddress>({ origin: isOrigin, hasPath: isBoolean, hash: ids.isKey }),
     ),

@@ -173,7 +173,7 @@
     },
     {
       "name": "yes to an address that was found",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}}}",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}}}",
       "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
     },
     {
@@ -203,12 +203,12 @@
     },
     {
       "name": "it asks about an address and a token that were found together",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":88,\"stamp\":1088,\"time\":1798000000088,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}},{\"id\":\"h2\",\"name\":\"ANTHROPIC_AUTH_TOKEN\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":null}]}}",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":88,\"stamp\":1088,\"time\":1798000000088,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}},{\"id\":\"h2\",\"name\":\"ANTHROPIC_AUTH_TOKEN\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":null}]}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     },
     {
       "name": "it found an address that cannot be agreed to",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":89,\"stamp\":1089,\"time\":1798000000089,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"environment\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":false,\"hash\":null}}]}}",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":89,\"stamp\":1089,\"time\":1798000000089,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"environment\",\"from\":\"environment\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":false,\"hash\":null}}]}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     },
     {
@@ -249,6 +249,26 @@
     {
       "name": "since when it needs someone",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":97,\"stamp\":1097,\"time\":1798000000097,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"since\":1798000000001,\"why\":\"away\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "found in each of the four places",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":100,\"stamp\":1100,\"time\":1798000000100,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"environment\",\"from\":\"environment\"},{\"id\":\"h2\",\"name\":\"apiKeyHelper\",\"place\":\"~/.claude/settings.json\",\"from\":\"person\"},{\"id\":\"h3\",\"name\":\"ANTHROPIC_AUTH_TOKEN\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\"},{\"id\":\"h4\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"managed settings\",\"from\":\"managed\"}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "headers that carry a sign-in, and headers that do not",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":101,\"stamp\":1101,\"time\":1798000000101,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_CUSTOM_HEADERS\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"carriesSignIn\":true},{\"id\":\"h2\",\"name\":\"ANTHROPIC_CUSTOM_HEADERS\",\"place\":\"environment\",\"from\":\"environment\",\"carriesSignIn\":false}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "future: found in a new place",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":102,\"stamp\":1102,\"time\":1798000000102,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"a vault\",\"from\":\"vault\"}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "the folder is signed in to another account",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":103,\"stamp\":1103,\"time\":1798000000103,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"other_account\",\"doing\":\"none\"}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     }
   ],
@@ -341,7 +361,7 @@
     },
     {
       "name": "an answer with an address as text, which could hold a secret",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":87,\"stamp\":1087,\"time\":1798000000087,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":\"https://gateway.example.com/v1\"}}}"
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":87,\"stamp\":1087,\"time\":1798000000087,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":\"https://gateway.example.com/v1\"}}}"
     },
     {
       "name": "a setting without a value",
@@ -406,6 +426,10 @@
     {
       "name": "a repo in both forms",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":99,\"stamp\":1099,\"time\":1798000000099,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"repo\":{\"remote\":\"example.com/team/web\",\"box\":\"boxA-boxA_boxA-boxA_01\",\"folder\":\"/work/web\"}}}"
+    },
+    {
+      "name": "a command without its arguments",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":104,\"stamp\":1104,\"time\":1798000000104,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"session.clear\",\"by\":\"app:appA-appA_appA-appA_01\",\"until\":1798000000500}}"
     }
   ]
 }

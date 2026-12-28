@@ -44,21 +44,35 @@ const cases: Record<SettingSort, { good: unknown[]; bad: unknown[] }> = {
   'go-back-from-api': { good: [true, false], bad: ['on'] },
   'sign-in': {
     good: [
-      { answer: 'use', name: 'ANTHROPIC_API_KEY', place: 'environment' },
-      { answer: 'picked', name: 'ANTHROPIC_API_KEY', place: 'environment', address: null },
+      { answer: 'use', name: 'ANTHROPIC_API_KEY', place: 'environment', from: 'environment' },
+      {
+        answer: 'picked',
+        name: 'ANTHROPIC_API_KEY',
+        place: 'environment',
+        from: 'environment',
+        address: null,
+      },
       {
         answer: 'use',
         name: 'x',
         place: 'y',
+        from: 'repo',
         address: { origin: 'https://gateway.example.com', hasPath: true, hash: 'A'.repeat(43) },
       },
     ],
     bad: [
       'use',
-      { answer: 'ask', name: 'x', place: 'y' },
-      { answer: 'use', place: 'y' },
-      { answer: 'use', name: 'x' },
-      { answer: 'use', name: 'x', place: 'y', address: 'https://gateway.example.com' },
+      { answer: 'ask', name: 'x', place: 'y', from: 'repo' },
+      { answer: 'use', place: 'y', from: 'repo' },
+      { answer: 'use', name: 'x', from: 'repo' },
+      { answer: 'use', name: 'x', place: 'y' },
+      {
+        answer: 'use',
+        name: 'x',
+        place: 'y',
+        from: 'repo',
+        address: 'https://gateway.example.com',
+      },
     ],
   },
 };

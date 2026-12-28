@@ -67,8 +67,10 @@ export interface CommandResult {
 export interface InboxPlace {
   place: 'normal' | 'settled' | 'snoozed';
   until?: number | null | undefined;
-  // The latest turn when it was set, and when that was.
+  // The latest turn when it was set.
   turn?: string | null | undefined;
+  // When it was set, by the clock of the box that writes the entry. That box fills it in, and
+  // does not trust a time from an app: a fast phone would hide a Needs you that comes just after.
   at?: number | null | undefined;
 }
 
@@ -81,7 +83,7 @@ export type SessionMark =
 
 export interface Account {
   // As the agent has it: organisation, email and type. Of an account made from a key that was found,
-  // a hash of the box, the name and the place (`FoundSignIn`).
+  // `<box id>.<id of the FoundSignIn>`.
   id: string;
   // The email until it is changed.
   name: string;

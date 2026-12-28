@@ -26,7 +26,7 @@ test('any short code says why', () => {
 
 test('the sign-ins that wait for an answer are a list', () => {
   const state = { run: 'needs_you', why: 'sign_in', doing: 'none' };
-  const found = { id: 'h1', name: 'ANTHROPIC_API_KEY', place: 'environment' };
+  const found = { id: 'h1', name: 'ANTHROPIC_API_KEY', place: 'environment', from: 'environment' };
   expect(sessionState({ ...state, foundSignIns: [found, { ...found, id: 'h2' }] })).toBe(true);
   expect(sessionState({ ...state, foundSignIns: null })).toBe(true);
   expect(sessionState({ ...state, foundSignIns: found })).toBe(false);

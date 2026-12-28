@@ -44,7 +44,11 @@ export type WhyCode =
   | 'held'
   | 'away'
   | 'context_full'
+  // Something was found (`foundSignIns`), and waits for the person's answer.
   | 'sign_in'
+  // The account's folder is signed in to another account, or `claude auth status` gave no answer.
+  | 'other_account'
+  | 'no_answer'
   | 'service'
   | 'no_account';
 

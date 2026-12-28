@@ -199,6 +199,8 @@
             "id": "h1",
             "name": "ANTHROPIC_BASE_URL",
             "place": "environment",
+            "from": "environment",
+            "carriesSignIn": false,
             "address": {
               "origin": "https://gateway.example.com",
               "hasPath": true,
@@ -249,6 +251,12 @@
         "foundSignIns.0.id": ["a b", null],
         "foundSignIns.0.name": ["", null],
         "foundSignIns.0.place": ["", null],
+        "foundSignIns.0.from": [
+          "",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          null
+        ],
+        "foundSignIns.0.carriesSignIn": ["yes"],
         "foundSignIns.0.address": ["https://gateway.example.com"],
         "foundSignIns.0.address.origin": ["https://gateway.example.com/v1"],
         "foundSignIns.0.address.hasPath": ["yes", null],
@@ -628,6 +636,7 @@
           "answer": "use",
           "name": "ANTHROPIC_BASE_URL",
           "place": "environment",
+          "from": "environment",
           "address": {
             "origin": "https://gateway.example.com",
             "hasPath": true,
@@ -641,6 +650,11 @@
         "value.answer": ["odd", null],
         "value.name": ["", null],
         "value.place": ["", null],
+        "value.from": [
+          "",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          null
+        ],
         "value.address": ["x"],
         "value.address.origin": ["https://gateway.example.com/v1", null],
         "value.address.hasPath": ["yes", null],
@@ -752,10 +766,27 @@
     {
       "reader": "command",
       "of": "queue.edit",
-      "good": { "message": "m1", "text": "x" },
+      "good": {
+        "message": "m1",
+        "edited": {
+          "text": "Go",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+          "whole": "d1"
+        }
+      },
       "bad": {
         "message": ["a b", null],
-        "text": [5, null]
+        "edited": [5, { "text": "" }, null],
+        "edited.text": [5, null],
+        "edited.attachments": ["x"],
+        "edited.attachments.0.id": ["a b", null],
+        "edited.attachments.0.name": ["", null],
+        "edited.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "edited.attachments.0.size": [-1, null],
+        "edited.whole": ["a b"]
       }
     },
     {
