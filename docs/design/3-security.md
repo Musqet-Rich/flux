@@ -175,11 +175,11 @@ Full boxes enforce all of it.
 
 **What counts in its logs.** Everything else is stored and has no effect:
 
-| Kind                                                                                                           | Only if                                                                                                                                                            |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `box.info`, `account.state`, `account.using`                                                                   | about itself. They act on itself only                                                                                                                              |
-| `command.result`                                                                                               | the command was for it                                                                                                                                             |
-| `session.created`, `session.state`, `queue`, `msg.user`, `msg.agent`, `turn.ended`, `note`, `visual`, `report` | the session's id starts with its box id. Each count and cost in `usage` counts only if it is not below zero and the account is one the operator chose for that box |
+| Kind                                                                                                                      | Only if                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `box.info`, `account.state`, `account.using`                                                                              | about itself. They act on itself only                                                                                                                              |
+| `command.result`                                                                                                          | the command was for it                                                                                                                                             |
+| `session.created`, `session.state`, `queue`, `msg.user`, `msg.agent`, `turn.ended`, `choices`, `note`, `visual`, `report` | the session's id starts with its box id. Each count and cost in `usage` counts only if it is not below zero and the account is one the operator chose for that box |
 
 All of this serves (a). So it cannot claim another session, take part in ownership, delete, or change a setting.
 

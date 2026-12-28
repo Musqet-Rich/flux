@@ -14,9 +14,9 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 ### 2.1 What goes in the log
 
-| Copied to every full box (an **entry**)                                                                                                      | Kept only by the box that ran it (a **detail**)                            |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Messages, turn ends with a count of tools used and files changed, session state and ownership, visuals, settings, commands and their results | Tool calls and output, raw agent events, attachments, diffs, terminal text |
+| Copied to every full box (an **entry**)                                                                                                                    | Kept only by the box that ran it (a **detail**)                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Messages, turn ends with a count of tools used and files changed, session state and ownership, visuals, settings, commands and their results, option cards | Tool calls and output, raw agent events, attachments, diffs, terminal text |
 
 - The V2 database measured for this design holds 6.9 GB, of which about 200 MB is messages and status. Only that is copied.
 - Even one short line per tool call would be most of the log, so tool calls are details: shown live during a turn, later as "24 tools, 3 files" and fetched, when opened, from the box that ran that turn (the owner of its `term`).
@@ -76,6 +76,7 @@ The session list, the values in force and the search index are worked out from t
 | `session.state`                       | one per session                      | owner, L                                 | 4          |
 | `queue`                               | one per message                      | owner, L                                 | 4          |
 | `msg.user`, `msg.agent`, `turn.ended` | no                                   | owner, L                                 | 4          |
+| `choices`                             | one per session and turn             | owner, L                                 | 4          |
 | `note`                                | no                                   | owner, L; or a box that lost the session | 4          |
 | `visual`                              | no                                   | owner, L                                 | 3, 3.7     |
 | `session.mark`                        | one per session and mark             | any                                      | 4          |
