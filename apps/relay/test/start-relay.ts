@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os';
 import { afterEach } from 'vitest';
 
 import type { RelayServer, RelayServerOptions } from '../src/create-relay-server.ts';
@@ -17,6 +18,7 @@ export const startRelay = async (
 ): Promise<number> => {
   const server = createRelayServer({
     askHost: fakeAskHost,
+    appFolder: tmpdir(),
     trustProxy: false,
     numbers: { goodbyeMs: 50, ...numbers },
     ...options,

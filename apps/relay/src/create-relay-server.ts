@@ -1,4 +1,4 @@
-import { limits } from '@flux/protocol';
+import { hostProof, limits } from '@flux/protocol';
 import { getRequestListener } from '@hono/node-server';
 import { once } from 'node:events';
 import type { Server } from 'node:http';
@@ -6,17 +6,18 @@ import { createServer } from 'node:http';
 import { WebSocketServer } from 'ws';
 
 import { createRelayApp } from './create-relay-app.ts';
-import type { AskHost } from './ask-host.ts';
 import { isWebSocket } from './is-web-socket.ts';
 import { onUpgrade } from './on-upgrade.ts';
 import type { RelayNumbers } from './relay-numbers.ts';
 import { relayNumbers } from './relay-numbers.ts';
 
 export interface RelayServerOptions {
-  askHost: AskHost;
+  // The folder of the built app.
+  appFolder: string;
   // Believe X-Forwarded-For. Only behind a reverse proxy.
   trustProxy: boolean;
   // For tests.
+  askHost?: typeof hostProof.ask;
   numbers?: Partial<RelayNumbers>;
 }
 
@@ -48,7 +49,7 @@ const stop = async (server: Server, sockets: WebSocketServer, goodbyeMs: number)
 // rooms, keys, frames or addresses, not even when something fails.
 export const createRelayServer = (options: RelayServerOptions): RelayServer => {
   const numbers = { ...relayNumbers, ...options.numbers };
-  const respond = getRequestListener(createRelayApp().fetch);
+  const respond = getRequestListener(createRelayApp(options.appFolder).fetch);
   const server = createServer({ shouldUpgradeCallback: isWebSocket }, (request, response) => {
     void respond(request, response);
   });
@@ -57,7 +58,7 @@ export const createRelayServer = (options: RelayServerOptions): RelayServer => {
     // Four bytes more than a frame, for the guest number that a host puts before it.
     maxPayload: limits.frame + 4,
   });
-  server.on('upgrade', onUpgrade(sockets, { ...options, numbers }));
+  server.on('upgrade', onUpgrade(sockets, { askHost: hostProof.ask, ...options, numbers }));
 
   const listen = async (port: number): Promise<number> => {
     server.listen(port, loopback);

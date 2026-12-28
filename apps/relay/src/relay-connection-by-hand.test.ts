@@ -1,9 +1,10 @@
+import type { HostQuestion } from '@flux/protocol';
 import { setImmediate } from 'node:timers/promises';
 import { expect, test, vi } from 'vitest';
 
 import { fakeAskHost } from '../test/fake-ask-host.ts';
 import { room } from '../test/relay-client.ts';
-import type { HostQuestion } from './ask-host.ts';
+
 import type { Rooms } from './create-rooms.ts';
 import { createRooms } from './create-rooms.ts';
 import type { Peer } from './peer.ts';

@@ -1,7 +1,6 @@
-import type { ToRelay } from '@flux/protocol';
+import type { hostProof, HostQuestion, ToRelay } from '@flux/protocol';
 import { relayMessage } from '@flux/protocol';
 
-import type { AskHost, HostQuestion } from './ask-host.ts';
 import type { Member, Rooms } from './create-rooms.ts';
 import type { Ending, Peer } from './peer.ts';
 
@@ -10,7 +9,8 @@ export interface ConnectionOptions {
   address: string;
   peer: Peer;
   rooms: Rooms;
-  askHost: AskHost;
+  // Asks a host to prove its key, or gives nothing if the key is not the room's.
+  askHost: typeof hostProof.ask;
   // How long it may take to join.
   joinMs: number;
 }

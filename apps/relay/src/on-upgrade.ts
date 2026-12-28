@@ -1,17 +1,17 @@
+import type { hostProof } from '@flux/protocol';
 import { roomPath } from '@flux/protocol';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { WebSocketServer } from 'ws';
 
 import { acceptSocket } from './accept-socket.ts';
-import type { AskHost } from './ask-host.ts';
 import { addressKey } from './address-key.ts';
 import { createAddressLimits } from './create-address-limits.ts';
 import { createRooms } from './create-rooms.ts';
 import type { RelayNumbers } from './relay-numbers.ts';
 
 export interface UpgradeOptions {
-  askHost: AskHost;
+  askHost: typeof hostProof.ask;
   trustProxy: boolean;
   numbers: RelayNumbers;
 }

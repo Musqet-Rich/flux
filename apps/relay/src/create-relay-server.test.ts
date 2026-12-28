@@ -2,7 +2,9 @@ import { limits } from '@flux/protocol';
 import { once } from 'node:events';
 import type { IncomingMessage } from 'node:http';
 import { request } from 'node:http';
-import { Server } from 'node:net';
+import type { Socket } from 'node:net';
+import { connect, Server } from 'node:net';
+import { tmpdir } from 'node:os';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { fakeAskHost } from '../test/fake-ask-host.ts';
@@ -13,6 +15,12 @@ import { createRelayServer } from './create-relay-server.ts';
 const path = `/v3/${room}`;
 const joinHost = { v: 3, role: 'host', key: fakeAskHost.keyOf(room) };
 const failingAskHost = (): Promise<never> => Promise.reject(new TypeError('no key'));
+const stopping = {
+  appFolder: tmpdir(),
+  trustProxy: false,
+  askHost: fakeAskHost,
+  numbers: { goodbyeMs: 50 },
+};
 const from = (address: string): Record<string, string> => ({ 'x-forwarded-for': address });
 
 afterEach(() => {
@@ -78,11 +86,7 @@ test('it listens on this machine only', async () => {
 });
 
 test('it stops cleanly, also with somebody who does not say goodbye', async () => {
-  const server = createRelayServer({
-    askHost: fakeAskHost,
-    trustProxy: false,
-    numbers: { goodbyeMs: 50 },
-  });
+  const server = createRelayServer(stopping);
   const port = await server.listen(0);
   const guest = await relayClient.guest(port);
   const dead = await relayClient.bare(port, 'host');
@@ -105,4 +109,33 @@ test('an offer to use another protocol is left alone', async () => {
   const [response] = (await once(asked, 'response')) as [IncomingMessage];
   expect(response.statusCode).toBe(200);
   response.resume();
+});
+
+// A request for a WebSocket of which only the first half was sent, and that the relay has read.
+const halfRequest = async (port: number): Promise<Socket> => {
+  const socket = connect(port, '127.0.0.1');
+  await once(socket, 'connect');
+  socket.write(`GET ${path} HTTP/1.1\r\nHost: relay\r\n`);
+  await fetch(`http://127.0.0.1:${port}/healthz`);
+  return socket;
+};
+
+test('it stops with half a request open', async () => {
+  const server = createRelayServer(stopping);
+  const socket = await halfRequest(await server.listen(0));
+  const gone = once(socket, 'close');
+  socket.resume();
+  await server.close();
+  await expect(gone).resolves.toEqual([false]);
+});
+
+test('it takes nobody new while it stops', async () => {
+  const server = createRelayServer({ ...stopping, numbers: { goodbyeMs: 500 } });
+  const socket = await halfRequest(await server.listen(0));
+  const closed = server.close();
+  socket.write('Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n');
+  socket.write('Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n'); // RFC 6455's, secrets-allow
+  const [answer] = (await once(socket, 'data')) as [Buffer];
+  expect(answer.toString()).toMatch(/^HTTP\/1\.1 503 /u);
+  await closed;
 });
