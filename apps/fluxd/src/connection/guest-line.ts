@@ -223,10 +223,10 @@ export class GuestLine {
     return this.#options.serve({
       id,
       type: this.#typeOf(id) === 'full' ? 'full' : 'app',
-      send: (frame) => {
+      send: (frame, left) => {
         const message = JSON.stringify(frame);
         if (Buffer.byteLength(message) > longestMessage) throw new MessageTooLongError();
-        void this.#say(message);
+        void this.#say(message, left);
       },
       close: () => {
         this.end();
@@ -234,7 +234,7 @@ export class GuestLine {
     });
   }
 
-  async #say(message: string): Promise<void> {
+  async #say(message: string, left = (): void => {}): Promise<void> {
     const channel = this.#answered?.channel;
     if (channel === undefined) return;
     const cost = Buffer.byteLength(message) + eachCosts;
@@ -250,6 +250,7 @@ export class GuestLine {
       if (this.#isServed()) {
         this.#send(sealed, () => {
           this.#waiting -= cost;
+          left();
         });
       } else this.end();
     } catch {

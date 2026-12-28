@@ -58,3 +58,19 @@ test('a message that is too long is refused to whoever sends it, and the line go
   line.send(of(1_047_000));
   expect(await app.read()).toEqual(of(1_047_000));
 });
+
+test('whoever sends hears once that a message has left, and not of one that waits', async () => {
+  const { member, visit, served, jam } = await doorWorld();
+  const app = visit(await member());
+  await app.greet();
+  const { line } = await served.next();
+  const [first, second] = [vi.fn<() => void>(), vi.fn<() => void>()];
+  line.send(ask('1'), first);
+  await app.read();
+  expect(first).toHaveBeenCalledOnce();
+  jam();
+  line.send(ask('2'), second);
+  await app.read();
+  expect(second).not.toHaveBeenCalled();
+  expect(first).toHaveBeenCalledOnce();
+});
