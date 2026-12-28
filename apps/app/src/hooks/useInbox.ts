@@ -1,5 +1,3 @@
-import { settings } from '@flux/protocol';
-
 import type { SessionsView } from '../connection/session-list.ts';
 import type { FoundSession } from '../list/find-session.ts';
 import { findSession } from '../list/find-session.ts';
@@ -10,12 +8,9 @@ import type { AppParts } from '../page/app-parts.ts';
 import type { LineText } from '../page/line-text.ts';
 import { lineText } from '../page/line-text.ts';
 import { missingText } from '../page/missing-text.ts';
+import { valuesNow } from '../page/values-now.ts';
 import { useHold } from './useHold.ts';
 import { useWatched } from './useWatched.ts';
-
-// The settings in force are not here yet, so this one is at its default and the Director unknown.
-const settleAfter = settings.resolve('settle-after', undefined, 'full') ?? 'off';
-const director: string | undefined = undefined;
 
 export interface InboxView {
   inbox: Inbox;
@@ -40,14 +35,18 @@ export const useInbox = (
   const line = useWatched(parts.connection);
   const view = shownSessions(useWatched(parts.connection.sessions));
   const now = useWatched(parts.clock);
+  const inForce = useWatched(parts.connection.values);
+  const { values } = inForce;
+  const settleAfter = valuesNow.setting(values, 'settle-after') ?? 'off';
+  const director = valuesNow.director(inForce);
   const judge = { now, settleAfter, director, leads: view.leads };
-  const found = findSession(session, view.sessions, judge);
+  const found = findSession(session, view.sessions, values, judge);
   const { hold, release } = useHold(held, found);
   return {
     inbox: inbox(view.sessions, { ...judge, hold }),
     state: view.state,
     now,
-    director,
+    director: director ?? undefined,
     text: lineText(line, view),
     found,
     missing: missingText(line, view),

@@ -1,0 +1,242 @@
+/* Counts from the end, see `chat/scroll-place.ts`. The hook that keeps the place does it in every
+   browser, so the browser's own way is off. */
+.msgs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 0 22px;
+}
+.col {
+  width: 100%;
+  max-width: 800px;
+  /* A short chat starts at the top. */
+  margin: 0 auto auto;
+  padding: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.col > :empty {
+  display: none;
+}
+/* What is out of sight is not drawn. The size is a guess until it was drawn once. */
+.item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+  display: flex;
+  flex-direction: column;
+}
+.me {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--panel2);
+  border-radius: 14px 14px 4px;
+  padding: 9px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ag {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.words {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.words a {
+  color: inherit;
+  text-decoration: underline;
+}
+.code {
+  margin: 0;
+  max-width: 100%;
+  padding: 9px 11px;
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font: 0.88em / 1.55 var(--code);
+}
+.code code,
+.steps code {
+  font-family: var(--code);
+}
+.fact {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.more,
+.older,
+.acts,
+.live,
+.fin {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.more,
+.acts {
+  flex-wrap: wrap;
+}
+.older {
+  flex-direction: column;
+}
+.live,
+.fin {
+  color: var(--muted);
+}
+.live .btn,
+.fin .btn {
+  color: var(--fg);
+}
+.act > button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-height: 32px;
+  padding-right: 8px;
+  font-size: 0.92em;
+  color: var(--muted);
+}
+.steps {
+  display: grid;
+  gap: 5px;
+  margin: 2px 0 4px 9px;
+  padding-left: 15px;
+  border-left: 1px solid var(--border);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.choices .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+}
+.queue {
+  display: grid;
+  gap: 14px;
+}
+.waits {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+}
+/* Not in the chat yet, so only its outline. */
+.waits .me {
+  background: none;
+  border: 1px dashed var(--muted);
+  max-height: 12em;
+  overflow-y: auto;
+}
+.waits .acts {
+  justify-content: flex-end;
+}
+[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+.comp {
+  flex: none;
+  padding: 10px 22px calc(14px + env(safe-area-inset-bottom));
+}
+.cbox {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 4px;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.cbox:focus-within {
+  border-color: var(--accent);
+}
+.field {
+  flex: 1;
+  min-width: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  display: grid;
+}
+.field::after {
+  box-sizing: border-box;
+  content: attr(data-text);
+  visibility: hidden;
+}
+.field::after,
+.field textarea {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 11px;
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  resize: none;
+  overflow: hidden;
+}
+.btn.pri {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accentfg);
+  min-height: 44px;
+}
+.late {
+  animation: appear 0s 1s both;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+.lost {
+  max-height: 40%;
+  overflow-y: auto;
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+.lost li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px 7px 15px;
+}
+.link {
+  display: block;
+  max-width: 100%;
+  font-weight: 600;
+}
+.lost .link.small {
+  min-height: 32px;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+.lost .words {
+  max-height: 12em;
+  overflow-y: auto;
+}

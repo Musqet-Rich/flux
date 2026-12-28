@@ -8,7 +8,7 @@ import { useWatched } from '../hooks/useWatched.ts';
 import type { AppParts } from '../page/app-parts.ts';
 import { Banner } from './Banner.tsx';
 import { ChatScreen } from './ChatScreen.tsx';
-import { SessionList } from './SessionList.tsx';
+import { InboxScreen } from './InboxScreen.tsx';
 import { Toast } from './Toast.tsx';
 
 // The whole page: the list on the left and the open session beside it, or on a phone one of the
@@ -18,11 +18,11 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   const { session, isChat } = useWatched(navigation);
   const isPhone = useWatched(parts.isPhone);
   // A phone that shows the list has no chat on screen that must not jump.
-  const { inbox, state, now, director, text, found, missing, release } = useInbox(
-    parts,
-    session,
-    isPhone && !isChat ? undefined : session,
-  );
+  const view = useInbox(parts, session, isPhone && !isChat ? undefined : session);
+  const { now, text, found, missing, release } = view;
+  const isShown = isChat || !isPhone;
+  const visible = useWatched(parts.visible);
+  const mode = useWatched(parts.mode);
   const page = useRef<HTMLDivElement>(null);
   useScreenFocus(page, { isPhone, isChat });
   const swipe = useSwipe((direction) => {
@@ -32,24 +32,22 @@ export const App = ({ parts }: { parts: AppParts }): ReactElement => {
   });
 
   return (
-    <div className="page" ref={page} {...swipe}>
+    <div className="page" ref={page} style={visible ?? undefined} {...swipe}>
       <h1 className="unseen">Flux</h1>
       <Banner banner={text.banner} tryNow={connection.tryNow} />
       <div className={`screens${isChat ? ' chat' : ''}`}>
         <nav className="left" aria-label="Inbox" inert={isPhone && isChat}>
-          <SessionList
-            {...{ inbox, state, now, director, places }}
-            text={text.list}
+          <InboxScreen
+            {...{ parts, view }}
             current={session}
-            open={navigation.open}
-            released={release}
+            shown={isShown ? found?.row.session : undefined}
           />
         </nav>
         <main className="mid" aria-label="Conversation" inert={isPhone && !isChat}>
           <ChatScreen
-            {...{ found, missing, now }}
+            {...{ parts, found, missing, isShown, now, mode }}
             isOpen={session !== undefined}
-            back={navigation.back}
+            released={release}
           />
         </main>
       </div>

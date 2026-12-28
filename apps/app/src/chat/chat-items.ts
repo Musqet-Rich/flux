@@ -1,0 +1,114 @@
+import type { Attachment, Entry, KnownEntry, TurnEnded } from '@flux/protocol';
+import { entryKinds } from '@flux/protocol';
+
+export interface Words {
+  text: string;
+  // The detail with all of it, if `text` was cut.
+  whole?: string | undefined;
+}
+
+// One thing in a chat. `key` is the same for as long as the entry is held.
+export type ChatItem = { key: string } & (
+  | {
+      kind: 'said';
+      // The id of the message.
+      id: string;
+      from: 'operator' | 'flux' | 'session';
+      words: Words;
+      files: readonly Pick<Attachment, 'id' | 'name'>[];
+    }
+  | { kind: 'answer'; words: Words }
+  // A line of Flux's own. `bad`: something went wrong.
+  | { kind: 'line'; text: string; isBad: boolean }
+);
+
+const wordsOf = ({ text, whole }: { text: string; whole?: string | null | undefined }): Words => ({
+  text,
+  whole: whole ?? undefined,
+});
+
+const count = (many: number, one: string): string =>
+  `${String(many)} ${one}${many === 1 ? '' : 's'}`;
+
+const ending = ({ how, reason }: TurnEnded): string | undefined => {
+  switch (how) {
+    case 'finished':
+      return undefined;
+    case 'stopped':
+      return 'Stopped';
+    case 'cut':
+      return 'Its work was cut off';
+    case 'failed':
+      return typeof reason === 'string' ? `This turn failed (${reason})` : 'This turn failed';
+    case 'out':
+      return reason === 'service' ? 'The service could not be reached' : 'No account could be used';
+    default:
+      return how satisfies never;
+  }
+};
+
+// What came of a turn. What the box does not say is left out, and is never shown as 0.
+const turnText = (turn: TurnEnded): string | undefined => {
+  const { tools, files } = turn;
+  const parts = [
+    ending(turn),
+    typeof tools === 'number' && tools > 0 ? `Used ${count(tools, 'tool')}` : undefined,
+    typeof files === 'number' && files > 0 ? `Changed ${count(files, 'file')}` : undefined,
+  ].filter((part) => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join(' · ');
+};
+
+const reports = {
+  progress: 'progress',
+  done: 'done',
+  blocked: 'blocked',
+  question: 'a question',
+  stopped: 'stopped',
+} as const;
+
+const sender = (from: string): 'operator' | 'flux' | 'session' =>
+  from === 'operator' || from === 'flux' ? from : 'session';
+
+const known = (entry: KnownEntry, key: string): ChatItem | undefined => {
+  const line = (text: string, isBad = false): ChatItem => ({ key, kind: 'line', text, isBad });
+  const { kind } = entry;
+  if (kind === 'msg.user') {
+    const { id, from, attachments } = entry.body;
+    const words = wordsOf(entry.body);
+    return { key, kind: 'said', id, from: sender(from), words, files: attachments ?? [] };
+  }
+  if (kind === 'msg.agent') return { key, kind: 'answer', words: wordsOf(entry.body) };
+  if (kind === 'turn.ended') {
+    const text = turnText(entry.body);
+    return text === undefined ? undefined : line(text, entry.body.how === 'failed');
+  }
+  // The page of a visual is not shown yet, only what it says in words.
+  if (kind === 'note' || kind === 'visual') return line(entry.body.text);
+  if (kind === 'report') return line(`Reported ${reports[entry.body.kind]}: ${entry.body.status}`);
+  // The rest changes how a session stands, and is seen elsewhere.
+  return undefined;
+};
+
+const make = (entry: Entry): ChatItem | undefined => {
+  const key = `${entry.log} ${String(entry.seq)}`;
+  if (entryKinds.understands(entry)) return known(entry, key);
+  // One of a kind we know that makes no sense is not used (2-messages-versions, 2.6).
+  if (entryKinds.has(entry.kind)) return undefined;
+  const text = 'Something newer happened here. Reload this page, or update Flux on your box.';
+  return { key, kind: 'line', text, isBad: false };
+};
+
+// An entry never changes, so neither does what is shown of it, and React can leave it alone.
+const made = new WeakMap<Entry, { item: ChatItem | undefined }>();
+
+const itemOf = (entry: Entry): ChatItem | undefined => {
+  const before = made.get(entry);
+  if (before !== undefined) return before.item;
+  const item = make(entry);
+  made.set(entry, { item });
+  return item;
+};
+
+// What a chat shows of its entries, in the order the box has them.
+export const chatItems = (entries: readonly Entry[]): readonly ChatItem[] =>
+  entries.flatMap((entry) => itemOf(entry) ?? []);
