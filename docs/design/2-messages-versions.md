@@ -30,7 +30,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
    - The opening hello always carries `commit`, the SHA-256 of 32 random bytes that are new for each connection, and `pair` carries those bytes as `reveal` (3-security, 3.1). A hello without `commit` is refused, and so is a `pair` without a `reveal` that fits.
    - In a pairing link, whatever follows a second dot is ignored, so a later link can carry more. A link has at most 4,096 characters.
 4. Member records come first on every connection, and a `remove` wins. A `remove` needs only its id: a bad or missing time does not undo it.
-5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.** An `add` may carry a `name` (3-security, 2.4). One that is missing or unusable never makes the record invalid.
+5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.** An `add` may carry a `name` (3-security, 2.4). One that is missing or unusable never makes the record invalid. What a box knows of its own about a member, when it first heard of it, goes to apps in `heard` beside the records, never in one (3-security, 3.3).
 6. `needs` on a command (2.5). Left out or `null` means none. A malformed one is refused as `unsupported`.
 7. **Now or never: one setting `required/<feature>` for each required feature (2.6). Its value is yes or no; only yes counts.** A box that lacks one runs no sessions.
 8. **Now or never: a hole may stand for any entry, and is passed on** (1-log, 2.4), not only for those of a deleted session.

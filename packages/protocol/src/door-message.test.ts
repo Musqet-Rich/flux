@@ -21,3 +21,16 @@ test('a name or a sort that cannot be used is left out, and the rest stays', () 
     name: longest.name,
   });
 });
+
+test('when a box first heard of members never costs the list', () => {
+  const id = 'boxA-boxA_boxA-boxA_01';
+  const list = { type: 'members', records: ['a'], more: true, later: 1 };
+  for (const heard of [{}, { [id]: 0 }, { [id]: 8.64e15 }]) {
+    expect(doorMessage.read({ ...list, heard })).toStrictEqual({ ...list, heard });
+  }
+  const senseless = [null, 5, [], { [id]: -1 }, { [id]: 8.64e15 + 1 }, { [id]: 1, short: 1 }];
+  for (const heard of senseless) {
+    expect(doorMessage.read({ ...list, heard })).toStrictEqual(list);
+  }
+  expect(doorMessage.read({ ...list, records: 'a', heard: null })).toBeUndefined();
+});

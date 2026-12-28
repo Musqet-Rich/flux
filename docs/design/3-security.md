@@ -183,6 +183,7 @@ And these rules hold:
 2. The app lists **all** members, newest first, each with what it was added through and when this box first heard of it. **`fluxd members remove` shows the same list and asks the same question, and keeps what is not chosen.** **(b)**
    - **Only members first heard of since the loss are ticked. The app in hand and the box it is connected to never are,** nor the box at whose terminal it is run.
    - "First heard of" is when the connected box first received the record, not the record's own time, which a thief can write. What a box got on joining counts as older.
+   - That time is the box's own note. A second or newer record of the same member does not change it, it is never in a record, and no box gives it to another. An app gets it in `heard`, beside `records` in the `members` message: the id of each member and the time, in milliseconds. If a member is not in it, the app says nothing about when.
    - What is ticked is removed too. **What is left unticked is kept.** If it was added only through the removed member, it gets its new `add` (2.4) in the same step.
 3. Each box that hears of it, at once: closes connections to that member, takes nothing more from it, and starts none of its commands (1-log, 3.8). "3 of 4 boxes know" stays on screen until all do.
 4. The removed member is told so and shows it. It stops nothing by itself.
