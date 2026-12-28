@@ -23,8 +23,9 @@ interface Rule {
   term: boolean;
   // Counts from a limited member too, about itself and the sessions opened on it.
   limited: boolean;
-  // What sets two values of this kind apart, besides the session. Not a value if missing.
-  value?: (entry: KnownEntry) => readonly string[];
+  // What sets two values of this kind apart, besides the session. Not a value if missing, and one
+  // entry is none if it gives nothing for it.
+  value?: (entry: KnownEntry) => readonly string[] | undefined;
 }
 
 const network = { session: false, term: false, limited: false };
@@ -32,12 +33,13 @@ const session = { session: true, term: false, limited: false };
 const owner = { session: true, term: true, limited: true };
 
 const boxOf = (entry: KnownEntry): string => ids.boxOf(entry.log);
+// It is asked about entries that make no sense too, so the field may hold anything.
 const field =
   (wanted: string) =>
-  ({ body }: KnownEntry): string[] =>
-    Object.entries(body)
-      .filter(([name]) => name === wanted)
-      .map(([, value]) => String(value));
+  ({ body }: KnownEntry): string[] | undefined => {
+    const value: unknown = Object.entries(body).find(([name]) => name === wanted)?.[1];
+    return typeof value === 'string' || typeof value === 'number' ? [String(value)] : undefined;
+  };
 const single = (): string[] => [];
 
 const rules: Record<EntryKind, Rule> = {
@@ -66,7 +68,10 @@ const rules: Record<EntryKind, Rule> = {
   'account.state': {
     ...network,
     limited: true,
-    value: (entry) => [boxOf(entry), ...field('account')(entry)],
+    value: (entry) => {
+      const account = field('account')(entry);
+      return account && [boxOf(entry), ...account];
+    },
   },
   'account.using': { ...network, limited: true, value: (entry) => [boxOf(entry)] },
 };
@@ -86,10 +91,10 @@ const understands = (entry: Entry): entry is Entry & KnownEntry => {
   );
 };
 
-// What an entry is a version of, or nothing if it is not a value. Only the newest that counts is
-// in force (`stamps.byForce`). It follows from the kind, the session, the body and whose log it is
-// in, so an entry cannot claim to be something else. Two keys are equal or not; nothing in one is
-// for reading.
+// What an entry is a version of, or nothing if it is not a value or does not say which. Only the
+// newest that counts is in force (`stamps.byForce`). It follows from the kind, the session, the body
+// and whose log it is in, so an entry cannot claim to be something else. Two keys are equal or not;
+// nothing in one is for reading.
 const valueKey = (entry: KnownEntry): string | undefined => {
   const parts = rules[entry.kind].value?.(entry);
   return parts && JSON.stringify([entry.kind, entry.session ?? '', ...parts]);

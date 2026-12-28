@@ -31,6 +31,27 @@ test.each(golden.notUnderstood)('kept without effect: $name', ({ text }) => {
   expect(one.text).toBe(text);
 });
 
+const naming = [
+  ['setting', 'name'],
+  ['queue', 'id'],
+  ['choices', 'turn'],
+  ['account.state', 'account'],
+];
+const named = (kind: string, name: string, value: string): KnownEntry =>
+  read(
+    `{"log":"${'b'.repeat(22)}.x","seq":1,"stamp":1,"time":1,"kind":"${kind}","body":{"${name}":${value}}}`,
+  ) as KnownEntry;
+
+// It is asked for before anyone knows whether the entry makes sense, and a member that means harm
+// may have written it.
+test.each(naming)('what says which %s it is must be text or a number', (kind, name) => {
+  const odd = ['{"toString":1,"valueOf":1}', '{}', '["a"]', 'true', 'null'];
+  const keys = odd.map((value) => entryKinds.valueKey(named(kind, name, value)));
+  expect(keys.filter((key) => key !== undefined)).toEqual([]);
+  expect(entryKinds.valueKey(named(kind, name, '7'))).toContain('"7"');
+  expect(entryKinds.valueKey(named(kind, 'other', '7'))).toBeUndefined();
+});
+
 test('there is an example of every kind', () => {
   const kinds = new Set([...golden.values, ...golden.others].map(({ text }) => read(text).kind));
   expect([...kinds].toSorted()).toEqual([...entryKinds.all].toSorted());

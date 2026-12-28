@@ -40,7 +40,7 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 - the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
 - the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
 
-An entry that a box does not understand is kept as its text and passed on. The store is not there yet.
+An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
@@ -59,3 +59,10 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
 `src/agent/claude/` is the only place that knows Claude Code. It runs the person's own installed `claude` and exchanges JSON lines with it. `start-claude.ts` is the one way to start it, always with the sign-in, server address and proxy that were agreed to held against a repo's settings. What it relies on that Anthropic does not document is in `undocumented.ts`. `claude-agent.ts` is what the session runner gets: it keeps the promises of `agent.ts` for one running process, with `claude-stream.ts` turning what Claude says into events. `claude-history.ts` reads which messages it has read, and keeps its histories from being cleaned up. `find-sign-ins.ts` lists all that would change who pays or where messages go; whatever is held back unasked is in that list. It looks in managed settings too (`managed-places.ts` says where): nothing outranks those, so with anything in them that was not agreed to, no session starts. `sign-in-status.ts` asks the installed `claude` which account is signed in, with all else held back, so that a stray key cannot hide it. That is asked before every turn; `agreed-source.ts` is the second check, on what Claude says at the start of a turn, and one that uses another sign-in is stopped. What Claude is started with can hold a proxy's password, so it goes through `starting/` in the data folder, open to the user only and emptied at fluxd's start. `check-claude.ts` tries the installed program as nobody, in an empty folder, to see that it does what Flux needs, and `tested-versions.ts` holds the versions this release was tested with. `test/contract/scenarios.ts` lists what Flux relies on: every test run plays it from recordings in `test/fixtures/claude/`, and `node test/contract/claude.ts <program>` runs the same list with a real Claude Code and can record it again. `test/contract/sign-in-names.ts` compares the names Flux knows with those in the installed program.
+
+`src/log/log-store.ts` is the only way to the log: write entries, take those of other boxes, read the values in force and the pages of a session. The file has two sorts of table:
+
+- `entries`, the exact texts, and `clocks`, how far each box's clock is off. A step in `log-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
+- `d_...`, everything worked out from the entries: which count, what is in force. It is thrown away and made again after every change of fluxd's version. Change these tables freely.
+
+Copying between boxes is not there yet, and fluxd does not open the log yet.
