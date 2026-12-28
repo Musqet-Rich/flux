@@ -7,7 +7,18 @@ import { ids } from './ids.ts';
 export type DoorMessage =
   // First on every connection, the whole list, in parts if `more` is true. Later, a new record.
   // Each record is the exact text that `memberRecord` reads.
-  | { type: 'members'; records: string[]; more?: boolean | undefined }
+  //
+  // `heard` is for apps only: when the box that sends this first took a record of each member, by
+  // its own clock, as id and time (3-security, 3.3). It is that box's own note, so it is beside the
+  // records and never in one, and no box passes it on or takes it from another. It may name any
+  // members, whichever part their records are in. One that cannot be used is left out: it must never cost
+  // the list.
+  | {
+      type: 'members';
+      records: string[];
+      more?: boolean | undefined;
+      heard?: Record<string, number> | undefined;
+    }
   // To a removed member, which stops nothing by itself.
   | { type: 'removed' }
   // To a member in dispute: "refused, see (box)" (3-security, 2.4).
@@ -29,12 +40,19 @@ export type DoorMessage =
 
 type Of<T extends DoorMessage['type']> = Extract<DoorMessage, { type: T }>;
 
-const { isShape, isOneOf, isList, isString, isOptional, isBoolean, isText, isRecord } = guards;
+const { isShape, isOneOf, isList, isString, isOptional, isBoolean, isText, isRecord, isWhole } =
+  guards;
+
+// The last moment a `Date` can hold.
+const isTime = isWhole(0, 8.64e15);
+const isHeard = (value: unknown): value is Record<string, number> =>
+  isRecord(value) && Object.entries(value).every(([id, time]) => ids.isMember(id) && isTime(time));
 
 const isMembers = isShape<Of<'members'>>({
   type: isOneOf(['members']),
   records: isList(isString),
   more: isOptional(isBoolean),
+  heard: isOptional(isHeard),
 });
 const isRemoved = isShape<Of<'removed'>>({ type: isOneOf(['removed']) });
 const isRefused = isShape<Of<'refused'>>({ type: isOneOf(['refused']), see: ids.isMember });
@@ -70,6 +88,8 @@ const is = (value: unknown): value is DoorMessage =>
 const read = (value: unknown): DoorMessage | undefined => {
   if (is(value)) return value;
   if (!isRecord(value)) return undefined;
+  const { heard: _heard, ...list } = value;
+  if (isMembers(list)) return list;
   const { name, as, ...rest } = value;
   const pair = { ...rest, ...(isName(name) && { name }), ...(isSort(as) && { as }) };
   return isPair(pair) ? pair : undefined;

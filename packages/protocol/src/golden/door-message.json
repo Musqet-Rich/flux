@@ -25,6 +25,31 @@
       }
     },
     {
+      "name": "the member list for an app, with when the box first heard of a member",
+      "text": "{\"type\":\"members\",\"records\":[\"{\\\"kind\\\":\\\"remove\\\"}\"],\"heard\":{\"boxA-boxA_boxA-boxA_01\":1798459200000}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "members",
+          "records": ["{\"kind\":\"remove\"}"],
+          "heard": {
+            "boxA-boxA_boxA-boxA_01": 1798459200000
+          }
+        }
+      }
+    },
+    {
+      "name": "a senseless time is left out, and the list stays",
+      "text": "{\"type\":\"members\",\"records\":[\"{\\\"kind\\\":\\\"remove\\\"}\"],\"heard\":{\"boxA-boxA_boxA-boxA_01\":\"today\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "members",
+          "records": ["{\"kind\":\"remove\"}"]
+        }
+      }
+    },
+    {
       "name": "you were removed",
       "text": "{\"type\":\"removed\"}",
       "reads": {
