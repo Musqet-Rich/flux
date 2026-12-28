@@ -49,6 +49,7 @@ test('lists each command as it was given and how it stands, until it is done', (
       to: session,
       args,
       made: 1_000_000,
+      ends: 1_000_000 + 7 * 24 * 3_600_000,
       state: { state: 'sending' },
     },
     expect.objectContaining({ id: two.id, made: 1_001_000 }),
@@ -102,12 +103,34 @@ test('one that is dismissed is let go, and one on its way cannot be', () => {
 test('one that is dismissed while it is looked into again is not sent any more', () => {
   const { seam, connection, say } = start();
   const sent = say('One');
-  reconnect(seam);
-  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  vi.advanceTimersByTime(aWeekAndMore);
   reconnect(seam);
   connection.dismiss(sent.id);
   vi.advanceTimersByTime(60_000);
   expect(seam.line.asked('command.send')).toHaveLength(1);
+});
+
+test('one that started can be dismissed once its time is over, and is then let go', () => {
+  const { seam, connection, states } = start();
+  const stop = connection.command('session.stop', session, { turn: 't1' });
+  seam.line.entries(result(1, { id: stop.id, state: 'started' }));
+  vi.advanceTimersByTime(119_999);
+  connection.dismiss(stop.id);
+  expect(states()).toEqual(['started']);
+  vi.advanceTimersByTime(1);
+  connection.dismiss(stop.id);
+  expect(states()).toEqual([]);
+  reconnect(seam);
+  expect(seam.line.asked('command.send')).toHaveLength(0);
+});
+
+test('one that was withdrawn goes by itself', () => {
+  const { seam, say, states } = start();
+  const [one, two] = [say('One'), say('Two')];
+  seam.line.entries(result(1, { id: one.id, state: 'refused', code: 'cancelled' }));
+  seam.line.entries(result(2, { id: two.id, state: 'failed', code: 'cancelled' }));
+  expect(one.now()).toEqual({ state: 'refused', code: 'cancelled' });
+  expect(states()).toEqual(['failed']);
 });
 
 test('a refusal that is dismissed leaves no timer', () => {

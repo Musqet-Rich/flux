@@ -96,6 +96,14 @@ test('one that sleeps while it stops a turn does not go on with it', () => {
   expect(app.row(exported).state?.run).toBe('finished');
 });
 
+test('waking a box that is awake does not run its turn twice', () => {
+  const app = new TestApp();
+  send(app, exported, 'Hello');
+  app.box.wake(network.workshop);
+  app.clock.pass(60_000);
+  expect(app.bodies('turn.ended')).toHaveLength(1);
+});
+
 test('the turns of other boxes go on', () => {
   const app = new TestApp();
   send(app, director, 'Hello');

@@ -66,6 +66,26 @@ test('keeps what each box says apart', () => {
   expect(values()).toEqual([using, { account: 'b' }]);
 });
 
+test('has every kind of value, and says which box each is from', () => {
+  const { seam, connection } = start();
+  const other = 'y'.repeat(22);
+  const log = `${other}.run1`;
+  answer(seam, [
+    send(1, 'steer'),
+    entry(2, 'account', { id: 'a', name: 'Work', type: 'api', limit: 50 }),
+    entry(3, 'account.state', { account: 'a', signedIn: true, readAt: 1 }),
+    entry(4, 'account.using', using, { log }),
+    entry(5, 'box.info', { version: '3.0.0', features: [] }, { log }),
+  ]);
+  expect(connection.values.now().values.map((one) => [one.kind, one.box])).toEqual([
+    ['setting', box],
+    ['account', box],
+    ['account.state', box],
+    ['account.using', other],
+    ['box.info', other],
+  ]);
+});
+
 test('takes nothing that is about a session, or no value for a screen', () => {
   const { seam, connection } = start();
   answer(seam, []);
@@ -112,6 +132,14 @@ test('asks again on each line, and has then what that box has', () => {
   reconnect(seam);
   answer(seam, []);
   expect(values()).toEqual([]);
+});
+
+test('what one box said before the line broke is not in the answer of the next', () => {
+  const { seam, values } = start();
+  seam.line.entries(send(5, 'queue'));
+  reconnect(seam);
+  answer(seam, [send(3, 'steer')]);
+  expect(values()).toEqual([{ name: 'send', value: 'steer' }]);
 });
 
 test('after a refusal it says so, takes new ones, and asks again after 30 seconds', () => {
