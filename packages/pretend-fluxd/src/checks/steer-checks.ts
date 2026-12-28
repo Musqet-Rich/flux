@@ -46,7 +46,8 @@ export const steerChecks: readonly SharedCheck[] = [
       const steers = ['S1', 'S2', 'S3'].map((text) => app.say(session, text, 'steer'));
       const [first, second] = await Promise.all([
         app.say(session, 'Q1'),
-        app.say(session, 'Q2'),
+        // Long, or its turn could be over before Q1 is sent now.
+        app.say(session, bench.long),
         app.done(session, 'session.stop', { turn }),
         ...steers,
       ]);
@@ -64,7 +65,7 @@ export const steerChecks: readonly SharedCheck[] = [
         const texts = app.bodies('msg.user', session).map(({ text }) => text);
         return texts.includes('S4') ? texts.slice(before) : undefined;
       });
-      const right = ['S1', 'S2', 'S3', 'Q2', 'Q1', 'S4'].filter(
+      const right = ['S1', 'S2', 'S3', bench.long, 'Q1', 'S4'].filter(
         (text) => !text.startsWith('S') || given.includes(text),
       );
       must(given.join() === right.join(), 'none gets before one that waited longer');

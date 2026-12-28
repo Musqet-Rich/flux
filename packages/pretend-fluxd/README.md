@@ -61,4 +61,4 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 for (const { name, run } of sharedChecks) test(name, () => run(bench));
 ```
 
-A `bench` says how to open a line, the box it reaches, an agent, a message that keeps it busy, and the box that can sleep. The checks open sessions and change settings, so give them a folder of their own. For each check, `test/broken-versions.ts` has a box that breaks its promise, to show that the check notices.
+A `bench` says how to open a line, the box it reaches, an agent, a message that keeps it busy, and the box that can sleep. The checks open sessions and change settings, so give them a folder of their own. For each check, `test/broken-versions.ts` has at least one box that breaks its promise, to show that the check notices.

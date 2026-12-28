@@ -93,4 +93,14 @@ export const pageChecks: readonly SharedCheck[] = [
       must(other.code === 'behind', 'it is behind in a log that it has not got');
     },
   ),
+
+  sharedCheck(
+    { section, name: 'a page of a session that is not there is not found' },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const nobody = { session: `${bench.box}-nobody`, seen: {} };
+      const { code } = await app.refusal('session.page', nobody);
+      must(code === 'not_found', `the code is not_found, and not ${code}`);
+    },
+  ),
 ];

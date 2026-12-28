@@ -1,4 +1,5 @@
 import type { KnownEntry } from '@flux/protocol';
+import { topics } from '@flux/protocol';
 
 import type { CheckApp } from './check-app.ts';
 import { must } from './must.ts';
@@ -16,6 +17,21 @@ const order = async (app: CheckApp, session: string, ids: readonly string[]): Pr
   await app.wait(`the order ${ids.join()}`, () => {
     const last = app.live('queue').findLast((one) => one.session === session);
     return last?.ids.join() === ids.join() ? true : undefined;
+  });
+};
+
+// Whether each message has come as an entry by the time that the order of the queue names it.
+const isTextFirst = (app: CheckApp): boolean => {
+  const known = new Set<string>();
+  return app.frames.every((frame) => {
+    if (frame.type !== 'live') return true;
+    const { topic, data } = frame;
+    if (topic === 'entries' && topics.understands(topic, data)) {
+      for (const one of app.read(data.entries)) if (one.kind === 'queue') known.add(one.body.id);
+    }
+    return topic !== 'queue' || !topics.understands(topic, data)
+      ? true
+      : data.ids.every((id) => known.has(id));
   });
 };
 
@@ -61,6 +77,7 @@ export const liveChecks: readonly SharedCheck[] = [
       await app.rest(session, 1);
       const held = await app.page(session);
       must(idsOf(held.queue) === `${one},${two}`, 'what is held is in it as well');
+      must((await app.row(session)).queued === 2, 'and the row counts it');
     },
   ),
 
@@ -80,13 +97,34 @@ export const liveChecks: readonly SharedCheck[] = [
       await order(app, session, [two]);
       await app.done(session, 'queue.now', { message: two });
       await order(app, session, []);
-      const isAbout = (id: string): boolean =>
-        app
-          .read(app.live('entries').flatMap(({ entries }) => entries))
-          .some((entry) => entry.kind === 'queue' && entry.body.id === id);
-      must(isAbout(one) && isAbout(two), 'the texts come as entries');
+      must(isTextFirst(app), 'each text comes as an entry before the order names it');
       await other.rows();
       must(other.live('queue').length === 0, 'an app that has not opened it is not told');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '2-messages-versions, 2.3',
+      name: 'a page of what is older does not open the session',
+      needs,
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const other = await connect();
+      const session = await app.begin('Hello');
+      await app.rest(session, 1);
+      await app.page(session);
+      await other.rest(session, 1);
+      const last = other.entries(session).at(-1);
+      must(last !== undefined, 'what is written goes to every app');
+      await other.page(session, { before: { log: last.log, seq: last.seq } });
+      await app.say(session, 'Hello again');
+      await app.rest(session, 2);
+      must(app.live('stream').length > 0, 'text is streamed to who has opened it');
+      await other.rows();
+      must(other.live('stream').length === 0, 'none to who has only looked back');
+      must(other.live('queue').length === 0, 'nor the order of the queue');
     },
   ),
 

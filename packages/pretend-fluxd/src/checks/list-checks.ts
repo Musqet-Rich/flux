@@ -62,10 +62,9 @@ export const listChecks: readonly SharedCheck[] = [
       const parts = await app.ask('values.list', {});
       const boxes = parts.flatMap((part) => part.boxes);
       must(boxes.filter(({ box }) => box === bench.box).length === 1, 'each box is there once');
-      must(
-        boxes.some(({ box, awake }) => box === bench.box && awake),
-        'the connected one is awake',
-      );
+      const here = boxes.find(({ box }) => box === bench.box);
+      must(here?.awake === true, 'the connected one is awake');
+      must(typeof here.last === 'number', 'it says when it was last heard from');
       const info = app
         .read(parts.flatMap((part) => part.entries))
         .find((one) => one.kind === 'box.info' && one.log.startsWith(bench.box));

@@ -76,13 +76,13 @@ export const lineChecks: readonly SharedCheck[] = [
     },
     async ({ connect }) => {
       const app = await connect();
-      const text = 'All of this is a single line. '.repeat(3500);
+      const text = 'All of this is a single line. '.repeat(5000);
       const session = await app.begin(text);
       await app.rest(session, 1);
       const parts = await app.ask('session.page', { session, seen: {} });
       must(parts.length > 1, 'more than 256 KB does not come in one part');
-      for (const { entries } of parts) {
-        must(bytes(entries) <= 256 * kilobyte, 'no part is larger than 256 KB');
+      for (const { entries, queue = [] } of parts) {
+        must(bytes([...entries, ...queue]) <= 256 * kilobyte, 'no part is larger than 256 KB');
       }
       const whole = app.read(parts.flatMap(({ entries }) => entries));
       const said = (one: KnownEntry): boolean => one.kind === 'msg.user' && one.body.text === text;

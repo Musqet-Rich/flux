@@ -1,8 +1,12 @@
+import type { CommandResult } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import { must } from './must.ts';
 import type { SharedCheck } from './shared-check.ts';
 import { sharedCheck } from './shared-check.ts';
+
+const isRefused = ({ state, code }: CommandResult): boolean =>
+  state === 'refused' && code === 'not_possible';
 
 const section = '2-messages-versions, 2.5';
 
@@ -86,6 +90,26 @@ export const commandChecks: readonly SharedCheck[] = [
   ),
 
   sharedCheck(
+    {
+      section: '2-messages-versions, 3.2',
+      name: 'a message to a session that is deleted is refused, and the agent never gets it',
+    },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Hello');
+      const body = { deleted: true };
+      await app.ask('value.set', { kind: 'session.deleted', session, stamp: null, body });
+      const args = { message: { text: 'Are you there?' }, mode: 'steer' };
+      const id = await app.command(session, 'session.send', args);
+      must(isRefused(await app.result(id)), 'it is refused as not possible');
+      await app.rows();
+      const given = app.bodies('msg.user', session).some((one) => one.id === id);
+      must(!given, 'the agent does not get it');
+      must(!app.bodies('queue', session).some((one) => one.id === id), 'nor does it wait');
+    },
+  ),
+
+  sharedCheck(
     { section, name: 'a cancel that comes too late says so and changes nothing' },
     async ({ bench, connect }) => {
       const app = await connect();
@@ -94,7 +118,9 @@ export const commandChecks: readonly SharedCheck[] = [
       const { answer } = await app.result(await app.command(bench.box, 'cancel', { command }));
       must(commands.isAnswer('cancel', answer) && !answer.inTime, 'it says that it was too late');
       const results = app.bodies('command.result').filter(({ id }) => id === command);
-      must(results.length === 1, 'the result of the other stands');
+      // One that starts something says `started` before it.
+      const ends = results.filter(({ state }) => state !== 'started');
+      must(ends.length === 1, 'the result of the other stands');
     },
   ),
 ];

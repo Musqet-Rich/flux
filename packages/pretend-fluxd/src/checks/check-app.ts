@@ -226,11 +226,11 @@ export class CheckApp {
     return this.done(session, 'session.send', { message: { text }, mode });
   }
 
-  // The id of the turn that is running, once there is one.
+  // The id of the newest turn, once there is one. A quick agent may have ended it by then.
   async running(session: string): Promise<string> {
     return this.wait('a running turn', () => {
-      const state = this.bodies('session.state', session).at(-1);
-      return state?.run === 'working' ? state.turn?.id : undefined;
+      const turns = this.bodies('session.state', session).map(({ turn }) => turn?.id);
+      return turns.findLast((id) => id !== undefined);
     });
   }
 

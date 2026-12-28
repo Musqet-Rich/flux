@@ -33,7 +33,7 @@ const spoil =
     };
   };
 
-test.concurrent.for(brokenVersions)('one version fails at: $check', async (broken) => {
+test.concurrent.for(brokenVersions)('a version fails at: $check', async (broken) => {
   const checks = sharedChecks.filter(({ name }) => name === broken.check);
   expect(checks).toHaveLength(1);
   const runs = checks.map(async (check) => onPretend(check, broken.options, spoil(broken)));
@@ -42,5 +42,6 @@ test.concurrent.for(brokenVersions)('one version fails at: $check', async (broke
 
 test('every check has a version that fails it, so none of them passes whatever happens', () => {
   const names = sharedChecks.map(({ name }) => name);
-  expect(brokenVersions.map(({ check }) => check).toSorted()).toEqual(names.toSorted());
+  const spoiled = new Set(brokenVersions.map(({ check }) => check));
+  expect([...spoiled].toSorted()).toEqual(names.toSorted());
 });
