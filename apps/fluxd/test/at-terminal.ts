@@ -24,6 +24,7 @@ export const atTerminal = (folder: string, ...args: readonly string[]): AtTermin
   let changed = Promise.withResolvers<void>();
   const code = terminalClient(folder, args, {
     input,
+    isPerson: true,
     print: (text) => {
       screen += text;
       changed.resolve();

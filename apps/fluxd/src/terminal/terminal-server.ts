@@ -29,6 +29,10 @@ interface Served {
   answer: (to: unknown, text: unknown) => void;
 }
 
+// A list can be of any length, and the terminal takes no message without a limit. By whole letters,
+// each of which takes at most twelve in a message.
+const pieces = (text: string): string[] => text.match(/[^]{1,4096}/gu) ?? [''];
+
 const serve = (socket: Socket): Served => {
   const gone = new AbortController();
   let asked = 0;
@@ -53,7 +57,10 @@ const serve = (socket: Socket): Served => {
   return {
     terminal: {
       say: (text) => {
-        send(socket, { say: text });
+        const parts = pieces(text);
+        for (const [at, part] of parts.entries()) {
+          send(socket, { say: part, more: at < parts.length - 1 });
+        }
       },
       ask,
       gone: gone.signal,

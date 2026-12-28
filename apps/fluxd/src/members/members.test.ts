@@ -296,3 +296,22 @@ test('a stored record that does not read stops the start', async () => {
   mend.close();
   await open();
 });
+
+test('removes and keeps many in one step on the disk, or none of them', async () => {
+  const exec = vi.spyOn(DatabaseSync.prototype, 'exec');
+  store.remove([a.id, c.id]);
+  expect(exec.mock.calls.filter(([text]) => text === 'COMMIT')).toHaveLength(1);
+  exec.mockRestore();
+  expect(now(a, c, t)).toEqual(['removed', 'removed', 'served']);
+  expect(() => store.remove([t.id, b.id])).toThrow(NotAMemberError);
+  expect(() => store.keep([t.id, a.id])).toThrow(NotAMemberError);
+  await reopen();
+  expect(now(a, c, t)).toEqual(['removed', 'removed', 'served']);
+});
+
+test('no records are written for nobody', () => {
+  const exec = vi.spyOn(DatabaseSync.prototype, 'exec');
+  expect(store.keep([]).isEmpty).toBe(true);
+  expect(exec).not.toHaveBeenCalled();
+  exec.mockRestore();
+});

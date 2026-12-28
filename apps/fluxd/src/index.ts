@@ -36,6 +36,7 @@ const runBox = async (): Promise<void> => {
 const runCommand = (args: readonly string[]): Promise<number> =>
   terminalClient(dataFolder(process.env, homedir()), args, {
     input: process.stdin,
+    isPerson: process.stdin.isTTY && process.stdout.isTTY,
     print: (text) => {
       process.stdout.write(text);
     },

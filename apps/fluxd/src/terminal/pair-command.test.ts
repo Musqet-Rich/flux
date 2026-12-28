@@ -13,6 +13,7 @@ import type { TerminalOptions } from './terminal-server.ts';
 import { terminalServer } from './terminal-server.ts';
 
 const relays = ['http://127.0.0.1:9', 'http://127.0.0.1:10'];
+const findRelays = vi.fn<() => readonly string[]>();
 const fault = vi.fn<(error: unknown) => void>();
 const yes = '(yes/no) ';
 
@@ -23,6 +24,7 @@ beforeEach(async () => {
   folder = await tempFolder();
   world = await pairingWorld(folder);
   fault.mockClear();
+  findRelays.mockReset().mockReturnValue(relays);
   const over = Promise.withResolvers<void>();
   isOver = over.promise;
   const run: TerminalOptions['run'] = async (command, terminal) => {
@@ -31,7 +33,7 @@ beforeEach(async () => {
       await pairCommand(terminal, command.member, {
         desk: world.desk,
         key: world.box.pair.publicKey,
-        relays: () => relays,
+        relays: () => findRelays(),
         fault,
       });
     } finally {
@@ -170,4 +172,17 @@ test('a fault after the yes is not hidden', async () => {
   at.type('yes');
   expect(await at.code).toBe(1);
   expect(fault).toHaveBeenCalledExactlyOnceWith(error);
+});
+
+test('if the link cannot be made, no pairing stays open', async () => {
+  findRelays.mockImplementationOnce(() => {
+    throw new TypeError('the log cannot be read');
+  });
+  expect(await atTerminal(folder, 'pair').code).toBe(1);
+  expect(await nextLink()).toContain('http');
+});
+
+test('a quote in a name does not end it', async () => {
+  const { question } = await answered({ as: 'app', name: 'Phone", an app of yours. "' });
+  expect(question).toContain(`wants in: "Phone', an app of yours. '"\n`);
 });

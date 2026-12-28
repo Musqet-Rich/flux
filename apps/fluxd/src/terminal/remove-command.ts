@@ -29,21 +29,18 @@ const refuseImpossible = (id: string, { self, members }: RemoveOptions): void =>
   }
 };
 
-// Writes each change and tells the others of it. Gives whether all are on the disk: a removal
-// counts also if it is not, and the others have to hear of it all the same.
-const writeAll = (changes: readonly (() => News)[], tell: (news: News) => void): boolean => {
-  let isStored = true;
-  for (const change of changes) {
-    try {
-      tell(change());
-    } catch (error) {
-      if (!(error instanceof NotStoredError)) throw error;
-      isStored = false;
-      const { removals } = error;
-      tell({ isEmpty: removals.length === 0, for: () => [...removals] });
-    }
+// Makes a change and tells the others of it. Gives whether it is on the disk: a removal counts also
+// if it is not, and the others have to hear of it all the same.
+const write = (change: () => News, tell: (news: News) => void): boolean => {
+  try {
+    tell(change());
+    return true;
+  } catch (error) {
+    if (!(error instanceof NotStoredError)) throw error;
+    const { removals } = error;
+    tell({ isEmpty: removals.length === 0, for: () => [...removals] });
+    return false;
   }
-  return isStored;
 };
 
 // Those of the list that was shown who came only through what is removed now, one of these at least
@@ -70,30 +67,24 @@ const apply = (
 ): void => {
   const text = memberText(members, self);
   const names = (ids: Iterable<string>): string => [...ids].map((one) => text.name(one)).join(', ');
-  const isRemoved = writeAll(
-    [...gone].map((one) => () => members.remove(one)),
-    tell,
-  );
+  const isRemoved = write(() => members.remove([...gone]), tell);
   const kept = toKeep(shown, gone, members);
-  const isKept = writeAll(
-    kept.map(
-      ({ id }) =>
-        () =>
-          members.keep(id),
-    ),
-    tell,
-  );
+  const isKept = write(() => members.keep(kept.map(({ id }) => id)), tell);
   terminal.say(`Removed: ${names(gone)}`);
   if (!isRemoved || !isKept) {
     // Each that is still to be kept, by one it came through.
     const again = new Set(isKept ? [] : kept.map(({ through: [box] }) => box));
+    const first = [...gone][0] ?? '';
+    const commands = [...again.add(first)].map((one) => `  fluxd members remove ${one}\n`);
+    terminal.say(`\nMake room and run this again:\n\n${commands.join('')}`);
     throw new CommandFailedError(
-      `the member list could not be stored. There may be no room on the disk. The removal counts until fluxd stops. Make room and run this again: ${[...again.add([...gone][0])].map((one) => `fluxd members remove ${one}`).join(', then ')}`,
+      'the member list could not be stored. There may be no room on the disk. The removal counts until fluxd stops.',
     );
   }
   if (kept.length > 0) terminal.say(`Kept: ${names(kept.map(({ id }) => id))}`);
-  const more = presentMembers(members).filter((one) => !shown.some((old) => old.id === one.id));
-  if (more.length > 0) terminal.say('Others have come meanwhile. `fluxd members` shows them.');
+  const seen = new Set(shown.map((one) => one.id));
+  if (presentMembers(members).some((one) => !seen.has(one.id)))
+    terminal.say('Others have come meanwhile. `fluxd members` shows them.');
 };
 
 // `fluxd members remove <id>` (3-security, 3.3). It may be asked again about one that is removed
@@ -110,7 +101,7 @@ export const removeCommand = async (
   const others = shown.filter((one) => one.id !== id && one.id !== self);
   const target = members.all().find((one) => one.id === id);
   terminal.say(
-    `To be removed for good:\n\n    ${target === undefined ? id : text.whole(target)}\n`,
+    `This one is to be removed:\n\n    ${target === undefined ? id : text.whole(target)}\n`,
   );
   if (!members.isFull(self)) {
     terminal.say('This is a limited box, so it counts here only. Remove it at a full box too.\n');
@@ -122,8 +113,9 @@ export const removeCommand = async (
   );
   if (also === undefined) return;
   const gone = new Set([id, ...also]);
-  const names = [...gone].map((one) => text.name(one)).join(', ');
-  if (!(await askYesNo(terminal, `Remove ${names}? It cannot be undone.`))) {
+  // Not in the question, as they may be many.
+  terminal.say(`\nTo be removed:\n${[...gone].map((one) => `    ${text.name(one)}\n`).join('')}`);
+  if (!(await askYesNo(terminal, `Remove ${gone.size} for good? It cannot be undone.`))) {
     terminal.say('Nothing was removed.');
     return;
   }

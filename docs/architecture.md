@@ -77,13 +77,13 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
 - `fluxd.lock`, always empty;
-- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only.
+- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 
 `src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 
 `src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network.
 
-`src/terminal/` has the commands. `terminal-client.ts` is all that runs where one is typed: it shows what fluxd says and sends the line typed after a question. `terminal-server.ts` takes it in, and each command is a file of its own. When the program at the terminal ends, its command does too.
+`src/terminal/` has the commands. `terminal-client.ts` is all that runs where one is typed: it shows what fluxd says and sends the line typed after a question. `terminal-server.ts` takes it in, and each command is a file of its own. When the program at the terminal ends, its command does too. What asks a question begins only at a real terminal, never with a pipe.
 
 `src/relays.ts` picks the relay, for the link and for the connection: the setting `relays`, else `FLUXD_RELAY`, for a first box that has no app yet to set it with, else Flux's own. Tests and trials set `FLUXD_RELAY` to an address on the same machine.
 

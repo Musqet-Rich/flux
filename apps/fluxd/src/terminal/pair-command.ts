@@ -7,6 +7,7 @@ import type { Pairing } from '../pairing/pairing.ts';
 import type { Outcome, Question, WhyEnded } from '../pairing/pairing-screen.ts';
 import { askYesNo } from './ask-yes-no.ts';
 import { CommandFailedError } from './command-failed-error.ts';
+import { quotedName } from './quoted-name.ts';
 import type { Terminal } from './terminal.ts';
 
 export interface PairOptions {
@@ -52,7 +53,9 @@ const invite = (type: MemberType, link: string): string =>
 const question = ({ digits, name, type, warning }: Question): string =>
   [
     ...(warning === undefined ? [] : [warnings[warning]]),
-    name === undefined ? 'Somebody wants in, without a name.' : `Somebody wants in: "${name}"`,
+    name === undefined
+      ? 'Somebody wants in, without a name.'
+      : `Somebody wants in: ${quotedName(name)}`,
     becomes[type],
     '',
     'The new screen shows six digits. They must be these:',
@@ -86,8 +89,9 @@ export const pairCommand = async (
       throw error instanceof PairingRefusedError ? new CommandFailedError(error.message) : error;
     }
   };
-  const pairing = open();
+  // Before it is open, as nothing would close it again if this fails.
   const [relay = ''] = relays();
+  const pairing = open();
   const cancel = (): void => {
     pairing.cancel();
   };

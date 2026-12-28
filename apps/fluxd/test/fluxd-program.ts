@@ -14,10 +14,21 @@ export interface Running {
   ended: Promise<{ code: number | null; signal: string | null; out: string; error: string }>;
 }
 
-// fluxd as a program, on this data folder and with a relay on this machine that is not there.
-// Killed after the test if it still runs.
-export const fluxdProgram = (home: string, folder: string, ...args: readonly string[]): Running => {
-  const child = spawn(process.execPath, [program, ...args], {
+// Gives a line of a shell a real terminal, for its output and for the keyboard: what comes here is
+// what is typed. Through a pipe, as a Mac's `script` takes no socket, which is what Node gives.
+const atTerminal = (line: string): [string, string[]] => {
+  const script =
+    process.platform === 'darwin' ? 'script -q /dev/null sh -c "$1"' : 'script -qec "$1" /dev/null';
+  return ['bash', ['-c', `${script} < <(cat 2> /dev/null)`, 'bash', line]];
+};
+
+const watched = (
+  home: string,
+  folder: string,
+  command: string,
+  args: readonly string[],
+): Running => {
+  const child = spawn(command, args, {
     env: { ...process.env, HOME: home, FLUXD_DATA: folder, FLUXD_RELAY: 'http://127.0.0.1:9' },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -43,3 +54,17 @@ export const fluxdProgram = (home: string, folder: string, ...args: readonly str
   })();
   return { child, until, ended };
 };
+
+// fluxd as a program, on this data folder and with a relay on this machine that is not there.
+// Killed after the test if it still runs.
+export const fluxdProgram = (home: string, folder: string, ...args: readonly string[]): Running =>
+  watched(home, folder, process.execPath, [program, ...args]);
+
+// The same, typed as a line of a shell at a real terminal, in which `fluxd` stands for the program.
+// What is written to it comes from the keyboard.
+export const typedProgram = (home: string, folder: string, line: string): Running =>
+  watched(
+    home,
+    folder,
+    ...atTerminal(line.replaceAll('fluxd', `'${process.execPath}' '${program}'`)),
+  );

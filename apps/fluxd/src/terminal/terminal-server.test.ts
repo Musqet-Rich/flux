@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { statSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
@@ -93,7 +94,7 @@ test('an answer to another question is none', async () => {
       { to: 2, answer: 'two' },
     ),
   );
-  expect(got).toContain('{"say":"one two"}');
+  expect(got).toContain('{"say":"one two",');
 });
 
 test('when the terminal goes, its command hears of it and gets no answer', async () => {
@@ -104,6 +105,58 @@ test('when the terminal goes, its command hears of it and gets no answer', async
   };
   await cutTerminal(folder, 'members');
   expect(await seen.promise).toEqual([undefined, true, undefined]);
+});
+
+test('of several lines at once only the first is an answer', async () => {
+  run = async (_, terminal) => {
+    terminal.say(`got ${await terminal.ask('1')}`);
+    terminal.say(`got ${await terminal.ask('2')}`);
+  };
+  const at = atTerminal(folder, 'members');
+  await at.answer('1', 'one\ntwo');
+  await at.answer('2', 'three');
+  await at.code;
+  expect(at.screen()).toBe('1got one\n2got three\n');
+});
+
+test('says a text of any length whole', async () => {
+  const long = '\u{1F642}\u0001"'.repeat(100_000);
+  run = async (_, terminal) => {
+    terminal.say(long);
+    terminal.say('');
+    await terminal.ask('Sure? ');
+  };
+  const at = atTerminal(folder, 'members');
+  await at.answer('Sure? ', 'yes');
+  expect(await at.code).toBe(0);
+  expect(at.screen() === `${long}\n\nSure? `).toBe(true);
+});
+
+test('cuts a long text between letters, not within one', async () => {
+  run = (_, terminal) => {
+    terminal.say(`a${'\u{1F642}'.repeat(10_000)}`);
+    return Promise.resolve();
+  };
+  const said = (await raw(lines({ args: ['members'] })))
+    .split('\n')
+    .filter((line) => line.includes('"say"'))
+    .map((line) => (JSON.parse(line) as { say: string }).say);
+  expect(said.length).toBeGreaterThan(1);
+  expect(said.every((part) => part.isWellFormed())).toBe(true);
+});
+
+test('a line that breaks while fluxd writes does it no harm', async () => {
+  const written = Promise.withResolvers<void>();
+  run = async (_, terminal) => {
+    const gone = once(terminal.gone, 'abort');
+    terminal.say('x'.repeat(10_000_000));
+    written.resolve();
+    await gone;
+  };
+  const cut = cutTerminal(folder, 'members');
+  await Promise.all([cut, written.promise]);
+  run = () => Promise.resolve();
+  expect(await atTerminal(folder, 'members').code).toBe(0);
 });
 
 test('needs nobody at the keyboard as long as nothing is asked', async () => {
@@ -172,6 +225,23 @@ test.each(['nonsense\n', '5\n', 'null\n', 'x'.repeat(70_000)])(
   },
 );
 
+test.each([5, {}, 'members', ['members', 5], [['members']]])(
+  'takes no command from %j',
+  async (args) => {
+    const did = vi.fn<TerminalOptions['run']>(() => Promise.resolve());
+    run = did;
+    expect(await raw(lines({ args }))).toContain('does not know this command');
+    expect(did).not.toHaveBeenCalled();
+  },
+);
+
+test('after what is no message nothing more is taken from that line', async () => {
+  const did = vi.fn<TerminalOptions['run']>(() => Promise.resolve());
+  run = did;
+  expect(await raw(`nonsense\n${lines({ args: ['members'] })}`)).toBe('');
+  expect(did).not.toHaveBeenCalled();
+});
+
 test('when fluxd stops, the terminal says so and the command ends', async () => {
   const over = Promise.withResolvers<unknown>();
   run = async (_, terminal) => {
@@ -181,7 +251,9 @@ test('when fluxd stops, the terminal says so and the command ends', async () => 
   await at.until('Sure? ');
   close();
   expect(await at.code).toBe(1);
-  expect(at.complaints).toEqual(['the fluxd that runs has stopped']);
+  expect(at.complaints).toEqual([
+    'the line to the fluxd that runs broke before this was done. It may have been stopped. `fluxd members` shows what counts now.',
+  ]);
   expect(await over.promise).toBeUndefined();
   const after = atTerminal(folder, 'members');
   expect(await after.code).toBe(1);

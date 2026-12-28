@@ -98,7 +98,9 @@ test('ticks what this box first heard of since the loss, and removes what is tic
   at.type('1');
   expect((await at.until(ticks)).match(/\[.\]/gu)).toEqual(['[ ]', '[x]', '[ ]']);
   at.type('');
-  expect(await at.until(sure)).toContain('Remove "Lost", "Late"? It cannot be undone.');
+  expect(await at.until(sure)).toContain(
+    '\nTo be removed:\n    "Lost"\n    "Late"\n\nRemove 2 for good? It cannot be undone.',
+  );
   expect(now(lost, late)).toEqual(['served', 'served']);
   at.type('yes');
   expect(await at.code).toBe(0);
@@ -239,7 +241,9 @@ test('on a full disk it counts and the others hear of it, and it says what to do
   });
   expect(now(old, lost, late)).toEqual(['removed', 'removed', 'unanswered']);
   expect(at.complaints[0]).toContain('could not be stored');
-  expect(at.complaints[0]).toMatch(new RegExp(`run this again: .*remove ${lost.id}$`, 'u'));
+  expect(at.screen()).toMatch(
+    new RegExp(`again:\\n\\n(?: .*\\n)*  fluxd members remove ${lost.id}\\n`, 'u'),
+  );
   expect(at.screen()).not.toContain('Kept');
   expect(said()).toContain(`remove ${lost.id}`);
   // There is room again.
@@ -280,7 +284,7 @@ test('says so if only what is kept could not be stored', async () => {
     throw new NotStoredError(true, undefined);
   });
   const at = await removeOnly(lost.id);
-  expect(at.complaints[0]).toContain(`run this again: fluxd members remove ${lost.id}`);
+  expect(at.screen()).toContain(`run this again:\n\n  fluxd members remove ${lost.id}\n`);
   expect(now(lost, late)).toEqual(['removed', 'unanswered']);
 });
 
@@ -288,4 +292,22 @@ test('at a limited box it says that it counts here only', async () => {
   expect((await removeOnly(lost.id)).screen()).not.toContain('limited');
   vi.spyOn(box.members, 'isFull').mockReturnValue(false);
   expect((await removeOnly(phone.id)).screen()).toContain('This is a limited box');
+});
+
+test('no number of members and no length of their names keeps a thief in', async () => {
+  const thieves = await Promise.all(Array.from({ length: 1000 }, () => person()));
+  const name = '\u{1F642}'.repeat(100);
+  const texts = thieves.map((one) => added(one, lost, { name }));
+  // Each also says that the old box was removed, so that its own lines grow too.
+  await box.members.take([
+    { from: lost.id, texts },
+    ...thieves.map((one) => ({ from: one.id, texts: [removed(old)] })),
+  ]);
+  const at = remove(lost.id);
+  await at.answer(since, lostAt);
+  await at.answer(ticks, '');
+  await at.answer(sure, 'yes');
+  expect(await at.code).toBe(0);
+  expect(now(old, lost)).toEqual(['served', 'removed']);
+  expect(new Set(now(...thieves))).toEqual(new Set(['removed']));
 });

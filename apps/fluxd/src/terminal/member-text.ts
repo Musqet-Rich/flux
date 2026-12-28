@@ -1,11 +1,11 @@
 import type { Members } from '../members/members.ts';
-import { shownName } from '../members/shown-name.ts';
 import type { Member } from '../members/standings.ts';
 import { moment } from './moment.ts';
+import { quotedName } from './quoted-name.ts';
 
 const types = { app: 'app', full: 'full box', limited: 'limited box' };
 
-// How members are shown at the terminal. `self` is this box.
+// How members are shown at the terminal, as they are when this is made. `self` is this box.
 export interface MemberText {
   // The name it gave itself, in quotes, as it may say anything. Its id if it has none.
   name: (id: string) => string;
@@ -14,10 +14,10 @@ export interface MemberText {
 }
 
 export const memberText = (members: Members, self: string): MemberText => {
+  const names = new Map(members.all().map((one) => [one.id, quotedName(one.name)]));
   const name = (id: string): string => {
-    const shown = shownName(members.all().find((one) => one.id === id)?.name);
     if (id === self) return 'this box';
-    return shown === undefined ? id : `"${shown}"`;
+    return names.get(id) ?? id;
   };
   const list = (ids: readonly string[]): string => ids.map((id) => name(id)).join(', ');
   const trouble = ({ standing, namedBy }: Member): string => {

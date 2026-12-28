@@ -88,3 +88,8 @@ test('shows who came only through what is removed', async () => {
   box.members.remove(t.id);
   expect(await shown()).toContain(`id ${c.id}\n    Refused: it was added only through`);
 });
+
+test('a quote in a name does not end it', async () => {
+  await add(a, 'Phone", app, added through this box');
+  expect(await shown()).toContain(`"Phone', app, added through this box", full box, added through`);
+});

@@ -3,11 +3,17 @@ import { connect } from 'node:net';
 import type { Readable } from 'node:stream';
 
 import { errorCode } from '../error-code.ts';
+import { CommandFailedError } from './command-failed-error.ts';
+import { ownFolder } from './own-folder.ts';
+import { terminalCommand } from './terminal-command.ts';
 import { terminalSocket } from './terminal-socket.ts';
 
 // Who typed the command.
 export interface Typist {
   input: Readable;
+  // Whether a person types it and reads the answer: both are a terminal, and neither is a pipe or a
+  // file.
+  isPerson: boolean;
   print: (text: string) => void;
   complain: (sentence: string) => void;
 }
@@ -29,10 +35,10 @@ interface Answers {
 
 // Sends the first line that is typed after a question. What was typed before it is no answer.
 // `nobody` is called when there is a question and nobody can answer any more.
-const answers = (input: Readable, socket: Socket, nobody: () => void): Answers => {
+const answers = ({ input, isPerson }: Typist, socket: Socket, nobody: () => void): Answers => {
   let question: unknown;
   let typed = '';
-  let isOver = false;
+  let isOver = !isPerson;
   input.setEncoding('utf8');
   input.on('data', (text: string) => {
     typed += text;
@@ -60,15 +66,15 @@ const answers = (input: Readable, socket: Socket, nobody: () => void): Answers =
   };
 };
 
-// Has the fluxd that runs on this folder do a command, and shows what it says and asks. Gives the
-// exit code. If this program ends, however it does, the running fluxd sees that and ends the command.
-export const terminalClient = (
-  folder: string,
+// If this program ends, however it does, the running fluxd sees that and ends the command.
+const connectTo = (
+  { folder, path }: { folder: string; path: string },
   args: readonly string[],
-  { input, print, complain }: Typist,
+  from: Typist,
 ): Promise<number> => {
+  const { input, print, complain } = from;
   const { promise, resolve } = Promise.withResolvers<number>();
-  const socket = connect(terminalSocket.pathIn(folder));
+  const socket = connect(terminalSocket.pathIn(path));
   let code: number | undefined;
   const end = (sentence?: string): void => {
     if (code !== undefined) return;
@@ -76,15 +82,17 @@ export const terminalClient = (
     code = sentence === undefined ? 0 : 1;
     if (sentence !== undefined) complain(sentence);
   };
-  const typist = answers(input, socket, () => {
+  const typist = answers(from, socket, () => {
     end('it asks something, and nobody is there to answer');
     socket.destroy();
   });
   socket.on('connect', () => {
     terminalSocket.send(socket, { args });
   });
-  terminalSocket.read(socket, ({ say, ask, id, done, failed }) => {
-    if (typeof say === 'string') print(`${typist.close() ? '\n' : ''}${say}\n`);
+  terminalSocket.read(socket, ({ say, more, ask, id, done, failed }) => {
+    if (typeof say === 'string') {
+      print(`${typist.close() ? '\n' : ''}${say}${more === true ? '' : '\n'}`);
+    }
     if (typeof ask === 'string') {
       print(ask);
       typist.open(id);
@@ -96,9 +104,37 @@ export const terminalClient = (
     end(whyNot(error, folder));
   });
   socket.on('close', () => {
-    end('the fluxd that runs has stopped');
+    end(
+      'the line to the fluxd that runs broke before this was done. It may have been stopped. `fluxd members` shows what counts now.',
+    );
     input.destroy();
     resolve(code ?? 1);
   });
   return promise;
+};
+
+// Has the fluxd that runs on this folder do a command, and shows what it says and asks. Gives the
+// exit code. What asks something is only for a person at a terminal: a pipe could say yes to digits
+// that nobody compared.
+export const terminalClient = (
+  folder: string,
+  args: readonly string[],
+  from: Typist,
+): Promise<number> => {
+  const fail = (sentence: string): Promise<number> => {
+    from.complain(sentence);
+    from.input.destroy();
+    return Promise.resolve(1);
+  };
+  if (!from.isPerson && terminalCommand(args)?.type !== 'members') {
+    return fail(
+      'this asks questions that only a person can answer. Run it at a terminal, without a pipe or a file for what it reads or writes.',
+    );
+  }
+  try {
+    return connectTo({ folder, path: ownFolder(folder) }, args, from);
+  } catch (error) {
+    if (error instanceof CommandFailedError) return fail(error.message);
+    throw error;
+  }
 };

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { beforeEach, expect, test } from 'vitest';
 
 import type { Running } from '../test/fluxd-program.ts';
-import { fluxdProgram } from '../test/fluxd-program.ts';
+import { fluxdProgram, typedProgram } from '../test/fluxd-program.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
 
 let home = '';
@@ -14,6 +14,7 @@ beforeEach(async () => {
 });
 
 const fluxd = (...args: readonly string[]): Running => fluxdProgram(home, folder, ...args);
+const typed = (line: string): Running => typedProgram(home, folder, line);
 const started = async (): Promise<Running> => {
   const running = fluxd();
   await running.until('data folder');
@@ -32,16 +33,13 @@ test.each(['SIGINT', 'SIGTERM'] as const)('runs until %s, and ends cleanly', asy
 
 test('ends cleanly while somebody is pairing, and never writes the link itself', async () => {
   const { child, ended } = await started();
-  const pair = fluxd('pair');
+  const pair = typed('fluxd pair');
   await pair.until('Ctrl-C');
   child.kill('SIGTERM');
   const { code, out, error } = await ended;
   expect({ code, error }).toEqual({ code: 0, error: '' });
   expect(out).not.toContain('#');
-  expect(await pair.ended).toMatchObject({
-    code: 1,
-    error: 'fluxd: the fluxd that runs has stopped\n',
-  });
+  expect((await pair.ended).out).toContain('the line to the fluxd that runs broke');
 });
 
 test('a second one on the same folder is refused in plain words, and the first goes on', async () => {
@@ -52,17 +50,40 @@ test('a second one on the same folder is refused in plain words, and the first g
   expect(await fluxd('members').ended).toMatchObject({ code: 0, error: '' });
 });
 
-test.each([[['pair']], [['members']], [['members', 'remove', 'A'.repeat(22)]]])(
-  '%j without a fluxd that runs says how to start one, and makes nothing',
-  async (args) => {
-    const { code, error } = await fluxd(...args).ended;
-    expect(code).toBe(1);
-    expect(error).toMatch(
-      /^fluxd: no fluxd is running on .*data\. Start one with `fluxd` and try again\.\n$/u,
-    );
-    expect(await filesIn(home)).toEqual([]);
-  },
-);
+const noneRuns =
+  /fluxd: no fluxd is running on .*data\. Start one with `fluxd` and try again\.\r?\n$/u;
+
+test('without a fluxd that runs it says how to start one, and makes nothing', async () => {
+  const { code, error } = await fluxd('members').ended;
+  expect(code).toBe(1);
+  expect(error).toMatch(noneRuns);
+  expect((await typed('fluxd pair').ended).out).toMatch(noneRuns);
+  expect((await typed(`fluxd members remove ${'A'.repeat(22)}`).ended).out).toMatch(noneRuns);
+  expect(await filesIn(home)).toEqual([]);
+});
+
+const pipes = [
+  ['its input', 'yes yes | fluxd COMMAND'],
+  ['its output', 'fluxd COMMAND | cat'],
+  ['both', 'yes yes | fluxd COMMAND | cat'],
+] as const;
+test.each(
+  pipes.flatMap(([what, line]) => [
+    [what, line.replace('COMMAND', 'pair')],
+    [what, line.replace('COMMAND', `members remove ${'A'.repeat(22)}`)],
+  ]),
+)('with a pipe for %s, it does not even begin: %s', async (_, line) => {
+  await started();
+  const { out } = await typed(line).ended;
+  expect(out).toMatch(/^fluxd: this asks questions that only a person can answer\. .*\r?\n$/u);
+});
+
+test('the list of members works through a pipe', async () => {
+  await started();
+  expect((await typed('fluxd members < /dev/null | cat').ended).out).toMatch(
+    /^this box, full box/u,
+  );
+});
 
 test('after a kill the commands say that none runs, and the next one starts', async () => {
   const { child, ended } = await started();
@@ -76,11 +97,11 @@ test('after a kill the commands say that none runs, and the next one starts', as
 
 test('Ctrl-C at `fluxd pair` ends the pairing, and the next one can open', async () => {
   await started();
-  const first = fluxd('pair');
-  expect(await first.until('Ctrl-C')).toContain('through the relay http://127.0.0.1:9\n');
-  first.child.kill('SIGINT');
-  expect(await first.ended).toMatchObject({ signal: 'SIGINT' });
-  expect(await fluxd('pair').until('Ctrl-C')).toContain('http://127.0.0.1:9/#');
+  const first = typed('fluxd pair');
+  expect(await first.until('Ctrl-C')).toContain('through the relay http://127.0.0.1:9\r\n');
+  first.child.stdin.write('\u0003');
+  await first.ended;
+  expect(await typed('fluxd pair').until('Ctrl-C')).toContain('http://127.0.0.1:9/#');
 });
 
 test('what is no command gets the list of them', async () => {
