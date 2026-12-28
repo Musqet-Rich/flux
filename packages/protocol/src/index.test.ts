@@ -6,7 +6,9 @@ test('exports exactly the public names', () => {
   expect(Object.keys(protocol).toSorted()).toEqual([
     'carryOver',
     'channelMessage',
+    'commands',
     'entry',
+    'entryKinds',
     'features',
     'guestFrame',
     'handshakeHello',
@@ -18,6 +20,10 @@ test('exports exactly the public names', () => {
     'protocolVersion',
     'readJson',
     'relayMessage',
+    'requests',
     'roomPath',
+    'settings',
+    'stamps',
+    'topics',
   ]);
 });

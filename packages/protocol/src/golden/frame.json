@@ -1,0 +1,198 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong. Keys are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "frames": [
+    {
+      "name": "hello",
+      "text": "{\"type\":\"hello\",\"version\":\"3.0.0\",\"features\":[\"steer\"],\"clock\":1798000000000}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "hello",
+          "version": "3.0.0",
+          "features": ["steer"],
+          "clock": 1798000000000
+        }
+      }
+    },
+    {
+      "name": "hello from a candidate",
+      "text": "{\"type\":\"hello\",\"version\":\"3.0.0-rc.1\",\"features\":[],\"clock\":5,\"rcFormat\":2}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "hello",
+          "version": "3.0.0-rc.1",
+          "features": [],
+          "clock": 5,
+          "rcFormat": 2
+        }
+      }
+    },
+    {
+      "name": "a request",
+      "text": "{\"type\":\"req\",\"id\":\"1\",\"method\":\"log.page\",\"params\":{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"after\":0}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "req",
+          "id": "1",
+          "method": "log.page",
+          "params": {
+            "log": "boxA-boxA_boxA-boxA_01.run1",
+            "after": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "a request to pass on to the owner of a session",
+      "text": "{\"type\":\"req\",\"id\":\"2\",\"method\":\"detail.get\",\"params\":{},\"to\":\"boxA-boxA_boxA-boxA_01-s1\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "req",
+          "id": "2",
+          "method": "detail.get",
+          "params": {},
+          "to": "boxA-boxA_boxA-boxA_01-s1"
+        }
+      }
+    },
+    {
+      "name": "a part of an answer",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"ok\":true,\"result\":{\"entries\":[]},\"more\":true}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "res",
+          "id": "1",
+          "ok": true,
+          "result": {
+            "entries": []
+          },
+          "more": true
+        }
+      }
+    },
+    {
+      "name": "an answer of null",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"ok\":true,\"result\":null}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "res",
+          "id": "1",
+          "ok": true,
+          "result": null
+        }
+      }
+    },
+    {
+      "name": "an error",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"ok\":false,\"error\":{\"code\":\"unsupported\",\"text\":\"No such method\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "res",
+          "id": "1",
+          "ok": false,
+          "error": {
+            "code": "unsupported",
+            "text": "No such method"
+          }
+        }
+      }
+    },
+    {
+      "name": "something live",
+      "text": "{\"type\":\"live\",\"topic\":\"entries\",\"data\":{\"entries\":[]}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "live",
+          "topic": "entries",
+          "data": {
+            "entries": []
+          }
+        }
+      }
+    },
+    {
+      "name": "future: a new field",
+      "text": "{\"type\":\"req\",\"id\":\"1\",\"method\":\"x\",\"params\":{},\"trace\":\"y\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "req",
+          "id": "1",
+          "method": "x",
+          "params": {},
+          "trace": "y"
+        }
+      }
+    },
+    {
+      "name": "future: a new method, for the box to answer",
+      "text": "{\"type\":\"req\",\"id\":\"1\",\"method\":\"poll.open\",\"params\":null}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "req",
+          "id": "1",
+          "method": "poll.open",
+          "params": null
+        }
+      }
+    },
+    {
+      "name": "future: a new frame",
+      "text": "{\"type\":\"ping\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "unknown"
+        }
+      }
+    },
+    {
+      "name": "hello without features",
+      "text": "{\"type\":\"hello\",\"version\":\"3.0.0\",\"clock\":5}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "a request without an id",
+      "text": "{\"type\":\"req\",\"method\":\"x\",\"params\":{}}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "an answer that is neither yes nor no",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"result\":{}}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "an error without a code",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"ok\":false,\"error\":{\"text\":\"x\"}}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    },
+    {
+      "name": "something live without data",
+      "text": "{\"type\":\"live\",\"topic\":\"x\"}",
+      "reads": {
+        "ok": false,
+        "refusal": "bad_shape"
+      }
+    }
+  ]
+}

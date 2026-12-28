@@ -1,0 +1,80 @@
+import { features } from './features.ts';
+import { fields } from './fields.ts';
+import { guards } from './guards.ts';
+import { ids } from './ids.ts';
+
+// The four frames that carry everything between an app and a box and between two boxes
+// (2-messages-versions, 2.3). What is in `params`, `result` and `data` is checked by method and
+// by topic: `requests` and `topics`.
+
+export type Frame =
+  // First, both ways. `clock` is the sender's, to correct times by.
+  | {
+      type: 'hello';
+      version: string;
+      features: string[];
+      clock: number;
+      // Only before 3.0.0. If it differs, the two refuse each other (3.5).
+      rcFormat?: number | undefined;
+    }
+  // `to` is a box or a session, if it is not for the box connected to. It is passed on once.
+  | { type: 'req'; id: string; method: string; params: unknown; to?: string | undefined }
+  // In parts if `more` is true, each with the id of the request.
+  | { type: 'res'; id: string; ok: true; result: unknown; more?: boolean | undefined }
+  | { type: 'res'; id: string; ok: false; error: { code: string; text: string } }
+  // No answer expected.
+  | { type: 'live'; topic: string; data: unknown };
+
+// The codes a 3.0 box answers with. `unsupported` is for a method it does not know, `behind` for a
+// box that holds less than the app has seen, `newer` for a value that has changed since.
+export type ErrorCode = 'unsupported' | 'behind' | 'newer' | 'bad_request' | 'not_found' | 'failed';
+
+type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
+
+const { isShape, isOneOf, isOptional, isEither, isText, isString, isBoolean, isWhole } = guards;
+
+const isAnything = (value: unknown): value is unknown => value !== undefined;
+const isName = isText(64);
+
+const isHello = isShape<Of<'hello'>>({
+  type: isOneOf(['hello']),
+  version: isName,
+  features: features.isFeatures,
+  clock: fields.isTime,
+  rcFormat: isOptional(isWhole(0)),
+});
+const isRequest = isShape<Of<'req'>>({
+  type: isOneOf(['req']),
+  id: ids.isRandom,
+  method: isName,
+  params: isAnything,
+  to: isOptional(isEither(ids.isMember, ids.isSession)),
+});
+const isResult = isShape<Extract<Frame, { ok: true }>>({
+  type: isOneOf(['res']),
+  id: ids.isRandom,
+  ok: isOneOf([true]),
+  result: isAnything,
+  more: isOptional(isBoolean),
+});
+const isError = isShape<Extract<Frame, { ok: false }>>({
+  type: isOneOf(['res']),
+  id: ids.isRandom,
+  ok: isOneOf([false]),
+  error: isShape<{ code: string; text: string }>({ code: isName, text: isString }),
+});
+const isLive = isShape<Of<'live'>>({
+  type: isOneOf(['live']),
+  topic: isName,
+  data: isAnything,
+});
+
+const types: ReadonlySet<unknown> = new Set<Frame['type']>(['hello', 'req', 'res', 'live']);
+
+// Whether a message is a frame by its type, well made or not.
+const claims = (type: unknown): boolean => types.has(type);
+
+const is = (value: unknown): value is Frame =>
+  isHello(value) || isRequest(value) || isResult(value) || isError(value) || isLive(value);
+
+export const frame: { claims: typeof claims; is: typeof is } = { claims, is };

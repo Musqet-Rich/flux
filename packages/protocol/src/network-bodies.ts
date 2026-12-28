@@ -1,0 +1,207 @@
+import { features } from './features.ts';
+import { fields } from './fields.ts';
+import type { Guard } from './guards.ts';
+import { guards } from './guards.ts';
+import { ids } from './ids.ts';
+import { settings } from './settings.ts';
+
+// What the entries hold that are not about how a session runs. As in `session-bodies`, a field
+// with `null` in its type may be missing too.
+
+export interface Setting {
+  name: string;
+  // `null` is back at the default.
+  value: unknown;
+}
+
+export interface BoxInfo {
+  // As its owner calls it. Until there is one, the app shows the id.
+  name?: string | null | undefined;
+  // For people. Only `features` decides what a box can do.
+  version: string;
+  features: string[];
+  // Where it can be reached without the relay, such as `ws://192.0.2.7:8798`.
+  addresses?: string[] | null | undefined;
+  // Where it hosts its room.
+  relays?: string[] | null | undefined;
+}
+
+// The pair of keys that signs notifications. Full boxes only (3-security, 2.2).
+export interface PushKey {
+  public: string;
+  private: string;
+}
+
+// Where the notifications of one app go, or `null` if it wants none.
+export interface PushTarget {
+  app: string;
+  target: { endpoint: string; p256dh: string; auth: string } | null;
+}
+
+export interface Command {
+  // Random, made by the asker before the first try. However often it is sent, it is done once.
+  id: string;
+  // A session, whose owner acts on it, or a box.
+  to: string;
+  name: string;
+  args: unknown;
+  // Features. A box that lacks one refuses it.
+  needs: string[];
+  // `app:<id>`, or `session:<id>` with its term. Filled in by the box that accepts it.
+  by: string;
+  term?: number | null | undefined;
+  // Must not be started after this.
+  until: number;
+}
+
+export interface CommandResult {
+  id: string;
+  state: 'started' | 'done' | 'refused' | 'failed';
+  // Why it was refused or failed. The reader may meet one from a later 3.x.
+  code?: string | null | undefined;
+  answer?: unknown;
+}
+
+export interface Place {
+  place: 'normal' | 'settled' | 'snoozed';
+  until?: number | null | undefined;
+  // The latest turn when it was set.
+  turn?: string | null | undefined;
+}
+
+export type SessionMark =
+  | { name: 'title'; value: string | null }
+  | { name: 'place'; value: Place | null }
+  | { name: 'order'; value: number | null }
+  // The last turn whose result the operator has had on screen.
+  | { name: 'seen'; value: string | null };
+
+export interface Account {
+  id: string;
+  // The email until it is changed.
+  name: string;
+  type: 'subscription' | 'api';
+  // Dollars a month. API only.
+  limit?: number | null | undefined;
+}
+
+export interface AccountState {
+  account: string;
+  signedIn: boolean;
+  // Confirmed by the agent, or only stated by the operator.
+  confirmed: boolean;
+  // Per cent used.
+  fiveHour?: number | null | undefined;
+  weekly?: number | null | undefined;
+  outUntil?: number | null | undefined;
+  readAt: number;
+}
+
+export interface NetworkBodies {
+  setting: Setting;
+  'box.info': BoxInfo;
+  'push.key': PushKey;
+  'push.target': PushTarget;
+  command: Command;
+  'command.result': CommandResult;
+  'session.mark': SessionMark;
+  account: Account;
+  'account.state': AccountState;
+  'account.using': { account: string | null };
+}
+
+const {
+  isShape,
+  isOneOf,
+  isMaybe,
+  isEither,
+  isList,
+  isText,
+  isMatch,
+  isBoolean,
+  isNumber,
+  isWhole,
+} = guards;
+const { isTime, isName } = fields;
+
+const isNull = (value: unknown): value is null => value === null;
+const isAnything = (value: unknown): value is unknown => value !== undefined;
+const isAddresses = isMaybe(isList(isText(2048)));
+const isAmount: Guard<number> = (value): value is number => isNumber(value) && value >= 0;
+
+const isSetting: Guard<Setting> = (value): value is Setting =>
+  guards.isRecord(value) &&
+  typeof value['name'] === 'string' &&
+  settings.understands(value['name'], value['value']);
+
+const isMarkPlace = isShape<Place>({
+  place: isOneOf(['normal', 'settled', 'snoozed']),
+  until: isMaybe(isTime),
+  turn: isMaybe(ids.isRandom),
+});
+
+const isMark: Guard<SessionMark> = (value): value is SessionMark => {
+  if (!guards.isRecord(value)) return false;
+  const { name, value: mark } = value;
+  if (mark === null) return isOneOf(['title', 'place', 'order', 'seen'])(name);
+  if (name === 'title') return guards.isString(mark);
+  if (name === 'place') return isMarkPlace(mark);
+  if (name === 'order') return isNumber(mark);
+  return name === 'seen' && ids.isRandom(mark);
+};
+
+export const networkBodies: { [K in keyof NetworkBodies]: Guard<NetworkBodies[K]> } = {
+  setting: isSetting,
+  'box.info': isShape<BoxInfo>({
+    name: isMaybe(isName),
+    version: isText(64),
+    features: features.isFeatures,
+    addresses: isAddresses,
+    relays: isAddresses,
+  }),
+  'push.key': isShape<PushKey>({ public: isText(200), private: isText(200) }),
+  'push.target': isShape<PushTarget>({
+    app: ids.isMember,
+    target: isEither(
+      isNull,
+      isShape<{ endpoint: string; p256dh: string; auth: string }>({
+        endpoint: isMatch(/^https:\/\/.{1,2000}$/u),
+        p256dh: isText(200),
+        auth: isText(200),
+      }),
+    ),
+  }),
+  command: isShape<Command>({
+    id: ids.isRandom,
+    to: isEither(ids.isSession, ids.isMember),
+    name: isName,
+    args: isAnything,
+    needs: features.isFeatures,
+    by: isEither(isMatch(/^app:[\w-]{22}$/u), isMatch(/^session:[\w-]{22}-[\w-]{1,64}$/u)),
+    term: isMaybe(isWhole(1)),
+    until: isTime,
+  }),
+  'command.result': isShape<CommandResult>({
+    id: ids.isRandom,
+    state: isOneOf(['started', 'done', 'refused', 'failed']),
+    code: isMaybe(isText(64)),
+    answer: (_value): _value is unknown => true,
+  }),
+  'session.mark': isMark,
+  account: isShape<Account>({
+    id: isName,
+    name: isName,
+    type: isOneOf(['subscription', 'api']),
+    limit: isMaybe(isAmount),
+  }),
+  'account.state': isShape<AccountState>({
+    account: isName,
+    signedIn: isBoolean,
+    confirmed: isBoolean,
+    fiveHour: isMaybe(isNumber),
+    weekly: isMaybe(isNumber),
+    outUntil: isMaybe(isTime),
+    readAt: isTime,
+  }),
+  'account.using': isShape<{ account: string | null }>({ account: isEither(isNull, isName) }),
+};

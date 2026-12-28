@@ -1,0 +1,37 @@
+import { expect, test } from 'vitest';
+
+import golden from './golden/requests.json' with { type: 'json' };
+import type { Method } from './requests.ts';
+import { requests } from './requests.ts';
+
+const log = 'boxA-boxA_boxA-boxA_01.run1';
+
+test.each(golden.requests)('$name', ({ method, params, result }) => {
+  expect(requests.has(method)).toBe(true);
+  expect(requests.isParams(method as Method, params)).toBe(true);
+  expect(requests.isResult(method as Method, result)).toBe(true);
+  expect(requests.isParams(method as Method, null)).toBe(false);
+  expect(requests.isResult(method as Method, null)).toBe(false);
+});
+
+test('there is an example of every method, and an unknown one is told', () => {
+  const named = new Set(golden.requests.map(({ method }) => method));
+  expect([...named].toSorted()).toEqual([...requests.all].toSorted());
+  expect(requests.has('poll.open')).toBe(false);
+  expect(requests.has('constructor')).toBe(false);
+});
+
+test('what a side holds is a number for each log', () => {
+  expect(requests.isParams('log.have', { logs: { [log]: 0 } })).toBe(true);
+  expect(requests.isParams('log.have', { logs: { [log]: -1 } })).toBe(false);
+  expect(requests.isParams('log.have', { logs: { x: 1 } })).toBe(false);
+  expect(requests.isParams('log.have', JSON.parse('{"logs":{"__proto__":1}}'))).toBe(false);
+  expect(requests.isParams('log.have', { logs: [] })).toBe(false);
+});
+
+test('only values that no box has to act on are set', () => {
+  const change = { body: {}, stamp: null };
+  expect(requests.isParams('value.set', { ...change, kind: 'account' })).toBe(true);
+  expect(requests.isParams('value.set', { ...change, kind: 'session.owner' })).toBe(false);
+  expect(requests.isParams('value.set', { kind: 'account', body: {} })).toBe(false);
+});

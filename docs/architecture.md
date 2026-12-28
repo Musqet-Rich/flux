@@ -34,4 +34,12 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 ## What exists today
 
-`packages/protocol` has the shapes that are frozen at 3.0 (document 2, section 2.1): one reader per message, from untrusted text to a typed value or a named refusal. The three apps have one small file each and its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
+`packages/protocol` has every message definition of 3.0, one reader per message, from untrusted text to a typed value or a named refusal:
+
+- the frozen shapes (document 2, section 2.1): `relay-message`, `guest-frame`, `handshake-hello`, `pairing-link`, `door-message`, `member-record`, `entry`, `features`, `carry-over`;
+- the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
+- the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
+
+An entry that a box does not understand is kept as its text and passed on. Encryption and the store are not there yet.
+
+The three apps have one small file each, with its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.

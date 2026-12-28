@@ -1,0 +1,161 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong. Keys are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "commands": [
+    {
+      "name": "open a session",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "Fix it",
+        "message": {
+          "text": "Go"
+        },
+        "repo": {
+          "remote": "example.com/team/web"
+        },
+        "branch": null,
+        "reportsTo": "director",
+        "model": null,
+        "effort": "high"
+      },
+      "good": true
+    },
+    {
+      "name": "send",
+      "of": "session.send",
+      "value": {
+        "message": {
+          "text": "Go",
+          "attachments": []
+        },
+        "mode": "steer"
+      },
+      "good": true
+    },
+    {
+      "name": "stop",
+      "of": "session.stop",
+      "value": {
+        "turn": "t1"
+      },
+      "good": true
+    },
+    {
+      "name": "go on",
+      "of": "session.continue",
+      "value": {},
+      "good": true
+    },
+    {
+      "name": "clear",
+      "of": "session.clear",
+      "value": {},
+      "good": true
+    },
+    {
+      "name": "move",
+      "of": "session.move",
+      "value": {
+        "box": "boxB-boxB_boxB-boxB_02",
+        "now": false
+      },
+      "good": true
+    },
+    {
+      "name": "take over",
+      "of": "session.take",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "term": 2
+      },
+      "good": true
+    },
+    {
+      "name": "edit a queued message",
+      "of": "queue.edit",
+      "value": {
+        "message": "m1",
+        "text": "x"
+      },
+      "good": true
+    },
+    {
+      "name": "remove a queued message",
+      "of": "queue.remove",
+      "value": {
+        "message": "m1"
+      },
+      "good": true
+    },
+    {
+      "name": "send now",
+      "of": "queue.now",
+      "value": {
+        "message": "m1"
+      },
+      "good": true
+    },
+    {
+      "name": "stop a background command",
+      "of": "task.stop",
+      "value": {
+        "task": "b1"
+      },
+      "good": true
+    },
+    {
+      "name": "remove a worktree",
+      "of": "worktree.remove",
+      "value": {
+        "folder": null
+      },
+      "good": true
+    },
+    {
+      "name": "update",
+      "of": "box.update",
+      "value": {},
+      "good": true
+    },
+    {
+      "name": "cancel",
+      "of": "cancel",
+      "value": {
+        "command": "c1"
+      },
+      "good": true
+    },
+    {
+      "name": "future: a new field",
+      "of": "session.stop",
+      "value": {
+        "turn": "t1",
+        "gently": true
+      },
+      "good": true
+    },
+    {
+      "name": "a stop that names no turn",
+      "of": "session.stop",
+      "value": {},
+      "good": false
+    },
+    {
+      "name": "a session without a message",
+      "of": "session.open",
+      "value": {
+        "agent": "claude",
+        "title": "x"
+      },
+      "good": false
+    },
+    {
+      "name": "a takeover with no term",
+      "of": "session.take",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "good": false
+    }
+  ]
+}

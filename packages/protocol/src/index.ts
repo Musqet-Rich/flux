@@ -1,10 +1,16 @@
 export { carryOver } from './carry-over.ts';
 export type { ChannelMessage } from './channel-message.ts';
 export { channelMessage } from './channel-message.ts';
+export type { CommandArgs, CommandName, RefusedCode } from './commands.ts';
+export { commands } from './commands.ts';
 export type { DoorMessage } from './door-message.ts';
 export type { Entry, Hole } from './entry.ts';
 export { entry } from './entry.ts';
+export type { EntryBodies, EntryKind, KnownEntry } from './entry-kinds.ts';
+export { entryKinds } from './entry-kinds.ts';
 export { features } from './features.ts';
+export type { Attachment, Place, Repo } from './fields.ts';
+export type { ErrorCode, Frame } from './frame.ts';
 export type { GuestFrame } from './guest-frame.ts';
 export { guestFrame } from './guest-frame.ts';
 export type { AnsweringHello, OpeningHello, OtherVersion } from './handshake-hello.ts';
@@ -14,6 +20,17 @@ export { ids } from './ids.ts';
 export { limits } from './limits.ts';
 export type { KeptMemberRecord, MemberRecord, MemberType } from './member-record.ts';
 export { memberRecord } from './member-record.ts';
+export type {
+  Account,
+  AccountState,
+  BoxInfo,
+  Command,
+  CommandResult,
+  PushKey,
+  PushTarget,
+  SessionMark,
+  Setting,
+} from './network-bodies.ts';
 export type { PairingLink } from './pairing-link.ts';
 export { pairingLink } from './pairing-link.ts';
 export { protocolVersion } from './protocol-version.ts';
@@ -22,3 +39,28 @@ export { readJson } from './read-json.ts';
 export type { FromRelay, ToRelay } from './relay-message.ts';
 export { relayMessage } from './relay-message.ts';
 export { roomPath } from './room-path.ts';
+export type { Method, Requests } from './requests.ts';
+export { requests } from './requests.ts';
+export type {
+  AgentMessage,
+  LatestTurn,
+  Message,
+  PullRequest,
+  QueueItem,
+  Report,
+  SessionCreated,
+  SessionOwner,
+  SessionState,
+  TurnEnded,
+  TurnHow,
+  Usage,
+  UserMessage,
+  Visual,
+} from './session-bodies.ts';
+export type { SessionRow } from './session-row.ts';
+export type { Notifications, Price, SettingValues, Theme } from './setting-values.ts';
+export type { SettingName, SettingSort } from './settings.ts';
+export { settings } from './settings.ts';
+export { stamps } from './stamps.ts';
+export type { Topic, TopicData } from './topics.ts';
+export { topics } from './topics.ts';
