@@ -27,7 +27,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 2. **Now or never: text messages at the relay are control, binary ones are data. Relay, hosts and guests ignore a control message they do not know.**
 3. The handshake, the encryption, and pairing (link, proof and six digits), under one version number of their own. The handshake's hello carries it, and a box answers another version with its own, as V2 does. So a flaw can be mended.
 4. Member records come first on every connection, and a `remove` wins.
-5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.**
+5. **Now or never: member records are kept and passed on as the exact text received. Unknown fields and unknown kinds of record are kept and ignored.** An `add` may carry a `name` (3-security, 2.4). One that is missing or unusable never makes the record invalid.
 6. `needs` on a command (2.5).
 7. **Now or never: one setting `required/<feature>` for each required feature (2.6). Its value is yes or no; only yes counts.** A box that lacks one runs no sessions.
 8. **Now or never: a hole may stand for any entry, and is passed on** (1-log, 2.4), not only for those of a deleted session.
@@ -194,7 +194,7 @@ If it fails here: no answer to 1, and the app sends it again. If a value newer t
 
 Any order works, because each pair only uses what both have. If the connected box is old and a newer one is awake, the app changes over. "Update all" sends each box its own command, sleeping ones too, with 7 days to live.
 
-**The Agent SDK is not in a release.** It is not open source, and nothing was found that allows passing it on **[docs]**. After it starts, fluxd fetches the exact version it needs from npm, unless the box has it, and checks it against a hash inside the signed release. Until that works, the box starts no Claude turns, says why, and goes on trying. How a release is found, checked and unpacked does not change (2.1, item 10). **[assumed]**, to be tested before the first release.
+**Flux runs Claude Code, and a release does not contain it.** fluxd runs the `claude` that the person installed on the box, unmodified, over JSON lines through a small client of our own. It fetches nothing. Much of that message format is not documented by Anthropic, so tests against recorded output fail when a message changes, each release names the versions of `claude` it was tested with, and fluxd checks at the start that what it needs is there. With an untested version the box's page says so. With no `claude`, or one that lacks something fluxd needs, the box starts no Claude turns and says why. How a release of Flux is found, checked and unpacked does not change (2.1, item 10).
 
 **An entry from the future** is stored as its exact text and handed on. When the box is updated, everything worked out from entries is rebuilt (1-log, 2.4) and the entry counts in its right place. It never acts late on an old command, because it refused that as `unsupported` at the time.
 

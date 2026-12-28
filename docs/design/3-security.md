@@ -54,16 +54,17 @@ A box answers only members, and tells a removed one that it was removed. A stran
 
 Each box and app keeps its own list, outside the log:
 
-| Record   | Fields                                                       |
-| -------- | ------------------------------------------------------------ |
-| `add`    | id, type, public key, time, and **added through**: which box |
-| `remove` | id, time                                                     |
+| Record   | Fields                                                                                        |
+| -------- | --------------------------------------------------------------------------------------------- |
+| `add`    | id, type, public key, time, **added through**: which box, and `name` if there is a usable one |
+| `remove` | id, time                                                                                      |
 
 1. Both are taken from apps and full boxes, never from a limited member. **(a)**
 2. **A `remove` is final and wins over every `add` of that id, in any order.** One that comes back has a new key and id. So any two lists merge to one answer. **(b)**
 3. The whole lists are exchanged first on every connection. A new record goes out at once. Apps carry them too, until each box has them. **(b)**
 4. Records are kept and passed on as the exact text received, and what a box does not know is ignored.
-5. A limited member is given only the full boxes and what was removed. It serves nobody else. **(a)**
+5. **`name`** is what the new member sent at pairing (3.1), up to 200 characters, and what the app shows. If it is missing or unusable the writer leaves it out and the reader ignores it: the record stays valid, and the app shows the id. It is a label only and decides nothing. If several `add` records of one member differ, the newest one's name is shown.
+6. A limited member is given only the full boxes and what was removed. It serves nobody else. **(a)**
 
 **During the wait** (1-log, 3.2) a box exchanges only records. A removed box can stand at the door and would often be first. **(b)** When the wait ends, there is one rule, applied once:
 
@@ -154,14 +155,14 @@ If it fails here: before 5 nothing is stored. After it, the new member connects 
 
 ### 3.4 Settings in a repo that steal the account
 
-**Threat.** A repo's own `.claude/settings.json`, and so any pull request, can send the account's token to any address or put in another key, as soon as a session starts there. Nothing asks first **[proved on a stand-in]**.
+**Threat.** A repo's own `.claude/settings.json`, and so any pull request, can send the account's token to any address or put in another key, as soon as a session starts there. Claude does not ask first. A file that changes while a turn runs, as a pull does, takes effect at that turn's next request, and an address added that way got the person's sign-in **[proved on a stand-in]**.
 
-**The guard,** on every box, is in 5-accounts, 3.6.
+**The guard,** on every box, is in 5-accounts, 3.6: nothing found is used without the person's yes, and every Claude is started with the rest held off.
 
 **What is left:**
 
-- The guard is not proved for an API account, nor tested with the normal browser sign-in.
-- **Hooks and MCP servers in the repo still run commands,** as the user, and can read that box's logins. So code that is not trusted, such as that of pull requests, belongs on limited members only, with a git key that can do no more than their work needs.
+- The guard is proved for subscriptions and API accounts on a stand-in only. Not proved: Anthropic's real servers, managed settings, a proxy set by a repo, and that we know every name that can redirect traffic.
+- **Hooks and MCP servers in the repo still run commands,** as the user, and can read that box's logins. So the guard does not make an untrusted repo safe. Code that is not trusted, such as that of pull requests, belongs on limited members only, with a git key that can do no more than their work needs.
 - **Any account can be added to a limited member, and each one there is a login that such code can take.** The app advises keeping few and says why (5-accounts, 3.1). It never blocks. A login that was taken works outside Flux, past any limit set in Flux, until it is signed out or its key is withdrawn at Anthropic. It can use up an account that other boxes share, so that their work stops too, and an API key costs money up to the limit in the Anthropic Console. Nothing in (a) to (d) depends on how many accounts there are.
 
 ### 3.5 How a limited member is held to its limits
@@ -195,12 +196,12 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 
 ### 3.6 Who may ask for what
 
-| Asked by                                              | Allowed                                                                                                       |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| App                                                   | everything                                                                                                    |
-| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead            |
-| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`     |
-| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), taking over a session, deleting one, updating a box, API accounts |
+| Asked by                                              | Allowed                                                                                                                                                               |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App                                                   | everything                                                                                                                                                            |
+| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead                                                                    |
+| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`                                                             |
+| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), taking over a session, deleting one, updating a box, API accounts, agreeing to a sign-in that was found (5-accounts, 3.6) |
 
 The accepting box fills in who asked, and other full boxes believe it. Between full boxes this guards only against agents' mistakes.
 

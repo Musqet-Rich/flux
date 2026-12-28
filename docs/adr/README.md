@@ -80,3 +80,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0063 | Agent tools for v2.0.0: Director, Lead, Builder, one report tool, daemon-owned waits               | accepted           |
 | 0064 | The app holds a window of a session's log, not all of it                                           | accepted           |
 | 0065 | V3 starts clean on its own branch                                                                  | accepted           |
+| 0066 | fluxd runs the installed Claude Code, and the person's own sign-in decides who pays                | accepted           |
