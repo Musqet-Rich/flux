@@ -10,8 +10,14 @@ import type { Outcome } from './outcome.ts';
 
 type Asked = CommandArgs['session.open'];
 
-const isFolder = (path: string): boolean =>
-  statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
+// One that cannot be looked at is no place for an agent either.
+const isFolder = (path: string): boolean => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
 
 // Every field, as `null` says "none" and a missing one "I do not know it".
 const fresh = (args: Asked, folder: string, now: number): SessionState => ({

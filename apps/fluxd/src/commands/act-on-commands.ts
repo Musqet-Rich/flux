@@ -1,4 +1,5 @@
 import type { Draft } from '../log/log-store.ts';
+import { DiskFullError } from '../log/disk-full-error.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import type { CommandEntry } from '../session/log-reads.ts';
 import { writeEntries } from '../session/write-entries.ts';
@@ -47,7 +48,14 @@ export const actOnCommands = (parts: CommandParts, due: (session: string) => voi
   // A cancel goes first, so one that came together with what it withdraws is in time.
   const inOrder = open.toSorted((a, b) => Number(isCancel(b)) - Number(isCancel(a)));
   for (const command of inOrder) {
-    const session = act(parts, command, open);
-    if (session !== undefined) due(session);
+    try {
+      const session = act(parts, command, open);
+      if (session !== undefined) due(session);
+    } catch (error) {
+      // With a full disk the others would fail as well. Anything else is about this one, and must
+      // not keep the box from the commands behind it. It has no result, so it is tried again.
+      if (error instanceof DiskFullError) throw error;
+      parts.trouble(error);
+    }
   }
 };
