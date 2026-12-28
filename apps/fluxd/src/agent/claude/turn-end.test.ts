@@ -58,3 +58,14 @@ test('there is always a reason to show', () => {
   expect(turnEnd(named, going)).toMatchObject({ reason: 'error_max_turns' });
   expect(turnEnd({ is_error: true }, going)).toMatchObject({ reason: 'it gave no reason' });
 });
+
+test('a turn with another sign-in is told as that, however it ended', () => {
+  const other = { stopping: true, otherSignIn: true, limit: {} };
+  const told = {
+    how: 'failed',
+    why: 'other-sign-in',
+    reason: 'Claude would have used a different account.',
+  };
+  expect(turnEnd({ is_error: false }, other)).toEqual(told);
+  expect(turnEnd({ ...failed, api_error_status: 401 }, other)).toEqual(told);
+});

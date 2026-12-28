@@ -1,9 +1,9 @@
 import { join } from 'node:path';
 
-import type { AgentStart, RoutingSignIn, SettingPlace } from '../agent.ts';
-import { SignInChangedError } from '../sign-in-changed-error.ts';
+import type { AgentStart, PayingSignIn, RoutingSignIn } from '../agent.ts';
+import { agreedValue } from './agreed-value.ts';
+import type { Box } from './box.ts';
 import { claudeFolder } from './claude-folder.ts';
-import { describeAddress } from './describe-address.ts';
 import { findSignIns } from './find-sign-ins.ts';
 import { readSettings } from './read-settings.ts';
 import { record } from './record.ts';
@@ -14,6 +14,9 @@ export interface HeldSignIn {
   // The names in the environment given that Claude is started without. For the log. The person
   // hears of them from `findSignIns`.
   readonly leftOut: readonly string[];
+  // Names in managed settings that nobody agreed to. Those settings outrank the ones below, so
+  // Claude would use them all the same.
+  readonly notHeld: readonly string[];
   // The environment to start Claude with.
   readonly env: Readonly<Record<string, string>>;
   // Settings that outrank the person's and the repo's. A proxy can carry a password: never on a
@@ -34,36 +37,26 @@ const compacting = ['CLAUDE_CODE_AUTO_COMPACT_WINDOW', 'DISABLE_AUTO_COMPACT', '
 // began, and Claude keeps those not begun by hand out of the person's own list.
 const notOurs = ['CLAUDE_CODE_ENTRYPOINT', 'CLAUDECODE'];
 
-const valueAt = async (
-  { name, from, file }: SettingPlace,
-  env: AgentStart['env'],
-): Promise<string> => {
-  const settings = file === undefined ? {} : await readSettings(file);
-  const inFile = helpers.has(name) ? settings[name] : record(settings['env'])[name];
-  const value = settingsText(from === 'environment' ? env[name] : inFile);
-  if (value === undefined) throw new SignInChangedError(name);
-  return value;
-};
-
-type Route = Extract<RoutingSignIn, { kind: 'address' | 'proxy' }>;
-const isRoute = (one: RoutingSignIn): one is Route =>
-  one.kind === 'address' || one.kind === 'proxy';
-
-const agreedRoute = async (
-  one: Route,
-  env: AgentStart['env'],
-  boxKey: Uint8Array,
-): Promise<readonly [string, string]> => {
-  const value = await valueAt(one, env);
-  const { hash } = describeAddress(value, boxKey);
-  if (hash === undefined || hash !== one.hash) throw new SignInChangedError(one.name);
-  return [one.name, value];
-};
+const isRoute = ({ kind }: PayingSignIn | RoutingSignIn): boolean =>
+  kind === 'address' || kind === 'proxy';
 
 const otherSpelling = (name: string): string =>
   name === name.toLowerCase() ? name.toUpperCase() : name.toLowerCase();
 
 const { folder: folders, proxy: proxies, trust, ...asked } = signInNames;
+
+type Found = readonly (PayingSignIn | RoutingSignIn)[];
+
+// Another account folder cannot even be agreed to: the session's history would be lost in it.
+const notHeld = (found: Found, yes: Found): readonly string[] =>
+  found
+    .filter(({ from }) => from === 'managed')
+    .filter(
+      ({ name, file }) =>
+        folders.some((one) => one === name) ||
+        !yes.some((one) => one.name === name && one.file === file),
+    )
+    .map(({ name }) => name);
 
 interface ToHold {
   // Found, with a name that may be on no list.
@@ -96,18 +89,15 @@ export type HoldFor = Pick<AgentStart, 'folder' | 'env' | 'agreed' | 'accountFol
 // name that could do that is held from the start: an address at the one agreed to, a proxy at
 // the person's own, all else empty. A key, helper or headers that were agreed to are left free,
 // because holding them would mean taking their value.
-export const holdSignIn = async (start: HoldFor, boxKey: Uint8Array): Promise<HeldSignIn> => {
+export const holdSignIn = async (start: HoldFor, box: Box): Promise<HeldSignIn> => {
   const { env, agreed, accountFolder } = start;
-  const free = [
-    ...(agreed.pays ? [agreed.pays] : []),
-    ...agreed.beside.filter((one) => !isRoute(one)),
-  ];
-  // Gone means that something else would pay, unasked.
-  await Promise.all(free.map((one) => valueAt(one, env)));
+  const yes = [...(agreed.pays ? [agreed.pays] : []), ...agreed.beside];
+  const values = await Promise.all(yes.map((one) => agreedValue(one, env, box)));
   const routes = new Map(
-    await Promise.all(agreed.beside.filter(isRoute).map((one) => agreedRoute(one, env, boxKey))),
+    yes.flatMap((one, at) => (isRoute(one) ? [[one.name, values[at] ?? ''] as const] : [])),
   );
-  const found = await findSignIns(start, boxKey);
+  const free = yes.filter((one) => !isRoute(one));
+  const found = await findSignIns(start, box);
   const own = await readSettings(join(claudeFolder(start), 'settings.json'));
   const ownEnv = record(own['env']);
 
@@ -127,6 +117,7 @@ export const holdSignIn = async (start: HoldFor, boxKey: Uint8Array): Promise<He
   const set = Object.entries(held).filter(([, value]) => value !== '');
   const isFree = (helper: string): boolean => free.some(({ name }) => name === helper);
   return {
+    notHeld: notHeld(found, yes),
     leftOut: Object.keys(env).filter((name) => dropped.has(name) && (held[name] ?? '') === ''),
     env: Object.fromEntries([...kept, ...set]),
     settings: {

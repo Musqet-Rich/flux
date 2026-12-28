@@ -2,12 +2,12 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { Agent, AgentStart, AgreedSignIn } from '../../src/agent/agent.ts';
+import type { Agent, AgentStart } from '../../src/agent/agent.ts';
 import { claudeAgent } from '../../src/agent/claude/claude-agent.ts';
-import { describeAddress } from '../../src/agent/claude/describe-address.ts';
 import { open } from '../running-agent.ts';
 import { letters } from './letters.ts';
 import { lineGaps } from './line-gaps.ts';
+import { madeUpSignIn } from './made-up-sign-in.ts';
 import type { Scenario } from './scenario.ts';
 import { told } from './told.ts';
 
@@ -35,6 +35,8 @@ export interface Seen {
 
 type Told = Pick<Seen, 'events' | 'gaps'>;
 
+// Never the real managed settings.
+export const { box } = madeUpSignIn;
 export const SESSION = '00000000-0000-4000-8000-000000000001';
 
 const environment = (home: string, server: string, key: string): Record<string, string> => ({
@@ -52,19 +54,8 @@ const environment = (home: string, server: string, key: string): Record<string, 
   [key]: 'made-up',
 });
 
-const agreedTo = (key: string, server: string, boxKey: Uint8Array): AgreedSignIn => {
-  const from = 'environment';
-  const address = { kind: 'address', name: 'ANTHROPIC_BASE_URL', from } as const;
-  return {
-    pays: { kind: 'key', name: key, from },
-    beside: [{ ...address, ...describeAddress(server, boxKey) }],
-  };
-};
-
-const withoutSignIn = { signIn: () => Promise.reject(new Error('not asked here')) };
-
 interface OneProcess {
-  readonly agent: Omit<Agent, 'signIn'>;
+  readonly agent: Agent;
   readonly start: Partial<AgentStart>;
   readonly doing: Scenario['run'];
   readonly giveUp: Promise<unknown> | undefined;
@@ -74,7 +65,7 @@ interface OneProcess {
 // From its start to its end.
 const oneProcess = async (one: OneProcess): Promise<Told> => {
   const { agent, start, doing, giveUp, recording } = one;
-  const running = await open({ ...agent, ...withoutSignIn }, start);
+  const running = await open(agent, start);
   void giveUp?.then(() => running.session.end());
   const gave = await Promise.race([doing(running), running.next('exited')]).catch(String);
   const events = [...running.events];
@@ -98,11 +89,10 @@ export const runScenario = async (
   const [work, home] = [join(folder, 'work'), join(folder, 'home')];
   const [privateFolder, accountFolder] = [join(folder, 'private'), join(folder, 'account')];
   await Promise.all([work, home, privateFolder].map((one) => mkdir(one)));
-  const boxKey = Buffer.from('made up');
   const logged: string[] = [];
   const agent = claudeAgent({
     program,
-    boxKey,
+    box,
     privateFolder,
     log: (text) => {
       logged.push(text);
@@ -116,7 +106,7 @@ export const runScenario = async (
     model,
     compactAt: 200_000,
     permission,
-    agreed: agreedTo(signsInBy, server, boxKey),
+    agreed: madeUpSignIn.agreedTo(signsInBy, server),
     env: given,
   } as const;
   const process = { agent, giveUp, recording };

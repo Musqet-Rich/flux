@@ -5,6 +5,8 @@ import { record } from './record.ts';
 export interface TurnSoFar {
   // Flux asked for it to stop.
   readonly stopping: boolean;
+  // Claude said at its start that it uses another sign-in than was agreed to.
+  readonly otherSignIn?: boolean;
   // The `rate_limit_info` that came in this turn and said that the account can do no more.
   readonly limit?: unknown;
 }
@@ -32,8 +34,13 @@ const whyOf = (
 // for the person, and changes with any release.
 export const turnEnd = (
   result: Readonly<Record<string, unknown>>,
-  { stopping, limit }: TurnSoFar,
+  { stopping, otherSignIn = false, limit }: TurnSoFar,
 ): TurnEnd => {
+  // However it ended, also when it was too late to stop it.
+  if (otherSignIn) {
+    const reason = 'Claude would have used a different account.';
+    return { how: 'failed', why: 'other-sign-in', reason };
+  }
   if (result['is_error'] === false) return { how: 'finished' };
   // Claude calls a turn that was stopped an error too.
   const aborted = String(result['terminal_reason']).startsWith('aborted');

@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { claudeAgent } from '../../src/agent/claude/claude-agent.ts';
 import { keepRecording } from './keep-recording.ts';
 import { pretendServer } from './pretend-server.ts';
-import { runScenario } from './run-scenario.ts';
+import { box, runScenario } from './run-scenario.ts';
 import { scenarios } from './scenarios.ts';
 
 const [, , program = 'claude', mode] = process.argv;
@@ -54,7 +54,7 @@ const tryOne = async (scenario: (typeof scenarios)[number]): Promise<boolean> =>
 const privateFolder = realpathSync(mkdtempSync(join(tmpdir(), 'flux-contract-')));
 const agent = claudeAgent({
   program,
-  boxKey: Buffer.from('made up'),
+  box,
   privateFolder,
   log: console.log,
 });

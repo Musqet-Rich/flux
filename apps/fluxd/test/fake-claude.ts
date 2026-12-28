@@ -2,7 +2,7 @@
 // Stands in for the installed program in the tests of how fluxd starts and ends it. It says how it
 // was started, then does what each line it is sent asks for.
 import { spawn } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
@@ -14,6 +14,15 @@ const args = process.argv.slice(2);
 if (args[0] === '--version') {
   console.log('2.1.358 (Claude Code)');
   process.exit(0);
+}
+// What a test wants it to say of the account, with the way it was asked put beside it.
+if (args.includes('auth')) {
+  const status = process.env['FAKE_STATUS'] ?? '{"loggedIn":false}';
+  const settings = readFileSync(String(args[0]).slice('--settings='.length), 'utf8');
+  const asked = { args, folder: process.cwd(), env: process.env, settings };
+  writeFileSync(process.env['FAKE_ASKED'] ?? '/dev/null', JSON.stringify(asked));
+  console.log(status);
+  process.exit(status.includes('true') ? 0 : 1);
 }
 const path = args.find((arg) => arg.startsWith('--settings='))?.slice('--settings='.length);
 say({
@@ -92,7 +101,8 @@ const asSession = ({ type, uuid, request_id, request }: Line): void => {
   }
   if (type === 'user') {
     say({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' });
-    say({ type: 'system', subtype: 'init', session_id: session, model: 'large' });
+    const apiKeySource = process.env['FAKE_SOURCE'] ?? 'none';
+    say({ type: 'system', subtype: 'init', session_id: session, model: 'large', apiKeySource });
     say({ type: 'result', is_error: false });
   }
 };
