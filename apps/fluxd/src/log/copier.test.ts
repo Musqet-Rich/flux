@@ -133,8 +133,9 @@ test('a peer is known to have no more than it gave', () => {
   lines.join(a, b);
   lines.join(a, c);
   page(0, String(texts[0]), String(texts[0]));
-  one.copier.told(c, texts.slice(1));
+  one.copier.told(c, texts.slice(1, 2));
   expect(boxes.told()).toContain(b);
+  one.copier.told(c, texts.slice(2));
   // Also if it puts an entry right here, and then gives one that nobody can read.
   logs.edit(one.world.folder, "UPDATE entries SET text = '{' WHERE seq = 2");
   one.store.after(by.log, 0);
