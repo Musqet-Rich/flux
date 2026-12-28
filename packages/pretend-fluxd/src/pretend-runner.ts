@@ -80,11 +80,13 @@ export class PretendRunner {
     return { ...this.#owned(session), kind: 'queue', body };
   }
 
-  // Starts a turn with the first message that waits, if none runs.
+  // Starts a turn with the first message that waits, if none runs. All other steers that wait go
+  // into it at once, in order, so that no later one can get before them (4-session-life, 3.3).
   next(session: string): void {
     const { clock, pace, stream, tool, write } = this.#parts;
-    const [first] = this.#queued(session, 'waiting');
+    const [first, ...rest] = this.#queued(session, 'waiting');
     if (first === undefined || this.#turns.has(session)) return;
+    const steers = rest.filter(({ mode }) => mode === 'steer');
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
     write([
@@ -95,6 +97,7 @@ export class PretendRunner {
         doing: 'turn',
         turn: { id, openedBy: 'message', ended: null, how: null },
       }),
+      ...steers.flatMap((item) => this.#given(session, item, id)),
     ]);
     const turn = new PretendTurn({
       session,
@@ -115,6 +118,7 @@ export class PretendRunner {
       },
     });
     turn.read.push(first.id);
+    for (const item of steers) turn.steer(item);
     this.#turns.set(session, turn);
   }
 

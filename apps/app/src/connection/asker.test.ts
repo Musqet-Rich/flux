@@ -154,6 +154,7 @@ test('fetches a detail piece by piece, and goes on where it was after a break', 
 test.each([
   ['in parts', { data: 'AQID', size: 6 }, true],
   ['that stops before its end', { data: '', size: 6 }, false],
+  ['that cannot be decoded', { data: 'A', size: 6 }, false],
   ['that is larger than it says', { data: 'AQID', size: 2 }, false],
 ])('takes no detail %s', async (_, piece, more) => {
   const { seam, connection } = start();

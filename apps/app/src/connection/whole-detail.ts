@@ -5,16 +5,21 @@ import { AskError } from './ask-error.ts';
 type Params = Requests['detail.get']['params'];
 type Piece = Requests['detail.get']['result'];
 
-const bytesOf = (text: string): Uint8Array<ArrayBuffer> =>
-  Uint8Array.from(
-    atob(text.replaceAll('-', '+').replaceAll('_', '/')),
-    (one) => one.codePointAt(0) ?? 0,
-  );
+const senseless = (text: string): AskError => AskError.own('bad_answer', text);
+
+const bytesOf = (text: string): Uint8Array<ArrayBuffer> => {
+  try {
+    return Uint8Array.from(
+      atob(text.replaceAll('-', '+').replaceAll('_', '/')),
+      (one) => one.codePointAt(0) ?? 0,
+    );
+  } catch {
+    throw senseless('a part of a detail cannot be decoded');
+  }
+};
 
 // How often one that changes on the way is started again.
 const restarts = 3;
-
-const senseless = (text: string): AskError => AskError.own('bad_answer', text);
 
 // A detail, such as a long text or an attachment. A box gives one piece for each question, and the
 // next one starts where it stopped, so a break costs no more than the piece on its way. If the size

@@ -127,7 +127,7 @@ test('a break starts the day anew, and no line means no question', () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-test('after a refusal rows are still taken, it still says failed, and asks the day after', () => {
+test('after a refusal rows are still taken, it still says failed, and asks again after 30 seconds', () => {
   const { seam, connection, titles } = start();
   answer(seam, row(session, 'One'));
   vi.advanceTimersByTime(day);
@@ -135,7 +135,9 @@ test('after a refusal rows are still taken, it still says failed, and asks the d
   seam.line.live('session', row(session, 'Held back'));
   expect(titles()).toEqual(['Held back']);
   expect(connection.sessions.now()).toMatchObject({ state: 'failed', code: 'failed' });
-  vi.advanceTimersByTime(day);
+  vi.advanceTimersByTime(29_999);
+  expect(seam.line.asked('sessions.list')).toHaveLength(2);
+  vi.advanceTimersByTime(1);
   expect(seam.line.asked('sessions.list')).toHaveLength(3);
 });
 
