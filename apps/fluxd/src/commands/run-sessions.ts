@@ -1,4 +1,5 @@
 import { sessionLog } from '../session/session-log.ts';
+import { sayNoAgent } from '../session/say-no-agent.ts';
 import { SessionRunner } from '../session/session-runner.ts';
 import { actOnCommands } from './act-on-commands.ts';
 import type { CommandParts } from './may-do.ts';
@@ -27,8 +28,12 @@ export const runSessions = (given: CommandParts): RunningSessions => {
   let isClosed = false;
 
   const poke = (session: string): void => {
-    const agent = parts.agents.get(sessionLog(parts, session).created()?.agent ?? '');
-    if (agent === undefined) return;
+    const name = sessionLog(parts, session).created()?.agent ?? '';
+    const agent = parts.agents.get(name);
+    if (agent === undefined) {
+      if (parts.agents.has(name)) sayNoAgent(parts, session);
+      return;
+    }
     const runner = runners.get(session) ?? new SessionRunner(parts, agent, session);
     runners.set(session, runner);
     runner.next();
