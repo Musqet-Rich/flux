@@ -18,14 +18,19 @@ interface Started extends StartedClaude {
   readonly settings: Readonly<Record<string, unknown>>;
   readonly mode: unknown;
   readonly settingsPath: string;
+  readonly logged: readonly string[];
 }
 
 const start = async (more: Partial<AgentStart> = {}): Promise<Started> => {
   const heard = messages();
+  const logged: string[] = [];
   const claude = await startClaude({
     program,
     onMessage: heard.hear,
-    log: () => {},
+    log: (text) => {
+      logged.push(text);
+    },
+    boxKey: Buffer.from('a made-up key'),
     start: {
       folder: '/',
       model: 'large',
@@ -42,6 +47,7 @@ const start = async (more: Partial<AgentStart> = {}): Promise<Started> => {
   const settingsPath = String(args.find((arg) => arg.startsWith('--settings='))).slice(11);
   return {
     ...claude,
+    logged,
     args,
     env: record(said['env']),
     settings: record(said['settings']),
@@ -57,6 +63,7 @@ test('nothing that may be secret is on the command line, and the file is private
   expect(started.settings['env']).toMatchObject({ HTTPS_PROXY: proxy, ANTHROPIC_API_KEY: '' });
   expect(started.env).not.toHaveProperty('ANTHROPIC_API_KEY');
   expect(started.mode).toBe(0o600);
+  expect(started.logged).toEqual(['started without ANTHROPIC_API_KEY']);
 });
 
 test('the settings file is gone once they were read, or once the process is', async () => {

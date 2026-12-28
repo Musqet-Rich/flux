@@ -16,13 +16,14 @@ const file = async (settings: object): Promise<string> => {
 };
 
 const nothing: AgentStart['agreed'] = { beside: [] };
+const boxKey = Buffer.from('a made-up key');
 const gateway = 'https://gateway.example/v1';
 
 const hold = (
   env: Readonly<Record<string, string>>,
   more: Partial<Pick<AgentStart, 'agreed' | 'accountFolder'>> = {},
   person = '/nowhere/settings.json',
-): Promise<HeldSignIn> => holdSignIn({ env, agreed: nothing, ...more }, person);
+): Promise<HeldSignIn> => holdSignIn({ env, agreed: nothing, ...more }, { person, boxKey });
 
 test('with nothing agreed every sign-in name is held empty and out of the environment', async () => {
   const names = [
@@ -35,7 +36,8 @@ test('with nothing agreed every sign-in name is held empty and out of the enviro
     'CLAUDE_CODE_AUTO_COMPACT_WINDOW',
   ];
   const stray = Object.fromEntries(names.map((name) => [name, 'stray']));
-  const { env, settings } = await hold({ PATH: '/bin', CLAUDECODE: '1', ...stray });
+  const { env, settings, leftOut } = await hold({ PATH: '/bin', CLAUDECODE: '1', ...stray });
+  expect(new Set(leftOut)).toEqual(new Set(['CLAUDECODE', ...names]));
   expect(env).toEqual({ PATH: '/bin' });
   expect(settings.env).toMatchObject(Object.fromEntries(names.map((name) => [name, ''])));
   expect(settings.apiKeyHelper).toBe('');
@@ -77,7 +79,7 @@ test('an address agreed to is held at its value, so a repo cannot swap it', asyn
       name: 'ANTHROPIC_BASE_URL',
       from: 'repo',
       file: path,
-      ...describeAddress(gateway),
+      ...describeAddress(gateway, boxKey),
     },
     { kind: 'headers', name: 'ANTHROPIC_CUSTOM_HEADERS', from: 'environment' },
   ];
@@ -96,7 +98,7 @@ test('what was agreed to and is gone, or is another one now, stops the start', a
   const place = { kind: 'address', name: 'ANTHROPIC_BASE_URL', from: 'environment' } as const;
   const swapped = hold(
     { ANTHROPIC_BASE_URL: 'https://gateway.example/hidden' },
-    { agreed: { beside: [{ ...place, ...describeAddress(gateway) }] } },
+    { agreed: { beside: [{ ...place, ...describeAddress(gateway, boxKey) }] } },
   );
   await expect(swapped).rejects.toThrow(SignInChangedError);
   await expect(swapped).rejects.not.toThrow('hidden');
@@ -104,7 +106,7 @@ test('what was agreed to and is gone, or is another one now, stops the start', a
   await expect(
     hold(
       { ANTHROPIC_BASE_URL: secret },
-      { agreed: { beside: [{ ...place, ...describeAddress(secret) }] } },
+      { agreed: { beside: [{ ...place, ...describeAddress(secret, boxKey) }] } },
     ),
   ).rejects.toThrow(SignInChangedError);
 });

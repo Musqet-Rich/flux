@@ -74,10 +74,10 @@ export type RoutingSignIn = SettingPlace &
         // Scheme, host and port. The rest can hold a secret, so of that only this much is told.
         readonly origin: string;
         readonly hasPath: boolean;
-        // Of the whole address. Another hash is another address, and has to be asked again.
-        readonly hash: string;
-        // False for one with a user name, password, query or fragment.
-        readonly canBeAgreed: boolean;
+        // Of the whole address, made with a key only this box has, so that nobody else can test
+        // guesses against it. Another hash is another address, and has to be asked again. Left
+        // out for one with a user name, password, query or fragment: it cannot be agreed to.
+        readonly hash?: string;
       }
   );
 

@@ -1,24 +1,21 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 import type { RoutingSignIn } from '../agent.ts';
 
 type AddressParts = Pick<
   Extract<RoutingSignIn, { kind: 'address' | 'proxy' }>,
-  'origin' | 'hasPath' | 'hash' | 'canBeAgreed'
+  'origin' | 'hasPath' | 'hash'
 >;
 
-// What may be told of a server address. Any other part of it can hold a secret.
-export const describeAddress = (address: string): AddressParts => {
-  const hash = createHash('sha256').update(address).digest('hex');
+// What may be told of a server address. Any other part of it can hold a secret. `boxKey` is
+// known to this box only.
+export const describeAddress = (address: string, boxKey: Uint8Array): AddressParts => {
   const url = URL.parse(address);
-  if (!url || url.host === '') {
-    return { origin: 'not a readable address', hasPath: false, hash, canBeAgreed: false };
-  }
-  const extra = [url.username, url.password, url.search, url.hash].some((part) => part !== '');
+  if (!url || url.host === '') return { origin: 'not a readable address', hasPath: false };
+  const secret = [url.username, url.password, url.search, url.hash].some((part) => part !== '');
   return {
     origin: `${url.protocol}//${url.host}`,
     hasPath: url.pathname !== '/' && url.pathname !== '',
-    hash,
-    canBeAgreed: !extra,
+    ...(!secret && { hash: createHmac('sha256', boxKey).update(address).digest('hex') }),
   };
 };

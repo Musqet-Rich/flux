@@ -6,6 +6,8 @@ import { record } from './record.ts';
 import { signInNames } from './sign-in-names.ts';
 
 export interface HeldSignIn {
+  // The names in the environment given that Claude is started without. For the log.
+  readonly leftOut: readonly string[];
   // The environment to start Claude with.
   readonly env: Readonly<Record<string, string>>;
   // Settings that outrank the person's and the repo's. A proxy can carry a password: never on a
@@ -46,10 +48,11 @@ const isRoute = (
 const agreedRoute = async (
   one: Extract<RoutingSignIn, { kind: 'address' | 'proxy' }>,
   env: AgentStart['env'],
+  boxKey: Uint8Array,
 ): Promise<readonly [string, string]> => {
   const value = await valueAt(one, env);
-  const { hash, canBeAgreed } = describeAddress(value);
-  if (hash !== one.hash || !canBeAgreed) throw new SignInChangedError(one.name);
+  const { hash } = describeAddress(value, boxKey);
+  if (hash === undefined || hash !== one.hash) throw new SignInChangedError(one.name);
   return [one.name, value];
 };
 
@@ -63,8 +66,8 @@ const otherSpelling = (name: string): string =>
 // because holding them would mean taking their value.
 export const holdSignIn = async (
   { env, agreed, accountFolder }: Pick<AgentStart, 'env' | 'agreed' | 'accountFolder'>,
-  // The person's own settings file.
-  person: string,
+  // `person` is the person's own settings file.
+  { person, boxKey }: { readonly person: string; readonly boxKey: Uint8Array },
 ): Promise<HeldSignIn> => {
   const free = [
     ...(agreed.pays ? [agreed.pays] : []),
@@ -73,7 +76,7 @@ export const holdSignIn = async (
   // Gone means that something else would pay, unasked.
   await Promise.all(free.map((one) => valueAt(one, env)));
   const routes = new Map(
-    await Promise.all(agreed.beside.filter(isRoute).map((one) => agreedRoute(one, env))),
+    await Promise.all(agreed.beside.filter(isRoute).map((one) => agreedRoute(one, env, boxKey))),
   );
 
   const own = record((await readSettings(person))['env']);
@@ -101,6 +104,7 @@ export const holdSignIn = async (
   // Some of these are read before any settings are, so they are in the environment as well.
   const set = Object.entries(held).filter(([, value]) => value !== '');
   return {
+    leftOut: Object.keys(env).filter((name) => dropped.has(name) && (held[name] ?? '') === ''),
     env: Object.fromEntries([...kept, ...set]),
     settings: {
       env: held,

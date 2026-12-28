@@ -10,6 +10,8 @@ import { undocumented } from './undocumented.ts';
 export interface StartClaude {
   readonly program: string;
   readonly start: AgentStart;
+  // Random, kept by this box and never shared. See `describeAddress`.
+  readonly boxKey: Uint8Array;
   readonly onMessage: (message: Readonly<Record<string, unknown>>) => void;
   readonly log: (text: string) => void;
 }
@@ -28,6 +30,7 @@ const belowWindow = 33_000;
 export const startClaude = async ({
   program,
   start,
+  boxKey,
   onMessage,
   log,
 }: StartClaude): Promise<StartedClaude> => {
@@ -36,7 +39,8 @@ export const startClaude = async ({
     accountFolder ?? join(start.env['HOME'] ?? homedir(), '.claude'),
     'settings.json',
   );
-  const held = await holdSignIn(start, person);
+  const held = await holdSignIn(start, { person, boxKey });
+  if (held.leftOut.length > 0) log(`started without ${held.leftOut.join(', ')}`);
   const settings = await settingsFile({
     ...held.settings,
     // Claude deletes histories after 30 days unless told otherwise. This is the longest.
