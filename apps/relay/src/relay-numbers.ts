@@ -6,8 +6,11 @@ export interface RelayNumbers {
   guestsPerAddress: number;
   connectionsPerMinute: number;
   openPerAddress: number;
-  unsentToGuest: number;
-  unsentFromGuest: number;
+  waitingForGuest: number;
+  waitingForHost: number;
+  mostForHost: number;
+  waitingPerAddress: number;
+  waitingInRelay: number;
   joinMs: number;
   pingMs: number;
   silentMs: number;
@@ -21,9 +24,19 @@ export const relayNumbers: RelayNumbers = {
   // Per address: new ones a minute, and open at one time. A home with ten boxes has about 60 open.
   connectionsPerMinute: 30,
   openPerAddress: 128,
-  // Bytes. Room for many pages of 256 KB, which are asked for one at a time per log or file.
-  unsentToGuest: 8 * limits.frame,
-  unsentFromGuest: limits.frame / 4,
+  // What may wait in memory, in bytes and 1 KB more for each message (`frameCost`).
+  //
+  // For one guest: many pages of 256 KB, which are asked for one at a time per log or file.
+  waitingForGuest: 8 * limits.frame,
+  // From one guest for its host. Past the first it is not read from. Past the second it is cut:
+  // what had been read before is at most one whole frame and one read of 64 KB, and that is under
+  // 3 MiB unless its frames are too small to be sealed ones.
+  waitingForHost: limits.frame / 4,
+  mostForHost: 4 * limits.frame,
+  // For all connections of one address, and for the whole relay. Eight addresses that do their
+  // worst are needed to reach the second, and a small server has that much.
+  waitingPerAddress: 32 * limits.frame,
+  waitingInRelay: 256 * limits.frame,
   joinMs: 10_000,
   pingMs: 30_000,
   silentMs: 75_000,

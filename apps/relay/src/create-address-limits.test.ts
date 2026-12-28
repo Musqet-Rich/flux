@@ -33,3 +33,15 @@ test('so many open at one time, however long ago they came', () => {
   expect(admit('a')).toBeDefined();
   expect(admit('a')).toBeUndefined();
 });
+
+test('an address is forgotten once all is closed and the minute is over', () => {
+  let time = 0;
+  const { admit, size } = createAddressLimits({ perMinute: 9, open: 9, now: () => time });
+  const [first, second] = [admit('a'), admit('a')];
+  time = 60_000;
+  admit('b')?.();
+  first?.();
+  expect(size()).toBe(2);
+  second?.();
+  expect(size()).toBe(1);
+});

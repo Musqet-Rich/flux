@@ -1,18 +1,11 @@
 import { guestFrame, limits } from '@flux/protocol';
-import { setImmediate } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 
 import { fakeAskHost } from '../test/fake-ask-host.ts';
 import { otherRoom, relayClient, room } from '../test/relay-client.ts';
 import { startRelay } from '../test/start-relay.ts';
-import type { HostQuestion } from './ask-host.ts';
-import type { Rooms } from './create-rooms.ts';
-import { createRooms } from './create-rooms.ts';
-import { RelayConnection } from './relay-connection.ts';
-import { relayNumbers } from './relay-numbers.ts';
 
-// Joining and talking, through the real relay with real WebSockets. The last tests are about what
-// happens in between, and drive one connection by hand.
+// Joining and talking, through the real relay with real WebSockets.
 
 const joinHost = { v: 3, role: 'host', key: fakeAskHost.keyOf(room) };
 const failingAskHost = (): Promise<never> => Promise.reject(new TypeError('no key'));
@@ -69,6 +62,15 @@ test('the right key takes the room over', async () => {
   expect(await old.closed).toEqual({ code: 4001, reason: 'replaced' });
   expect(await guest.next()).toBe('{"type":"host_left"}');
   expect(await guest.next()).toBe('{"type":"host_joined"}');
+  expect(await host.next()).toBe('{"type":"guest_joined","guest":1}');
+});
+
+test('a host that takes over a room with nobody else in it is found there', async () => {
+  const port = await startRelay();
+  const old = await relayClient.host(port);
+  const host = await relayClient.host(port);
+  await old.closed;
+  await relayClient.guest(port);
   expect(await host.next()).toBe('{"type":"guest_joined","guest":1}');
 });
 
@@ -180,83 +182,19 @@ test('a full room says so', async () => {
   expect((await second.closed).code).toBe(1008);
 });
 
-const nothing = (): void => {};
-
-const byHand = (): {
-  connection: RelayConnection;
-  got: unknown[];
-  asked: string[];
-  question: PromiseWithResolvers<HostQuestion | undefined>;
-  rooms: Rooms;
-} => {
-  const got: unknown[] = [];
-  const asked: string[] = [];
-  const question = Promise.withResolvers<HostQuestion | undefined>();
-  const rooms = createRooms(relayNumbers);
-  const connection = new RelayConnection({
-    room,
-    address: 'a',
-    rooms,
-    joinMs: 10_000,
-    askHost: (_room, key) => {
-      asked.push(key);
-      return question.promise;
-    },
-    peer: {
-      send: (data) => {
-        got.push(data);
-      },
-      end: (why) => {
-        got.push(why);
-      },
-      unsent: () => 0,
-      pause: nothing,
-      resume: nothing,
-      cut: nothing,
-    },
-  });
-  return { connection, got, asked, question, rooms };
-};
-
-const joinText = JSON.stringify(joinHost);
-const prove = `${'q'.repeat(42)}A`;
-
-test('a host that leaves while its key is looked at is asked nothing', async () => {
-  const { connection, got, question } = byHand();
-  connection.onText(joinText);
-  connection.onClose();
-  question.resolve({ prove, check: () => Promise.resolve(true) });
-  await setImmediate();
-  expect(got).toEqual([]);
-});
-
-test('a host that leaves while its proof is checked does not join', async () => {
-  const { connection, got, question, rooms } = byHand();
-  const answer = Promise.withResolvers<boolean>();
-  question.resolve({ prove, check: () => answer.promise });
-  connection.onText(joinText);
-  await setImmediate();
-  connection.onText(JSON.stringify({ proof: fakeAskHost.rightProof }));
-  connection.onClose();
-  answer.resolve(true);
-  await setImmediate();
-  expect(got).toEqual([JSON.stringify({ prove })]);
-  expect(rooms.size()).toBe(0);
-});
-
-test('a host is asked once, however often it says that it joins', async () => {
-  const { connection, asked, question } = byHand();
-  connection.onText(joinText);
-  connection.onText(joinText);
-  expect(asked).toEqual([joinHost.key]);
-  question.resolve(undefined); // oxlint-disable-line unicorn/no-useless-undefined -- the type wants it
-  await setImmediate();
-});
-
-test('what comes after the end is not looked at', () => {
-  const { connection, got } = byHand();
-  connection.onText('{');
-  connection.onText('{');
-  connection.onData(new Uint8Array());
-  expect(got).toEqual(['malformed']);
+test('a guest that the room has dropped is not listened to any more', async () => {
+  const port = await startRelay();
+  const host = await relayClient.host(port);
+  // It leaves the goodbye unanswered, so its connection stays open.
+  const guest = await relayClient.bare(port, 'guest');
+  expect(await host.next()).toBe('{"type":"guest_joined","guest":1}');
+  host.send({ type: 'drop', guest: 1 });
+  expect(await host.next()).toBe('{"type":"guest_left","guest":1}');
+  // Data, and then text that would end a connection which is still listened to.
+  guest.write(Buffer.from([0x82, 0x81, 0, 0, 0, 0, 7]));
+  const next = await relayClient.guest(port);
+  expect(await host.next()).toBe('{"type":"guest_joined","guest":2}');
+  next.send(new Uint8Array([1]));
+  expect(await host.next()).toEqual(new Uint8Array([0, 0, 0, 2, 1]));
+  guest.destroy();
 });

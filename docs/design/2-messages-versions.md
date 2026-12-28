@@ -71,6 +71,22 @@ What changed from V2, and why:
 
 Limits: 1 MiB per frame, 32 guests per room and at most 16 of them from one address, 30 new connections a minute per address. **An IPv6 address counts as its /64 block,** since one machine usually has all of it. So one machine cannot fill a room and shut the phone out.
 
+**What waits in the relay's memory** is limited too, since anybody can make a key and host a room. Each waiting frame counts as its bytes and 1 KB more, which is what it costs; otherwise a million frames of one byte would count as 1 MB and take 700.
+
+| What waits                    | At most | Then                                                                                                                                                                                      |
+| ----------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| For one guest                 | 8 MiB   | It is cut off. The host's other guests cannot wait for it                                                                                                                                 |
+| From one guest, for the host  | 256 KiB | The relay reads no more from it until some has gone. The host is not cut off, or any guest could shut everybody out. What was read before still comes; past 4 MiB the guest is cut off    |
+| For all guests of one address | 32 MiB  | Its largest waiter is cut off. Whoever could be paused is by then                                                                                                                         |
+| In the whole relay            | 256 MiB | The largest waiter of the address that has most is cut off. No address can fill more than an eighth of this, and many small waiters at one place do not cost somebody else the connection |
+
+A frame for or from a guest with nothing else waiting is always taken, however full the relay is: others make room.
+
+- **A connection is given up after 75 seconds of silence.** While something waits for it, only taking that counts as life: a slow phone stays, and one that takes nothing goes, whatever it says.
+- **When a host leaves or is replaced, what waits for it is forgotten,** and its guests go on at once.
+- **A new host can get frames that a guest sent for the old one,** before that guest's new hello. The relay cannot tell them apart. The box must expect them, and drop what comes from a guest before its hello.
+- A guest that is dropped, or a host that is replaced, while much waits for it is cut off without a reason.
+
 ### 2.3 Frames, and the seam for a pretend fluxd
 
 JSON inside the encrypted channel. Member records are exchanged first, by the layer below (3-security, 2.4).

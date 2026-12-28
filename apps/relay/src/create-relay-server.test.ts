@@ -1,5 +1,7 @@
 import { limits } from '@flux/protocol';
 import { once } from 'node:events';
+import type { IncomingMessage } from 'node:http';
+import { request } from 'node:http';
 import { Server } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -22,6 +24,7 @@ test('only the path of a room is a WebSocket', async () => {
   expect(await relayClient.status(port, `/ws/${room}`)).toBe(404);
   expect(await relayClient.status(port, '/v3/short')).toBe(404);
   expect(await relayClient.status(port, `${path}?later=1`)).toBe(101);
+  expect(await relayClient.status(port, path, { upgrade: 'WebSocket' })).toBe(101);
 });
 
 test('new connections are limited per address, counted as the setting says', async () => {
@@ -89,4 +92,17 @@ test('it stops cleanly, also with somebody who does not say goodbye', async () =
   dead.resume();
   await gone;
   await expect(relayClient.connect(port)).rejects.toThrow('no connection');
+});
+
+test('an offer to use another protocol is left alone', async () => {
+  const port = await startRelay();
+  const asked = request({
+    host: '127.0.0.1',
+    port,
+    path: '/healthz',
+    headers: { connection: 'Upgrade, HTTP2-Settings', upgrade: 'h2c', 'http2-settings': '' },
+  }).end();
+  const [response] = (await once(asked, 'response')) as [IncomingMessage];
+  expect(response.statusCode).toBe(200);
+  response.resume();
 });

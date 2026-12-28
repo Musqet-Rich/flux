@@ -1,5 +1,7 @@
+import type { BacklogOptions } from './backlog.ts';
+import { Backlog } from './backlog.ts';
 import type { Ending, Peer } from './peer.ts';
-import type { Guest, RoomOptions } from './relay-room.ts';
+import type { RoomOptions } from './relay-room.ts';
 import { RelayRoom } from './relay-room.ts';
 
 // What a connection may do in the room it has joined.
@@ -18,9 +20,11 @@ export interface Rooms {
   joinGuest: (name: string, address: string, peer: Peer) => GuestJoin;
   // How many rooms have somebody in them.
   size: () => number;
+  // What waits in all of them, as `frameCost` counts.
+  waiting: () => number;
 }
 
-export interface RoomsOptions extends RoomOptions {
+export interface RoomsOptions extends RoomOptions, BacklogOptions {
   firstGuest?: number;
 }
 
@@ -29,6 +33,7 @@ const highestGuest = 0xff_ff_ff_ff;
 // Every room with somebody in it. An empty one is forgotten: the relay remembers nothing.
 export const createRooms = (options: RoomsOptions): Rooms => {
   const rooms = new Map<string, RelayRoom>();
+  const backlog = new Backlog(options);
   // One count for the whole relay, since a room is forgotten once it is empty. No number is used
   // twice: a late `drop` or frame would reach the wrong guest.
   let nextGuest = options.firstGuest ?? 1;
@@ -38,9 +43,10 @@ export const createRooms = (options: RoomsOptions): Rooms => {
   };
 
   const joinHost = (name: string, peer: Peer): Member => {
-    const room = rooms.get(name) ?? new RelayRoom(options);
-    rooms.set(name, room);
+    const room = rooms.get(name) ?? new RelayRoom(options, backlog);
     room.addHost(peer);
+    // Only now: the host that was replaced has left, and may have been the last one there.
+    rooms.set(name, room);
     return {
       receive: (data) => room.fromHost(peer, data),
       drop: (guest) => {
@@ -54,13 +60,12 @@ export const createRooms = (options: RoomsOptions): Rooms => {
   };
 
   const joinGuest = (name: string, address: string, peer: Peer): GuestJoin => {
-    const room = rooms.get(name) ?? new RelayRoom(options);
+    const room = rooms.get(name) ?? new RelayRoom(options, backlog);
     const refusal = nextGuest > highestGuest ? 'relay_full' : room.refusal(address);
     if (refusal !== undefined) return { ok: false, error: refusal };
     rooms.set(name, room);
-    const guest: Guest = { number: nextGuest, address, peer, waiting: 0 };
+    const guest = room.addGuest(nextGuest, address, peer);
     nextGuest += 1;
-    room.addGuest(guest);
     const member: Member = {
       receive: (data) => room.fromGuest(guest, data),
       drop: () => {},
@@ -72,5 +77,5 @@ export const createRooms = (options: RoomsOptions): Rooms => {
     return { ok: true, member };
   };
 
-  return { joinHost, joinGuest, size: () => rooms.size };
+  return { joinHost, joinGuest, size: () => rooms.size, waiting: () => backlog.total };
 };

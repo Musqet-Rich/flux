@@ -109,6 +109,8 @@ const status = async (
 const bare = async (port: number, role: 'guest' | 'host', name = room): Promise<Socket> => {
   const asked = upgrade(port, `/v3/${name}`);
   const [, socket] = (await once(asked, 'upgrade')) as [IncomingMessage, Socket];
+  // The relay may cut it off while a test is still writing.
+  socket.on('error', () => {});
   const say = async (message: object): Promise<void> => {
     const text = Buffer.from(JSON.stringify(message));
     // One text frame with a mask of zeros, so the bytes go as they are. Up to 125 of them.

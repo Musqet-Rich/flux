@@ -1,6 +1,8 @@
 export interface AddressLimits {
   // Counts one connection. Gives what to call when it is closed, or nothing if it is refused.
   admit: (address: string) => (() => void) | undefined;
+  // How many addresses it knows at the moment.
+  size: () => number;
 }
 
 export interface AddressLimitsOptions {
@@ -43,5 +45,5 @@ export const createAddressLimits = (options: AddressLimitsOptions): AddressLimit
     };
   };
 
-  return { admit };
+  return { admit, size: () => new Set([...recent.keys(), ...open.keys()]).size };
 };

@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 
 import { createRelayApp } from './create-relay-app.ts';
 import type { AskHost } from './ask-host.ts';
+import { isWebSocket } from './is-web-socket.ts';
 import { onUpgrade } from './on-upgrade.ts';
 import type { RelayNumbers } from './relay-numbers.ts';
 import { relayNumbers } from './relay-numbers.ts';
@@ -48,7 +49,7 @@ const stop = async (server: Server, sockets: WebSocketServer, goodbyeMs: number)
 export const createRelayServer = (options: RelayServerOptions): RelayServer => {
   const numbers = { ...relayNumbers, ...options.numbers };
   const respond = getRequestListener(createRelayApp().fetch);
-  const server = createServer((request, response) => {
+  const server = createServer({ shouldUpgradeCallback: isWebSocket }, (request, response) => {
     void respond(request, response);
   });
   const sockets = new WebSocketServer({

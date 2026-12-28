@@ -1,5 +1,6 @@
 import type { WebSocket } from 'ws';
 
+import type { Outbox } from './outbox.ts';
 import type { Peer } from './peer.ts';
 
 // Close codes. A box whose place was taken by another connection with its key gets one of its
@@ -13,22 +14,34 @@ const codes = {
 } as const;
 
 // A WebSocket as a room sees it.
-export const socketPeer = (socket: WebSocket): Peer => ({
-  send: (data, sent) => {
-    // On a connection that is closing, `ws` calls back with an error, which says all there is.
-    socket.send(data, () => sent?.());
-  },
-  unsent: () => socket.bufferedAmount,
-  pause: () => {
-    socket.pause();
-  },
-  resume: () => {
-    socket.resume();
-  },
-  end: (why) => {
-    socket.close(codes[why], why);
-  },
-  cut: () => {
+export const socketPeer = (socket: WebSocket, outbox: Outbox): Peer => {
+  const cut = (): void => {
+    outbox.close();
     socket.terminate();
-  },
-});
+  };
+  return {
+    send: (data, gone, from) => {
+      outbox.send(data, gone, from);
+    },
+    forget: (from) => {
+      outbox.forget(from);
+    },
+    pause: () => {
+      socket.pause();
+    },
+    resume: () => {
+      socket.resume();
+    },
+    end: (why) => {
+      // A goodbye would come after what `ws` holds already, and `ws` waits 30 seconds for the
+      // answer. Somebody who does not read gives none.
+      if (outbox.isHolding) {
+        cut();
+        return;
+      }
+      outbox.close();
+      socket.close(codes[why], why);
+    },
+    cut,
+  };
+};

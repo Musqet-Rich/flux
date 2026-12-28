@@ -1,84 +1,9 @@
-import { guestFrame, limits } from '@flux/protocol';
+import { limits } from '@flux/protocol';
 import { expect, test } from 'vitest';
 
-import type { GuestJoin, Member, Rooms, RoomsOptions } from './create-rooms.ts';
+import { addGuest, addHost, fakePeer, frame, memberOf, numbers } from '../test/fake-rooms.ts';
+import type { GuestJoin } from './create-rooms.ts';
 import { createRooms } from './create-rooms.ts';
-import type { Peer } from './peer.ts';
-
-// The rules of a room without sockets. What a peer is sent or told is written down in `got`.
-
-const numbers: RoomsOptions = {
-  guests: 3,
-  guestsPerAddress: 2,
-  unsentToGuest: 100,
-  unsentFromGuest: 100,
-};
-
-interface FakePeer extends Peer {
-  got: unknown[];
-  // Calls back for everything sent so far.
-  flush: () => void;
-  // What `unsent` says.
-  backlog: number;
-}
-
-const fakePeer = (): FakePeer => {
-  const got: unknown[] = [];
-  let waiting: (() => void)[] = [];
-  const peer: FakePeer = {
-    got,
-    backlog: 0,
-    flush: () => {
-      for (const sent of waiting) sent();
-      waiting = [];
-    },
-    send: (data, sent) => {
-      got.push(typeof data === 'string' ? JSON.parse(data) : [...data]);
-      if (sent !== undefined) waiting.push(sent);
-    },
-    unsent: () => peer.backlog,
-    pause: () => {
-      got.push('pause');
-    },
-    resume: () => {
-      got.push('resume');
-    },
-    end: (why) => {
-      got.push(why);
-    },
-    cut: () => {
-      got.push('cut');
-    },
-  };
-  return peer;
-};
-
-const memberOf = (join: GuestJoin): Member => {
-  if (!join.ok) throw new TypeError(join.error);
-  return join.member;
-};
-
-interface Guest {
-  peer: FakePeer;
-  member: Member;
-}
-
-const addGuest = (rooms: Rooms, address = 'a', room = 'room'): Guest => {
-  const peer = fakePeer();
-  const member = memberOf(rooms.joinGuest(room, address, peer));
-  peer.got.length = 0;
-  return { peer, member };
-};
-
-const addHost = (rooms: Rooms, room = 'room'): Guest => {
-  const peer = fakePeer();
-  const member = rooms.joinHost(room, peer);
-  peer.got.length = 0;
-  return { peer, member };
-};
-
-const frame = (guest: number, ...sealed: number[]): Uint8Array<ArrayBuffer> =>
-  guestFrame.write({ guest, sealed: new Uint8Array(sealed) });
 
 test('a guest is told at once that there is no host, and later that one came and left', () => {
   const rooms = createRooms(numbers);
@@ -203,38 +128,24 @@ test('a room holds so many guests, and so many from one address', () => {
   expect(join('a').ok).toBe(true);
 });
 
-test('a guest that does not read is cut off, and the others are not', () => {
+test('a guest that was dropped reaches the host no more', () => {
   const rooms = createRooms(numbers);
   const host = addHost(rooms);
-  const [slow, other] = [addGuest(rooms), addGuest(rooms)];
+  const guest = addGuest(rooms);
+  host.member.drop(1);
   host.peer.got.length = 0;
-  slow.peer.backlog = 98;
-  host.member.receive(frame(1, 1, 2));
-  expect(slow.peer.got).toEqual([[1, 2]]);
-  slow.peer.backlog = 99;
-  host.member.receive(frame(1, 1, 2));
-  host.member.receive(frame(2, 3));
-  expect(slow.peer.got).toEqual([[1, 2], 'cut']);
-  expect(host.peer.got).toEqual([{ type: 'guest_left', guest: 1 }]);
-  expect(other.peer.got).toEqual([[3]]);
+  expect(guest.member.receive(new Uint8Array([7]))).toBeUndefined();
+  expect(host.peer.got).toEqual([]);
 });
 
-test('a guest that sends faster than the host reads has to wait, and only that one', () => {
+test('a host that takes over an otherwise empty room is found there', () => {
   const rooms = createRooms(numbers);
-  const host = addHost(rooms);
-  const [fast, other] = [addGuest(rooms), addGuest(rooms)];
-  fast.member.receive(new Uint8Array(100));
-  expect(fast.peer.got).toEqual([]);
-  fast.member.receive(new Uint8Array(1));
-  other.member.receive(new Uint8Array(1));
-  expect(fast.peer.got).toEqual(['pause']);
-  expect(other.peer.got).toEqual([]);
-  host.peer.flush();
-  expect(fast.peer.got.at(-1)).toBe('resume');
-  // Everything has gone, so it starts from nothing again.
-  fast.peer.got.length = 0;
-  fast.member.receive(new Uint8Array(100));
-  expect(fast.peer.got).toEqual([]);
+  const old = addHost(rooms);
+  addHost(rooms);
+  old.member.leave();
+  const guest = fakePeer();
+  rooms.joinGuest('room', 'a', guest);
+  expect(guest.got).toEqual([{ ok: true }]);
 });
 
 test('an empty room is forgotten', () => {

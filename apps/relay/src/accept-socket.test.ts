@@ -1,18 +1,28 @@
 import { guestFrame, limits } from '@flux/protocol';
+import { once } from 'node:events';
 import type { Socket } from 'node:net';
+import { setImmediate } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 
-import { relayClient } from '../test/relay-client.ts';
+import type { Client } from '../test/relay-client.ts';
+import { otherRoom, relayClient } from '../test/relay-client.ts';
 import { startRelay } from '../test/start-relay.ts';
 
 // Connections that are dead, slow or too fast, through the real relay with real WebSockets.
 
-const readBytes = async (socket: Socket, atLeast: number): Promise<void> => {
+const readBytes = async (socket: Socket, atLeast: number): Promise<number> => {
   let bytes = 0;
   for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
     bytes += (chunk as Buffer).length;
-    if (bytes >= atLeast) return;
+    if (bytes >= atLeast) return bytes;
   }
+  throw new TypeError('closed too early');
+};
+
+// The next frame of one byte. What comes before it is left out.
+const untilTiny = async (host: Client): Promise<unknown> => {
+  const message = await host.next();
+  return message instanceof Uint8Array && message.length === 5 ? message : untilTiny(host);
 };
 
 test('one that answers no ping is closed, and one that does is not', async () => {
@@ -64,7 +74,92 @@ test('a guest that waits for a host goes on when that host breaks off', async ()
   const next = await relayClient.host(port);
   expect(await next.next()).toBe('{"type":"guest_joined","guest":1}');
   guest.send(new Uint8Array([1]));
-  let last = await next.next();
-  while ((last as Uint8Array).length > 5) last = await next.next(); // oxlint-disable-line no-await-in-loop -- one after the other
+  const last = await untilTiny(next);
   expect(last).toEqual(new Uint8Array([0, 0, 0, 1, 1]));
+});
+
+test('a guest whose data waits for a sleeping host goes on as soon as the box is back', async () => {
+  const port = await startRelay();
+  // Connected, and reads nothing.
+  const asleep = await relayClient.bare(port, 'host');
+  const guest = await relayClient.guest(port);
+  for (let sent = 0; sent < 30; sent += 1) guest.send(new Uint8Array(limits.frame));
+  guest.send(new Uint8Array([1]));
+  const host = await relayClient.host(port);
+  expect(await guest.next()).toBe('{"type":"host_left"}');
+  expect(await guest.next()).toBe('{"type":"host_joined"}');
+  // Without the fix this takes the 30 seconds that `ws` waits for the old host's goodbye.
+  const last = await untilTiny(host);
+  expect(last).toEqual(new Uint8Array([0, 0, 0, 1, 1]));
+  asleep.destroy();
+});
+
+test('tiny frames that nobody reads end the connection of the guest, both ways', async () => {
+  const port = await startRelay();
+  const asleep = await relayClient.bare(port, 'host');
+  const sender = await relayClient.bare(port, 'guest');
+  const tiny = Buffer.from([0x82, 0x81, 0, 0, 0, 0, 7]);
+  sender.write(Buffer.concat(Array.from({ length: 600_000 }, () => tiny)));
+  sender.resume();
+  // Not `once`: that one fails on the error of writing to a closed connection.
+  await new Promise((resolve) => {
+    sender.once('close', resolve);
+  });
+  asleep.destroy();
+
+  const host = await relayClient.host(port, otherRoom);
+  const reader = await relayClient.bare(port, 'guest', otherRoom);
+  const joined = JSON.parse(String(await host.next())) as { guest: number };
+  const sealed = new Uint8Array([7]);
+  // What the system takes at once does not wait in the relay, so that is filled up first.
+  for (const size of [limits.frame, limits.frame, limits.frame, limits.frame, limits.frame]) {
+    host.send(guestFrame.write({ guest: joined.guest, sealed: new Uint8Array(size) }));
+  }
+  const frame = guestFrame.write({ guest: joined.guest, sealed });
+  for (let sent = 0; sent < 20_000; sent += 1) host.send(frame);
+  expect(await host.next()).toBe(`{"type":"guest_left","guest":${joined.guest}}`);
+  reader.destroy();
+});
+
+test('a guest that takes nothing is closed, whatever it says', async () => {
+  const port = await startRelay({ pingMs: 20, silentMs: 400 });
+  const host = await relayClient.host(port);
+  const guest = await relayClient.bare(port, 'guest');
+  await host.next();
+  for (let sent = 0; sent < 6; sent += 1) {
+    host.send(guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) }));
+  }
+  const text = Buffer.from([0x81, 0x82, 0, 0, 0, 0, 0x7b, 0x7d]);
+  const left = host.next().then((message) => {
+    guest.destroy();
+    return message;
+  });
+  while (!guest.destroyed) {
+    guest.write(text);
+    await setImmediate(); // oxlint-disable-line no-await-in-loop -- until it is closed
+  }
+  expect(await left).toBe('{"type":"guest_left","guest":1}');
+});
+
+test('a guest that reads slowly but steadily stays, longer than silence would take', async () => {
+  const port = await startRelay({ pingMs: 20, silentMs: 500 });
+  const host = await relayClient.host(port);
+  const slow = await relayClient.bare(port, 'guest');
+  // This one is the clock: it hears the pings and answers none, so it is closed after 500 ms.
+  const clock = await relayClient.bare(port, 'guest', otherRoom);
+  await host.next();
+  const frames = 7;
+  for (let sent = 0; sent < frames; sent += 1) {
+    host.send(guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) }));
+  }
+  let bytes = 0;
+  clock.resume();
+  while (!clock.destroyed) {
+    bytes += await readBytes(slow, 200_000); // oxlint-disable-line no-await-in-loop -- step by step
+    await Promise.race([once(clock, 'data'), once(clock, 'close')]); // oxlint-disable-line no-await-in-loop -- one step each ping
+  }
+  expect(bytes).toBeLessThan(frames * limits.frame);
+  // Neither has answered a ping. The slow one came first, and is still there.
+  await readBytes(slow, frames * limits.frame - bytes);
+  slow.destroy();
 });

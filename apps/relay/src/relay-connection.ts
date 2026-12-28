@@ -26,10 +26,23 @@ type Stage =
 export class RelayConnection {
   #stage: Stage = { is: 'new' };
   readonly #options: ConnectionOptions;
+  // What the room gets. When the room ends the connection, nothing more may come from it either,
+  // however long the other side takes to close.
+  readonly #member: Peer;
   readonly #tooLate: NodeJS.Timeout;
 
   constructor(options: ConnectionOptions) {
     this.#options = options;
+    this.#member = {
+      ...options.peer,
+      end: (why) => {
+        this.#end(why);
+      },
+      cut: () => {
+        this.onClose();
+        options.peer.cut();
+      },
+    };
     this.#tooLate = setTimeout(() => {
       this.#end('refused');
     }, options.joinMs);
@@ -60,7 +73,7 @@ export class RelayConnection {
     } else if (stage.is === 'joined' && message.type === 'drop') stage.member.drop(message.guest);
   }
 
-  // Out of the room at once, however long the other side takes to close.
+  // Out of the room at once.
   onClose(): void {
     clearTimeout(this.#tooLate);
     const stage = this.#stage;
@@ -91,8 +104,8 @@ export class RelayConnection {
   }
 
   #joinAsGuest(): void {
-    const { rooms, room, address, peer } = this.#options;
-    const result = rooms.joinGuest(room, address, peer);
+    const { rooms, room, address } = this.#options;
+    const result = rooms.joinGuest(room, address, this.#member);
     if (result.ok) this.#enter(result.member);
     else this.#refuse(result.error);
   }
@@ -111,10 +124,10 @@ export class RelayConnection {
 
   // One attempt per connection.
   async #takeProof(question: HostQuestion, proof: string): Promise<void> {
-    const { rooms, room, peer } = this.#options;
+    const { rooms, room } = this.#options;
     const isRight = await this.#check(question.check(proof));
     if (this.#isOver()) return;
-    if (isRight === true) this.#enter(rooms.joinHost(room, peer));
+    if (isRight === true) this.#enter(rooms.joinHost(room, this.#member));
     else this.#refuse('bad_proof');
   }
 
