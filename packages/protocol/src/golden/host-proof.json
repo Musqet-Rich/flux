@@ -1,0 +1,23 @@
+{
+  "about": "Frozen at 3.0. Worked out by a separate program from docs/design, not by the code under test. An example may be added. One that is here never changes: if a test fails on one, the code is wrong. The private keys are the published examples of RFC 7748, section 6.1, so nothing here is a secret.",
+  "examples": [
+    {
+      "name": "the example keys of RFC 7748, section 6.1",
+      "hostSaved": "MC4CAQAwBQYDK2VuBCIEIHcHbQpzGKV9PBbBclGyZkXfTC-H68CZKrF3-6UduSwq",
+      "hostKey": "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+      "room": "MAyclgO5Kks57TlYv5JAEU",
+      "relaySaved": "MC4CAQAwBQYDK2VuBCIEIF2rCH5iSopLeeF_i4OADuZvO7EpJhi2_Rwviyf_iODr",
+      "prove": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08",
+      "proof, secrets-allow": "TY4BhA902DnFfkb5L7R9ph1SMUagaACG30lnT1OnS40"
+    },
+    {
+      "name": "the same two keys the other way round",
+      "hostSaved": "MC4CAQAwBQYDK2VuBCIEIF2rCH5iSopLeeF_i4OADuZvO7EpJhi2_Rwviyf_iODr",
+      "hostKey": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08",
+      "room": "815WFhYKML88bnn6c8V21A",
+      "relaySaved": "MC4CAQAwBQYDK2VuBCIEIHcHbQpzGKV9PBbBclGyZkXfTC-H68CZKrF3-6UduSwq",
+      "prove": "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+      "proof, secrets-allow": "P8KO10jHks6pK7TlxHZW4xJQYHc3ww-gefeMxr_PCt4"
+    }
+  ]
+}
