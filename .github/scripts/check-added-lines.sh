@@ -2,51 +2,51 @@
 # Enforce the engineering.md rules that live on a diff or on a file's shape, not
 # in a linter's rule set (oxlint 1.80 has no no-restricted-syntax and no rule for
 # export/filename agreement), so they hold for every file type and not only the
-# .ts/.vue files oxlint sees. Added lines:
+# .ts/.tsx files oxlint sees. Added lines:
 #   1. "No TODO without an issue reference": an added line containing the word
 #      TODO, FIXME or XXX (upper case) must also contain `#<number>` on the same
-#      line. (oxlint bans the markers outright in .ts/.vue; this is the wider
+#      line. (oxlint bans the markers outright in .ts/.tsx; this is the wider
 #      net for everything else and keeps the wording of the rule.)
-#   2. "No commented-out code": an added `//` comment line in a .ts/.js/.vue/.css
+#   2. "No commented-out code": an added `//` comment line in a .ts/.tsx/.js/.css
 #      file whose text is shaped like a statement (ends in `;`, `{` or `})`, or
 #      starts with import/export/const/let/return/if (/for (/await) fails.
-#   4. "No decorators": an added .ts line starting with `@name` fails. tsconfig
+#   4. "No decorators": an added .ts/.tsx line starting with `@name` fails. tsconfig
 #      erasableSyntaxOnly does not cover decorators and Node type stripping
 #      rejects them at runtime.
-#   5. "No `function` declarations or expressions": an added .ts/.vue line with
+#   5. "No `function` declarations or expressions": an added .ts/.tsx line with
 #      a `function (` / `function name(` keyword fails (oxlint func-style only
 #      sees declarations). A generator or real-`this` case carries `rules-allow`
 #      and a comment saying why.
 #   6. "Throw Error subclasses defined in the package": an added
-#      `throw new Error(` in non-test .ts/.vue fails.
+#      `throw new Error(` in non-test .ts/.tsx fails.
 #   7. "No sleeps; await the thing": an added `setTimeout(` / `setInterval(` in
-#      a *.test.ts fails (oxlint's globals rule is bypassed by a cast).
+#      a *.test.ts(x) fails (oxlint's globals rule is bypassed by a cast).
+#  11. "No `.only`, `.skip` or `.todo`": an added line in a *.test.ts(x) using
+#      one of them fails, in either runner's form.
 # Touched files, on the new side:
 #   3. "A file over 300 lines is a smell; over 500 is a review blocker": any
-#      source file touched by the change that is over 500 lines fails (.ts .js
-#      .vue .css .sh .yml). A file ADDED by the change fails at 300: a new file
+#      source file touched by the change that is over 500 lines fails (.ts .tsx .js
+#      .css .sh .yml). A file ADDED by the change fails at 300: a new file
 #      is born at the size we want, so the smell is a blocker for it; a file
 #      that already existed and grows past 300 prints a warning, so a one-line
 #      fix to an existing large file is not held hostage to a split. Fixtures (`test/fixtures/`),
 #      `*.json`, lockfiles and Markdown are exempt: data and prose, not code.
-#      oxlint `max-lines` holds the same limit for .ts/.vue; this also covers
+#      oxlint `max-lines` holds the same limit for .ts/.tsx; this also covers
 #      the files it does not lint.
 #   8. "One primary export per file, named the same as the file": a touched
-#      .ts file (not a test, not index.ts, not *.config.ts, not *.d.ts) with
+#      .ts/.tsx file (not a test, not index.ts, not *.config.ts, not *.d.ts) with
 #      more than one `export const|let|function|class` fails, and with exactly
 #      one, the exported name must equal the file name (case and dashes
 #      ignored: `two-exports.ts` exports `twoExports`, `session-supervisor.ts`
 #      may export `SessionSupervisor`). Type exports are secondaries and free.
-#   9. Composables are `apps/pwa/src/composables/useThing.ts`: any other .ts
-#      name in that directory fails.
-#  10. Vue SFCs: every `<script>` block is `<script setup lang="ts">`, no
-#      `defineComponent(`, no `this` in the script, every `<style>` is scoped.
-#      "Templates stay dumb" and "colours come from custom properties" are
-#      judgement calls left to review (engineering.md § What the tooling enforces).
-#  11. packages/protocol: every `thing.ts` under src has `thing.test.ts` next
+#   9. Hooks are `apps/app/src/hooks/useThing.ts`: any other .ts name in that
+#      directory fails.
+#  10. packages/protocol: every `thing.ts` under src has `thing.test.ts` next
 #      to it and every test file sits next to its module (so `.spec.ts` and
 #      `__tests__/` are refused); a module a test never imports would otherwise
 #      never appear in the coverage table and the 100% gate could not see it.
+# A renamed file counts as added (`--no-renames`): git would otherwise report it
+# as neither added nor modified and its new lines would go unread.
 # A line carrying the marker `rules-allow` is skipped (visible in review).
 #
 #   check-added-lines.sh --staged        HEAD vs the index (pre-commit hook)
@@ -90,7 +90,7 @@ report() { echo "check-added-lines: $1:" >&2; printf '%s\n' "$2" | cut -c1-120 |
 
 # --- 1 and 2: added lines, tagged path:line:text (same shape as check-secrets).
 # shellcheck disable=SC2086
-added=$(git diff --no-color --no-ext-diff --no-textconv --diff-filter=AM -U0 $diff_args -- . $exclude \
+added=$(git diff --no-color --no-ext-diff --no-textconv --no-renames --diff-filter=AM -U0 $diff_args -- . $exclude \
   | awk '
     /^\+\+\+ b\// { file = substr($0, 7); next }
     /^@@/ { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); line = n + 0; next }
@@ -107,7 +107,7 @@ if [ -n "$added" ]; then
   # shapes; a body with a URL is prose.
   code_like='^(import[[:space:]]|export[[:space:]]|const[[:space:]]|let[[:space:]]|var[[:space:]]|return([[:space:]]|;)|if[[:space:]]?\\(|for[[:space:]]?\\(|while[[:space:]]?\\(|await[[:space:]]|[[:alnum:]_.)]+;$|.*[{]$|.*[}]\\)?;?$)'
   commented=$(printf '%s\n' "$added" \
-    | grep -E '^[^:]+\.(ts|mts|js|mjs|vue|css):[0-9]+:' \
+    | grep -E '^[^:]+\.(ts|tsx|mts|js|mjs|css):[0-9]+:' \
     | awk -F: -v re="$code_like" '{
         path = $1; text = substr($0, length($1) + length($2) + 3);
         sub(/^[[:space:]]+/, "", text);
@@ -118,15 +118,14 @@ if [ -n "$added" ]; then
       }' || true)
   [ -z "$commented" ] || report "commented-out code (docs/engineering.md § Code style: delete it, git has it)" "$commented"
 
-  # --- 4 to 7: syntax shapes on added .ts/.vue lines. Comment lines (`//`, `*`)
+  # --- 4 to 7, 11: syntax shapes on added .ts/.tsx lines. Comment lines (`//`, `*`)
   # are skipped so prose can mention the keyword.
-  code=$(printf '%s\n' "$added" | grep -E '^[^:]+\.(ts|mts|vue):[0-9]+:' \
+  code=$(printf '%s\n' "$added" | grep -E '^[^:]+\.(ts|tsx|mts):[0-9]+:' \
     | { grep -E -v '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)' || true; })
-  ts_code=$(printf '%s\n' "$code" | { grep -E '^[^:]+\.(ts|mts):[0-9]+:' || true; })
-  prod_code=$(printf '%s\n' "$code" | { grep -E -v '^([^:]*/)?test/|^[^:]+\.test\.ts:' || true; })
-  test_code=$(printf '%s\n' "$code" | { grep -E '^[^:]+\.test\.ts:' || true; })
+  prod_code=$(printf '%s\n' "$code" | { grep -E -v '^([^:]*/)?test/|^[^:]+\.test\.tsx?:' || true; })
+  test_code=$(printf '%s\n' "$code" | { grep -E '^[^:]+\.test\.tsx?:' || true; })
 
-  decorators=$(printf '%s\n' "$ts_code" | { grep -E '^[^:]+:[0-9]+:[[:space:]]*@[A-Za-z_$]' || true; })
+  decorators=$(printf '%s\n' "$code" | { grep -E '^[^:]+:[0-9]+:[[:space:]]*@[A-Za-z_$]' || true; })
   [ -z "$decorators" ] || report "decorator (docs/engineering.md § TypeScript: no decorators; Node type stripping cannot run them)" "$decorators"
 
   functions=$(printf '%s\n' "$code" \
@@ -137,16 +136,21 @@ if [ -n "$added" ]; then
   [ -z "$plain_throw" ] || report "throw new Error (docs/engineering.md § TypeScript: throw an Error subclass defined in the package)" "$plain_throw"
 
   sleeps=$(printf '%s\n' "$test_code" | { grep -E '(^|[^[:alnum:]_$])(setTimeout|setInterval)[[:space:]]*\(' || true; })
+  # A skipped test passes both runners, and oxlint's rule sees Vitest's tests only. The second
+  # half is node:test's option form, `{ skip: true }`.
+  unrun=$(printf '%s\n' "$test_code" | { grep -E "\.(skip|only|todo)[[:space:]]*[.(]|(^|[^[:alnum:]_\$])(skip|only|todo):[[:space:]]*(true|['\"\`])" || true; })
+  [ -z "$unrun" ] || report "a test that does not run, or keeps others from running (docs/engineering.md § Testing: no .only, .skip or .todo)" "$unrun"
+
   [ -z "$sleeps" ] || report "timer in a test (docs/engineering.md § Testing: no sleeps; await the thing, or vi.useFakeTimers)" "$sleeps"
 fi
 
-# --- 3, 8, 9, 10: touched source files on the new side.
+# --- 3, 8, 9: touched source files on the new side.
 # shellcheck disable=SC2086
-files=$(git diff --name-only --diff-filter=AM $diff_args -- . $exclude \
-  | grep -E '\.(ts|mts|js|mjs|vue|css|sh|ya?ml)$' \
+files=$(git diff --no-renames --name-only --diff-filter=AM $diff_args -- . $exclude \
+  | grep -E '\.(ts|tsx|mts|js|mjs|css|sh|ya?ml)$' \
   | grep -v -E '(^|/)test/fixtures/|(^|/)pnpm-lock\.yaml$' || true)
 # shellcheck disable=SC2086
-new_files=$(git diff --name-only --diff-filter=A $diff_args -- . $exclude || true)
+new_files=$(git diff --no-renames --name-only --diff-filter=A $diff_args -- . $exclude || true)
 for f in $files; do
   n=$(show "$f" | wc -l | tr -d ' ')
   if [ "$n" -gt "$max_lines" ]; then
@@ -160,16 +164,16 @@ for f in $files; do
   fi
 
   case "$f" in
-    apps/pwa/src/composables/*.ts)
+    apps/app/src/hooks/*.ts)
       case "$(basename "$f")" in
         use[A-Z]*.ts) ;;
-        *) echo "check-added-lines: $f: composables are src/composables/useThing.ts (docs/engineering.md § Vue)" >&2; status=1 ;;
+        *) echo "check-added-lines: $f: hooks are src/hooks/useThing.ts (docs/engineering.md § React)" >&2; status=1 ;;
       esac ;;
   esac
 
   case "$f" in
-    *.test.ts|*/test/*|*.d.ts|*.config.ts|*.config.mts|*/index.ts|index.ts) ;;
-    *.ts|*.mts)
+    *.test.ts|*.test.tsx|*/test/*|*.d.ts|*.config.ts|*.config.mts|*/index.ts|index.ts) ;;
+    *.ts|*.tsx|*.mts)
       exports=$(show "$f" | grep -v 'rules-allow' \
         | { grep -E -o '^export[[:space:]]+(async[[:space:]]+)?(const|let|var|function\*?|class|abstract[[:space:]]+class)[[:space:]]+[A-Za-z_$][A-Za-z0-9_$]*' || true; } \
         | awk '{ print $NF }')
@@ -187,32 +191,9 @@ for f in $files; do
         fi
       fi ;;
   esac
-
-  case "$f" in
-    *.vue)
-      vue=$(show "$f" | awk '
-        /rules-allow/ { next }
-        /<script([[:space:]>]|$)/ {
-          if ($0 !~ /<script setup lang="ts"([[:space:]>])/) print "script block is not <script setup lang=\"ts\"> (Composition API only, TypeScript only)";
-          in_script = 1
-        }
-        /<\/script>/ { in_script = 0 }
-        /<style([[:space:]>]|$)/ {
-          if ($0 !~ /<style[^>]*[[:space:]]scoped([[:space:]>=])/) print "style block is not scoped";
-          in_style = 1
-        }
-        /<\/style>/ { in_style = 0 }
-        /defineComponent[[:space:]]*\(/ { print "defineComponent(): Options API / mixins are banned" }
-        in_script {
-          line = $0; sub(/\/\/.*/, "", line);
-          if (line ~ /(^|[^[:alnum:]_$.\047"])this([^[:alnum:]_$\047"]|$)/) print "`this` in script (line " NR ")"
-        }
-      ')
-      [ -z "$vue" ] || report "$f (docs/engineering.md § Vue)" "$vue" ;;
-  esac
 done
 
-# --- 11: protocol modules and tests are siblings, on the whole new-side tree.
+# --- 10: protocol modules and tests are siblings, on the whole new-side tree.
 protocol=$(tree packages/protocol/src | { grep -E '\.ts$' || true; } | { grep -v -E '\.d\.ts$' || true; })
 if [ -n "$protocol" ]; then
   siblings=$(printf '%s\n' "$protocol" | awk '
@@ -229,6 +210,6 @@ fi
 
 if [ "$status" -eq 0 ]; then
   count=$(printf '%s\n' "$added" | sed '/^$/d' | wc -l | tr -d ' ')
-  echo "check-added-lines: $count added line(s) checked; no TODO without issue, commented-out code, decorator, function keyword, plain Error, test timer, oversize file, multi-export file, misnamed export, non-setup SFC, unscoped style or unpaired protocol module"
+  echo "check-added-lines: $count added line(s) checked; no TODO without issue, commented-out code, decorator, function keyword, plain Error, test timer, skipped test, oversize file, multi-export file, misnamed export or unpaired protocol module"
 fi
 exit $status

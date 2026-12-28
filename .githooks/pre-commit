@@ -8,9 +8,9 @@
 #   5. No added task marker without an issue reference, no commented-out code,
 #      no touched source file over 500 lines, and the syntax and file-shape
 #      rules oxlint has no rule for: decorators, `function`, plain `Error`,
-#      timers in tests, one export named after the file, composable names,
-#      SFC script/style shape, colour literals, protocol test siblings
-#      (engineering.md § TypeScript, § Code style, § Vue, § Testing).
+#      timers in tests, one export named after the file, hook names, protocol
+#      test siblings (engineering.md § TypeScript, § Code style, § React,
+#      § Testing).
 #   6. If package.json, pnpm-workspace.yaml or pnpm-lock.yaml is staged, the
 #      lockfile must already match (`pnpm install --frozen-lockfile
 #      --lockfile-only --offline`), so CI does not fail at install. The

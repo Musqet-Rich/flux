@@ -1,4 +1,3 @@
-// Exchanged in the relay join, in every handshake hello and in the `hello` RPC (protocol.md § 8).
-// Both ends refuse to talk across versions; additive changes do not bump it. Version 2 bound the
-// handshake transcript into key derivation (ADR 0019), so v1 and v2 peers derive different keys.
-export const protocolVersion = 2;
+// The major version of everything Flux sends. Any 3.x talks to any 3.x (docs/design, document 2),
+// so this is also the `v` a relay reads before it knows anything else about a connection.
+export const protocolVersion = 3;

@@ -1,7 +1,7 @@
 {
   // Oxlint config. Rules mirror docs/engineering.md; change that file in the same PR as this one.
   // Type-aware rules run through oxlint-tsgolint and need a tsconfig per package.
-  // Plugins: `eslint` and `oxc` are needed on top of the documented five because func-style,
+  // Plugins: `eslint` and `oxc` are needed on top of the documented ones because func-style,
   // prefer-arrow-callback, max-lines, no-warning-comments, no-restricted-imports (eslint) and
   // no-const-enum (oxc) live there, and `vitest` carries the § Testing bans (no .only/.skip, no
   // snapshots, no mocking) for *.test.ts. `restriction`-category rules chosen: consistent-type-assertions,
@@ -10,7 +10,7 @@
   // no-restricted-imports, no-restricted-properties, import/extensions, no-require-imports,
   // no-const-enum, no-var, eqeqeq, no-eval.
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "oxc", "typescript", "unicorn", "import", "promise", "vue", "vitest"],
+  "plugins": ["eslint", "oxc", "typescript", "unicorn", "import", "promise", "vitest"],
   "options": {
     "typeAware": true
   },
@@ -48,7 +48,7 @@
     "typescript/no-namespace": "error",
     // Enums: oxlint 1.80 has no rule that bans an `enum` declaration and no no-restricted-syntax.
     // The ban is tsconfig `erasableSyntaxOnly` (TS1294), which tsc applies to every .ts in a
-    // package program and vue-tsc applies to .vue script blocks. Lint catches the `const enum`
+    // package program. Lint catches the `const enum`
     // subset and keeps any enum that slips past typecheck well-formed.
     "oxc/no-const-enum": "error",
     "typescript/no-mixed-enums": "error",
@@ -98,7 +98,7 @@
     ],
     // Dependencies (engineering.md § Dependencies): the explicitly rejected list, plus `ws` is
     // server-side only, so its client class is banned everywhere (the type is fine for typing
-    // server-side connections; `WebSocketServer` stays importable in daemon and relay).
+    // server-side connections; `WebSocketServer` stays importable in fluxd and relay).
     "eslint/no-restricted-imports": [
       "error",
       {
@@ -113,8 +113,6 @@
           { "name": "libsodium-wrappers", "message": "Rejected: WebCrypto." },
           { "name": "tweetnacl", "message": "Rejected: WebCrypto." },
           { "name": "monaco-editor", "message": "Rejected: CodeMirror 6 (ADR 0005)." },
-          { "name": "pinia", "message": "Rejected at P1; needs an ADR." },
-          { "name": "vue-router", "message": "Rejected at P1; needs an ADR." },
           { "name": "dotenv", "message": "Rejected: node --env-file." },
           { "name": "lodash", "message": "Rejected: platform has it." },
           { "name": "lodash-es", "message": "Rejected: platform has it." },
@@ -150,7 +148,7 @@
     "import/extensions": [
       "error",
       "ignorePackages",
-      { "ts": "always", "mts": "always", "vue": "always", "css": "always", "json": "always" }
+      { "ts": "always", "mts": "always", "css": "always", "json": "always" }
     ],
     "unicorn/prefer-node-protocol": "error",
     "unicorn/filename-case": ["error", { "case": "kebabCase" }],
@@ -184,20 +182,20 @@
     "promise/no-multiple-resolved": "error",
     "promise/valid-params": "error",
     "promise/prefer-catch": "error",
-    "promise/spec-only": "error",
-    // Vue (engineering.md § Vue)
-    "vue/define-props-declaration": ["error", "type-based"],
-    "vue/define-emits-declaration": ["error", "type-based"],
-    "vue/require-typed-ref": "error",
-    "vue/no-export-in-script-setup": "error",
-    "vue/prefer-import-from-vue": "error",
-    "vue/no-required-prop-with-default": "error"
+    "promise/spec-only": "error"
   },
   "overrides": [
     {
-      // Composables are `src/composables/useThing.ts` (engineering.md § Vue): the one camelCase
-      // exception to kebab-case filenames. `use*` only, so a helper dropped in here stays kebab-case.
-      "files": ["apps/pwa/src/composables/use*.ts", "apps/pwa/src/composables/use*.test.ts"],
+      // React components are `PascalCase.tsx` (engineering.md § React).
+      "files": ["**/*.tsx"],
+      "rules": {
+        "unicorn/filename-case": ["error", { "case": "pascalCase" }]
+      }
+    },
+    {
+      // Hooks are `src/hooks/useThing.ts` (engineering.md § React): the one camelCase exception.
+      // `use*` only, so a helper dropped in here stays kebab-case.
+      "files": ["apps/app/src/hooks/use*.ts", "apps/app/src/hooks/use*.test.ts"],
       "rules": {
         "unicorn/filename-case": ["error", { "case": "camelCase" }]
       }
@@ -205,23 +203,15 @@
     {
       // Browser code and the zero-dependency protocol package: no Node built-ins. `ws` itself is
       // absent from their package.json, so tsc and the bundler reject a bare `ws` import there.
-      "files": ["apps/pwa/**", "packages/protocol/**"],
+      "files": ["apps/app/**", "packages/protocol/**"],
       "rules": {
         "import/no-nodejs-modules": "error"
       }
     },
     {
-      // SFCs are the one place a default export is the module contract; components are PascalCase.
-      "files": ["**/*.vue"],
-      "rules": {
-        "import/no-default-export": "off",
-        "unicorn/filename-case": ["error", { "case": "pascalCase" }]
-      }
-    },
-    {
       // Tool config files (vite, vitest, tsdown) export a default by convention, and run under
       // Node at build time, not in the browser: the no-nodejs-modules ban above is for browser
-      // source, so a config file may read `node:fs` (e.g. the root package.json version stamp).
+      // source, so a config file may read `node:fs`.
       "files": ["**/*.config.ts", "**/*.config.mts", "**/*.config.js", "**/*.config.mjs"],
       "rules": {
         "import/no-default-export": "off",
@@ -236,7 +226,7 @@
       // deterministic (no Math.random / Date.now; fake timers if time matters). Real timers
       // (`setTimeout`) are the "sleep" the rules forbid; check-added-lines.sh also greps for them
       // because a cast can bypass a globals rule.
-      "files": ["**/*.test.ts", "**/test/**"],
+      "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
       "rules": {
         // The secret scanner's `secrets-allow` marker must sit on the flagged line, and test
         // vectors are where that happens; a trailing comment is the only way to carry it.

@@ -12,10 +12,10 @@ git init -q -b main .
 git config user.email test@example.invalid
 git config user.name test
 git config commit.gpgsign false
-mkdir -p .github/scripts src docs test/fixtures src/comp src/styles apps/pwa/src/composables \
-  apps/pwa/src/styles packages/protocol/src/__tests__
+mkdir -p .github/scripts src docs test/fixtures src/comp apps/app/src/hooks \
+  packages/protocol/src/__tests__
 # `run` cleans untracked files, so directories the cases write into are kept in the baseline.
-for d in src/comp src/styles apps/pwa/src/composables apps/pwa/src/styles packages/protocol/src/__tests__; do
+for d in src/comp apps/app/src/hooks packages/protocol/src/__tests__; do
   : >"$d/.gitkeep"
 done
 printf '# scanner\n' >.github/scripts/check-added-lines.sh
@@ -147,8 +147,23 @@ run ok  'decorator mentioned in a comment'
 printf ' * @param x the input\n' >>src/a.ts
 run ok  'JSDoc tag is not a decorator'
 
-printf '<template>\n  <button\n    @click="go"\n  >x</button>\n</template>\n' >src/comp/Btn.vue
-run ok  'Vue event shorthand @click is not a decorator'
+printf '  @dec\n  method(): void {}\n' >src/comp/Btn.tsx
+run bad 'decorator in a .tsx file'
+
+printf '// const old = parse(input);\n' >src/comp/Btn.tsx
+run bad 'commented-out code in a .tsx file'
+
+printf 'export const Btn = function (): number { return 1; };\n' >src/comp/Btn.tsx
+run bad 'function expression in a .tsx file'
+
+printf 'export const Other = (): number => 1;\n' >src/comp/Btn.tsx
+run bad 'a component not named after its .tsx file'
+
+printf 'export const Btn = (): number => 1;\n' >src/comp/Btn.tsx
+run ok  'a well-formed component'
+
+printf 'await new Promise<void>((resolve) => { setTimeout(resolve, 5); });\n' >src/comp/Btn.test.tsx
+run bad 'setTimeout in a .test.tsx'
 
 printf 'const funcExpr = function (): number { return 1; };\n' >>src/a.ts
 run bad 'function expression assigned to a const'
@@ -183,10 +198,26 @@ run bad 'setTimeout reached through a cast in a test'
 printf "await new Promise<void>((resolve) => { setInterval(resolve, 5); });\n" >src/a.test.ts
 run bad 'setInterval in a test'
 
+for shape in "test.skip('x', () => {});" "await test.only('x', () => {});" "test.todo('x');" \
+  "t.skip('later');" "test.skip.each([1])('x', () => {});" "test('x', { skip: true }, () => {});" \
+  "  todo: 'later',"; do
+  printf '%s\n' "$shape" >src/a.test.ts
+  run bad "a test that does not run: $shape"
+done
+
+printf 'const page = rows.skip(3);\n' >>src/a.ts
+run ok  '.skip( outside a test file'
+
+printf "expect(text).toBe('skip: true');\nexpect(only).toBe(1);\n" >src/a.test.ts
+run bad 'the option form inside a string is still refused (use rules-allow)'
+
+printf 'expect(options.skip).toBe(only);\n' >src/a.test.ts
+run ok  'a field called skip'
+
 printf 'setTimeout(() => tick(), 10);\n' >>src/a.ts
 run ok  'setTimeout in production code is not a sleep'
 
-# --- 8 and 9: one primary export named after the file; composable names.
+# --- 8 and 9: one primary export named after the file; hook names.
 printf 'export const twoExports = 1;\nexport const other = 2;\n' >src/two-exports.ts
 run bad 'two value exports in one file'
 
@@ -208,77 +239,19 @@ run ok  'test files are exempt from the export rule'
 printf 'export interface A { a: number }\nexport interface B { b: number }\n' >src/types.ts
 run ok  'a types-only file has no primary export to name'
 
-printf 'export const useCounterThing = (): number => 1;\n' >apps/pwa/src/composables/audit-counter-thing.ts
-run bad 'composable file not named useThing.ts'
+printf 'export const useCounterThing = (): number => 1;\n' >apps/app/src/hooks/audit-counter-thing.ts
+run bad 'hook file not named useThing.ts'
 
-printf 'export const useTwo = (): number => 1;\nexport const useOther = (): number => 2;\n' >apps/pwa/src/composables/useAuditTwo.ts
-run bad 'two composables in one file'
+printf 'export const useTwo = (): number => 1;\nexport const useOther = (): number => 2;\n' >apps/app/src/hooks/useAuditTwo.ts
+run bad 'two hooks in one file'
 
-printf 'export const useCounter = (): number => 1;\n' >apps/pwa/src/composables/useCounter.ts
-run ok  'a well-formed composable'
+printf 'export const useCounter = (): number => 1;\n' >apps/app/src/hooks/useCounter.ts
+run ok  'a well-formed hook'
 
-printf "import { expect, test } from 'vitest';\ntest('x', () => { expect(1).toBe(1); });\n" >apps/pwa/src/composables/useCounter.test.ts
-run ok  'composable test file'
+printf "import { expect, test } from 'vitest';\ntest('x', () => { expect(1).toBe(1); });\n" >apps/app/src/hooks/useCounter.test.ts
+run ok  'hook test file'
 
-# --- 10: Vue SFC shape.
-sfc() { printf '%s\n<template>\n  <p>{{ count }}</p>\n</template>\n%s\n' "$1" "$2" >src/comp/Thing.vue; }
-sfc '<script setup lang="ts">
-import { ref } from "vue";
-const count = ref(0);
-</script>' '<style scoped>
-p { color: var(--fg); }
-</style>'
-run ok  'well-formed SFC'
-
-sfc '<script lang="ts">
-const component = { data(): { count: number } { return { count: 0 }; } };
-export default component;
-</script>' ''
-run bad 'Options API: <script lang="ts"> without setup'
-
-sfc '<script lang="ts">
-import { defineComponent } from "vue";
-export default defineComponent({ data() { return { count: 0 }; } });
-</script>' ''
-run bad 'defineComponent'
-
-sfc '<script setup>
-import { ref } from "vue";
-const count = ref(0);
-</script>' ''
-run bad '<script setup> without lang="ts"'
-
-sfc '<script setup lang="ts">
-const count = typeof this;
-</script>' ''
-run bad '`this` in script setup'
-
-sfc '<script setup lang="ts">
-// this is why the count starts at zero
-const count = 0;
-</script>' ''
-run ok  '`this` in a comment is prose'
-
-sfc '<script setup lang="ts">
-const count = 0;
-</script>' '<style>
-p { color: var(--fg); }
-</style>'
-run bad 'unscoped <style>'
-
-sfc '<script setup lang="ts">
-const count = 0;
-</script>' '<style lang="scss">
-p { color: var(--fg); }
-</style>'
-run bad 'unscoped <style lang>'
-
-sfc '<script setup lang="ts" generic="T extends string">
-const count = 0;
-</script>' ''
-run ok  'generic script setup is still script setup'
-
-# --- 11: protocol modules and tests are siblings.
+# --- 10: protocol modules and tests are siblings.
 printf 'export const frame = 1;\n' >packages/protocol/src/frame.ts
 printf 'export const frame = 1;\n' >packages/protocol/src/frame.test.ts
 run ok  'protocol module with its test beside it'
@@ -298,6 +271,12 @@ printf 'export const frame = 1;\n' >packages/protocol/src/frame.ts
 printf 'export const frame = 1;\n' >packages/protocol/src/frame.test.ts
 printf 'declare const x: number;\n' >packages/protocol/src/env.d.ts
 run ok  'protocol .d.ts needs no test'
+
+# A rename is not a way round the checks.
+lines 40 'const kept = 1;' >src/old-name.ts
+git add -A && git commit -qm 'chore(repo): a file to rename' --no-verify
+git mv src/old-name.ts src/new-name.ts && printf '// TODO tidy this\n' >>src/new-name.ts
+run bad 'TODO added to a file renamed in the same change'
 
 # Range mode and removals.
 printf '// TODO leak\n' >>src/a.ts

@@ -69,8 +69,8 @@ run ok  'hotkey / cacheKey are not the key keyword'
 printf 'if (event.key === "%s") close();\n' Escape >>src/a.ts
 run ok  'key compared, not assigned'
 
-printf '<li v-for="item in items" :key="item.id">{{ item.name }}</li>\n' >src/List.vue
-run ok  'a Vue :key binding is not the key keyword'
+printf '<li :key="item.id">{{ item.name }}</li>\n' >src/list.html
+run ok  'a template :key binding is not the key keyword'
 
 printf "export const s = { password: '%s' };\n" hunter2short >>src/a.ts
 run bad 'generic: password with a 12-char literal (keyword carries the signal)'
@@ -174,8 +174,8 @@ run ok  'the scanner itself is excluded by path'
 printf 'aws = %s%s\n' AKIA "$(rep A 16)" >>.github/scripts/test-secrets.sh
 run ok  'the test file is excluded by path'
 
-mkdir -p apps/daemon/test/fixtures
-printf '{"snapshot":"%s"}\n' "$(rep 0a 20)" >>apps/daemon/test/fixtures/capture.jsonl
+mkdir -p apps/fluxd/test/fixtures
+printf '{"snapshot":"%s"}\n' "$(rep 0a 20)" >>apps/fluxd/test/fixtures/capture.jsonl
 run ok  'captured fixtures are excluded by path'
 
 printf 'aws = %s%s\n' AKIA "$(rep A 16)" >>src/a.ts

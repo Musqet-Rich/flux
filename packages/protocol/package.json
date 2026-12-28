@@ -1,10 +1,7 @@
 {
   "name": "@flux/protocol",
   "version": "0.0.0",
-  "license": "(MIT OR Apache-2.0)",
-  "files": [
-    "src"
-  ],
+  "private": true,
   "type": "module",
   "types": "./src/index.ts",
   "exports": {
@@ -12,9 +9,6 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     }
-  },
-  "scripts": {
-    "test": "vitest run"
   },
   "engines": {
     "node": ">=24.11"

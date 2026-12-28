@@ -1,6 +1,6 @@
 # 0004: Vue 3 for the PWA
 
-Status: accepted, 2026-08-28.
+Status: accepted, 2026-08-28; superseded by 0065 for V3.
 
 ## Context
 

@@ -5,17 +5,17 @@ name: ci
 #                 commit passes the check, so a feature branch without an open
 #                 PR still gets CI.
 #   push + PR     the "diff" job compares the change against its base
-#                 (event.before, or the merge base with the default branch for a
-#                 new branch; base.sha..head.sha for a PR) and fails if a
-#                 dependency was added or re-pinned without a line in
-#                 docs/adr/0010-dependencies.md, if any added line has the
-#                 shape of a secret (engineering.md § Security), or if an added
-#                 line is a task marker without an issue reference or commented-out
-#                 code, or a touched source file is over 500 lines
-#                 (engineering.md § Code style).
+#                 (event.before, or the merge base with v3 for a new branch;
+#                 base.sha..head.sha for a PR) and fails if a dependency was
+#                 added or re-pinned without a line in
+#                 docs/adr/0010-dependencies.md, if any added line has the shape
+#                 of a secret (engineering.md § Security), or if an added line is a
+#                 task marker without an issue reference or commented-out code, or a
+#                 touched source file is over 500 lines (engineering.md § Code
+#                 style).
 #   pull_request  adds the "commits" job (PR title and every commit subject run
 #                 through .githooks/commit-msg). PRs are squash-merged, so the PR
-#                 title becomes the commit on main; the local hook can be skipped
+#                 title becomes the commit on v3; the local hook can be skipped
 #                 with --no-verify, so this is the gate that counts. The check,
 #                 audit and hooks jobs are skipped on a pull_request from a
 #                 branch in this repository (the push run on the same head SHA
@@ -24,12 +24,14 @@ name: ci
 #                 GitHub treats a skipped required check as satisfied, and the
 #                 push run reports against the same head SHA, so the rulesets in
 #                 .github/rulesets/main.json still require all six contexts.
-#   e2e           the one Playwright flow (docs/engineering.md § Testing) against
-#                 the built relay, daemon and PWA with the fixture-driven fake
-#                 agent; same trigger rule as check, so it reports on the same
-#                 head SHA and is required by the ruleset. The Chromium build is cached
-#                 by Playwright version; its system libraries are installed on
-#                 every run (apt, seconds).
+#                 No ruleset covers v3 yet: there the rule is kept by whoever merges.
+#   e2e           builds everything and starts the built relay and fluxd
+#                 (e2e/start-built.test.ts). The browser flow comes with slice S12,
+#                 which is why the job keeps the name the ruleset requires. Same
+#                 trigger rule as check, so it reports on the same head SHA.
+#
+# There is no release workflow on this branch, on purpose (ADR 0065): GitHub runs a tag's
+# workflows from the tagged commit, so a tag on a v3 commit publishes nothing.
 #
 # Actions are pinned to a full commit SHA (engineering.md § Security: "dependency
 # updates are reviewed diffs, not blind bumps"); the trailing comment is the tag
@@ -43,12 +45,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same PR or feature branch cancels the stale run. A push to
-# the default branch never cancels the previous one: engineering.md § Git says
-# main is always green, which needs every main commit to get a completed check.
+# A newer push to the same PR or slice branch cancels the stale run. Pushes to main and v3 never
+# do: every commit there needs a completed check (engineering.md § Git). Each of their runs gets
+# a group of its own, since in a shared one GitHub also drops a run that is still waiting.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ contains(fromJSON('["refs/heads/main","refs/heads/v3"]'), github.ref) && github.run_id || 'latest' }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -128,13 +130,9 @@ jobs:
         run: sh .github/scripts/test-secrets.sh
       - name: check-added-lines catches task marker without issue, commented-out code, files over 500 lines, syntax and file-shape rules
         run: sh .github/scripts/test-added-lines.sh
-      - name: check-theme-default catches a default theme that differs from base.css
-        run: sh .github/scripts/test-theme-default.sh
-      - name: check-fonts catches a family offered without a face or declared but not offered, a face whose file is another family's or weight's, a face without the Latin range or with less of it, a file or licence missing or named by no face, and a platform stack that differs from base.css
-        run: sh .github/scripts/test-fonts.sh
       - name: check-adr-numbers catches two ADRs on one number, a row listed twice and a file with no row
         run: sh .github/scripts/test-adr-numbers.sh
-      - name: check-retired-terms catches a retired role name or a banned term outside docs/adr/, skips captured fixtures, font licences and binaries
+      - name: check-retired-terms catches a retired role name or a banned term outside docs/adr/, skips captured fixtures and binaries
         run: sh .github/scripts/test-retired-terms.sh
 
   diff:
@@ -156,18 +154,17 @@ jobs:
           BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             base=$PR_BASE; head=$PR_HEAD
           else
             head=$GITHUB_SHA
             # event.before is all zeros for a new branch and may be unreachable
-            # after a force push; fall back to the merge base with the default
-            # branch, then to the empty tree (everything counts as added).
+            # after a force push; fall back to the merge base with v3,
+            # then to the empty tree (everything counts as added).
             if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
               base=$BEFORE
-            elif base=$(git merge-base "origin/$DEFAULT_BRANCH" "$head" 2>/dev/null); then :
+            elif base=$(git merge-base origin/v3 "$head" 2>/dev/null); then :
             else
               base=$(git hash-object -t tree /dev/null)
             fi
@@ -183,7 +180,7 @@ jobs:
     name: e2e (Playwright flow against the built relay, daemon and PWA)
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
-    # A hung browser or stack must not hold a runner for the default six hours.
+    # A hung process must not hold a runner for the default six hours.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -194,28 +191,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: corepack pnpm install --frozen-lockfile
-      - name: Playwright version (the browser cache key)
-        id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: corepack pnpm exec playwright install chromium
-      - name: Install Chromium's system libraries
-        run: corepack pnpm exec playwright install-deps chromium
       - run: corepack pnpm run e2e
-      - name: Keep the trace of a failed run
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-test-results
-          path: test-results/
-          if-no-files-found: ignore
-          retention-days: 7
 
   # The e2e flow on Node 26 (see the check-node26 comment above): advisory
   # forward-compat coverage, the required "e2e" context stays the Node 24 job.
@@ -233,19 +209,6 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: corepack pnpm install --frozen-lockfile
-      - name: Playwright version (the browser cache key)
-        id: playwright
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: browsers
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: corepack pnpm exec playwright install chromium
-      - name: Install Chromium's system libraries
-        run: corepack pnpm exec playwright install-deps chromium
       - run: corepack pnpm run e2e
 
   commits:

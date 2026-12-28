@@ -1,36 +1,30 @@
 {
   "name": "flux",
-  "version": "2.0.2",
+  "version": "3.0.0-dev.0",
   "private": true,
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "check": "pnpm run fmt:check && pnpm run lint && sh .github/scripts/check-theme-default.sh && sh .github/scripts/check-fonts.sh && sh .github/scripts/check-adr-numbers.sh && sh .github/scripts/check-retired-terms.sh && pnpm run typecheck && pnpm run test:coverage",
+    "check": "pnpm run fmt:check && pnpm run lint && sh .github/scripts/check-adr-numbers.sh && sh .github/scripts/check-retired-terms.sh && pnpm run typecheck && pnpm run test:coverage",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
-    "typecheck": "tsc --noEmit -p . && pnpm -r --filter \"!@flux/pwa\" exec tsc --noEmit && pnpm --filter @flux/pwa exec vue-tsc --noEmit && pnpm --filter @flux/protocol exec tsc --noEmit false --emitDeclarationOnly --outDir node_modules/.tsc-dts",
+    "typecheck": "tsc --noEmit -p . && pnpm -r exec tsc --noEmit && pnpm --filter @flux/protocol exec tsc --noEmit false --emitDeclarationOnly --outDir node_modules/.tsc-dts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "build": "pnpm -r run build",
-    "e2e": "pnpm run build && playwright test"
+    "e2e": "pnpm run build && node --test e2e/start-built.test.ts"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
     "@types/node": "26.6.11",
-    "@types/ws": "8.18.2",
-    "@vitejs/plugin-vue": "6.1.1",
     "@vitest/coverage-v8": "5.1.2",
-    "@vue/test-utils": "2.6.0",
-    "happy-dom": "21.0.4",
     "oxfmt": "0.81.0",
     "oxlint": "1.96.0",
     "oxlint-tsgolint": "7.0.2009",
     "tsdown": "0.23.8",
     "typescript": "6.0.3",
     "vite": "8.4.1",
-    "vitest": "5.1.2",
-    "vue-tsc": "3.3.14"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=24.11"

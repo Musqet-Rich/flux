@@ -1,26 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  // Root project: type-checks the tooling config files (vitest.config.ts, apps/*/vite.config.ts,
-  // future tsdown.config.ts) and the Playwright harness under e2e/, which imports nothing from
-  // the packages. They run under Node and must not share a program with browser source (see
-  // apps/pwa/tsconfig.json). Globs, not a file list, so a new config file is checked the day
-  // it lands instead of drifting out of the check.
-  // Each package has its own tsconfig.json and is checked separately with
-  // `tsc --noEmit -p <pkg>` (vue-tsc for apps/pwa); there is no `tsc -b` solution and no
-  // project references, by design (docs/scaffold-notes.md § typescript).
-  // `scripts/` holds Node CLIs (e.g. the release signer, ADR 0022) that run under Node and, like
-  // the config files above, belong to this root program so both `tsc` and oxlint's type-aware
-  // rules see them fully typed; `allowJs` lets the `.mjs` in.
+  // Root project: type-checks the tooling config files and the end-to-end tests under e2e/, which
+  // import nothing from the packages. They run under Node and must not share a program with
+  // browser source (see apps/app/tsconfig.json). Globs, not a file list, so a new config file is
+  // checked the day it lands. Each package has its own tsconfig.json and is checked separately;
+  // there is no `tsc -b` solution and no project references, by design.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"],
-    "allowJs": true
+    "types": ["node"]
   },
-  "include": [
-    "*.config.ts",
-    "apps/*/*.config.ts",
-    "packages/*/*.config.ts",
-    "e2e/**/*.ts",
-    "scripts/**/*.mjs"
-  ]
+  "include": ["*.config.ts", "apps/*/*.config.ts", "packages/*/*.config.ts", "e2e/**/*.ts"]
 }

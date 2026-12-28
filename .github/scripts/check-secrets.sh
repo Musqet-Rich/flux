@@ -8,7 +8,7 @@
 #   check-secrets.sh <base> <head>   two revisions (CI, push and pull_request)
 #
 # Only added lines of text files are scanned (removing a secret is allowed;
-# context lines were already in the tree). Shapes, all case-sensitive unless
+# context lines were already in the tree; a renamed file counts as added). Shapes, all case-sensitive unless
 # noted: private key PEM headers; AWS access key ids; GitHub, GitLab, npm, Slack,
 # Stripe live, Anthropic, OpenAI and Google API tokens; JWTs; a URL with a
 # password in its userinfo; and a generic `password|secret|credential|*token|key|api_key = "..."`
@@ -65,7 +65,7 @@ PATTERNS
 )
 # Keyword forms: a secret-ish word with any suffix (`passwordHash`, `apiKeyV2`), any word ending
 # in `token` (`sessionToken`), or a bare `key`/`keys` not glued to a preceding letter (so
-# `hotkey`, `cacheKey`, `keyboard` and a Vue `:key="..."` binding stay out; `apiKey` is caught by
+# `hotkey`, `cacheKey`, `keyboard` and a `:key="..."` binding stay out; `apiKey` is caught by
 # its own form).
 kw='(password|passwd|secret|credential|api[_-]?key|access[_-]?key|private[_-]?key|signing[_-]?key)[a-z0-9_]*|[a-z0-9_]*token[s]?|(^|[^a-z:])key[s]?'
 generic='('"$kw"')["'"'"']?[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'[:space:]]{6,}["'"'"']'
@@ -76,7 +76,7 @@ regex=$(printf '%s\n' "$patterns" | paste -sd '|' -)
 # actionable. `-U0` gives one hunk per change; the hunk header carries the new
 # starting line. Binary files produce no `+` lines under --no-textconv/-U0.
 # shellcheck disable=SC2086
-added=$(git diff --no-color --no-ext-diff --no-textconv --diff-filter=AM -U0 $diff_args -- . \
+added=$(git diff --no-color --no-ext-diff --no-textconv --no-renames --diff-filter=AM -U0 $diff_args -- . \
   ':(exclude).github/scripts/check-secrets.sh' ':(exclude).github/scripts/test-secrets.sh' \
   ':(exclude,glob)**/test/fixtures/**' \
   | awk '

@@ -8,8 +8,8 @@ cd "$root"
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 
-long_ok=$(awk 'BEGIN{s="feat(daemon): "; while (length(s) < 100) s = s "x"; print s}')
-long_bad=$(awk 'BEGIN{s="feat(daemon): "; while (length(s) < 101) s = s "x"; print s}')
+long_ok=$(awk 'BEGIN{s="feat(fluxd): "; while (length(s) < 100) s = s "x"; print s}')
+long_bad=$(awk 'BEGIN{s="feat(fluxd): "; while (length(s) < 101) s = s "x"; print s}')
 
 fail=0
 run() {
@@ -25,8 +25,8 @@ run() {
   fi
 }
 
-run ok  'feat(daemon): add session supervisor\n'
-run ok  'fix(pwa): keep scroll position\n\nBody text.\n'
+run ok  'feat(fluxd): add session supervisor\n'
+run ok  'fix(app): keep scroll position\n\nBody text.\n'
 run ok  'docs: reword the git section\n'
 run ok  'chore(repo): bump pins\n'
 run ok  'refactor(protocol)!: rename frame fields\n'
@@ -35,18 +35,20 @@ run ok  'build(relay): tsdown config\n'
 run ok  'test(docs): example\n'
 run ok  '\n# a comment line first\n\nfeat(relay): comments and blanks are skipped\n'
 run ok  'Merge branch main into feature\n'
-run ok  'Revert "feat(daemon): add session supervisor"\n'
-run ok  'fixup! feat(daemon): add session supervisor\n'
+run ok  'Revert "feat(fluxd): add session supervisor"\n'
+run ok  'fixup! feat(fluxd): add session supervisor\n'
 run ok  "$long_ok\n"
 run bad "$long_bad\n"
 run bad 'Added stuff\n'
 run bad 'feat: \n'
 run bad 'feat:no space\n'
 run bad 'feat(core): unknown scope\n'
-run bad 'feat(daemon) missing colon\n'
-run bad 'Feat(daemon): capitalised type\n'
-run bad 'perf(daemon): type not allowed\n'
-run bad 'feat(daemon):  two spaces\n'
+run bad 'fix(daemon): a V2 scope\n'
+run bad 'fix(pwa): a V2 scope\n'
+run bad 'feat(fluxd) missing colon\n'
+run bad 'Feat(fluxd): capitalised type\n'
+run bad 'perf(fluxd): type not allowed\n'
+run bad 'feat(fluxd):  two spaces\n'
 run bad ''
 run bad '\n\n# only comments\n'
 
