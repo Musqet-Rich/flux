@@ -90,6 +90,9 @@ test('loses nobody who reports to someone unknown, to itself or in a circle', ()
     madeRow('y', { reportsTo: idOf('x') }),
   ];
   expect(show(rows)).toEqual({ needs: 'lost self x(y)' });
+  // One whose manager we do not know keeps its place in the order, and does not go to the end.
+  const orphan = madeRow('orphan', { reportsTo: idOf('nobody'), order: 1 });
+  expect(show([madeRow('plain'), orphan])).toEqual({ needs: 'orphan plain' });
 });
 
 test('the one that is open stays in its place, and says how it stands now', () => {

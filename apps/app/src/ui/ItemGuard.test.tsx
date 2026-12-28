@@ -26,6 +26,8 @@ test('each session of the list is inside a guard of its own', () => {
   const actions = { open: vi.fn<() => void>(), menu: vi.fn<() => void>() };
   const li = SessionItem({ item, now: noon, current: nobody, director: nobody, actions });
   const { children } = li.props as { children: ReactNode[] };
-  const [first] = children;
+  const [first, ...rest] = children;
   expect((first as ReactElement).type).toBe(ItemGuard);
+  // The row is in it and not beside it.
+  expect(rest).toEqual([null]);
 });
