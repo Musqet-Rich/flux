@@ -3,7 +3,7 @@ import type { QueueItem } from '@flux/protocol';
 import type { AgentEvent, AgentSession, TurnEnded } from '../agent/agent.ts';
 import { EntryRefusedError } from '../log/entry-refused-error.ts';
 import { AgentProcess } from './agent-process.ts';
-import { lacksFeature } from './lacks-feature.ts';
+import { nextDue } from './next-due.ts';
 import { type SessionLog, sessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
 import { Turn } from './turn.ts';
@@ -25,7 +25,7 @@ export class SessionRunner {
   readonly #given = new Map<string, GivenMessage>();
   // The last turn was cut before its message was read, and that message is tried once more.
   #isSecondTry = false;
-  // What waited when something of the turn could not be written. Set until that turn is closed.
+  // What waited when something could not be written. Set until that is put right.
   #broken: QueueItem[] | undefined;
   // It writes no more, as fluxd is ending.
   #isOver = false;
@@ -42,31 +42,21 @@ export class SessionRunner {
 
   // Starts the next turn, if one is due and none runs.
   next(): void {
+    // Until the agent is gone, none may start and its history lacks things. Then it looks again.
+    if (this.#isOver || this.#process.isEnding) return;
     if (this.#broken) this.#mend(this.#broken);
+    if (this.#broken) return;
     if (this.#log.isDeleted()) this.#hold();
     // A message the agent still holds opens a turn by itself.
     if (this.#turn || this.#given.size > 0) return;
-    if (this.#log.isOurs()) this.#log.renewTerm();
-    const [item] = this.#log.waiting();
-    if (item !== undefined && this.#mayStart()) this.#begin(item);
+    const due = nextDue(this.#parts, this.#log);
+    if (due) this.#begin(due);
   }
 
   // Ends the agent. A turn that runs stays open in the log, as after a crash.
   async close(): Promise<void> {
     this.#isOver = true;
-    await Promise.all([this.#process.letGo()?.end(), this.#step]);
-  }
-
-  #mayStart(): boolean {
-    const state = this.#log.state();
-    // Anything else in `doing` was left by a fluxd that is gone, and has to be put right first.
-    return (
-      state?.doing === 'none' &&
-      state.run !== 'waiting_for_account' &&
-      this.#log.isOurs() &&
-      !this.#log.isDeleted() &&
-      !lacksFeature(this.#parts)
-    );
+    await Promise.all([this.#process.end(), this.#step]);
   }
 
   // Bringing a deleted session back does not start it (1-log, 3.7).
@@ -79,19 +69,25 @@ export class SessionRunner {
     }
   }
 
-  // The turn that could not be written is closed as after a crash, as soon as a write works again
-  // (1-log, 3.5). If it still does not, the next look tries once more.
+  // Closes a turn that could not be written, as after a crash and once a write works (1-log, 3.5).
+  // Between turns, a message that the agent still held gets one, and background work is gone.
   #mend(waited: QueueItem[]): void {
     this.#broken = undefined;
-    if (!this.#turn) return;
-    const text = 'Something of this turn could not be stored, so the agent was ended.';
-    this.#alsoWait(this.#cut(this.#turn, 'cut', text, waited));
+    const turn = this.#turn ?? (this.#given.size > 0 ? this.#newTurn('message') : undefined);
+    if (turn) {
+      const text = 'Something of this session could not be stored, so the agent was ended.';
+      this.#alsoWait(this.#cut(turn, 'cut', text, waited));
+      return;
+    }
+    try {
+      this.#noBackground();
+    } catch (error) {
+      this.#broken = waited;
+      this.#parts.trouble(error);
+    }
   }
 
-  #begin(item: QueueItem): void {
-    const { message } = item;
-    if (!message) return;
-    const given: GivenMessage = { item, message, sent: false, saidRead: false };
+  #begin(given: GivenMessage): void {
     this.#process.expectHistory();
     const turn = this.#newTurn('message');
     try {
@@ -102,8 +98,8 @@ export class SessionRunner {
       this.#parts.trouble(error);
       return;
     }
-    this.#given.set(item.id, given);
-    this.#step = this.#give(turn, given);
+    this.#given.set(given.item.id, given);
+    this.#alsoWait(this.#give(turn, given));
   }
 
   async #give(turn: Turn, given: GivenMessage): Promise<void> {
@@ -211,10 +207,14 @@ export class SessionRunner {
   // The process is gone and nobody asked for it.
   #exited(reason: string): void {
     if (this.#turn || this.#given.size > 0) {
-      this.#step = this.#cut(this.#turn ?? this.#newTurn('message'), 'cut', reason);
-    } else if (this.#log.state()?.background) {
-      this.#write([turnEntries.background(this.#log, [])]);
+      this.#alsoWait(this.#cut(this.#turn ?? this.#newTurn('message'), 'cut', reason));
+    } else {
+      this.#noBackground();
     }
+  }
+
+  #noBackground(): void {
+    if (this.#log.state()?.background) this.#write([turnEntries.background(this.#log, [])]);
   }
 
   // Closes a turn that the agent does not close itself. What it has read only its history can
@@ -226,9 +226,10 @@ export class SessionRunner {
     before = this.#log.waiting(),
   ): Promise<void> {
     try {
-      await this.#process.letGo()?.end();
+      await this.#process.end();
       const history = await this.#process.history();
-      if (this.#isClosed()) return;
+      // Another one may have closed it meanwhile, after a failed write.
+      if (this.#isOver || this.#turn !== turn) return;
       const given = [...this.#given.values()];
       // A message that was not read is given again, but once, or a crash at every start would go on
       // for ever. Work that was cut is the person's to look at, until Flux can say "carry on".
@@ -260,25 +261,25 @@ export class SessionRunner {
     }
   }
 
-  // What the agent did could not be written, so it is ended (1-log, 3.5). A turn that ran stays
-  // open, here as in the log, until a later look can close it. Between turns nothing is lost.
+  // What the agent did could not be written, so it is ended (1-log, 3.5). The first look after that
+  // puts the log right, or a later one.
   #giveUp(error: unknown): void {
     this.#turn?.over();
-    if (this.#turn) this.#broken ??= this.#log.waiting();
-    this.#alsoWait(this.#process.letGo()?.end());
+    this.#broken ??= this.#log.waiting();
+    const ending = this.#process.end();
+    const look = async (): Promise<void> => {
+      await ending;
+      this.next();
+    };
+    if (ending) this.#alsoWait(look());
     this.#parts.trouble(error);
   }
 
-  #alsoWait(other: Promise<void> | undefined): void {
+  #alsoWait(other: Promise<void>): void {
     const before = this.#step;
     this.#step = (async (): Promise<void> => {
       await Promise.all([before, other]);
     })();
-  }
-
-  // As a call, since it can change during any wait.
-  #isClosed(): boolean {
-    return this.#isOver;
   }
 
   #newTurn(openedBy: Turn['openedBy']): Turn {

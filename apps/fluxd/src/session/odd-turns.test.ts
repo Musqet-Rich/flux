@@ -251,3 +251,21 @@ test('work of its own that was cut is for the person to look at', async () => {
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
   expect(box.reads.queue(session)).toMatchObject([{ id, status: 'held' }]);
 });
+
+test('the size that an earlier process gives counts no more', async () => {
+  const size = Promise.withResolvers<{ size: number; window: number }>();
+  const { agent, gave, tell } = handAgent({ contextSize: () => size.promise });
+  const box = await runningBox(agent);
+  const { session, id } = box.open('hello');
+  await gave(1);
+  tell({ kind: 'turn-opened', by: 'message' }, ended([id]));
+  const before = box.store.last(box.store.log);
+  tell({ kind: 'exited', how: 'died', reason: 'made up' });
+  // It took nothing with it.
+  expect(box.store.last(box.store.log)).toBe(before);
+  box.send(session, 'more');
+  await gave(2);
+  size.resolve({ size: 7, window: 1000 });
+  await box.sessions.close();
+  expect(box.state(session)?.context).not.toBe(7);
+});

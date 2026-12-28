@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentHistory, AgentSession } from '../agent/agent.ts';
+import { hasEnded } from './has-ended.ts';
 import type { SessionLog } from './session-log.ts';
 import { sessionNames } from './session-names.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
@@ -16,6 +17,10 @@ export class AgentProcess {
   readonly #log: SessionLog;
   readonly #hear: (event: AgentEvent) => void;
   #run: Run | undefined;
+  // Set for as long as a process is being ended.
+  #ending: Promise<void> | undefined;
+  // Whether the one before is gone for sure, so that its history says all.
+  #isGone = true;
   // Whether a turn has ended in the history that it has, so that it cannot lack one.
   #hasHistory = false;
 
@@ -37,6 +42,10 @@ export class AgentProcess {
 
   get isRunning(): boolean {
     return this.#run !== undefined;
+  }
+
+  get isEnding(): boolean {
+    return this.#ending !== undefined;
   }
 
   // To be called before a turn is written. An earlier fluxd may have left word of one that ended in
@@ -62,9 +71,11 @@ export class AgentProcess {
       this.#hear(event);
     });
     if (this.#run !== run) {
-      await process.end();
+      await this.#leave(process);
       return undefined;
     }
+    // The agent refuses a second one, so an earlier one is gone.
+    this.#isGone = true;
     run.session = process;
     const isLost = isNew && this.#hasHistory;
     this.#hasHistory = !isNew;
@@ -81,22 +92,32 @@ export class AgentProcess {
     return Number.isSafeInteger(size) ? size : undefined;
   }
 
-  // From here on, nothing it says counts.
-  letGo(): AgentSession | undefined {
+  // From here on, nothing it says counts. Resolves when it is gone, or when it cannot be waited for
+  // any longer, and never rejects. Nothing if none runs and none is being ended.
+  end(): Promise<void> | undefined {
     const session = this.#run?.session;
     this.#run = undefined;
-    return session;
+    return session ? this.#leave(session) : this.#ending;
+  }
+
+  #leave(session: AgentSession): Promise<void> {
+    this.#ending = (async (): Promise<void> => {
+      this.#isGone = await hasEnded(session);
+      this.#ending = undefined;
+    })();
+    return this.#ending;
   }
 
   // To be asked once the process is gone. Nothing if it has none, and need not have one yet. One
   // that cannot be looked at, or that should be there and is not, says nothing about any message
-  // (4-session-life, 3.2).
+  // (4-session-life, 3.2). One of a process that may still run does not say what is unread.
   async history(): Promise<AgentHistory | undefined> {
     const place = { ...this.#parts.signIn(), session: sessionNames.forAgent(this.#log.session) };
     try {
       const history = await this.#here.agent.history(place);
       this.#hasHistory ||= (history?.read.size ?? 0) > 0;
-      if (history || !this.#hasHistory) return history;
+      if (this.#isGone && (history || !this.#hasHistory)) return history;
+      if (history) return { ...history, doubtful: true };
     } catch {
       // As with one that is gone.
     }
