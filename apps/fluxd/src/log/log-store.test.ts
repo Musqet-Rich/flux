@@ -247,7 +247,7 @@ test('one damaged on the disk is left out and counted, and the rest is there', (
     db.exec(`UPDATE entries SET text = substr(text, 1, 30) WHERE seq = 2`);
   });
   const next = world.open({ version: '3.0.1' });
-  expect(next.odd()).toEqual({ senseless: 0, damaged: 1 });
+  expect(next.odd()).toEqual({ senseless: 0, damaged: 1, lost: 0 });
   expect(next.values('setting')).toMatchObject([{ body: { value: 'queue' } }]);
   expect(next.last(store.log)).toBe(3);
   expect(next.page({ session: mine, seen: {} })).toMatchObject({ older: false });
@@ -267,13 +267,13 @@ test('one whose text is of another place is damaged', () => {
     copy.run(store.log, store.log, 2);
     copy.run(a.log, b.log, 1);
   });
-  expect(world.open({ version: '3.0.1' }).odd()).toEqual({ senseless: 0, damaged: 2 });
+  expect(world.open({ version: '3.0.1' }).odd()).toEqual({ senseless: 0, damaged: 2, lost: 0 });
 });
 
 test('a file that cannot be brought up to date is closed again', () => {
   world.open().close();
   inFile((db) => {
-    db.exec('ALTER TABLE entries RENAME TO lost');
+    db.exec('ALTER TABLE entries RENAME TO gone');
   });
   expect(() => world.open({ version: '3.0.1' })).toThrow('no such table');
 });

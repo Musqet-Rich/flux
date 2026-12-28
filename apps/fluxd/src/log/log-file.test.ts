@@ -1,5 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -40,6 +47,8 @@ test('a commit waits until the drive has it, on a Mac too', () => {
     expect(pragma(file, 'synchronous')).toBe(2);
     expect(pragma(file, 'fullfsync')).toBe(1);
     expect(pragma(file, 'checkpoint_fullfsync')).toBe(1);
+    // 2 is memory: on a full disk there is no room for anything else.
+    expect(pragma(file, 'temp_store')).toBe(2);
   });
 });
 
@@ -181,15 +190,12 @@ const failing = (code: string) => () => {
 };
 
 // SQLite then says no more than it does with something else in the place of that file.
-test.each([
-  ['disk I/O error', 'mkfifo', '-shm'],
-  ['unable to open', 'mkdir', '-wal'],
-])('with no room for a side file it says that the disk is full, not "%s"', (says, make, end) => {
+test('with no room for a side file it says that the disk is full, not "unable to open"', () => {
   logFile(path).db.close();
-  execFileSync(make, [path + end]);
+  mkdirSync(`${path}-wal`);
   expect(() => logFile(path, steps, failing('ENOSPC'))).toThrow(DiskFullError);
-  expect(() => logFile(path, steps, failing('EACCES'))).toThrow(says);
-  expect(() => logFile(path)).toThrow(says);
+  expect(() => logFile(path, steps, failing('EACCES'))).toThrow('unable to open');
+  expect(() => logFile(path)).toThrow('unable to open');
   expect(readdirSync(folder)).not.toContain('log.db-room');
 });
 

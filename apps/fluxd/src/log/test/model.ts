@@ -1,3 +1,4 @@
+import { compare } from './compare.ts';
 import { deeds } from './deeds.ts';
 import { logs } from './logs.ts';
 import type { Machine } from './machine.ts';
@@ -65,6 +66,23 @@ const erase = ({ broughtBack, erased }: Desk, one: Machine): void => {
     one.store.erase(session);
     erased.add(session);
   }
+};
+
+// The disk damages one entry that another member has too. What nobody else has would be lost.
+const spoil = (desk: Desk, one: Machine): void => {
+  if (one.stage !== 'member') return;
+  const others = network.membersOf(desk.network).filter((other) => other !== one);
+  const places = Object.keys(compare.entries(one)).filter((place) => {
+    const [log = '', seq] = place.split(' ');
+    return others.some(({ store }) => store.whole(log) >= Number(seq));
+  });
+  if (places.length === 0) return;
+  const [log = '', seq] = desk.dice.pick(places).split(' ');
+  logs.edit(one.folder(), `UPDATE entries SET text = '{' WHERE log = '${log}' AND seq = ${seq}`);
+  one.store.after(log, Number(seq) - 1);
+  // As whoever reads has to do.
+  one.copier.resume();
+  network.connectAll(desk.network);
 };
 
 // Those with a higher number happen more often.
@@ -146,6 +164,12 @@ const trouble = (desk: Desk): Deeds => ({
       one.restart('backup');
     },
   ],
+  spoil: [
+    1,
+    (one) => {
+      spoil(desk, one);
+    },
+  ],
   erase: [
     2,
     (one) => {
@@ -186,7 +210,12 @@ const start = (dice: Random, size: number, newRules: () => MemberRules): Desk =>
     erased: new Set(),
     time: 1_000_000_000_000,
   };
-  const place = { lines, written, time: () => desk.time, next: desk.next };
+  const others = (box: string) => (): string[] =>
+    network
+      .membersOf(desk.network)
+      .map(({ id }) => id)
+      .filter((id) => id !== box);
+  const place = { lines, written, others, time: () => desk.time, next: desk.next };
   for (let at = 0; at < size; at += 1) {
     const ahead = dice.below(120_000) - 60_000;
     machines.push(machine(place, logs.boxId(`box${at}`), ahead, newRules()));
