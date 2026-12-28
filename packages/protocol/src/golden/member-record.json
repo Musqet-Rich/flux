@@ -20,6 +20,116 @@
       }
     },
     {
+      "name": "an app is added with its name",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"Phone \\u00e9\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"Phone \\u00e9\"}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01",
+            "name": "Phone é"
+          }
+        }
+      }
+    },
+    {
+      "name": "the longest name",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01",
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+          }
+        }
+      }
+    },
+    {
+      "name": "a name that is too long is left out",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "an empty name is left out",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"\"}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":\"\"}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "a name of null is left out",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":null}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":null}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
+      "name": "a name that is no text is left out",
+      "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":{\"first\":\"Phone\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "text": "{\"kind\":\"add\",\"id\":\"appA-appA_appA-appA_01\",\"type\":\"app\",\"key\":\"secrets-allow_made-up-key-1_______________E\",\"time\":1798000000000,\"through\":\"boxA-boxA_boxA-boxA_01\",\"name\":{\"first\":\"Phone\"}}",
+          "record": {
+            "kind": "add",
+            "id": "appA-appA_appA-appA_01",
+            "type": "app",
+            "key": "secrets-allow_made-up-key-1_______________E",
+            "time": 1798000000000,
+            "through": "boxA-boxA_boxA-boxA_01"
+          }
+        }
+      }
+    },
+    {
       "name": "a full member is added",
       "text": "{\"kind\":\"add\",\"id\":\"boxA-boxA_boxA-boxA_01\",\"type\":\"full\",\"key\":\"secrets-allow_made-up-key-2_______________I\",\"time\":0,\"through\":\"boxA-boxA_boxA-boxA_01\"}",
       "reads": {
