@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 import { ids } from '../ids.ts';
 import { commitment } from './commitment.ts';
@@ -180,6 +180,106 @@ test('the twentieth can still pair', async () => {
   const ends = await connect(box, pairing);
   const { text } = await send(ends, pairing);
   expect(await pairing.check(ends.atBox, text)).toBeDefined();
+});
+
+test('connections held over from pairings that ended are refused by the next', async () => {
+  const box = await keyPair.make();
+  const { caller } = await callTo(box);
+  const old = await Promise.all(
+    [1, 2, 3].map(async () => {
+      const pairing = openPairing(box);
+      const held = await Promise.all([connect(box, pairing), connect(box, pairing)]);
+      await Promise.all(Array.from({ length: 19 }, () => pairing.answer(caller)));
+      expect(pairing.ended()).toBe('too_many_connections');
+      return held;
+    }),
+  );
+  const pairing = openPairing(box);
+  for (const ends of old.flat()) {
+    // eslint-disable-next-line no-await-in-loop
+    const { text } = await send(ends, pairing);
+    // eslint-disable-next-line no-await-in-loop
+    expect(await pairing.check(ends.atBox, text)).toBeUndefined();
+  }
+  // They have not used up its tries either.
+  const ends = await connect(box, pairing);
+  const { text } = await send(ends, pairing);
+  expect(await pairing.check(ends.atBox, text)).toBeDefined();
+});
+
+test('a connection that was answered past the pairing is refused', async () => {
+  const { box, pairing } = await make();
+  const ends = await connect(box, { ...pairing, answer: (caller) => caller.answer(box) });
+  const { text } = await send(ends, pairing);
+  expect(await pairing.check(ends.atBox, text)).toBeUndefined();
+  expect(pairing.ended()).toBeUndefined();
+});
+
+test('the first reason for the end stays', async () => {
+  const { now, set } = clock();
+  const { box, pairing } = await make(now);
+  const ends = await connect(box, pairing);
+  const { caller } = await callTo(box);
+  const knock = () => Promise.all(Array.from({ length: 21 }, () => pairing.answer(caller)));
+  const start = now();
+  await Promise.all(Array.from({ length: 19 }, () => pairing.answer(caller)));
+  // Nobody has looked at the time before the one that is too many comes.
+  set(start + 10 * minute);
+  await knock();
+  expect(pairing.ended()).toBe('too_late');
+  set(start);
+  await pairing.check(ends.atBox, '');
+  expect(pairing.ended()).toBe('too_late');
+});
+
+test.each([
+  { end: 'wrong_tries', first: 'try' },
+  { end: 'too_many_connections', first: 'knock' },
+  { end: 'used', first: 'pair' },
+] as const)('$end stays so too', async ({ end, first }) => {
+  const { now, set } = clock();
+  const { box, pairing } = await make(now);
+  const ends = await connect(box, pairing);
+  const { text } = await send(ends, pairing);
+  const { caller } = await callTo(box);
+  const steps = {
+    knock: () => Promise.all(Array.from({ length: 21 }, () => pairing.answer(caller))),
+    try: () => Promise.all([1, 2, 3].map(() => pairing.check(ends.atBox, ''))),
+    pair: () => pairing.check(ends.atBox, text),
+  };
+  await steps[first]();
+  await steps.try();
+  await steps.knock();
+  set(now() + 10 * minute);
+  expect(pairing.ended()).toBe(end);
+});
+
+test('a fourth try is refused while three are looked at, and a late one changes no reason', async () => {
+  const { box, pairing } = await make();
+  const [one, two] = await Promise.all([connect(box, pairing), connect(box, pairing)]);
+  const [slow, right] = await Promise.all([send(one, pairing), send(two, pairing)]);
+  const { promise, resolve } = Promise.withResolvers<string>();
+  vi.spyOn(one.atBox, 'digits').mockReturnValue(promise);
+  const wrong = change(slow.text, { proof: commitment.make() });
+  const three = [1, 2, 3].map(() => pairing.check(one.atBox, wrong));
+  expect(await pairing.check(two.atBox, right.text)).toBeUndefined();
+  const { caller } = await callTo(box);
+  await Promise.all(Array.from({ length: 19 }, () => pairing.answer(caller)));
+  resolve('000000');
+  expect(await Promise.all(three)).toEqual([undefined, undefined, undefined]);
+  expect(pairing.ended()).toBe('too_many_connections');
+});
+
+test('a pairing that ends while a message is checked gives no digits', async () => {
+  const { box, pairing } = await make();
+  const ends = await connect(box, pairing);
+  const { text } = await send(ends, pairing);
+  const { caller } = await callTo(box);
+  const checking = pairing.check(ends.atBox, text);
+  const knocks = Array.from({ length: 20 }, () => pairing.answer(caller));
+  expect(await checking).toBeUndefined();
+  await Promise.all(knocks);
+  expect(pairing.ended()).toBe('too_many_connections');
 });
 
 test.each([

@@ -273,6 +273,16 @@ test('a side that has to wait seals nothing before it has heard from the other',
   expect(await caller.open(await box.seal('answer'))).toBe('answer');
 });
 
+test('nothing is sealed while a false first frame is being opened', async () => {
+  const [{ keys }, stranger] = await Promise.all([makeEnds(), makePair()]);
+  const box = secureChannel({ keys, waits: true });
+  const frame = await stranger.one.seal('hi');
+  expect(await Promise.allSettled([box.open(frame), box.seal('members')])).toMatchObject([
+    { reason: { code: 'not_genuine' } },
+    { reason: { code: 'too_early' } },
+  ]);
+});
+
 test('a frame that does not open is not heard', async () => {
   const [{ keys }, stranger] = await Promise.all([makeEnds(), makePair()]);
   const box = secureChannel({ keys, waits: true });

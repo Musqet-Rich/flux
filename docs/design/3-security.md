@@ -155,21 +155,21 @@ Now the caller is bound to `reveal` before it sees the answer, and the box has t
 
 **Who can change the link still has the new member itself:** that one trusts the wrong box, and so the wrong network, whatever its screen shows. What is typed there the attacker reads. The digits protect the real network, not the new member. So a `fluxd join` line has to travel by a way that nobody else can write to, and digits that differ mean: remove what was just joined and make a new link.
 
-**This rests on five things,** which the handshake code sees to by itself, and nobody who uses it can leave out:
+**This rests on five things.** The code in `packages/protocol` sees to them, as long as the box answers strangers through an open pairing only, and closes them when it ends (rule 1):
 
 - `reveal` is new for every connection and is made inside that code. One used twice would be known to the first box that got it, which could choose the digits on the second connection;
 - the box compares `reveal` with `commit` before it has any digits. A `pair` in which it is missing or wrong is refused, and is a wrong try;
 - the new member sends `reveal` only after it has taken the box's hello, and takes one hello for each connection;
-- the 20 connections of rule 1 are counted when the box answers;
+- the 20 connections of rule 1 are counted when the box answers, and a pairing takes a `pair` only from a connection that it answered itself;
 - an answered connection has no digits until a good `pair` has come in.
 
 And these rules hold:
 
-1. While pairing is open, a box answers at most 20 connections from strangers. Then the pairing ends. They are counted when the box answers and not when `pair` arrives, since an attacker knows its digits before that and can leave if they do not suit it.
+1. While pairing is open, a box answers at most 20 connections from strangers. Then the pairing ends. They are counted when the box answers and not when `pair` arrives, since an attacker knows its digits before that and can leave if they do not suit it. **When a pairing ends, the box closes the connection of every stranger it answered,** except the newcomer that waits for approval. Otherwise an attacker could end one pairing after another, keep 20 connections from each, and have more to choose from at the next link.
 2. One newcomer waits for approval at a time. The approval names its key and its connection. If that connection closes, the pairing ends and needs a new link.
 3. The approving screen never changes the digits it shows. Another newcomer is another question.
 4. A new member shows digits once for each link. It never connects again by itself, and a new try, also by hand, needs a new link.
-5. When a pairing ends without a new member, the box says why: used, three wrong tries, too late, too many connections, or the newcomer went away.
+5. When a pairing ends without a new member, the box says why, and the first reason stays: used, three wrong tries, too late, too many connections, or the newcomer went away.
 
 ### 3.2 Getting back in
 

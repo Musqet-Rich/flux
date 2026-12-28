@@ -13,10 +13,13 @@ export interface OpenPairing {
   secret: string;
   // Answers a stranger. Nothing, and so silence, once pairing has ended.
   answer: (caller: Caller) => Promise<Answered | Bad | undefined>;
-  // Takes the first message of a connection that `answer` made. A stranger may send only `pair`, so
-  // anything but a good one is a wrong try: no digits, and the connection is closed.
+  // Takes the first message of a connection that `answer` made here, and refuses any other. A
+  // stranger may send only `pair`, so anything but a good one is a wrong try: no digits, and the
+  // connection is closed.
   check: (from: Answered, text: string) => Promise<Candidate | undefined>;
-  // Why it lets nobody through from now on, for the operator. Nothing while it still can.
+  // Why it lets nobody through from now on, for the operator. Nothing while it still can, and always
+  // the first reason. The box then closes every connection that `answer` made, but for that of the
+  // candidate who waits for approval.
   ended: () => PairingEnd | undefined;
 }
 
@@ -43,39 +46,63 @@ const readPair = (text: string): Extract<DoorMessage, { type: 'pair' }> | undefi
   return message.ok && message.value.type === 'pair' ? message.value : undefined;
 };
 
+const read = async (
+  from: Answered,
+  text: string,
+  { secret, box }: { secret: string; box: string },
+): Promise<Candidate | undefined> => {
+  const pair = readPair(text);
+  if (pair === undefined) return undefined;
+  const { proof, reveal, name, as } = pair;
+  const digits = await from.digits(reveal);
+  const right = await pairingProof.fits(proof, { secret, member: from.key, box });
+  return digits !== undefined && right ? { key: from.key, digits, name, as } : undefined;
+};
+
 // `now` gives milliseconds.
 export const openPairing = (own: KeyPair, now: () => number = Date.now): OpenPairing => {
   const secret = base64url.encode(crypto.getRandomValues(new Uint8Array(secretLength)));
   const start = now();
+  // Those it answered itself. One held over from an earlier pairing would be a chance too many.
+  const answered = new WeakSet<object>();
   let answers = 0;
   let tries = 0;
-  let used = false;
+  let wrong = 0;
+  // The first reason stays, or the operator would look for the wrong cause.
+  let end: PairingEnd | undefined;
   const ended = (): PairingEnd | undefined => {
     const age = now() - start;
-    if (used) return 'used';
-    if (tries >= mostTries) return 'wrong_tries';
-    if (answers > mostAnswers) return 'too_many_connections';
     // A clock that was put back ends it too, or the link could last longer than it says.
-    return age < 0 || age >= lasts ? 'too_late' : undefined;
+    if (age < 0 || age >= lasts) end ??= 'too_late';
+    return end;
   };
   const answer = async (caller: Caller): Promise<Answered | Bad | undefined> => {
+    if (ended() !== undefined) return undefined;
     // Before anything is awaited, so that many at once are counted too.
     answers += 1;
-    return ended() === undefined ? caller.answer(own) : undefined;
+    if (answers > mostAnswers) {
+      end = 'too_many_connections';
+      return undefined;
+    }
+    const result = await caller.answer(own);
+    answered.add(result);
+    return result;
   };
   const check = async (from: Answered, text: string): Promise<Candidate | undefined> => {
-    if (ended() !== undefined) return undefined;
+    if (!answered.has(from) || tries >= mostTries) return undefined;
     // Before anything is awaited here too.
     tries += 1;
-    const pair = readPair(text);
-    if (pair === undefined) return undefined;
-    const { proof, reveal, name, as } = pair;
-    const digits = await from.digits(reveal);
-    const right = await pairingProof.fits(proof, { secret, member: from.key, box: own.publicKey });
-    // Only the first right one counts, also when two are looked at side by side.
-    if (digits === undefined || !right || used) return undefined;
-    used = true;
-    return { key: from.key, digits, name, as };
+    const found = await read(from, text, { secret, box: own.publicKey });
+    if (found === undefined) {
+      wrong += 1;
+      if (wrong >= mostTries) end ??= 'wrong_tries';
+      return undefined;
+    }
+    // Only the first right one counts, also when two are looked at side by side, and none once
+    // pairing has ended.
+    if (ended() !== undefined) return undefined;
+    end = 'used';
+    return found;
   };
   return { secret, answer, check, ended };
 };
