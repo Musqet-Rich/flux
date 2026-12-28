@@ -3,53 +3,29 @@
 //   node test/contract/claude.ts <the program> record   and write what it said as the fixtures
 // It has a made-up sign-in, a server of its own and a temporary home: nothing real is touched.
 // When all is well, the version belongs in tested-versions.ts.
-import { chmodSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import { isDeepStrictEqual } from 'node:util';
 
 import { claudeAgent } from '../../src/agent/claude/claude-agent.ts';
-import { keepRecording } from './keep-recording.ts';
-import { pretendServer } from './pretend-server.ts';
 import { box, runScenario } from './run-scenario.ts';
 import { scenarios } from './scenarios.ts';
+import { sessionStory } from './session-story.ts';
+import { tryWithClaude } from './try-with-claude.ts';
 
 const [, , program = 'claude', mode] = process.argv;
-const tap = join(import.meta.dirname, 'tap.ts');
-chmodSync(tap, 0o755);
-
-const tryOne = async (scenario: (typeof scenarios)[number]): Promise<boolean> => {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'flux-contract-')));
-  const giveUp = delay(20_000, undefined, { ref: false });
-  const server = await pretendServer(scenario.answerTo);
-  try {
-    const recording = join(folder, 'tap.jsonl');
-    const env = { TAP_PROGRAM: program, TAP_FILE: recording };
-    const seen = await runScenario(scenario, {
-      program: tap,
-      folder,
-      server: server.address,
-      recording,
-      env,
-      giveUp,
-    });
-    const { expected, name, read } = scenario;
-    const good = isDeepStrictEqual(seen, {
-      events: expected,
-      read,
-      doubtful: false,
-      logged: [],
-      gaps: [],
-    });
-    console.log(good ? 'good ' : 'WRONG', name, good ? '' : JSON.stringify(seen, undefined, 2));
-    if (good && mode === 'record') await keepRecording(name, folder);
-    return good;
-  } finally {
-    server.close();
-    rmSync(folder, { recursive: true, force: true });
-  }
-};
+const trials = scenarios.map((scenario) => ({
+  name: scenario.name,
+  answerTo: scenario.answerTo,
+  run: (place: Parameters<typeof runScenario>[1]) => runScenario(scenario, place),
+  expected: {
+    events: scenario.expected,
+    read: scenario.read,
+    doubtful: false,
+    logged: [],
+    gaps: [],
+  },
+}));
 
 const privateFolder = realpathSync(mkdtempSync(join(tmpdir(), 'flux-contract-')));
 const agent = claudeAgent({
@@ -61,5 +37,6 @@ const agent = claudeAgent({
 const check = await agent.check({ PATH: process.env['PATH'] ?? '' });
 console.log(JSON.stringify(check));
 rmSync(privateFolder, { recursive: true, force: true });
-const all = await Promise.all(scenarios.map((scenario) => tryOne(scenario)));
+const how = { program, keep: mode === 'record' };
+const all = await Promise.all([...trials, sessionStory].map((trial) => tryWithClaude(trial, how)));
 process.exitCode = check.usable && !all.includes(false) ? 0 : 1;
