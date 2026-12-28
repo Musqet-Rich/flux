@@ -43,24 +43,29 @@ export type { Method, Requests } from './requests.ts';
 export { requests } from './requests.ts';
 export type {
   AgentMessage,
-  LatestTurn,
+  Choices,
   Message,
-  PullRequest,
   QueueItem,
   Report,
   SessionCreated,
   SessionOwner,
-  SessionState,
   TurnEnded,
-  TurnHow,
   Usage,
   UserMessage,
   Visual,
 } from './session-bodies.ts';
 export type { SessionRow } from './session-row.ts';
+export type {
+  BackgroundWork,
+  LatestTurn,
+  PullRequest,
+  SessionState,
+  WhyCode,
+} from './session-state.ts';
 export type { Notifications, Price, SettingValues, Theme } from './setting-values.ts';
 export type { SettingName, SettingSort } from './settings.ts';
 export { settings } from './settings.ts';
 export { stamps } from './stamps.ts';
 export type { Topic, TopicData } from './topics.ts';
 export { topics } from './topics.ts';
+export type { TurnHow } from './turn-how.ts';

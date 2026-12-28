@@ -4,15 +4,6 @@ import { sessionBodies } from './session-bodies.ts';
 
 // Every body has its example in golden/entry-kinds.json. Here are the edges.
 
-test('a field that does not apply may be null or missing', () => {
-  const state = { run: 'finished', doing: 'none' };
-  const guard = sessionBodies['session.state'];
-  expect(guard(state)).toBe(true);
-  expect(guard({ ...state, afterTurn: null, turn: null, folder: null, model: null })).toBe(true);
-  expect(guard({ ...state, afterTurn: { move: null } })).toBe(true);
-  expect(guard({ ...state, turn: {} })).toBe(false);
-});
-
 test('a session never opens without a message', () => {
   const created = { agent: 'claude', title: 'x' };
   expect(sessionBodies['session.created'](created)).toBe(false);
@@ -29,4 +20,13 @@ test('a message comes from the operator, Flux or a session', () => {
   expect(sessionBodies.queue({ ...item, from: 'operator' })).toBe(true);
   expect(sessionBodies.queue({ ...item, from: 'session:x' })).toBe(false);
   expect(sessionBodies.queue({ ...item, from: 'somebody' })).toBe(false);
+});
+
+const options = (length: number): string[] => Array.from({ length }, (_one, at) => `${at}`);
+
+test('buttons are few and short', () => {
+  const guard = sessionBodies.choices;
+  expect(guard({ turn: 't1', options: options(20) })).toBe(true);
+  expect(guard({ turn: 't1', options: options(21) })).toBe(false);
+  expect(guard({ turn: 't1', options: ['x'.repeat(201)] })).toBe(false);
 });

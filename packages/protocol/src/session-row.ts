@@ -5,8 +5,8 @@ import { guards } from './guards.ts';
 import { ids } from './ids.ts';
 import type { Place } from './network-bodies.ts';
 import { networkBodies } from './network-bodies.ts';
-import type { SessionState } from './session-bodies.ts';
-import { sessionBodies } from './session-bodies.ts';
+import type { SessionState } from './session-state.ts';
+import { sessionState } from './session-state.ts';
 
 // One line of the session list (1-log, 3.3). It holds facts, and the app works out from them
 // whether a session is settled, snoozed or needs someone (4-session-life, 2.3), as that changes
@@ -45,7 +45,7 @@ export const sessionRow: Guard<SessionRow> = isShape<SessionRow>({
   reportsTo: isMaybe(isEither(isOneOf(['director']), ids.isSession)),
   owner: ids.isMember,
   term: isWhole(1),
-  state: isMaybe(sessionBodies['session.state']),
+  state: isMaybe(sessionState),
   place: isMaybe(isPlace),
   order: isMaybe(isNumber),
   seen: isMaybe(ids.isRandom),

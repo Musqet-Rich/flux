@@ -6,7 +6,7 @@ import { networkBodies } from './network-bodies.ts';
 import type { SessionBodies } from './session-bodies.ts';
 import { sessionBodies } from './session-bodies.ts';
 
-// Every kind of entry in 3.0, as the table in 1-log, 2.5 has them.
+// Every kind of entry in 3.0, as the table in 1-log, 2.5 has them, and `choices`.
 
 export type EntryBodies = SessionBodies & NetworkBodies;
 export type EntryKind = keyof EntryBodies;
@@ -55,6 +55,7 @@ const rules: Record<EntryKind, Rule> = {
   'msg.user': owner,
   'msg.agent': owner,
   'turn.ended': owner,
+  choices: { ...owner, value: field('turn') },
   note: owner,
   visual: owner,
   'session.mark': { ...session, value: field('name') },

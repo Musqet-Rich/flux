@@ -11,6 +11,17 @@ export interface TopicData {
   // Text as the agent writes it. `at` is where it belongs in the piece being written, so a reader
   // that missed some can tell. The finished piece comes as `msg.agent`.
   stream: { session: string; turn: string; at: number; text: string };
+  // A tool call of the running turn, sent when it starts and when it ends. Afterwards it is a
+  // detail (`detail.get`).
+  tool: {
+    session: string;
+    turn: string;
+    id: string;
+    name: string;
+    // One line for people, such as the command or the file.
+    title: string;
+    state: 'running' | 'done' | 'failed';
+  };
   // How a box is doing: averages over 1 and 5 minutes, from 0 to 1, and bytes.
   box: {
     box: string;
@@ -26,8 +37,8 @@ export interface TopicData {
 
 export type Topic = keyof TopicData;
 
-const { isShape, isList, isString, isOptional, isBoolean, isNumber } = guards;
-const { isCount } = fields;
+const { isShape, isOneOf, isList, isString, isOptional, isBoolean, isNumber } = guards;
+const { isCount, isName } = fields;
 
 const isAverages: Guard<[number, number]> = (value): value is [number, number] =>
   isList(isNumber)(value) && value.length === 2;
@@ -39,6 +50,14 @@ const topicData: { [K in Topic]: Guard<TopicData[K]> } = {
     turn: ids.isRandom,
     at: isCount,
     text: isString,
+  }),
+  tool: isShape<TopicData['tool']>({
+    session: ids.isSession,
+    turn: ids.isRandom,
+    id: ids.isRandom,
+    name: isName,
+    title: isString,
+    state: isOneOf(['running', 'done', 'failed']),
   }),
   box: isShape<TopicData['box']>({
     box: ids.isMember,

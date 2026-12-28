@@ -42,12 +42,13 @@ test('a kind it does not know is told from a senseless body', () => {
   );
 });
 
-test('the kinds that count from a limited member are those of 3-security, 3.5', () => {
+test('the kinds that count from a limited member are those of 3-security, 3.5, and choices', () => {
   const counted = entryKinds.all.filter((kind) => entryKinds.fromLimited(kind as EntryKind));
   expect(counted.toSorted()).toEqual([
     'account.state',
     'account.using',
     'box.info',
+    'choices',
     'command.result',
     'msg.agent',
     'msg.user',

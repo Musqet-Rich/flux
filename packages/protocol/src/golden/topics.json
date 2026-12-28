@@ -73,6 +73,45 @@
         }
       },
       "good": false
+    },
+    {
+      "name": "a tool call starts",
+      "of": "tool",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "running"
+      },
+      "good": true
+    },
+    {
+      "name": "a tool call failed",
+      "of": "tool",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "failed"
+      },
+      "good": true
+    },
+    {
+      "name": "a tool call in no state",
+      "of": "tool",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "odd"
+      },
+      "good": false
     }
   ]
 }

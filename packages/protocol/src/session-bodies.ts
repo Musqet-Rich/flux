@@ -3,6 +3,10 @@ import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { SessionState } from './session-state.ts';
+import { sessionState } from './session-state.ts';
+import type { TurnHow } from './turn-how.ts';
+import { turnHow } from './turn-how.ts';
 
 // What the entries about a session hold (4-session-life, 2.1; 6-director, 2; 3-security, 3.7).
 //
@@ -28,50 +32,6 @@ export interface SessionOwner {
   how: 'handed' | 'taken';
   // What the old owner wrote after this is late.
   position: Place;
-}
-
-export type TurnHow = 'finished' | 'stopped' | 'failed' | 'cut' | 'out';
-
-export interface LatestTurn {
-  id: string;
-  openedBy: 'message' | 'carry_on' | 'agent';
-  ended?: number | null | undefined;
-  how?: TurnHow | null | undefined;
-}
-
-export interface PullRequest {
-  // `example.com/team/web#12`: how an item is found when a value is carried over.
-  id: string;
-  state: 'open' | 'merged' | 'closed';
-  // Its last commit, when last looked at.
-  head?: string | null | undefined;
-  // Whether the session still waits for it.
-  waits: boolean;
-}
-
-export interface SessionState {
-  run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';
-  // A new one falls under gate 2 (2-messages-versions, 2.6).
-  doing: 'none' | 'turn' | 'compact' | 'stop' | 'worktree' | 'move' | 'take';
-  // What waits for the turn to end: `then` in the design, a name JavaScript keeps for promises.
-  afterTurn?:
-    | {
-        move?: { box: string } | null | undefined;
-        worktree?: { repo: Repo; branch?: string | null | undefined } | null | undefined;
-      }
-    | null
-    | undefined;
-  turn?: LatestTurn | null | undefined;
-  // Tokens: now, and after the last compaction.
-  context?: number | null | undefined;
-  contextCompacted?: number | null | undefined;
-  folder?: string | null | undefined;
-  repo?: Repo | null | undefined;
-  branch?: string | null | undefined;
-  pullRequests?: PullRequest[] | null | undefined;
-  // Only if chosen for this session.
-  model?: string | null | undefined;
-  effort?: string | null | undefined;
 }
 
 export interface QueueItem {
@@ -132,6 +92,13 @@ export interface TurnEnded {
   usage?: Usage[] | null | undefined;
 }
 
+// Buttons under the agent's question. A later set in the same turn replaces the earlier one. To the
+// agent the answer is a message like any other.
+export interface Choices {
+  turn: string;
+  options: string[];
+}
+
 export interface Report {
   id: string;
   turn?: string | null | undefined;
@@ -159,41 +126,17 @@ export interface SessionBodies {
   note: { text: string };
   visual: Visual;
   'session.deleted': { deleted: boolean };
+  choices: Choices;
   report: Report;
   notes: { text: string };
 }
 
 const { isShape, isOneOf, isMaybe, isEither, isList, isText, isMatch, isBoolean, isNumber } =
   guards;
-const { isTime, isCount, isName, isFolder, isWords, isPlace, isRepo, isAttachments } = fields;
+const { isCount, isName, isWords, isPlace, isRepo, isAttachments } = fields;
 
 const isMessage = isShape<Message>({ text: isWords, attachments: isAttachments });
 const isFrom = isEither(isOneOf(['operator', 'flux']), isMatch(/^session:[\w-]{22}-[\w-]{1,64}$/u));
-const isHow = isOneOf(['finished', 'stopped', 'failed', 'cut', 'out']);
-
-const isLatestTurn = isShape<LatestTurn>({
-  id: ids.isRandom,
-  openedBy: isOneOf(['message', 'carry_on', 'agent']),
-  ended: isMaybe(isTime),
-  how: isMaybe(isHow),
-});
-
-const isPullRequest = isShape<PullRequest>({
-  id: isText(1100),
-  state: isOneOf(['open', 'merged', 'closed']),
-  head: isMaybe(isName),
-  waits: isBoolean,
-});
-
-const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({
-  move: isMaybe(isShape<{ box: string }>({ box: ids.isMember })),
-  worktree: isMaybe(
-    isShape<{ repo: Repo; branch?: string | null | undefined }>({
-      repo: isRepo,
-      branch: isMaybe(isName),
-    }),
-  ),
-});
 
 const isUsage = isShape<Usage>({
   model: isName,
@@ -222,20 +165,7 @@ export const sessionBodies: { [K in keyof SessionBodies]: Guard<SessionBodies[K]
     how: isOneOf(['handed', 'taken']),
     position: isPlace,
   }),
-  'session.state': isShape<SessionState>({
-    run: isOneOf(['working', 'waiting_for_account', 'needs_you', 'finished']),
-    doing: isOneOf(['none', 'turn', 'compact', 'stop', 'worktree', 'move', 'take']),
-    afterTurn: isMaybe(isAfterTurn),
-    turn: isMaybe(isLatestTurn),
-    context: isMaybe(isCount),
-    contextCompacted: isMaybe(isCount),
-    folder: isMaybe(isFolder),
-    repo: isMaybe(isRepo),
-    branch: isMaybe(isName),
-    pullRequests: isMaybe(isList(isPullRequest)),
-    model: isMaybe(isName),
-    effort: isMaybe(isName),
-  }),
+  'session.state': sessionState,
   queue: isShape<QueueItem>({
     id: ids.isRandom,
     from: isFrom,
@@ -267,7 +197,7 @@ export const sessionBodies: { [K in keyof SessionBodies]: Guard<SessionBodies[K]
   }),
   'turn.ended': isShape<TurnEnded>({
     turn: ids.isRandom,
-    how: isHow,
+    how: turnHow,
     reason: isMaybe(isName),
     read: isList(ids.isRandom),
     unsure: isMaybe(isList(ids.isRandom)),
@@ -280,6 +210,10 @@ export const sessionBodies: { [K in keyof SessionBodies]: Guard<SessionBodies[K]
   note: isWordsOnly,
   visual: isShape<Visual>({ page: isText(200 * 1024), text: isWords }),
   'session.deleted': isShape<{ deleted: boolean }>({ deleted: isBoolean }),
+  choices: isShape<Choices>({
+    turn: ids.isRandom,
+    options: (value): value is string[] => isList(isText(200), 20)(value) && value.length > 0,
+  }),
   report: isShape<Report>({
     id: ids.isRandom,
     turn: isMaybe(ids.isRandom),

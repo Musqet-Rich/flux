@@ -175,6 +175,26 @@
       "name": "a box that uses none",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":49,\"stamp\":1049,\"time\":1798000000049,\"kind\":\"account.using\",\"body\":{\"account\":null}}",
       "key": "[\"account.using\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
+      "name": "work goes on in the background",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":80,\"stamp\":1080,\"time\":1798000000080,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"why\":null,\"doing\":\"none\",\"background\":[{\"id\":\"b1\",\"title\":\"pnpm dev\",\"since\":1798000000000},{\"id\":\"b2\",\"title\":\"\"}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "it says why it needs someone",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":81,\"stamp\":1081,\"time\":1798000000081,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"context_full\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "future: a new reason",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":82,\"stamp\":1082,\"time\":1798000000082,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"waiting_for_account\",\"why\":\"moon_phase\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "buttons under a question",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":83,\"stamp\":1083,\"time\":1798000000083,\"kind\":\"choices\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"options\":[\"Yes\",\"No\"]}}",
+      "key": "[\"choices\",\"boxA-boxA_boxA-boxA_01-s1\",\"t1\"]"
     }
   ],
   "others": [
@@ -307,6 +327,10 @@
     {
       "name": "a body that is text",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":67,\"stamp\":1067,\"time\":1798000000067,\"kind\":\"box.info\",\"body\":\"Desk\"}"
+    },
+    {
+      "name": "no buttons at all",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":84,\"stamp\":1084,\"time\":1798000000084,\"kind\":\"choices\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"options\":[]}}"
     }
   ]
 }
