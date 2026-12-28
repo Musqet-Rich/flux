@@ -120,11 +120,58 @@ test('a row that changes while the list goes out comes after it, once and as it 
   append(drafts.titled(first, 'One'));
   append(drafts.titled(first, 'Two'));
   slow.left();
-  slow.left();
+  // The last part is sent, and has not left yet.
   append(drafts.titled(first, 'Three'));
   const kinds = namesOf(slow.frames.slice(start));
   expect(kinds).toEqual(['res', 'entries', 'entries', 'res', 'session', 'entries', 'session']);
   expect(slow.live('session').slice(-2)).toMatchObject([{ title: 'Two' }, { title: 'Three' }]);
+});
+
+test('a page asked for again holds back the queue of its session until its last part', async () => {
+  const { app, session, append } = await answersWorld();
+  const slow = app({ isHeld: true });
+  slow.hello();
+  slow.left();
+  const text = 'x'.repeat(200_000);
+  append(drafts.say(session, text), drafts.say(session, text));
+  slow.left();
+  slow.request('session.page', { session, seen: {} });
+  slow.left();
+  slow.left();
+  const start = slow.frames.length;
+  slow.request('session.page', { session, seen: {} });
+  append(drafts.queued(session, 'a'));
+  slow.left();
+  append(drafts.queued(session, 'b'));
+  const names = namesOf(slow.frames.slice(start));
+  expect(names).toEqual([
+    'res',
+    'entries',
+    'session',
+    'res',
+    'queue',
+    'entries',
+    'session',
+    'queue',
+  ]);
+  expect(slow.live('queue').map(({ ids }) => ids)).toEqual([['a'], ['a', 'b']]);
+});
+
+test('a page under way does not hold back the queue of another session', async () => {
+  const { box, app, session, append } = await answersWorld();
+  const other = `${box.id}-other`;
+  const body = { agent: 'claude', title: 'x', message: { text: 'x' } };
+  append({ kind: 'session.created', session: other, body });
+  const text = 'x'.repeat(200_000);
+  append(drafts.say(session, text), drafts.say(session, text));
+  const slow = app({ isHeld: true });
+  slow.hello();
+  slow.request('session.page', { session: other, seen: {} });
+  slow.left();
+  slow.left();
+  slow.request('session.page', { session, seen: {} });
+  append(drafts.queued(other, 'a'));
+  expect(slow.live('queue')).toEqual([{ session: other, ids: ['a'] }]);
 });
 
 test('what goes wrong after a part has left ends the line, and nothing else', async () => {
