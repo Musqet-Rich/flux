@@ -102,8 +102,7 @@ test('one that is dismissed is let go, and one on its way cannot be', () => {
 test('one that is dismissed while it is looked into again is not sent any more', () => {
   const { seam, connection, say } = start();
   const sent = say('One');
-  reconnect(seam);
-  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  vi.advanceTimersByTime(aWeekAndMore);
   reconnect(seam);
   connection.dismiss(sent.id);
   vi.advanceTimersByTime(60_000);
