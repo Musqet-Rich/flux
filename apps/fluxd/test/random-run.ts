@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises';
 import type { Script, Step } from '../src/agent/script.ts';
 import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 import { random } from '../src/log/test/random.ts';
+import { sessionNames } from '../src/session/session-names.ts';
 import { fullDisk } from './full-disk.ts';
 import { say } from './running-agent.ts';
 import { runningBox } from './running-box.ts';
@@ -64,7 +65,8 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   const dice = random(seed);
   const pause = pauseOf(dice);
   const read: string[] = [];
-  const { agent, early } = slowAgent(scriptedAgent(oddScript(read, pause)), pause);
+  const scripted = scriptedAgent(oddScript(read, pause));
+  const { agent, early } = slowAgent(scripted, pause);
   let failed = 0;
   const disk = fullDisk(() => {
     const fails = dice.below(3) === 0;
@@ -98,6 +100,9 @@ export const randomRun = async (seed: number, steps: number): Promise<RandomRun>
   await goOn(steps);
   disk.full = false;
   await finish(20);
+  // An agent that was ended before its unsaved crash came has kept what it read.
+  const kept = await scripted.history({ session: sessionNames.forAgent(session), env: {} });
+  read.push(...[...(kept?.read ?? [])].filter((id) => !read.includes(id)));
   const turns = box.bodies('turn.ended', session);
   const told = {
     read: turns.flatMap((turn) => turn.read),

@@ -226,9 +226,9 @@ test('nothing starts any more when fluxd ends while an agent is being ended', as
   tell(opened, background, ended([id]));
   disk.full = true;
   tell({ kind: 'background', work: [] });
-  disk.full = false;
   box.send(session, 'more');
   const closed = box.sessions.close();
+  disk.full = false;
   const before = box.written(session);
   gone.resolve();
   await closed;
