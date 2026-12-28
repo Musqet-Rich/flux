@@ -6,6 +6,9 @@ import { readJson } from './read-json.ts';
 
 // One record of the member list (3-security, 2.4), frozen at 3.0. Whoever holds one keeps `text`
 // and passes that on, character for character: it may hold fields and kinds from a later 3.x.
+//
+// Not checked here: that `id` is made from `key` (`ids`). Whoever takes in an `add` hashes the key
+// and compares, or a member could be let in under the id of another.
 
 export type MemberType = 'app' | 'full' | 'limited';
 
@@ -22,7 +25,9 @@ export type MemberRecord =
       // shown: a bad name never costs a member its record.
       name?: string;
     }
-  | { kind: 'remove'; id: string; time: number }
+  // Needs only its id, so that nothing else wrong in it can undo a removal. The time is for people,
+  // and missing if there is none.
+  | { kind: 'remove'; id: string; time?: number }
   // Another kind, or one of these two without what it needs. It is kept and has no effect.
   | { kind: 'unknown' };
 
@@ -42,11 +47,10 @@ const readType = (type: string): MemberType =>
 
 const readRecord = (fields: Record<string, unknown>): MemberRecord => {
   const { kind, id, type, key, time, through, name } = fields;
-  if (!ids.isMember(id) || !isTime(time)) return { kind: 'unknown' };
-  if (kind === 'remove') return { kind, id, time };
-  if (kind !== 'add' || !isType(type) || !ids.isKey(key) || !ids.isMember(through)) {
-    return { kind: 'unknown' };
-  }
+  if (!ids.isMember(id)) return { kind: 'unknown' };
+  if (kind === 'remove') return isTime(time) ? { kind, id, time } : { kind, id };
+  if (kind !== 'add' || !isTime(time) || !isType(type)) return { kind: 'unknown' };
+  if (!ids.isKey(key) || !ids.isMember(through)) return { kind: 'unknown' };
   const added = { kind, id, type: readType(type), key, time, through } as const;
   return isName(name) ? { ...added, name } : added;
 };

@@ -6,13 +6,16 @@ import { guards } from './guards.ts';
 
 const requiredPrefix = 'required/';
 
-// A list of names. In a command, `needs` that is anything else makes the whole command senseless,
-// so it is not acted on.
+// What a box can do: a list of names.
 const isFeatures: Guard<string[]> = guards.isList(guards.isText(64));
 
-// Gate 1: what a command relies on and this box lacks. Not empty means refused as `unsupported`.
-const missing = (needs: readonly string[], have: readonly string[]): string[] =>
-  needs.filter((name) => !have.includes(name));
+// Gate 1: whether a box has everything that a command `needs`. If not, the command is refused as
+// `unsupported`. `needs` that cannot be read is something this box lacks as well: refused, so that
+// whoever asked is told and does not wait. Left out or `null` is nothing.
+const meets = (needs: unknown, have: readonly string[]): boolean =>
+  needs === undefined ||
+  needs === null ||
+  (Array.isArray(needs) && needs.every((name) => have.some((one) => one === name)));
 
 const requiredSetting = (feature: string): string => requiredPrefix + feature;
 
@@ -25,7 +28,7 @@ const requiredBy = (setting: string, value: unknown): string | undefined =>
 
 export const features: {
   isFeatures: typeof isFeatures;
-  missing: typeof missing;
+  meets: typeof meets;
   requiredSetting: typeof requiredSetting;
   requiredBy: typeof requiredBy;
-} = { isFeatures, missing, requiredSetting, requiredBy };
+} = { isFeatures, meets, requiredSetting, requiredBy };

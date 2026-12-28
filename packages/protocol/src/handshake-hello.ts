@@ -9,6 +9,10 @@ import { readJson } from './read-json.ts';
 // The two opening messages of the encrypted channel (3-security, 2.3), sent in the clear and
 // frozen at 3.0. Their exact bytes go into the keys, so whoever derives keys hashes what was sent
 // and received, never a copy written again from these fields.
+//
+// What must stay true of the hello of every later version, or a 3.0 box cannot tell that it is
+// one and answers nothing: it is a JSON record that `readJson` takes, of at most `limits.hello`
+// bytes, and its `v` is a whole number from 1.
 
 // From the side that connects. `key` is its permanent key, `once` the key for this connection.
 export interface OpeningHello {
@@ -47,7 +51,7 @@ const isAnswering = guards.isShape<AnsweringHello>({
 });
 
 const read = <T>(input: unknown, guard: Guard<T>): Reading<T | OtherVersion> => {
-  const json = readJson(input, limits.control);
+  const json = readJson(input, limits.hello);
   if (!json.ok) return json;
   const { data } = json.value;
   // Only `v` has a meaning in a hello of another version.

@@ -15,7 +15,9 @@ export const channelMessage = (input: unknown): Reading<ChannelMessage> => {
   const json = readJson(input, limits.message);
   if (!json.ok) return json;
   const { data } = json.value;
-  if (frame.is(data) || doorMessage.is(data)) return { ok: true, value: data };
+  if (frame.is(data)) return { ok: true, value: data };
+  const door = doorMessage.read(data);
+  if (door !== undefined) return { ok: true, value: door };
   if (
     !guards.isRecord(data) ||
     typeof data['type'] !== 'string' ||

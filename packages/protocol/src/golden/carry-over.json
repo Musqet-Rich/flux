@@ -188,6 +188,70 @@
       }
     },
     {
+      "name": "future: ids were added to a list of names",
+      "before": {
+        "l": [
+          {
+            "name": "a",
+            "id": "1",
+            "later": 5
+          },
+          {
+            "name": "b",
+            "id": "2",
+            "sort": "known"
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "name": "a",
+            "seen": 1
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "name": "a",
+            "seen": 1,
+            "id": "1",
+            "later": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "two ids are two items, whatever their names",
+      "before": {
+        "l": [
+          {
+            "id": "1",
+            "name": "a",
+            "sort": "known",
+            "later": 5
+          }
+        ]
+      },
+      "after": {
+        "l": [
+          {
+            "id": "2",
+            "name": "a"
+          }
+        ]
+      },
+      "gives": {
+        "l": [
+          {
+            "id": "2",
+            "name": "a"
+          }
+        ]
+      }
+    },
+    {
       "name": "an item of an unknown sort stays, at the end",
       "before": {
         "l": [

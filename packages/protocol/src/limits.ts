@@ -4,6 +4,7 @@ export const limits: {
   readonly frame: number;
   readonly message: number;
   readonly control: number;
+  readonly hello: number;
   readonly entry: number;
   readonly memberRecord: number;
   readonly depth: number;
@@ -13,8 +14,11 @@ export const limits: {
   frame: 1_048_576,
   // One message inside the encrypted channel, once decompressed.
   message: 1_048_576,
-  // One control message at the relay, or one opening message of the handshake.
+  // One control message at the relay.
   control: 4096,
+  // One opening message of the handshake, of any version. 3.0 needs 200 bytes; keys that hold
+  // against a quantum computer take several thousand.
+  hello: 65_536,
   // The whole text of one entry (1-log, 2.2).
   entry: 262_144,
   // The text of one member record. Room for fields that a later 3.x adds.

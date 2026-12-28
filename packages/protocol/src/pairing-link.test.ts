@@ -7,6 +7,10 @@ test.each(golden.links)('$name', ({ text, reads }) => {
   expect(pairingLink.read(text)).toEqual(reads);
 });
 
+test.each(golden.future)('future: $name', ({ text, reads }) => {
+  expect(pairingLink.read(text)).toEqual(reads);
+});
+
 test.each(golden.notLinks)('refuses $name', ({ text }) => {
   expect(pairingLink.read(text)).toBeUndefined();
 });

@@ -29,6 +29,26 @@
       }
     }
   ],
+  "future": [
+    {
+      "name": "a third part",
+      "text": "https://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q.x",
+      "reads": {
+        "relay": "https://relay.example.com",
+        "key": "secrets-allow_made-up-key-1_______________E",
+        "secret": "secrets-allow_made-u1Q"
+      }
+    },
+    {
+      "name": "more parts",
+      "text": "https://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q.4.x",
+      "reads": {
+        "relay": "https://relay.example.com",
+        "key": "secrets-allow_made-up-key-1_______________E",
+        "secret": "secrets-allow_made-u1Q"
+      }
+    }
+  ],
   "notLinks": [
     {
       "name": "no encryption to another machine",
@@ -61,10 +81,6 @@
     {
       "name": "a short key",
       "text": "https://relay.example.com/#abc.secrets-allow_made-u1Q"
-    },
-    {
-      "name": "a third part",
-      "text": "https://relay.example.com/#secrets-allow_made-up-key-1_______________E.secrets-allow_made-u1Q.x"
     },
     {
       "name": "not a link",

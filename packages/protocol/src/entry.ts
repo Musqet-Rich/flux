@@ -7,6 +7,9 @@ import { readJson } from './read-json.ts';
 // One place in a log (1-log, 2.2 and 2.4). Whoever holds it keeps `text` and passes that on,
 // character for character, so an older box can hand on what it does not understand. An entry
 // travels as this text inside a frame, never as an object that is written again.
+//
+// A refused entry stops every other box at that number of the log for good, as they take only the
+// next one. So whoever writes an entry reads its text back with `entry.read` before it stores it.
 
 export interface Entry {
   type: 'entry';
