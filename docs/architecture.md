@@ -30,7 +30,7 @@ V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd r
 | fluxd port, for direct connections between boxes | 8798       | not built yet             | none      |
 | app dev server                                   | 5183       | `apps/app/vite.config.ts` | 5173      |
 
-The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates TLS.
+The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates TLS. Behind one, set `FLUX3_TRUST_PROXY=1`: the relay then counts its limits by the address the proxy adds to `X-Forwarded-For`. Without it everybody shares one limit.
 
 ## What exists today
 
@@ -44,9 +44,9 @@ An entry that a box does not understand is kept as its text and passed on. The s
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The three apps have one small file each, with its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
+The relay is complete. fluxd prints its data folder and exits. The app is a page with one line on it.
 
-In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. How a host proves its key is passed in. The program does not start it yet: it still answers only `/healthz`, until the proof in `packages/protocol` is there.
+In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 

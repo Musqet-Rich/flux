@@ -84,10 +84,11 @@ Limits: 1 MiB per frame, 32 guests per room and at most 16 of them from one addr
 
 A frame for or from a guest with nothing else waiting is always taken, however full the relay is: others make room. Nobody is cut off when that could not bring what waits under the ceiling.
 
-Two known limits:
+Three known limits:
 
 - **A message of which only a part has come is not counted.** It can hold 1 MiB for each open connection, so 128 MiB for one address. A time limit would cut an honest phone on a slow line.
 - **Whoever has a whole IPv6 /48 has 65,536 blocks of /64,** and each counts as an address of its own. That is enough to reach the ceiling of the relay, and then to be the many small ones while somebody honest has most.
+- **An address with more than about 30 boxes that are all busy at one time can lose some of them,** also through guests from elsewhere who know the names of their rooms. Each box can hold one message of 1 MiB that it has begun to take, and 31 of those fill what one address may have. A box that is cut off can connect again.
 
 - **A connection is given up after 75 seconds of silence.** While something waits for it, only taking that counts as life: a slow phone stays, and one that takes nothing goes, whatever it says.
 - **When a host leaves or is replaced, what waits for it is forgotten,** and its guests go on at once.
