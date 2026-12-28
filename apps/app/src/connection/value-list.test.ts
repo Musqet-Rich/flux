@@ -217,9 +217,31 @@ test('a box that makes no sense is left out and counted, and the values stand', 
   seam.line.answer(seam.line.last('values.list'), { entries, boxes: [home, { box: 7 }] });
   expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home], leftOut: 1 });
   expect(values()).toEqual([{ name: 'send', value: 'queue' }]);
-  seam.line.live('boxes', asleep);
-  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 1 });
   reconnect(seam);
   answerBoxes(seam, [home]);
   expect(connection.boxes.now().leftOut).toBe(0);
+});
+
+test('a good box takes itself off those left out, and a bad one leaves what there was', () => {
+  const { seam, connection } = start();
+  const bad = { ...awake, awake: 'yes' };
+  answerBoxes(seam, [home, bad]);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home], leftOut: 1 });
+  seam.line.live('boxes', asleep);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 0 });
+  seam.line.live('boxes', bad);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 1 });
+  expect(seam.line.asked('values.list')).toHaveLength(1);
+});
+
+test('what comes while the answer is on its way counts as newer, good or bad', () => {
+  const { seam, connection } = start();
+  const bad = { ...awake, awake: 'yes' };
+  seam.line.live('boxes', bad);
+  answerBoxes(seam, [home, asleep]);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 1 });
+  reconnect(seam);
+  seam.line.live('boxes', awake);
+  answerBoxes(seam, [home, bad]);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, awake], leftOut: 0 });
 });

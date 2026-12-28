@@ -236,8 +236,8 @@ const isResult = <M extends Method>(method: M, value: unknown): value is Request
 
 export interface ReadResult<M extends Method> {
   result: Requests[M]['result'];
-  // How many rows were left out, as they made no sense.
-  leftOut: number;
+  // The rows that were left out, as they made no sense.
+  leftOut: readonly unknown[];
 }
 
 // The lists of rows in which a bad one is left out.
@@ -246,13 +246,14 @@ const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean
   ['values.list', { field: 'boxes', isRow: boxPresence }],
 ]);
 
-const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: number } => {
+const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: unknown[] } => {
   const rows = rowsOf.get(method);
-  if (rows === undefined || !isRecord(value)) return { value, leftOut: 0 };
+  if (rows === undefined || !isRecord(value)) return { value, leftOut: [] };
   const all = value[rows.field];
-  if (!Array.isArray(all)) return { value, leftOut: 0 };
+  if (!Array.isArray(all)) return { value, leftOut: [] };
   const good = all.filter((row) => rows.isRow(row));
-  return { value: { ...value, [rows.field]: good }, leftOut: all.length - good.length };
+  const leftOut = all.filter((row) => !rows.isRow(row));
+  return { value: { ...value, [rows.field]: good }, leftOut };
 };
 
 // An answer as an app takes it: the same as `isResult`, but one bad row does not cost it the whole

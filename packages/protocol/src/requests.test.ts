@@ -60,16 +60,16 @@ const row = {
   active: 1,
 };
 
-test('a row that makes no sense is left out and counted, and the others stay as they came', () => {
+test('a row that makes no sense is left out and given beside it, and the others stay as they came', () => {
   const later = { ...row, title: 'Two', glow: 'a field of a later version' };
   const sessions = [row, { ...row, owner: 7 }, later, null, 'row'];
   expect(requests.readResult('sessions.list', { sessions, glow: 1 })).toEqual({
     result: { sessions: [row, later], glow: 1 },
-    leftOut: 3,
+    leftOut: [{ ...row, owner: 7 }, null, 'row'],
   });
   expect(requests.readResult('sessions.list', { sessions: [null] })).toEqual({
     result: { sessions: [] },
-    leftOut: 1,
+    leftOut: [null],
   });
   // To send one is still wrong.
   expect(requests.isResult('sessions.list', { sessions })).toBe(false);
@@ -83,15 +83,15 @@ test.each([null, [], {}, { sessions: null }, { sessions: { 0: row } }])(
 );
 
 test.each(golden.requests)('$name is read as it is', ({ method, result }) => {
-  expect(requests.readResult(method as Method, result)).toEqual({ result, leftOut: 0 });
+  expect(requests.readResult(method as Method, result)).toEqual({ result, leftOut: [] });
   expect(requests.readResult(method as Method, null)).toBeUndefined();
 });
 
-test('a box that makes no sense is left out and counted, and the values stand', () => {
+test('a box that makes no sense is left out and given beside it, and the values stand', () => {
   const good = { box: row.owner, awake: true };
   expect(
     requests.readResult('values.list', { entries: ['a'], boxes: [{ box: 7 }, good, null] }),
-  ).toEqual({ result: { entries: ['a'], boxes: [good] }, leftOut: 2 });
+  ).toEqual({ result: { entries: ['a'], boxes: [good] }, leftOut: [{ box: 7 }, null] });
   expect(requests.readResult('values.list', { entries: ['a'], boxes: 'none' })).toBeUndefined();
   expect(requests.readResult('values.list', { entries: [7], boxes: [good] })).toBeUndefined();
 });
@@ -99,6 +99,6 @@ test('a box that makes no sense is left out and counted, and the values stand', 
 test('nothing is left out of any other answer', () => {
   expect(requests.readResult('search', { hits: [], sessions: [null] })).toEqual({
     result: { hits: [], sessions: [null] },
-    leftOut: 0,
+    leftOut: [],
   });
 });

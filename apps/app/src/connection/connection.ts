@@ -266,8 +266,8 @@ export class Connection implements Watched<LineState> {
   // What nobody here understands is ignored (2-messages-versions, 2.6).
   #live({ topic, data }: Of<'live'>): void {
     if (topic === 'entries' && topics.understands(topic, data)) this.#entries(data.entries);
-    if (topic === 'session' && topics.understands(topic, data)) this.#list.row(data);
-    if (topic === 'boxes' && topics.understands(topic, data)) this.#values.box(data);
+    if (topic === 'session') this.#list.live(data);
+    if (topic === 'boxes') this.#values.box(data);
     if (topic === 'queue' && topics.understands(topic, data)) {
       for (const session of this.#sessions) session.queue(data);
     }

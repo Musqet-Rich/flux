@@ -1,9 +1,10 @@
 import type { BoxPresence, Entry, Hole, KnownEntry } from '@flux/protocol';
-import { entryKinds, ids, stamps } from '@flux/protocol';
+import { entryKinds, ids, stamps, topics } from '@flux/protocol';
 
 import type { Asker } from './asker.ts';
 import type { Standing } from './kept-up.ts';
 import { KeptUp } from './kept-up.ts';
+import { LeftOut } from './left-out.ts';
 import { readEntries } from './read-entries.ts';
 import type { Watchable } from './watched.ts';
 import { watched } from './watched.ts';
@@ -25,7 +26,8 @@ export interface ValuesView extends Standing {
 export interface BoxesView extends Standing {
   // Every box there is, and whether it can be reached, as the one connected to knows it.
   boxes: readonly BoxPresence[];
-  // How many the last whole answer had that this app can make no sense of.
+  // How many the box sent that this app can make no sense of. Each is missing from `boxes`, or is
+  // there as it was before.
   leftOut: number;
 }
 
@@ -53,7 +55,7 @@ const withNew = (held: Held, entries: readonly (Entry | Hole)[]): Held => {
 // One of each box, the later one.
 const withLater = (
   boxes: readonly BoxPresence[],
-  later: readonly BoxPresence[],
+  ...later: readonly BoxPresence[]
 ): readonly BoxPresence[] => [
   ...new Map([...boxes, ...later].map((one) => [one.box, one])).values(),
 ];
@@ -73,10 +75,10 @@ export class ValueList {
   // What came live on this line while the answer was on its way: it may be newer, or be in there.
   #early: (Entry | Hole)[] = [];
   #boxes: readonly BoxPresence[] = [];
-  #leftOut = 0;
+  readonly #leftOut = new LeftOut('box');
   // What was said live of the boxes on this line. It has no stamps, but it comes in order: it is
-  // never older than an answer on the same line.
-  #heard: readonly BoxPresence[] = [];
+  // never older than an answer on the same line. The last of each box, as it came.
+  readonly #heard = new Map<string, unknown>();
 
   constructor(asker: Asker) {
     this.keptUp = new KeptUp({
@@ -85,12 +87,13 @@ export class ValueList {
       answered: ({ entries, boxes }, leftOut) => {
         this.#held = withNew(new Map(), [...readEntries(entries), ...this.#early]);
         this.#early = [];
-        this.#boxes = withLater(boxes, this.#heard);
-        this.#leftOut = leftOut;
+        this.#boxes = withLater(boxes);
+        this.#leftOut.reset(leftOut);
+        for (const [box, data] of this.#heard) this.#take(box, data);
       },
       stands: (standing) => {
         this.view.set({ ...standing, values: [...this.#held.values()] });
-        this.boxes.set({ ...standing, boxes: this.#boxes, leftOut: this.#leftOut });
+        this.boxes.set({ ...standing, boxes: this.#boxes, leftOut: this.#leftOut.count() });
       },
     });
   }
@@ -98,15 +101,18 @@ export class ValueList {
   // The next box may not have what this one said, and then it is not in force there.
   lost(): void {
     this.#early = [];
-    this.#heard = [];
+    this.#heard.clear();
     this.keptUp.lost();
   }
 
   // One that has woken or gone away.
-  box(presence: BoxPresence): void {
-    this.#heard = withLater(this.#heard, [presence]);
-    this.#boxes = withLater(this.#boxes, [presence]);
-    this.boxes.set({ ...this.boxes.now(), boxes: this.#boxes });
+  box(data: unknown): void {
+    const box = this.#leftOut.idOf(data);
+    if (box === undefined) return;
+    this.#heard.set(box, data);
+    this.#take(box, data);
+    const [boxes, leftOut] = [this.#boxes, this.#leftOut.count()];
+    this.boxes.set({ ...this.boxes.now(), boxes, leftOut });
   }
 
   // Entries of every kind come by, as they arrive.
@@ -116,5 +122,13 @@ export class ValueList {
     if (this.keptUp.isAsked()) this.#early.push(...values);
     this.#held = withNew(this.#held, values);
     this.view.set({ ...this.view.now(), values: [...this.#held.values()] });
+  }
+
+  // If it makes no sense, what there was stays, and counts as left out until a good one comes.
+  #take(box: string, data: unknown): void {
+    if (topics.understands('boxes', data)) {
+      this.#boxes = withLater(this.#boxes, data);
+      this.#leftOut.remove(box);
+    } else this.#leftOut.add(box);
   }
 }

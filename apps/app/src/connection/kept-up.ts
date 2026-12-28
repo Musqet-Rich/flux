@@ -18,7 +18,7 @@ interface KeptUpParts<M extends Method> {
   method: M;
   // Milliseconds after which it is asked again on a line that stays, if at all.
   every?: number | undefined;
-  answered: (result: Requests[M]['result'], leftOut: number) => void;
+  answered: (result: Requests[M]['result'], leftOut: readonly unknown[]) => void;
   // How it stands now. After an answer this comes second.
   stands: (standing: Standing) => void;
 }

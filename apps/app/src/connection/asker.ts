@@ -15,8 +15,8 @@ export interface Question<M extends Method> {
   insist?: boolean | undefined;
   // Each time it goes out, the first time too.
   sent?: (() => void) | undefined;
-  // `leftOut`: how many rows of a list made no sense, and are not in it.
-  answered: (result: Requests[M]['result'], leftOut: number) => void;
+  // `leftOut`: the rows of a list that made no sense, and are not in it.
+  answered: (result: Requests[M]['result'], leftOut: readonly unknown[]) => void;
   failed: (error: AskError) => void;
 }
 
