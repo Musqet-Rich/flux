@@ -202,6 +202,11 @@
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     },
     {
+      "name": "it asks about a sign-in that was found",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":88,\"stamp\":1088,\"time\":1798000000088,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"signIn\":{\"id\":\"h1\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":null}}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
       "name": "future: a new reason",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":82,\"stamp\":1082,\"time\":1798000000082,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"waiting_for_account\",\"why\":\"moon_phase\",\"doing\":\"none\"}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"

@@ -23,3 +23,14 @@ test('any short code says why', () => {
   expect(sessionState({ ...state, why: 'a_later_one' })).toBe(true);
   expect(sessionState({ ...state, why: 'x'.repeat(65) })).toBe(false);
 });
+
+test('a sign-in that waits for an answer, without anything secret', () => {
+  const state = { run: 'needs_you', why: 'sign_in', doing: 'none' };
+  const found = { id: 'h1', name: 'ANTHROPIC_BASE_URL', place: 'environment' };
+  expect(sessionState({ ...state, signIn: found })).toBe(true);
+  expect(sessionState({ ...state, signIn: null })).toBe(true);
+  expect(sessionState({ ...state, signIn: 'h1' })).toBe(false);
+  expect(
+    sessionState({ ...state, signIn: { ...found, address: 'https://a:b@gateway.example.com' } }),
+  ).toBe(false);
+});
