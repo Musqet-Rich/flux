@@ -1,6 +1,8 @@
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { SignInAnswer } from './sign-in.ts';
+import { signIn } from './sign-in.ts';
 
 // The value of each setting (4-session-life, 3.8; 5-accounts, 2; 2-messages-versions, 2.1 and 3.5).
 // Which names they go by, their defaults and who gets them is in `settings`.
@@ -57,6 +59,7 @@ export interface SettingValues {
   next: string;
   'go-back': boolean;
   'go-back-from-api': boolean;
+  'sign-in': SignInAnswer;
 }
 
 const {
@@ -122,4 +125,5 @@ export const settingValues: { [K in keyof SettingValues]: Guard<SettingValues[K]
   next: isName,
   'go-back': isBoolean,
   'go-back-from-api': isBoolean,
+  'sign-in': signIn.isAnswer,
 };

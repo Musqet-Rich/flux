@@ -8,19 +8,21 @@ import { settingValues } from './setting-values.ts';
 
 export type SettingSort = keyof SettingValues;
 
-// What a name stands for: `box/<box>/go-back` is the sort `go-back` of that box, and
+// What a name stands for: `box/<box>/go-back` is the sort `go-back` of that box,
+// `box/<box>/sign-in/<id>` its sort `sign-in` for what was found under that id, and
 // `price/<agent>/<model>` the sort `price` of that agent and model.
 export interface SettingName {
   sort: SettingSort;
   box?: string;
-  // The feature, agent, or agent and model behind the sort.
+  // The feature, agent, agent and model, or id behind the sort.
   of?: string;
 }
 
 // A box is full or limited, and one default differs by it.
 type BoxType = 'full' | 'limited';
 
-// `null` means there is none: an agent's own model, Flux's own relay, no Director yet.
+// `null` means there is none: an agent's own model, Flux's own relay, no Director yet, and
+// nobody has answered, so ask.
 type Defaults = { [K in SettingSort]: SettingValues[K] | null };
 
 const defaults: Defaults = {
@@ -50,6 +52,7 @@ const defaults: Defaults = {
   next: null,
   'go-back': false,
   'go-back-from-api': true,
+  'sign-in': null,
 };
 
 const limitedDefaults: Defaults = { ...defaults, 'go-back': true };
@@ -81,15 +84,24 @@ const notForLimited: ReadonlySet<SettingSort> = new Set<SettingSort>([
   'director',
 ]);
 
+// No session may write these, the Director's neither (3-security, 3.6). An entry does not say who
+// asked for it, so the box that accepts the change has to look.
+const forApps: ReadonlySet<SettingSort> = new Set<SettingSort>(['director', 'sign-in']);
+
 const pick = <T extends string>(options: readonly T[], text: string): T | undefined =>
   options.find((option) => option === text);
 
 const readBoxName = (rest: string): SettingName | undefined => {
   const box = rest.slice(0, 22);
-  const sort = pick(perBox, rest.slice(23));
-  return ids.isMember(box) && rest.charAt(22) === '/' && sort !== undefined
-    ? { sort, box }
-    : undefined;
+  if (!ids.isMember(box) || rest.charAt(22) !== '/') return undefined;
+  const name = rest.slice(23);
+  const found = 'sign-in/';
+  if (name.startsWith(found)) {
+    const of = name.slice(found.length);
+    return ids.isRandom(of) ? { sort: 'sign-in', box, of } : undefined;
+  }
+  const sort = pick(perBox, name);
+  return sort === undefined ? undefined : { sort, box };
 };
 
 // Nothing if 3.0 has no such setting. The entry is kept and passed on all the same.
@@ -110,8 +122,8 @@ const readName = (name: string): SettingName | undefined => {
 };
 
 const writeName = ({ sort, box, of }: SettingName): string => {
-  if (box !== undefined) return `box/${box}/${sort}`;
-  return of === undefined ? sort : `${sort}/${of}`;
+  const last = of === undefined ? sort : `${sort}/${of}`;
+  return box === undefined ? last : `box/${box}/${last}`;
 };
 
 // Whether a box of 3.0 can go by this entry. If not, it goes by the newest one it does understand.
@@ -145,10 +157,16 @@ const goesTo = (name: string, limitedBox: string): boolean => {
   return found.box === undefined || found.box === limitedBox;
 };
 
+const onlyApp = (name: string): boolean => {
+  const found = readName(name);
+  return found !== undefined && forApps.has(found.sort);
+};
+
 export const settings: {
   readName: typeof readName;
   writeName: typeof writeName;
   understands: typeof understands;
   resolve: typeof resolve;
   goesTo: typeof goesTo;
-} = { readName, writeName, understands, resolve, goesTo };
+  onlyApp: typeof onlyApp;
+} = { readName, writeName, understands, resolve, goesTo, onlyApp };

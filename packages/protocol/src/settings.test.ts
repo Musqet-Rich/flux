@@ -27,6 +27,7 @@ const names = [
   [`box/${box}/next`, { sort: 'next', box }, true],
   [`box/${box}/go-back`, { sort: 'go-back', box }, true],
   [`box/${box}/go-back-from-api`, { sort: 'go-back-from-api', box }, true],
+  [`box/${box}/sign-in/h1`, { sort: 'sign-in', box, of: 'h1' }, true],
 ] as const;
 
 const defaultsOf = (type: 'full' | 'limited') =>
@@ -54,15 +55,26 @@ test('any other name is no setting of 3.0', () => {
     `box/${box}`,
     `box/${box}/send`,
     `box/${box}-current`,
+    `box/${box}/sign-in`,
+    `box/${box}/sign-in/`,
+    `box/${box}/sign-in/a/b`,
+    'sign-in/h1',
   ]) {
     expect(settings.readName(name)).toBeUndefined();
     expect(settings.understands(name, null)).toBe(false);
     expect(settings.goesTo(name, box)).toBe(false);
+    expect(settings.onlyApp(name)).toBe(false);
   }
 });
 
 test("a limited member never gets another box's settings", () => {
   expect(settings.goesTo(`box/${other}/current`, box)).toBe(false);
+  expect(settings.goesTo(`box/${other}/sign-in/h1`, box)).toBe(false);
+});
+
+test('only an app sets the Director and answers about a sign-in', () => {
+  const guarded = names.filter(([name]) => settings.onlyApp(name)).map(([, { sort }]) => sort);
+  expect(guarded).toEqual(['director', 'sign-in']);
 });
 
 test('null is understood for every setting, and a choice from a later version is not', () => {
@@ -99,6 +111,7 @@ test('defaults are those of the design', () => {
     next: null,
     'go-back': false,
     'go-back-from-api': true,
+    'sign-in': null,
   };
   expect(Object.fromEntries(defaultsOf('full'))).toEqual(full);
   expect(Object.fromEntries(defaultsOf('limited'))).toEqual({ ...full, 'go-back': true });

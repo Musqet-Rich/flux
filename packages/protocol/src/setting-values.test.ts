@@ -42,6 +42,20 @@ const cases: Record<SettingSort, { good: unknown[]; bad: unknown[] }> = {
   next: { good: ['org-1 a@example.com api'], bad: [5] },
   'go-back': { good: [true, false], bad: ['on'] },
   'go-back-from-api': { good: [true, false], bad: ['on'] },
+  'sign-in': {
+    good: [
+      { answer: 'use', name: 'ANTHROPIC_API_KEY', place: 'environment' },
+      { answer: 'picked', name: 'ANTHROPIC_API_KEY', place: 'environment', address: null },
+      { answer: 'use', name: 'x', place: 'y', address: 'https://gateway.example.com/v1' },
+    ],
+    bad: [
+      'use',
+      { answer: 'ask', name: 'x', place: 'y' },
+      { answer: 'use', place: 'y' },
+      { answer: 'use', name: 'x' },
+      { answer: 'use', name: 'x', place: 'y', address: 'https://a:b@gateway.example.com' },
+    ],
+  },
 };
 
 test.each(Object.entries(cases))('%s', (sort, { good, bad }) => {

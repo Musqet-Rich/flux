@@ -172,6 +172,16 @@
       "key": "[\"account.state\",\"\",\"boxA-boxA_boxA-boxA_01\",\"org-1 a@example.com api\"]"
     },
     {
+      "name": "yes to an address that was found",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":\"https://gateway.example.com/v1\"}}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
+    },
+    {
+      "name": "no longer an answer, so ask",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":86,\"stamp\":1086,\"time\":1798000000086,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":null}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
+    },
+    {
       "name": "the account a box is using",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":48,\"stamp\":1048,\"time\":1798000000048,\"kind\":\"account.using\",\"body\":{\"account\":\"org-1 a@example.com subscription\"}}",
       "key": "[\"account.using\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
@@ -276,6 +286,10 @@
     {
       "name": "future: a new choice in a setting",
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":53,\"stamp\":1053,\"time\":1798000000053,\"kind\":\"setting\",\"body\":{\"name\":\"send\",\"value\":\"whisper\"}}"
+    },
+    {
+      "name": "an answer with a password in the address",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":87,\"stamp\":1087,\"time\":1798000000087,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":\"https://user:word@gateway.example.com\"}}}"
     },
     {
       "name": "a setting without a value",

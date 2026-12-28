@@ -23,6 +23,7 @@ test('exports exactly the public names', () => {
     'requests',
     'roomPath',
     'settings',
+    'signIn',
     'stamps',
     'topics',
   ]);
