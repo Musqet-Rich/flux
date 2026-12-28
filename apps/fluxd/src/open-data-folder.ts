@@ -42,12 +42,9 @@ const refuseOthers = (path: string): void => {
   );
 };
 
-const isOpen = (path: string): boolean => {
-  const mode = statSync(path, { throwIfNoEntry: false })?.mode ?? 0;
-  return mode % 0o100 !== 0;
-};
+const modeOf = (path: string): number => statSync(path, { throwIfNoEntry: false })?.mode ?? 0;
+const isOpen = (path: string): boolean => modeOf(path) % 0o100 !== 0;
 
-// The key first: its being open is what is said at the next start if this one is cut off.
 const closeToOthers = (path: string): void => {
   const key = join(path, 'key');
   if (isOpen(key)) chmodSync(key, 0o600);
@@ -60,12 +57,16 @@ const closeToOthers = (path: string): void => {
   }
 };
 
+// It takes both: the right to go through the folder, and the right to read the key. Which of the two
+// groups somebody is in is not looked at.
+const canOthersReadKey = (folder: string): boolean =>
+  (modeOf(folder) & 0o011) !== 0 && (modeOf(join(folder, 'key')) & 0o044) !== 0;
+
 // Closing it does not undo that somebody may have the key.
 const warnOfOpen = (path: string, warn: (sentence: string) => void): void => {
-  const key = join(path, 'key');
-  if (look(key) === undefined || !(isOpen(path) || isOpen(key))) return;
+  if (!canOthersReadKey(path)) return;
   warn(
-    `${path} or the key in it was open to other users of this machine and is closed now; if one of them may have copied the key, remove this box and add it again as a new one.`,
+    `the key in ${path} could be read by other users of this machine and is closed to them now; if one of them may have copied the key, remove this box and add it again as a new one.`,
   );
 };
 

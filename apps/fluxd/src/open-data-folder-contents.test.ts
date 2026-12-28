@@ -1,6 +1,7 @@
 import fs, { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { person } from '../test/people.ts';
@@ -70,6 +71,14 @@ test.each<[string, Record<string, string>]>([
   expect(open()).toContain('box');
 });
 
+test("another program's SQLite file is not our list", () => {
+  const other = new DatabaseSync(join(folder, 'members.db'));
+  other.exec('CREATE TABLE members (name TEXT)');
+  other.close();
+  expect(open).toThrow('has other files in it');
+  expect(readdirSync(folder)).toEqual(['members.db']);
+});
+
 test('a list without its key is known as ours, and only the start says what is missing', async () => {
   const box = await openBox(folder);
   box.close();
@@ -78,19 +87,34 @@ test('a list without its key is known as ours, and only the start says what is m
   await expect(openBox(open())).rejects.toThrow('has no key any more');
 });
 
-test.each([
-  [0o755, 0o600],
-  [0o700, 0o644],
-  [0o755, 0o644],
-])('says once that others could read the key (folder %o, key %o)', (ofFolder, ofKey) => {
+const close = (ofFolder: number, ofKey: number): void => {
   put({ key: ours });
   chmodSync(folder, ofFolder);
   chmodSync(join(folder, 'key'), ofKey);
   open();
   open();
-  expect(warn).toHaveBeenCalledOnce();
-  expect(warn.mock.lastCall?.[0]).toContain('was open to other users of this machine');
   expect([mode(folder), mode(join(folder, 'key'))]).toEqual([0o700, 0o600]);
+};
+
+test.each([
+  [0o755, 0o644],
+  [0o710, 0o640],
+  [0o701, 0o604],
+  [0o710, 0o604],
+])('says once that others could read the key (folder %o, key %o)', (ofFolder, ofKey) => {
+  close(ofFolder, ofKey);
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn.mock.lastCall?.[0]).toContain('could be read by other users of this machine');
+});
+
+test.each([
+  [0o755, 0o600],
+  [0o700, 0o644],
+  [0o744, 0o644],
+  [0o755, 0o622],
+])('closes both without a word if nobody could (folder %o, key %o)', (ofFolder, ofKey) => {
+  close(ofFolder, ofKey);
+  expect(warn).not.toHaveBeenCalled();
 });
 
 test('says nothing about an open folder without a key', () => {
