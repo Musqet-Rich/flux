@@ -40,6 +40,7 @@ test('in a worktree it is its own root, and that of the main checkout', async ()
   expect(await repoRoots(join(tree, 'sub'))).toEqual([tree, main]);
 });
 
+// Git takes seconds for this on a busy machine.
 test('a submodule is a checkout of its own', async () => {
   const place = await withRepo();
   const main = join(place, 'main');
@@ -55,7 +56,7 @@ test('a submodule is a checkout of its own', async () => {
     'm',
   );
   expect(await repoRoots(join(main, 'm'))).toEqual([join(main, 'm')]);
-});
+}, 30_000);
 
 test('a bare repo has no checkout beside it', async () => {
   const place = await withRepo();

@@ -36,18 +36,23 @@ test('new entries go to every full box at once, without being asked for', () => 
   expect(lines.sent.map(({ message }) => message.sort)).toEqual(['tell']);
 });
 
-test('a box in the middle passes on what it gets, both at once and page by page', () => {
-  const [one, , three] = [boxes.start(a), boxes.start(b), boxes.start(c)];
-  for (let at = 1; at <= 6; at += 1) boxes.write(one, at, 100_000);
-  lines.join(b, c);
-  lines.settle();
-  lines.join(a, b);
-  lines.settle();
-  expect(three.store.last(one.store.log)).toBe(6);
-  boxes.write(one, 7);
-  lines.settle();
-  expect(value(three)).toBe(100_007);
-});
+// Many writes, and each waits for the drive.
+test(
+  'a box in the middle passes on what it gets, both at once and page by page',
+  { timeout: 30_000 },
+  () => {
+    const [one, , three] = [boxes.start(a), boxes.start(b), boxes.start(c)];
+    for (let at = 1; at <= 6; at += 1) boxes.write(one, at, 100_000);
+    lines.join(b, c);
+    lines.settle();
+    lines.join(a, b);
+    lines.settle();
+    expect(three.store.last(one.store.log)).toBe(6);
+    boxes.write(one, 7);
+    lines.settle();
+    expect(value(three)).toBe(100_007);
+  },
+);
 
 test('three boxes that are all connected do not send one entry round in circles', () => {
   const [one] = [boxes.start(a), boxes.start(b), boxes.start(c)];

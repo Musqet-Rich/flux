@@ -37,9 +37,9 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 `apps/app/src/connection/` has two layers (document 2, section 2.3):
 
 - **`seam.ts`** is all the app knows of how it reaches a box: open (with the boxes to avoid), send a frame, a frame arrived, closed, and one member action. It also says who is in the network. Below it is the real way or `packages/pretend-fluxd`.
-- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result and listed until they are done or dismissed, the list of sessions, the values in force, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
+- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result and listed until they are done or dismissed, the list of sessions, the values in force, which boxes are awake, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
 
-`packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions. It is never in a release.
+`packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions, and lines that break, go silent or slow down on request. It is never in a release. Its `sharedChecks` say, frame by frame, what the design promises an app; they run against it now and against the real fluxd once there is one.
 
 ## The app's screens
 
@@ -58,7 +58,8 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 - the frozen shapes (document 2, section 2.1): `relay-message`, `guest-frame`, `handshake-hello`, `pairing-link`, `door-message`, `member-record`, `entry`, `features`, `carry-over`;
 - the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
-- the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
+- the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`;
+- `rc-format`: the number both ends of a release candidate send, and refuse each other over if it differs (document 2, section 3.5).
 
 An entry that a box does not understand is kept as its text and passed on.
 
@@ -76,7 +77,9 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
 - `fluxd.lock`, always empty.
 
-`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network. Whoever opens the log opens the members first, since the log asks them who is a full box.
+`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
+
+`src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
@@ -84,11 +87,13 @@ In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: st
 
 `src/session/session-runner.ts` runs one session, one step at a time: it writes a step to the log, does it, and writes what came of it. What each step writes is in `turn-entries.ts`. A message is written as given before the agent gets it; when the agent dies, its own history says what it had read, and only what it surely never read goes back to the queue. `src/commands/run-sessions.ts` holds the runners of all sessions. Its `look()` is to be called whenever a command was written to the log: it reads the commands without a result, does those that are for this box, and writes each result together with what the command changed. `session-parts.ts` lists what all this is given from outside. Nothing starts it yet.
 
-`src/log/log-store.ts` is the only way to the log: write entries, take those of other boxes, read the values in force and the pages of a session. The file has two sorts of table:
+`src/log/log-store.ts` is the only way to the log: write entries, take those of other boxes, read the values in force and the pages of a session, and hear what changed (`watch`). `reads.ts` answers what those who run sessions and keep the session list ask: the queue in order, open commands, the results of one. The log's file has two sorts of table:
 
 - `entries`, the exact texts, and `clocks`, how far each box's clock is off. A step in `log-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
 - `d_...`, everything worked out from the entries: which count, what is in force. It is thrown away and made again after every change of fluxd's version. Change these tables freely.
 
-`src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `test/net.ts` joins boxes without a network. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `log-page.ts` reads a log for another box.
+`src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not.
 
-fluxd does not open the log yet.
+`src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `test/net.ts` joins boxes without a network. `test/model.ts` lets anything happen to a few of them in any order: connections that come and go, kills, backups put back, joining, removal, erasing. In the end all must hold the same. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `holding.ts` says what the box has of each log.
+
+The copier has no connections to work on yet.

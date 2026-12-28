@@ -41,6 +41,8 @@ interface Open {
   readonly made: number;
   readonly lifetime: number;
   readonly order: Omit<Requests['command.send']['params'], 'until'>;
+  // The id of the command that this one withdraws.
+  readonly cancels: string | undefined;
   // Set when it is first sent, by the clock of the box, and the same ever after.
   until?: number;
   // How often it went out.
@@ -58,9 +60,12 @@ const resultExpected = 10_000;
 const passing: ReadonlySet<string> = new Set(['failed', 'away']);
 const afterPassing = 30_000;
 
+const cancelled = (name: CommandName, args: unknown): string | undefined =>
+  name === 'cancel' && commands.understands(name, args) ? args.command : undefined;
+
 // Sends each command until there is a result, always with the same id, so however often it arrives
-// it is done once. On each new line they go in the order they were made. A command is let go once
-// there is a result.
+// it is done once. On each new line they go in the order they were made, but a cancel before the
+// command it names. A command is let go once there is a result.
 export class Commander {
   readonly #asker: Asker;
   readonly list = new CommandList();
@@ -83,8 +88,11 @@ export class Commander {
     const sent = { id, now: state.now, watch: state.watch };
     this.list.add({ id, name, to, args, made, ends: made + lifetime }, state);
     if (this.#isClosed) return sent;
+    const cancels = cancelled(name, args);
+    // Or a message that is being withdrawn would go out first.
+    if (cancels === undefined) this.#hurry(to);
     const order = { id, to, name, args };
-    const open: Open = { state, made, lifetime, order, times: 0 };
+    const open: Open = { state, made, lifetime, order, cancels, times: 0 };
     this.#all.set(id, open);
     open.end = setTimeout(() => {
       this.#ended(open);
@@ -130,7 +138,8 @@ export class Commander {
       const { state } = open.state.now();
       // One whose time ran out may have been done while we were away. A box that never had it
       // refuses it as expired, so nothing is done late.
-      if (state !== 'refused') this.#put(open, state !== 'no_answer');
+      // A cancel may have gone out already, with what it names.
+      if (state !== 'refused' && !open.drop) this.#put(open, state !== 'no_answer');
     }
   }
 
@@ -161,6 +170,7 @@ export class Commander {
 
   #put(open: Open, again: boolean): void {
     if (this.#ahead === undefined) return;
+    this.#cancelFirst(open.order.id);
     open.until ??= open.made + open.lifetime + this.#ahead;
     open.drop = this.#asker.ask({
       method: 'command.send',
@@ -193,6 +203,28 @@ export class Commander {
     if (open.times > 1 && passing.has(code)) this.#putIn(open, afterPassing, true);
     // Once a box has it, only its result counts.
     else if (state === 'sending') open.state.set({ state: 'refused', code });
+  }
+
+  // A cancel that has not got through goes out before what it names, or that would be done first.
+  #cancelFirst(id: string): void {
+    for (const open of this.#all.values()) {
+      const { state } = open.state.now();
+      if (open.cancels !== id || open.drop || state === 'refused') continue;
+      Commander.#rest(open);
+      this.#put(open, true);
+    }
+  }
+
+  // Those that wait out a full disk go again before a new one to the same session, or the agent would
+  // read them the wrong way round. One rare way is left: if there is room on the disk again just
+  // between the two, the box refuses the first and takes the second.
+  #hurry(to: string): void {
+    for (const open of this.#all.values()) {
+      const isWaiting = open.state.now().state === 'sending' && open.drop === undefined;
+      if (!isWaiting || open.order.to !== to) continue;
+      Commander.#rest(open);
+      this.#put(open, true);
+    }
   }
 
   #putIn(open: Open, delay: number, again: boolean): void {

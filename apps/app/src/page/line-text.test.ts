@@ -7,7 +7,7 @@ import { lineText } from './line-text.ts';
 import { missingText } from './missing-text.ts';
 
 const ready: LineState = { state: 'ready', box: 'b', version: '3', features: [], ahead: 0 };
-const loading: SessionsView = { state: 'loading', sessions: [] };
+const loading: SessionsView = { state: 'loading', leftOut: 0, sessions: [] };
 const rows = [madeRow('one')];
 
 test('while connecting and loading the list says so, without a banner', () => {
@@ -15,12 +15,14 @@ test('while connecting and loading the list says so, without a banner', () => {
     list: 'Connecting to your boxes.',
   });
   expect(lineText(ready, loading)).toEqual({ list: 'Loading your sessions.' });
-  expect(lineText(ready, { state: 'ready', sessions: [] })).toEqual({ list: 'No sessions yet.' });
-  expect(lineText(ready, { state: 'ready', sessions: rows })).toEqual({});
+  expect(lineText(ready, { state: 'ready', leftOut: 0, sessions: [] })).toEqual({
+    list: 'No sessions yet.',
+  });
+  expect(lineText(ready, { state: 'ready', leftOut: 0, sessions: rows })).toEqual({});
 });
 
 test('away: a banner with a way to try now, and the rows stay without a word', () => {
-  const away = lineText({ state: 'away' }, { state: 'catching_up', sessions: rows });
+  const away = lineText({ state: 'away' }, { state: 'catching_up', leftOut: 0, sessions: rows });
   expect(away.banner).toMatchObject({ canTry: true });
   expect(away.banner?.text).toContain('Disconnected');
   expect(away.list).toBeUndefined();
@@ -36,7 +38,7 @@ test('refused: names the version and what to do', () => {
 });
 
 test('a list that failed says why, and that old rows may be old', () => {
-  const failed: SessionsView = { state: 'failed', code: 'bad_answer', sessions: [] };
+  const failed: SessionsView = { state: 'failed', code: 'bad_answer', leftOut: 0, sessions: [] };
   expect(lineText(ready, failed).list).toContain('(bad_answer)');
   expect(lineText(ready, failed).list).not.toContain('old');
   expect(lineText(ready, { ...failed, sessions: rows }).list).toContain('may be old');
@@ -46,10 +48,10 @@ test('a list that failed says why, and that old rows may be old', () => {
 
 test('that a session is not there is said once the whole list is, and not before', () => {
   const gone = 'This session is not in your list.';
-  expect(missingText(ready, { state: 'ready', sessions: rows })).toBe(gone);
+  expect(missingText(ready, { state: 'ready', leftOut: 0, sessions: rows })).toBe(gone);
   expect(missingText({ state: 'connecting' }, loading)).toBe('Connecting to your boxes.');
   expect(missingText(ready, loading)).toBe('Loading your sessions.');
-  expect(missingText(ready, { state: 'catching_up', sessions: rows })).toBe(
+  expect(missingText(ready, { state: 'catching_up', leftOut: 0, sessions: rows })).toBe(
     'Loading your sessions.',
   );
 });
