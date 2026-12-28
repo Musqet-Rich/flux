@@ -1,9 +1,12 @@
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
+import { BOX } from '../../test/box-log.ts';
 import { fullDisk } from '../../test/full-disk.ts';
 import { ended, handAgent } from '../../test/hand-agent.ts';
+import { entriesIn } from '../../test/log-reads.ts';
 import { runningBox } from '../../test/running-box.ts';
-import { watchedAgent } from '../../test/watched-agent.ts';
+import { watchedAgent, withHistory } from '../../test/watched-agent.ts';
 
 const OTHER = 'other-box'.padEnd(22, '_');
 
@@ -91,7 +94,7 @@ test('what an agent still says after its end counts no more', async () => {
   await gave(1);
   tell({ kind: 'exited', how: 'died', reason: 'made up' });
   tell({ kind: 'text', text: 'Late.' }, ended([]));
-  await box.turns(session, 1);
+  await box.until(() => box.bodies('turn.ended', session).length > 0);
   expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'cut' }]);
   expect(box.bodies('msg.agent', session)).toEqual([]);
 });
@@ -185,4 +188,66 @@ test('what waits in a session of another box is left to that box', async () => {
   expect(again.reads.queue(session)).toHaveLength(1);
   expect(again.bodies('msg.user', session)).toEqual([]);
   expect(given).toEqual([]);
+});
+
+test('the history is read only once the process is gone', async () => {
+  const gone = Promise.withResolvers<void>();
+  const steps: string[] = [];
+  const end = async (): Promise<void> => {
+    await gone.promise;
+    steps.push('gone');
+  };
+  const { agent, gave } = handAgent({ send: () => 'repeat', end });
+  const history = (): Promise<{ read: Set<string>; doubtful: boolean }> => {
+    steps.push('history');
+    return Promise.resolve({ read: new Set(), doubtful: false });
+  };
+  const box = await runningBox({ ...agent, history });
+  const { session } = box.open('hello');
+  await gave(0);
+  gone.resolve();
+  await box.turns(session, 1);
+  // The first is before the start.
+  expect(steps).toEqual(['history', 'gone', 'history']);
+});
+
+test('what is left of a turn does not count for a later owner, not even for this box again', async () => {
+  const { agent, gave, tell } = handAgent();
+  const box = await runningBox(agent);
+  const { session, id } = box.open('hello');
+  await gave(1);
+  const { log } = box.store;
+  const own = (term: number, by: string): void => {
+    const position = { log, seq: box.store.last(log) };
+    const body = { box: by, how: 'taken', position };
+    box.store.append([{ kind: 'session.owner', session, term, body }]);
+  };
+  own(2, OTHER);
+  own(3, BOX);
+  tell({ kind: 'turn-opened', by: 'message' }, { kind: 'text', text: 'Late.' }, ended([id]));
+  const terms = (kind: string): unknown[] =>
+    entriesIn(join(box.folder, 'log.db'))
+      .filter((one) => one.kind === kind)
+      .map((one) => one.term);
+  expect([terms('msg.agent'), terms('turn.ended')]).toEqual([[1], [1]]);
+  // What the new owner begins with, and then a turn that is its own.
+  const fresh = { ...box.state(session), doing: 'none', turn: null };
+  box.store.append([{ kind: 'session.state', session, term: 3, body: fresh }]);
+  box.command('session.send', { message: { text: 'more' }, mode: 'queue' }, { to: session });
+  await gave(2);
+  expect(terms('msg.user')).toEqual([1, 3]);
+});
+
+test('work of its own that was cut is for the person to look at', async () => {
+  const { agent, gave, tell } = handAgent();
+  const kept = { read: new Set<string>(), doubtful: false };
+  const box = await runningBox(withHistory(agent, () => Promise.resolve(kept)));
+  const { session, id } = box.open('hello');
+  await gave(1);
+  // The message came too late for both turns.
+  const opened = { kind: 'turn-opened', by: 'agent' } as const;
+  tell(opened, ended([]), opened, { kind: 'exited', how: 'died', reason: 'made up' });
+  await box.turns(session, 2);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
+  expect(box.reads.queue(session)).toMatchObject([{ id, status: 'held' }]);
 });

@@ -13,9 +13,14 @@ export interface SessionLog {
   readonly created: () => SessionCreated | undefined;
   readonly state: () => SessionState | undefined;
   readonly queue: () => QueueItem[];
+  // The part of the queue that need not wait for the person.
+  readonly waiting: () => QueueItem[];
   readonly isDeleted: () => boolean;
   // Whether this box is its owner, so that what it writes counts (4-session-life, 2.4).
   readonly isOurs: () => boolean;
+  // Entries are of the term this box had when this was called last, or at first. So what is left of
+  // a turn never counts as written by a later owner, not even if that is this box again.
+  readonly renewTerm: () => void;
   readonly entry: <K extends OwnersKind>(kind: K, body: EntryBodies[K]) => Draft;
   // The fields of its state that change. The others stay.
   readonly change: (change: Partial<SessionState>) => Draft;
@@ -29,6 +34,7 @@ export const sessionLog = (
     const [last] = log.values('session.owner', session);
     return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
   };
+  let { term } = owner();
   const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
   return {
     session,
@@ -36,13 +42,17 @@ export const sessionLog = (
     created: () => log.values('session.created', session)[0]?.body,
     state,
     queue: () => reads.queue(session),
+    waiting: () => reads.queue(session).filter(({ status }) => status === 'waiting'),
     isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
     isOurs: () => owner().box === box,
-    entry: (kind, body) => ({ kind, session, term: owner().term, body }),
+    renewTerm: () => {
+      ({ term } = owner());
+    },
+    entry: (kind, body) => ({ kind, session, term, body }),
     change: (change) => ({
       kind: 'session.state',
       session,
-      term: owner().term,
+      term,
       // `since` is when it entered `run`, so only a new one moves it.
       body: {
         ...change,

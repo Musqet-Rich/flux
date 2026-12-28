@@ -1,4 +1,6 @@
 import type { Agent, AgentHistory, AgentStart } from '../src/agent/agent.ts';
+import type { Script } from '../src/agent/script.ts';
+import { scriptedAgent } from '../src/agent/scripted-agent.ts';
 
 export interface WatchedAgent {
   readonly watched: Agent;
@@ -31,8 +33,26 @@ export const watchedAgent = (
   return { watched: { ...agent, start }, starts, running: () => running };
 };
 
+// All that it knows of its sessions is gone when `forget` is called, as when somebody deleted it.
+export const forgetfulAgent = (script: Script): { agent: Agent; forget: () => void } => {
+  let now = scriptedAgent(script);
+  return {
+    agent: {
+      ...now,
+      start: (options) => now.start(options),
+      history: (place) => now.history(place),
+    },
+    forget: () => {
+      now = scriptedAgent(script);
+    },
+  };
+};
+
 // It tells the truth about its history when it starts, and this from then on.
-export const withHistory = (agent: Agent, later: () => Promise<AgentHistory>): Agent => {
+export const withHistory = (
+  agent: Agent,
+  later: () => Promise<AgentHistory | undefined>,
+): Agent => {
   let calls = 0;
   return {
     ...agent,

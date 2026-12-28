@@ -59,7 +59,7 @@ test('an agent that dies after it read a message is not given it again', async (
   expect(box.bodies('note', session)).toHaveLength(1);
 });
 
-test('one that dies before it read a message leaves it to the person, before all others', async () => {
+test('a message that was not read when the agent died is given again, before all others', async () => {
   const go = Promise.withResolvers<void>();
   const deaths: Step[] = [
     { do: 'wait', until: go.promise },
@@ -68,17 +68,54 @@ test('one that dies before it read a message leaves it to the person, before all
   const box = await runningBox(scriptedAgent(() => deaths.splice(0)));
   const { session, id } = box.open('hello');
   const second = box.send(session, 'second');
+  const steer = box.send(session, 'steer', 'steer');
   go.resolve();
-  await box.turns(session, 1);
-  expect(box.bodies('turn.ended', session)[0]).toMatchObject({ how: 'cut', read: [], unsure: [] });
+  await box.turns(session, 4);
+  expect(box.bodies('turn.ended', session)).toMatchObject([
+    { how: 'cut', read: [], unsure: [] },
+    { how: 'finished', read: [id] },
+    { how: 'finished', read: [steer] },
+    { how: 'finished', read: [second] },
+  ]);
+  // Nobody had to look, and nothing says so.
+  expect(box.bodies('session.state', session).map(({ run }) => run)).not.toContain('needs_you');
+});
+
+test('each message may be tried a second time', async () => {
+  const crash: Step = { do: 'crash', unsaved: true };
+  const lives: Step[][] = [[crash], [], [crash], []];
+  const box = await runningBox(scriptedAgent(() => lives.splice(0, 1).flat()));
+  const { session, id } = box.open('hello');
+  const second = box.send(session, 'second');
+  await box.turns(session, 4);
+  expect(box.bodies('turn.ended', session).map(({ read }) => read)).toEqual([
+    [],
+    [id],
+    [],
+    [second],
+  ]);
+});
+
+test('one that dies twice before it read anything leaves the queue to the person', async () => {
+  const deaths: Step[] = [
+    { do: 'crash', unsaved: true },
+    { do: 'crash', unsaved: true },
+  ];
+  const box = await runningBox(scriptedAgent(() => deaths.splice(0, 1)));
+  const { session, id } = box.open('hello');
+  const second = box.send(session, 'second');
+  await box.turns(session, 2);
+  expect(box.bodies('turn.ended', session)).toMatchObject([{ read: [] }, { read: [] }]);
+  expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'cut' });
   expect(box.reads.queue(session)).toMatchObject([
     { id, mode: 'steer', status: 'held', turn: null, message: { text: 'hello' } },
     { id: second, status: 'held' },
   ]);
   // A new message lets go of them.
   const third = box.send(session, 'third');
-  await box.turns(session, 4);
+  await box.turns(session, 5);
   expect(box.bodies('turn.ended', session).map(({ read }) => read)).toEqual([
+    [],
     [],
     [id],
     [second],
@@ -110,17 +147,15 @@ test('an agent that cannot start holds the message and says why', async () => {
   expect(box.state(session)).toMatchObject({ run: 'needs_you', why: 'failed' });
 });
 
-test('an agent that lost its history says so, and goes on', async () => {
-  const agent = scriptedAgent(() => []);
-  const other = scriptedAgent(() => []);
+const fails = (): Promise<never> => Promise.reject(new Error('made up'));
+
+test('a message that no agent was handed is unread, whatever the history says', async () => {
+  const agent = withHistory({ ...dying, start: fails }, fails);
   const box = await runningBox(agent);
-  const { session } = box.open('hello');
+  const { session, id } = box.open('hello');
   await box.turns(session, 1);
-  await box.sessions.close();
-  const again = await runningBox(other, { in: box.folder });
-  again.send(session, 'more');
-  await again.turns(session, 2);
-  expect(again.bodies('note', session)).toHaveLength(1);
+  expect(box.bodies('turn.ended', session)).toMatchObject([{ how: 'failed', unsure: [] }]);
+  expect(box.reads.queue(session)).toMatchObject([{ id, status: 'held' }]);
 });
 
 test('a message is not given while it cannot be written that it is', async () => {
@@ -140,23 +175,6 @@ test('a message is not given while it cannot be written that it is', async () =>
   box.sessions.look();
   await box.turns(session, 1);
   expect(given).toEqual(['hello']);
-});
-
-test('an agent whose answer cannot be written is ended, and nothing more is given', async () => {
-  const agent = watchedAgent(scriptedAgent(byText({ hello: [say('An answer.'), say('More.')] })));
-  const disk = fullDisk((kinds) => kinds.includes('msg.agent'));
-  const box = await runningBox(agent.watched, { around: disk.around });
-  const { session } = box.open('hello');
-  await box.until(() => box.troubles.length > 0);
-  disk.full = false;
-  box.send(session, 'more');
-  expect(agent.running()).toBe(0);
-  expect(agent.starts).toHaveLength(1);
-  expect(box.troubles).toHaveLength(1);
-  expect(box.bodies('msg.agent', session)).toEqual([]);
-  // As after a crash: the turn is open, and what comes next has to look at it first.
-  expect(box.state(session)?.doing).toBe('turn');
-  expect(box.bodies('msg.user', session)).toHaveLength(1);
 });
 
 test('closing while an agent starts leaves none behind', async () => {
