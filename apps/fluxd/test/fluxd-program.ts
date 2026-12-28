@@ -15,12 +15,12 @@ export interface Running {
 }
 
 // Gives a line of a shell a real terminal, for its output and for the keyboard: what comes here is
-// what is typed. Through a pipe, as a Mac's `script` takes no socket, which is what Node gives.
-const atTerminal = (line: string): [string, string[]] => {
-  const script =
-    process.platform === 'darwin' ? 'script -q /dev/null sh -c "$1"' : 'script -qec "$1" /dev/null';
-  return ['bash', ['-c', `${script} < <(cat 2> /dev/null)`, 'bash', line]];
-};
+// what is typed. A Mac's `script` takes no socket, which is what Node gives, so there it gets a
+// pipe. Not on Linux: its bash waits for the `cat`, which waits for the end of what is typed.
+const atTerminal = (line: string): [string, string[]] =>
+  process.platform === 'darwin'
+    ? ['bash', ['-c', 'script -q /dev/null sh -c "$1" < <(cat 2> /dev/null)', 'bash', line]]
+    : ['script', ['-qec', line, '/dev/null']];
 
 const watched = (
   home: string,
