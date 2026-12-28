@@ -7,6 +7,7 @@ import type { DoorWorld, Visitor } from '../../test/door-world.ts';
 import { doorWorld } from '../../test/door-world.ts';
 import type { Person } from '../../test/people.ts';
 import { person, removed } from '../../test/people.ts';
+import { NotStoredError } from '../members/not-stored-error.ts';
 
 // Only the seconds of the door are moved by hand. What is sealed and opened takes real time.
 beforeEach(() => {
@@ -171,7 +172,7 @@ test('a removal that cannot be stored counts all the same, and the others hear o
   expect(await out.read()).toEqual({ type: 'removed' });
   expect(await two.read()).toMatchObject({ type: 'members', records: [record] });
   expect(one.isDropped()).toBe(false);
-  expect(world.warnings).toHaveLength(1);
+  expect(world.warnings).toEqual([expect.stringContaining('What was removed stays out')]);
   file.close();
 });
 
@@ -186,4 +187,23 @@ test('any other fault while records are taken ends the line, and who is served i
   await one.say({ type: 'members', records: ['x'] });
   await one.dropped;
   expect(await out.read()).toEqual({ type: 'removed' });
+});
+
+test('that nothing can be stored is said once, until something can be again', async () => {
+  const world = await doorWorld();
+  const { take } = world.box.members;
+  const app = await greeted(world);
+  const bring = async (): Promise<void> => {
+    await app.data(await app.seal({ type: 'members', records: ['x'] }));
+  };
+  world.box.members.take = () => Promise.reject(new NotStoredError(true, undefined));
+  await bring();
+  await bring();
+  // Nothing was removed, so nothing is said of it.
+  expect(world.warnings).toEqual(['the member list could not be stored: the disk is full.']);
+  world.box.members.take = take;
+  await bring();
+  world.box.members.take = () => Promise.reject(new NotStoredError(true, undefined));
+  await bring();
+  expect(world.warnings).toHaveLength(2);
 });

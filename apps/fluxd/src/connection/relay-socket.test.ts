@@ -1,11 +1,9 @@
 import { hostProof } from '@flux/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import type { BadRelay, Caller } from '../../test/bad-relay.ts';
 import { badRelay } from '../../test/bad-relay.ts';
-import type { BoxAtRelay } from '../../test/box-at-relay.ts';
 import { boxAtRelay } from '../../test/box-at-relay.ts';
-import type { Room } from './room.ts';
+import { connected, hosting, rounds, sent } from '../../test/hosting.ts';
 
 // The sockets are real, and only the timers are moved by hand.
 beforeEach(() => {
@@ -19,33 +17,6 @@ afterEach(() => {
 
 const seconds = (count: number): void => {
   vi.advanceTimersByTime(count * 1000);
-};
-
-const connected = async (relay?: BadRelay): Promise<BoxAtRelay & { caller: Caller }> => {
-  const { url, callers } = relay ?? (await badRelay());
-  const box = await boxAtRelay(url);
-  return { ...box, caller: await callers.next() };
-};
-
-// Until it does not wait here any more.
-const sent = (room: Room, guest: number, sealed: Uint8Array<ArrayBuffer>): Promise<void> =>
-  new Promise((resolve) => {
-    room.send(guest, sealed, resolve);
-  });
-
-// Some rounds from us to the relay. Whatever was on its way to us has come by then.
-const rounds = async ({ caller, room }: { caller: Caller; room: Room }): Promise<void> => {
-  for (const _ of Array.from({ length: 50 })) {
-    room.send(1, new Uint8Array(1), () => {});
-    // oxlint-disable-next-line eslint/no-await-in-loop
-    await caller.data.next();
-  }
-};
-
-const hosting = async (relay?: BadRelay): Promise<BoxAtRelay & { caller: Caller; room: Room }> => {
-  const box = await connected(relay);
-  await box.caller.letIn();
-  return { ...box, room: await box.rooms.next() };
 };
 
 test('it says who it is, shows that it holds the key, and then the room is ours', async () => {
@@ -158,6 +129,17 @@ test('whoever takes our place is told apart from a relay that has gone', async (
   expect(await two.events.next()).toBe('over');
 });
 
+test('how long the room was ours counts from when we were let in', async () => {
+  const { caller, over, rooms } = await connected();
+  seconds(10);
+  await caller.letIn();
+  await rooms.next();
+  seconds(5);
+  await caller.ping();
+  caller.socket.terminate();
+  expect(await over).toEqual(['lost', 5]);
+});
+
 test('75 seconds of silence end it, and any sign of life begins them again', async () => {
   const { caller, over, isOver, events } = await hosting();
   seconds(74);
@@ -170,7 +152,7 @@ test('75 seconds of silence end it, and any sign of life begins them again', asy
   seconds(74);
   expect(isOver()).toBe(false);
   seconds(1);
-  expect(await over).toEqual(['lost', 223]);
+  expect(await over).toEqual(['lost', 148]);
 });
 
 test('a relay that only answers our pings is there', async () => {
@@ -192,75 +174,6 @@ test('a relay that only answers our pings is there', async () => {
   expect(isOver()).toBe(false);
 });
 
-const mebibyte = new Uint8Array(1_048_576 - 100);
-
-test('while something waits for the relay, only taking it is a sign of life', async () => {
-  const { caller, room, over, isOver, events } = await hosting();
-  const send = (count: number): Promise<void[]> =>
-    Promise.all(Array.from({ length: count }, () => sent(room, 1, mebibyte)));
-  caller.socket.pause();
-  const taken = send(30);
-  seconds(74);
-  caller.socket.resume();
-  await taken;
-  seconds(74);
-  expect(isOver()).toBe(false);
-  // This time it says something and takes nothing.
-  caller.say({ type: 'guest_joined', guest: 1 });
-  await events.next();
-  caller.socket.pause();
-  const unsent = send(30);
-  seconds(50);
-  caller.say({ type: 'guest_joined', guest: 2 });
-  await events.next();
-  seconds(25);
-  expect((await over)[0]).toBe('lost');
-  // Nothing goes on waiting.
-  await unsent;
-});
-
-test('a relay that takes nothing is cut off before 64 MiB are kept for it', async () => {
-  const { caller, room, over, isOver } = await hosting();
-  caller.socket.pause();
-  let left = 0;
-  const send = (): void => {
-    room.send(1, mebibyte, () => {
-      left += 1;
-    });
-  };
-  for (const _ of Array.from({ length: 60 })) send();
-  expect(isOver()).toBe(false);
-  for (const _ of Array.from({ length: 20 })) send();
-  expect(await over).toEqual(['lost', 0]);
-  caller.socket.resume();
-  await caller.closed;
-  expect(left).toBe(80);
-});
-
-const flooded = async (count: number, sealed: Uint8Array<ArrayBuffer>): Promise<number> => {
-  const { caller, room, events, isOver, hold, deal } = await hosting();
-  hold();
-  for (const _ of Array.from({ length: count })) caller.from(1, sealed);
-  await events.next();
-  await rounds({ caller, room });
-  const taken = events.size() + 1;
-  // Then it is us who do not listen, and not the relay that is silent.
-  seconds(200);
-  expect(isOver()).toBe(false);
-  deal();
-  for (const _ of Array.from({ length: count - 1 })) {
-    // oxlint-disable-next-line eslint/no-await-in-loop
-    await events.next();
-  }
-  return taken;
-};
-
-test('a relay that floods us is not read from until we are done', async () => {
-  expect(await flooded(30, mebibyte)).toBeLessThan(6);
-  // Small ones cost more than their bytes. What was read at one time still comes.
-  expect(await flooded(40_000, new Uint8Array(1))).toBeLessThan(15_000);
-});
-
 test('closed by us it says goodbye, ends its timers and tells only the room', async () => {
   const { socket, caller, events, isOver, room } = await hosting();
   socket.close();
@@ -272,6 +185,15 @@ test('closed by us it says goodbye, ends its timers and tells only the room', as
   const left = vi.fn<() => void>();
   room.send(1, new Uint8Array(5), left);
   expect(left).toHaveBeenCalledOnce();
+});
+
+test('the timer of the goodbye ends with the connection, so fluxd can stop at once', async () => {
+  const [{ socket, caller }, other] = [await hosting(), await hosting()];
+  socket.close();
+  await caller.closed;
+  await rounds(other);
+  // The one of the other connection.
+  expect(vi.getTimerCount()).toBe(1);
 });
 
 test('a relay that does not say goodbye is left after a second', async () => {

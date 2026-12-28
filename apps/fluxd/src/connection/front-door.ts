@@ -30,6 +30,7 @@ export class FrontDoor {
   readonly #options: FrontDoorOptions;
   readonly #guests = new Map<number, GuestLine>();
   #answers = 0;
+  #isUnstored = false;
 
   constructor(options: FrontDoorOptions) {
     this.#options = options;
@@ -117,12 +118,17 @@ export class FrontDoor {
     const { members, warn } = this.#options;
     try {
       this.pass(await members.take([{ from, texts }]), from);
+      this.#isUnstored = false;
     } catch (error) {
       if (!(error instanceof NotStoredError)) throw error;
       const { removals } = error;
       // A removal is for everybody.
       this.pass({ isEmpty: removals.length === 0, for: () => [...removals] }, from);
-      warn(`${error.message}. What was removed stays out until fluxd stops.`);
+      if (removals.length > 0)
+        warn(`${error.message}. What was removed stays out until fluxd stops.`);
+      // Every member may bring something, and it would be said each time.
+      else if (!this.#isUnstored) warn(`${error.message}.`);
+      this.#isUnstored = true;
     }
   }
 }

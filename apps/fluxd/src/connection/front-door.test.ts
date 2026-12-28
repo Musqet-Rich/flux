@@ -209,9 +209,9 @@ test('frames are dealt with in the order they came, also while records are taken
   const list = await app.seal({ type: 'members', records: [added(other, who)] });
   const both = [app.data(list), app.data(await app.seal(ask('1')))];
   await visit(await member()).greet();
+  await served.next();
   resolve();
   await Promise.all(both);
-  await served.next();
   const { frames } = await served.next();
   expect(await frames.next()).toEqual(ask('1'));
 });

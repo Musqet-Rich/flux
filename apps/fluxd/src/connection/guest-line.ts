@@ -5,6 +5,8 @@ import { listMessages } from '../members/list-messages.ts';
 import type { ListPart } from '../members/member-news.ts';
 import type { Members } from '../members/members.ts';
 import type { Answering, Serve } from './member-line.ts';
+import { longestMessage } from './longest-message.ts';
+import { MessageTooLongError } from './message-too-long-error.ts';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -104,6 +106,7 @@ export class GuestLine {
   // It has left.
   gone(): void {
     this.#isOver = true;
+    // Frames that wait already are not opened any more.
     this.#answered?.channel.close();
     this.#leave();
   }
@@ -166,6 +169,8 @@ export class GuestLine {
     const isKnown =
       members.standing(caller.id) !== 'stranger' && this.#typeOf(caller.id) !== 'limited';
     const answered = isKnown && mayAnswer() ? await caller.answer(own) : undefined;
+    // It may have left meanwhile. Nobody would close the channel then.
+    if (this.#isOver) return;
     if (answered?.type !== 'secured') {
       this.end();
       return;
@@ -193,6 +198,8 @@ export class GuestLine {
         // It may have left, or been removed by its own list.
         if (this.#isOver || message.more === true || !this.#isServed()) return;
         this.#answering ??= this.#serve();
+        // `serve` itself may have ended the line.
+        if (this.#isOver) this.#leave();
         break;
       case 'hello':
       case 'req':
@@ -217,7 +224,9 @@ export class GuestLine {
       id,
       type: this.#typeOf(id) === 'full' ? 'full' : 'app',
       send: (frame) => {
-        void this.#say(JSON.stringify(frame));
+        const message = JSON.stringify(frame);
+        if (Buffer.byteLength(message) > longestMessage) throw new MessageTooLongError();
+        void this.#say(message);
       },
       close: () => {
         this.end();
@@ -228,7 +237,7 @@ export class GuestLine {
   async #say(message: string): Promise<void> {
     const channel = this.#answered?.channel;
     if (channel === undefined) return;
-    const cost = message.length + eachCosts;
+    const cost = Buffer.byteLength(message) + eachCosts;
     this.#waiting += cost;
     // It reads too slowly. Kept, this would grow without end.
     if (this.#waiting > mostWaiting) {

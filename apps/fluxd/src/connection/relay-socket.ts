@@ -28,7 +28,8 @@ export interface RelaySocketOptions {
   own: KeyPair;
   // The room is ours.
   hosting: (room: Room) => RoomEvents;
-  // Last, and once, unless we closed it. `seconds`: how long the room was ours.
+  // Last, and once, unless we closed it. `seconds`: from when the room was ours to when the relay was
+  // last heard, so its silence does not count.
   over: (why: WhyOver, seconds: number) => void;
 }
 
@@ -39,7 +40,8 @@ const pingSeconds = 25;
 const silentSeconds = 75;
 const goodbyeMs = 1000;
 const megabyte = 1_048_576;
-// What a small message costs besides its bytes.
+// What each message costs in memory besides its bytes. A relay that makes up guests without end and
+// reads nothing would have us keep millions of small ones.
 const eachCosts = 1024;
 // What has come and is not dealt with. Above it the relay is not read from.
 const mostUnread = 4 * megabyte;
@@ -59,8 +61,11 @@ export class RelaySocket {
   #hasProved = false;
   #isOver = false;
   #seconds = 0;
+  #joined = 0;
+  #heardAt = 0;
   #silent = 0;
   #unread = 0;
+  #unsent = 0;
 
   constructor(options: RelaySocketOptions) {
     this.#options = options;
@@ -82,9 +87,13 @@ export class RelaySocket {
   close(): void {
     if (this.#isOver) return;
     this.#leave();
-    setTimeout(() => {
+    const late = setTimeout(() => {
       this.#socket.terminate();
     }, goodbyeMs);
+    // Or it would keep a program that stops.
+    this.#socket.once('close', () => {
+      clearTimeout(late);
+    });
     this.#socket.close(1000);
   }
 
@@ -118,12 +127,19 @@ export class RelaySocket {
     if (!reading.ok) return;
     const message = reading.value;
     if (message.type === 'prove') void this.#prove(message.key);
-    else if (message.type === 'joined') this.#room ??= this.#options.hosting(this.#asRoom());
+    else if (message.type === 'joined') this.#join();
     else if (message.type === 'guest_joined') this.#room?.joined(message.guest);
     else if (message.type === 'guest_left') this.#room?.left(message.guest);
     else if (message.type === 'not_joined' && this.#room === undefined) {
       this.#end(message.error === 'bad_version' ? 'bad_version' : 'refused');
     }
+  }
+
+  #join(): void {
+    if (this.#room !== undefined) return;
+    this.#joined = this.#seconds;
+    this.#heardAt = this.#seconds;
+    this.#room = this.#options.hosting(this.#asRoom());
   }
 
   // Once for each connection, or the relay could have as many answers as it likes.
@@ -168,21 +184,26 @@ export class RelaySocket {
       left();
       return;
     }
+    const cost = data.length + eachCosts;
+    this.#unsent += cost;
     let hadToWait = false;
     this.#socket.send(data, (error) => {
       // What the system takes at once says nothing: it does so for a while after the other side has
       // died.
       if (hadToWait && !(error instanceof Error)) this.#silent = 0;
+      this.#unsent -= cost;
       left();
     });
     hadToWait = this.#socket.bufferedAmount > 0;
     // A relay that takes nothing. Dropping one guest would free nothing of this.
-    if (this.#socket.bufferedAmount > mostUnsent) this.#end('lost');
+    if (this.#unsent > mostUnsent) this.#end('lost');
   }
 
   // While something waits for the relay, only taking it is a sign of life.
   #heard(): void {
-    if (this.#socket.bufferedAmount === 0) this.#silent = 0;
+    if (this.#socket.bufferedAmount > 0) return;
+    this.#silent = 0;
+    this.#heardAt = this.#seconds;
   }
 
   #tick(): void {
@@ -199,7 +220,7 @@ export class RelaySocket {
 
   #end(why: WhyOver): void {
     if (this.#isOver) return;
-    const seconds = this.#room === undefined ? 0 : this.#seconds;
+    const seconds = this.#room === undefined ? 0 : this.#heardAt - this.#joined;
     this.#leave();
     this.#socket.terminate();
     this.#options.over(why, seconds);

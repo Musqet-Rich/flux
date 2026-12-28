@@ -4,7 +4,9 @@ import type { Frame } from '@flux/protocol';
 export interface MemberLine {
   id: string;
   type: 'app' | 'full';
-  // Nothing more goes out once the member is not served any more, or the line is gone.
+  // Nothing more goes out once the member is not served any more, or the line is gone. A frame has at
+  // most `longestMessage` bytes as JSON, and whoever has more to say splits it: a longer one throws a
+  // `MessageTooLongError`, and the line goes on.
   send: (frame: Frame) => void;
   close: () => void;
 }

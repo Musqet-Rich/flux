@@ -116,10 +116,14 @@ test('only after a good minute does it begin with a second again', async () => {
   await second.letIn();
   await second.ping();
   seconds(59);
+  await second.ping();
+  // A silence is no good time.
+  seconds(40);
   const third = await again(second, cut);
   await third.letIn();
   await third.ping();
   seconds(60);
+  await third.ping();
   const fourth = await again(third, cut);
   await again(fourth, cut);
   expect(waits).toEqual([1000, 2000, 1000, 2000]);
