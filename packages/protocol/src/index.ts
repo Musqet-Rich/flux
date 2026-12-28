@@ -1,10 +1,17 @@
 export { carryOver } from './carry-over.ts';
 export type { ChannelMessage } from './channel-message.ts';
 export { channelMessage } from './channel-message.ts';
+export type { BoxPresence } from './box-presence.ts';
+export type { CommandAnswers, CommandArgs, CommandName, RefusedCode } from './commands.ts';
+export { commands } from './commands.ts';
 export type { DoorMessage } from './door-message.ts';
 export type { Entry, Hole } from './entry.ts';
 export { entry } from './entry.ts';
+export type { EntryBodies, EntryKind, KnownEntry } from './entry-kinds.ts';
+export { entryKinds } from './entry-kinds.ts';
 export { features } from './features.ts';
+export type { Attachment, Place, Repo } from './fields.ts';
+export type { ErrorCode, Frame, FrameError } from './frame.ts';
 export type { GuestFrame } from './guest-frame.ts';
 export { guestFrame } from './guest-frame.ts';
 export type { AnsweringHello, OpeningHello, OtherVersion } from './handshake-hello.ts';
@@ -14,6 +21,19 @@ export { ids } from './ids.ts';
 export { limits } from './limits.ts';
 export type { KeptMemberRecord, MemberRecord, MemberType } from './member-record.ts';
 export { memberRecord } from './member-record.ts';
+export type { Message } from './message.ts';
+export type {
+  Account,
+  AccountState,
+  BoxInfo,
+  Command,
+  CommandResult,
+  InboxPlace,
+  PushKey,
+  PushTarget,
+  SessionMark,
+  Setting,
+} from './network-bodies.ts';
 export type { PairingLink } from './pairing-link.ts';
 export { pairingLink } from './pairing-link.ts';
 export { protocolVersion } from './protocol-version.ts';
@@ -22,3 +42,34 @@ export { readJson } from './read-json.ts';
 export type { FromRelay, ToRelay } from './relay-message.ts';
 export { relayMessage } from './relay-message.ts';
 export { roomPath } from './room-path.ts';
+export type { Method, Requests, Spent } from './requests.ts';
+export { requests } from './requests.ts';
+export type {
+  AgentMessage,
+  Choices,
+  QueueItem,
+  Report,
+  SessionCreated,
+  SessionOwner,
+  TurnEnded,
+  Usage,
+  UserMessage,
+  Visual,
+} from './session-bodies.ts';
+export type { SessionRow } from './session-row.ts';
+export type {
+  BackgroundWork,
+  LatestTurn,
+  PullRequest,
+  SessionState,
+  WhyCode,
+} from './session-state.ts';
+export type { Notifications, Price, SettingValues, Theme } from './setting-values.ts';
+export type { SettingName, SettingSort } from './settings.ts';
+export { settings } from './settings.ts';
+export type { FoundAddress, FoundSignIn, ServerAddress, SignInAnswer } from './sign-in.ts';
+export { signIn } from './sign-in.ts';
+export { stamps } from './stamps.ts';
+export type { Topic, TopicData } from './topics.ts';
+export { topics } from './topics.ts';
+export type { TurnHow } from './turn-how.ts';

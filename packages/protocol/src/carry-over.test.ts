@@ -16,6 +16,20 @@ test.each(golden.intoChanged)('only the changes: $name', ({ before, after, gives
   expect(carryOver.intoChanged(before, after)).toEqual(gives);
 });
 
+test('a long list is gone through a few times, not once for each item', () => {
+  let looks = 0;
+  const list = (first: string): unknown[] =>
+    Array.from({ length: 2000 }, (_one, at) => ({
+      get id() {
+        looks += 1;
+        return `${first}${at}`;
+      },
+    }));
+  const joined = carryOver.intoNew({ l: list('a') }, { l: list('b') }, understands);
+  expect((joined as { l: unknown[] }).l).toHaveLength(4000);
+  expect(looks).toBeLessThan(10 * 4000);
+});
+
 test('says which list an item is in', () => {
   const paths: (readonly string[])[] = [];
   carryOver.intoNew({ a: { l: [{ id: '1' }] } }, { a: { l: [] } }, (_item, path) => {

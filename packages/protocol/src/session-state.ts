@@ -1,0 +1,141 @@
+import type { Repo } from './fields.ts';
+import { fields } from './fields.ts';
+import type { Guard } from './guards.ts';
+import { guards } from './guards.ts';
+import { ids } from './ids.ts';
+import type { FoundSignIn } from './sign-in.ts';
+import { signIn } from './sign-in.ts';
+import type { TurnHow } from './turn-how.ts';
+import { turnHow } from './turn-how.ts';
+
+// The body of `session.state` (4-session-life, 2.1 and 2.2). As in `session-bodies`, a field with
+// `null` in its type may be missing too.
+
+export interface LatestTurn {
+  id: string;
+  openedBy: 'message' | 'carry_on' | 'agent';
+  ended?: number | null | undefined;
+  how?: TurnHow | null | undefined;
+}
+
+export interface PullRequest {
+  // `example.com/team/web#12`: how an item is found when a value is carried over.
+  id: string;
+  state: 'open' | 'merged' | 'closed';
+  // Its last commit, when last looked at.
+  head?: string | null | undefined;
+  // Whether the session still waits for it.
+  waits: boolean;
+}
+
+// A command or subagent that goes on after the turn. `task.stop` names its id.
+export interface BackgroundWork {
+  id: string;
+  title: string;
+  since?: number | null | undefined;
+}
+
+// `service` is for either state, `no_account` for Waiting for account, the rest for Needs you.
+export type WhyCode =
+  | 'question'
+  | 'failed'
+  | 'cut'
+  | 'worktree_failed'
+  | 'held'
+  | 'away'
+  | 'context_full'
+  // Something was found (`foundSignIns`), and waits for the person's answer.
+  | 'sign_in'
+  // The account's folder is signed in to another account, or `claude auth status` gave no answer.
+  | 'other_account'
+  | 'no_answer'
+  | 'service'
+  | 'no_account';
+
+export interface SessionState {
+  run: 'working' | 'waiting_for_account' | 'needs_you' | 'finished';
+  // When it entered `run`. A snoozed session shows again if this is Needs you and later than the
+  // `at` of its place.
+  since?: number | null | undefined;
+  // Why it is in Needs you or Waiting for account: a `WhyCode` in 3.0. A reader that meets a code from a later 3.x
+  // shows the state without the reason.
+  why?: string | null | undefined;
+  // A new one falls under gate 2 (2-messages-versions, 2.6).
+  doing: 'none' | 'turn' | 'compact' | 'stop' | 'worktree' | 'move' | 'take';
+  // What waits for the turn to end: `then` in the design, a name JavaScript keeps for promises.
+  afterTurn?:
+    | {
+        move?: { box: string } | null | undefined;
+        worktree?: { repo: Repo; branch?: string | null | undefined } | null | undefined;
+      }
+    | null
+    | undefined;
+  turn?: LatestTurn | null | undefined;
+  // What the agent left running. With any, a session does not settle by itself.
+  background?: BackgroundWork[] | null | undefined;
+  // Tokens: now, and after the last compaction.
+  context?: number | null | undefined;
+  contextCompacted?: number | null | undefined;
+  folder?: string | null | undefined;
+  repo?: Repo | null | undefined;
+  branch?: string | null | undefined;
+  pullRequests?: PullRequest[] | null | undefined;
+  // Found together, and one question to the person (5-accounts, 3.6). Nothing is sent until it is
+  // answered.
+  foundSignIns?: FoundSignIn[] | null | undefined;
+  // Only if chosen for this session.
+  model?: string | null | undefined;
+  effort?: string | null | undefined;
+}
+
+const { isShape, isOneOf, isMaybe, isList, isText, isBoolean } = guards;
+const { isTime, isCount, isName, isFolder, isWords, isRepo } = fields;
+
+const isLatestTurn = isShape<LatestTurn>({
+  id: ids.isRandom,
+  openedBy: isOneOf(['message', 'carry_on', 'agent']),
+  ended: isMaybe(isTime),
+  how: isMaybe(turnHow),
+});
+
+const isPullRequest = isShape<PullRequest>({
+  id: isText(1100),
+  state: isOneOf(['open', 'merged', 'closed']),
+  head: isMaybe(isName),
+  waits: isBoolean,
+});
+
+const isAfterTurn = isShape<NonNullable<SessionState['afterTurn']>>({
+  move: isMaybe(isShape<{ box: string }>({ box: ids.isMember })),
+  worktree: isMaybe(
+    isShape<{ repo: Repo; branch?: string | null | undefined }>({
+      repo: isRepo,
+      branch: isMaybe(isName),
+    }),
+  ),
+});
+
+const isBackgroundWork = isShape<BackgroundWork>({
+  id: ids.isRandom,
+  title: isWords,
+  since: isMaybe(isTime),
+});
+
+export const sessionState: Guard<SessionState> = isShape<SessionState>({
+  run: isOneOf(['working', 'waiting_for_account', 'needs_you', 'finished']),
+  since: isMaybe(isTime),
+  why: isMaybe(isText(64)),
+  doing: isOneOf(['none', 'turn', 'compact', 'stop', 'worktree', 'move', 'take']),
+  afterTurn: isMaybe(isAfterTurn),
+  turn: isMaybe(isLatestTurn),
+  background: isMaybe(isList(isBackgroundWork)),
+  context: isMaybe(isCount),
+  contextCompacted: isMaybe(isCount),
+  folder: isMaybe(isFolder),
+  repo: isMaybe(isRepo),
+  branch: isMaybe(isName),
+  pullRequests: isMaybe(isList(isPullRequest)),
+  foundSignIns: isMaybe(signIn.isFoundList),
+  model: isMaybe(isName),
+  effort: isMaybe(isName),
+});

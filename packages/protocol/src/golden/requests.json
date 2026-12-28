@@ -1,0 +1,272 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong. Keys are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "requests": [
+    {
+      "name": "what each side holds",
+      "method": "log.have",
+      "params": {
+        "logs": {
+          "boxA-boxA_boxA-boxA_01.run1": 1200
+        }
+      },
+      "result": {
+        "logs": {}
+      }
+    },
+    {
+      "name": "a page of a log",
+      "method": "log.page",
+      "params": {
+        "log": "boxA-boxA_boxA-boxA_01.run1",
+        "after": 1200
+      },
+      "result": {
+        "entries": ["{\"log\":\"x\"}"]
+      }
+    },
+    {
+      "name": "the session list",
+      "method": "sessions.list",
+      "params": {},
+      "result": {
+        "sessions": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "agent": "claude",
+            "title": "Fix it",
+            "repo": null,
+            "reportsTo": null,
+            "owner": "boxA-boxA_boxA-boxA_01",
+            "term": 2,
+            "state": {
+              "run": "working",
+              "doing": "turn",
+              "afterTurn": null,
+              "turn": {
+                "id": "t1",
+                "openedBy": "message",
+                "ended": null,
+                "how": null
+              },
+              "context": 52000,
+              "contextCompacted": null,
+              "folder": "/work/s1-2",
+              "repo": {
+                "remote": "example.com/team/web"
+              },
+              "branch": "fix",
+              "pullRequests": [
+                {
+                  "id": "example.com/team/web#12",
+                  "state": "open",
+                  "head": "abc123",
+                  "waits": true
+                }
+              ],
+              "model": null,
+              "effort": null
+            },
+            "place": {
+              "place": "normal"
+            },
+            "order": null,
+            "seen": "t1",
+            "queued": 0,
+            "active": 5,
+            "deleted": null
+          },
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "agent": "claude",
+            "title": "",
+            "owner": "boxA-boxA_boxA-boxA_01",
+            "term": 1,
+            "queued": 0,
+            "active": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "everything in force, and the boxes",
+      "method": "values.list",
+      "params": {},
+      "result": {
+        "entries": ["{\"log\":\"x\"}"],
+        "boxes": [
+          {
+            "box": "boxA-boxA_boxA-boxA_01",
+            "awake": true,
+            "last": 1798000000000
+          },
+          {
+            "box": "boxB-boxB_boxB-boxB_02",
+            "awake": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "the end of a session",
+      "method": "session.page",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": {}
+      },
+      "result": {
+        "entries": ["{\"log\":\"x\"}"],
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "older": true
+      }
+    },
+    {
+      "name": "older messages",
+      "method": "session.page",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "before": {
+          "log": "boxA-boxA_boxA-boxA_01.run1",
+          "seq": 3
+        }
+      },
+      "result": {
+        "entries": [],
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "older": false
+      }
+    },
+    {
+      "name": "what is new",
+      "method": "session.page",
+      "params": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "newer": true
+      },
+      "result": {
+        "entries": [],
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "older": true
+      }
+    },
+    {
+      "name": "search",
+      "method": "search",
+      "params": {
+        "text": "relay"
+      },
+      "result": {
+        "hits": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "place": {
+              "log": "boxA-boxA_boxA-boxA_01.run1",
+              "seq": 3
+            },
+            "text": "the relay"
+          }
+        ]
+      }
+    },
+    {
+      "name": "part of an attachment",
+      "method": "detail.get",
+      "params": {
+        "sort": "attachment",
+        "id": "a1",
+        "from": 262144
+      },
+      "result": {
+        "data": "AAAA",
+        "size": 262147
+      }
+    },
+    {
+      "name": "a command",
+      "method": "command.send",
+      "params": {
+        "id": "c1",
+        "to": "boxB-boxB_boxB-boxB_02",
+        "name": "box.update",
+        "args": {},
+        "needs": ["update"],
+        "until": 5
+      },
+      "result": {}
+    },
+    {
+      "name": "a setting",
+      "method": "value.set",
+      "params": {
+        "kind": "setting",
+        "body": {
+          "name": "send",
+          "value": "queue"
+        },
+        "stamp": null
+      },
+      "result": {
+        "stamp": 7
+      }
+    },
+    {
+      "name": "a mark",
+      "method": "value.set",
+      "params": {
+        "kind": "session.mark",
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "body": {
+          "name": "seen",
+          "value": "t1"
+        },
+        "stamp": 6
+      },
+      "result": {
+        "stamp": 7
+      }
+    },
+    {
+      "name": "what a limited member needs",
+      "method": "give",
+      "params": {
+        "entries": ["{\"log\":\"x\"}"],
+        "own": ["{\"log\":\"x\"}"],
+        "members": ["{\"log\":\"x\"}"],
+        "spent": [
+          {
+            "account": "x",
+            "dollars": 1.5,
+            "month": "2026-12"
+          }
+        ],
+        "attachment": {
+          "id": "a1",
+          "from": 0,
+          "data": "",
+          "size": 0
+        },
+        "complete": true
+      },
+      "result": {}
+    },
+    {
+      "name": "nothing for it",
+      "method": "give",
+      "params": {
+        "complete": true
+      },
+      "result": {}
+    }
+  ]
+}

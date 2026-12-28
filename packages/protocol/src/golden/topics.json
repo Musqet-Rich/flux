@@ -1,0 +1,127 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong. Keys are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "topics": [
+    {
+      "name": "new entries",
+      "of": "entries",
+      "value": {
+        "entries": ["{\"log\":\"x\"}"]
+      },
+      "good": true
+    },
+    {
+      "name": "streaming text",
+      "of": "stream",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "at": 0,
+        "text": "Hel"
+      },
+      "good": true
+    },
+    {
+      "name": "how a box is doing",
+      "of": "box",
+      "value": {
+        "box": "boxA-boxA_boxA-boxA_01",
+        "processor": [0.1, 0.2],
+        "memory": [0.5, 0.5],
+        "disk": {
+          "free": 0,
+          "size": 10
+        },
+        "diskFull": true
+      },
+      "good": true
+    },
+    {
+      "name": "copying",
+      "of": "copying",
+      "value": {
+        "left": 1200
+      },
+      "good": true
+    },
+    {
+      "name": "future: a new field",
+      "of": "copying",
+      "value": {
+        "left": 1,
+        "speed": 5
+      },
+      "good": true
+    },
+    {
+      "name": "entries as objects",
+      "of": "entries",
+      "value": {
+        "entries": [{}]
+      },
+      "good": false
+    },
+    {
+      "name": "one average",
+      "of": "box",
+      "value": {
+        "box": "boxA-boxA_boxA-boxA_01",
+        "processor": [0.1],
+        "memory": [0.5, 0.5],
+        "disk": {
+          "free": 0,
+          "size": 10
+        }
+      },
+      "good": false
+    },
+    {
+      "name": "a tool call starts",
+      "of": "tool",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "running"
+      },
+      "good": true
+    },
+    {
+      "name": "a tool call failed",
+      "of": "tool",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "failed"
+      },
+      "good": true
+    },
+    {
+      "name": "a tool call in no state",
+      "of": "tool",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "odd"
+      },
+      "good": false
+    },
+    {
+      "name": "a box went away",
+      "of": "boxes",
+      "value": {
+        "box": "boxA-boxA_boxA-boxA_01",
+        "awake": false,
+        "last": 1798000000000
+      },
+      "good": true
+    }
+  ]
+}

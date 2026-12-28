@@ -1,0 +1,435 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong. Keys are made up, and say secrets-allow so that the secret scan lets them pass.",
+  "values": [
+    {
+      "name": "a setting",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":1,\"stamp\":1001,\"time\":1798000000001,\"kind\":\"setting\",\"body\":{\"name\":\"send\",\"value\":\"queue\"}}",
+      "key": "[\"setting\",\"\",\"send\"]"
+    },
+    {
+      "name": "a setting back at its default",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":2,\"stamp\":1002,\"time\":1798000000002,\"kind\":\"setting\",\"body\":{\"name\":\"theme\",\"value\":null}}",
+      "key": "[\"setting\",\"\",\"theme\"]"
+    },
+    {
+      "name": "a setting of one box",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":3,\"stamp\":1003,\"time\":1798000000003,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/current\",\"value\":\"org-1 a@example.com subscription\"}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/current\"]"
+    },
+    {
+      "name": "a box about itself",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":4,\"stamp\":1004,\"time\":1798000000004,\"kind\":\"box.info\",\"body\":{\"name\":\"Desk\",\"version\":\"3.0.0\",\"features\":[\"steer\"],\"addresses\":[\"ws://192.0.2.7:8798\"],\"relays\":[\"https://relay.example.com\"]}}",
+      "key": "[\"box.info\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
+      "name": "the push key",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":5,\"stamp\":1005,\"time\":1798000000005,\"kind\":\"push.key\",\"body\":{\"public\":\"secrets-allow_made-up\",\"private\":\"secrets-allow_made-up\"}}",
+      "key": "[\"push.key\",\"\"]"
+    },
+    {
+      "name": "where an app gets notifications",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":6,\"stamp\":1006,\"time\":1798000000006,\"kind\":\"push.target\",\"body\":{\"app\":\"appA-appA_appA-appA_01\",\"target\":{\"endpoint\":\"https://push.example.com/x\",\"p256dh\":\"secrets-allow_made-up\",\"auth\":\"secrets-allow_made-up\"}}}",
+      "key": "[\"push.target\",\"\",\"appA-appA_appA-appA_01\"]"
+    },
+    {
+      "name": "an app that wants none",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":7,\"stamp\":1007,\"time\":1798000000007,\"kind\":\"push.target\",\"body\":{\"app\":\"appA-appA_appA-appA_01\",\"target\":null}}",
+      "key": "[\"push.target\",\"\",\"appA-appA_appA-appA_01\"]"
+    },
+    {
+      "name": "a session is opened by a Lead",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":15,\"stamp\":1015,\"time\":1798000000015,\"kind\":\"session.created\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"agent\":\"claude\",\"repo\":{\"remote\":\"example.com/team/web\"},\"reportsTo\":\"boxB-boxB_boxB-boxB_02-s7\",\"title\":\"Fix it\",\"message\":{\"text\":\"Please fix it\",\"attachments\":[{\"id\":\"a1\",\"name\":\"x.png\",\"mime\":\"image/png\",\"size\":12}]}}}",
+      "key": "[\"session.created\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a session reports to the Director, its repo has no remote",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":16,\"stamp\":1016,\"time\":1798000000016,\"kind\":\"session.created\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"agent\":\"claude\",\"repo\":{\"box\":\"boxA-boxA_boxA-boxA_01\",\"folder\":\"/work/web\"},\"reportsTo\":\"director\",\"title\":\"Lead\",\"message\":{\"text\":\"Hi\"}}}",
+      "key": "[\"session.created\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a session with no repo and no manager",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":17,\"stamp\":1017,\"time\":1798000000017,\"kind\":\"session.created\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"agent\":\"claude\",\"repo\":null,\"reportsTo\":null,\"title\":\"Chat\",\"message\":{\"text\":\"Hi\"}}}",
+      "key": "[\"session.created\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "handed over",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":18,\"stamp\":1018,\"time\":1798000000018,\"kind\":\"session.owner\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"box\":\"boxB-boxB_boxB-boxB_02\",\"how\":\"handed\",\"position\":{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":9}}}",
+      "key": "[\"session.owner\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "taken over",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":19,\"stamp\":1019,\"time\":1798000000019,\"kind\":\"session.owner\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"box\":\"boxB-boxB_boxB-boxB_02\",\"how\":\"taken\",\"position\":{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":9}}}",
+      "key": "[\"session.owner\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a turn runs",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":20,\"stamp\":1020,\"time\":1798000000020,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"working\",\"doing\":\"turn\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":null,\"how\":null},\"context\":52000,\"contextCompacted\":null,\"folder\":\"/work/s1-2\",\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"fix\",\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true}],\"model\":null,\"effort\":null}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a move and a worktree wait for its end",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":21,\"stamp\":1021,\"time\":1798000000021,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"working\",\"doing\":\"turn\",\"afterTurn\":{\"move\":{\"box\":\"boxB-boxB_boxB-boxB_02\"},\"worktree\":{\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"x\"}},\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":null,\"how\":null},\"context\":52000,\"contextCompacted\":null,\"folder\":\"/work/s1-2\",\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"fix\",\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true}],\"model\":null,\"effort\":null}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "finished",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":22,\"stamp\":1022,\"time\":1798000000022,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"carry_on\",\"ended\":1798000000000,\"how\":\"finished\"},\"context\":52000,\"contextCompacted\":null,\"folder\":null,\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"fix\",\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true}],\"model\":null,\"effort\":null}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "just taken over, with only what must be there",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":23,\"stamp\":1023,\"time\":1798000000023,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"doing\":\"take\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "future: a new field in the state",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":24,\"stamp\":1024,\"time\":1798000000024,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"working\",\"doing\":\"turn\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":null,\"how\":null},\"context\":52000,\"contextCompacted\":null,\"folder\":\"/work/s1-2\",\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"fix\",\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true}],\"model\":null,\"effort\":null,\"mood\":{\"deep\":[1]}}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a message waits",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":25,\"stamp\":1025,\"time\":1798000000025,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m1\",\"from\":\"operator\",\"mode\":\"queue\",\"status\":\"waiting\",\"turn\":null,\"reports\":null,\"message\":{\"text\":\"Then this\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m1\"]"
+    },
+    {
+      "name": "a wake was given",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":26,\"stamp\":1026,\"time\":1798000000026,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m2\",\"from\":\"flux\",\"mode\":\"queue\",\"status\":\"given\",\"turn\":\"t2\",\"reports\":[{\"id\":\"r1\"},{\"id\":\"r2\",\"upTo\":true}],\"message\":null}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m2\"]"
+    },
+    {
+      "name": "a message from another session is held",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":27,\"stamp\":1027,\"time\":1798000000027,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m3\",\"from\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"mode\":\"steer\",\"status\":\"held\",\"message\":{\"text\":\"x\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m3\"]"
+    },
+    {
+      "name": "a new title",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":35,\"stamp\":1035,\"time\":1798000000035,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"title\",\"value\":\"Better\"}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"title\"]"
+    },
+    {
+      "name": "snoozed",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":36,\"stamp\":1036,\"time\":1798000000036,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"place\",\"value\":{\"place\":\"snoozed\",\"until\":1798000000000,\"turn\":\"t1\"}}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"place\"]"
+    },
+    {
+      "name": "its order in the list",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":37,\"stamp\":1037,\"time\":1798000000037,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"order\",\"value\":-1.5}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"order\"]"
+    },
+    {
+      "name": "seen",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":38,\"stamp\":1038,\"time\":1798000000038,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"seen\",\"value\":\"t1\"}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"seen\"]"
+    },
+    {
+      "name": "a mark is taken off",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":39,\"stamp\":1039,\"time\":1798000000039,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"order\",\"value\":null}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"order\"]"
+    },
+    {
+      "name": "deleted",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":40,\"stamp\":1040,\"time\":1798000000040,\"kind\":\"session.deleted\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"deleted\":true}}",
+      "key": "[\"session.deleted\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "brought back",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":41,\"stamp\":1041,\"time\":1798000000041,\"kind\":\"session.deleted\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"deleted\":false}}",
+      "key": "[\"session.deleted\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a report",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":42,\"stamp\":1042,\"time\":1798000000042,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r1\",\"turn\":\"t1\",\"kind\":\"question\",\"needs\":\"manager\",\"status\":\"Which one?\",\"next\":\"Wait\"}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r1\"]"
+    },
+    {
+      "name": "Flux reports for a session that stopped",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":43,\"stamp\":1043,\"time\":1798000000043,\"kind\":\"report\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"r2\",\"turn\":null,\"kind\":\"stopped\",\"needs\":\"none\",\"status\":\"The turn failed\",\"next\":null}}",
+      "key": "[\"report\",\"boxA-boxA_boxA-boxA_01-s1\",\"r2\"]"
+    },
+    {
+      "name": "the notes of a manager",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":44,\"stamp\":1044,\"time\":1798000000044,\"kind\":\"notes\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"text\":\"# Notes\"}}",
+      "key": "[\"notes\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "an account with a limit",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":45,\"stamp\":1045,\"time\":1798000000045,\"kind\":\"account\",\"body\":{\"id\":\"org-1 a@example.com api\",\"name\":\"Work\",\"type\":\"api\",\"limit\":50}}",
+      "key": "[\"account\",\"\",\"org-1 a@example.com api\"]"
+    },
+    {
+      "name": "an account with none",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":46,\"stamp\":1046,\"time\":1798000000046,\"kind\":\"account\",\"body\":{\"id\":\"org-1 a@example.com subscription\",\"name\":\"a@example.com\",\"type\":\"subscription\",\"limit\":null}}",
+      "key": "[\"account\",\"\",\"org-1 a@example.com subscription\"]"
+    },
+    {
+      "name": "how an account stands on a box",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":47,\"stamp\":1047,\"time\":1798000000047,\"kind\":\"account.state\",\"body\":{\"account\":\"org-1 a@example.com subscription\",\"signedIn\":true,\"signInEnds\":1800000000000,\"fiveHour\":40.5,\"weekly\":12,\"outUntil\":null,\"readAt\":1798000000000}}",
+      "key": "[\"account.state\",\"\",\"boxA-boxA_boxA-boxA_01\",\"org-1 a@example.com subscription\"]"
+    },
+    {
+      "name": "an account whose sign-in has no end",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":84,\"stamp\":1084,\"time\":1798000000084,\"kind\":\"account.state\",\"body\":{\"account\":\"org-1 a@example.com api\",\"signedIn\":true,\"signInEnds\":null,\"readAt\":1798000000000}}",
+      "key": "[\"account.state\",\"\",\"boxA-boxA_boxA-boxA_01\",\"org-1 a@example.com api\"]"
+    },
+    {
+      "name": "yes to an address that was found",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
+    },
+    {
+      "name": "no longer an answer, so ask",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":86,\"stamp\":1086,\"time\":1798000000086,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":null}}",
+      "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
+    },
+    {
+      "name": "the account a box is using",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":48,\"stamp\":1048,\"time\":1798000000048,\"kind\":\"account.using\",\"body\":{\"account\":\"org-1 a@example.com subscription\"}}",
+      "key": "[\"account.using\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
+      "name": "a box that uses none",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":49,\"stamp\":1049,\"time\":1798000000049,\"kind\":\"account.using\",\"body\":{\"account\":null}}",
+      "key": "[\"account.using\",\"\",\"boxA-boxA_boxA-boxA_01\"]"
+    },
+    {
+      "name": "work goes on in the background",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":80,\"stamp\":1080,\"time\":1798000000080,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"why\":null,\"doing\":\"none\",\"background\":[{\"id\":\"b1\",\"title\":\"pnpm dev\",\"since\":1798000000000},{\"id\":\"b2\",\"title\":\"\"}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "it says why it needs someone",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":81,\"stamp\":1081,\"time\":1798000000081,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"context_full\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "it asks about an address and a token that were found together",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":88,\"stamp\":1088,\"time\":1798000000088,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}},{\"id\":\"h2\",\"name\":\"ANTHROPIC_AUTH_TOKEN\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":null}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "it found an address that cannot be agreed to",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":89,\"stamp\":1089,\"time\":1798000000089,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"environment\",\"from\":\"environment\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":false,\"hash\":null}}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "future: a new reason",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":82,\"stamp\":1082,\"time\":1798000000082,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"waiting_for_account\",\"why\":\"moon_phase\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "buttons under a question",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":83,\"stamp\":1083,\"time\":1798000000083,\"kind\":\"choices\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"options\":[\"Yes\",\"No\"]}}",
+      "key": "[\"choices\",\"boxA-boxA_boxA-boxA_01-s1\",\"t1\"]"
+    },
+    {
+      "name": "a message that was cut, and where the whole of it is",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":92,\"stamp\":1092,\"time\":1798000000092,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m4\",\"from\":\"operator\",\"mode\":\"queue\",\"status\":\"waiting\",\"message\":{\"text\":\"The first part\",\"whole\":\"d1\"}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m4\"]"
+    },
+    {
+      "name": "a message that is only a file of an unknown sort",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":93,\"stamp\":1093,\"time\":1798000000093,\"kind\":\"queue\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m5\",\"from\":\"operator\",\"mode\":\"queue\",\"status\":\"waiting\",\"message\":{\"text\":\"\",\"attachments\":[{\"id\":\"a1\",\"name\":\"x\",\"mime\":\"\",\"size\":1},{\"id\":\"a2\",\"name\":\"x\",\"size\":1}]}}}",
+      "key": "[\"queue\",\"boxA-boxA_boxA-boxA_01-s1\",\"m5\"]"
+    },
+    {
+      "name": "a repo that has got a remote",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":94,\"stamp\":1094,\"time\":1798000000094,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"repo\":{\"remote\":\"example.com/team/web\",\"box\":null,\"folder\":null}}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "a theme that leaves a colour to Flux",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":95,\"stamp\":1095,\"time\":1798000000095,\"kind\":\"setting\",\"body\":{\"name\":\"theme\",\"value\":{\"mode\":null,\"colours\":{\"light\":{\"accent\":null},\"dark\":{}}}}}",
+      "key": "[\"setting\",\"\",\"theme\"]"
+    },
+    {
+      "name": "snoozed, and when",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":96,\"stamp\":1096,\"time\":1798000000096,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"place\",\"value\":{\"place\":\"snoozed\",\"until\":null,\"turn\":\"t1\",\"at\":1798000000000}}}",
+      "key": "[\"session.mark\",\"boxA-boxA_boxA-boxA_01-s1\",\"place\"]"
+    },
+    {
+      "name": "since when it needs someone",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":97,\"stamp\":1097,\"time\":1798000000097,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"since\":1798000000001,\"why\":\"away\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "found in each of the four places",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":100,\"stamp\":1100,\"time\":1798000000100,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"environment\",\"from\":\"environment\"},{\"id\":\"h2\",\"name\":\"apiKeyHelper\",\"place\":\"~/.claude/settings.json\",\"from\":\"person\"},{\"id\":\"h3\",\"name\":\"ANTHROPIC_AUTH_TOKEN\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\"},{\"id\":\"h4\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"managed settings\",\"from\":\"managed\"}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "headers that carry a sign-in, and headers that do not",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":101,\"stamp\":1101,\"time\":1798000000101,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_CUSTOM_HEADERS\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"carriesSignIn\":true},{\"id\":\"h2\",\"name\":\"ANTHROPIC_CUSTOM_HEADERS\",\"place\":\"environment\",\"from\":\"environment\",\"carriesSignIn\":false}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "future: found in a new place",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":102,\"stamp\":1102,\"time\":1798000000102,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"a vault\",\"from\":\"vault\"}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "the folder is signed in to another account",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":103,\"stamp\":1103,\"time\":1798000000103,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"other_account\",\"doing\":\"none\"}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    }
+  ],
+  "others": [
+    {
+      "name": "a command from an app",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":8,\"stamp\":1008,\"time\":1798000000008,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"session.stop\",\"args\":{\"turn\":\"t1\"},\"needs\":[],\"by\":\"app:appA-appA_appA-appA_01\",\"until\":1798000120000}}"
+    },
+    {
+      "name": "an order from a manager",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":9,\"stamp\":1009,\"time\":1798000000009,\"kind\":\"command\",\"body\":{\"id\":\"c2\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"session.send\",\"args\":{\"message\":{\"text\":\"Go\"},\"mode\":\"steer\"},\"needs\":[\"steer\"],\"by\":\"session:boxB-boxB_boxB-boxB_02-s7\",\"term\":3,\"until\":1798086400000}}"
+    },
+    {
+      "name": "future: a command nobody knows yet",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":10,\"stamp\":1010,\"time\":1798000000010,\"kind\":\"command\",\"body\":{\"id\":\"c3\",\"to\":\"boxB-boxB_boxB-boxB_02\",\"name\":\"box.dance\",\"args\":null,\"needs\":[\"dance\"],\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
+    },
+    {
+      "name": "a command has begun",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":11,\"stamp\":1011,\"time\":1798000000011,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"started\"}}"
+    },
+    {
+      "name": "a command is done",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":12,\"stamp\":1012,\"time\":1798000000012,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"done\",\"answer\":{\"session\":\"boxA-boxA_boxA-boxA_01-s1\"}}}"
+    },
+    {
+      "name": "a command was refused",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":13,\"stamp\":1013,\"time\":1798000000013,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"refused\",\"code\":\"expired\"}}"
+    },
+    {
+      "name": "future: failed for a new reason",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":14,\"stamp\":1014,\"time\":1798000000014,\"kind\":\"command.result\",\"body\":{\"id\":\"c1\",\"state\":\"failed\",\"code\":\"too_hot\"}}"
+    },
+    {
+      "name": "a message in the chat",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":28,\"stamp\":1028,\"time\":1798000000028,\"kind\":\"msg.user\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"id\":\"m1\",\"from\":\"operator\",\"turn\":\"t1\",\"text\":\"Then this\",\"attachments\":null}}"
+    },
+    {
+      "name": "the agent writes, and the whole text is a detail",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":29,\"stamp\":1029,\"time\":1798000000029,\"kind\":\"msg.agent\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"text\":\"Done\",\"whole\":\"d1\"}}"
+    },
+    {
+      "name": "a turn ended",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":30,\"stamp\":1030,\"time\":1798000000030,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"finished\",\"read\":[\"m1\"],\"unsure\":null,\"account\":\"org-1 a@example.com subscription\",\"tools\":24,\"files\":3,\"fast\":true,\"usage\":[{\"name\":\"large\",\"input\":10,\"cacheRead\":2000,\"cacheWrite5m\":30,\"cacheWrite1h\":40,\"output\":500,\"webSearches\":1,\"cost\":0.0123,\"guess\":false},{\"name\":\"small\",\"output\":-1}]}}"
+    },
+    {
+      "name": "a turn ended as the service was away",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":31,\"stamp\":1031,\"time\":1798000000031,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"out\",\"reason\":\"service\",\"read\":[],\"tools\":0,\"files\":0}}"
+    },
+    {
+      "name": "a turn was cut by a takeover",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":32,\"stamp\":1032,\"time\":1798000000032,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"cut\",\"read\":[],\"unsure\":[\"m1\"],\"tools\":0,\"files\":0}}"
+    },
+    {
+      "name": "a row from Flux",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":33,\"stamp\":1033,\"time\":1798000000033,\"kind\":\"note\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"text\":\"Moved to Desk\"}}"
+    },
+    {
+      "name": "a page from the agent",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":34,\"stamp\":1034,\"time\":1798000000034,\"kind\":\"visual\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"page\":\"<p>Hi</p>\",\"text\":\"Hi\"}}"
+    },
+    {
+      "name": "a command whose needs cannot be read, for its owner to refuse",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":61,\"stamp\":1061,\"time\":1798000000061,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"needs\":\"steer\",\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
+    },
+    {
+      "name": "a turn cut by a takeover, of which nobody knows what it did",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":90,\"stamp\":1090,\"time\":1798000000090,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"cut\",\"read\":[]}}"
+    },
+    {
+      "name": "a command that says nothing about needs",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":91,\"stamp\":1091,\"time\":1798000000091,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"by\":\"app:appA-appA_appA-appA_01\",\"until\":5}}"
+    }
+  ],
+  "notUnderstood": [
+    {
+      "name": "future: a new kind",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":50,\"stamp\":1050,\"time\":1798000000050,\"kind\":\"poll.opened\",\"body\":{\"options\":[\"a\"]}}"
+    },
+    {
+      "name": "a kind named like something of the prototype",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":51,\"stamp\":1051,\"time\":1798000000051,\"kind\":\"constructor\",\"body\":{}}"
+    },
+    {
+      "name": "future: a setting nobody knows yet",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":52,\"stamp\":1052,\"time\":1798000000052,\"kind\":\"setting\",\"body\":{\"name\":\"sound\",\"value\":\"loud\"}}"
+    },
+    {
+      "name": "future: a new choice in a setting",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":53,\"stamp\":1053,\"time\":1798000000053,\"kind\":\"setting\",\"body\":{\"name\":\"send\",\"value\":\"whisper\"}}"
+    },
+    {
+      "name": "an answer with an address as text, which could hold a secret",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":87,\"stamp\":1087,\"time\":1798000000087,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"from\":\"repo\",\"address\":\"https://gateway.example.com/v1\"}}}"
+    },
+    {
+      "name": "a setting without a value",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":54,\"stamp\":1054,\"time\":1798000000054,\"kind\":\"setting\",\"body\":{\"name\":\"send\"}}"
+    },
+    {
+      "name": "a setting without a name",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":55,\"stamp\":1055,\"time\":1798000000055,\"kind\":\"setting\",\"body\":{\"value\":1}}"
+    },
+    {
+      "name": "a setting with a term, which would win over every other",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":56,\"stamp\":1056,\"time\":1798000000056,\"kind\":\"setting\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"name\":\"send\",\"value\":\"queue\"}}"
+    },
+    {
+      "name": "a state without its term",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":57,\"stamp\":1057,\"time\":1798000000057,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"run\":\"working\",\"doing\":\"turn\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":null,\"how\":null},\"context\":52000,\"contextCompacted\":null,\"folder\":\"/work/s1-2\",\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"fix\",\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true}],\"model\":null,\"effort\":null}}"
+    },
+    {
+      "name": "a report about no session",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":58,\"stamp\":1058,\"time\":1798000000058,\"kind\":\"report\",\"body\":{\"id\":\"r1\",\"kind\":\"done\",\"needs\":\"none\",\"status\":\"\"}}"
+    },
+    {
+      "name": "future: a new step",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":59,\"stamp\":1059,\"time\":1798000000059,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"working\",\"doing\":\"fork\",\"afterTurn\":null,\"turn\":{\"id\":\"t1\",\"openedBy\":\"message\",\"ended\":null,\"how\":null},\"context\":52000,\"contextCompacted\":null,\"folder\":\"/work/s1-2\",\"repo\":{\"remote\":\"example.com/team/web\"},\"branch\":\"fix\",\"pullRequests\":[{\"id\":\"example.com/team/web#12\",\"state\":\"open\",\"head\":\"abc123\",\"waits\":true}],\"model\":null,\"effort\":null}}"
+    },
+    {
+      "name": "future: a new way for a turn to end",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":60,\"stamp\":1060,\"time\":1798000000060,\"kind\":\"turn.ended\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"how\":\"merged\",\"read\":[],\"tools\":0,\"files\":0}}"
+    },
+    {
+      "name": "a command from nobody",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":62,\"stamp\":1062,\"time\":1798000000062,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"x\",\"args\":{},\"needs\":[],\"until\":5}}"
+    },
+    {
+      "name": "future: a new mark",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":63,\"stamp\":1063,\"time\":1798000000063,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"colour\",\"value\":\"red\"}}"
+    },
+    {
+      "name": "future: a new mark that is taken off",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":64,\"stamp\":1064,\"time\":1798000000064,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"name\":\"colour\",\"value\":null}}"
+    },
+    {
+      "name": "a mark that is no record",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":65,\"stamp\":1065,\"time\":1798000000065,\"kind\":\"session.mark\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":null}"
+    },
+    {
+      "name": "a limit below zero",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":66,\"stamp\":1066,\"time\":1798000000066,\"kind\":\"account\",\"body\":{\"id\":\"x\",\"name\":\"x\",\"type\":\"api\",\"limit\":-1}}"
+    },
+    {
+      "name": "a body that is text",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":67,\"stamp\":1067,\"time\":1798000000067,\"kind\":\"box.info\",\"body\":\"Desk\"}"
+    },
+    {
+      "name": "no buttons at all",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":84,\"stamp\":1084,\"time\":1798000000084,\"kind\":\"choices\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"turn\":\"t1\",\"options\":[]}}"
+    },
+    {
+      "name": "a session that opens with nothing",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":98,\"stamp\":1098,\"time\":1798000000098,\"kind\":\"session.created\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"body\":{\"agent\":\"claude\",\"title\":\"x\",\"message\":{\"text\":\"\"}}}"
+    },
+    {
+      "name": "a repo in both forms",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":99,\"stamp\":1099,\"time\":1798000000099,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"finished\",\"doing\":\"none\",\"repo\":{\"remote\":\"example.com/team/web\",\"box\":\"boxA-boxA_boxA-boxA_01\",\"folder\":\"/work/web\"}}}"
+    },
+    {
+      "name": "a command without its arguments",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":104,\"stamp\":1104,\"time\":1798000000104,\"kind\":\"command\",\"body\":{\"id\":\"c1\",\"to\":\"boxA-boxA_boxA-boxA_01-s1\",\"name\":\"session.clear\",\"by\":\"app:appA-appA_appA-appA_01\",\"until\":1798000000500}}"
+    }
+  ]
+}

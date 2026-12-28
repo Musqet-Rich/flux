@@ -1,0 +1,1305 @@
+{
+  "about": "Written by hand from docs/design, not captured. An example may be added. One that is here never changes, neither its text nor how it reads: every later 3.x has to read what 3.0 wrote. If a test fails on one, the code is wrong. Keys are made up, and say secrets-allow so that the secret scan lets them pass. Each example here is good as it stands, and is refused with any one of the values under `bad` in the place named.",
+  "examples": [
+    {
+      "reader": "entry",
+      "of": "setting",
+      "good": { "name": "send", "value": "queue" },
+      "bad": {
+        "name": ["sound", 5, null],
+        "value": ["whisper"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "box.info",
+      "good": {
+        "name": "Desk",
+        "version": "3.0.0",
+        "features": ["steer"],
+        "addresses": ["ws://192.0.2.7:8798"],
+        "relays": ["https://relay.example.com"]
+      },
+      "bad": {
+        "name": [""],
+        "version": ["", null],
+        "features": ["steer", [""], null],
+        "addresses": ["x", [""]],
+        "relays": ["x", [""]]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "push.key",
+      "good": { "public": "made-up", "private": "made-up" },
+      "bad": {
+        "public": ["", null],
+        "private": ["", null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "push.target",
+      "good": {
+        "app": "appA-appA_appA-appA_01",
+        "target": {
+          "endpoint": "https://push.example.com/x",
+          "p256dh": "made-up",
+          "auth": "made-up"
+        }
+      },
+      "bad": {
+        "app": ["boxA", null],
+        "target": ["x"],
+        "target.endpoint": ["http://push.example.com/x", null],
+        "target.p256dh": ["", null],
+        "target.auth": ["", null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "command",
+      "good": {
+        "id": "c1",
+        "to": "boxA-boxA_boxA-boxA_01-s1",
+        "name": "session.stop",
+        "args": {},
+        "by": "session:boxA-boxA_boxA-boxA_01-s1",
+        "term": 3,
+        "until": 5
+      },
+      "bad": {
+        "id": ["a b", null],
+        "to": ["everyone", null],
+        "name": ["", null],
+        "by": ["appA-appA_appA-appA_01", "app:x", "session:boxA-boxA_boxA-boxA_01", null],
+        "term": [0],
+        "until": [-1, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "command.result",
+      "good": { "id": "c1", "state": "failed", "code": "interrupted" },
+      "bad": {
+        "id": ["a b", null],
+        "state": ["odd", null],
+        "code": [""]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.created",
+      "good": {
+        "agent": "claude",
+        "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
+        "reportsTo": "boxA-boxA_boxA-boxA_01-s1",
+        "title": "Fix it",
+        "message": {
+          "text": "Go",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+          "whole": "d1"
+        }
+      },
+      "bad": {
+        "agent": ["", null],
+        "repo": ["x"],
+        "repo.remote": ["", 5, null],
+        "repo.box": ["boxA-boxA_boxA-boxA_01"],
+        "repo.folder": ["/x"],
+        "reportsTo": ["nobody"],
+        "title": [5, null],
+        "message": [5, { "text": "" }, null],
+        "message.text": [5, null],
+        "message.attachments": ["x"],
+        "message.attachments.0.id": ["a b", null],
+        "message.attachments.0.name": ["", null],
+        "message.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "message.attachments.0.size": [-1, null],
+        "message.whole": ["a b"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.created",
+      "good": {
+        "agent": "claude",
+        "repo": { "box": "boxA-boxA_boxA-boxA_01", "folder": "/work/web", "remote": null },
+        "title": "Fix it",
+        "message": {
+          "text": "",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }]
+        }
+      },
+      "bad": {
+        "agent": ["", null],
+        "repo": ["x"],
+        "repo.box": ["boxA", null],
+        "repo.folder": ["", null],
+        "repo.remote": ["example.com/x"],
+        "title": [5, null],
+        "message": [null],
+        "message.text": [5, null],
+        "message.attachments": [[], null],
+        "message.attachments.0.id": ["a b", null],
+        "message.attachments.0.name": ["", null],
+        "message.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "message.attachments.0.size": [-1, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.owner",
+      "good": {
+        "box": "boxB-boxB_boxB-boxB_02",
+        "how": "taken",
+        "position": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 9 }
+      },
+      "bad": {
+        "box": ["boxA", null],
+        "how": ["odd", null],
+        "position": [9, null],
+        "position.log": ["boxA-boxA_boxA-boxA_01", null],
+        "position.seq": [0, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.state",
+      "good": {
+        "run": "needs_you",
+        "since": 5,
+        "why": "question",
+        "doing": "none",
+        "afterTurn": {
+          "move": { "box": "boxB-boxB_boxB-boxB_02" },
+          "worktree": {
+            "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
+            "branch": "x"
+          }
+        },
+        "turn": { "id": "t1", "openedBy": "message", "ended": 5, "how": "finished" },
+        "background": [{ "id": "b1", "title": "pnpm dev", "since": 5 }],
+        "context": 5,
+        "contextCompacted": 5,
+        "folder": "/work",
+        "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
+        "branch": "fix",
+        "pullRequests": [
+          { "id": "example.com/team/web#12", "state": "open", "head": "abc123", "waits": true }
+        ],
+        "foundSignIns": [
+          {
+            "id": "h1",
+            "name": "ANTHROPIC_BASE_URL",
+            "place": "environment",
+            "from": "environment",
+            "carriesSignIn": false,
+            "address": {
+              "origin": "https://gateway.example.com",
+              "hasPath": true,
+              "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+          }
+        ],
+        "model": "large",
+        "effort": "high"
+      },
+      "bad": {
+        "run": ["odd", null],
+        "since": [-1],
+        "why": ["", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        "doing": ["odd", null],
+        "afterTurn": ["move"],
+        "afterTurn.move": ["x"],
+        "afterTurn.move.box": ["boxA", null],
+        "afterTurn.worktree": ["x"],
+        "afterTurn.worktree.repo": ["x", null],
+        "afterTurn.worktree.repo.remote": ["", 5, null],
+        "afterTurn.worktree.repo.box": ["boxA-boxA_boxA-boxA_01"],
+        "afterTurn.worktree.repo.folder": ["/x"],
+        "afterTurn.worktree.branch": [""],
+        "turn": ["t1"],
+        "turn.id": ["a b", null],
+        "turn.openedBy": ["odd", null],
+        "turn.ended": [-1],
+        "turn.how": ["merged"],
+        "background": ["x", ["x"]],
+        "background.0.id": ["a b", null],
+        "background.0.title": [5, null],
+        "background.0.since": [-1],
+        "context": [-1],
+        "contextCompacted": [-1],
+        "folder": [""],
+        "repo": ["x"],
+        "repo.remote": ["", 5, null],
+        "repo.box": ["boxA-boxA_boxA-boxA_01"],
+        "repo.folder": ["/x"],
+        "branch": [""],
+        "pullRequests": ["x", ["x"]],
+        "pullRequests.0.id": ["", null],
+        "pullRequests.0.state": ["odd", null],
+        "pullRequests.0.head": [""],
+        "pullRequests.0.waits": ["yes", null],
+        "foundSignIns": ["x", ["x"]],
+        "foundSignIns.0.id": ["a b", null],
+        "foundSignIns.0.name": ["", null],
+        "foundSignIns.0.place": ["", null],
+        "foundSignIns.0.from": [
+          "",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          null
+        ],
+        "foundSignIns.0.carriesSignIn": ["yes"],
+        "foundSignIns.0.address": ["https://gateway.example.com"],
+        "foundSignIns.0.address.origin": ["https://gateway.example.com/v1"],
+        "foundSignIns.0.address.hasPath": ["yes", null],
+        "foundSignIns.0.address.hash": ["x"],
+        "model": [""],
+        "effort": [""]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "queue",
+      "good": {
+        "id": "m1",
+        "from": "flux",
+        "mode": "queue",
+        "status": "waiting",
+        "turn": "t1",
+        "reports": [{ "id": "r1", "upTo": true }],
+        "message": {
+          "text": "Go",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+          "whole": "d1"
+        }
+      },
+      "bad": {
+        "id": ["a b", null],
+        "from": ["somebody", "boxA-boxA_boxA-boxA_01-s1", null],
+        "mode": ["odd", null],
+        "status": ["odd", null],
+        "turn": ["a b"],
+        "reports": ["x", ["x"]],
+        "reports.0.id": ["a b", null],
+        "reports.0.upTo": ["yes"],
+        "message": [5, { "text": "" }],
+        "message.text": [5, null],
+        "message.attachments": ["x"],
+        "message.attachments.0.id": ["a b", null],
+        "message.attachments.0.name": ["", null],
+        "message.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "message.attachments.0.size": [-1, null],
+        "message.whole": ["a b"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "msg.user",
+      "good": {
+        "id": "m1",
+        "from": "operator",
+        "turn": "t1",
+        "text": "Go",
+        "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+        "whole": "d1"
+      },
+      "bad": {
+        "id": ["a b", null],
+        "from": ["somebody", null],
+        "turn": ["a b", null],
+        "text": [5, null],
+        "attachments": ["x"],
+        "attachments.0.id": ["a b", null],
+        "attachments.0.name": ["", null],
+        "attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "attachments.0.size": [-1, null],
+        "whole": ["a b"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "msg.agent",
+      "good": { "turn": "t1", "text": "Done", "whole": "d1" },
+      "bad": {
+        "turn": ["a b", null],
+        "text": [5, null],
+        "whole": ["a b"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "turn.ended",
+      "good": {
+        "turn": "t1",
+        "how": "finished",
+        "reason": "service",
+        "read": ["m1"],
+        "unsure": ["m2"],
+        "account": "a",
+        "tools": 2,
+        "files": 1,
+        "fast": true,
+        "usage": [
+          {
+            "name": "large",
+            "input": 1,
+            "cacheRead": 1,
+            "cacheWrite5m": 1,
+            "cacheWrite1h": 1,
+            "output": 1,
+            "webSearches": 1,
+            "cost": 1,
+            "guess": false
+          }
+        ]
+      },
+      "bad": {
+        "turn": ["a b", null],
+        "how": ["merged", null],
+        "reason": [""],
+        "read": ["m1", ["a b"], null],
+        "unsure": ["m1", ["a b"]],
+        "account": [""],
+        "tools": [-1],
+        "files": [-1],
+        "fast": ["yes"],
+        "usage": ["x", ["x"]],
+        "usage.0.name": ["", null],
+        "usage.0.input": ["1"],
+        "usage.0.cacheRead": ["1"],
+        "usage.0.cacheWrite5m": ["1"],
+        "usage.0.cacheWrite1h": ["1"],
+        "usage.0.output": ["1"],
+        "usage.0.webSearches": ["1"],
+        "usage.0.cost": ["1"],
+        "usage.0.guess": ["yes"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "choices",
+      "good": { "turn": "t1", "options": ["Yes"] },
+      "bad": {
+        "turn": ["a b", null],
+        "options": [
+          "Yes",
+          [],
+          [""],
+          [
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x"
+          ],
+          null
+        ]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "note",
+      "good": { "text": "Moved" },
+      "bad": {
+        "text": [5, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "visual",
+      "good": { "page": "<p>Hi</p>", "text": "Hi" },
+      "bad": {
+        "page": ["", null],
+        "text": [5, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.mark",
+      "good": { "name": "title", "value": "Better" },
+      "bad": {
+        "name": ["colour", null],
+        "value": [5]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.mark",
+      "good": {
+        "name": "place",
+        "value": { "place": "snoozed", "until": 5, "turn": "t1", "at": 5 }
+      },
+      "bad": {
+        "name": ["title"],
+        "value": ["snoozed"],
+        "value.place": ["odd", null],
+        "value.until": [-1],
+        "value.turn": ["a b"],
+        "value.at": [-1]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.mark",
+      "good": { "name": "order", "value": 1.5 },
+      "bad": {
+        "name": ["seen"],
+        "value": ["1"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.mark",
+      "good": { "name": "seen", "value": "t1" },
+      "bad": {
+        "name": ["order"],
+        "value": ["a b"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "session.deleted",
+      "good": { "deleted": true },
+      "bad": {
+        "deleted": ["yes", null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "report",
+      "good": {
+        "id": "r1",
+        "turn": "t1",
+        "kind": "done",
+        "needs": "none",
+        "status": "Ready",
+        "next": "Wait"
+      },
+      "bad": {
+        "id": ["a b", null],
+        "turn": ["a b"],
+        "kind": ["odd", null],
+        "needs": ["odd", null],
+        "status": [5, null],
+        "next": [5]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "notes",
+      "good": { "text": "# Notes" },
+      "bad": {
+        "text": [5, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "account",
+      "good": { "id": "a", "name": "Work", "type": "api", "limit": 50 },
+      "bad": {
+        "id": ["", null],
+        "name": ["", null],
+        "type": ["odd", null],
+        "limit": [-1, "5"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "account.state",
+      "good": {
+        "account": "a",
+        "signedIn": true,
+        "signInEnds": 5,
+        "fiveHour": 1,
+        "weekly": 1,
+        "outUntil": 5,
+        "readAt": 5
+      },
+      "bad": {
+        "account": ["", null],
+        "signedIn": ["yes", null],
+        "signInEnds": [-1],
+        "fiveHour": ["1"],
+        "weekly": ["1"],
+        "outUntil": [-1],
+        "readAt": [-1, null]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "account.using",
+      "good": { "account": "a" },
+      "bad": {
+        "account": ["", 5]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "setting",
+      "good": {
+        "name": "notifications",
+        "value": {
+          "needs-you": true,
+          "idle": true,
+          "done": true,
+          "quiet": { "from": "22:00", "to": "07:30", "zone": "UTC" },
+          "muted-until": 5
+        }
+      },
+      "bad": {
+        "name": ["sound"],
+        "value": [5],
+        "value.needs-you": ["yes"],
+        "value.idle": ["yes"],
+        "value.done": ["yes"],
+        "value.quiet": ["22:00"],
+        "value.quiet.from": ["24:00", null],
+        "value.quiet.to": ["7:30", null],
+        "value.quiet.zone": ["", null],
+        "value.muted-until": [-1]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "setting",
+      "good": {
+        "name": "theme",
+        "value": {
+          "mode": "dark",
+          "colours": { "light": { "text": "black" }, "dark": { "text": null } }
+        }
+      },
+      "bad": {
+        "name": ["sound"],
+        "value": [5],
+        "value.mode": ["odd"],
+        "value.colours": ["red"],
+        "value.colours.light": ["red", null],
+        "value.colours.light.text": ["", 5],
+        "value.colours.dark": ["red", null],
+        "value.colours.dark.text": ["", 5]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "setting",
+      "good": {
+        "name": "price/claude/large",
+        "value": { "input": 1, "cacheRead": 1, "cacheWrite5m": 1, "cacheWrite1h": 1, "output": 1 }
+      },
+      "bad": {
+        "name": ["sound"],
+        "value": [5],
+        "value.input": [-1, "5"],
+        "value.cacheRead": [-1, "5"],
+        "value.cacheWrite5m": [-1, "5"],
+        "value.cacheWrite1h": [-1, "5"],
+        "value.output": [-1, "5"]
+      }
+    },
+    {
+      "reader": "entry",
+      "of": "setting",
+      "good": {
+        "name": "box/boxA-boxA_boxA-boxA_01/sign-in/h1",
+        "value": {
+          "answer": "use",
+          "name": "ANTHROPIC_BASE_URL",
+          "place": "environment",
+          "from": "environment",
+          "address": {
+            "origin": "https://gateway.example.com",
+            "hasPath": true,
+            "hash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        }
+      },
+      "bad": {
+        "name": ["sound"],
+        "value": [5],
+        "value.answer": ["odd", null],
+        "value.name": ["", null],
+        "value.place": ["", null],
+        "value.from": [
+          "",
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          null
+        ],
+        "value.address": ["x"],
+        "value.address.origin": ["https://gateway.example.com/v1", null],
+        "value.address.hasPath": ["yes", null],
+        "value.address.hash": ["x", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.open",
+      "good": {
+        "agent": "claude",
+        "title": "Fix it",
+        "message": {
+          "text": "Go",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+          "whole": "d1"
+        },
+        "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
+        "branch": "x",
+        "reportsTo": "boxA-boxA_boxA-boxA_01-s1",
+        "model": "large",
+        "effort": "high"
+      },
+      "bad": {
+        "agent": ["", null],
+        "title": [5, null],
+        "message": [5, { "text": "" }, null],
+        "message.text": [5, null],
+        "message.attachments": ["x"],
+        "message.attachments.0.id": ["a b", null],
+        "message.attachments.0.name": ["", null],
+        "message.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "message.attachments.0.size": [-1, null],
+        "message.whole": ["a b"],
+        "repo": ["x"],
+        "repo.remote": ["", 5, null],
+        "repo.box": ["boxA-boxA_boxA-boxA_01"],
+        "repo.folder": ["/x"],
+        "branch": [""],
+        "reportsTo": ["nobody"],
+        "model": [""],
+        "effort": [""]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.send",
+      "good": {
+        "message": {
+          "text": "Go",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+          "whole": "d1"
+        },
+        "mode": "steer"
+      },
+      "bad": {
+        "message": [5, { "text": "" }, null],
+        "message.text": [5, null],
+        "message.attachments": ["x"],
+        "message.attachments.0.id": ["a b", null],
+        "message.attachments.0.name": ["", null],
+        "message.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "message.attachments.0.size": [-1, null],
+        "message.whole": ["a b"],
+        "mode": ["odd", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.stop",
+      "good": { "turn": "t1" },
+      "bad": {
+        "turn": ["a b", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.move",
+      "good": { "box": "boxB-boxB_boxB-boxB_02", "now": false },
+      "bad": {
+        "box": ["boxA", null],
+        "now": ["yes", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.take",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1", "term": 2 },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "term": [0, null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "session.model",
+      "good": { "model": "large", "effort": "high" },
+      "bad": {
+        "model": [""],
+        "effort": [""]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "queue.edit",
+      "good": {
+        "message": "m1",
+        "edited": {
+          "text": "Go",
+          "attachments": [{ "id": "a1", "name": "x.png", "mime": "image/png", "size": 12 }],
+          "whole": "d1"
+        }
+      },
+      "bad": {
+        "message": ["a b", null],
+        "edited": [5, { "text": "" }, null],
+        "edited.text": [5, null],
+        "edited.attachments": ["x"],
+        "edited.attachments.0.id": ["a b", null],
+        "edited.attachments.0.name": ["", null],
+        "edited.attachments.0.mime": [
+          5,
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "edited.attachments.0.size": [-1, null],
+        "edited.whole": ["a b"]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "queue.remove",
+      "good": { "message": "m1" },
+      "bad": {
+        "message": ["a b", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "queue.now",
+      "good": { "message": "m1" },
+      "bad": {
+        "message": ["a b", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "task.stop",
+      "good": { "task": "b1" },
+      "bad": {
+        "task": ["a b", null]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "worktree.remove",
+      "good": { "folder": "/work/x" },
+      "bad": {
+        "folder": [""]
+      }
+    },
+    {
+      "reader": "command",
+      "of": "cancel",
+      "good": { "command": "c1" },
+      "bad": {
+        "command": ["a b", null]
+      }
+    },
+    {
+      "reader": "answer",
+      "of": "session.open",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null]
+      }
+    },
+    {
+      "reader": "answer",
+      "of": "cancel",
+      "good": { "inTime": true },
+      "bad": {
+        "inTime": ["yes", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "log.have",
+      "good": { "logs": { "boxA-boxA_boxA-boxA_01.run1": 5 } },
+      "bad": {
+        "logs": [5, { "x": 1 }, { "boxA-boxA_boxA-boxA_01.run1": -1 }, null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "log.have",
+      "good": { "logs": { "boxA-boxA_boxA-boxA_01.run1": 5 } },
+      "bad": {
+        "logs": [5, { "x": 1 }, { "boxA-boxA_boxA-boxA_01.run1": -1 }, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "log.page",
+      "good": { "log": "boxA-boxA_boxA-boxA_01.run1", "after": 0 },
+      "bad": {
+        "log": ["boxA-boxA_boxA-boxA_01", null],
+        "after": [-1, null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "log.page",
+      "good": { "entries": ["x"] },
+      "bad": {
+        "entries": ["x", [5], null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "sessions.list",
+      "good": {
+        "sessions": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "agent": "claude",
+            "title": "Fix it",
+            "repo": { "remote": "example.com/team/web", "box": null, "folder": null },
+            "reportsTo": "boxA-boxA_boxA-boxA_01-s1",
+            "owner": "boxA-boxA_boxA-boxA_01",
+            "term": 1,
+            "state": { "run": "finished", "doing": "none" },
+            "place": { "place": "snoozed", "until": 5, "turn": "t1", "at": 5 },
+            "order": 1.5,
+            "seen": "t1",
+            "queued": 0,
+            "active": 5,
+            "deleted": 5
+          }
+        ]
+      },
+      "bad": {
+        "sessions": ["x", ["x"], null],
+        "sessions.0.session": ["boxA-boxA_boxA-boxA_01", null],
+        "sessions.0.agent": ["", null],
+        "sessions.0.title": [5, null],
+        "sessions.0.repo": ["x"],
+        "sessions.0.repo.remote": ["", 5, null],
+        "sessions.0.repo.box": ["boxA-boxA_boxA-boxA_01"],
+        "sessions.0.repo.folder": ["/x"],
+        "sessions.0.reportsTo": ["nobody"],
+        "sessions.0.owner": ["boxA", null],
+        "sessions.0.term": [0, null],
+        "sessions.0.state": ["x"],
+        "sessions.0.state.run": ["odd", null],
+        "sessions.0.state.doing": ["odd", null],
+        "sessions.0.place": ["x"],
+        "sessions.0.place.place": ["odd", null],
+        "sessions.0.place.until": [-1],
+        "sessions.0.place.turn": ["a b"],
+        "sessions.0.place.at": [-1],
+        "sessions.0.order": ["1"],
+        "sessions.0.seen": ["a b"],
+        "sessions.0.queued": [-1, null],
+        "sessions.0.active": [-1, null],
+        "sessions.0.deleted": [-1]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "values.list",
+      "good": {
+        "entries": ["x"],
+        "boxes": [{ "box": "boxA-boxA_boxA-boxA_01", "awake": false, "last": 5 }]
+      },
+      "bad": {
+        "entries": ["x", [5], null],
+        "boxes": ["x", ["x"], null],
+        "boxes.0.box": ["boxA", null],
+        "boxes.0.awake": ["yes", null],
+        "boxes.0.last": [-1, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "session.page",
+      "good": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "seen": { "boxA-boxA_boxA-boxA_01.run1": 5 },
+        "before": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 3 },
+        "newer": false
+      },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "seen": [5, { "x": 1 }, { "boxA-boxA_boxA-boxA_01.run1": -1 }, null],
+        "before": ["x", null],
+        "before.log": ["boxA-boxA_boxA-boxA_01", null],
+        "before.seq": [0, null],
+        "newer": ["yes", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "session.page",
+      "good": { "entries": ["x"], "seen": { "boxA-boxA_boxA-boxA_01.run1": 5 }, "older": true },
+      "bad": {
+        "entries": ["x", [5], null],
+        "seen": [5, { "x": 1 }, { "boxA-boxA_boxA-boxA_01.run1": -1 }, null],
+        "older": ["yes", null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "search",
+      "good": { "text": "relay" },
+      "bad": {
+        "text": ["", null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "search",
+      "good": {
+        "hits": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "place": { "log": "boxA-boxA_boxA-boxA_01.run1", "seq": 3 },
+            "text": "the relay"
+          }
+        ]
+      },
+      "bad": {
+        "hits": ["x", ["x"], null],
+        "hits.0.session": ["boxA-boxA_boxA-boxA_01", null],
+        "hits.0.place": ["x", null],
+        "hits.0.place.log": ["boxA-boxA_boxA-boxA_01", null],
+        "hits.0.place.seq": [0, null],
+        "hits.0.text": [5, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "detail.get",
+      "good": { "sort": "pack", "id": "a1", "from": 0 },
+      "bad": {
+        "sort": ["odd", null],
+        "id": ["a b", null],
+        "from": [-1, null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "detail.get",
+      "good": { "data": "AAAA", "size": 3 },
+      "bad": {
+        "data": ["a+b/=", null],
+        "size": [-1, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "command.send",
+      "good": {
+        "id": "c1",
+        "to": "boxA-boxA_boxA-boxA_01-s1",
+        "name": "session.stop",
+        "args": {},
+        "needs": ["steer"],
+        "until": 5
+      },
+      "bad": {
+        "id": ["a b", null],
+        "to": ["everyone", null],
+        "name": ["", null],
+        "needs": ["steer", [""], null],
+        "until": [-1, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "value.set",
+      "good": {
+        "kind": "session.mark",
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "body": {},
+        "stamp": 5
+      },
+      "bad": {
+        "kind": ["setting", "account", "session.owner", null],
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "body": ["x", null],
+        "stamp": [-1, "x"]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "value.set",
+      "good": { "kind": "setting", "body": {}, "stamp": null },
+      "bad": {
+        "kind": ["session.mark", "session.deleted", null],
+        "session": ["boxA-boxA_boxA-boxA_01-s1"],
+        "body": ["x", null],
+        "stamp": [-1]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "value.set",
+      "good": { "stamp": 5 },
+      "bad": {
+        "stamp": [-1, null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "give",
+      "good": {
+        "entries": ["x"],
+        "own": ["x"],
+        "members": ["x"],
+        "spent": [{ "account": "a", "month": "2026-12", "dollars": 1.5 }],
+        "attachment": { "id": "a1", "from": 0, "data": "AAAA", "size": 3 },
+        "complete": true
+      },
+      "bad": {
+        "entries": ["x", [5], null],
+        "own": ["x", [5], null],
+        "members": ["x", [5], null],
+        "spent": ["x", ["x"], null],
+        "spent.0.account": ["", null],
+        "spent.0.month": ["2026-13", "2026-1", null],
+        "spent.0.dollars": ["1", null],
+        "attachment": ["x", null],
+        "attachment.id": ["a b", null],
+        "attachment.from": [-1, null],
+        "attachment.data": ["a+b/=", null],
+        "attachment.size": [-1, null],
+        "complete": ["yes", null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "entries",
+      "good": { "entries": ["x"] },
+      "bad": {
+        "entries": ["x", [5], null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "stream",
+      "good": { "session": "boxA-boxA_boxA-boxA_01-s1", "turn": "t1", "at": 0, "text": "Hel" },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "turn": ["a b", null],
+        "at": [-1, null],
+        "text": [5, null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "tool",
+      "good": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "turn": "t1",
+        "id": "u1",
+        "name": "Bash",
+        "title": "pnpm test",
+        "state": "done"
+      },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "turn": ["a b", null],
+        "id": ["a b", null],
+        "name": ["", null],
+        "title": [5, null],
+        "state": ["odd", null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "box",
+      "good": {
+        "box": "boxA-boxA_boxA-boxA_01",
+        "processor": [0, 1],
+        "memory": [0, 1],
+        "disk": { "free": 0, "size": 1 },
+        "diskFull": true
+      },
+      "bad": {
+        "box": ["boxA", null],
+        "processor": [[1], ["1", "1"], null],
+        "memory": [[1], ["1", "1"], null],
+        "disk": [5, null],
+        "disk.free": [-1, null],
+        "disk.size": [-1, null],
+        "diskFull": ["yes", null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "boxes",
+      "good": { "box": "boxA-boxA_boxA-boxA_01", "awake": false, "last": 5 },
+      "bad": {
+        "box": ["boxA", null],
+        "awake": ["yes", null],
+        "last": [-1, null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "copying",
+      "good": { "left": 5 },
+      "bad": {
+        "left": [-1, null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "hello",
+      "good": {
+        "type": "hello",
+        "version": "3.0.0",
+        "features": ["steer"],
+        "clock": 5,
+        "rcFormat": 2
+      },
+      "bad": {
+        "type": ["odd", null],
+        "version": ["", null],
+        "features": ["steer", [""], null],
+        "clock": [-1, null],
+        "rcFormat": [-1, null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "req",
+      "good": {
+        "type": "req",
+        "id": "1",
+        "method": "search",
+        "params": {},
+        "to": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "bad": {
+        "type": ["odd", null],
+        "id": ["a b", null],
+        "method": ["", null],
+        "to": ["everyone", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "res",
+      "good": { "type": "res", "id": "1", "ok": true, "result": {}, "more": true },
+      "bad": {
+        "type": ["odd", null],
+        "id": ["a b", null],
+        "ok": ["yes", false, null],
+        "more": ["yes", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "res",
+      "good": {
+        "type": "res",
+        "id": "1",
+        "ok": false,
+        "error": { "code": "newer", "text": "Changed", "entry": "x" }
+      },
+      "bad": {
+        "type": ["odd", null],
+        "id": ["a b", null],
+        "ok": ["no", true, null],
+        "error": ["x", null],
+        "error.code": ["", null],
+        "error.text": [5, null],
+        "error.entry": [5, null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "live",
+      "good": { "type": "live", "topic": "entries", "data": {} },
+      "bad": {
+        "type": ["odd", null],
+        "topic": ["", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "members",
+      "good": { "type": "members", "records": ["x"], "more": true },
+      "bad": {
+        "type": ["odd", null],
+        "records": ["x", [5], null],
+        "more": ["yes", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "removed",
+      "good": { "type": "removed" },
+      "bad": {
+        "type": ["odd", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "refused",
+      "good": { "type": "refused", "see": "boxA-boxA_boxA-boxA_01" },
+      "bad": {
+        "type": ["odd", null],
+        "see": ["boxA", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "pair",
+      "good": {
+        "type": "pair",
+        "name": "Phone",
+        "proof": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "as": "box"
+      },
+      "bad": {
+        "type": ["odd", null],
+        "proof": ["x", null]
+      }
+    },
+    {
+      "reader": "frame",
+      "of": "not_paired",
+      "good": { "type": "not_paired", "error": "secret_used" },
+      "bad": {
+        "type": ["odd", null],
+        "error": ["", null]
+      }
+    }
+  ]
+}

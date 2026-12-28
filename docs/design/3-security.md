@@ -203,7 +203,7 @@ All of this serves (a). So it cannot claim another session, take part in ownersh
 | Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`                                                             |
 | Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), taking over a session, deleting one, updating a box, API accounts, agreeing to a sign-in that was found (5-accounts, 3.6) |
 
-The accepting box fills in who asked, and other full boxes believe it. Between full boxes this guards only against agents' mistakes.
+The accepting box fills in who asked, and other full boxes believe it. It also refuses what only an app may ask for. Between full boxes this guards only against agents' mistakes.
 
 ### 3.7 Visuals in the chat
 

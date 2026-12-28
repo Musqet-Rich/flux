@@ -38,15 +38,48 @@ const merge = (
   return Object.fromEntries([...written, ...carried]);
 };
 
-// Whether two items of a list are the same one: by the id if both have one, else by the name. So
-// a writer that does not know the ids a later 3.x added still finds its items. An id and a name
-// never stand for each other.
-const isSame = (one: unknown, other: unknown): boolean => {
-  if (!guards.isRecord(one) || !guards.isRecord(other)) return false;
-  if (typeof one['id'] === 'string' && typeof other['id'] === 'string') {
-    return one['id'] === other['id'];
+const textOf = (item: unknown, field: 'id' | 'name'): string | undefined => {
+  const value = guards.isRecord(item) ? item[field] : undefined;
+  return typeof value === 'string' ? value : undefined;
+};
+
+const firstPlaces = (texts: (string | undefined)[]): Map<string, number> => {
+  const places = new Map<string, number>();
+  for (const [at, text] of texts.entries()) {
+    if (text !== undefined && !places.has(text)) places.set(text, at);
   }
-  return typeof one['name'] === 'string' && one['name'] === other['name'];
+  return places;
+};
+
+// Which old item each new one is, by their places in the two lists. The same id always wins. After
+// that a name counts, if one of the two has no id, so a writer that does not know the ids a later
+// 3.x added still finds its items. An id and a name never stand for each other, and no old item is
+// found twice. By maps, as comparing each with each would hold up a box for seconds on a long list.
+const pairUp = (old: unknown[], items: unknown[]): Map<number, number> => {
+  const pairs = new Map<number, number>();
+  const taken = new Set<number>();
+  const take = (at: number, found: number | undefined): void => {
+    if (found === undefined || taken.has(found)) return;
+    pairs.set(at, found);
+    taken.add(found);
+  };
+  const oldIds = old.map((item) => textOf(item, 'id'));
+  const ids = items.map((item) => textOf(item, 'id'));
+
+  // The first place of each. Later ones break the rule for lists, and are found by nothing.
+  const byId = firstPlaces(oldIds);
+  for (const [at, id] of ids.entries()) take(at, id === undefined ? undefined : byId.get(id));
+
+  const names = old.map((item, at) => (taken.has(at) ? undefined : textOf(item, 'name')));
+  const byName = firstPlaces(names);
+  const byNameOnly = firstPlaces(
+    names.map((name, at) => (oldIds[at] === undefined ? name : undefined)),
+  );
+  for (const [at, item] of items.entries()) {
+    const name = pairs.has(at) ? undefined : textOf(item, 'name');
+    if (name !== undefined) take(at, (ids[at] === undefined ? byName : byNameOnly).get(name));
+  }
+  return pairs;
 };
 
 // For a writer that holds the whole value, such as a session's owner or an app that edits a list.
@@ -54,18 +87,20 @@ const isSame = (one: unknown, other: unknown): boolean => {
 // understand stays too, at the end. A list of plain values is replaced whole.
 const intoNew = (before: unknown, after: unknown, understands: Understands): unknown => {
   const joinLists: JoinLists = (old, items, path) => {
+    const pairs = pairUp(old, items);
+    const stay = new Set(pairs.values());
     // For an item with neither id nor name that the writer handed through as it was.
     const written = new Set(items.map((item) => JSON.stringify(item)));
     return [
-      ...items.map((item) => {
-        const same = old.find((one) => isSame(one, item));
-        return same === undefined ? item : merge(same, item, path, joinLists);
+      ...items.map((item, at) => {
+        const same = pairs.get(at);
+        return same === undefined ? item : merge(old[same], item, path, joinLists);
       }),
       ...old.filter(
-        (item) =>
+        (item, at) =>
           guards.isRecord(item) &&
           !understands(item, path) &&
-          !items.some((one) => isSame(one, item)) &&
+          !stay.has(at) &&
           !written.has(JSON.stringify(item)),
       ),
     ];
