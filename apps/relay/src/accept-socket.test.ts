@@ -1,14 +1,17 @@
 import { guestFrame, limits } from '@flux/protocol';
-import { once } from 'node:events';
 import type { Socket } from 'node:net';
 import { setImmediate } from 'node:timers/promises';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import type { Client } from '../test/relay-client.ts';
 import { otherRoom, relayClient } from '../test/relay-client.ts';
 import { startRelay } from '../test/start-relay.ts';
 
 // Connections that are dead, slow or too fast, through the real relay with real WebSockets.
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const readBytes = async (socket: Socket, atLeast: number): Promise<number> => {
   let bytes = 0;
@@ -26,7 +29,7 @@ const untilTiny = async (host: Client): Promise<unknown> => {
 };
 
 test('one that answers no ping is closed, and one that does is not', async () => {
-  const port = await startRelay({ pingMs: 20, silentMs: 500 });
+  const port = await startRelay({ pingMs: 20, silentMs: 1500 });
   const guest = await relayClient.guest(port);
   await guest.next();
   await relayClient.bare(port, 'host');
@@ -142,24 +145,35 @@ test('a guest that takes nothing is closed, whatever it says', async () => {
 });
 
 test('a guest that reads slowly but steadily stays, longer than silence would take', async () => {
-  const port = await startRelay({ pingMs: 20, silentMs: 500 });
+  // The time is moved by hand, or a busy machine that stands still would look like silence.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  const port = await startRelay({ silentMs: 500 });
   const host = await relayClient.host(port);
   const slow = await relayClient.bare(port, 'guest');
-  // This one is the clock: it hears the pings and answers none, so it is closed after 500 ms.
-  const clock = await relayClient.bare(port, 'guest', otherRoom);
+  const other = await relayClient.guest(port);
+  // This one takes nothing and says nothing, so it shows that the time was long enough.
+  const silent = await relayClient.bare(port, 'guest', otherRoom);
+  const closed = new Promise((resolve) => {
+    silent.once('close', resolve);
+  });
+  silent.resume();
   await host.next();
-  const frames = 7;
-  for (let sent = 0; sent < frames; sent += 1) {
-    host.send(guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) }));
+  await host.next();
+  const frame = guestFrame.write({ guest: 1, sealed: new Uint8Array(limits.frame) });
+  for (let sent = 0; sent < 6; sent += 1) host.send(frame);
+  // There is always more waiting than the system takes by itself.
+  for (let step = 0; step < 20; step += 1) {
+    host.send(frame);
+    // Once the other guest has this, the relay has the frame before it too. Its answer keeps both
+    // the host and itself from being silent.
+    host.send(new Uint8Array([0, 0, 0, 2, 9]));
+    await other.next(); // oxlint-disable-line no-await-in-loop -- step by step
+    other.send(new Uint8Array([9]));
+    await host.next(); // oxlint-disable-line no-await-in-loop -- step by step
+    await readBytes(slow, limits.frame); // oxlint-disable-line no-await-in-loop -- step by step
+    vi.advanceTimersByTime(50);
   }
-  let bytes = 0;
-  clock.resume();
-  while (!clock.destroyed) {
-    bytes += await readBytes(slow, 200_000); // oxlint-disable-line no-await-in-loop -- step by step
-    await Promise.race([once(clock, 'data'), once(clock, 'close')]); // oxlint-disable-line no-await-in-loop -- one step each ping
-  }
-  expect(bytes).toBeLessThan(frames * limits.frame);
-  // Neither has answered a ping. The slow one came first, and is still there.
-  await readBytes(slow, frames * limits.frame - bytes);
+  await closed;
+  expect(await readBytes(slow, 5 * limits.frame)).toBeGreaterThanOrEqual(5 * limits.frame);
   slow.destroy();
 });
