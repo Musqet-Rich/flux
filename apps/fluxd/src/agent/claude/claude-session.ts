@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto';
+
+import type {
+  AgentEvent,
+  AgentMessage,
+  AgentSession,
+  CompactResult,
+  ContextSize,
+  ModelUsage,
+  PermissionAnswer,
+} from '../agent.ts';
+import { AgentGoneError } from '../agent-gone-error.ts';
+import { AgentRefusedError } from '../agent-refused-error.ts';
+import { claudeCompaction } from './claude-compaction.ts';
+import type { ClaudeProcess } from './claude-process.ts';
+import { type ClaudeQuestions, claudeQuestions } from './claude-questions.ts';
+import { ClaudeStream } from './claude-stream.ts';
+import { type ControlRequests, controlRequests } from './control-requests.ts';
+import { undocumented } from './undocumented.ts';
+
+type Message = Readonly<Record<string, unknown>>;
+
+export interface ClaudeSessionParts {
+  readonly id: string;
+  readonly process: ClaudeProcess;
+  // The ids of the messages its history held before it began. Undefined for a new session.
+  readonly read: ReadonlySet<string> | undefined;
+  readonly emit: (event: AgentEvent) => void;
+  readonly log: (text: string) => void;
+  readonly stopWithinMs: number;
+}
+
+const { requests } = undocumented;
+const nothing = (): void => {};
+
+// One running Claude process, as a session that keeps the promises of agent.ts.
+export class ClaudeSession implements AgentSession {
+  readonly id: string;
+  readonly #parts: ClaudeSessionParts;
+  readonly #emit: (event: AgentEvent) => void;
+  readonly #control: ControlRequests;
+  readonly #questions: ClaudeQuestions;
+  readonly #stream: ClaudeStream;
+  readonly #exited = Promise.withResolvers<void>();
+  // Resolves when the process is gone.
+  readonly gone = this.#exited.promise;
+  // Set once fluxd ends the process. From then on nothing it says counts.
+  #ending: { readonly how: 'ended' | 'died'; readonly reason: string } | undefined;
+  #gone = false;
+
+  constructor(parts: ClaudeSessionParts) {
+    const { id, process, emit, log } = parts;
+    this.id = id;
+    this.#parts = parts;
+    this.#emit = emit;
+    this.#control = controlRequests(process.write);
+    this.#questions = claudeQuestions(process.write, emit);
+    this.#stream = new ClaudeStream({
+      id,
+      resumed: parts.read !== undefined,
+      emit,
+      log,
+      // Its history would be looked for under the wrong id, and messages given twice.
+      lost: () => {
+        void this.#endAs('died', 'it went on as another session');
+      },
+    });
+    void process.gone.then((reason) => {
+      this.#exit(reason);
+      return reason;
+    });
+  }
+
+  // Resolves when Claude is ready for a message. `settingsRead`: see `StartedClaude`.
+  async ready(settingsRead: () => Promise<void>): Promise<void> {
+    await this.#control.ask(requests.initialize(), nothing);
+    await settingsRead();
+    // A resumed session goes on with the totals of its last process.
+    await this.takeUsage();
+  }
+
+  // Takes every message of the process, in order.
+  hear(message: Message): void {
+    const { type } = message;
+    if (type === 'control_response') this.#control.answered(message);
+    if (type === 'control_response' || this.#ending) return;
+    if (type === 'control_request') this.#questions.asked(message);
+    else if (type === 'control_cancel_request') this.#questions.dropped(message);
+    else this.#stream.hear(message);
+  }
+
+  send({ id, text }: AgentMessage): 'given' | 'repeat' | 'resume-first' {
+    this.#mustLive();
+    const known = this.#stream.messages.get(id);
+    // Claude keeps the id of what it dropped, and would only say this one back.
+    if (known === 'dropped') return 'resume-first';
+    if (known || this.#parts.read?.has(id) === true) return 'repeat';
+    this.#stream.messages.set(id, 'waiting');
+    this.#parts.process.write(undocumented.userMessage(id, text));
+    this.#emit({ kind: 'message', id, state: 'waiting' });
+    return 'given';
+  }
+
+  cancel(messageId: string): Promise<boolean> {
+    return this.#control.ask(requests.cancel(messageId), ({ cancelled }) => {
+      if (cancelled !== true) return false;
+      this.#stream.drop(messageId);
+      return true;
+    });
+  }
+
+  async stop(): Promise<void> {
+    this.#mustLive();
+    const late = setTimeout(() => {
+      void this.#endAs('died', 'it did not stop');
+    }, this.#parts.stopWithinMs);
+    try {
+      await Promise.race([this.#stopTurn(), this.#exited.promise]);
+    } finally {
+      clearTimeout(late);
+    }
+  }
+
+  answer(questionId: string, answer: PermissionAnswer): void {
+    this.#mustLive();
+    this.#questions.answer(questionId, answer);
+  }
+
+  setModel(model: string): Promise<void> {
+    return this.#control.ask(requests.setModel(model), nothing);
+  }
+
+  setEffort(effort: string): Promise<void> {
+    return this.#control.ask(requests.setEffort(effort), nothing);
+  }
+
+  async compact(keep: string): Promise<CompactResult> {
+    this.#mustLive();
+    if (this.#stream.turn || this.#stream.unread().length > 0) {
+      return { ok: false, reason: 'a turn is running' };
+    }
+    const compaction = claudeCompaction(randomUUID());
+    this.#stream.compaction = compaction;
+    const text = `/compact ${keep}`.trim();
+    this.#parts.process.write(undocumented.userMessage(compaction.id, text));
+    return compaction.result;
+  }
+
+  contextSize(): Promise<ContextSize> {
+    return this.#control.ask(requests.contextSize(), (answer) => {
+      const { totalTokens: size, isAutoCompactEnabled, autoCompactThreshold } = answer;
+      // `maxTokens` is the size Flux itself set, so the model's own window is better.
+      const window = this.#stream.meter.windowOf(this.#stream.model) ?? answer['maxTokens'];
+      if (typeof size !== 'number' || typeof window !== 'number') {
+        throw new AgentRefusedError('no size given');
+      }
+      return {
+        size,
+        window,
+        ...(isAutoCompactEnabled === true &&
+          typeof autoCompactThreshold === 'number' && { compactsAt: autoCompactThreshold }),
+      };
+    });
+  }
+
+  takeUsage(): Promise<readonly ModelUsage[]> {
+    return this.#control.ask(requests.usage(), (answer) =>
+      this.#stream.meter.take(undocumented.totalsIn(answer)),
+    );
+  }
+
+  stopBackground(workId: string): Promise<void> {
+    return this.#control.ask(requests.stopBackground(workId), nothing);
+  }
+
+  end(): Promise<void> {
+    return this.#endAs('ended', 'asked to end');
+  }
+
+  #mustLive(): void {
+    if (this.#gone) throw new AgentGoneError();
+  }
+
+  async #endAs(how: 'ended' | 'died', reason: string): Promise<void> {
+    if (this.#gone) return;
+    this.#ending ??= { how, reason };
+    await this.#parts.process.end();
+    await this.#exited.promise;
+  }
+
+  async #stopTurn(): Promise<void> {
+    const unread = this.#stream.unread();
+    // One that was read meanwhile is not dropped, and is part of the turn that is ended next.
+    await Promise.allSettled(unread.map((id) => this.cancel(id)));
+    const turn = this.#stream.turnWith(unread);
+    if (!turn) return;
+    turn.stopping = true;
+    // Whatever it answers, only the end of the turn counts.
+    await Promise.allSettled([this.#control.ask(requests.interrupt(), nothing)]);
+    await turn.over.promise;
+  }
+
+  #exit(reason: string): void {
+    this.#gone = true;
+    this.#stream.turn = undefined;
+    this.#emit({ kind: 'exited', ...(this.#ending ?? { how: 'died', reason }) });
+    this.#control.fail();
+    this.#stream.compaction?.fail(new AgentGoneError());
+    this.#exited.resolve();
+  }
+}

@@ -145,11 +145,16 @@ export interface AgentMessage {
 
 // Once the process is gone, `send` and `answer` throw AgentGoneError and the rest rejects with
 // it, calls still waiting for an answer included. Only `end` still resolves, and a `stop` that was
-// waiting for its turn, as no turn is open any more.
+// waiting for its turn, as no turn is open any more. What the agent will not do, as with a model it
+// does not know, rejects with AgentRefusedError.
 export interface AgentSession {
   readonly id: string;
   // `repeat`: the agent has read this message or still holds it, and nothing was sent.
-  readonly send: (message: AgentMessage) => 'given' | 'repeat';
+  // `given` is no proof that it was never read: after a `doubtful` history the agent cannot tell.
+  // `resume-first`: this process dropped it before, and would now ignore it without a word. Nothing
+  // was sent. End the session and start it again, with `resume` if it has a history, and give the
+  // message there.
+  readonly send: (message: AgentMessage) => 'given' | 'repeat' | 'resume-first';
   // True only when the agent says it dropped the message unread.
   readonly cancel: (messageId: string) => Promise<boolean>;
   // Drops every unread message, then ends the turn. Background work goes on. It can take
@@ -206,6 +211,7 @@ export interface BackgroundWork {
 
 export type AgentEvent =
   // `agent`: it opened the turn by itself, as when background work ended.
+  // Such a turn can end with nothing said or used, as after a resume that cut background work.
   | { readonly kind: 'turn-opened'; readonly by: 'message' | 'agent' }
   | TurnEnded
   // `read` is not proof after a crash: the agent says it before the message is in its history.

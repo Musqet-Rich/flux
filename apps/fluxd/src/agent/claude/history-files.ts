@@ -1,0 +1,56 @@
+import { readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import type { HistoryPlace } from '../agent.ts';
+import { HistoryUnreadableError } from '../history-unreadable-error.ts';
+import { claudeFolder } from './claude-folder.ts';
+import { isMissing } from './is-missing.ts';
+import { leadsNowhere } from './leads-nowhere.ts';
+
+const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
+
+const noneIfMissing = (error: unknown): [] => {
+  if (isMissing(error)) return [];
+  throw error;
+};
+
+// A link that leads nowhere, as to a disk that is not there now, says nothing about what it held.
+const mustBeAbsent = async (path: string, session: string): Promise<void> => {
+  if (await leadsNowhere(path)) throw new HistoryUnreadableError(session);
+};
+
+// Whatever else is wrong with it must not pass for "no history": the messages in it would be
+// given a second time.
+const isThere = async (path: string, session: string): Promise<boolean> => {
+  try {
+    if ((await stat(path)).isFile()) return true;
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+    await mustBeAbsent(path, session);
+    return false;
+  }
+  throw new HistoryUnreadableError(session);
+};
+
+const sideFiles = async (path: string): Promise<readonly string[]> => {
+  const folder = path.slice(0, -'.jsonl'.length);
+  const found = await readdir(folder, { recursive: true, withFileTypes: true }).catch(
+    noneIfMissing,
+  );
+  return found.filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name));
+};
+
+// The file stays in the folder of the place the session began in, so every project folder is
+// looked in.
+const filesOf = async ({ session, ...place }: HistoryPlace): Promise<readonly string[]> => {
+  if (!uuid.test(session)) return [];
+  const projects = join(claudeFolder(place), 'projects');
+  const names = await readdir(projects).catch(noneIfMissing);
+  if (names.length === 0) await mustBeAbsent(projects, session);
+  const paths = names.map((name) => join(projects, name, `${session}.jsonl`));
+  const there = await Promise.all(paths.map((path) => isThere(path, session)));
+  return paths.filter((_, at) => there[at] === true);
+};
+
+// The files a session has: its histories, and what is kept beside one of them.
+export const historyFiles = { of: filesOf, beside: sideFiles };

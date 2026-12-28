@@ -99,6 +99,7 @@ test('a value that looks like an option stays a value', async () => {
   expect(args).toEqual(
     expect.arrayContaining(['--model=--resume', '--effort=low', '--resume=the-id']),
   );
+  expect((await start()).args).toContain('--session-id=the-id');
 });
 
 test('it asks for permission on the stream only when told to ask', async () => {
