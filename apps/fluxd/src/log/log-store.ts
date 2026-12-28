@@ -31,6 +31,8 @@ export interface LogOptions {
   // for a large log, and fluxd answers nobody meanwhile.
   isFull: (box: string) => boolean;
   now?: () => number;
+  // Names the log, for a test that has to go the same way twice. Never the same name again.
+  logName?: () => string;
 }
 
 export interface Draft {
@@ -185,11 +187,13 @@ const takeAll = (
     return taken.map((one) => (one === 'healed' ? 'taken' : one));
   });
 
+const randomName = (): string => randomBytes(12).toString('base64url');
+
 export const logStore = (options: LogOptions): LogStore => {
-  const { box, version, isFull, now = Date.now } = options;
+  const { box, version, isFull, now = Date.now, logName = randomName } = options;
   const file = logFile(options.file);
   const known = facts(file, box, isFull);
-  const log = `${box}.${randomBytes(12).toString('base64url')}`;
+  const log = `${box}.${logName()}`;
   try {
     known.bringUpToDate(version);
   } catch (error) {
