@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react';
 
-import { canPutAway } from '../list/can-put-away.ts';
 import { describeSession } from '../list/describe-session.ts';
 import type { InboxItem } from '../list/inbox.ts';
 import { roleOf } from '../list/role-of.ts';
@@ -55,7 +54,7 @@ const Row = (props: Props): ReactElement => {
         </span>
         <span className="s ell">{describeSession(row, standing, now).line}</span>
       </button>
-      {canPutAway(row, item.team.length > 0, director) ? (
+      {item.canPutAway ? (
         <button
           type="button"
           className="ico"

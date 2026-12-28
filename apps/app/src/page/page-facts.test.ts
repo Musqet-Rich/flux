@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
-import { box, made, session } from '../../test/hand-line.ts';
+import { box, session } from '../../test/hand-line.ts';
+import { madeValue } from '../../test/made-value.ts';
 import { readEntries } from '../connection/read-entries.ts';
 import type { Value } from '../connection/value-list.ts';
 import { firstAt } from './first-at.ts';
@@ -9,15 +10,9 @@ import { valuesNow } from './values-now.ts';
 import { visiblePart } from './visible-part.ts';
 
 const values = (...all: [string, object][]): Value[] =>
-  readEntries(
-    all.map(([kind, body], at) =>
-      JSON.stringify({
-        ...JSON.parse(made({ seq: at + 1, kind, body })),
-        session: undefined,
-        term: undefined,
-      }),
-    ),
-  ).map((one) => Object.assign(one, { box }) as Value);
+  readEntries(all.map(([kind, body], at) => madeValue(at + 1, kind, body))).map(
+    (one) => Object.assign(one, { box }) as Value,
+  );
 
 test('finds the first one below a line, and looks at a few only', () => {
   const endOf = vi.fn<(at: number) => number>((at) => (at + 1) * 10);
@@ -80,6 +75,10 @@ test('a setting is as it is in force, or at its default', () => {
   expect(valuesNow.setting(some, 'settle-after')).toBe(3);
   expect(valuesNow.setting(some, 'director')).toBe(session);
   expect(valuesNow.setting([], 'director')).toBeNull();
+  expect(valuesNow.director({ state: 'ready', values: some })).toBe(session);
+  expect(valuesNow.director({ state: 'ready', values: [] })).toBeNull();
+  expect(valuesNow.director({ state: 'catching_up', values: [] })).toBeNull();
+  expect(valuesNow.director({ state: 'loading', values: [] })).toBeUndefined();
   expect(valuesNow.boxName(some, box)).toBe('harbour');
   expect(valuesNow.boxName(some, 'another')).toBeUndefined();
 });

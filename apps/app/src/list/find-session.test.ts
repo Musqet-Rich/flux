@@ -26,11 +26,22 @@ test('finds the session that is open, with how it stands', () => {
 
 test('the Director and those with a manager are not for the operator to put away', () => {
   const boss = madeRow('boss');
-  expect(canPutAway(boss, true, idOf('boss'))).toBe(false);
-  expect(canPutAway(boss, true, idOf('other'))).toBe(true);
-  expect(canPutAway(madeRow('lead', { reportsTo: 'director' }), false, idOf('boss'))).toBe(false);
-  // Not known yet, so one with a team may be it.
-  const { director } = { ...judge, director: undefined };
-  expect(canPutAway(boss, true, director)).toBe(false);
-  expect(canPutAway(boss, false, director)).toBe(true);
+  const lead = madeRow('lead', { reportsTo: 'director' });
+  const known = { director: idOf('boss'), leads: new Set(['director']) };
+  expect(canPutAway(boss, known)).toBe(false);
+  expect(canPutAway(lead, known)).toBe(false);
+  expect(canPutAway(madeRow('other'), known)).toBe(true);
+});
+
+test('while nobody has said who the Director is, none that may be it is put away', () => {
+  const boss = madeRow('boss');
+  const other = madeRow('other');
+  const byId = new Set([boss.session]);
+  expect(canPutAway(boss, { leads: byId })).toBe(false);
+  expect(canPutAway(other, { leads: byId })).toBe(true);
+  // Its Leads report to `director`, so it may be either of the two.
+  expect(canPutAway(boss, { leads: new Set(['director']) })).toBe(false);
+  expect(canPutAway(other, { leads: new Set(['director']) })).toBe(false);
+  // There is none, so one with a team is like any other.
+  expect(canPutAway(boss, { director: null, leads: byId })).toBe(true);
 });

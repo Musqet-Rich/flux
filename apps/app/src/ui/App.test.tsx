@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { drawPage } from '../../test/DrawPage.tsx';
 import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
+import { madeValue } from '../../test/made-value.ts';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: noon });
@@ -72,11 +73,16 @@ test('a team is folded to a line that says who needs the operator', () => {
   expect(draw(rows, { open: idOf('builder') })).toContain('>builder</b>');
 });
 
-test('only a session of the operator can be put away', () => {
-  const rows = [madeRow('boss'), madeRow('lead', { reportsTo: idOf('boss') }), madeRow('alone')];
-  expect(draw(rows, { open: idOf('lead') }).match(/Snooze or settle \w+/gu)).toEqual([
-    'Snooze or settle alone',
-  ]);
+test('only a session of the operator can be put away, and not the Director', () => {
+  const rows = [madeRow('boss'), madeRow('lead', { reportsTo: 'director' }), madeRow('alone')];
+  const page = drawPage(rows, { open: idOf('lead') });
+  const withMenu = (): string[] =>
+    [...page.draw().matchAll(/Snooze or settle \w+/gu)].map(([label]) => label);
+  // Somebody is the Director, and nobody has said who.
+  expect(withMenu()).toEqual([]);
+  page.seam.line.entries(madeValue(1, 'setting', { name: 'director', value: idOf('boss') }));
+  expect(withMenu()).toEqual(['Snooze or settle alone']);
+  expect(page.draw()).toContain('Team of 1');
 });
 
 test('every button that shows only a drawing has a label', () => {

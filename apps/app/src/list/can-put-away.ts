@@ -1,13 +1,11 @@
 import type { SessionRow } from '@flux/protocol';
 
+import { mayBeDirector } from './may-be-director.ts';
+import type { Judge } from './standing.ts';
+
 // Whether the operator can settle or snooze it. The Director stays where it is, and those with a
-// manager are for the manager to put away. While we do not know who the Director is, it may be
-// anyone with a team.
+// manager are for the manager to put away.
 export const canPutAway = (
-  { session, reportsTo }: Pick<SessionRow, 'session' | 'reportsTo'>,
-  hasTeam: boolean,
-  director: string | undefined,
-): boolean => {
-  if (typeof reportsTo === 'string') return false;
-  return director === undefined ? !hasTeam : session !== director;
-};
+  row: Pick<SessionRow, 'session' | 'reportsTo'>,
+  judge: Pick<Judge, 'director' | 'leads'>,
+): boolean => typeof row.reportsTo !== 'string' && !mayBeDirector(row, judge);

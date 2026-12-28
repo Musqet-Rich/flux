@@ -35,6 +35,6 @@ export const findSession = (
     since: sinceOf(row),
     line: describeSession(row, stands, judge.now).line,
     box: valuesNow.boxName(values, row.owner),
-    canPutAway: canPutAway(row, judge.leads.has(row.session), judge.director),
+    canPutAway: canPutAway(row, judge),
   };
 };

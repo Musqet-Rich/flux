@@ -37,9 +37,10 @@ export const useInbox = (
   const line = useWatched(parts.connection);
   const view = shownSessions(useWatched(parts.connection.sessions));
   const now = useWatched(parts.clock);
-  const { values } = useWatched(parts.connection.values);
+  const inForce = useWatched(parts.connection.values);
+  const { values } = inForce;
   const settleAfter = valuesNow.setting(values, 'settle-after') ?? 'off';
-  const director = valuesNow.setting(values, 'director') ?? undefined;
+  const director = valuesNow.director(inForce);
   const judge = { now, settleAfter, director, leads: view.leads };
   const found = findSession(session, view.sessions, values, judge);
   const { hold, release } = useHold(held, found);
@@ -47,7 +48,7 @@ export const useInbox = (
     inbox: inbox(view.sessions, { ...judge, hold }),
     state: view.state,
     now,
-    director,
+    director: director ?? undefined,
     text: lineText(line, view),
     found,
     missing: missingText(line, view),

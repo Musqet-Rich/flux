@@ -1,7 +1,7 @@
 import type { SettingValues } from '@flux/protocol';
 import { settings } from '@flux/protocol';
 
-import type { Value } from '../connection/value-list.ts';
+import type { Value, ValuesView } from '../connection/value-list.ts';
 
 // A setting of the whole network as it is in force, or its default.
 const setting = <K extends 'send' | 'settle-after' | 'director'>(
@@ -20,7 +20,17 @@ const boxName = (values: readonly Value[], box: string): string | undefined => {
   return info?.kind === 'box.info' ? (info.body.name ?? undefined) : undefined;
 };
 
-export const valuesNow: { setting: typeof setting; boxName: typeof boxName } = {
+// The session that is the Director. `null`: there is none, which is known once a box has given all
+// its values.
+const director = ({ values, state }: ValuesView): string | null | undefined =>
+  setting(values, 'director') ?? (state === 'ready' || state === 'catching_up' ? null : undefined);
+
+export const valuesNow: {
+  setting: typeof setting;
+  director: typeof director;
+  boxName: typeof boxName;
+} = {
   setting,
+  director,
   boxName,
 };
