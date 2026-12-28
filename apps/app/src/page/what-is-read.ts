@@ -1,11 +1,5 @@
 import { firstAt } from './first-at.ts';
-
-// An empty one is not shown (`styles/chat.css`), so it has no place. The first shown one from `at` on.
-const shownFrom = (children: HTMLCollection, at: number): number => {
-  let shown = at;
-  while (children[shown]?.hasChildNodes() === false) shown += 1;
-  return shown;
-};
+import { shownFrom } from './shown-from.ts';
 
 // Of what is in `column`, the one to keep in its place while the operator reads below `line`. The
 // first in sight is cut by that line. A message there may get its real size only now (`.item` in
