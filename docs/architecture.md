@@ -35,3 +35,5 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 ## What exists today
 
 The four workspaces, each with one small file and its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
+
+In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
