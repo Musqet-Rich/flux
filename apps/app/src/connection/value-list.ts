@@ -25,6 +25,8 @@ export interface ValuesView extends Standing {
 export interface BoxesView extends Standing {
   // Every box there is, and whether it can be reached, as the one connected to knows it.
   boxes: readonly BoxPresence[];
+  // How many the last whole answer had that this app can make no sense of.
+  leftOut: number;
 }
 
 // None of these is ever about a session.
@@ -61,12 +63,17 @@ const withLater = (
 // the same answer is which boxes are awake.
 export class ValueList {
   readonly view: Watchable<ValuesView> = watched<ValuesView>({ state: 'loading', values: [] });
-  readonly boxes: Watchable<BoxesView> = watched<BoxesView>({ state: 'loading', boxes: [] });
+  readonly boxes: Watchable<BoxesView> = watched<BoxesView>({
+    state: 'loading',
+    boxes: [],
+    leftOut: 0,
+  });
   readonly keptUp: KeptUp<'values.list'>;
   #held: Held = new Map();
   // What came live on this line while the answer was on its way: it may be newer, or be in there.
   #early: (Entry | Hole)[] = [];
   #boxes: readonly BoxPresence[] = [];
+  #leftOut = 0;
   // What was said live of the boxes on this line. It has no stamps, but it comes in order: it is
   // never older than an answer on the same line.
   #heard: readonly BoxPresence[] = [];
@@ -75,14 +82,15 @@ export class ValueList {
     this.keptUp = new KeptUp({
       asker,
       method: 'values.list',
-      answered: ({ entries, boxes }) => {
+      answered: ({ entries, boxes }, leftOut) => {
         this.#held = withNew(new Map(), [...readEntries(entries), ...this.#early]);
         this.#early = [];
         this.#boxes = withLater(boxes, this.#heard);
+        this.#leftOut = leftOut;
       },
       stands: (standing) => {
         this.view.set({ ...standing, values: [...this.#held.values()] });
-        this.boxes.set({ ...standing, boxes: this.#boxes });
+        this.boxes.set({ ...standing, boxes: this.#boxes, leftOut: this.#leftOut });
       },
     });
   }

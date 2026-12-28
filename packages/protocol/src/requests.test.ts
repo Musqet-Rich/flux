@@ -87,9 +87,16 @@ test.each(golden.requests)('$name is read as it is', ({ method, result }) => {
   expect(requests.readResult(method as Method, null)).toBeUndefined();
 });
 
+test('a box that makes no sense is left out and counted, and the values stand', () => {
+  const good = { box: row.owner, awake: true };
+  expect(
+    requests.readResult('values.list', { entries: ['a'], boxes: [{ box: 7 }, good, null] }),
+  ).toEqual({ result: { entries: ['a'], boxes: [good] }, leftOut: 2 });
+  expect(requests.readResult('values.list', { entries: ['a'], boxes: 'none' })).toBeUndefined();
+  expect(requests.readResult('values.list', { entries: [7], boxes: [good] })).toBeUndefined();
+});
+
 test('nothing is left out of any other answer', () => {
-  const values = { entries: [], boxes: [{ box: 7 }] };
-  expect(requests.readResult('values.list', values)).toBeUndefined();
   expect(requests.readResult('search', { hits: [], sessions: [null] })).toEqual({
     result: { hits: [], sessions: [null] },
     leftOut: 0,

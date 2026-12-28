@@ -174,23 +174,23 @@ const [home, awake, asleep] = [
 test('says which boxes are awake, and hears of each that wakes or goes away', () => {
   const { seam, connection } = start();
   const { now, watch } = connection.boxes;
-  expect(now()).toEqual({ state: 'loading', boxes: [] });
+  expect(now()).toEqual({ state: 'loading', boxes: [], leftOut: 0 });
   answerBoxes(seam, [home, asleep]);
-  expect(now()).toEqual({ state: 'ready', boxes: [home, asleep] });
+  expect(now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 0 });
   const changed = vi.fn<() => void>();
   watch(changed);
   seam.line.live('boxes', awake);
-  expect(now()).toEqual({ state: 'ready', boxes: [home, awake] });
+  expect(now()).toEqual({ state: 'ready', boxes: [home, awake], leftOut: 0 });
   seam.line.live('boxes', { box: 7 });
   expect(changed).toHaveBeenCalledOnce();
   seam.line.events.closed();
-  expect(now()).toEqual({ state: 'catching_up', boxes: [home, awake] });
+  expect(now()).toEqual({ state: 'catching_up', boxes: [home, awake], leftOut: 0 });
   vi.advanceTimersByTime(500);
   seam.line.hello();
   answerBoxes(seam, [home]);
-  expect(now()).toEqual({ state: 'ready', boxes: [home] });
+  expect(now()).toEqual({ state: 'ready', boxes: [home], leftOut: 0 });
   connection.close();
-  expect(now()).toEqual({ state: 'failed', code: 'closed', boxes: [home] });
+  expect(now()).toEqual({ state: 'failed', code: 'closed', boxes: [home], leftOut: 0 });
 });
 
 test('a box that wakes while the answer is on its way is awake after it, on that line only', () => {
@@ -209,4 +209,17 @@ test('a box that wakes while the answer is on its way is awake after it, on that
   reconnect(seam);
   answerBoxes(seam, [home, asleep]);
   expect(connection.boxes.now().boxes).toEqual([home, asleep]);
+});
+
+test('a box that makes no sense is left out and counted, and the values stand', () => {
+  const { seam, connection, values } = start();
+  const entries = [send(1, 'queue')];
+  seam.line.answer(seam.line.last('values.list'), { entries, boxes: [home, { box: 7 }] });
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home], leftOut: 1 });
+  expect(values()).toEqual([{ name: 'send', value: 'queue' }]);
+  seam.line.live('boxes', asleep);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 1 });
+  reconnect(seam);
+  answerBoxes(seam, [home]);
+  expect(connection.boxes.now().leftOut).toBe(0);
 });
