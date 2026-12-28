@@ -28,7 +28,8 @@ export interface Requests {
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
   'log.page': { params: { log: string; after: number }; result: { entries: string[] } };
-  // Always whole, in parts.
+  // Always whole, in parts. Asked once per connection: after that, changed rows come by the topic
+  // `session`, and no app works a row out from entries.
   'sessions.list': { params: Record<string, unknown>; result: { sessions: SessionRow[] } };
   // What is in force and not about a session: settings, accounts and how they stand, and what each
   // box is and can do. Each is the exact entry, so it has the stamp that `value.set` asks for. Then
@@ -38,7 +39,8 @@ export interface Requests {
     result: { entries: string[]; boxes: BoxPresence[] };
   };
   // The newest 50, the 50 before a place, or everything new since `seen`. The app sends what it
-  // has seen, and a box that holds less answers `behind`.
+  // has seen, and a box that holds less answers `behind`. Without `before` it also opens the session
+  // on this connection.
   'session.page': {
     params: {
       session: string;
@@ -48,13 +50,22 @@ export interface Requests {
     };
     // `older`: there are more than these, either way. With `newer` there is then more than a page of
     // new ones, and the app drops the session and loads its end (1-log, 3.3).
-    result: { entries: string[]; seen: Held; older: boolean };
+    // `queue`: the exact `queue` entry in force of each message that waits or is held, in the order
+    // they will run: steers first, then by the first entry each ever had. Always there without
+    // `before`, empty or not, and left out with it. These are never put among `entries`, as the page
+    // before begins at the first of those. In parts, both lists go on where the last part stopped.
+    result: { entries: string[]; seen: Held; older: boolean; queue?: string[] | undefined };
   };
+  // The app has closed the session, and gets no more `stream` and `tool` of it on this connection.
+  // One that is not open is fine.
+  'session.leave': { params: { session: string }; result: Record<string, unknown> };
   search: {
     params: { text: string };
     result: { hits: { session: string; place: Place; text: string }[] };
   };
-  // Goes on from byte `from` after a break. `data` is base64url.
+  // The bytes from `from` on, as base64url, and the size of the whole. One part per question, never
+  // with `more` in the frame: the app asks again from where it is until it has `size`, also after a
+  // break. An answer with `more`, or with no data before `size` is reached, is a bad one.
   'detail.get': {
     params: { sort: 'tools' | 'text' | 'attachment' | 'pack'; id: string; from: number };
     result: { data: string; size: number };
@@ -139,6 +150,7 @@ const params: Half<'params'> = {
     before: isOptional(isPlace),
     newer: isOptional(isBoolean),
   }),
+  'session.leave': isShape<{ session: string }>({ session: ids.isSession }),
   search: isShape<{ text: string }>({ text: isText(1000) }),
   'detail.get': isShape<Requests['detail.get']['params']>({
     sort: isOneOf(['tools', 'text', 'attachment', 'pack']),
@@ -185,7 +197,9 @@ const results: Half<'result'> = {
     entries: isTexts,
     seen: isHeld,
     older: isBoolean,
+    queue: isOptional(isTexts),
   }),
+  'session.leave': isRecord,
   search: isShape<Requests['search']['result']>({
     hits: isList(
       isShape<{ session: string; place: Place; text: string }>({

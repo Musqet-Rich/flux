@@ -1300,6 +1300,101 @@
         "type": ["odd", null],
         "error": ["", null]
       }
+    },
+    {
+      "reader": "result",
+      "of": "sessions.list",
+      "good": {
+        "sessions": [
+          {
+            "session": "boxA-boxA_boxA-boxA_01-s1",
+            "agent": "claude",
+            "title": "Fix it",
+            "owner": "boxA-boxA_boxA-boxA_01",
+            "term": 1,
+            "place": {
+              "place": "settled"
+            },
+            "queued": 1,
+            "active": 5,
+            "stamps": {
+              "title": 7,
+              "place": 8,
+              "order": 9,
+              "seen": 10,
+              "deleted": 11
+            }
+          }
+        ]
+      },
+      "bad": {
+        "sessions.0.stamps": ["x", null],
+        "sessions.0.stamps.title": [-1, null],
+        "sessions.0.stamps.place": [-1, null],
+        "sessions.0.stamps.order": [-1, null],
+        "sessions.0.stamps.seen": [-1, null],
+        "sessions.0.stamps.deleted": [-1, null]
+      }
+    },
+    {
+      "reader": "topic",
+      "of": "session",
+      "good": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "agent": "claude",
+        "title": "Fix it",
+        "owner": "boxA-boxA_boxA-boxA_01",
+        "term": 1,
+        "place": {
+          "place": "settled"
+        },
+        "queued": 1,
+        "active": 5,
+        "stamps": {
+          "title": 7,
+          "place": 8,
+          "order": 9,
+          "seen": 10,
+          "deleted": 11
+        }
+      },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "title": [5, null],
+        "owner": ["boxA", null],
+        "queued": [-1, null],
+        "stamps": ["x", null],
+        "stamps.title": [-1, null],
+        "stamps.place": [-1, null],
+        "stamps.order": [-1, null],
+        "stamps.seen": [-1, null],
+        "stamps.deleted": [-1, null]
+      }
+    },
+    {
+      "reader": "result",
+      "of": "session.page",
+      "good": {
+        "entries": [],
+        "seen": {
+          "boxA-boxA_boxA-boxA_01.run1": 5
+        },
+        "older": false,
+        "queue": ["x"]
+      },
+      "bad": {
+        "queue": ["x", [5], null]
+      }
+    },
+    {
+      "reader": "params",
+      "of": "session.leave",
+      "good": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null]
+      }
     }
   ]
 }

@@ -4,15 +4,22 @@ import { fields } from './fields.ts';
 import type { Guard } from './guards.ts';
 import { guards } from './guards.ts';
 import { ids } from './ids.ts';
+import type { SessionRow } from './session-row.ts';
+import { sessionRow } from './session-row.ts';
 
 // What a `live` frame can be about (2-messages-versions, 2.3). An unknown topic is ignored.
 //
-// To an app that opens a session in the middle of a turn, the box first sends the piece so far,
-// from 0, and every tool that is running.
+// `stream` and `tool` go only to an app that has the session open: from its `session.page` without
+// `before` until its `session.leave`, or until the connection ends. If it opens one in the middle of
+// a turn, the box first sends the piece so far, from 0, and every tool that is running.
 
 export interface TopicData {
   // New entries, each as the exact text `entry.read` takes.
   entries: { entries: string[] };
+  // The whole new row of a session, whenever anything in it changes, and that of a new session. It
+  // takes the place of the one the app has. The box may join quick changes into one. Rows that
+  // change while it answers `sessions.list` come after the last part, so the later is the newer.
+  session: SessionRow;
   // Text as the agent writes it. `at` is where it belongs in the piece being written, so a reader
   // that missed some can tell. The finished piece comes as `msg.agent`.
   stream: { session: string; turn: string; at: number; text: string };
@@ -52,6 +59,7 @@ const isAverages: Guard<[number, number]> = (value): value is [number, number] =
 
 const topicData: { [K in Topic]: Guard<TopicData[K]> } = {
   entries: isShape<TopicData['entries']>({ entries: isList(isString) }),
+  session: sessionRow,
   stream: isShape<TopicData['stream']>({
     session: ids.isSession,
     turn: ids.isRandom,

@@ -218,6 +218,19 @@
         "ok": false,
         "refusal": "bad_shape"
       }
+    },
+    {
+      "name": "an error for a box that is asleep",
+      "text": "{\"type\":\"res\",\"id\":\"1\",\"ok\":false,\"error\":{\"code\":\"away\",\"text\":\"That box is asleep\"}}",
+      "reads": {
+        "ok": true,
+        "value": {
+          "type": "res",
+          "id": "1",
+          "ok": false,
+          "error": { "code": "away", "text": "That box is asleep" }
+        }
+      }
     }
   ]
 }
