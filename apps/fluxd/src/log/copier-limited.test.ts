@@ -80,3 +80,33 @@ test('a limited member that was put back to a backup is given its own entries, p
   expect(two.store.held()).toEqual(one.store.held());
   expect(boxes.asked('give', a).length).toBeGreaterThan(3);
 });
+
+test('a limited member does not say which logs of others it holds', () => {
+  const two = boxes.start(l);
+  logs.give(two.store, logs.writer('c').text('later', {}));
+  two.store.append([{ kind: 'box.info', body: { version: '3', features: [] } }]);
+  lines.join(a, l);
+  expect(two.copier.have(a, { logs: {} })).toEqual({ logs: { [two.store.log]: 1 } });
+});
+
+test('what a limited member has shown since is not given to it again', () => {
+  const one = boxes.start(a);
+  const by = logs.writer('limited');
+  const texts = [1, 2, 3].map(() => by.text('later', {}));
+  logs.give(one.store, ...texts);
+  lines.join(a, l);
+  one.copier.told(l, texts);
+  const ask = { method: 'give' as const, params: { own: texts.slice(0, 1) } };
+  one.copier.answered(l, ask, {});
+  expect(boxes.asked('give')).toEqual([]);
+});
+
+test('if what it lost begins with a damaged entry, nothing is given', () => {
+  const one = boxes.start(a);
+  const by = logs.writer('limited');
+  logs.give(one.store, by.text('later', {}), by.text('later', {}));
+  logs.edit(one.world.folder, "UPDATE entries SET text = '{' WHERE seq = 1");
+  lines.join(a, l);
+  one.copier.answered(l, { method: 'log.have', params: { logs: {} } }, { logs: {} });
+  expect(boxes.asked('give')).toEqual([]);
+});

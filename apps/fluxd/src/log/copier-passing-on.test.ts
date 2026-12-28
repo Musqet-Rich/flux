@@ -98,3 +98,19 @@ test('that a page came is said only to those that have not shown they hold it', 
   one.copier.answered(b, ask, { entries });
   expect(boxes.askedOf('log.have')).toEqual([d]);
 });
+
+test('much that was written at once is sent in messages no larger than a page', () => {
+  const [one, two] = [boxes.start(a), boxes.start(b)];
+  lines.join(a, b);
+  lines.settle();
+  lines.sent.length = 0;
+  const filling = 'x'.repeat(100_000);
+  const body = { name: 'send', value: 'queue', filling };
+  one.copier.wrote(one.store.append(Array.from({ length: 5 }, () => ({ kind: 'setting', body }))));
+  expect(lines.sent.map(({ message }) => message)).toMatchObject(
+    [2, 2, 1].map((length) => ({ sort: 'tell', entries: { length } })),
+  );
+  lines.settle();
+  expect(two.store.last(one.store.log)).toBe(5);
+  expect(boxes.asked('log.page')).toEqual([]);
+});

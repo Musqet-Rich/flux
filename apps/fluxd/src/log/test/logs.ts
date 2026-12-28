@@ -1,6 +1,6 @@
 import type { Entry } from '@flux/protocol';
 import { entry } from '@flux/protocol';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -95,6 +95,10 @@ const table = (folder: string, name: string): Record<string, unknown>[] => {
   return rows;
 };
 
+// The files in which these words stand, wherever in them, as anyone finds them who gets the files.
+const filesWith = (folder: string, words: string): string[] =>
+  readdirSync(folder).filter((name) => readFileSync(join(folder, name)).includes(words));
+
 // Damages the file as a bad disk would.
 const edit = (folder: string, statement: string): void => {
   const db = new DatabaseSync(join(folder, 'log.db'));
@@ -116,6 +120,7 @@ export const logs = {
   give,
   table,
   edit,
+  filesWith,
   bodies,
   limited,
 };

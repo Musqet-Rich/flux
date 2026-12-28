@@ -1,5 +1,5 @@
 import type { Entry, EntryKind, Hole, KnownEntry, Refusal, Requests } from '@flux/protocol';
-import { carryOver, entry, entryKinds, ids, limits, stamps } from '@flux/protocol';
+import { carryOver, entry, entryKinds, ids, stamps } from '@flux/protocol';
 import { randomBytes } from 'node:crypto';
 
 import type { CleanUp } from './clean-up.ts';
@@ -12,6 +12,7 @@ import type { Facts } from './facts.ts';
 import { facts } from './facts.ts';
 import type { LogFile } from './log-file.ts';
 import { logFile } from './log-file.ts';
+import { logPage } from './log-page.ts';
 import { sessionPage } from './session-page.ts';
 
 // The log of this box and its copies of the others' (docs/design, 1-log). Everything here is done
@@ -107,27 +108,6 @@ const heldIn = (file: LogFile): Record<string, number> => {
     if (ids.isLog(log)) held.push([log, wholeUpTo(file, log)]);
   }
   return Object.fromEntries(held);
-};
-
-const pageAfter = (file: LogFile, log: string, after: number): string[] => {
-  const page: string[] = [];
-  let size = 0;
-  const rows = file.sql('SELECT seq, text FROM entries WHERE log = ? AND seq > ? ORDER BY seq');
-  for (const row of rows.iterate(log, after)) {
-    const reading = entry.read(row['text']);
-    const seq = Number(row['seq']);
-    if (!reading.ok || reading.value.log !== log || reading.value.seq !== seq) {
-      file.inOneStep(() => {
-        damage(file).mark({ log, seq });
-      });
-      break;
-    }
-    // None is larger than a page.
-    size += Buffer.byteLength(reading.value.text);
-    if (size > limits.entry) break;
-    page.push(reading.value.text);
-  }
-  return page;
 };
 
 const store = ({ sql }: LogFile, { log, seq, text }: Entry | Hole): void => {
@@ -228,7 +208,7 @@ export const logStore = (options: LogOptions): LogStore => {
       takeAll(file, known, version, (text) => take(file, known, text, log, isAllowed), texts),
     whole: (of) => wholeUpTo(file, of),
     held: () => heldIn(file),
-    after: (of, seq) => pageAfter(file, of, seq),
+    after: (of, seq) => logPage(file, of, seq),
     last,
     values: (kind, session) => known.inForce(kind, session).filter(isOfKind(kind)),
     page: (asked) => sessionPage(file, last, asked),

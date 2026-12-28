@@ -1,6 +1,8 @@
 import type { Requests } from '@flux/protocol';
-import { entry, ids, requests } from '@flux/protocol';
+import { entry, ids, limits, requests } from '@flux/protocol';
 
+import type { Ask, Asking, Boxes, Line, Peer } from './asking.ts';
+import { asking } from './asking.ts';
 import type { LogStore, Taken } from './log-store.ts';
 
 // Copying between this box and every box it is connected to (1-log, 3.2). It is an exchange of
@@ -9,19 +11,6 @@ import type { LogStore, Taken } from './log-store.ts';
 //
 // Each side says what it holds, and asks for what it lacks: one page at a time of each log, from
 // any box that has it. New entries are sent as they are written.
-
-export type Ask =
-  | { method: 'log.have'; params: Requests['log.have']['params'] }
-  | { method: 'log.page'; params: Requests['log.page']['params'] }
-  // To a limited member, which may not ask: entries of its own that it has lost.
-  | { method: 'give'; params: { own: string[] } };
-
-export interface Line {
-  // The answer comes back by `answered`.
-  ask: (peer: string, ask: Ask) => void;
-  // The topic `entries`.
-  tell: (peer: string, entries: string[]) => void;
-}
 
 type Have = Requests['log.have']['result'] | null;
 type Page = Requests['log.page']['result'] | null;
@@ -33,7 +22,8 @@ export interface Copier {
   // What to answer to a peer. Nothing if it may not ask, as a limited member may not.
   have: (peer: string, theirs: Requests['log.have']['params']) => Have;
   page: (peer: string, asked: Requests['log.page']['params']) => Page;
-  // `result` is nothing if it answered with an error.
+  // `result` is nothing if it answered with an error. For `log.have` that is the end of it: nothing
+  // is asked of this peer until it asks itself, or the caller says `left` and `met` again.
   answered: (peer: string, ask: Ask, result: unknown) => void;
   // Entries it sent without being asked.
   told: (peer: string, entries: readonly string[]) => void;
@@ -45,86 +35,39 @@ export interface Copier {
   resume: () => void;
 }
 
-// Pages asked of one peer at a time. More would fill a slow line and hold up what is live.
-const pagesAtOnce = 8;
-
-interface Peer {
-  id: string;
-  isFull: boolean;
-  // The highest number of each log that it has shown it has.
-  holds: Map<string, number>;
-  // Logs of which it may have more than this box.
-  wanted: Set<string>;
-  // Logs of which it sent an entry that no reader takes. Not asked again in this connection.
-  spoilt: Set<string>;
-  // What it held when it was met, as far as this box still lacks it. Nothing until it said.
-  goal?: Map<string, number>;
-  asking: Set<string>;
-}
-
-interface Desk {
-  store: LogStore;
-  // Whether this box is a full one.
-  isFull: boolean;
+interface Desk extends Boxes {
+  // The id of this box.
   box: string;
-  line: Line;
-  peers: Map<string, Peer>;
+  asking: Asking;
 }
-
-// Whatever a limited member brings of others is not taken, or it could write in their names.
-const mayBring =
-  (desk: Desk, peer: Peer) =>
-  (log: string): boolean =>
-    desk.isFull && (peer.isFull || ids.boxOf(log) === peer.id);
-
-const learn = (desk: Desk, peer: Peer, log: string, last: number): void => {
-  if (last <= (peer.holds.get(log) ?? 0)) return;
-  peer.holds.set(log, last);
-  if (log === desk.store.log || peer.spoilt.has(log) || !mayBring(desk, peer)(log)) return;
-  peer.wanted.add(log);
-};
-
-// Until it says again that it has more, as after its own copy was damaged and put right.
-const giveUpOn = (peer: Peer, log: string, after: number): void => {
-  peer.holds.set(log, after);
-  peer.goal?.delete(log);
-};
-
-const askNext = ({ store, line, peers }: Desk): void => {
-  const asked = new Set<string>();
-  for (const { asking } of peers.values()) for (const log of asking) asked.add(log);
-  for (const peer of peers.values()) {
-    for (const log of peer.wanted) {
-      if (peer.asking.size >= pagesAtOnce) break;
-      if (asked.has(log)) continue;
-      const after = store.whole(log);
-      if (after >= (peer.holds.get(log) ?? 0)) {
-        peer.wanted.delete(log);
-      } else {
-        asked.add(log);
-        peer.asking.add(log);
-        line.ask(peer.id, { method: 'log.page', params: { log, after } });
-      }
-    }
-  }
-};
 
 // The first thing a peer says of what it holds is what this box has to catch up with.
 const hear = (desk: Desk, peer: Peer, held: Record<string, number>): void => {
-  for (const [log, last] of Object.entries(held)) learn(desk, peer, log, last);
+  for (const [log, last] of Object.entries(held)) desk.asking.learn(peer, log, last);
   peer.goal ??= new Map([...peer.wanted].map((log) => [log, peer.holds.get(log) ?? 0]));
+};
+
+// If that finds something damaged, another box may have a good copy.
+const readAfter = (desk: Desk, log: string, after: number): string[] => {
+  const { store, peers } = desk;
+  const before = store.whole(log);
+  const page = store.after(log, after);
+  if (store.whole(log) < before) for (const peer of peers.values()) desk.asking.want(peer, log);
+  return page;
 };
 
 // Its own entries that it lost, such as after a restore. One page, and the next when that is
 // answered.
-const giveBack = ({ store, line }: Desk, peer: Peer): void => {
+const giveBack = (desk: Desk, peer: Peer): void => {
+  const { store, line } = desk;
   if (peer.isFull) return;
   const lost = Object.entries(store.held()).find(
     ([log, last]) => ids.boxOf(log) === peer.id && last > (peer.holds.get(log) ?? 0),
   );
   if (lost === undefined) return;
-  const own = store.after(lost[0], peer.holds.get(lost[0]) ?? 0);
-  line.ask(peer.id, { method: 'give', params: { own } });
+  const own = readAfter(desk, lost[0], peer.holds.get(lost[0]) ?? 0);
+  // Nothing if the first of them is damaged.
+  if (own.length > 0) line.ask(peer.id, { method: 'give', params: { own } });
 };
 
 interface Text {
@@ -133,16 +76,27 @@ interface Text {
   text: string;
 }
 
+// No message larger than a page, however much was written at once.
+const inParts = (entries: readonly Text[]): string[][] => {
+  const parts: string[][] = [];
+  let size = Infinity;
+  for (const { text } of entries) {
+    size += Buffer.byteLength(text);
+    if (size > limits.entry) {
+      parts.push([]);
+      size = Buffer.byteLength(text);
+    }
+    parts.at(-1)?.push(text);
+  }
+  return parts;
+};
+
 // To every full box that is not known to have them. A limited member copies nobody's logs.
 const tellOthers = ({ line, peers }: Desk, entries: readonly Text[]): void => {
   for (const peer of peers.values()) {
     if (!peer.isFull) continue;
     const news = entries.filter(({ log, seq }) => seq > (peer.holds.get(log) ?? 0));
-    if (news.length === 0) continue;
-    line.tell(
-      peer.id,
-      news.map(({ text }) => text),
-    );
+    for (const part of inParts(news)) line.tell(peer.id, part);
   }
 };
 
@@ -161,15 +115,15 @@ const readPage = (desk: Desk, peer: Peer, log: string, after: number, result: un
   const { store } = desk;
   peer.asking.delete(log);
   if (!requests.isResult('log.page', result)) {
-    giveUpOn(peer, log, after);
+    desk.asking.giveUpOn(peer, log, after);
     return;
   }
   const taken = store.take(result.entries, (of) => of === log);
   const last = store.whole(log);
   if (taken.some((one) => isRefusal(one))) peer.spoilt.add(log);
   // Without the second it would be asked the same for ever.
-  if (peer.spoilt.has(log) || last <= after) giveUpOn(peer, log, last);
-  learn(desk, peer, log, last);
+  if (peer.spoilt.has(log) || last <= after) desk.asking.giveUpOn(peer, log, last);
+  desk.asking.learn(peer, log, last);
   if (taken.includes('taken')) announce(desk, log, last);
 };
 
@@ -179,10 +133,11 @@ const placeOf = (text: string): Text | undefined => {
 };
 
 const takeTold = (desk: Desk, peer: Peer, texts: readonly string[]): void => {
-  const isAllowed = mayBring(desk, peer);
-  const taken = desk.store.take(texts, isAllowed);
+  const isAllowed = desk.asking.mayBring(peer);
   const places = texts.map((text) => placeOf(text));
-  for (const place of places) if (place) learn(desk, peer, place.log, place.seq);
+  // First, as the disk may be full: `resume` then asks for them.
+  for (const place of places) if (place) desk.asking.learn(peer, place.log, place.seq);
+  const taken = desk.store.take(texts, isAllowed);
   const news = places.filter((place, at) => taken[at] === 'taken');
   tellOthers(
     desk,
@@ -226,13 +181,15 @@ const newPeer = (id: string, isFull: boolean): Peer => ({
 const pageFor = (desk: Desk, peer: Peer | undefined, log: string, after: number): Page => {
   if (peer?.isFull !== true) return null;
   const isShown = desk.isFull || ids.boxOf(log) === desk.box;
-  return { entries: isShown ? desk.store.after(log, after) : [] };
+  const entries = isShown ? readAfter(desk, log, after) : [];
+  desk.asking.next();
+  return { entries };
 };
 
 const haveFor = (desk: Desk, peer: Peer | undefined, theirs: Record<string, number>): Have => {
   if (peer?.isFull !== true) return null;
   hear(desk, peer, theirs);
-  askNext(desk);
+  desk.asking.next();
   return { logs: heldFor(desk) };
 };
 
@@ -242,8 +199,9 @@ export const copier = (
   isFull: (box: string) => boolean,
   line: Line,
 ): Copier => {
-  const desk: Desk = { store, box, isFull: isFull(box), line, peers: new Map() };
-  const { peers } = desk;
+  const peers = new Map<string, Peer>();
+  const boxes = { store, isFull: isFull(box), line, peers };
+  const desk: Desk = { ...boxes, box, asking: asking(boxes) };
   return {
     met: (id) => {
       peers.set(id, newPeer(id, isFull(id)));
@@ -252,7 +210,7 @@ export const copier = (
     },
     left: (id) => {
       // What it was asked for is asked of the others.
-      if (peers.delete(id)) askNext(desk);
+      if (peers.delete(id)) desk.asking.next();
     },
     have: (id, { logs }) => haveFor(desk, peers.get(id), logs),
     page: (id, { log, after }) => pageFor(desk, peers.get(id), log, after),
@@ -260,13 +218,13 @@ export const copier = (
       const peer = peers.get(id);
       if (peer === undefined) return;
       hearAnswer(desk, peer, ask, result);
-      askNext(desk);
+      desk.asking.next();
     },
     told: (id, texts) => {
       const peer = peers.get(id);
       if (peer === undefined) return;
       takeTold(desk, peer, texts);
-      askNext(desk);
+      desk.asking.next();
     },
     wrote: (entries) => {
       tellOthers(desk, entries);
@@ -276,7 +234,7 @@ export const copier = (
       return goal !== undefined && [...goal].every(([log, last]) => store.whole(log) >= last);
     },
     resume: () => {
-      askNext(desk);
+      desk.asking.next();
     },
   };
 };

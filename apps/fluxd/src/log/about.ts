@@ -50,13 +50,15 @@ export const about = ({ sql }: LogFile): About => ({
     sql('DELETE FROM d_about WHERE log = ? AND seq = ?').run(log, seq);
   },
 
-  // Only a result that counts may name the session, or a limited member could have the commands of
-  // others erased.
+  // What else goes with a command or a result is only found by one that counts, or a limited member
+  // could have the commands of others erased.
   of: (session) =>
     sql(
-      `SELECT log, seq FROM d_about WHERE (result = 0 OR session IS NOT ?1) AND id IN (
+      `SELECT log, seq FROM d_about WHERE session = ?1 AND result = 0
+       UNION
+       SELECT log, seq FROM d_about WHERE (result = 0 OR session IS NOT ?1) AND id IN (
          SELECT id FROM d_about JOIN d_facts USING (log, seq)
-         WHERE d_about.session = ?1 AND (result = 0 OR counts = 1)
+         WHERE d_about.session = ?1 AND counts = 1
        )`,
     )
       .all(session)

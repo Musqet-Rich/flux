@@ -1,6 +1,7 @@
 import { requests, topics } from '@flux/protocol';
 
-import type { Ask, Copier } from '../copier.ts';
+import type { Ask } from '../asking.ts';
+import type { Copier } from '../copier.ts';
 import { copier } from '../copier.ts';
 import type { LogStore } from '../log-store.ts';
 import type { Random } from './random.ts';

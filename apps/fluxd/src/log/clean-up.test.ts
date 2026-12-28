@@ -263,3 +263,27 @@ test('a box that joins takes nothing damaged with it either', () => {
   expect(texts(a)[0]).toBe(entry.writeHole(a.log, 1));
   expect(store.odd()).toEqual({ senseless: 0, damaged: 0 });
 });
+
+test('a damaged entry that is erased is damaged no more, and its words do not come back', () => {
+  const a = logs.writer('a');
+  const [first, second] = [say(a, 'x', 1), say(a, 'secret', 2)];
+  logs.give(store, first, second, deleted(a, true, 1, 3));
+  logs.edit(world.folder, "UPDATE entries SET text = '{' WHERE seq = 2");
+  expect(texts(a)).toEqual([first]);
+  expect(store.whole(a.log)).toBe(1);
+  store.erase(session);
+  expect([store.whole(a.log), store.odd().damaged]).toEqual([3, 0]);
+  expect(store.take([second])).toEqual(['held']);
+  expect(holesIn(a)).toEqual([1, 2]);
+});
+
+test('nor by a command of its own with the id of another', () => {
+  const [a, limited] = [logs.writer('a'), logs.writer('limited')];
+  const its = logs.session('limited');
+  logs.give(store, command(a, 'theirs', logs.boxId('b')), command(limited, 'theirs', its));
+  logs.give(store, a.text('session.deleted', { deleted: true }, { session: its, time: 1 }));
+  store.erase(its);
+  // Its own goes, whether or not it counted.
+  expect([holesIn(a), holesIn(limited)]).toEqual([[], [1]]);
+  expectSameAfterRebuild();
+});

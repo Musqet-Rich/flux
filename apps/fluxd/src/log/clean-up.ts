@@ -2,6 +2,7 @@ import { entry } from '@flux/protocol';
 
 import type { Place } from './about.ts';
 import type { Clocks } from './clocks.ts';
+import { damage } from './damage.ts';
 import type { Facts } from './facts.ts';
 import type { LogFile } from './log-file.ts';
 
@@ -12,7 +13,8 @@ export interface CleanUp {
   // deletes what else the box has of one, then calls `erase`. If it is killed in between, the
   // session is named again.
   toErase: () => string[];
-  // Only one that `toErase` names. Says whether it was.
+  // Only one that `toErase` names. Says whether it was. Its words are then in no file of the log. If
+  // it throws `DiskFullError`, they may be until the next start.
   erase: (session: string) => boolean;
   // For a box that joins a network, before it sends anything: only the entries of its sessions go
   // with it. What others hold must not be among them, so it has no other box.
@@ -34,12 +36,11 @@ const remains = (file: LogFile, known: Facts, session: string): Place[] => [
   ...known.about(session),
 ];
 
-const dig = ({ sql }: LogFile, log: string, seq: number): void => {
-  sql('UPDATE entries SET text = ? WHERE log = ? AND seq = ?').run(
-    entry.writeHole(log, seq),
-    log,
-    seq,
-  );
+const dig = (file: LogFile, log: string, seq: number): void => {
+  file
+    .sql('UPDATE entries SET text = ? WHERE log = ? AND seq = ?')
+    .run(entry.writeHole(log, seq), log, seq);
+  damage(file).clear({ log, seq });
 };
 
 const digAllButSessions = (file: LogFile): void => {
@@ -78,20 +79,24 @@ export const cleanUp = (
         .map(({ session = '' }) => session)
         .filter((session) => isDue(session)),
 
-    erase: (session) =>
-      file.inOneStep(() => {
+    erase: (session) => {
+      const isErased = file.inOneStep(() => {
         if (!isDue(session)) return false;
         const places = remains(file, known, session);
         for (const { log, seq } of places) dig(file, log, seq);
         known.forget(session, places);
         return true;
-      }),
+      });
+      if (isErased) file.wipe();
+      return isErased;
+    },
 
     keepSessionsOnly: () => {
       file.inOneStep(() => {
         digAllButSessions(file);
         known.rebuild(version);
       });
+      file.wipe();
     },
   };
 };

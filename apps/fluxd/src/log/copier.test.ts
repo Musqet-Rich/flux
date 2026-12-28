@@ -218,3 +218,51 @@ test('what comes from a box that left is not looked at', () => {
   expect(one.copier.have(b, { logs: {} })).toBeNull();
   expect(one.store.held()).toEqual({});
 });
+
+test('so does a new entry that came while the disk was full', () => {
+  const [one, two] = [boxes.start(a), boxes.start(b)];
+  let take = two.store.take;
+  const other = lines.add(b, { ...two.store, take: (...given) => take(...given) }, boxes.isFull);
+  lines.join(a, b);
+  boxes.write(one, 1);
+  lines.settle();
+  take = () => {
+    throw new DiskFullError('test');
+  };
+  boxes.write(one, 2);
+  expect(() => {
+    lines.settle();
+  }).toThrow(DiskFullError);
+  ({ take } = two.store);
+  other.resume();
+  lines.settle();
+  expect(value(two)).toBe(100_002);
+});
+
+test('damage found while others are connected is put right by one that has a good copy', () => {
+  const [one, two, three] = [boxes.start(a), boxes.start(b), boxes.start(c)];
+  const by = logs.writer('w');
+  const texts = [1, 2, 3].map((at) => by.text('later', { at }));
+  logs.give(one.store, ...texts);
+  logs.give(three.store, ...texts);
+  lines.join(a, c);
+  lines.settle();
+  logs.edit(one.world.folder, "UPDATE entries SET text = '{' WHERE seq = 2");
+  lines.join(a, b);
+  lines.sent.length = 0;
+  expect(one.copier.page(b, { log: by.log, after: 0 })).toEqual({ entries: texts.slice(0, 1) });
+  expect(boxes.askedOf('log.page')).toEqual([c]);
+  lines.settle();
+  expect([one, two].map(({ store }) => store.after(by.log, 0))).toEqual([texts, texts]);
+});
+
+test('what a box that left was asked for is asked of one other, not of all', () => {
+  const one = boxes.start(a);
+  const { log } = logs.writer('w');
+  const peers = [b, c, logs.boxId('d')];
+  for (const peer of peers) lines.join(a, peer);
+  for (const peer of peers) one.copier.have(peer, { logs: { [log]: 1 } });
+  expect(boxes.askedOf('log.page')).toEqual([b]);
+  lines.cut(a, b);
+  expect(boxes.askedOf('log.page')).toEqual([b, c]);
+});
