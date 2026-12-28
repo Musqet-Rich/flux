@@ -1,7 +1,10 @@
 import type { Entry, KnownEntry } from '@flux/protocol';
 import { entry, entryKinds, ids } from '@flux/protocol';
 
+import type { About, Place } from './about.ts';
+import { about } from './about.ts';
 import { commandBox } from './command-box.ts';
+import { damage } from './damage.ts';
 import { factTables } from './fact-tables.ts';
 import type { Court } from './judge.ts';
 import { judge } from './judge.ts';
@@ -14,18 +17,25 @@ import { versions } from './versions.ts';
 // in force. It depends on the entries alone, not on the order in which they came: an entry that
 // changes how others count judges those again. So a rebuild gives what was there before.
 export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
+  about: About['of'];
   // To be called once for each entry, in the step that stores it.
   add: (added: Entry) => void;
+  // To be called in the step that turned these entries into holes: all of a deleted session, and what
+  // is about it.
+  forget: (session: string, places: readonly Place[]) => void;
   highestStamp: () => number;
   // Entries of known kinds that make no sense here, and stored ones that cannot be read any more.
   odd: () => { senseless: number; damaged: number };
   // Throws all of it away and works it out again, if another version of fluxd did it or if a box
   // that wrote some of it was not then what it is now.
   bringUpToDate: (version: string) => void;
+  // The same whatever was there, for a step that is already open.
+  rebuild: (version: string) => void;
 }
 
 interface Desk extends Court {
   versions: Versions;
+  about: About;
 }
 
 type CommandEntry = Extract<KnownEntry, { kind: 'command' }>;
@@ -57,14 +67,26 @@ const judgeSession = ({ file, box, isFull, owned, versions: values }: Desk, sess
   for (const key of keys) values.choose(key);
 };
 
+// After a command came, as its results may have come first, or when one is gone.
+const judgeResults = (file: LogFile, id: string): void => {
+  file
+    .sql('UPDATE d_facts SET counts = substr(log, 1, 22) IS ? WHERE command = ?')
+    .run(commandBox(file, id) ?? null, id);
+};
+
 const addCommand = (file: LogFile, { stamp, log, seq, body }: CommandEntry): void => {
   file
     .sql('INSERT INTO d_commands VALUES (?, ?, ?, ?, ?)')
     .run(body.id, stamp, log, seq, ids.boxOf(body.to));
-  // Its results may have come first.
-  file
-    .sql('UPDATE d_facts SET counts = substr(log, 1, 22) = ? WHERE command = ?')
-    .run(commandBox(file, body.id) ?? null, body.id);
+  judgeResults(file, body.id);
+};
+
+const forgetCommand = (desk: Desk, place: Place): void => {
+  desk.about.forget(place);
+  const row = desk.file
+    .sql('DELETE FROM d_commands WHERE log = ? AND seq = ? RETURNING id')
+    .get(place.log, place.seq);
+  if (row !== undefined) judgeResults(desk.file, String(row['id']));
 };
 
 const add = (desk: Desk, one: Entry): void => {
@@ -95,12 +117,50 @@ const add = (desk: Desk, one: Entry): void => {
     file.sql('INSERT OR IGNORE INTO d_writers VALUES (?, ?)').run(writer, bit(isFull(writer)));
     for (const session of owned.cutOffIn(log)) judgeSession(desk, session);
   }
+  if (entryKinds.understands(one)) desk.about.add(one);
   if (!is.counts || !entryKinds.understands(one)) return;
   if (key !== null) values.choose(key);
   if (one.kind === 'command') addCommand(file, one);
   if (one.kind === 'session.owner') {
     owned.add(one);
     if (one.session !== undefined) judgeSession(desk, one.session);
+  }
+};
+
+const beginning = ({ sql }: LogFile, log: string): unknown =>
+  sql('SELECT seq FROM d_facts WHERE log = ? ORDER BY seq LIMIT 1').get(log)?.['seq'];
+
+const forget = (desk: Desk, session: string, places: readonly Place[]): void => {
+  const { file, owned, versions: values } = desk;
+  const { sql } = file;
+  const begins = new Map(
+    [...new Set(places.map(({ log }) => log))].map((log) => [log, beginning(file, log)]),
+  );
+  const keys = new Set<string>();
+  for (const { log, seq } of places) {
+    const row = sql('DELETE FROM d_facts WHERE log = ? AND seq = ? RETURNING key').get(log, seq);
+    if (typeof row?.['key'] === 'string') keys.add(row['key']);
+    forgetCommand(desk, { log, seq });
+  }
+  sql('DELETE FROM d_owners WHERE session = ?').run(session);
+  for (const key of keys) values.choose(key);
+
+  // Which log of a box is the older one is told by how each begins, for every session.
+  const others = new Set([session]);
+  for (const [log, before] of begins) {
+    if (beginning(file, log) === before) continue;
+    for (const one of owned.cutOffIn(log)) others.add(one);
+    const inIt = sql('SELECT DISTINCT session FROM d_facts WHERE log = ? AND owned = 1').all(log);
+    for (const row of inIt) others.add(String(row['session']));
+  }
+  for (const one of others) judgeSession(desk, one);
+
+  for (const box of new Set(places.map(({ log }) => ids.boxOf(log)))) {
+    // `/` is the sign after `.`, so this is every log of the box.
+    sql(
+      `DELETE FROM d_writers WHERE box = ?1
+       AND NOT EXISTS (SELECT 1 FROM d_facts WHERE log > ?1 || '.' AND log < ?1 || '/')`,
+    ).run(box);
   }
 };
 
@@ -125,7 +185,7 @@ const rebuild = (desk: Desk, version: string): void => {
     const { log = null, seq = null } = row;
     if (!reading.ok || reading.value.log !== log || reading.value.seq !== seq) {
       // Damaged on the disk. It is left out, and nothing else.
-      sql('INSERT INTO d_damaged VALUES (?, ?)').run(log, seq);
+      damage(desk.file).mark({ log: String(log), seq: Number(seq) });
     } else if (reading.value.type === 'entry') {
       add(desk, reading.value);
     }
@@ -138,12 +198,26 @@ const count = ({ sql }: LogFile, from: string): number =>
 
 export const facts = (file: LogFile, box: string, isFull: (box: string) => boolean): Facts => {
   const values = versions(file);
-  const desk: Desk = { file, box, isFull, owned: owners(file), versions: values };
+  const desk: Desk = {
+    file,
+    box,
+    isFull,
+    owned: owners(file),
+    versions: values,
+    about: about(file),
+  };
   return {
     replacedBy: values.replacedBy,
     inForce: values.inForce,
+    about: desk.about.of,
     add: (one) => {
       add(desk, one);
+    },
+    forget: (session, places) => {
+      forget(desk, session, places);
+    },
+    rebuild: (version) => {
+      rebuild(desk, version);
     },
     highestStamp: () => {
       const row = file.sql('SELECT max(stamp) AS stamp FROM d_facts WHERE raises = 1').get();

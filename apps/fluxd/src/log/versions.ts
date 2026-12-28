@@ -12,7 +12,7 @@ export interface Versions {
   // The newest that counts of the value `next` is a version of. This box may not understand it, and
   // still has to carry its fields over.
   replacedBy: (next: Entry) => Entry | undefined;
-  inForce: (kind: string, session: string | undefined) => KnownEntry[];
+  inForce: (kind: string, session?: string) => KnownEntry[];
 }
 
 const newestFirst = 'ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT 1';

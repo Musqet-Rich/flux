@@ -14,6 +14,10 @@ export interface LogFile {
   sql: (text: string) => StatementSync;
   // All or nothing, and once it returns the drive has the data.
   inOneStep: <T>(run: () => T) => T;
+  // After a step that took something away for good. SQLite writes over it in the file, but only once
+  // it moves the step there, and the side file has the old text until then. If this fails, the step
+  // still stands, and the next start does it.
+  wipe: () => void;
 }
 
 // "FLX3". A file of anything else is never touched.
@@ -64,11 +68,19 @@ const hasNoRoom = (path: string, write: typeof writeSome): boolean => {
 const full = 13;
 const perhapsFull = new Set([10, 14]);
 
-const explain = (error: unknown, path: string, write = writeSome): unknown => {
+const explain = (error: unknown, path: string, write: typeof writeSome): unknown => {
   const code = codeOf(error);
   return code === full || saysNoRoom(error) || (perhapsFull.has(code) && hasNoRoom(path, write))
     ? new DiskFullError(error)
     : error;
+};
+
+const explaining = <T>(path: string, run: () => T, write = writeSome): T => {
+  try {
+    return run();
+  } catch (error) {
+    throw explain(error, path, write);
+  }
 };
 
 const read = (db: DatabaseSync, name: string): number =>
@@ -97,6 +109,8 @@ const refuseForeign = (path: string): void => {
   }
 };
 
+const emptySideFile = 'PRAGMA wal_checkpoint(TRUNCATE)';
+
 const upgrade = (file: LogFile, all: readonly string[]): void => {
   const from = read(file.db, 'user_version');
   if (from >= all.length) return;
@@ -119,17 +133,23 @@ const open = (path: string, all: readonly string[]): LogFile => {
       statements.set(text, known);
       return known;
     },
-    inOneStep: (run) => {
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const result = run();
-        db.exec('COMMIT');
-        return result;
-      } catch (error) {
-        // SQLite has already undone it after some errors, a full disk among them.
-        if (db.isTransaction) db.exec('ROLLBACK');
-        throw explain(error, path);
-      }
+    inOneStep: (run) =>
+      explaining(path, () => {
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const result = run();
+          db.exec('COMMIT');
+          return result;
+        } catch (error) {
+          // SQLite has already undone it after some errors, a full disk among them.
+          if (db.isTransaction) db.exec('ROLLBACK');
+          throw error;
+        }
+      }),
+    wipe: () => {
+      explaining(path, () => {
+        db.exec(emptySideFile);
+      });
     },
   };
   try {
@@ -137,8 +157,10 @@ const open = (path: string, all: readonly string[]): LogFile => {
     // Every commit waits until the drive has it. On a Mac an ordinary fsync does not (1-log, 3.1).
     db.exec(
       `PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
-       PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1`,
+       PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1; PRAGMA secure_delete = ON`,
     );
+    // It may have been killed before `wipe`.
+    db.exec(emptySideFile);
     upgrade(file, all);
   } catch (error) {
     db.close();
@@ -148,10 +170,5 @@ const open = (path: string, all: readonly string[]): LogFile => {
 };
 
 // `write` is what tells whether the disk is full, for tests.
-export const logFile = (path: string, all = steps, write = writeSome): LogFile => {
-  try {
-    return open(path, all);
-  } catch (error) {
-    throw explain(error, path, write);
-  }
-};
+export const logFile = (path: string, all = steps, write = writeSome): LogFile =>
+  explaining(path, () => open(path, all), write);

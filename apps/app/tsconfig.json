@@ -4,6 +4,7 @@
   // into the program, which would let browser code use `process` unnoticed. The root
   // tsconfig.json checks it with Node types instead.
   "compilerOptions": {
+    "jsx": "react-jsx",
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["vite/client"]
   },

@@ -10,7 +10,17 @@
   // no-restricted-imports, no-restricted-properties, import/extensions, no-require-imports,
   // no-const-enum, no-var, eqeqeq, no-eval.
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "oxc", "typescript", "unicorn", "import", "promise", "vitest"],
+  "plugins": [
+    "eslint",
+    "oxc",
+    "typescript",
+    "unicorn",
+    "import",
+    "promise",
+    "vitest",
+    "react",
+    "jsx-a11y"
+  ],
   "options": {
     "typeAware": true
   },
@@ -24,7 +34,13 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/fixtures/**"],
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/dist-demo/**",
+    "**/coverage/**",
+    "**/fixtures/**"
+  ],
   "rules": {
     // TypeScript (engineering.md § TypeScript)
     "typescript/no-explicit-any": "error",
@@ -169,6 +185,10 @@
     "import/no-webpack-loader-syntax": "error",
     "import/first": "error",
     "import/export": "error",
+    // Bringing in a style sheet is its whole effect.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // The JSX of React 17 and later brings what it needs itself (tsconfig `jsx: react-jsx`).
+    "react/react-in-jsx-scope": "off",
     // Promises
     "promise/catch-or-return": "error",
     "promise/always-return": "error",
@@ -186,6 +206,13 @@
   },
   "overrides": [
     {
+      // No React in there. The rule takes any call of a function named `use` for the hook.
+      "files": ["apps/app/src/connection/**"],
+      "rules": {
+        "react/rules-of-hooks": "off"
+      }
+    },
+    {
       // React components are `PascalCase.tsx` (engineering.md § React).
       "files": ["**/*.tsx"],
       "rules": {
@@ -201,9 +228,10 @@
       }
     },
     {
-      // Browser code and the zero-dependency protocol package: no Node built-ins. `ws` itself is
+      // Browser code, the pretend fluxd that runs inside the page, and the zero-dependency protocol
+      // package: no Node built-ins. `ws` itself is
       // absent from their package.json, so tsc and the bundler reject a bare `ws` import there.
-      "files": ["apps/app/**", "packages/protocol/**"],
+      "files": ["apps/app/**", "packages/protocol/**", "packages/pretend-fluxd/**"],
       "rules": {
         "import/no-nodejs-modules": "error"
       }

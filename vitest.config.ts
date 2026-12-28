@@ -14,6 +14,7 @@ export default defineConfig({
     allowOnly: false,
     projects: [
       { extends: true, test: { name: '@flux/protocol', root: 'packages/protocol' } },
+      { extends: true, test: { name: '@flux/pretend-fluxd', root: 'packages/pretend-fluxd' } },
       { extends: true, test: { name: '@flux/fluxd', root: 'apps/fluxd' } },
       { extends: true, test: { name: '@flux/relay', root: 'apps/relay' } },
       { extends: true, test: { name: '@flux/app', root: 'apps/app' } },
