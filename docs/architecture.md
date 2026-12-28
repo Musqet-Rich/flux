@@ -78,7 +78,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
 - `fluxd.lock`, always empty;
-- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
+- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` (all, or one with all who let it in or accuse it) and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 
 `src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 

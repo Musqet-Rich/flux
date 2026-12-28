@@ -36,3 +36,15 @@ test('a wrong FLUXD_RELAY stops the start and leaves the folder free', async () 
   await expect(start('relay.example.com')).rejects.toThrow('no address of a relay');
   (await start()).close();
 });
+
+test('shows one member by its id', async () => {
+  const box = await start();
+  const all = atTerminal(box.folder, 'members');
+  await all.code;
+  const id = all.screen().trimEnd().slice(-22);
+  const one = atTerminal(box.folder, 'members', id);
+  expect(await one.code).toBe(0);
+  expect(all.screen()).not.toContain('Added through:');
+  expect(one.screen()).toContain('Added through:');
+  box.close();
+});
