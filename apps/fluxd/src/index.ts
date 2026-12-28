@@ -1,22 +1,60 @@
 import { protocolVersion } from '@flux/protocol';
 import { homedir } from 'node:os';
 
-import { openBox } from './open-box.ts';
-import { openDataFolder } from './open-data-folder.ts';
+import { dataFolder } from './data-folder.ts';
+import { startBox } from './start-box.ts';
 import { StartError } from './start-error.ts';
+import { terminalClient } from './terminal/terminal-client.ts';
+import { terminalCommand } from './terminal/terminal-command.ts';
 
-// Entry point. There is nothing to run yet: it opens this box, says where its data is, and leaves.
+// Entry point. Without a word behind it, it is this box and runs until it is told to stop. With one
+// it is a command for the fluxd that runs.
+
+const usage = `fluxd                       run this box
+fluxd pair                  let in another device
+fluxd pair box              let in another machine that holds everything
+fluxd pair limited          let in another machine that gets only what it works on
+fluxd members               show all members
+fluxd members remove <id>   remove one for good`;
+
 const warn = (sentence: string): void => {
   console.error(`fluxd: ${sentence}`);
 };
 
-try {
-  const folder = openDataFolder(process.env, homedir(), warn);
-  const box = await openBox(folder, Date.now, warn);
-  console.log(`fluxd, protocol ${protocolVersion}, data folder ${folder}`);
+const runBox = async (): Promise<void> => {
+  const told = Promise.withResolvers<void>();
+  const stop = (): void => {
+    told.resolve();
+  };
+  process.once('SIGINT', stop).once('SIGTERM', stop);
+  const box = await startBox({ env: process.env, home: homedir(), warn, fault: console.error });
+  console.log(`fluxd, protocol ${protocolVersion}, data folder ${box.folder}`);
+  await told.promise;
   box.close();
+};
+
+const runCommand = (args: readonly string[]): Promise<number> =>
+  terminalClient(dataFolder(process.env, homedir()), args, {
+    input: process.stdin,
+    isPerson: process.stdin.isTTY && process.stdout.isTTY,
+    print: (text) => {
+      process.stdout.write(text);
+    },
+    complain: warn,
+  });
+
+const args = process.argv.slice(2);
+try {
+  if (args.length === 0) {
+    await runBox();
+  } else if (terminalCommand(args) === undefined) {
+    console.error(usage);
+    process.exitCode = 2;
+  } else {
+    process.exitCode = await runCommand(args);
+  }
 } catch (error) {
   if (!(error instanceof StartError)) throw error;
-  console.error(`fluxd: ${error.message}`);
+  warn(error.message);
   process.exitCode = 1;
 }
