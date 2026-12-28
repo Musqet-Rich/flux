@@ -61,7 +61,9 @@ Its tests in `src/line/` have a relay in memory that cheats. Those in `test/rela
 - **`ui/`** has the components. They show what they are given. Each session of the list, each message and the open chat is in an `ItemGuard`, so a fault in one leaves the rest.
 - **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
 
-`choose-seam.ts` picks the way to a box when the app is built. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
+`start/` is what the page shows first. In a release that is the app if this browser has a key, a pairing if the page was opened with a pairing link, and else how to get one. `pair/` is the app's side of a pairing (3-security, 3.1): `take-link.ts` takes the link out of the address before anything else happens, and `pairing.ts` is one try with one link, one new key and one connection. The old key is replaced only once the box has let the new one in.
+
+`choose-seam.ts` gives the pretend way to a box to a build that has one. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
 
 ## What exists today
 
@@ -78,7 +80,7 @@ Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, s
 
 The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It connects to nothing yet, so nobody can use a link of `fluxd pair` yet.
 
-The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. The real way to a box is there, but not how to pair, so a release does not use it yet and shows one line.
+The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has the real way to a box only.
 
 In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
 

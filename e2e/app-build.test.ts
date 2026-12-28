@@ -21,7 +21,7 @@ const marks = [
   'Check the guide',
 ];
 
-const found = async (folder: string): Promise<string[]> => {
+const found = async (folder: string, words = marks): Promise<string[]> => {
   const files = await readdir(folder, { recursive: true, withFileTypes: true });
   const texts = await Promise.all(
     files
@@ -32,14 +32,20 @@ const found = async (folder: string): Promise<string[]> => {
       }),
   );
   assert.ok(texts.length > 1, `there is no build in ${folder}`);
-  return marks.filter((mark) => texts.some((text) => text.includes(mark)));
+  return words.filter((mark) => texts.some((text) => text.includes(mark)));
 };
 
 await test('the build of a release holds nothing of the pretend fluxd', async () => {
   assert.deepEqual(await found(join(app, 'dist')), []);
 });
 
-// Without this the test above would pass for ever once those names are changed.
+// Else a release would show nothing, and nobody would see it before it is out.
+await test('the build of a release can be paired and has the real way to a box', async () => {
+  const folder = join(app, 'dist');
+  assert.deepEqual(await found(folder, ['fluxd pair', 'flux.trial']), ['fluxd pair', 'flux.trial']);
+});
+
+// Without this the first test would pass for ever once those names are changed.
 await test('the build of the demo is caught by the same search', { timeout: 60_000 }, async (t) => {
   const folder = await mkdtemp(join(tmpdir(), 'flux-demo-'));
   t.after(() => rm(folder, { recursive: true, force: true }));

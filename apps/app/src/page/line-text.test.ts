@@ -29,6 +29,23 @@ test('away: a banner with a way to try now, and the rows stay without a word', (
   expect(lineText({ state: 'away' }, loading).list).toContain('once a box can be reached');
 });
 
+test('what cannot be shown is said, also if it is all there is', () => {
+  const view: SessionsView = { state: 'ready', leftOut: 1, sessions: rows };
+  expect(lineText(ready, view).list).toBe("1 session can't be shown.");
+  expect(lineText(ready, { ...view, leftOut: 2, sessions: [] }).list).toBe(
+    "2 sessions can't be shown.",
+  );
+  expect(missingText(ready, { ...view, state: 'loading' })).toBe('Loading your sessions.');
+});
+
+test('why there is no box is said instead of trying again, and only without a line', () => {
+  const trouble = { text: 'It was removed.', canTry: false };
+  expect(lineText({ state: 'away' }, loading, trouble).banner).toBe(trouble);
+  expect(lineText({ state: 'connecting' }, loading, trouble).banner).toBe(trouble);
+  expect(lineText(ready, loading, trouble).banner).toBeUndefined();
+  expect(lineText({ state: 'closed' }, loading, trouble).banner?.text).toContain('Reload');
+});
+
 test('refused: names the version and what to do', () => {
   const { banner } = lineText({ state: 'refused', version: '3.0.0-rc.2' }, loading);
   expect(banner?.canTry).toBe(false);

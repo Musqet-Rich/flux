@@ -1,0 +1,45 @@
+/* The screens before there is an app. */
+.first {
+  height: 100dvh;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: calc(48px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+}
+.first output {
+  display: grid;
+  gap: 12px;
+}
+.first h1 {
+  color: var(--accent);
+}
+.first h2 {
+  font-size: 1.3em;
+}
+.first ol {
+  margin: 0;
+  padding-left: 1.4em;
+  display: grid;
+  gap: 8px;
+}
+.first code {
+  font-family: var(--code);
+  background: var(--panel2);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.first .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.first > .btn {
+  align-self: flex-start;
+}
+.digits {
+  font: 650 2.6rem / 1.2 var(--code);
+  letter-spacing: 0.12em;
+}

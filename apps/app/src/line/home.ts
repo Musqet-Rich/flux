@@ -92,6 +92,15 @@ export class Home {
     }
   }
 
+  // Whether this browser gives such a key back, before anybody is asked to let it in. `shelf` is one
+  // for this only, and nothing is left on it.
+  static async tryKeeping(shelf: Shelf, pair: KeyPair): Promise<void> {
+    await shelf.change(() => pair);
+    const back = await shelf.read();
+    await shelf.change(() => null);
+    if (!isPair(back)) throw new KeepError('loses_key');
+  }
+
   // Keeps what a pairing brought, in place of `before`, which is the public key that was there when
   // it began. If another tab was quicker, what that one kept is given back. What is given back was
   // read from the browser again: some take a key and lose it.

@@ -1,19 +1,23 @@
+type IsId = (value: unknown) => value is string;
+
 // The rows of one list that this app can make no sense of, by the id each of them has in `field`. A
 // good row that comes later takes its id off again.
 export class LeftOut {
   readonly #field: string;
+  readonly #isId: IsId;
   readonly #ids = new Set<string>();
-  // Those without an id. Only a new list says that they are gone.
+  // Those without an id that can be one. Only a new list says that they are gone.
   #nameless = 0;
 
-  constructor(field: string) {
+  constructor(field: string, isId: IsId) {
     this.#field = field;
+    this.#isId = isId;
   }
 
   idOf(row: unknown): string | undefined {
     if (typeof row !== 'object' || row === null) return undefined;
     const id: unknown = Reflect.get(row, this.#field);
-    return typeof id === 'string' ? id : undefined;
+    return this.#isId(id) ? id : undefined;
   }
 
   // Those of a new list, in place of all before.
