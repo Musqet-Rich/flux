@@ -8,10 +8,9 @@
 #   check-retired-terms.sh DIR    every file under DIR (the test)
 #
 # Matched, case aside: `marshal` and `captain` anywhere in a word, and `general`, `master` and
-# `slave` as words or camelCase parts, first or later. Skipped: docs/adr/, the daemon's captured
-# fixtures (*.jsonl, never hand-edited), the fonts' OFL licence texts, binary files, this script
-# and its test, the `general-purpose` subagent type, a git `/master` ref, and the manual's one
-# line in "Changes in 2.0" that names the old roles.
+# `slave` as words or camelCase parts, first or later. Skipped: docs/adr/, captured fixtures
+# (*.jsonl under test/fixtures/, never hand-edited), binary files, this script and its test, the
+# `general-purpose` subagent type and a git `/master` ref.
 #
 # No dependencies beyond POSIX sh (awk, grep, find, git when run on the repo).
 set -eu
@@ -26,8 +25,7 @@ fi
 
 list=$(printf '%s\n' "$files" | grep -v -E \
   -e '^docs/adr/' \
-  -e '^apps/daemon/test/fixtures/.*\.jsonl$' \
-  -e '^apps/pwa/public/fonts/[^/]*-OFL\.txt$' \
+  -e '^apps/[^/]+/test/fixtures/.*\.jsonl$' \
   -e '^\.github/scripts/(check|test)-retired-terms\.sh$' || true)
 [ -n "$list" ] || exit 0
 
@@ -39,7 +37,6 @@ done | tr '\n' '\000' | {
   found=$(xargs -0 awk '
     {
       line = $0
-      if (FILENAME ~ /(^|\/)help\/manual\.ts$/ && index(line, "- The roles field marshal, general and captain are now ") == 1) next
       l = tolower(line)
       gsub(/general-purpose/, "", l)
       gsub(/\/master([^a-z]|$)/, " ", l)

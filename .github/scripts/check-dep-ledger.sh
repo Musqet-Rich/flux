@@ -11,7 +11,8 @@
 # is new or has a different spec must appear as `name` (backticked) in the ledger
 # as it stands on the NEW side. So a ledger line added in the same change
 # satisfies it, an already-ledgered package may be re-pinned freely, and a
-# removed dependency needs nothing. A package FIRST ledgered in the change must
+# removed dependency needs nothing. A section headed `## Removed...` does not
+# count: a package named only there needs a fresh row to come back. A package FIRST ledgered in the change must
 # sit in a table row with every cell filled (`notes` excepted) and, where the
 # `version` column carries the pinned spec from package.json rather than a
 # placeholder; the table must have `version`, `downloads`, `maintainer`, `licence`
@@ -51,9 +52,9 @@ esac
 cd "$(git rev-parse --show-toplevel)"
 
 # shellcheck disable=SC2086
-changed=$(git diff --name-only --diff-filter=AM $diff_args -- 'package.json' '*/package.json' | grep -v '/node_modules/' || true)
+changed=$(git diff --no-renames --name-only --diff-filter=AM $diff_args -- 'package.json' '*/package.json' | grep -v '/node_modules/' || true)
 # shellcheck disable=SC2086
-workspace=$(git diff --name-only --diff-filter=AM $diff_args -- pnpm-workspace.yaml || true)
+workspace=$(git diff --no-renames --name-only --diff-filter=AM $diff_args -- pnpm-workspace.yaml || true)
 
 if [ -z "$changed" ] && [ -z "$workspace" ]; then
   echo "check-dep-ledger: no package.json or pnpm-workspace.yaml changed"
@@ -84,8 +85,10 @@ const deps = (text) => {
   }
   return out;
 };
-const ledger = show(head, ledgerPath);
-const ledgerBefore = show(base, ledgerPath);
+// The "Removed" section is history, not approval: a package named only there is not ledgered.
+const live = (text) => text.replace(/^## Removed[^]*?(?=^## |$(?![^]))/gm, "");
+const ledger = live(show(head, ledgerPath));
+const ledgerBefore = live(show(base, ledgerPath));
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const ledgered = (name) => new RegExp("`" + escape(name) + "`").test(ledger);
 // A package first ledgered in this change must sit in a table row whose cells are filled in

@@ -96,6 +96,17 @@ printf 'packages:\n  - apps/*\nonlyBuiltDependencies: 3\n' >pnpm-workspace.yaml
 run bad 'onlyBuiltDependencies in an unreadable shape fails closed' staged; reset
 printf 'packages:\n  - apps/*\n  - packages/*\nonlyBuiltDependencies: []\n' >pnpm-workspace.yaml
 run ok  'workspace change that leaves the allow-list alone' staged; reset
+removed() { ledger "$(row hono)$(row ws)"; printf '\n## Removed in V3\n\n%b%b\n%b' "$cols" "$(row yup 3.0.0)" "$1" >>docs/adr/0010-dependencies.md; }
+pkg '"hono":"4.13.5","yup":"3.0.0"' '' package.json; removed ''
+run bad 'a package named only under Removed is not ledgered' staged; reset
+pkg '"hono":"4.13.5","yup":"3.0.0"' '' package.json; removed "## Later\n\n$cols$(row yup 3.0.0)"
+run ok  'a section after Removed counts again'            staged; reset
+removed ''; git add -A && git commit -qm 'docs: yup removed' --no-verify
+pkg '"hono":"4.13.5","yup":"3.0.0"' '' package.json; wide '| `yup` | root | | | | | | | |\n'
+run bad 'a package back from Removed needs a complete row' staged; reset
+git mv apps/relay/package.json apps/moved.json && git commit -qm 'chore(repo): move' --no-verify
+mkdir -p apps/box && git mv apps/moved.json apps/box/package.json
+run bad 'a renamed package.json is read as new'            sh -c 'sed -i.bak "s/\"ws\"/\"wss\"/" apps/box/package.json && rm -f apps/box/package.json.bak && git add -A && sh "$0" --staged' "$check"; reset
 rm docs/adr/0010-dependencies.md; pkg '"hono":"4.13.5"' '"oxlint":"1.80.0"' package.json
 run bad 'ledger file deleted'                              staged; reset
 run bad 'usage: no arguments'                              sh "$check"

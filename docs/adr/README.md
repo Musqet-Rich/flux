@@ -2,13 +2,15 @@
 
 One file per decision. Numbered, never deleted. To change a decision, write a new ADR that supersedes the old one and mark the old one `Superseded by NNNN`.
 
+ADRs 0001 to 0064 were written for V2. On this branch they are history: 0065 says which still hold, and the files and documents they name are on `main`.
+
 Format: Context, Decision, Consequences. Keep each under a page.
 
 ## Numbers
 
 Several lanes write ADRs at once, so take a number before writing one, not when it merges:
 
-1. Run `sh scripts/adr-next.sh`. It prints the next free number: one past the highest on `origin/main` or claimed by an ADR file in any open PR, which it lists.
+1. Run `sh scripts/adr-next.sh`. It prints the next free number: one past the highest on `origin/main` or `origin/v3` or claimed by an ADR file in any open PR, which it lists.
 2. Claim it at once: push `NNNN-title.md` (a stub with the title is enough) with its row below, and open the PR, as a draft if the work is not ready.
 3. If a merge still finds the number taken, renumber yours, its row and every reference to it.
 
@@ -19,7 +21,7 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0001 | Monorepo with pnpm workspaces and Vite+                                                            | accepted           |
 | 0002 | Node 24 as the only server runtime                                                                 | accepted           |
 | 0003 | Dumb relay with end-to-end encryption, box as sole source of truth                                 | accepted           |
-| 0004 | Vue 3 for the PWA                                                                                  | accepted           |
+| 0004 | Vue 3 for the PWA                                                                                  | Superseded by 0065 |
 | 0005 | CodeMirror 6, not Monaco                                                                           | accepted           |
 | 0006 | Event log in node:sqlite, gapless per-session seq                                                  | accepted           |
 | 0007 | Claude Code adapter: read from transcripts, write via swappable input                              | accepted           |
@@ -77,3 +79,4 @@ Several lanes write ADRs at once, so take a number before writing one, not when 
 | 0062 | An interrupt always stops the turn it was sent to                                                  | accepted           |
 | 0063 | Agent tools for v2.0.0: Director, Lead, Builder, one report tool, daemon-owned waits               | accepted           |
 | 0064 | The app holds a window of a session's log, not all of it                                           | accepted           |
+| 0065 | V3 starts clean on its own branch                                                                  | accepted           |

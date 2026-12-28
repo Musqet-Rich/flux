@@ -47,12 +47,8 @@ case_ ok  'generally and generate'             src/a.ts     'It generally runs g
 case_ ok  'a git /master ref'                  src/a.ts     'refs/remotes/origin/master'
 case_ ok  'mastery is a different word'        docs/a.md    'mastery of the tools'
 case_ ok  'past ADRs keep their names'         docs/adr/0042-x.md 'the field marshal and its generals'
-case_ ok  'captured fixtures'                  apps/daemon/test/fixtures/claude/x.jsonl '{"text":"field marshal"}'
-case_ bad 'a fixture readme is checked'        apps/daemon/test/fixtures/claude/README.md 'routing pi captains'
-case_ ok  'a font licence'                     apps/pwa/public/fonts/inter-OFL.txt 'the master copy, in general'
-case_ bad 'a licence-like file elsewhere'      apps/pwa/public/inter-OFL.txt 'the master copy'
-case_ ok  "the manual's changes line"          apps/daemon/src/help/manual.ts '- The roles field marshal, general and captain are now Director, Lead and Builder.'
-case_ bad 'another manual line'                apps/daemon/src/help/manual.ts 'Ask the field marshal.'
+case_ ok  'captured fixtures'                  apps/fluxd/test/fixtures/claude/x.jsonl '{"text":"field marshal"}'
+case_ bad 'a fixture readme is checked'        apps/fluxd/test/fixtures/claude/README.md 'routing pi captains'
 
 # A binary file is passed over.
 n=$((n + 1)); dir="$tmp/$n"; mkdir -p "$dir"

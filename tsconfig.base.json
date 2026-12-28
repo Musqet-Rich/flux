@@ -20,8 +20,8 @@
     // needs so sources can import './thing.ts' and run under Node type stripping unchanged.
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    // Node-only lib; the pwa widens it with DOM. Ambient types opt in per package
-    // (protocol: none; daemon/relay: node; pwa: vite/client) so browser code never
+    // Node-only lib; the app widens it with DOM. Ambient types opt in per package
+    // (protocol: none; fluxd/relay: node; app: vite/client) so browser code never
     // sees Node globals and no package sees test globals.
     "lib": ["ES2024"],
     "types": [],
