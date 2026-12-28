@@ -16,6 +16,10 @@ export class PretendSessions {
     return this.#log.inForce('session.created', session).length > 0;
   }
 
+  isDeleted(session: string): boolean {
+    return this.#log.inForce('session.deleted', session)[0]?.body.deleted === true;
+  }
+
   owner(session: string): { box: string; term: number } {
     const [taken] = this.#log.inForce('session.owner', session);
     return { box: taken?.body.box ?? ids.boxOf(session), term: taken?.term ?? 1 };

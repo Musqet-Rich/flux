@@ -1,4 +1,4 @@
-import type { TopicData } from '@flux/protocol';
+import type { QueueItem, TopicData } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
 import type { Reply, Step } from './pretend-reply.ts';
@@ -34,6 +34,9 @@ export class PretendTurn {
   tools = 0;
   readonly #parts: TurnParts;
   #steps: Step[];
+  // Given to it, and not read yet.
+  #unread: QueueItem[] = [];
+  #isStopping = false;
   #writing = '';
   #tool: Tool | undefined;
   #callOff: () => void;
@@ -56,14 +59,34 @@ export class PretendTurn {
     };
   }
 
-  steer(id: string, text: string): void {
-    this.read.push(id);
-    this.#steps.push({ do: 'say', text: `I have taken this in as well: “${text}”` });
+  // Not once it is told to stop.
+  takesSteers(): boolean {
+    return !this.#isStopping;
   }
 
-  stop(): void {
+  // The agent reads it when it is done with what it is doing (4-session-life, 3.3).
+  steer(item: QueueItem): void {
+    this.#unread.push(item);
+  }
+
+  // Gives back the steers that it has not read.
+  stop(): QueueItem[] {
+    this.#isStopping = true;
     this.#callOff();
     if (this.#tool) this.#parts.events.tool({ ...this.#tool, state: 'failed' });
+    this.#tool = undefined;
+    this.#writing = '';
+    return this.#unread;
+  }
+
+  #stepOver(): void {
+    this.#steps.shift();
+    for (const { id, message } of this.#unread) {
+      this.read.push(id);
+      const text = `I have taken this in as well: “${message?.text ?? ''}”`;
+      this.#steps.push({ do: 'say', text });
+    }
+    this.#unread = [];
   }
 
   readonly #next = (): void => {
@@ -88,7 +111,7 @@ export class PretendTurn {
     }
     events.tool({ ...this.#tool, state: 'done' });
     this.#tool = undefined;
-    this.#steps.shift();
+    this.#stepOver();
   }
 
   #say(text: string): void {
@@ -101,7 +124,7 @@ export class PretendTurn {
       return;
     }
     this.#writing = '';
-    this.#steps.shift();
+    this.#stepOver();
     events.said(text);
   }
 }

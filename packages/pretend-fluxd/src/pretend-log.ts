@@ -79,6 +79,11 @@ export class PretendLog {
     return this.#entries;
   }
 
+  // Whether it makes sense and fits in an entry.
+  takes({ box = this.#box, time = this.#clock.now(), ...rest }: Draft): boolean {
+    return this.#make({ ...rest, box, time }) !== undefined;
+  }
+
   // Writes what an app wants changed, or nothing if that makes no sense.
   change(kind: Change['kind'], body: unknown, session?: string): string | undefined {
     const made = this.#make({ kind, body, session, box: this.#box, time: this.#clock.now() });

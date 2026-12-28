@@ -58,13 +58,15 @@ export class PretendQuestions {
   }
 
   #read(method: string, params: unknown): Answered | undefined {
-    const { log, sessions, clock, partSize } = this.#parts;
+    const { log, sessions, commands, clock, partSize } = this.#parts;
     const from: AnswersFrom = { log, sessions, boxes: network.boxes(clock.now()), partSize };
     if (!requests.has(method)) return unknown;
     if (!requests.isParams(method, params)) return no('bad_request', 'this makes no sense');
     if (method === 'sessions.list') return pretendAnswers.list(from);
     if (method === 'values.list') return pretendAnswers.values(from);
-    if (method === 'detail.get') return no('not_found', 'the pretend box keeps no details');
+    if (method === 'detail.get' && requests.isParams(method, params)) {
+      return pretendAnswers.detail(commands.long, params);
+    }
     if (method === 'search' && requests.isParams(method, params)) {
       return pretendAnswers.search(from, params);
     }
@@ -75,9 +77,11 @@ export class PretendQuestions {
   }
 
   #write({ line }: Asking, method: string, params: unknown): Answered {
-    const { log, commands, clock, toAll } = this.#parts;
+    const { log, runner, commands, clock, toAll } = this.#parts;
     if (method === 'command.send' && requests.isParams(method, params)) {
-      const result = commands.accept(params);
+      const order = commands.long.shorten(params);
+      if (!commands.takes(order)) return no('bad_request', 'this does not fit in the log');
+      const result = commands.accept(order);
       // An app that was away when the result came has no other way to learn of it.
       if (result !== undefined) {
         line.tell({ type: 'live', topic: 'entries', data: { entries: [result] } });
@@ -87,7 +91,10 @@ export class PretendQuestions {
     if (method === 'value.set' && requests.isParams(method, params)) {
       const changed = pretendChange(log, params, clock.now());
       if ('error' in changed) return changed;
-      if (changed.written !== undefined) toAll([changed.written]);
+      if (changed.written !== undefined) {
+        toAll([changed.written]);
+        if (params.kind === 'session.deleted') runner.deleted(params.session ?? '');
+      }
       return { parts: [{ stamp: changed.stamp }] };
     }
     // What is left is for another full box to ask, not an app.

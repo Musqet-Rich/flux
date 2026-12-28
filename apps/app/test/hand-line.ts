@@ -43,6 +43,8 @@ export const seen = (last: number): Record<string, number> => ({ [run]: last });
 export class HandLine implements Line {
   readonly sent: Frame[] = [];
   isClosed = false;
+  // Which box it is a line to.
+  reached = box;
   readonly events: LineEvents;
 
   constructor(events: LineEvents) {
@@ -56,6 +58,8 @@ export class HandLine implements Line {
   readonly close = (): void => {
     this.isClosed = true;
   };
+
+  readonly box = (): string => this.reached;
 
   hello(more: Partial<Hello> = {}): void {
     // As the app's own clock had it when it opened this line.

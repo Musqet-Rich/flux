@@ -1,5 +1,5 @@
 import type { Frame, Method, Requests } from '@flux/protocol';
-import { requests } from '@flux/protocol';
+import { limits, requests } from '@flux/protocol';
 
 import { AskError } from './ask-error.ts';
 import { mergeParts } from './merge-parts.ts';
@@ -26,6 +26,10 @@ interface Open {
   fail: (error: AskError) => void;
 }
 
+// A box drops what is larger, so it would be asked for ever.
+const isTooBig = (frame: Frame): boolean =>
+  new TextEncoder().encode(JSON.stringify(frame)).length > limits.message;
+
 const closed = (): AskError => AskError.own('closed', 'the connection was closed');
 
 // Every question that has no answer yet.
@@ -50,12 +54,25 @@ export class Asker {
       return () => {};
     }
     const id = crypto.randomUUID();
+    const frame: Frame = {
+      type: 'req',
+      id,
+      method,
+      params,
+      ...(to === undefined ? {} : { to }),
+    };
+    if (isTooBig(frame)) {
+      failed(AskError.own('too_big', 'this is larger than a box takes'));
+      return () => {};
+    }
     const open: Open = {
-      frame: { type: 'req', id, method, params, ...(to === undefined ? {} : { to }) },
+      frame,
       insist,
       parts: [],
       finish: (parts) => {
-        const result = mergeParts(parts);
+        // A detail has one part for each question: put together, these would be a piece of it.
+        const isWhole = method !== 'detail.get' || parts.length === 1;
+        const result = isWhole ? mergeParts(parts) : undefined;
         if (requests.isResult(method, result)) answered(result);
         else failed(AskError.own('bad_answer', `the answer to ${method} made no sense`));
       },

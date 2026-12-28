@@ -15,8 +15,6 @@ const results = (app: TestApp, id: string): CommandResult[] =>
 
 const kinds = (app: TestApp): string[] => app.entries().map(({ kind }) => kind);
 
-const turnOf = (app: TestApp): string => app.row(director).state?.turn?.id ?? '';
-
 // The pieces of text as an app puts them together, and fails if one is missing.
 const pieces = (app: TestApp): string[] => {
   const all: string[] = [];
@@ -112,66 +110,6 @@ test('opens a session, says which, and starts on its first message', () => {
     owner: network.workshop,
     state: { run: 'working', model: 'large' },
   });
-});
-
-test('a steer goes into the running turn, and one in the queue waits for the next', () => {
-  const app = new TestApp();
-  say(app, 'First');
-  const turn = turnOf(app);
-  const steer = say(app, 'And this');
-  const queued = say(app, 'Then that', 'queue');
-  expect(app.row(director)).toMatchObject({ queued: 1 });
-  expect(app.bodies('msg.user').at(-1)).toMatchObject({ id: steer, turn });
-  app.clock.pass(10_000);
-  expect(app.bodies('msg.user').at(-1)).toMatchObject({ id: queued, turn: turnOf(app) });
-  expect(turnOf(app)).not.toBe(turn);
-  expect(first(app.bodies('turn.ended')).read).toContain(steer);
-});
-
-test('stop ends the turn it names and no other, and holds the queue until the next message', () => {
-  const app = new TestApp();
-  say(app, 'First');
-  const turn = turnOf(app);
-  say(app, 'Wait', 'queue');
-  expect(results(app, app.command(director, 'session.stop', { turn: 'another' }))).toMatchObject([
-    { state: 'refused', code: 'not_possible' },
-  ]);
-  app.command(director, 'session.stop', { turn });
-  expect(first(app.bodies('turn.ended'))).toMatchObject({
-    turn,
-    how: 'stopped',
-  });
-  app.clock.pass(10_000);
-  expect(app.bodies('turn.ended')).toHaveLength(1);
-  expect(app.bodies('queue').at(-1)).toMatchObject({ status: 'held' });
-  expect(app.row(director)).toMatchObject({ queued: 1, state: { run: 'finished' } });
-  // It also lets go of the queue, and as a steer it goes first.
-  say(app, 'Go on');
-  app.clock.pass(20_000);
-  expect(app.row(director)).toMatchObject({ queued: 0 });
-  expect(app.bodies('msg.user').map(({ text }) => text)).toEqual(['First', 'Go on', 'Wait']);
-});
-
-test('what waits in the queue can be edited, removed or sent now', () => {
-  const app = new TestApp();
-  say(app, 'First');
-  const [one, two, three] = ['One', 'Two', 'Three', 'Four'].map((text) => say(app, text, 'queue'));
-  app.command(director, 'queue.edit', { message: one, edited: { text: 'Better' } });
-  app.command(director, 'queue.remove', { message: two });
-  app.command(director, 'queue.now', { message: three });
-  app.clock.pass(20_000);
-  expect(app.bodies('msg.user').map(({ text }) => text)).toEqual([
-    'First',
-    'Three',
-    'Better',
-    'Four',
-  ]);
-  for (const name of ['queue.edit', 'queue.remove', 'queue.now']) {
-    const args = { message: one, edited: { text: 'Late' } };
-    expect(results(app, app.command(director, name, args))).toMatchObject([
-      { state: 'refused', code: 'not_possible' },
-    ]);
-  }
 });
 
 test('changes the model of a session and leaves its effort', () => {

@@ -158,3 +158,15 @@ test('one that the app closed says nothing more, not even that it is closed', ()
   expect(app.parts('sessions.list', {})).toEqual([]);
   expect(app.closed).toBe(0);
 });
+
+test('a page names the logs that hold the session, and no others', () => {
+  const app = new TestApp();
+  const asleep = `${network.attic}-asleep`;
+  const { seen } = app.ask('session.page', { session: asleep, seen: {} });
+  expect(Object.keys(seen).map((log) => log.slice(0, 22))).toEqual([network.attic]);
+  // A mark is written by the box that is asked, in a log of its own.
+  const body = { name: 'title', value: 'Photos' };
+  app.ask('value.set', { kind: 'session.mark', session: asleep, body, stamp: null });
+  const later = app.ask('session.page', { session: asleep, seen: {} });
+  expect(Object.keys(later.seen)).toHaveLength(2);
+});

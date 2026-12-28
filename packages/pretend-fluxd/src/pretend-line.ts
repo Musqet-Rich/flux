@@ -2,6 +2,7 @@ import type { Frame } from '@flux/protocol';
 import { channelMessage } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
+import { network } from './network.ts';
 import { PretendError } from './pretend-error.ts';
 
 // The two ends of a line, as the app and the checks know it. `send` takes any message, so that a
@@ -13,6 +14,8 @@ export interface LineEvents {
 export interface OpenLine {
   send: (message: object) => void;
   close: () => void;
+  // The box it has reached.
+  box: () => string;
 }
 
 interface LineParts {
@@ -51,6 +54,8 @@ export class PretendLine implements OpenLine {
       this.#parts.heard(frame);
     });
   };
+
+  readonly box = (): string => network.harbour;
 
   readonly close = (): void => {
     if (!this.#isOpen) return;
