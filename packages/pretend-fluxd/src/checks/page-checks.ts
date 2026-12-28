@@ -1,0 +1,96 @@
+import type { KnownEntry } from '@flux/protocol';
+
+import type { CheckApp, ReadPage } from './check-app.ts';
+import { must } from './must.ts';
+import type { SharedCheck } from './shared-check.ts';
+import { sharedCheck } from './shared-check.ts';
+
+const section = '1-log, 3.3';
+const pageSize = 50;
+
+const keys = (entries: readonly KnownEntry[]): string[] =>
+  entries.map(({ log, seq }) => `${log} ${String(seq)}`);
+
+const isSame = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.toSorted().join() === b.toSorted().join();
+
+const messages = ({ entries }: ReadPage): number =>
+  entries.filter(({ kind }) => kind === 'msg.user' || kind === 'msg.agent').length;
+
+// Page by page back to the start, the newest first.
+const back = async (app: CheckApp, session: string, page: ReadPage): Promise<ReadPage[]> => {
+  const [oldest] = page.entries;
+  if (!page.older || oldest === undefined) return [page];
+  const before = { log: oldest.log, seq: oldest.seq };
+  const next = await app.page(session, { seen: page.seen, before });
+  must(next.entries.length > 0, 'there is something on a page before another');
+  return [page, ...(await back(app, session, next))];
+};
+
+export const pageChecks: readonly SharedCheck[] = [
+  sharedCheck(
+    { section, name: 'the pages of a session, newest first, leave nothing out', needs: 'turns' },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Message 1');
+      const early = await app.page(session);
+      const numbers = Array.from({ length: 29 }, (_, at) => String(at + 2));
+      // The commands go in one after the other, on one line.
+      await Promise.all(numbers.map(async (at) => app.say(session, `Message ${at}`)));
+      await app.rest(session, 30);
+
+      const pages = await back(app, session, await app.page(session));
+      must(pages.length > 1, 'more than 50 messages are not on one page');
+      must(
+        pages.every((page) => messages(page) <= pageSize),
+        'no page has more than 50 messages',
+      );
+      must(
+        pages.slice(0, -1).every((page) => messages(page) === pageSize),
+        'a page is full',
+      );
+      const all = keys(pages.flatMap(({ entries }) => entries));
+      must(isSame(all, keys(app.entries(session))), 'together they are all there is, once');
+
+      const newer = await app.page(session, { seen: early.seen, newer: true });
+      must(newer.older, 'it says so if there is more than a page of new ones');
+    },
+  ),
+
+  sharedCheck(
+    { section, name: 'after a break an app gets exactly what it has missed', needs: 'turns' },
+    async ({ connect }) => {
+      const witness = await connect();
+      const session = await witness.begin('Hello');
+      await witness.rest(session, 1);
+      const app = await connect();
+      const { seen } = await app.page(session);
+      app.close();
+      await witness.say(session, 'While you were away');
+      await witness.rest(session, 2);
+
+      const rest = await (await connect()).page(session, { seen, newer: true });
+      const missed = witness.entries(session).filter(({ log, seq }) => seq > (seen[log] ?? 0));
+      must(missed.length > 0, 'something was missed');
+      must(isSame(keys(rest.entries), keys(missed)), 'all that is new comes, and nothing else');
+      must(!rest.older, 'and that is all of it');
+    },
+  ),
+
+  sharedCheck(
+    { section, name: 'a box that holds less than an app has seen says that it is behind' },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('Hello');
+      const { seen } = await app.page(session);
+      const ahead = Object.fromEntries(
+        Object.entries(seen).map(([log, last]) => [log, last + 1_000_000]),
+      );
+      const { code } = await app.refusal('session.page', { session, seen: ahead, newer: true });
+      must(code === 'behind', `the code is behind, and not ${code}`);
+      const lost = { [`${session.slice(0, 22)}.a-log-that-is-lost`]: 1 };
+      const other = await app.refusal('session.page', { session, seen: lost });
+      must(other.code === 'behind', 'it is behind in a log that it has not got');
+    },
+  ),
+];

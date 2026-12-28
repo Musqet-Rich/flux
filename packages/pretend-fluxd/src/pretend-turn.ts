@@ -61,6 +61,15 @@ export class PretendTurn {
     this.#steps.push({ do: 'say', text: `I have taken this in as well: “${text}”` });
   }
 
+  // While its box sleeps.
+  pause(): void {
+    this.#callOff();
+  }
+
+  resume(): void {
+    this.#callOff = this.#parts.clock.after(this.#parts.pace, this.#next);
+  }
+
   stop(): void {
     this.#callOff();
     if (this.#tool) this.#parts.events.tool({ ...this.#tool, state: 'failed' });
@@ -74,7 +83,7 @@ export class PretendTurn {
     }
     if (step.do === 'tool') this.#useTool(step);
     else this.#say(step.text);
-    this.#callOff = this.#parts.clock.after(this.#parts.pace, this.#next);
+    this.resume();
   };
 
   #useTool({ name, title }: Extract<Step, { do: 'tool' }>): void {

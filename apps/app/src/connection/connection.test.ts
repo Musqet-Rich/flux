@@ -1,3 +1,4 @@
+import { rcFormat } from '@flux/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { box, other } from '../../test/hand-line.ts';
@@ -11,16 +12,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const start = (rcFormat?: number): { seam: HandSeam; connection: Connection } => {
+const start = (): { seam: HandSeam; connection: Connection } => {
   const seam = new HandSeam();
-  return { seam, connection: new Connection(seam, { version: '3.0.0', rcFormat }) };
+  return { seam, connection: new Connection(seam, { version: '3.0.0' }) };
 };
 
 test('greets first, asks nothing before the box has greeted, and then says how it stands', () => {
   const { seam, connection } = start();
   void connection.ask('sessions.list', {});
   expect(seam.line.sent).toEqual([
-    { type: 'hello', version: '3.0.0', features: [], clock: 1_000_000 },
+    { type: 'hello', version: '3.0.0', features: [], clock: 1_000_000, rcFormat },
   ]);
   expect(connection.now()).toEqual({ state: 'connecting' });
 
@@ -137,15 +138,15 @@ test('waits longer after each line that never came up, and starts over after one
 });
 
 test('refuses a candidate of another format, and looks again later', () => {
-  const { seam, connection } = start(2);
-  expect(seam.line.sent[0]).toMatchObject({ rcFormat: 2 });
-  seam.line.hello({ version: '3.0.0-rc.1', rcFormat: 1 });
+  const { seam, connection } = start();
+  expect(seam.line.sent[0]).toMatchObject({ rcFormat });
+  seam.line.hello({ version: '3.0.0-rc.1', rcFormat: rcFormat + 1 });
   expect(connection.now()).toEqual({ state: 'refused', version: '3.0.0-rc.1' });
   expect(seam.line.isClosed).toBe(true);
   seam.line.events.closed();
   expect(connection.now().state).toBe('refused');
   vi.advanceTimersByTime(15_000);
-  seam.line.hello({ rcFormat: 2 });
+  seam.line.hello();
   expect(connection.now().state).toBe('ready');
 });
 

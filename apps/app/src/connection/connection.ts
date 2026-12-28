@@ -1,5 +1,5 @@
 import type { Frame, Requests, Topic, TopicData } from '@flux/protocol';
-import { entry, entryKinds, topics } from '@flux/protocol';
+import { entry, entryKinds, rcFormat, topics } from '@flux/protocol';
 
 import { Asker } from './asker.ts';
 import { Commander } from './commander.ts';
@@ -19,8 +19,6 @@ export type LineState =
 
 export interface ConnectionOptions {
   version: string;
-  // Only before 3.0.0.
-  rcFormat?: number | undefined;
 }
 
 type Read = 'sessions.list' | 'values.list' | 'search' | 'detail.get';
@@ -45,14 +43,14 @@ export class Connection implements Watched<LineState> {
   #retry: ReturnType<typeof setTimeout> | undefined;
   #delay = firstRetry;
 
-  constructor(seam: Seam, { version, rcFormat }: ConnectionOptions) {
+  constructor(seam: Seam, { version }: ConnectionOptions) {
     this.#seam = seam;
     this.#hello = () => ({
       type: 'hello',
       version,
       features: [],
       clock: Date.now(),
-      ...(rcFormat === undefined ? {} : { rcFormat }),
+      rcFormat,
     });
     this.#open();
   }
@@ -158,8 +156,8 @@ export class Connection implements Watched<LineState> {
     }
   }
 
-  #greeted(line: Line, { version, features, clock, rcFormat }: Of<'hello'>): void {
-    if (rcFormat !== this.#hello().rcFormat) {
+  #greeted(line: Line, { version, features, clock, rcFormat: theirs }: Of<'hello'>): void {
+    if (theirs !== rcFormat) {
       this.#line = undefined;
       line.close();
       this.#state.set({ state: 'refused', version });

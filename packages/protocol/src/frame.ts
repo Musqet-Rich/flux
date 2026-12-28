@@ -21,7 +21,7 @@ export type Frame =
       version: string;
       features: string[];
       clock: number;
-      // Only before 3.0.0. If it differs, the two refuse each other (3.5).
+      // Only before 3.0.0: the shared `rcFormat`. If it differs, the two refuse each other (3.5).
       rcFormat?: number | undefined;
     }
   // `to` is a box or a session, if it is not for the box connected to. It is passed on once.

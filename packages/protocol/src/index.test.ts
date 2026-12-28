@@ -25,6 +25,7 @@ test('exports exactly the public names', () => {
     'memberRecord',
     'pairingLink',
     'protocolVersion',
+    'rcFormat',
     'readJson',
     'relayMessage',
     'requests',

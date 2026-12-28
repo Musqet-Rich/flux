@@ -1,6 +1,7 @@
 // One line to a box played by hand: a test sees every frame the app sends and decides what comes
 // back, and when. Not a test itself.
 import type { Frame } from '@flux/protocol';
+import { rcFormat } from '@flux/protocol';
 
 import type { Line, LineEvents } from '../src/connection/seam.ts';
 
@@ -61,7 +62,14 @@ export class HandLine implements Line {
     // As the app's own clock had it when it opened this line.
     const [mine] = this.sent;
     const clock = mine?.type === 'hello' ? mine.clock : 0;
-    this.events.frame({ type: 'hello', version: '3.0.0', features: [], clock, ...more });
+    this.events.frame({
+      type: 'hello',
+      version: '3.0.0',
+      features: [],
+      clock,
+      rcFormat,
+      ...more,
+    });
   }
 
   asked(method: string): Request[] {

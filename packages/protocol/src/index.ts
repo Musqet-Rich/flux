@@ -37,6 +37,7 @@ export type {
 export type { PairingLink } from './pairing-link.ts';
 export { pairingLink } from './pairing-link.ts';
 export { protocolVersion } from './protocol-version.ts';
+export { rcFormat } from './rc-format.ts';
 export type { JsonText, Reading, Refusal } from './read-json.ts';
 export { readJson } from './read-json.ts';
 export type { FromRelay, ToRelay } from './relay-message.ts';

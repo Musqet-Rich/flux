@@ -4,6 +4,7 @@ import { commands, features, ids } from '@flux/protocol';
 import type { Clock } from './clocks.ts';
 import { network } from './network.ts';
 import type { Draft, PretendLog } from './pretend-log.ts';
+import type { PretendPresence } from './pretend-presence.ts';
 import type { PretendRunner } from './pretend-runner.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -12,7 +13,7 @@ export interface CommandParts {
   sessions: PretendSessions;
   runner: PretendRunner;
   clock: Clock;
-  isAwake: (box: string) => boolean;
+  presence: PretendPresence;
   write: (drafts: readonly Draft[]) => void;
 }
 
@@ -51,15 +52,39 @@ export class PretendCommands {
     return undefined;
   }
 
-  #result(id: string): { text: string } | undefined {
-    return this.#parts.log.all().find((one) => one.kind === 'command.result' && one.body.id === id);
+  // Does what waited for a box that is awake again.
+  wake(): void {
+    const waiting = this.#parts.log
+      .all()
+      .flatMap((one) => (one.kind === 'command' ? [one.body] : []));
+    for (const command of waiting) this.#act(command);
+  }
+
+  #result(id: string): { text: string; body: CommandResult } | undefined {
+    return this.#parts.log
+      .all()
+      .flatMap((one) => (one.kind === 'command.result' ? [one] : []))
+      .find(({ body }) => body.id === id);
+  }
+
+  // Whether somebody has withdrawn it. One that slept sees that before it starts.
+  #isCancelled(id: string): boolean {
+    return this.#parts.log
+      .all()
+      .some(
+        ({ kind, body }) =>
+          kind === 'command' &&
+          body.name === 'cancel' &&
+          commands.understands('cancel', body.args) &&
+          body.args.command === id,
+      );
   }
 
   #act(command: Omit<Command, 'by'>): void {
-    const { sessions, isAwake, write } = this.#parts;
+    const { sessions, presence, write } = this.#parts;
     const { id, to } = command;
     const box = sessions.has(to) ? sessions.owner(to).box : to;
-    if (!isAwake(box) || this.#result(id)) return;
+    if (!presence.isAwake(box) || this.#result(id)) return;
     const { state, code = null, answer, drafts = [], after } = this.#outcome(command);
     const result: CommandResult = { id, state, code, answer };
     write([...drafts, { kind: 'command.result', box, body: result }]);
@@ -68,6 +93,7 @@ export class PretendCommands {
 
   #outcome({ id, to, name, args, needs, until }: Omit<Command, 'by'>): Outcome {
     if (!features.meets(needs, []) || !commands.has(name)) return refused('unsupported');
+    if (this.#isCancelled(id)) return refused('cancelled');
     if (until < this.#parts.clock.now()) return refused('expired');
     if (name === 'session.open' && commands.understands(name, args))
       return this.#open(id, to, args);
@@ -77,6 +103,9 @@ export class PretendCommands {
       return this.#send(id, to, args);
     }
     if (name === 'session.stop' && commands.understands(name, args)) return this.#stop(to, args);
+    if (name === 'session.continue' && commands.understands(name, args))
+      return this.#continue(id, to);
+    if (name === 'task.stop' && commands.understands(name, args)) return this.#stopTask(to, args);
     if (name === 'session.model' && commands.understands(name, args)) {
       return { state: 'done', drafts: [this.#parts.runner.state(to, args)] };
     }
@@ -126,15 +155,37 @@ export class PretendCommands {
     return { state: 'done', drafts: runner.stop(session) };
   }
 
+  // "Go on?" and "Try again".
+  #continue(id: string, session: string): Outcome {
+    const { runner } = this.#parts;
+    if (runner.turn(session)) return refused('not_possible');
+    return {
+      state: 'done',
+      drafts: runner.carryOn(session, id),
+      after: () => {
+        runner.next(session);
+      },
+    };
+  }
+
+  #stopTask(session: string, { task }: CommandArgs['task.stop']): Outcome {
+    const { runner, sessions } = this.#parts;
+    const running = sessions.state(session)?.background ?? [];
+    const background = running.filter(({ id }) => id !== task);
+    if (background.length === running.length) return refused('not_possible');
+    return { state: 'done', drafts: [runner.state(session, { background })] };
+  }
+
   // Whichever of the two is written first wins.
   #cancel(box: string, { command }: CommandArgs['cancel']): Outcome {
-    const inTime = this.#result(command) === undefined;
+    const result = this.#result(command)?.body;
+    const inTime = result === undefined || result.code === 'cancelled';
     const body: CommandResult = { id: command, state: 'refused', code: 'cancelled' };
     const owner = this.#parts.sessions.has(box) ? this.#parts.sessions.owner(box).box : box;
     return {
       state: 'done',
       answer: { inTime },
-      drafts: inTime ? [{ kind: 'command.result', box: owner, body }] : [],
+      drafts: result === undefined ? [{ kind: 'command.result', box: owner, body }] : [],
     };
   }
 

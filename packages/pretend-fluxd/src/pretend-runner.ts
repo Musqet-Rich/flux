@@ -4,6 +4,7 @@ import type { Clock } from './clocks.ts';
 import { freshState } from './fresh-state.ts';
 import { network } from './network.ts';
 import type { Draft } from './pretend-log.ts';
+import type { Reply } from './pretend-reply.ts';
 import { pretendReply } from './pretend-reply.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 import { PretendTurn } from './pretend-turn.ts';
@@ -43,14 +44,29 @@ export class PretendRunner {
     return { ...this.#owned(session), kind: 'session.state', body };
   }
 
-  // A message from the operator. It also lets go of what was held (3.4).
-  tell(session: string, { id, mode, message }: Told): Draft[] {
+  // The turns of a box that falls asleep stand still.
+  sleep(box: string): void {
+    for (const turn of this.#on(box)) turn.pause();
+  }
+
+  wake(box: string): void {
+    for (const turn of this.#on(box)) turn.resume();
+  }
+
+  // A message from Flux, ahead of the queue (3.2).
+  carryOn(session: string, id: string): Draft[] {
+    const text = 'Carry on where you stopped. A command that was running may not have finished.';
+    return this.tell(session, { id, mode: 'steer', message: { text } }, 'flux');
+  }
+
+  // It also lets go of what was held (3.4).
+  tell(session: string, { id, mode, message }: Told, from = 'operator'): Draft[] {
     const freed = this.#queued(session, 'held').map((item) =>
       this.item(session, { ...item, status: 'waiting' }),
     );
     const item: QueueItem = {
       id,
-      from: 'operator',
+      from,
       mode,
       status: 'waiting',
       turn: null,
@@ -80,13 +96,15 @@ export class PretendRunner {
     if (first === undefined || this.#turns.has(session)) return;
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
+    const openedBy = first.from === 'flux' ? 'carry_on' : 'message';
     this.#parts.write([
       ...this.#given(session, first, id),
       this.state(session, {
         run: 'working',
         why: null,
         doing: 'turn',
-        turn: { id, openedBy: 'message', ended: null, how: null },
+        foundSignIns: null,
+        turn: { id, openedBy, ended: null, how: null },
       }),
     ]);
     const { clock, pace, stream, tool, write } = this.#parts;
@@ -103,7 +121,7 @@ export class PretendRunner {
           write([{ ...this.#owned(session), kind: 'msg.agent', body: { turn: id, text } }]);
         },
         over: () => {
-          write(this.#ended(session, turn, 'finished', reply.why));
+          write(this.#ended(session, turn, reply));
           this.next(session);
         },
       },
@@ -118,11 +136,17 @@ export class PretendRunner {
     if (turn === undefined) return [];
     turn.stop();
     return [
-      ...this.#ended(session, turn, 'stopped', null),
+      ...this.#ended(session, turn, { how: 'stopped', why: null }),
       ...this.#queued(session, 'waiting').map((item) =>
         this.item(session, { ...item, status: 'held' }),
       ),
     ];
+  }
+
+  #on(box: string): PretendTurn[] {
+    return [...this.#turns]
+      .filter(([session]) => this.#parts.sessions.owner(session).box === box)
+      .map(([, turn]) => turn);
   }
 
   #queued(session: string, status: QueueItem['status']): QueueItem[] {
@@ -141,23 +165,32 @@ export class PretendRunner {
   #ended(
     session: string,
     { id, read, tools }: PretendTurn,
-    how: 'finished' | 'stopped',
-    why: 'question' | null,
+    { how, why, choices }: Pick<Reply, 'how' | 'why' | 'choices'>,
   ): Draft[] {
     this.#turns.delete(session);
     const ended = this.#parts.clock.now();
     const { account } = network;
+    const before = this.#parts.sessions.state(session)?.turn;
     return [
       {
         ...this.#owned(session),
         kind: 'turn.ended',
         body: { turn: id, how, read: [...read], account, tools, files: 0 },
       },
+      ...(choices === undefined
+        ? []
+        : [
+            {
+              ...this.#owned(session),
+              kind: 'choices',
+              body: { turn: id, options: choices },
+            } as const,
+          ]),
       this.state(session, {
         run: why === null ? 'finished' : 'needs_you',
         why,
         doing: 'none',
-        turn: { id, openedBy: 'message', ended, how },
+        turn: { id, openedBy: before?.openedBy ?? 'message', ended, how },
       }),
     ];
   }

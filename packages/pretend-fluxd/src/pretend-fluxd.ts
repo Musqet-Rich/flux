@@ -1,59 +1,58 @@
-import type { Frame, TopicData } from '@flux/protocol';
-
 import type { Clock } from './clocks.ts';
 import { clocks } from './clocks.ts';
 import { madeUpSessions } from './made-up-sessions.ts';
 import { network } from './network.ts';
+import { PretendApps } from './pretend-apps.ts';
 import { PretendCommands } from './pretend-commands.ts';
-import type { LineEvents, OpenLine } from './pretend-line.ts';
-import { PretendLine } from './pretend-line.ts';
 import type { Draft } from './pretend-log.ts';
 import { PretendLog } from './pretend-log.ts';
+import { PretendPresence } from './pretend-presence.ts';
 import { PretendQuestions } from './pretend-questions.ts';
 import { PretendRunner } from './pretend-runner.ts';
 import { PretendSessions } from './pretend-sessions.ts';
 
 export interface PretendOptions {
   clock?: Clock | undefined;
-  // Milliseconds a frame takes, and between two things a turn does.
+  // Milliseconds a frame takes at first, and between two things a turn does.
   delay?: number | undefined;
   pace?: number | undefined;
-  // Characters in one part of an answer.
+  // Bytes in one part of an answer.
   partSize?: number | undefined;
-  rcFormat?: number | undefined;
 }
 
 export interface PretendFluxd {
   // The seam of the app: 2-messages-versions, 2.3. It offers no member actions.
-  open: (events: LineEvents) => OpenLine;
+  open: PretendApps['open'];
   // Breaks every line there is. A new one can be opened at once.
   cut: () => void;
-}
-
-interface Connected {
-  line: PretendLine;
-  isGreeted: boolean;
-  // The sessions this app has opened. What is being written in others is not sent to it.
-  opened: Set<string>;
+  // Nothing crosses the lines there are any more, and they close after 75 seconds of it.
+  silence: () => void;
+  // From now on a frame takes this many milliseconds.
+  slow: (milliseconds: number) => void;
+  // While it is behind, it holds less than any app has seen (1-log, 3.3).
+  behind: (isBehind: boolean) => void;
+  // Lets a box other than the one connected to fall asleep, and wakes it.
+  sleep: (box: string) => void;
+  wake: (box: string) => void;
 }
 
 // A small fluxd inside the page, with made-up boxes and sessions, in memory only. It speaks the
 // frames of the real one, and is for development, the demo and tests.
 class Box {
-  readonly #clock: Clock;
-  readonly #options: PretendOptions;
+  readonly apps: PretendApps;
   readonly #log: PretendLog;
-  readonly #questions: PretendQuestions;
-  readonly #apps = new Set<Connected>();
+  readonly #presence: PretendPresence;
+  readonly #runner: PretendRunner;
+  readonly #commands: PretendCommands;
+  #isBehind = false;
 
-  constructor(options: PretendOptions) {
-    const { clock = clocks.real, pace = 60 } = options;
-    this.#options = options;
-    this.#clock = clock;
-    this.#log = new PretendLog(network.harbour, clock);
-    this.#log.write([...network.values(clock.now()), ...madeUpSessions(clock.now())]);
-    const log = this.#log;
+  constructor({ clock = clocks.real, pace = 60, delay = 0, partSize = 200_000 }: PretendOptions) {
+    const log = new PretendLog(network.harbour, clock);
+    this.#log = log;
+    log.write([...network.values(clock.now()), ...madeUpSessions(clock.now())]);
     const sessions = new PretendSessions(log);
+    const presence = new PretendPresence(clock);
+    this.#presence = presence;
     const { write } = this;
     const runner = new PretendRunner({
       sessions,
@@ -61,81 +60,73 @@ class Box {
       pace,
       write,
       stream: (data) => {
-        this.#show('stream', data);
+        this.apps.toOpened('stream', data);
       },
       tool: (data) => {
-        this.#show('tool', data);
+        this.apps.toOpened('tool', data);
       },
     });
-    const isAwake = (box: string): boolean =>
-      network.boxes(clock.now()).some((one) => one.box === box && one.awake);
-    const commands = new PretendCommands({ log, sessions, runner, clock, isAwake, write });
-    this.#questions = new PretendQuestions({
+    this.#runner = runner;
+    const commands = new PretendCommands({ log, sessions, runner, clock, presence, write });
+    this.#commands = commands;
+    const questions = new PretendQuestions({
       log,
       sessions,
       runner,
       commands,
       clock,
-      partSize: options.partSize ?? 200_000,
+      presence,
+      partSize,
+      isBehind: () => this.#isBehind,
       toAll: (entries) => {
-        this.#toAll(entries);
+        this.apps.toAll('entries', { entries });
       },
     });
+    this.apps = new PretendApps({
+      clock,
+      delay,
+      asked: (app, frame) => {
+        questions.ask(app, frame);
+      },
+    });
+    for (const { session, owner } of sessions.rows()) {
+      if (presence.isAwake(owner)) runner.next(session);
+    }
   }
-
-  readonly open = (events: LineEvents): OpenLine => {
-    const line = new PretendLine({
-      clock: this.#clock,
-      delay: this.#options.delay ?? 0,
-      events,
-      heard: (frame) => {
-        this.#heard(app, frame);
-      },
-      gone: () => {
-        this.#apps.delete(app);
-      },
-    });
-    const app: Connected = { line, isGreeted: false, opened: new Set() };
-    this.#apps.add(app);
-    const { rcFormat } = this.#options;
-    line.tell({
-      type: 'hello',
-      version: '3.0.0',
-      features: [],
-      clock: this.#clock.now(),
-      ...(rcFormat === undefined ? {} : { rcFormat }),
-    });
-    return line;
-  };
-
-  readonly cut = (): void => {
-    for (const { line } of this.#apps) line.cut();
-  };
 
   // First the log, then every app that is connected (1-log, 3.1).
   readonly write = (drafts: readonly Draft[]): void => {
-    this.#toAll(this.#log.write(drafts));
+    this.apps.toAll('entries', { entries: this.#log.write(drafts) });
   };
 
-  #toAll(entries: string[]): void {
-    for (const { line, isGreeted } of this.#apps) {
-      if (isGreeted) line.tell({ type: 'live', topic: 'entries', data: { entries } });
-    }
-  }
+  readonly behind = (isBehind: boolean): void => {
+    this.#isBehind = isBehind;
+  };
 
-  #show<K extends 'stream' | 'tool'>(topic: K, data: TopicData[K]): void {
-    for (const { line, opened } of this.#apps) {
-      if (opened.has(data.session)) line.tell({ type: 'live', topic, data });
-    }
-  }
+  readonly sleep = (box: string): void => {
+    this.#turn(box, false, () => {
+      this.#runner.sleep(box);
+    });
+  };
 
-  #heard(app: Connected, frame: Frame): void {
-    if (frame.type === 'hello') app.isGreeted = true;
-    if (frame.type === 'req' && app.isGreeted) this.#questions.ask(app, frame);
+  // It goes on where it was, and does the commands that waited for it.
+  readonly wake = (box: string): void => {
+    this.#turn(box, true, () => {
+      this.#runner.wake(box);
+      this.#commands.wake();
+    });
+  };
+
+  #turn(box: string, awake: boolean, then: () => void): void {
+    const presence = this.#presence.set(box, awake);
+    if (presence === undefined) return;
+    this.apps.toAll('boxes', presence);
+    then();
   }
 }
 
 export const pretendFluxd = (options: PretendOptions = {}): PretendFluxd => {
-  const { open, cut } = new Box(options);
-  return { open, cut };
+  const { apps, behind, sleep, wake } = new Box(options);
+  const { open, cut, silence, slow } = apps;
+  return { open, cut, silence, slow, behind, sleep, wake };
 };

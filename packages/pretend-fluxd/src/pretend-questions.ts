@@ -2,13 +2,13 @@ import type { Frame, FrameError } from '@flux/protocol';
 import { requests } from '@flux/protocol';
 
 import type { Clock } from './clocks.ts';
-import { network } from './network.ts';
 import type { AnswersFrom } from './pretend-answers.ts';
 import { pretendAnswers } from './pretend-answers.ts';
 import { pretendChange } from './pretend-change.ts';
 import type { PretendCommands } from './pretend-commands.ts';
 import type { PretendLine } from './pretend-line.ts';
 import type { PretendLog } from './pretend-log.ts';
+import type { PretendPresence } from './pretend-presence.ts';
 import type { PretendRunner } from './pretend-runner.ts';
 import type { PretendSessions } from './pretend-sessions.ts';
 
@@ -18,7 +18,9 @@ interface QuestionParts {
   runner: PretendRunner;
   commands: PretendCommands;
   clock: Clock;
+  presence: PretendPresence;
   partSize: number;
+  isBehind: () => boolean;
   // Tells every app of new entries.
   toAll: (entries: string[]) => void;
 }
@@ -58,8 +60,14 @@ export class PretendQuestions {
   }
 
   #read(method: string, params: unknown): Answered | undefined {
-    const { log, sessions, clock, partSize } = this.#parts;
-    const from: AnswersFrom = { log, sessions, boxes: network.boxes(clock.now()), partSize };
+    const { log, sessions, presence, partSize, isBehind } = this.#parts;
+    const from: AnswersFrom = {
+      log,
+      sessions,
+      boxes: presence.all(),
+      partSize,
+      isBehind: isBehind(),
+    };
     if (!requests.has(method)) return unknown;
     if (!requests.isParams(method, params)) return no('bad_request', 'this makes no sense');
     if (method === 'sessions.list') return pretendAnswers.list(from);
