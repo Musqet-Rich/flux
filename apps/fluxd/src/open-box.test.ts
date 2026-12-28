@@ -2,6 +2,7 @@ import { chmod, copyFile, mkdir, readFile, rename, stat, writeFile } from 'node:
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
 
+import { added, person } from '../test/people.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
 import { openBox } from './open-box.ts';
 import { StartError } from './start-error.ts';
@@ -134,6 +135,17 @@ test.each(['', '{', 'null', '5', '{"id":5,"key":"x"}', '{"id":"x"}'])(
     await expect(openBox(folder)).rejects.toThrow('is damaged');
   },
 );
+
+test('says to the operator that a member gives another one a new type', async () => {
+  const warn = vi.fn<(sentence: string) => void>();
+  const box = await openBox(await tempFolder(), () => 5, warn);
+  const [a, t] = [await person(), await person()];
+  await box.members.add({ key: a.key, type: 'full' });
+  await box.members.add({ key: t.key, type: 'full' });
+  await box.members.take([{ from: t.id, texts: [added(a, t, { type: 'limited' })] }]);
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining(`gives member ${a.id} another type`));
+  box.close();
+});
 
 test('nothing is printed about the key', async () => {
   const said = ['log', 'info', 'warn', 'error'] as const;

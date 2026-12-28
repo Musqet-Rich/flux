@@ -6,6 +6,7 @@ import { NotAMemberError } from './not-a-member-error.ts';
 import { oneType } from './one-type.ts';
 import { OtherTypeError } from './other-type-error.ts';
 import type { ReadMemberRecord } from './read-record.ts';
+import { RemovedMemberError } from './removed-member-error.ts';
 import type { MemberList } from './standings.ts';
 import { standings } from './standings.ts';
 
@@ -35,10 +36,12 @@ const keep = (id: string, list: MemberList, self: string, time: number): ReadMem
   return written('add', { id, type, key, time, through: self, name });
 };
 
-// To be asked in the same step as the record is stored.
-const refuseOtherType = (record: ReadMemberRecord, list: MemberList, self: string): void => {
+// Throws if an `add` would change nothing, or a type. To be asked in the same step as it is stored.
+const refuseUseless = (record: ReadMemberRecord, list: MemberList, self: string): void => {
+  const id = record.record.kind === 'add' ? record.record.id : '';
+  if (standings(self, list).of(id) === 'removed') throw new RemovedMemberError();
   const { ignored } = oneType(list.records, [{ from: self, one: record }]);
   if (ignored.length > 0) throw new OtherTypeError();
 };
 
-export const ownRecords = { add: addRecord, refuseOtherType, keep, remove };
+export const ownRecords = { add: addRecord, refuseUseless, keep, remove };

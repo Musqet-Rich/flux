@@ -108,7 +108,7 @@ test('an add whose id is not made from its key lets nobody in', async () => {
 test('a removal counts at once, for good, and after a restart', async () => {
   expect(await bring(a, removed(t))).toEqual([removed(t)]);
   expect(now(t)).toEqual(['removed']);
-  await store.add({ key: t.key, type: 'full' });
+  await expect(store.add({ key: t.key, type: 'full' })).rejects.toThrow('needs a new key');
   expect(now(t)).toEqual(['removed']);
   expect(store.listFor(t.id)).toEqual({ records: [] });
   await reopen();

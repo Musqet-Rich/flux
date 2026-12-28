@@ -8,6 +8,7 @@ import { members } from './members.ts';
 import { membersFile } from './members-file.ts';
 import { NotAMemberError } from './not-a-member-error.ts';
 import { OtherTypeError } from './other-type-error.ts';
+import { RemovedMemberError } from './removed-member-error.ts';
 
 // The type of a member is for good (3-security, 2.1). B is this box, A is honest, T is a thief.
 
@@ -98,6 +99,12 @@ test('an approval at this box changes no type either, and says so', async () => 
   await expect(store.add({ key: a.key, type: 'limited' })).rejects.toThrow(OtherTypeError);
   expect(store.isFull(a.id)).toBe(true);
   await store.add({ key: a.key, type: 'full' });
+});
+
+test('one that was removed is told to need a new key, whatever type it is to have', async () => {
+  store.remove(a.id);
+  await expect(store.add({ key: a.key, type: 'app' })).rejects.toThrow(RemovedMemberError);
+  expect(store.standing(a.id)).toBe('removed');
 });
 
 test('keep writes a new record through this box, with the type and the name it had', async () => {

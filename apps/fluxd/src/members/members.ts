@@ -35,7 +35,7 @@ export interface Members {
   // different afterwards, also if it throws a `NotStoredError`: that has what to pass on then.
   take: (brought: readonly { from: string; texts: readonly unknown[] }[]) => Promise<string[]>;
   // The operator approved it at this box. Gives the record, to be passed on. It brings nobody back
-  // who was removed, and changes no type: that is an `OtherTypeError`.
+  // who was removed (`RemovedMemberError`) and changes no type (`OtherTypeError`).
   add: (member: NewMember) => Promise<string>;
   // The operator said "keep". Gives the record, to be passed on.
   keep: (id: string) => string;
@@ -136,7 +136,7 @@ export const members = async (
     },
     add: async (member) => {
       const record = await ownRecords.add(member, self, now());
-      ownRecords.refuseOtherType(record, list(), self);
+      ownRecords.refuseUseless(record, list(), self);
       return write(record);
     },
     keep: (id) => write(ownRecords.keep(id, list(), self, now())),
