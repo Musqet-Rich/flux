@@ -3,11 +3,13 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { added, person, removed } from '../../test/people.ts';
 import { tempFolder } from '../../test/temp-folder.ts';
+import { DisputedMemberError } from './disputed-member-error.ts';
 import type { Members } from './members.ts';
 import { members } from './members.ts';
 import { membersFile } from './members-file.ts';
 import { NotAMemberError } from './not-a-member-error.ts';
 import { OtherTypeError } from './other-type-error.ts';
+import { RemovedMemberError } from './removed-member-error.ts';
 
 // The type of a member is for good (3-security, 2.1). B is this box, A is honest, T is a thief.
 
@@ -39,8 +41,10 @@ beforeEach(async () => {
   };
 });
 
-const bring = (from: { id: string }, ...texts: readonly string[]): Promise<string[]> =>
-  store.take([{ from: from.id, texts }]);
+// What is passed on of it to a full box.
+const bring = async (from: { id: string }, ...texts: readonly string[]): Promise<string[]> =>
+  (await store.take([{ from: from.id, texts }])).for(b.id);
+const keep = (id: string): string => store.keep(id).for(b.id).join('');
 const typeOf = (id: string): string | undefined => store.all().find((one) => one.id === id)?.type;
 // The type is any text here, as one from a later 3.x.
 const typedAs = (type: string, text: string): string =>
@@ -90,7 +94,7 @@ test('of two types that come at once for a new one, the less powerful counts', a
     { from: a.id, texts: [added(x, a)] },
     { from: t.id, texts: [low] },
   ]);
-  expect(taken).toEqual([low]);
+  expect(taken.for(b.id)).toEqual([low]);
   expect(typeOf(x.id)).toBe('limited');
 });
 
@@ -100,11 +104,29 @@ test('an approval at this box changes no type either, and says so', async () => 
   await store.add({ key: a.key, type: 'full' });
 });
 
+test('one that was removed is told to need a new key, whatever type it is to have', async () => {
+  store.remove(a.id);
+  await expect(store.add({ key: a.key, type: 'app' })).rejects.toThrow(RemovedMemberError);
+  expect(store.standing(a.id)).toBe('removed');
+});
+
+test('one that is only said to be removed is not stored, or it would be let in unasked later', async () => {
+  await store.take([
+    { from: a.id, texts: [removed(t), removed(x)] },
+    { from: t.id, texts: [removed(a)] },
+  ]);
+  await expect(store.add({ key: x.key, type: 'app' })).rejects.toThrow(DisputedMemberError);
+  store.remove(a.id);
+  expect(store.standing(x.id)).toBe('stranger');
+  await store.add({ key: x.key, type: 'app' });
+  expect(store.standing(x.id)).toBe('served');
+});
+
 test('keep writes a new record through this box, with the type and the name it had', async () => {
   await bring(t, added(x, t, { type: 'app', name: 'Phone' }));
   await bring(a, removed(t));
   expect(store.standing(x.id)).toBe('unanswered');
-  const text = store.keep(x.id);
+  const text = keep(x.id);
   expect(JSON.parse(text)).toEqual({
     kind: 'add',
     id: x.id,
@@ -124,11 +146,11 @@ test('keep repeats a type that this box does not know, letter for letter', async
   await bring(t, typedAs(type, added(x, t)));
   await bring(a, removed(t));
   expect(typeOf(x.id)).toBe('limited');
-  expect(JSON.parse(store.keep(x.id))).toMatchObject({ type, id: x.id, through: b.id });
+  expect(JSON.parse(keep(x.id))).toMatchObject({ type, id: x.id, through: b.id });
   // Also a second time, and after a restart, from what is stored.
-  expect(JSON.parse(store.keep(x.id))).toMatchObject({ type });
+  expect(JSON.parse(keep(x.id))).toMatchObject({ type });
   await reopen();
-  expect(JSON.parse(store.keep(x.id))).toMatchObject({ type });
+  expect(JSON.parse(keep(x.id))).toMatchObject({ type });
   // Such a record counts elsewhere as the same type, and "limited" is another.
   expect(await bring(a, typedAs('limited', added(x, a)))).toEqual([]);
   expect(await bring(a, typedAs(type, added(x, a)))).toHaveLength(1);
