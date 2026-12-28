@@ -21,8 +21,13 @@ export interface Box {
   close: () => void;
 }
 
-// This box, with its key, its members and its log, in this order. The folder is one from `openDataFolder`.
-export const openBox = async (folder: string, now: () => number = Date.now): Promise<Box> => {
+// This box, with its key, its members and its log, in this order. The folder is one from
+// `openDataFolder`. `warn` says a sentence to the operator.
+export const openBox = async (
+  folder: string,
+  now: () => number = Date.now,
+  warn: (sentence: string) => void = () => {},
+): Promise<Box> => {
   const release = holdFolder(folder);
   let file: MembersFile | undefined;
   let log: BoxLog | undefined;
@@ -37,7 +42,7 @@ export const openBox = async (folder: string, now: () => number = Date.now): Pro
     const path = join(folder, 'members.db');
     file = membersFile(path);
     const { id, pair } = await findKey(folder, file, now());
-    const list = await members(file, id, path, now);
+    const list = await members(file, id, path, now, warn);
     log = openLog(folder, { box: id, version, members: list });
     return { id, pair, members: list, log, close };
   } catch (error) {

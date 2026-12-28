@@ -70,7 +70,7 @@ test('C may come later, and frees nobody', () => {
 test('one that was named earlier is not believed later either', () => {
   const before = list([add('B'), add('A'), add('C')], [{ by: 'T', of: 'A' }]);
   const result = weigh('B', before, [from('A', remove('C'), add('N', 'A'))]);
-  expect(result).toEqual({ records: [], claims: [{ by: 'A', of: 'C' }] });
+  expect(result).toEqual({ records: [], ignored: [], claims: [{ by: 'A', of: 'C' }] });
   expect(weigh('B', after(before, result), [from('A', remove('C'))]).claims).toEqual([]);
 });
 
@@ -83,7 +83,7 @@ test('nor does its word leave anybody without the member they were added through
 
 test('one that names itself is named', () => {
   const result = weigh('B', network, [from('A', remove('A'), add('N', 'A'))]);
-  expect(result).toEqual({ records: [], claims: [{ by: 'A', of: 'A' }] });
+  expect(result).toEqual({ records: [], ignored: [], claims: [{ by: 'A', of: 'A' }] });
 });
 
 test.each([
@@ -95,7 +95,7 @@ test.each([
 ])('nothing counts from %s, its claims neither', (_, record, id) => {
   const before = list([...network.records, record, remove('gone')]);
   const result = weigh('B', before, [from(id, remove('C'), add('N', id))]);
-  expect(result).toEqual({ records: [], claims: [] });
+  expect(result).toEqual({ records: [], ignored: [], claims: [] });
 });
 
 test('nor does it make somebody else one that is named', () => {

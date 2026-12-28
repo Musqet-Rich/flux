@@ -6,8 +6,8 @@ import { troubledStart } from '../test/troubled-start.ts';
 // Every step on the disk of a first start, the log too, of adding a member and of removing one. In one file, so
 // that only a few programs run at a time.
 const upTo = (last: number): number[] => Array.from({ length: last }, (_, at) => at + 1);
-const kills = upTo(36);
-const fulls = upTo(30);
+const kills = upTo(38);
+const fulls = upTo(32);
 
 test.concurrent.for(kills)(
   'killed at step %i on the disk, it starts again',
@@ -26,6 +26,8 @@ test.concurrent.for(fulls)(
     const folder = await tempFolder(onTestFinished);
     const { signal, lines, untrue } = await troubledStart(folder, step, 'full');
     expect(signal).toBeNull();
+    // At a start it is one sentence for the operator, and not a stack.
+    expect(lines[0]).toMatch(/^(?:error StartError: .*|[\w-]{22})$/u);
     expect(lines.at(-1)).toMatch(
       /^error (?:StartError|NotStoredError): .*(?:ENOSPC|disk is full|error 13)/u,
     );

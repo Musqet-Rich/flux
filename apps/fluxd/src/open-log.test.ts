@@ -68,12 +68,15 @@ test('after a removal, at this box or by another, what it had given still counts
   expect(inForce()).toEqual([100_005]);
 });
 
-test('one that turns out to be limited counts no more', async () => {
+test('nobody can make it leave out what a full box wrote', async () => {
   await box.members.add({ key: a.key, type: 'full' });
   await box.members.add({ key: c.key, type: 'full' });
   box.log.store.take([setting(a, 100_001)]);
   await box.members.take([{ from: c.id, texts: [added(a, c, { type: 'limited' })] }]);
-  expect(inForce()).toEqual([]);
+  expect(inForce()).toEqual([100_001]);
+  box.close();
+  box = await openBox(folder);
+  expect(inForce()).toEqual([100_001]);
 });
 
 test('on a full disk the member is one all the same, and the log follows later', async () => {
