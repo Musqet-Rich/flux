@@ -15,7 +15,8 @@
   "devDependencies": {
     "@flux/pretend-fluxd": "workspace:*",
     "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0"
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4"
   },
   "engines": {
     "node": ">=24.11"

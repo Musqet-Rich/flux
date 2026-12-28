@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import { Connection } from '../src/connection/connection.ts';
 import type { Watched } from '../src/connection/watched.ts';
+import { watched } from '../src/connection/watched.ts';
+import type { Place } from '../src/page/navigation.ts';
 import type { AppParts } from '../src/page/app-parts.ts';
 import { appParts } from '../src/page/app-parts.ts';
 import { App } from '../src/ui/App.tsx';
@@ -12,6 +14,7 @@ import { HandSeam } from './hand-seam.ts';
 interface Options {
   open?: string | undefined;
   isPhone?: boolean;
+  isTouch?: boolean;
 }
 
 const none = (): undefined => undefined;
@@ -26,15 +29,24 @@ export interface DrawnPage {
 
 export const drawPage = (
   sessions: SessionRow[],
-  { open, isPhone = false }: Options = {},
+  { open, isPhone = false, isTouch = isPhone }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam();
   seam.leaves = 'sessions.list';
-  const place = { session: open, isChat: open !== undefined };
+  const place = watched<Place>({ session: open, isChat: open !== undefined });
   const parts = appParts(new Connection(seam, { version: '3.0.0' }), {
-    navigation: { ...fixed(place), open: none, back: none },
+    navigation: {
+      now: place.now,
+      watch: place.watch,
+      open: (session) => {
+        place.set({ session, isChat: true });
+      },
+      back: () => {
+        place.set({ ...place.now(), isChat: false });
+      },
+    },
     isPhone: fixed(isPhone),
-    isTouch: fixed(isPhone),
+    isTouch: fixed(isTouch),
     isVisible: fixed(true),
     visible: fixed(null),
   });

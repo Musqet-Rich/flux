@@ -6,11 +6,15 @@ import type { Outbox } from '../chat/outbox.ts';
 import { ItemGuard } from './ItemGuard.tsx';
 import { WaitingMessage } from './WaitingMessage.tsx';
 
-interface Props {
+interface OneProps {
   session: string;
-  queue: readonly QueueItem[];
+  item: QueueItem;
   out: Pick<Outbox, 'isAsked'>;
   actions: Pick<ChatActions, 'sendNow' | 'remove'>;
+}
+
+interface Props extends Omit<OneProps, 'item'> {
+  queue: readonly QueueItem[];
 }
 
 const textOf = ({ message }: QueueItem): string => {
@@ -25,38 +29,42 @@ const noteOf = ({ status, mode, from }: QueueItem): string => {
   return `${mode === 'steer' ? 'Read as soon as it can be.' : 'Waits for its turn.'}${who}`;
 };
 
+const Waiting = ({ session, item, out, actions }: OneProps): ReactElement => (
+  <WaitingMessage text={textOf(item)} note={noteOf(item)}>
+    {out.isAsked(item.id) ? null : (
+      <>
+        {item.mode === 'steer' && item.status === 'waiting' ? null : (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              actions.sendNow(session, item.id);
+            }}
+          >
+            Send now
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            actions.remove(session, item.id);
+          }}
+        >
+          Remove
+        </button>
+      </>
+    )}
+  </WaitingMessage>
+);
+
 // The messages that wait or are held, in the order the box will run them.
-export const QueueList = ({ session, queue, out, actions }: Props): ReactElement => (
+export const QueueList = ({ queue, ...rest }: Props): ReactElement => (
   <ul className="queue" aria-label="Messages that wait">
     {queue.map((item) => (
       <li key={item.id}>
         <ItemGuard of={item} instead={<p className="fact muted">This message cannot be shown.</p>}>
-          <WaitingMessage text={textOf(item)} note={noteOf(item)}>
-            {out.isAsked(item.id) ? null : (
-              <>
-                {item.mode === 'steer' && item.status === 'waiting' ? null : (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      actions.sendNow(session, item.id);
-                    }}
-                  >
-                    Send now
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    actions.remove(session, item.id);
-                  }}
-                >
-                  Remove
-                </button>
-              </>
-            )}
-          </WaitingMessage>
+          <Waiting item={item} {...rest} />
         </ItemGuard>
       </li>
     ))}
