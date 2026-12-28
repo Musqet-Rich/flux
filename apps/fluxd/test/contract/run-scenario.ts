@@ -39,7 +39,8 @@ type Told = Pick<Seen, 'events' | 'gaps'>;
 export const { box } = madeUpSignIn;
 export const SESSION = '00000000-0000-4000-8000-000000000001';
 
-const environment = (home: string, server: string, key: string): Record<string, string> => ({
+// What a session has of the box it runs on: nothing real.
+export const environment = (home: string, server: string, key: string): Record<string, string> => ({
   PATH: process.env['PATH'] ?? '',
   HOME: home,
   TMPDIR: home,
