@@ -3,6 +3,7 @@
 // was started, then does what each line it is sent asks for.
 import { spawn } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
 
 const say = (message: object): void => {
@@ -27,7 +28,10 @@ const acts: Record<string, (text: string) => void> = {
     process.stdout.write(text);
   },
   exit: (text) => {
-    process.exit(Number(text));
+    // Once all before it is out of its hands.
+    process.stdout.write('', () => {
+      process.exit(Number(text));
+    });
   },
   // Goes on for ever, whatever it is told.
   'ignore-term': () => {
@@ -35,6 +39,24 @@ const acts: Record<string, (text: string) => void> = {
       say({ type: 'term-ignored' });
     });
     say({ type: 'ignoring' });
+  },
+  // More on stderr than a pipe holds.
+  shout: () => {
+    process.stderr.write('x'.repeat(1024 * 1024), () => {
+      say({ type: 'shouted' });
+    });
+  },
+  // What is written to it from now on fails, though it goes on.
+  'close-input': () => {
+    process.stdin.destroy();
+    createServer().listen(0);
+    say({ type: 'closed' });
+  },
+  // Dies at once, and a command it leaves behind says one thing more.
+  'leave-word': () => {
+    const script = `sleep 0.2; echo '{"type":"last word"}'`;
+    spawn('sh', ['-c', script], { stdio: ['ignore', 'inherit', 'ignore'] });
+    process.exit(0);
   },
   // Leaves a command behind that holds the output open.
   'leave-child': () => {

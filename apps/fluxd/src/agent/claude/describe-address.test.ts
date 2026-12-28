@@ -20,6 +20,7 @@ test('an address is told as its origin, and whether it has a path', () => {
 test.each([
   'https://user:hidden@gateway.example',
   'https://user@gateway.example',
+  'https://:hidden@gateway.example',
   'https://gateway.example?key=hidden',
   'https://gateway.example/#hidden',
   'hidden',
@@ -31,10 +32,15 @@ test.each([
 });
 
 test('any change to the whole is another hash', () => {
-  const hashes = ['https://a.example/x', 'https://a.example/y'].map(
-    (a) => describeAddress(a, boxKey).hash,
-  );
-  expect(new Set(hashes).size).toBe(2);
+  // The last three are the same place in other words.
+  const all = [
+    'https://a.example/x',
+    'https://a.example',
+    'https://a.example/',
+    'HTTPS://a.example',
+  ];
+  const hashes = all.map((address) => describeAddress(address, boxKey).hash);
+  expect(new Set(hashes).size).toBe(4);
 });
 
 test('another box gives another hash, so none can be tested against this one', () => {

@@ -1,6 +1,3 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-
 import type { AgentStart } from '../agent.ts';
 import { type ClaudeProcess, claudeProcess } from './claude-process.ts';
 import { holdSignIn } from './hold-sign-in.ts';
@@ -12,6 +9,8 @@ export interface StartClaude {
   readonly start: AgentStart;
   // Random, kept by this box and never shared. See `describeAddress`.
   readonly boxKey: Uint8Array;
+  // See `privateFolder`.
+  readonly privateFolder: string;
   readonly onMessage: (message: Readonly<Record<string, unknown>>) => void;
   readonly log: (text: string) => void;
 }
@@ -31,23 +30,23 @@ export const startClaude = async ({
   program,
   start,
   boxKey,
+  privateFolder,
   onMessage,
   log,
 }: StartClaude): Promise<StartedClaude> => {
-  const { accountFolder, compactAt, effort, folder, model, permission, resume } = start;
-  const person = join(
-    accountFolder ?? join(start.env['HOME'] ?? homedir(), '.claude'),
-    'settings.json',
-  );
-  const held = await holdSignIn(start, { person, boxKey });
+  const { compactAt, effort, folder, model, permission, resume = false, session } = start;
+  const held = await holdSignIn(start, boxKey);
   if (held.leftOut.length > 0) log(`started without ${held.leftOut.join(', ')}`);
-  const settings = await settingsFile({
-    ...held.settings,
-    // Claude deletes histories after 30 days unless told otherwise. This is the longest.
-    cleanupPeriodDays: 36_500,
-    autoCompactEnabled: true,
-    ...(compactAt !== undefined && { autoCompactWindow: compactAt + belowWindow }),
-  });
+  const settings = await settingsFile(
+    {
+      ...held.settings,
+      // Claude deletes histories after 30 days unless told otherwise. This is the longest.
+      cleanupPeriodDays: 36_500,
+      autoCompactEnabled: true,
+      ...(compactAt !== undefined && { autoCompactWindow: compactAt + belowWindow }),
+    },
+    privateFolder,
+  );
   const args = [
     '-p',
     '--input-format=stream-json',
@@ -59,7 +58,7 @@ export const startClaude = async ({
     // With `=`, so that a value can never be read as another option.
     `--model=${model}`,
     ...(effort === undefined ? [] : [`--effort=${effort}`]),
-    ...(resume === undefined ? [] : [`--resume=${resume}`]),
+    resume ? `--resume=${session}` : `--session-id=${session}`,
     ...(permission === 'allow-all'
       ? ['--dangerously-skip-permissions']
       : ['--permission-mode', 'default', ...undocumented.askOnStream]),

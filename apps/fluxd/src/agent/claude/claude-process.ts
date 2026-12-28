@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, spawn, type SpawnOptions } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -25,12 +25,33 @@ export interface ClaudeProcess {
   // Resolves, with the reason, when the process is gone and all it said was handed on.
   readonly gone: Promise<string>;
   // SIGTERM, on which Claude ends its background commands and saves its cost total. Closing its
-  // input is not enough: it then waits for those commands. SIGKILL only if it does not stop.
+  // input is not enough: it then waits for those commands. SIGKILL only if it does not stop, and
+  // then what it had started lives on: whoever runs the session ends that, by its marker in the
+  // environment (docs/design/4-session-life.md, 3.2).
   readonly end: () => Promise<void>;
 }
 
 const reasonOf = (code: unknown, signal: unknown): string =>
   typeof signal === 'string' ? `signal ${signal}` : `exit code ${String(code)}`;
+
+// Only the code: Node's own text can hold the environment, and with it a password.
+const notStarted = (error: unknown): string => {
+  const { code } = record(error);
+  return `could not start: ${typeof code === 'string' ? code : 'unknown'}`;
+};
+
+// Some failures come as an event later, and some, such as a folder that is none, are thrown.
+const tryToStart = (
+  program: string,
+  args: readonly string[],
+  options: SpawnOptions,
+): ChildProcess | string => {
+  try {
+    return spawn(program, args, options);
+  } catch (error) {
+    return notStarted(error);
+  }
+};
 
 const whenGone = async (child: ChildProcess): Promise<string> => {
   const closed = once(child, 'close');
@@ -42,8 +63,7 @@ const whenGone = async (child: ChildProcess): Promise<string> => {
     child.stdout?.destroy();
     return reasonOf(code, signal);
   } catch (error) {
-    const { code } = record(error);
-    return `could not start: ${typeof code === 'string' ? code : 'unknown'}`;
+    return notStarted(error);
   }
 };
 
@@ -73,7 +93,12 @@ export const claudeProcess = ({
   longestLine = 32 * 1024 * 1024,
   killAfterMs = 5000,
 }: ClaudeProcessOptions): ClaudeProcess => {
-  const child = spawn(program, args, { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = tryToStart(program, args, { cwd: folder, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  if (typeof child === 'string') {
+    return { write: () => {}, gone: Promise.resolve(child), end: () => Promise.resolve() };
+  }
+  // First of all, as it also listens for the error of a start that failed.
+  const gone = whenGone(child);
 
   const lines = lineSplitter(
     longestLine,
@@ -86,19 +111,18 @@ export const claudeProcess = ({
       log(`dropped a line longer than ${String(longestLine)} characters`);
     },
   );
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+  // Without a free file handle there are no streams.
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
     lines.push(chunk);
   });
   // Read, so that it cannot fill up and block the process. Not logged: it may hold anything.
-  child.stderr.resume();
+  child.stderr?.resume();
   // Writing to a process that just died. `gone` tells.
-  child.stdin.on('error', () => {});
-
-  const gone = whenGone(child);
+  child.stdin?.on('error', () => {});
 
   return {
     write: (message) => {
-      if (child.stdin.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
+      if (child.stdin?.writable === true) child.stdin.write(`${JSON.stringify(message)}\n`);
     },
     gone,
     end: () => endProcess(child, gone, killAfterMs),

@@ -156,9 +156,12 @@ test('an end gives no turn-ended, and the history tells what was read', async ()
   await first.session.end();
   expect(await first.next('exited')).toMatchObject({ how: 'ended' });
   expect(kinds(first.events)).not.toContain('turn-ended');
-  expect(await agent.history({ session: first.session.id })).toEqual({ read: new Set(['a']) });
+  expect(await agent.history({ session: first.session.id, env: {} })).toEqual({
+    read: new Set(['a']),
+    doubtful: false,
+  });
 
-  const second = await open(agent, { resume: first.session.id });
+  const second = await open(agent, { session: first.session.id, resume: true });
   expect(second.session.id).toBe(first.session.id);
   expect(second.session.send({ id: 'a', text: '' })).toBe('repeat');
   expect(second.session.send({ id: 'b', text: '' })).toBe('given');
@@ -177,8 +180,8 @@ test('after it died everything but end is refused', async () => {
 
 test('resuming a session it does not know fails', async () => {
   const agent = scriptedAgent(() => []);
-  await expect(open(agent, { resume: 'gone' })).rejects.toThrow(NoHistoryError);
-  expect(await agent.history({ session: 'gone' })).toBeUndefined();
+  await expect(open(agent, { session: 'gone', resume: true })).rejects.toThrow(NoHistoryError);
+  expect(await agent.history({ session: 'gone', env: {} })).toBeUndefined();
 });
 
 test('running out and failing end the turn as what they are', async () => {
@@ -231,7 +234,23 @@ test('a crash right after a read can leave a history that lacks the message', as
   first.session.send({ id: 'a', text: '' });
   await first.next('exited');
   expect(kinds(first.events)).toEqual(['a waiting', 'turn-opened', 'a read', 'exited']);
-  expect(await agent.history({ session: first.session.id })).toEqual({ read: new Set() });
-  const second = await open(agent, { resume: first.session.id });
+  expect(await agent.history({ session: first.session.id, env: {} })).toEqual({
+    read: new Set(),
+    doubtful: false,
+  });
+  const second = await open(agent, { session: first.session.id, resume: true });
   expect(second.session.send({ id: 'a', text: '' })).toBe('given');
+});
+
+test('one that cannot compact does not say where it would do so by itself', async () => {
+  const agent = scriptedAgent(() => [], { features: { compact: false } });
+  const { session } = await open(agent, { compactAt: 200_000 });
+  expect(await session.contextSize()).not.toHaveProperty('compactsAt');
+});
+
+test('a session that is there already is not begun again', async () => {
+  const agent = scriptedAgent(() => []);
+  const { session } = await open(agent);
+  await session.end();
+  await expect(open(agent, { session: session.id })).rejects.toThrow(AgentGoneError);
 });

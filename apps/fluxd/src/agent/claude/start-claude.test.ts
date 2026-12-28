@@ -1,16 +1,14 @@
 import { existsSync } from 'node:fs';
-import { mkdir, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, onTestFinished, test } from 'vitest';
 
-import { messages } from '../../../test/messages.ts';
+import { fakeProgram as program } from '../../../test/fake-program.ts';
+import { type Messages, messages } from '../../../test/messages.ts';
 import { tempFolder } from '../../../test/temp-folder.ts';
 import type { AgentStart } from '../agent.ts';
 import { record } from './record.ts';
 import { type StartedClaude, startClaude } from './start-claude.ts';
-
-const program = fileURLToPath(new URL('../../../test/fake-claude.ts', import.meta.url));
 
 interface Started extends StartedClaude {
   readonly args: readonly string[];
@@ -21,17 +19,23 @@ interface Started extends StartedClaude {
   readonly logged: readonly string[];
 }
 
-const start = async (more: Partial<AgentStart> = {}): Promise<Started> => {
-  const heard = messages();
-  const logged: string[] = [];
-  const claude = await startClaude({
+const logged: string[] = [];
+
+const startWith = async (
+  more: Partial<AgentStart>,
+  inside: string,
+  onMessage: Messages['hear'] = () => {},
+): Promise<StartedClaude> =>
+  startClaude({
     program,
-    onMessage: heard.hear,
+    privateFolder: inside,
+    onMessage,
     log: (text) => {
       logged.push(text);
     },
     boxKey: Buffer.from('a made-up key'),
     start: {
+      session: 'the-id',
       folder: '/',
       model: 'large',
       permission: 'allow-all',
@@ -41,6 +45,11 @@ const start = async (more: Partial<AgentStart> = {}): Promise<Started> => {
       env: { PATH: process.env['PATH'] ?? '', HOME: '/nowhere', ...more.env },
     },
   });
+
+const start = async (more: Partial<AgentStart> = {}): Promise<Started> => {
+  const heard = messages();
+  logged.length = 0;
+  const claude = await startWith(more, await tempFolder(), heard.hear);
   onTestFinished(() => claude.process.end());
   const said = await heard.next('started');
   const args = said['args'] as string[];
@@ -86,9 +95,9 @@ test('histories are kept, and it compacts at the size asked for', async () => {
 });
 
 test('a value that looks like an option stays a value', async () => {
-  const { args } = await start({ model: '--resume', effort: 'low', resume: 'some-id' });
+  const { args } = await start({ model: '--resume', effort: 'low', resume: true });
   expect(args).toEqual(
-    expect.arrayContaining(['--model=--resume', '--effort=low', '--resume=some-id']),
+    expect.arrayContaining(['--model=--resume', '--effort=low', '--resume=the-id']),
   );
 });
 
@@ -118,3 +127,36 @@ test("the person's settings are found in their home, or in the account folder", 
   expect(extra.settings['env']).toMatchObject({ HTTPS_PROXY: 'http://own.example' });
   expect(extra.env).toHaveProperty('CLAUDE_CONFIG_DIR', accountFolder);
 });
+
+test('the whole command line, without which the session layer hears nothing', async () => {
+  const { args, settingsPath } = await start();
+  expect(args).toEqual([
+    '-p',
+    '--input-format=stream-json',
+    '--output-format=stream-json',
+    '--verbose',
+    '--include-partial-messages',
+    '--replay-user-messages',
+    `--settings=${settingsPath}`,
+    '--model=large',
+    '--session-id=the-id',
+    '--dangerously-skip-permissions',
+  ]);
+});
+
+test('what the process said wrong is logged', async () => {
+  const { process: claude } = await start();
+  claude.write({ act: 'raw', text: 'no message\n' });
+  await expect.poll(() => logged).toContain('dropped a line that is not a message');
+});
+
+const cannotStart = { HTTPS_PROXY: 'http://a:hidden\0@proxy.example' }; // secrets-allow: made up
+test.each([{ folder: program }, { env: cannotStart }])(
+  'a start that fails at once leaves no file behind',
+  async (more) => {
+    const inside = await tempFolder();
+    const { process: claude } = await startWith(more, inside);
+    expect(await claude.gone).toMatch(/^could not start: \w+$/u);
+    await expect.poll(() => readdir(inside)).toEqual([]);
+  },
+);

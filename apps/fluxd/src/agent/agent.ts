@@ -16,12 +16,14 @@ export interface Agent {
   // the agent does not answer; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
   // Resolves when the agent is ready for a message. No event comes before that. Rejects with
-  // NoHistoryError when it has no history of `resume`, with SessionRunningError when an earlier
+  // NoHistoryError when it has no history to resume, with SessionRunningError when an earlier
   // process of that session is not gone yet, with SignInChangedError when something in `agreed`
-  // is gone or is another one by now, and with AgentGoneError when the process ends, or
+  // is gone or is another one by now, with SettingsUnreadableError when it cannot be told what
+  // the person or the repo has set, and with AgentGoneError when the process ends, or
   // has to be ended, before it was ready. After a rejection nothing is left running.
   readonly start: (options: AgentStart) => Promise<AgentSession>;
-  // What the agent itself has kept of a session, or undefined when it has nothing. Only true once
+  // What the agent itself has kept of a session, or undefined when it has nothing. Rejects when it
+  // cannot be looked at: nothing may be given again on that. Only true once
   // the process is gone: until then the agent may not have written down what it has read.
   readonly history: (place: HistoryPlace) => Promise<AgentHistory | undefined>;
   // Marks a history as in use, so that the agent's own clean-up of old ones leaves it alone. To
@@ -38,10 +40,13 @@ export interface SignInPlace {
 export interface SignInFound {
   // Who would pay if nothing below were held back, for everything found taken together.
   readonly pays: 'subscription' | 'api' | 'cloud' | 'nobody' | 'unknown';
-  // The account signed in to in the account folder. Left out when there is none.
+  // The account signed in to in the account folder. Left out when there is none, or when what was
+  // found hides it: with a key in the environment the agent names that key instead. So this
+  // missing does not mean signed out.
   readonly account?: {
     readonly pays: 'subscription' | 'api';
     readonly email?: string;
+    // Its id and not its name, as the id of the account is made from it.
     readonly organisation?: string;
     // In milliseconds since 1970.
     readonly signedInUntil?: number;
@@ -64,11 +69,16 @@ export interface PayingSignIn extends SettingPlace {
   readonly kind: 'key' | 'cloud';
 }
 
-// Leads the same sign-in elsewhere, or adds to it. The account still pays, unless the headers
-// carry a sign-in of their own.
+// Leads the same sign-in elsewhere, or adds to it. Any number of these can be agreed to beside
+// one that pays.
 export type RoutingSignIn = SettingPlace &
+  // `carriesSignIn`: they decide who pays, so its turns are not those of the account. Judged by
+  // the names of the headers, and true when in doubt.
   (
-    | { readonly kind: 'headers' }
+    | { readonly kind: 'headers'; readonly carriesSignIn: boolean }
+    // Not known who pays. Mostly a part of another one, such as the project of a cloud, which has
+    // to be agreed to together with the switch of that cloud.
+    | { readonly kind: 'other' }
     | {
         readonly kind: 'address' | 'proxy';
         // Scheme, host and port. The rest can hold a secret, so of that only this much is told.
@@ -92,18 +102,26 @@ export interface HistoryPlace {
   readonly session: string;
   // The folder that holds the agent's sign-in and histories. Left out, the agent's usual one.
   readonly accountFolder?: string;
+  // The one the session is started with, as it says where the usual folder is.
+  readonly env: Readonly<Record<string, string>>;
 }
 
 export interface AgentHistory {
   // The ids of all messages the agent has read. A message only handed over is not in it.
   readonly read: ReadonlySet<string>;
+  // Part of it could not be understood. Then an id that is not in `read` is not known to be
+  // unread, and its message is not to be given again without the person.
+  readonly doubtful: boolean;
 }
 
 export interface AgentStart {
   readonly folder: string;
   readonly accountFolder?: string;
-  // The session to go on with. Left out, a new one begins.
-  readonly resume?: string;
+  // A uuid that fluxd picks and writes down before the start. Otherwise the history could not be
+  // found if fluxd died right after.
+  readonly session: string;
+  // Go on with that session, which has a history. Left out, it begins now.
+  readonly resume?: boolean;
   readonly model: string;
   readonly effort?: string;
   // The context size at which the agent compacts by itself inside a long turn.

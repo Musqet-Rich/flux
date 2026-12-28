@@ -1,10 +1,12 @@
 export interface LineSplitter {
   readonly push: (chunk: string) => void;
+  // What came after the last end of a line.
+  readonly rest: () => string;
 }
 
 // Cuts a stream into lines and calls `onLine` for each. A line over `limit` characters is thrown
 // away as it comes in, so a runaway process cannot fill the memory, and `onTooLong` is called
-// once for it. A last line without its end is never given: it is a cut one.
+// once for it. A last line without its end is not given: it may be a cut one.
 export const lineSplitter = (
   limit: number,
   onLine: (line: string) => void,
@@ -45,5 +47,6 @@ export const lineSplitter = (
       }
       if (rest !== undefined && rest !== '') add(rest);
     },
+    rest: () => parts.join(''),
   };
 };
