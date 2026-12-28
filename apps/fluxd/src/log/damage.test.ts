@@ -42,7 +42,7 @@ test('for copying, a log ends before the first damaged entry', () => {
   expect(store.held()).toEqual({ [by.log]: 2 });
   expect(store.after(by.log, 2)).toEqual([]);
   reopen('3.0.1');
-  expect(store.odd()).toEqual({ senseless: 0, damaged: 2 });
+  expect(store.odd()).toEqual({ senseless: 0, damaged: 2, lost: 0 });
   expect(store.held()).toEqual({ [by.log]: 2 });
 });
 
@@ -83,4 +83,81 @@ test('one that is not damaged is never replaced', () => {
 test('a log whose name is damaged is not spoken of', () => {
   logs.edit(world.folder, "INSERT INTO entries VALUES ('?', 1, 'x')");
   expect(store.held()).toEqual({ [by.log]: 4 });
+  reopen('3.0.1');
+  expect(store.odd().damaged).toBe(1);
+  expect(store.damaged()).toEqual([]);
+});
+
+test('one that is damaged while fluxd runs is met by any read, and the version before is back', () => {
+  const changes: unknown[] = [];
+  store.watch((change) => {
+    changes.push([...change.kinds]);
+  });
+  spoil(4);
+  expect(store.odd().damaged).toBe(0);
+  expect(inForce()).toBe('queue');
+  expect(store.odd()).toEqual({ senseless: 0, damaged: 1, lost: 0 });
+  expect(changes).toEqual([['setting']]);
+});
+
+const compactAt = (later: number): string =>
+  by.text('setting', { name: 'compact-at', value: 100_004, later });
+
+test('a write over one takes the fields that it does not know from the version before', () => {
+  logs.give(store, compactAt(1), compactAt(2));
+  spoil(6);
+  store.append([{ kind: 'setting', body: { name: 'compact-at', value: 100_005 } }]);
+  expect(store.values('setting').map(({ body }) => body)).toContainEqual({
+    name: 'compact-at',
+    value: 100_005,
+    later: 1,
+  });
+  expect(store.odd().damaged).toBe(1);
+});
+
+test('no stamp is used again after the entry that had it was damaged', () => {
+  const write = (): number =>
+    Number(store.append([{ kind: 'setting', body: { name: 'send', value: 'steer' } }])[0]?.stamp);
+  const before = write();
+  logs.edit(world.folder, `UPDATE entries SET text = '{' WHERE log = '${store.log}'`);
+  store.after(store.log, 0);
+  expect(write()).toBeGreaterThan(before);
+});
+
+const session = logs.session('a');
+const at = { session, term: 1 };
+const until = 9_000_000_000_000;
+const readAll: [string, (from: LogStore) => unknown][] = [
+  ['a page', (from) => from.page({ session, seen: {} })],
+  ['what is newer', (from) => from.page({ session, seen: {}, newer: true })],
+  ['the queue', (from) => from.queue(session)],
+  ['the activity', (from) => from.activity(session)],
+  ['the open commands', (from) => from.openCommands()],
+  ['a command', (from) => from.command('c')],
+  ['its results', (from) => from.results('c')],
+  ['what to erase', (from) => from.toErase()],
+];
+
+test.each(readAll)('%s leaves a damaged entry out and counts it', (_name, look) => {
+  const by2 = logs.writer('a', 'run2');
+  const command = {
+    id: 'c',
+    to: session,
+    name: 'x',
+    args: {},
+    by: `app:${logs.boxId('p')}`,
+    until,
+  };
+  logs.give(
+    store,
+    by2.text('queue', { id: 'q', from: 'operator', status: 'waiting', mode: 'queue' }, at),
+    by2.text('msg.agent', { turn: 't', text: 'x' }, at),
+    by2.text('command', command),
+    by2.text('command.result', { id: 'c', state: 'started' }),
+    by2.text('session.deleted', { deleted: true }, { session, time: 5 }),
+  );
+  logs.edit(world.folder, `UPDATE entries SET text = '{' WHERE log = '${by2.log}'`);
+  expect(JSON.stringify([look(store)])).not.toContain('"{"');
+  expect(store.odd()).toEqual({ senseless: 0, damaged: 5, lost: 0 });
+  expect(store.whole(by2.log)).toBe(0);
 });

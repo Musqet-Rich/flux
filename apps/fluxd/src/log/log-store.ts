@@ -1,4 +1,4 @@
-import type { Entry, EntryKind, KnownEntry, Refusal, Requests } from '@flux/protocol';
+import type { Entry, EntryKind, Refusal } from '@flux/protocol';
 import { randomBytes } from 'node:crypto';
 
 import type { CleanUp } from './clean-up.ts';
@@ -9,10 +9,10 @@ import type { Change, Facts } from './facts.ts';
 import { facts } from './facts.ts';
 import type { Holding } from './holding.ts';
 import { holding } from './holding.ts';
-import { logFile } from './log-file.ts';
+import { mend } from './mend.ts';
 import type { Reads } from './reads.ts';
 import { reads } from './reads.ts';
-import { sessionPage } from './session-page.ts';
+import { steps } from './steps.ts';
 import { writing } from './writing.ts';
 
 // The log of this box and its copies of the others' (docs/design, 1-log). Everything here is done
@@ -54,8 +54,6 @@ export interface Draft {
 // log.
 export type Taken = 'taken' | 'held' | 'gap' | 'own' | 'not_allowed' | Refusal;
 
-type OfKind<K extends EntryKind> = Extract<KnownEntry, { kind: K }>;
-
 export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // The log this fluxd writes. A new one each time, so a number is never used twice, whatever
   // backup the file came from (1-log, 3.4).
@@ -70,13 +68,12 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // Entries of other logs as they came, and holes. One that is refused does not stop the rest. One
   // that is damaged here is replaced, and counts as `taken`.
   take: (texts: readonly unknown[], isAllowed?: (log: string) => boolean) => Taken[];
-  // The versions in force, of one session or of all.
-  values: <K extends EntryKind>(kind: K, session?: string) => OfKind<K>[];
-  page: (
-    asked: Requests['session.page']['params'],
-  ) => Requests['session.page']['result'] | 'behind' | 'unknown_place';
-  // For the page of this box: entries that make no sense to it, and those it can read no more.
-  odd: () => { senseless: number; damaged: number };
+  // For the page of this box: entries that make no sense to it, those it can read no more, and those
+  // that were lost for good that way.
+  odd: Facts['odd'];
+  // Set if the disk had damaged the whole file. That is where it is now, and this log has what could
+  // still be read. The other boxes give the rest. For the operator to know; Flux never deletes it.
+  putAside: string | undefined;
   membersChanged: () => void;
   // Calls after each step that changed something, once it is stored, with what may read differently
   // now: also what came by copying. It may name more than has changed. A listener must not throw, or
@@ -86,42 +83,11 @@ export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   close: () => void;
 }
 
-const isOfKind =
-  <K extends EntryKind>(kind: K) =>
-  (one: KnownEntry): one is OfKind<K> =>
-    one.kind === kind;
-
-interface Watch {
-  // Runs a step and tells of it.
-  telling: <T>(step: () => T) => T;
-  add: LogStore['watch'];
-}
-
-const watch = (known: Facts): Watch => {
-  const listeners = new Set<(change: Change) => void>();
-  return {
-    telling: (step) => {
-      const result = step();
-      const change = known.changes();
-      if (change.sessions.size + change.kinds.size > 0) {
-        for (const listener of listeners) listener(change);
-      }
-      return result;
-    },
-    add: (listener) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-  };
-};
-
 const randomName = (): string => randomBytes(12).toString('base64url');
 
 export const logStore = (options: LogOptions): LogStore => {
   const { box, version, isFull, now = Date.now, logName = randomName } = options;
-  const file = logFile(options.file);
+  const { file, aside } = mend(options.file);
   const known = facts(file, box, isFull);
   const log = `${box}.${logName()}`;
   try {
@@ -134,36 +100,35 @@ export const logStore = (options: LogOptions): LogStore => {
   }
   const clock = clocks(file, box, now);
   const holds = holding(file);
-  const read = reads(file, clock.toOurs);
+  const { run, watch } = steps(known, version);
   const clean = cleanUp(file, known, clock.toOurs, now, version);
   const { append, take } = writing({ file, known, log, version, now });
-  const { telling, add } = watch(known);
   return {
     ...clock,
     ...holds,
-    ...read,
+    after: (of, seq) => run(() => holds.after(of, seq)),
+    ...reads(file, known, clock.toOurs, run),
     log,
     met: (other, theirs) => {
-      telling(() => {
+      run(() => {
         if (clock.met(other, theirs)) known.clockChanged(other);
       });
     },
-    append: (drafts) => telling(() => append(drafts)),
-    take: (texts, isAllowed) => telling(() => take(texts, isAllowed)),
-    toErase: clean.toErase,
-    erase: (session) => telling(() => clean.erase(session)),
+    append: (drafts) => run(() => append(drafts)),
+    take: (texts, isAllowed) => run(() => take(texts, isAllowed)),
+    toErase: () => run(clean.toErase),
+    erase: (session) => run(() => clean.erase(session)),
     keepSessionsOnly: () => {
-      telling(clean.keepSessionsOnly);
+      run(clean.keepSessionsOnly);
     },
-    values: (kind, session) => known.inForce(kind, session).filter(isOfKind(kind)),
-    page: (asked) => sessionPage(file, holds.last, read.queue, asked),
     odd: known.odd,
+    putAside: aside,
     membersChanged: () => {
-      telling(() => {
+      run(() => {
         known.bringUpToDate(version);
       });
     },
-    watch: add,
+    watch,
     close: () => {
       file.db.close();
     },

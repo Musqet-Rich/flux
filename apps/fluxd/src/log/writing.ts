@@ -39,10 +39,11 @@ const carried = (before: unknown, { body, understands }: Draft): unknown =>
     ? carryOver.intoChanged(before, body)
     : carryOver.intoNew(before, body, understands);
 
-const write = (file: LogFile, known: Facts, draft: Draft, log: string, time: number): Entry => {
+const write = ({ file, known, log, now }: Place, draft: Draft, above: number): Entry => {
   const { kind, session, term, body } = draft;
+  const time = now();
   const seq = holding(file).last(log) + 1;
-  const stamp = stamps.next(time, known.highestStamp());
+  const stamp = stamps.next(time, Math.max(above, known.highestStamp()));
   const first = makeEntry({ log, seq, stamp, time, kind, session, term, body });
   // A box writes its own `box.info` afresh (2-messages-versions, 2.1 item 11).
   const before = kind === 'box.info' ? undefined : known.replacedBy(first);
@@ -65,14 +66,14 @@ const take = (
   if (!reading.ok) return reading.refusal;
   const { value } = reading;
   if (!isAllowed(value.log)) return 'not_allowed';
-  if (value.log === ownLog) return 'own';
-  const last = holding(file).last(value.log);
   if (damage(file).isAt(value)) {
     file
       .sql('UPDATE entries SET text = ? WHERE log = ? AND seq = ?')
       .run(value.text, value.log, value.seq);
     return 'healed';
   }
+  if (value.log === ownLog) return 'own';
+  const last = holding(file).last(value.log);
   if (value.seq <= last) return 'held';
   if (value.seq > last + 1) return 'gap';
   store(file, value);
@@ -94,15 +95,17 @@ const takeAll = (
     return taken.map((one) => (one === 'healed' ? 'taken' : one));
   });
 
-export const writing = ({
-  file,
-  known,
-  log,
-  version,
-  now,
-}: Place): Pick<LogStore, 'append' | 'take'> => ({
-  append: (drafts) =>
-    file.inOneStep(() => drafts.map((draft) => write(file, known, draft, log, now()))),
-  take: (texts, isAllowed = () => true) =>
-    takeAll(file, known, version, (text) => take(file, known, text, log, isAllowed), texts),
-});
+export const writing = (place: Place): Pick<LogStore, 'append' | 'take'> => {
+  const { file, known, log, version } = place;
+  // The stamp of the last entry this fluxd wrote. It may be damaged since, and others have it.
+  let highest = 0;
+  return {
+    append: (drafts) => {
+      const written = file.inOneStep(() => drafts.map((draft) => write(place, draft, highest)));
+      highest = written.at(-1)?.stamp ?? highest;
+      return written;
+    },
+    take: (texts, isAllowed = () => true) =>
+      takeAll(file, known, version, (text) => take(file, known, text, log, isAllowed), texts),
+  };
+};

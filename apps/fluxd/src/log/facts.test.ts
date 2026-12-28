@@ -66,7 +66,7 @@ test('of a value this box does not understand, the newest that it does stays in 
   const a = logs.writer('a');
   logs.give(store, setting(a, 'queue', 1), setting(a, 'by-post', 2));
   expect(sendValue()).toBe('queue');
-  expect(store.odd()).toEqual({ senseless: 1, damaged: 0 });
+  expect(store.odd()).toEqual({ senseless: 1, damaged: 0, lost: 0 });
 });
 
 test('what a box that is not the owner writes does not count', () => {
@@ -193,7 +193,7 @@ test.each([null, 5, [], 'x'])(
   'a known kind with %j for a body is kept, and does nothing',
   (body) => {
     logs.give(store, logs.writer('a').text('setting', body));
-    expect(store.odd()).toEqual({ senseless: 1, damaged: 0 });
+    expect(store.odd()).toEqual({ senseless: 1, damaged: 0, lost: 0 });
     expect(store.values('setting')).toEqual([]);
   },
 );
