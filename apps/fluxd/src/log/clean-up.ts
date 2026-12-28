@@ -13,8 +13,8 @@ export interface CleanUp {
   // deletes what else the box has of one, then calls `erase`. If it is killed in between, the
   // session is named again.
   toErase: () => string[];
-  // Only one that `toErase` names. Says whether it was. Its words are then in no file of the log. If
-  // it throws `DiskFullError`, they may be until the next start.
+  // Only one that `toErase` names. Says whether it was. Its words are then in no file of the log,
+  // unless somebody else reads the file or this throws `DiskFullError`: then a later step sees to it.
   erase: (session: string) => boolean;
   // For a box that joins a network, before it sends anything: only the entries of its sessions go
   // with it. What others hold must not be among them, so it has no other box.

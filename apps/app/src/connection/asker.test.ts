@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { box, other } from '../../test/hand-line.ts';
+import { box, other, session } from '../../test/hand-line.ts';
 import { HandSeam } from '../../test/hand-seam.ts';
 import { Connection } from './connection.ts';
 
@@ -16,21 +16,20 @@ const start = (): { seam: HandSeam; connection: Connection } => {
   return { seam, connection: new Connection(seam, { version: '3.0.0' }) };
 };
 
+// Something that was found.
+const hit = (text: string): object => ({ session, place: { log: `${box}.run1`, seq: 1 }, text });
+
 test('puts an answer in parts together, and asks each question by its own id', async () => {
   const { seam, connection } = start();
-  seam.leaves = 'values.list';
   seam.line.hello();
-  const values = connection.ask('values.list', {});
-  const list = connection.ask('search', { text: 'x' });
-  const question = seam.line.last('values.list');
-  seam.line.answer(question, { entries: ['a'], boxes: [{ box, awake: true }] }, true);
+  const long = connection.ask('search', { text: 'a' });
+  const question = seam.line.last('search');
+  const short = connection.ask('search', { text: 'x' });
+  seam.line.answer(question, { hits: [hit('one')] }, true);
   seam.line.answer(seam.line.last('search'), { hits: [] });
-  seam.line.answer(question, { entries: ['b'], boxes: [] });
-  await expect(list).resolves.toEqual({ hits: [] });
-  await expect(values).resolves.toEqual({
-    entries: ['a', 'b'],
-    boxes: [{ box, awake: true }],
-  });
+  seam.line.answer(question, { hits: [hit('two')] });
+  await expect(short).resolves.toEqual({ hits: [] });
+  await expect(long).resolves.toEqual({ hits: [hit('one'), hit('two')] });
 });
 
 test('one that is refused, senseless or unanswered leaves the others alone', async () => {
@@ -71,10 +70,9 @@ test('a slow answer in parts is waited for as long as parts keep coming', async 
 
 test('asks again on the next line, and forgets the parts of the last one', async () => {
   const { seam, connection } = start();
-  seam.leaves = 'values.list';
   seam.line.hello();
-  const values = connection.ask('values.list', {});
-  seam.line.answer(seam.line.last('values.list'), { entries: ['a'], boxes: [] }, true);
+  const found = connection.ask('search', { text: 'x' });
+  seam.line.answer(seam.line.last('search'), { hits: [hit('one')] }, true);
   const before = seam.line;
   before.events.closed();
   // Time without a line does not count against the box.
@@ -83,9 +81,9 @@ test('asks again on the next line, and forgets the parts of the last one', async
   expect(seam.lines).toHaveLength(2);
   seam.line.hello();
   // The old line has nothing more to say.
-  before.answer(before.last('values.list'), { entries: ['late'], boxes: [] });
-  seam.line.answer(seam.line.last('values.list'), { entries: ['a', 'b'], boxes: [] });
-  await expect(values).resolves.toEqual({ entries: ['a', 'b'], boxes: [] });
+  before.answer(before.last('search'), { hits: [hit('late')] });
+  seam.line.answer(seam.line.last('search'), { hits: [hit('one'), hit('two')] });
+  await expect(found).resolves.toEqual({ hits: [hit('one'), hit('two')] });
 });
 
 test('a changed value is sent until it is answered, and a newer one comes back with its entry', async () => {

@@ -45,6 +45,9 @@ export interface Member {
   // The box it was added through, and when, by its record. The time is what the record claims.
   through: string;
   time: number;
+  // When the box connected to first heard of it, by the clock of that box (3-security, 3.3). If it is
+  // missing, nobody knows, and the app shows nothing about when.
+  heard?: number | undefined;
 }
 
 export type MemberAction = { do: 'add'; type: MemberType } | { do: 'remove'; member: string };

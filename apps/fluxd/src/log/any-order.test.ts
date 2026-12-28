@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 const boxes = ['a', 'b', 'c', 'limited'];
-const tables = ['d_facts', 'd_in_force', 'd_owners', 'd_commands', 'd_writers', 'd_damaged'];
+const tables = ['d_facts', 'd_in_force', 'd_owners', 'd_commands', 'd_writers', 'd_about'];
 
 // Entries as honest, late, mistaken and wicked boxes might write them, in three logs for each.
 const anyEntry = (dice: Random, by: Writer, all: readonly Writer[], stamp: number): string => {
@@ -38,11 +38,16 @@ const anyEntry = (dice: Random, by: Writer, all: readonly Writer[], stamp: numbe
     () => by.text('session.state', state, at),
     () => by.text('session.state', state, at),
     () => by.text('session.owner', { box, how: 'taken', position }, at),
-    () => by.text('queue', { id, from: 'operator', mode: 'queue', status: 'held' }, at),
+    () =>
+      by.text(
+        'queue',
+        { id, from: 'operator', mode: 'queue', status: dice.pick(['held', 'given']) },
+        at,
+      ),
     () => by.text('note', { text: 'n' }, at),
     () => by.text('session.mark', { name: 'title', value: id }, { session, stamp }),
     () => by.text('setting', { name: 'send', value: dice.pick(['queue', 'steer', 5]) }, { stamp }),
-    () => by.text('command.result', { id, state: 'done' }, { stamp }),
+    () => by.text('command.result', { id, state: dice.pick(['started', 'done']) }, { stamp }),
     () =>
       by.text(
         'command',

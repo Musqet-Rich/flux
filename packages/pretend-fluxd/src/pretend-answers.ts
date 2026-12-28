@@ -11,8 +11,10 @@ export interface AnswersFrom {
   log: PretendLog;
   sessions: PretendSessions;
   boxes: BoxPresence[];
-  // Characters in one part.
+  // Bytes in one part.
   partSize: number;
+  // Whether it is told to hold less than anyone has seen.
+  isBehind: boolean;
 }
 
 const pageSize = 50;
@@ -23,7 +25,7 @@ const inParts = <T>(items: readonly T[], size: number): T[][] => {
   const parts: T[][] = [[]];
   let left = size;
   for (const item of items) {
-    const length = JSON.stringify(item).length;
+    const { length } = new TextEncoder().encode(JSON.stringify(item));
     if (length > left && parts.at(-1)?.length !== 0) {
       parts.push([]);
       left = size;
@@ -81,11 +83,12 @@ const withQueue = (
 };
 
 const page = (
-  { log, sessions, partSize }: AnswersFrom,
+  { log, sessions, partSize, isBehind }: AnswersFrom,
   { session, seen: has, before, newer = false }: Requests['session.page']['params'],
 ): Answered<'session.page'> => {
   const seen = log.last();
-  if (Object.entries(has).some(([name, last]) => last > (seen[name] ?? 0))) {
+  const held = isBehind ? {} : seen;
+  if (Object.entries(has).some(([name, last]) => last > (held[name] ?? 0))) {
     return no('behind', 'this box holds less than you have seen');
   }
   if (!sessions.has(session)) return no('not_found', 'there is no such session');

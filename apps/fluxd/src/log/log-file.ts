@@ -15,8 +15,9 @@ export interface LogFile {
   // All or nothing, and once it returns the drive has the data.
   inOneStep: <T>(run: () => T) => T;
   // After a step that took something away for good. SQLite writes over it in the file, but only once
-  // it moves the step there, and the side file has the old text until then. If this fails, the step
-  // still stands, and the next start does it.
+  // it moves the step there, and the side file has the old text until then. If the disk is full or
+  // somebody else is reading the file, the step still stands, and this is tried again after each
+  // later one and at the next start.
   wipe: () => void;
 }
 
@@ -109,7 +110,44 @@ const refuseForeign = (path: string): void => {
   }
 };
 
-const emptySideFile = 'PRAGMA wal_checkpoint(TRUNCATE)';
+interface SideFile {
+  empty: () => void;
+  // If the last try did not do it.
+  tryAgain: () => void;
+}
+
+const sideFile = (db: DatabaseSync): SideFile => {
+  let isDone = true;
+  const empty = (): void => {
+    isDone = false;
+    // No error, only this answer, while another connection reads the file.
+    isDone = numberOf(db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get(), 'busy') === 0;
+  };
+  return {
+    empty,
+    tryAgain: () => {
+      if (isDone) return;
+      try {
+        empty();
+      } catch {
+        // It stays to be done. The step before this is stored all the same.
+      }
+    },
+  };
+};
+
+const inOneStep = <T>(db: DatabaseSync, run: () => T): T => {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    // SQLite has already undone it after some errors, a full disk among them.
+    if (db.isTransaction) db.exec('ROLLBACK');
+    throw error;
+  }
+};
 
 const upgrade = (file: LogFile, all: readonly string[]): void => {
   const from = read(file.db, 'user_version');
@@ -126,6 +164,7 @@ const open = (path: string, all: readonly string[]): LogFile => {
   refuseForeign(path);
   const db = new DatabaseSync(path);
   const statements = new Map<string, StatementSync>();
+  const side = sideFile(db);
   const file: LogFile = {
     db,
     sql: (text) => {
@@ -135,21 +174,12 @@ const open = (path: string, all: readonly string[]): LogFile => {
     },
     inOneStep: (run) =>
       explaining(path, () => {
-        db.exec('BEGIN IMMEDIATE');
-        try {
-          const result = run();
-          db.exec('COMMIT');
-          return result;
-        } catch (error) {
-          // SQLite has already undone it after some errors, a full disk among them.
-          if (db.isTransaction) db.exec('ROLLBACK');
-          throw error;
-        }
+        const result = inOneStep(db, run);
+        side.tryAgain();
+        return result;
       }),
     wipe: () => {
-      explaining(path, () => {
-        db.exec(emptySideFile);
-      });
+      explaining(path, side.empty);
     },
   };
   try {
@@ -160,7 +190,7 @@ const open = (path: string, all: readonly string[]): LogFile => {
        PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1; PRAGMA secure_delete = ON`,
     );
     // It may have been killed before `wipe`.
-    db.exec(emptySideFile);
+    file.wipe();
     upgrade(file, all);
   } catch (error) {
     db.close();

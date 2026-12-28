@@ -159,3 +159,89 @@ test('after a refusal it says so, takes new ones, and asks again after 30 second
   expect(connection.values.now()).toMatchObject({ state: 'failed', code: 'closed' });
   expect(values()).toHaveLength(1);
 });
+
+const answerBoxes = (seam: HandSeam, boxes: object[], more = false): void => {
+  seam.line.answer(seam.line.last('values.list'), { entries: [], boxes }, more);
+};
+
+const other = 'y'.repeat(22);
+const [home, awake, asleep] = [
+  { box, awake: true, last: 9 },
+  { box: other, awake: true, last: 8 },
+  { box: other, awake: false, last: 7 },
+];
+
+test('says which boxes are awake, and hears of each that wakes or goes away', () => {
+  const { seam, connection } = start();
+  const { now, watch } = connection.boxes;
+  expect(now()).toEqual({ state: 'loading', boxes: [], leftOut: 0 });
+  answerBoxes(seam, [home, asleep]);
+  expect(now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 0 });
+  const changed = vi.fn<() => void>();
+  watch(changed);
+  seam.line.live('boxes', awake);
+  expect(now()).toEqual({ state: 'ready', boxes: [home, awake], leftOut: 0 });
+  seam.line.live('boxes', { box: 7 });
+  expect(changed).toHaveBeenCalledOnce();
+  seam.line.events.closed();
+  expect(now()).toEqual({ state: 'catching_up', boxes: [home, awake], leftOut: 0 });
+  vi.advanceTimersByTime(500);
+  seam.line.hello();
+  answerBoxes(seam, [home]);
+  expect(now()).toEqual({ state: 'ready', boxes: [home], leftOut: 0 });
+  connection.close();
+  expect(now()).toEqual({ state: 'failed', code: 'closed', boxes: [home], leftOut: 0 });
+});
+
+test('a box that wakes while the answer is on its way is awake after it, on that line only', () => {
+  const { seam, connection } = start();
+  answerBoxes(seam, [home, asleep], true);
+  seam.line.live('boxes', awake);
+  answerBoxes(seam, []);
+  expect(connection.boxes.now().boxes).toEqual([home, awake]);
+  // Nothing of it is left for the next answer.
+  reconnect(seam);
+  answerBoxes(seam, [home, asleep]);
+  expect(connection.boxes.now().boxes).toEqual([home, asleep]);
+  // It woke, the line broke, and it was gone again before there was another.
+  reconnect(seam);
+  seam.line.live('boxes', awake);
+  reconnect(seam);
+  answerBoxes(seam, [home, asleep]);
+  expect(connection.boxes.now().boxes).toEqual([home, asleep]);
+});
+
+test('a box that makes no sense is left out and counted, and the values stand', () => {
+  const { seam, connection, values } = start();
+  const entries = [send(1, 'queue')];
+  seam.line.answer(seam.line.last('values.list'), { entries, boxes: [home, { box: 7 }] });
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home], leftOut: 1 });
+  expect(values()).toEqual([{ name: 'send', value: 'queue' }]);
+  reconnect(seam);
+  answerBoxes(seam, [home]);
+  expect(connection.boxes.now().leftOut).toBe(0);
+});
+
+test('a good box takes itself off those left out, and a bad one leaves what there was', () => {
+  const { seam, connection } = start();
+  const bad = { ...awake, awake: 'yes' };
+  answerBoxes(seam, [home, bad]);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home], leftOut: 1 });
+  seam.line.live('boxes', asleep);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 0 });
+  seam.line.live('boxes', bad);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 1 });
+  expect(seam.line.asked('values.list')).toHaveLength(1);
+});
+
+test('what comes while the answer is on its way counts as newer, good or bad', () => {
+  const { seam, connection } = start();
+  const bad = { ...awake, awake: 'yes' };
+  seam.line.live('boxes', bad);
+  answerBoxes(seam, [home, asleep]);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, asleep], leftOut: 1 });
+  reconnect(seam);
+  seam.line.live('boxes', awake);
+  answerBoxes(seam, [home, bad]);
+  expect(connection.boxes.now()).toEqual({ state: 'ready', boxes: [home, awake], leftOut: 0 });
+});

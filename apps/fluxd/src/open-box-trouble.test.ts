@@ -3,11 +3,11 @@ import { expect, test } from 'vitest';
 import { tempFolder } from '../test/temp-folder.ts';
 import { troubledStart } from '../test/troubled-start.ts';
 
-// Every step on the disk of a first start, of adding a member and of removing one. In one file, so
+// Every step on the disk of a first start, the log too, of adding a member and of removing one. In one file, so
 // that only a few programs run at a time.
 const upTo = (last: number): number[] => Array.from({ length: last }, (_, at) => at + 1);
-const kills = upTo(28);
-const fulls = upTo(23);
+const kills = upTo(38);
+const fulls = upTo(32);
 
 test.concurrent.for(kills)(
   'killed at step %i on the disk, it starts again',
