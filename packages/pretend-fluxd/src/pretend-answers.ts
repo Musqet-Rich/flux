@@ -1,0 +1,144 @@
+import type { BoxPresence, Entry, FrameError, KnownEntry, Method, Requests } from '@flux/protocol';
+
+import type { LongTexts } from './long-texts.ts';
+import type { PretendLog } from './pretend-log.ts';
+import type { PretendSessions } from './pretend-sessions.ts';
+
+// An answer in one or more parts, or why there is none.
+export type Answered<M extends Method> = { parts: Requests[M]['result'][] } | { error: FrameError };
+
+export interface AnswersFrom {
+  log: PretendLog;
+  sessions: PretendSessions;
+  boxes: BoxPresence[];
+  // Characters in one part.
+  partSize: number;
+}
+
+const pageSize = 50;
+
+const no = (code: string, text: string): { error: FrameError } => ({ error: { code, text } });
+
+const inParts = <T>(items: readonly T[], size: number): T[][] => {
+  const parts: T[][] = [[]];
+  let left = size;
+  for (const item of items) {
+    const length = JSON.stringify(item).length;
+    if (length > left && parts.at(-1)?.length !== 0) {
+      parts.push([]);
+      left = size;
+    }
+    parts.at(-1)?.push(item);
+    left -= length;
+  }
+  return parts;
+};
+
+const textOf = ({ text }: Pick<Entry, 'text'>): string => text;
+
+const list = ({ sessions, partSize }: AnswersFrom): Answered<'sessions.list'> => ({
+  parts: inParts(sessions.rows(), partSize).map((rows) => ({ sessions: rows })),
+});
+
+// Everything in force that is not about a session, but for what notifications are signed with and
+// sent to.
+const values = ({ log, boxes, partSize }: AnswersFrom): Answered<'values.list'> => {
+  const kinds = ['setting', 'box.info', 'account', 'account.state', 'account.using'] as const;
+  const texts = kinds.flatMap((kind) => log.inForce(kind).map((one) => textOf(one)));
+  return {
+    parts: inParts(texts, partSize).map((entries, at) => ({
+      entries,
+      boxes: at === 0 ? boxes : [],
+    })),
+  };
+};
+
+const isMessage = ({ kind }: KnownEntry): boolean => kind === 'msg.user' || kind === 'msg.agent';
+
+// Where the last `pageSize` messages begin. What stands before the first of them, such as how the
+// session was opened, belongs to the page that reaches the start.
+const pageStart = (entries: readonly KnownEntry[]): number => {
+  const messages = entries.flatMap((one, at) => (isMessage(one) ? [at] : []));
+  return messages.length <= pageSize ? 0 : (messages.at(-pageSize) ?? 0);
+};
+
+// The queue as it stands goes beside the entries, unless this is an older page. The two share the
+// size of a part.
+const withQueue = (
+  entries: readonly string[],
+  queue: readonly string[] | undefined,
+  size: number,
+): { entries: string[]; queue?: string[] }[] => {
+  const all = [
+    ...(queue ?? []).map((text) => ({ text, isQueue: true })),
+    ...entries.map((text) => ({ text, isQueue: false })),
+  ];
+  return inParts(all, size).map((part) => {
+    const waiting = part.filter(({ isQueue }) => isQueue).map(({ text }) => text);
+    const rest = part.filter(({ isQueue }) => !isQueue).map(({ text }) => text);
+    return queue === undefined ? { entries: rest } : { entries: rest, queue: waiting };
+  });
+};
+
+const page = (
+  { log, sessions, partSize }: AnswersFrom,
+  { session, seen: has, before, newer = false }: Requests['session.page']['params'],
+): Answered<'session.page'> => {
+  const seen = log.last();
+  if (Object.entries(has).some(([name, last]) => last > (seen[name] ?? 0))) {
+    return no('behind', 'this box holds less than you have seen');
+  }
+  if (!sessions.has(session)) return no('not_found', 'there is no such session');
+  const all = log.ofSession(session);
+  const end = before
+    ? all.findIndex((one) => one.log === before.log && one.seq === before.seq)
+    : all.length;
+  if (end === -1) return no('not_found', 'there is no such entry');
+  const wanted = newer ? all.filter((one) => one.seq > (has[one.log] ?? 0)) : all.slice(0, end);
+  const start = pageStart(wanted);
+  const texts = wanted.slice(start).map((one) => textOf(one));
+  const logs = new Set(all.map((one) => one.log));
+  const ofSession = Object.fromEntries(Object.entries(seen).filter(([name]) => logs.has(name)));
+  const queue = before ? undefined : sessions.waiting(session).map((one) => textOf(one));
+  return {
+    parts: withQueue(texts, queue, partSize).map(({ entries, queue: part }) => ({
+      entries,
+      seen: ofSession,
+      older: start > 0,
+      // Left out as JSON leaves it out.
+      queue: part,
+    })),
+  };
+};
+
+const search = (
+  { log }: AnswersFrom,
+  { text }: Requests['search']['params'],
+): Answered<'search'> => {
+  const wanted = text.toLowerCase();
+  const hits = log.all().flatMap((one) => {
+    if (one.kind !== 'msg.user' && one.kind !== 'msg.agent') return [];
+    if (one.session === undefined || !one.body.text.toLowerCase().includes(wanted)) return [];
+    return [{ session: one.session, place: { log: one.log, seq: one.seq }, text: one.body.text }];
+  });
+  return { parts: [{ hits: hits.slice(-pageSize) }] };
+};
+
+// The next piece, for as long as whoever asks has not got it all.
+const detail = (
+  long: LongTexts,
+  { sort, id, from }: Requests['detail.get']['params'],
+): Answered<'detail.get'> => {
+  const piece = sort === 'text' ? long.piece(id, from) : undefined;
+  return piece === undefined
+    ? no('not_found', 'the pretend box keeps only long texts')
+    : { parts: [piece] };
+};
+
+export const pretendAnswers: {
+  list: typeof list;
+  values: typeof values;
+  page: typeof page;
+  search: typeof search;
+  detail: typeof detail;
+} = { list, values, page, search, detail };

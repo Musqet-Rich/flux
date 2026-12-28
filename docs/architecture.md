@@ -32,6 +32,26 @@ V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd r
 
 The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates TLS. Behind one, set `FLUX3_TRUST_PROXY=1`: the relay then counts its limits by the address the proxy adds to `X-Forwarded-For`. Without it everybody shares one limit.
 
+## The app's connection
+
+`apps/app/src/connection/` has two layers (document 2, section 2.3):
+
+- **`seam.ts`** is all the app knows of how it reaches a box: open (with the boxes to avoid), send a frame, a frame arrived, closed, and one member action. It also says who is in the network. Below it is the real way or `packages/pretend-fluxd`.
+- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result and listed until they are done or dismissed, the list of sessions, the values in force, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
+
+`packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions. It is never in a release.
+
+## The app's screens
+
+`apps/app/src/` beside `connection/`:
+
+- **`list/`** and **`page/`** are plain TypeScript: where a session stands in the inbox (4-session-life, 2.3), the groups and teams, the words on a row, the address, the clock of the box. They hold what outlives a screen, as a `Watched`.
+- **`hooks/useWatched.ts`** is the only way a component listens to a `Watched`.
+- **`ui/`** has the components. They show what they are given. Each session of the list is in an `ItemGuard`, so a fault in one leaves the rest.
+- **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
+
+`choose-seam.ts` picks the way to a box when the app is built. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
+
 ## What exists today
 
 `packages/protocol` has every message definition of 3.0, one reader per message, from untrusted text to a typed value or a named refusal:
@@ -40,11 +60,13 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 - the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
 - the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
 
-An entry that a box does not understand is kept as its text and passed on. The store is not there yet.
+An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The relay is complete. fluxd opens its data folder, says where it is and exits. The app is a page with one line on it.
+The relay is complete. fluxd opens its data folder, says where it is and exits.
+
+The app shows the session list and the title of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has no way to a box yet, so it shows one line.
 
 In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
 
@@ -59,3 +81,12 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
 `src/agent/claude/` is the only place that knows Claude Code. It runs the person's own installed `claude` and exchanges JSON lines with it. `start-claude.ts` is the one way to start it, always with the sign-in, server address and proxy that were agreed to held against a repo's settings. What it relies on that Anthropic does not document is in `undocumented.ts`. `claude-agent.ts` is what the session runner gets: it keeps the promises of `agent.ts` for one running process, with `claude-stream.ts` turning what Claude says into events. `claude-history.ts` reads which messages it has read, and keeps its histories from being cleaned up. `find-sign-ins.ts` lists all that would change who pays or where messages go; whatever is held back unasked is in that list. It looks in managed settings too (`managed-places.ts` says where): nothing outranks those, so with anything in them that was not agreed to, no session starts. `sign-in-status.ts` asks the installed `claude` which account is signed in, with all else held back, so that a stray key cannot hide it. That is asked before every turn; `agreed-source.ts` is the second check, on what Claude says at the start of a turn, and one that uses another sign-in is stopped. What Claude is started with can hold a proxy's password, so it goes through `starting/` in the data folder, open to the user only and emptied at fluxd's start. `check-claude.ts` tries the installed program as nobody, in an empty folder, to see that it does what Flux needs, and `tested-versions.ts` holds the versions this release was tested with. `test/contract/scenarios.ts` lists what Flux relies on: every test run plays it from recordings in `test/fixtures/claude/`, and `node test/contract/claude.ts <program>` runs the same list with a real Claude Code and can record it again. `test/contract/sign-in-names.ts` compares the names Flux knows with those in the installed program.
+
+`src/log/log-store.ts` is the only way to the log: write entries, take those of other boxes, read the values in force and the pages of a session. The file has two sorts of table:
+
+- `entries`, the exact texts, and `clocks`, how far each box's clock is off. A step in `log-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
+- `d_...`, everything worked out from the entries: which count, what is in force. It is thrown away and made again after every change of fluxd's version. Change these tables freely.
+
+`src/log/copier.ts` keeps the logs of connected boxes the same: which logs each has, pages of what is lacking, new entries as they are written. It only takes and gives messages; whoever holds the connections passes them on, and minds silence and the wait. `asking.ts` knows what each connected box holds, and asks for what is lacking. `test/net.ts` joins boxes without a network. `clean-up.ts` erases deleted sessions, and what a box that joins must leave behind; who calls it first deletes what the session has outside the log. `about.ts` finds the commands that go with a session, `damage.ts` the entries that the disk has spoilt, and `log-page.ts` reads a log for another box.
+
+fluxd does not open the log yet.

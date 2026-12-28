@@ -1,0 +1,203 @@
+import type { QueueItem, SessionState, TopicData } from '@flux/protocol';
+
+import type { Clock } from './clocks.ts';
+import { freshState } from './fresh-state.ts';
+import { network } from './network.ts';
+import type { Draft } from './pretend-log.ts';
+import { pretendReply } from './pretend-reply.ts';
+import type { PretendSessions } from './pretend-sessions.ts';
+import { PretendTurn } from './pretend-turn.ts';
+
+export interface RunnerParts {
+  sessions: PretendSessions;
+  clock: Clock;
+  // Milliseconds between two things a turn does.
+  pace: number;
+  // In one go, and tells every app.
+  write: (drafts: readonly Draft[]) => void;
+  stream: (data: TopicData['stream']) => void;
+  tool: (data: TopicData['tool']) => void;
+}
+
+type Told = Pick<QueueItem, 'id' | 'mode' | 'message'>;
+
+// Runs the sessions of the boxes that are awake (4-session-life, 3.2 to 3.4). What only makes
+// entries gives them back, so that they are written in one go with the result of the command.
+export class PretendRunner {
+  readonly #parts: RunnerParts;
+  readonly #turns = new Map<string, PretendTurn>();
+
+  constructor(parts: RunnerParts) {
+    this.#parts = parts;
+  }
+
+  turn(session: string): PretendTurn | undefined {
+    return this.#turns.get(session);
+  }
+
+  // Changes the state, and keeps the rest of it as it was.
+  state(session: string, change: Partial<SessionState>): Draft {
+    const before = this.#parts.sessions.state(session) ?? freshState;
+    const since = change.run === before.run ? before.since : this.#parts.clock.now();
+    const body = { ...before, ...change, since: change.run === undefined ? before.since : since };
+    return { ...this.#owned(session), kind: 'session.state', body };
+  }
+
+  // A message from the operator. It also lets go of what was held (3.4).
+  tell(session: string, { id, mode, message }: Told): Draft[] {
+    const item: QueueItem = {
+      id,
+      from: 'operator',
+      mode,
+      status: 'waiting',
+      turn: null,
+      reports: null,
+      message: message ?? null,
+    };
+    return [
+      ...this.#freed(session),
+      ...(mode === 'steer' ? this.now(session, item) : [this.item(session, item)]),
+    ];
+  }
+
+  // "Send now". It becomes a steer and keeps its place, so an older steer still goes before it (3.3).
+  // On a held message it lets go of all that was held (3.4).
+  sendNow(session: string, item: QueueItem): Draft[] {
+    return [...this.#freed(session), ...this.now(session, item)];
+  }
+
+  // As a steer: into the turn that runs, or among the steers for the next one.
+  now(session: string, item: QueueItem): Draft[] {
+    const turn = this.#turns.get(session);
+    if (turn?.takesSteers() !== true) {
+      return [this.item(session, { ...item, mode: 'steer', status: 'waiting' })];
+    }
+    turn.steer(item);
+    return this.#given(session, { ...item, mode: 'steer' }, turn.id);
+  }
+
+  item(session: string, body: QueueItem): Draft {
+    return { ...this.#owned(session), kind: 'queue', body };
+  }
+
+  // Starts a turn with the first message that waits, if none runs. All other steers that wait go
+  // into it at once, in order, so that no later one can get before them (4-session-life, 3.3).
+  next(session: string): void {
+    const { clock, pace, stream, tool, write } = this.#parts;
+    const [first, ...rest] = this.#queued(session, 'waiting');
+    if (first === undefined || this.#turns.has(session)) return;
+    const steers = rest.filter(({ mode }) => mode === 'steer');
+    const id = crypto.randomUUID();
+    const reply = pretendReply(first.message?.text ?? '');
+    write([
+      ...this.#given(session, first, id),
+      this.state(session, {
+        run: 'working',
+        why: null,
+        doing: 'turn',
+        turn: { id, openedBy: 'message', ended: null, how: null },
+      }),
+      ...steers.flatMap((item) => this.#given(session, item, id)),
+    ]);
+    const turn = new PretendTurn({
+      session,
+      id,
+      reply,
+      clock,
+      pace,
+      events: {
+        stream,
+        tool,
+        said: (text) => {
+          write([{ ...this.#owned(session), kind: 'msg.agent', body: { turn: id, text } }]);
+        },
+        over: () => {
+          write(this.#ended(session, turn, 'finished', reply.why));
+          this.next(session);
+        },
+      },
+    });
+    turn.read.push(first.id);
+    for (const item of steers) turn.steer(item);
+    this.#turns.set(session, turn);
+  }
+
+  // Holds the queue at once and ends the turn, if one runs, as soon as the agent has let go of it.
+  // `then` is written in one go with its end.
+  stop(session: string, then: Draft[] = []): Draft[] {
+    const held = this.#queued(session, 'waiting').map((item) =>
+      this.item(session, { ...item, status: 'held' }),
+    );
+    const turn = this.#turns.get(session);
+    if (turn?.takesSteers() !== true) return held;
+    const unread = turn.stop();
+    const { clock, pace, write } = this.#parts;
+    clock.after(pace, () => {
+      // Back to the front, and held as well unless somebody has written since.
+      const status = this.#queued(session, 'waiting').length > 0 ? 'waiting' : 'held';
+      write([
+        ...this.#ended(session, turn, 'stopped', null),
+        ...unread.map((item) => this.item(session, { ...item, mode: 'steer', status, turn: null })),
+        ...then,
+      ]);
+      this.next(session);
+    });
+    return [this.state(session, { doing: 'stop' }), ...held];
+  }
+
+  // The owner stops what is deleted, and bringing it back does not start it (1-log, 3.7).
+  deleted(session: string): void {
+    if (this.#parts.sessions.isDeleted(session)) this.#parts.write(this.stop(session));
+  }
+
+  #freed(session: string): Draft[] {
+    return this.#queued(session, 'held').map((item) =>
+      this.item(session, { ...item, status: 'waiting' }),
+    );
+  }
+
+  #queued(session: string, status: QueueItem['status']): QueueItem[] {
+    return this.#parts.sessions.queue(session).filter((item) => item.status === status);
+  }
+
+  #given(session: string, item: QueueItem, turn: string): Draft[] {
+    const { id, from, message } = item;
+    const { text = '', attachments = null, whole = null } = message ?? {};
+    return [
+      this.item(session, { ...item, status: 'given', turn, message: null }),
+      {
+        ...this.#owned(session),
+        kind: 'msg.user',
+        body: { id, from, turn, text, attachments, whole },
+      },
+    ];
+  }
+
+  #ended(
+    session: string,
+    { id, read, tools }: PretendTurn,
+    how: 'finished' | 'stopped',
+    why: 'question' | null,
+  ): Draft[] {
+    this.#turns.delete(session);
+    const ended = this.#parts.clock.now();
+    const { account } = network;
+    return [
+      {
+        ...this.#owned(session),
+        kind: 'turn.ended',
+        body: { turn: id, how, read: [...read], account, tools, files: 0 },
+      },
+      this.state(session, {
+        run: why === null ? 'finished' : 'needs_you',
+        why,
+        doing: 'none',
+        turn: { id, openedBy: 'message', ended, how },
+      }),
+    ];
+  }
+
+  #owned(session: string): { session: string; box: string; term: number } {
+    return { session, ...this.#parts.sessions.owner(session) };
+  }
+}

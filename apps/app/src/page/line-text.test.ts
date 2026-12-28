@@ -1,0 +1,55 @@
+import { expect, test } from 'vitest';
+
+import { madeRow } from '../../test/made-row.ts';
+import type { LineState } from '../connection/connection.ts';
+import type { SessionsView } from '../connection/session-list.ts';
+import { lineText } from './line-text.ts';
+import { missingText } from './missing-text.ts';
+
+const ready: LineState = { state: 'ready', box: 'b', version: '3', features: [], ahead: 0 };
+const loading: SessionsView = { state: 'loading', sessions: [] };
+const rows = [madeRow('one')];
+
+test('while connecting and loading the list says so, without a banner', () => {
+  expect(lineText({ state: 'connecting' }, loading)).toEqual({
+    list: 'Connecting to your boxes.',
+  });
+  expect(lineText(ready, loading)).toEqual({ list: 'Loading your sessions.' });
+  expect(lineText(ready, { state: 'ready', sessions: [] })).toEqual({ list: 'No sessions yet.' });
+  expect(lineText(ready, { state: 'ready', sessions: rows })).toEqual({});
+});
+
+test('away: a banner with a way to try now, and the rows stay without a word', () => {
+  const away = lineText({ state: 'away' }, { state: 'catching_up', sessions: rows });
+  expect(away.banner).toMatchObject({ canTry: true });
+  expect(away.banner?.text).toContain('Disconnected');
+  expect(away.list).toBeUndefined();
+  expect(lineText({ state: 'away' }, loading).list).toContain('once a box can be reached');
+});
+
+test('refused: names the version and what to do', () => {
+  const { banner } = lineText({ state: 'refused', version: '3.0.0-rc.2' }, loading);
+  expect(banner?.canTry).toBe(false);
+  expect(banner?.text).toContain('3.0.0-rc.2');
+  expect(banner?.text).toContain('Update Flux on the box');
+  expect(lineText({ state: 'closed' }, loading).banner?.text).toContain('Reload');
+});
+
+test('a list that failed says why, and that old rows may be old', () => {
+  const failed: SessionsView = { state: 'failed', code: 'bad_answer', sessions: [] };
+  expect(lineText(ready, failed).list).toContain('(bad_answer)');
+  expect(lineText(ready, failed).list).not.toContain('old');
+  expect(lineText(ready, { ...failed, sessions: rows }).list).toContain('may be old');
+  // Without a line there is something else to say.
+  expect(lineText({ state: 'away' }, { ...failed, sessions: rows }).list).toBeUndefined();
+});
+
+test('that a session is not there is said once the whole list is, and not before', () => {
+  const gone = 'This session is not in your list.';
+  expect(missingText(ready, { state: 'ready', sessions: rows })).toBe(gone);
+  expect(missingText({ state: 'connecting' }, loading)).toBe('Connecting to your boxes.');
+  expect(missingText(ready, loading)).toBe('Loading your sessions.');
+  expect(missingText(ready, { state: 'catching_up', sessions: rows })).toBe(
+    'Loading your sessions.',
+  );
+});
