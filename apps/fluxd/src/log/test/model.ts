@@ -70,50 +70,21 @@ const erase = ({ broughtBack, erased }: Desk, one: Machine): void => {
 // Those with a higher number happen more often.
 type Deeds = Record<string, [often: number, deed: Deed]>;
 
-const writing = (desk: Desk): Deeds => ({
-  setting: [
-    2,
-    (one) => {
-      deeds.setting(desk, one);
-    },
-  ],
-  create: [
-    2,
-    (one) => {
-      deeds.create(desk, one);
-    },
-  ],
-  speak: [
-    6,
-    (one) => {
-      deeds.speak(desk, one);
-    },
-  ],
-  takeOver: [
-    2,
-    (one) => {
-      deeds.takeOver(desk, one);
-    },
-  ],
-  command: [
-    1,
-    (one, session) => {
-      deeds.command(desk, one, session);
-    },
-  ],
-  mark: [
-    1,
-    (one, session) => {
-      deeds.mark(desk, one, session);
-    },
-  ],
-  remove: [
-    1,
-    (one, session) => {
-      deeds.remove(desk, one, session);
-    },
-  ],
-});
+// Those that are not here happen as seldom as a kill.
+const mostly: Record<string, number> = { setting: 2, create: 2, speak: 6, takeOver: 2, queue: 3 };
+
+const writing = (desk: Desk): Deeds =>
+  Object.fromEntries(
+    Object.entries(deeds).map(([name, deed]): [string, Deeds[string]] => [
+      name,
+      [
+        mostly[name] ?? 1,
+        (one, session) => {
+          deed(desk, one, session);
+        },
+      ],
+    ]),
+  );
 
 const connecting = ({ dice, next, network: all }: Desk): Deeds => ({
   connect: [

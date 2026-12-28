@@ -44,6 +44,8 @@ test.each([
 
     for (const one of members) {
       expect(compare.wrong(one, all.written)).toEqual([]);
+      const { said, byHand } = compare.openCommands(one);
+      expect(said).toEqual(byHand);
       one.store.close();
       one.reopen('3.0.1');
       expect(compare.workedOut(one)).toEqual(first?.workedOut);

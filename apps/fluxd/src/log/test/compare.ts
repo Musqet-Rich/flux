@@ -53,9 +53,31 @@ const wrong = (one: Machine, written: ReadonlyMap<string, string>): string[] =>
     return text === written.get(place) && !isGone ? [] : [place];
   });
 
+// The ids of the commands that have no end in the entries, and of those that the box says are open.
+const openCommands = (one: Machine): { byHand: string[]; said: string[] } => {
+  const all = Object.values(entries(one)).flatMap((text) => {
+    const reading = entry.read(text);
+    if (!reading.ok || reading.value.type === 'hole') return [];
+    return entryKinds.understands(reading.value) ? [reading.value] : [];
+  });
+  const ended = new Set(
+    all.flatMap(({ kind, body }) =>
+      kind === 'command.result' && body.state !== 'started' ? [body.id] : [],
+    ),
+  );
+  const asked = all.flatMap(({ kind, body }) => (kind === 'command' ? [body.id] : []));
+  return {
+    byHand: asked.filter((id) => !ended.has(id)).toSorted(),
+    said: one.store
+      .openCommands()
+      .map(({ body }) => body.id)
+      .toSorted(),
+  };
+};
+
 const areCaughtUp = (members: readonly Machine[]): boolean =>
   members.every((one) =>
     members.every((other) => one === other || one.copier.isCaughtUp(other.id)),
   );
 
-export const compare = { workedOut, entries, wrong, areCaughtUp };
+export const compare = { workedOut, entries, wrong, openCommands, areCaughtUp };

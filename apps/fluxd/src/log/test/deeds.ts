@@ -50,12 +50,20 @@ const ownerOf = (one: Machine, session: string): { box: string; term: number } =
     : { box: owner.body.box, term: owner.term };
 };
 
-const speak = ({ dice, sessions, next }: Story, one: Machine): void => {
+const pickOwn = (
+  { dice, sessions }: Story,
+  one: Machine,
+): { session: string; term: number } | undefined => {
   const own = sessions.filter((session) => ownerOf(one, session).box === one.id);
-  if (own.length === 0) return;
+  if (own.length === 0) return undefined;
   const session = dice.pick(own);
-  const { term } = ownerOf(one, session);
-  const at = { session, term };
+  return { session, term: ownerOf(one, session).term };
+};
+
+const speak = (story: Story, one: Machine): void => {
+  const { next } = story;
+  const at = pickOwn(story, one);
+  if (at === undefined) return;
   const state = { run: 'finished', doing: 'none', folder: next('/') };
   one.write(
     { kind: 'msg.agent', ...at, body: { turn: 't', text: next('text') } },
@@ -89,6 +97,34 @@ const command = ({ next }: Story, one: Machine, session: string): void => {
   );
 };
 
+// One that is not done yet, and the answer of whoever knows of such a one.
+const ask = ({ dice, next }: Story, one: Machine, session: string): void => {
+  const by = `app:${logs.boxId('app')}`;
+  const until = one.clock() + 7 * day;
+  const to = dice.pick([session, ids.boxOf(session)]);
+  one.write({ kind: 'command', body: { id: next('open'), to, name: 'x', args: {}, by, until } });
+};
+
+const answer = ({ dice }: Story, one: Machine): void => {
+  const open = one.store.openCommands();
+  if (open.length === 0) return;
+  const state = dice.pick(['started', 'done', 'failed']);
+  one.write({ kind: 'command.result', body: { id: dice.pick(open).body.id, state } });
+};
+
+// A new message in the queue, or what became of one that waits there.
+const queue = (story: Story, one: Machine): void => {
+  const { dice, next } = story;
+  const at = pickOwn(story, one);
+  if (at === undefined) return;
+  const [id, status] = dice.pick([
+    [next('message'), dice.pick(['waiting', 'held'])],
+    ...one.store.queue(at.session).map(({ body }) => [body.id, dice.pick(['held', 'given'])]),
+  ] as [string, string][]);
+  const mode = dice.pick(['queue', 'steer']);
+  one.write({ kind: 'queue', ...at, body: { id, from: 'operator', mode, status } });
+};
+
 const mark = ({ next }: Story, one: Machine, session: string): void => {
   one.write({ kind: 'session.mark', session, body: { name: 'title', value: next('title') } });
 };
@@ -97,4 +133,15 @@ const remove = (_story: Story, one: Machine, session: string): void => {
   one.write({ kind: 'session.deleted', session, body: { deleted: true } });
 };
 
-export const deeds = { setting, create, speak, takeOver, command, mark, remove };
+export const deeds = {
+  setting,
+  create,
+  speak,
+  takeOver,
+  command,
+  ask,
+  answer,
+  queue,
+  mark,
+  remove,
+};
