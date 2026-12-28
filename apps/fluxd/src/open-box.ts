@@ -19,8 +19,13 @@ export interface Box {
   close: () => void;
 }
 
-// This box, with its key and its members. The folder is one from `openDataFolder`.
-export const openBox = async (folder: string, now: () => number = Date.now): Promise<Box> => {
+// This box, with its key and its members. The folder is one from `openDataFolder`. `warn` says a
+// sentence to the operator.
+export const openBox = async (
+  folder: string,
+  now: () => number = Date.now,
+  warn: (sentence: string) => void = () => {},
+): Promise<Box> => {
   const release = holdFolder(folder);
   let file: MembersFile | undefined;
   const close = (): void => {
@@ -31,7 +36,7 @@ export const openBox = async (folder: string, now: () => number = Date.now): Pro
     const path = join(folder, 'members.db');
     file = membersFile(path);
     const { id, pair } = await findKey(folder, file, now());
-    return { id, pair, members: await members(file, id, path, now), close };
+    return { id, pair, members: await members(file, id, path, now, warn), close };
   } catch (error) {
     close();
     if (error instanceof StartError) throw error;

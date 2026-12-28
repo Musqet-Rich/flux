@@ -73,15 +73,9 @@ test('who was approved at this box stays so if somebody removes the box', () => 
   expect(who.of('a')).toBe('served');
 });
 
-test.each<[MemberType, MemberType, MemberType]>([
-  ['full', 'limited', 'limited'],
-  ['app', 'limited', 'limited'],
-  ['full', 'app', 'app'],
-  ['full', 'full', 'full'],
-])('added as %s and as %s it is %s', (one, other, least) => {
-  const adds = [add('a', self, { type: one }), add('a', 'b', { type: other })];
-  expect(judge(adds).members[0]?.type).toBe(least);
-  expect(judge(adds.toReversed()).members[0]?.type).toBe(least);
+test('the type stored first is the one it has', () => {
+  const adds = [add('a', self, { type: 'app' }), add('a', 'b'), add('a', 'c', { type: 'limited' })];
+  expect(judge(adds).members[0]?.type).toBe('app');
 });
 
 test('a full box is or was one, also when it is refused', () => {

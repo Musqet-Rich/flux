@@ -1,5 +1,8 @@
 import type { KeptMemberRecord } from '@flux/protocol';
 
+import type { OneType } from './one-type.ts';
+import { oneType } from './one-type.ts';
+import type { ReadMemberRecord } from './read-record.ts';
 import type { Claim, MemberList } from './standings.ts';
 import { standings } from './standings.ts';
 
@@ -10,12 +13,11 @@ export interface Brought {
   // The member on whose connection they came.
   from: string;
   // Each `add` with an id that goes with its key.
-  records: readonly KeptMemberRecord[];
+  records: readonly ReadMemberRecord[];
 }
 
-export interface Weighed {
-  // New, and from members that are believed.
-  records: KeptMemberRecord[];
+// The records are new, and from members that are believed.
+export interface Weighed extends OneType {
   // New, from the others.
   claims: Claim[];
 }
@@ -53,7 +55,7 @@ export const weigh = (self: string, list: MemberList, brought: readonly Brought[
   const texts = new Map(
     heard
       .filter((one) => isBelieved(one))
-      .flatMap(({ records }) => records.map((one) => [one.text, one])),
+      .flatMap(({ from, records }) => records.map((one) => [one.text, { from, one }])),
   );
   for (const { text } of list.records) texts.delete(text);
   const claims = new Map(
@@ -64,5 +66,5 @@ export const weigh = (self: string, list: MemberList, brought: readonly Brought[
       ),
   );
   for (const { by, of } of list.claims) claims.delete(`${by} ${of}`);
-  return { records: [...texts.values()], claims: [...claims.values()] };
+  return { ...oneType(list.records, [...texts.values()]), claims: [...claims.values()] };
 };

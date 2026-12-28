@@ -1,8 +1,10 @@
 import type { KeptMemberRecord, MemberType } from '@flux/protocol';
 
+import type { ReadMemberRecord } from './read-record.ts';
+
 // Who is served (3-security, 2.4), worked out from what is stored. No network and no clock in here.
 
-export interface HeardRecord extends KeptMemberRecord {
+export interface HeardRecord extends ReadMemberRecord {
   // When this box first got it, by its own clock. The time in a record is for its writer to choose.
   heard: number;
 }
@@ -29,6 +31,7 @@ export type Standing = 'stranger' | 'removed' | 'dispute' | 'unanswered' | 'serv
 export interface Member {
   id: string;
   key: string;
+  // The one stored first. `oneType` lets no other in.
   type: MemberType;
   // A label for people, as it came. It decides nothing.
   name?: string;
@@ -49,11 +52,6 @@ export interface Standings {
 }
 
 type Add = Extract<KeptMemberRecord['record'], { kind: 'add' }> & { heard: number };
-
-// Of two types the one that may do less counts (3-security, 2.1).
-const power: Record<MemberType, number> = { limited: 0, app: 1, full: 2 };
-const leastOf = (adds: readonly Add[], first: Add): MemberType =>
-  adds.reduce((least, { type }) => (power[type] < power[least] ? type : least), first.type);
 
 // The newest name. Of two with one time always the same, in whatever order they came.
 const nameOf = (adds: readonly Add[]): string | undefined => {
@@ -104,7 +102,7 @@ export const standings = (self: string, { records, claims }: MemberList): Standi
       {
         id,
         key: first.key,
-        type: leastOf(adds, first),
+        type: first.type,
         ...(name === undefined ? {} : { name }),
         through,
         heard: first.heard,

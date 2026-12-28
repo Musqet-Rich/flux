@@ -1,16 +1,17 @@
 import type { KeptMemberRecord } from '@flux/protocol';
-import { memberRecord } from '@flux/protocol';
 
 import type { NewMember } from './add-record.ts';
-import { addRecord } from './add-record.ts';
 import { DamagedListError } from './damaged-list-error.ts';
 import type { Kept } from './list-keeper.ts';
 import { listKeeper } from './list-keeper.ts';
 import type { MembersFile } from './members-file.ts';
-import { NotAMemberError } from './not-a-member-error.ts';
+import { otherTypeWarner } from './other-type-warner.ts';
+import { ownRecords } from './own-records.ts';
+import type { ReadMemberRecord } from './read-record.ts';
 import { readRecord } from './read-record.ts';
 import type { Member, MemberList, Standing, Standings } from './standings.ts';
 import { standings } from './standings.ts';
+import type { Brought } from './weigh.ts';
 import { weigh } from './weigh.ts';
 
 // The members of the network as this box knows them (3-security, 2.4). Whoever has this list open
@@ -33,9 +34,11 @@ export interface Members {
   // as it comes. Gives the records that are new and count, to be passed on. Who is served may be
   // different afterwards, also if it throws a `NotStoredError`: that has what to pass on then.
   take: (brought: readonly { from: string; texts: readonly unknown[] }[]) => Promise<string[]>;
-  // The operator approved it at this box, or said "keep". Gives the record, to be passed on. It
-  // brings nobody back who was removed.
+  // The operator approved it at this box. Gives the record, to be passed on. It brings nobody back
+  // who was removed, and changes no type: that is an `OtherTypeError`.
   add: (member: NewMember) => Promise<string>;
+  // The operator said "keep". Gives the record, to be passed on.
+  keep: (id: string) => string;
   // The operator removed it at this box. That settles what it claimed about others.
   remove: (id: string) => string;
   close: () => void;
@@ -53,10 +56,13 @@ const load = async (file: MembersFile, path: string): Promise<MemberList> => {
   return { records, claims: stored.claims };
 };
 
-const readBrought = async (texts: readonly unknown[]): Promise<KeptMemberRecord[]> => {
-  const records = await Promise.all(texts.map((text) => readRecord(text)));
-  return records.filter((one) => one !== undefined);
-};
+const readBrought = (brought: Parameters<Members['take']>[0]): Promise<Brought[]> =>
+  Promise.all(
+    brought.map(async ({ from, texts }) => {
+      const records = await Promise.all(texts.map((text) => readRecord(text)));
+      return { from, records: records.filter((one) => one !== undefined) };
+    }),
+  );
 
 // A limited member gets the full boxes and what was removed, and no more (3-security, 2.4).
 const isForLimited = ({ record }: KeptMemberRecord, who: Standings): boolean =>
@@ -72,21 +78,17 @@ const partFor = (id: string, list: MemberList, who: Standings): ListPart => {
   return { records, heard: Object.fromEntries(who.members.map((one) => [one.id, one.heard])) };
 };
 
-const removeRecord = (id: string, time: number): KeptMemberRecord => {
-  const reading = memberRecord(JSON.stringify({ kind: 'remove', id, time }));
-  if (!reading.ok || reading.value.record.kind !== 'remove') throw new NotAMemberError();
-  return reading.value;
-};
-
 // `self` is this box. `path` is only for what an error says.
 export const members = async (
   file: MembersFile,
   self: string,
   path: string,
   now: () => number = Date.now,
+  warn: (sentence: string) => void = () => {},
 ): Promise<Members> => {
   const { list, change } = listKeeper(file, await load(file, path));
   let who = standings(self, list());
+  const say = otherTypeWarner(warn);
   const store = (more: Kept): void => {
     try {
       change(more);
@@ -94,34 +96,32 @@ export const members = async (
       who = standings(self, list());
     }
   };
+  const write = (record: ReadMemberRecord, settled: readonly string[] = []): string => {
+    store({ records: [{ ...record, heard: now() }], claims: [], settled });
+    return record.text;
+  };
   return {
     standing: (id) => who.of(id),
     all: () => who.members,
     isFull: (id) => who.isFull(id),
     listFor: (id) => partFor(id, list(), who),
     take: async (brought) => {
-      const read = await Promise.all(
-        brought.map(async ({ from, texts }) => ({ from, records: await readBrought(texts) })),
-      );
+      const read = await readBrought(brought);
       // From here on nothing is waited for, so it is judged by the list as it is now.
       const heard = now();
-      const { records, claims } = weigh(self, list(), read);
+      const { records, claims, ignored } = weigh(self, list(), read);
+      say(ignored);
       // Also if nothing is new: a removal that did not fit on the disk before is tried again.
       store({ records: records.map((one) => ({ ...one, heard })), claims, settled: [] });
       return records.map(({ text }) => text);
     },
     add: async (member) => {
-      const record = await addRecord(member, self, now());
-      store({ records: [{ ...record, heard: now() }], claims: [], settled: [] });
-      return record.text;
+      const record = await ownRecords.add(member, self, now());
+      ownRecords.refuseOtherType(record, list(), self);
+      return write(record);
     },
-    remove: (id) => {
-      // Not this box at itself: what is kept is written here (3-security, 3.3).
-      if (id === self) throw new NotAMemberError();
-      const record = removeRecord(id, now());
-      store({ records: [{ ...record, heard: now() }], claims: [], settled: [id] });
-      return record.text;
-    },
+    keep: (id) => write(ownRecords.keep(id, list(), self, now())),
+    remove: (id) => write(ownRecords.remove(id, self, now()), [id]),
     close: () => {
       file.close();
     },
