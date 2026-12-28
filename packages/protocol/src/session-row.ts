@@ -8,10 +8,6 @@ import { networkBodies } from './network-bodies.ts';
 import type { SessionState } from './session-state.ts';
 import { sessionState } from './session-state.ts';
 
-// One line of the session list (1-log, 3.3). It holds facts, and the app works out from them
-// whether a session is settled, snoozed or needs someone (4-session-life, 2.3), as that changes
-// with the clock.
-
 // The stamp of the entry in force for each value that can be set, as `value.set` asks for it. Left
 // out if nobody has set it: a title that is still the one the session was opened with has none.
 // One that was set and taken back has a stamp, though the row then shows no value.
@@ -24,6 +20,9 @@ export interface RowStamps {
   deleted?: number | undefined;
 }
 
+// One line of the session list (1-log, 3.3). It holds facts, and the app works out from them
+// whether a session is settled, snoozed or needs someone (4-session-life, 2.3), as that changes
+// with the clock.
 export interface SessionRow {
   session: string;
   agent: string;
@@ -42,7 +41,7 @@ export interface SessionRow {
   active: number;
   // When it was deleted, if it still can be brought back.
   deleted?: number | null | undefined;
-  // Left out if nothing in it has been set.
+  // Left out only if nothing in it has ever been set. A change without a stamp is then right.
   stamps?: RowStamps | undefined;
 }
 

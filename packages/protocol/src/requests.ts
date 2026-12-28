@@ -28,8 +28,9 @@ export interface Requests {
   'log.have': { params: { logs: Held }; result: { logs: Held } };
   // Oldest first, from the one after `after`. Holes are in it like entries.
   'log.page': { params: { log: string; after: number }; result: { entries: string[] } };
-  // Always whole, in parts. Asked once per connection: after that, changed rows come by the topic
-  // `session`, and no app works a row out from entries.
+  // Always whole, in parts. Asked on every new connection, and once a day on one that stays, as
+  // nothing tells of a row that has left the list. Changed rows come by the topic `session`, and no
+  // app works a row out from entries. One that came before the answer is older than the answer.
   'sessions.list': { params: Record<string, unknown>; result: { sessions: SessionRow[] } };
   // What is in force and not about a session: settings, accounts and how they stand, and what each
   // box is and can do. Each is the exact entry, so it has the stamp that `value.set` asks for. Then
@@ -40,7 +41,7 @@ export interface Requests {
   };
   // The newest 50, the 50 before a place, or everything new since `seen`. The app sends what it
   // has seen, and a box that holds less answers `behind`. Without `before` it also opens the session
-  // on this connection.
+  // on this connection, from the moment the box gets it. An error opens nothing.
   'session.page': {
     params: {
       session: string;
@@ -51,13 +52,16 @@ export interface Requests {
     // `older`: there are more than these, either way. With `newer` there is then more than a page of
     // new ones, and the app drops the session and loads its end (1-log, 3.3).
     // `queue`: the exact `queue` entry in force of each message that waits or is held, in the order
-    // they will run: steers first, then by the first entry each ever had. Always there without
-    // `before`, empty or not, and left out with it. These are never put among `entries`, as the page
-    // before begins at the first of those. In parts, both lists go on where the last part stopped.
+    // they will run: steers first, then by the first entry each ever had. Changes come by the topic
+    // of that name. Always there without `before`, empty or not, and left out with it. An answer
+    // that lacks it without `before` is a bad one. The app has to see to that, as `isResult` is not
+    // given the question. `entries` stays one unbroken stretch, whose first is where the page before
+    // begins: a waiting message inside it is in both, and one outside it only in `queue`. In parts,
+    // both lists go on where the last part stopped.
     result: { entries: string[]; seen: Held; older: boolean; queue?: string[] | undefined };
   };
-  // The app has closed the session, and gets no more `stream` and `tool` of it on this connection.
-  // One that is not open is fine.
+  // The app has closed the session, and gets no more `queue`, `stream` and `tool` of it on this
+  // connection. It counts for a page that is still being answered too. One that is not open is fine.
   'session.leave': { params: { session: string }; result: Record<string, unknown> };
   search: {
     params: { text: string };
@@ -66,6 +70,10 @@ export interface Requests {
   // The bytes from `from` on, as base64url, and the size of the whole. One part per question, never
   // with `more` in the frame: the app asks again from where it is until it has `size`, also after a
   // break. An answer with `more`, or with no data before `size` is reached, is a bad one.
+  //
+  // If `size` is not what it was, or `from` is past it, this is another thing than before, and the
+  // app starts again from 0. A pack is never made anew under an id that was given out. What a box
+  // does not have whole yet, or no longer, is `not_found`, and the app drops the parts it has.
   'detail.get': {
     params: { sort: 'tools' | 'text' | 'attachment' | 'pack'; id: string; from: number };
     result: { data: string; size: number };

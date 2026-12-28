@@ -154,6 +154,32 @@
         "active": 5
       },
       "good": false
+    },
+    {
+      "name": "a queue in its new order",
+      "of": "queue",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "ids": ["m2", "m1"]
+      },
+      "good": true
+    },
+    {
+      "name": "a queue that is empty",
+      "of": "queue",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "ids": []
+      },
+      "good": true
+    },
+    {
+      "name": "a queue without its list",
+      "of": "queue",
+      "value": {
+        "session": "boxA-boxA_boxA-boxA_01-s1"
+      },
+      "good": false
     }
   ]
 }

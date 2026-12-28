@@ -1395,6 +1395,18 @@
       "bad": {
         "session": ["boxA-boxA_boxA-boxA_01", null]
       }
+    },
+    {
+      "reader": "topic",
+      "of": "queue",
+      "good": {
+        "session": "boxA-boxA_boxA-boxA_01-s1",
+        "ids": ["m1"]
+      },
+      "bad": {
+        "session": ["boxA-boxA_boxA-boxA_01", null],
+        "ids": ["m1", ["a b"], [5], null]
+      }
     }
   ]
 }
