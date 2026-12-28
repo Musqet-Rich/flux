@@ -55,8 +55,6 @@ test('the end is at 0, and older ones are asked for two screens ahead', () => {
   expect(scrollPlace.isNearStart({ scrollTop: 0, scrollHeight: 500, clientHeight: 500 })).toBe(
     true,
   );
-  expect(scrollPlace.kept(-400, 100, 60)).toBe(-440);
-  expect(scrollPlace.kept(-10, 0, 50)).toBe(0);
 });
 
 test('says why there are no messages, or no newer ones', () => {

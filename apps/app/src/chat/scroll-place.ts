@@ -17,13 +17,12 @@ const isAtEnd = ({ scrollTop }: Pick<ScrollBox, 'scrollTop'>): boolean => scroll
 const isNearStart = ({ scrollTop, scrollHeight, clientHeight }: ScrollBox): boolean =>
   scrollHeight - clientHeight + scrollTop < 2 * clientHeight;
 
-// Where to scroll to when what is being read has moved from `before` to `after`, so that it is
-// where it was.
-const kept = (scrollTop: number, before: number, after: number): number =>
-  Math.min(0, scrollTop + after - before);
+// As far up as it goes, but for a rounding.
+const isAtStart = ({ scrollTop, scrollHeight, clientHeight }: ScrollBox): boolean =>
+  scrollHeight - clientHeight + scrollTop < 1;
 
 export const scrollPlace: {
   isAtEnd: typeof isAtEnd;
   isNearStart: typeof isNearStart;
-  kept: typeof kept;
-} = { isAtEnd, isNearStart, kept };
+  isAtStart: typeof isAtStart;
+} = { isAtEnd, isNearStart, isAtStart };

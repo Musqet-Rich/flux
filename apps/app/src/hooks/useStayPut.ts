@@ -1,9 +1,10 @@
 import type { RefObject } from 'react';
 import { useEffect } from 'react';
 
+import { jumpKeys } from '../page/jump-keys.ts';
 import { stayPut } from '../page/stay-put.ts';
 
-// `stayPut` for as long as both are on the page.
+// `stayPut` and `jumpKeys` for as long as both are on the page.
 export const useStayPut = (
   box: RefObject<HTMLElement | null>,
   column: RefObject<HTMLElement | null>,
@@ -16,4 +17,5 @@ export const useStayPut = (
         : stayPut(box.current, column.current, nearStart),
     [box, column, nearStart],
   );
+  useEffect(() => (box.current === null ? undefined : jumpKeys(box.current)), [box]);
 };
