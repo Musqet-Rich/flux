@@ -27,6 +27,7 @@ V2 and V3 run on one machine and share nothing. These are V3's defaults. fluxd r
 | ------------------------------------------------ | ---------- | ------------------------- | --------- |
 | data folder                                      | `~/.fluxd` | `FLUXD_DATA`              | `~/.flux` |
 | relay port                                       | 8797       | `FLUX3_RELAY_PORT`        | 8787      |
+| relay that fluxd uses, if none is set            | Flux's own | `FLUXD_RELAY`             |           |
 | fluxd port, for direct connections between boxes | 8798       | not built yet             | none      |
 | app dev server                                   | 5183       | `apps/app/vite.config.ts` | 5173      |
 
@@ -66,7 +67,7 @@ An entry that a box does not understand is kept as its text and passed on.
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The relay is complete. fluxd opens its data folder, says where it is and exits.
+The relay is complete. `fluxd` opens its data folder and runs until SIGINT or SIGTERM, and takes the commands typed at its terminal. It connects to nothing yet, so nobody can use a link of `fluxd pair` yet.
 
 The app shows the session list and the chat of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`, which goes to `dist-demo/` and never where a release is packed from. A release has no way to a box yet, so it shows one line.
 
@@ -76,11 +77,16 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 
 - `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
-- `fluxd.lock`, always empty.
+- `fluxd.lock`, always empty;
+- `terminal.sock`, at which the commands `fluxd pair`, `fluxd members` and `fluxd members remove` reach the fluxd that runs. The folder and the socket are open to this user only, and a folder of another user is refused.
 
 `src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 
 `src/pairing/pairing-desk.ts` takes the connections of strangers while a pairing is open. `pairing.ts` is one pairing from its link to its end: it closes, asks the operator and lets in, and `openPairing` in the protocol package counts and checks. Neither knows a network.
+
+`src/terminal/` has the commands. `terminal-client.ts` is all that runs where one is typed: it shows what fluxd says and sends the line typed after a question. `terminal-server.ts` takes it in, and each command is a file of its own. When the program at the terminal ends, its command does too. What asks a question begins only at a real terminal, never with a pipe.
+
+`src/relays.ts` picks the relay, for the link and for the connection: the setting `relays`, else `FLUXD_RELAY`, for a first box that has no app yet to set it with, else Flux's own. Tests and trials set `FLUXD_RELAY` to an address on the same machine.
 
 `src/connection/` is this box's room at the relay. `relay-line.ts` keeps one connection open and tries again when it ends, `relay-socket.ts` is one such connection, and `room.ts` is all that the rest knows of it. `front-door.ts` has everybody who calls, and `guest-line.ts` is one of them from its hello to its end: who is not a served member gets no further. Whether a member is served is asked again after everything that is waited for. The relay is not trusted: whatever it sends, or does not send, costs a connection at most. What answers a member is given to `front-door.ts` as `serve`, and there is nothing to give yet, so fluxd does not start it.
 

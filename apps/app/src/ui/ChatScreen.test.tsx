@@ -204,8 +204,9 @@ test('a send does what the setting says', () => {
   expect(commands(one)).toMatchObject([{ args: { mode: 'steer' } }]);
   one.box(() => {
     one.seam.line.entries(madeValue(30, 'setting', { name: 'send', value: 'queue' }));
-    one.parts.actions.send(open, 'x', one.parts.mode.now());
+    one.parts.drafts.of(open).set('x');
   });
+  one.click('Send');
   expect(commands(one)[1]).toMatchObject({ args: { mode: 'queue' } });
 });
 

@@ -4,6 +4,7 @@ import { expect, test, vi } from 'vitest';
 
 import { added, person } from '../test/people.ts';
 import { filesIn, tempFolder } from '../test/temp-folder.ts';
+import { whenListIsFull } from '../test/when-list-is-full.ts';
 import { openBox } from './open-box.ts';
 import { StartError } from './start-error.ts';
 
@@ -152,4 +153,15 @@ test('nothing is printed about the key', async () => {
   const spies = said.map((name) => vi.spyOn(console, name));
   await start(await tempFolder());
   for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+});
+
+test('without room for the member list, it says that fluxd cannot start, and later it can', async () => {
+  const folder = await tempFolder();
+  await whenListIsFull(async () => {
+    await expect(openBox(folder)).rejects.toMatchObject({
+      name: 'StartError',
+      message: expect.stringMatching(/^fluxd cannot start, as the disk is full/u) as string,
+    });
+  });
+  expect(await start(folder)).toHaveLength(22);
 });
