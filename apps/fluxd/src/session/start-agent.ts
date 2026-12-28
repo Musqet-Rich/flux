@@ -1,0 +1,39 @@
+import type { AgentEvent, AgentSession } from '../agent/agent.ts';
+import type { SessionLog } from './session-log.ts';
+import { sessionNames } from './session-names.ts';
+import type { AgentHere, SessionParts } from './session-parts.ts';
+import { settingOf } from './setting-of.ts';
+
+export interface StartedAgent {
+  readonly process: AgentSession;
+  // It has no history of this session.
+  readonly isNew: boolean;
+}
+
+// Starts the agent of a session as the log says, and goes on with its history if it has one.
+export const startAgent = async (
+  parts: Pick<SessionParts, 'log' | 'reposFolder' | 'signIn'>,
+  { agent, ownModel }: AgentHere,
+  session: SessionLog,
+  onEvent: (event: AgentEvent) => void,
+): Promise<StartedAgent> => {
+  const { log, reposFolder } = parts;
+  const name = session.created()?.agent ?? '';
+  const state = session.state();
+  const signIn = parts.signIn();
+  const effort = state?.effort ?? settingOf(log, { sort: 'effort', of: name });
+  const compactAt = settingOf(log, { sort: 'compact-at' });
+  const place = { ...signIn, session: sessionNames.forAgent(session.session) };
+  const history = await agent.history(place);
+  const process = await agent.start({
+    ...place,
+    folder: state?.folder ?? reposFolder,
+    resume: history !== undefined,
+    model: state?.model ?? settingOf(log, { sort: 'model', of: name }) ?? ownModel,
+    ...(effort !== null && { effort }),
+    ...(compactAt !== null && { compactAt }),
+    permission: 'allow-all',
+    onEvent,
+  });
+  return { process, isNew: history === undefined };
+};
