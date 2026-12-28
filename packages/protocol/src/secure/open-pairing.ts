@@ -85,11 +85,13 @@ export const openPairing = (own: KeyPair, now: () => number = Date.now): OpenPai
       return undefined;
     }
     const result = await caller.answer(own);
+    // Or it would come out after the box has closed all the others.
+    if (ended() !== undefined) return undefined;
     answered.add(result);
     return result;
   };
   const check = async (from: Answered, text: string): Promise<Candidate | undefined> => {
-    if (!answered.has(from) || tries >= mostTries) return undefined;
+    if (ended() !== undefined || !answered.has(from) || tries >= mostTries) return undefined;
     // Before anything is awaited here too.
     tries += 1;
     const found = await read(from, text, { secret, box: own.publicKey });
