@@ -163,7 +163,7 @@ Text that could not be stored may be missing from the chat. The box page warns w
 
 ### 3.6 Clocks
 
-`time` is shown as written. On connecting, boxes compare clocks. Each box remembers the difference and corrects by it every time that another box wrote: end times, `out until`, snoozes, the 7 days. A time from a box it has never met is taken as written. Order and winners come from `term` and `stamp`.
+`time` is shown as written. On connecting, boxes compare clocks. Each box remembers the difference (one of less than a second from before is ignored, as a hello takes a moment) and corrects by it every time that another box wrote: end times, `out until`, snoozes, the 7 days. A time from a box it has never met is taken as written. Order and winners come from `term` and `stamp`.
 
 A fast clock pulls every box's `stamp` ahead, which only makes a change by a box that is offline at the time more likely to lose.
 

@@ -56,13 +56,15 @@ export type Taken = 'taken' | 'held' | 'gap' | 'own' | 'not_allowed' | Refusal;
 
 type OfKind<K extends EntryKind> = Extract<KnownEntry, { kind: K }>;
 
-export interface LogStore extends Clocks, CleanUp, Holding, Reads {
+export interface LogStore extends Omit<Clocks, 'met'>, CleanUp, Holding, Reads {
   // The log this fluxd writes. A new one each time, so a number is never used twice, whatever
   // backup the file came from (1-log, 3.4).
   //
   // Write `box.info` first. How its logs begin tells which of two logs of a box is the older one,
   // and that entry is never erased.
   log: string;
+  // See `Clocks`.
+  met: (box: string, theirs: number) => void;
   // All of these belong together: all are stored, or none.
   append: (drafts: readonly Draft[]) => Entry[];
   // Entries of other logs as they came, and holes. One that is refused does not stop the rest. One
@@ -78,7 +80,8 @@ export interface LogStore extends Clocks, CleanUp, Holding, Reads {
   membersChanged: () => void;
   // Calls after each step that changed something, once it is stored, with what may read differently
   // now: also what came by copying. It may name more than has changed. A listener must not throw, or
-  // whoever wrote takes the step for undone. Gives what ends it.
+  // whoever wrote takes the step for undone. If one of them writes, the others hear of that before
+  // they hear of the step it answers. Gives what ends it.
   watch: (listener: (change: Change) => void) => () => void;
   close: () => void;
 }
@@ -140,6 +143,11 @@ export const logStore = (options: LogOptions): LogStore => {
     ...holds,
     ...read,
     log,
+    met: (other, theirs) => {
+      telling(() => {
+        if (clock.met(other, theirs)) known.clockChanged(other);
+      });
+    },
     append: (drafts) => telling(() => append(drafts)),
     take: (texts, isAllowed) => telling(() => take(texts, isAllowed)),
     toErase: clean.toErase,

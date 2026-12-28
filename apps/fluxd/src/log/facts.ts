@@ -13,9 +13,6 @@ import { owners } from './owners.ts';
 import type { Versions } from './versions.ts';
 import { versions } from './versions.ts';
 
-// What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
-// in force. It depends on the entries alone, not on the order in which they came: an entry that
-// changes how others count judges those again. So a rebuild gives what was there before.
 // What may read differently than before.
 export interface Change {
   sessions: Set<string>;
@@ -23,6 +20,9 @@ export interface Change {
   kinds: Set<string>;
 }
 
+// What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
+// in force. It depends on the entries alone, not on the order in which they came: an entry that
+// changes how others count judges those again. So a rebuild gives what was there before.
 export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   about: About['of'];
   // To be called once for each entry, in the step that stores it.
@@ -38,6 +38,8 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   bringUpToDate: (version: string) => void;
   // The same whatever was there, for a step that is already open.
   rebuild: (version: string) => void;
+  // The clock of a box is not what it was taken for, so when its sessions were active is not either.
+  clockChanged: (box: string) => void;
   // Since the last call. After a step that was undone it names what did not change too.
   changes: () => Change;
 }
@@ -197,15 +199,36 @@ const forget = (desk: Desk, session: string, places: readonly Place[]): void => 
   }
 };
 
-const isUpToDate = ({ file: { sql }, isFull }: Desk, version: string): boolean =>
+const isMadeBy = ({ file: { sql } }: Desk, version: string): boolean =>
   sql("SELECT 1 FROM sqlite_schema WHERE name = 'd_made_by'").get() !== undefined &&
-  sql('SELECT version FROM d_made_by').get()?.['version'] === version &&
-  sql('SELECT box, is_full FROM d_writers')
+  sql('SELECT version FROM d_made_by').get()?.['version'] === version;
+
+const isUpToDate = (desk: Desk, version: string): boolean =>
+  isMadeBy(desk, version) &&
+  desk.file
+    .sql('SELECT box, is_full FROM d_writers')
     .all()
-    .every((row) => bit(isFull(String(row['box']))) === row['is_full']);
+    .every((row) => bit(desk.isFull(String(row['box']))) === row['is_full']);
+
+// It may not come back, as if its writer is a limited member now.
+const nameSessions = ({ file: { sql }, changed }: Desk): void => {
+  const rows = sql('SELECT DISTINCT session FROM d_facts WHERE session IS NOT NULL').all();
+  for (const { session } of rows) changed.sessions.add(String(session));
+};
+
+const nameSessionsOf = ({ file: { sql }, changed }: Desk, writer: string): void => {
+  // `/` is the sign after `.`, so this is every log of the box.
+  const rows = sql(
+    `SELECT DISTINCT session FROM d_facts
+     WHERE log > ?1 || '.' AND log < ?1 || '/' AND session IS NOT NULL`,
+  ).all(writer);
+  for (const { session } of rows) changed.sessions.add(String(session));
+};
 
 const rebuild = (desk: Desk, version: string): void => {
   const { db, sql } = desk.file;
+  // Another version may have had other tables, and then nobody listens yet.
+  if (isMadeBy(desk, version)) nameSessions(desk);
   // By name, as another version of fluxd may have had other tables.
   const old = sql(
     "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'd!_%' ESCAPE '!'",
@@ -252,6 +275,9 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     },
     rebuild: (version) => {
       rebuild(desk, version);
+    },
+    clockChanged: (writer) => {
+      nameSessionsOf(desk, writer);
     },
     changes: () => {
       const { changed } = desk;

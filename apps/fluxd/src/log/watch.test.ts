@@ -89,6 +89,36 @@ test('erasing, and a member of another type, are told', () => {
   expect(sessions).toHaveBeenCalledWith([session]);
 });
 
+test('a session is named also if nothing of it is left, as its writer is a limited member now', () => {
+  let isFull = true;
+  store.close();
+  store = world.open({ isFull: () => isFull });
+  const theirs = logs.session('b');
+  logs.give(store, logs.writer('a').text('note', { text: 'x' }, { session: theirs, term: 1 }));
+  const sessions = vi.fn<(names: string[]) => void>();
+  store.watch((change) => {
+    sessions([...change.sessions]);
+  });
+  isFull = false;
+  store.membersChanged();
+  expect(store.page({ session: theirs, seen: {} })).toMatchObject({ entries: [] });
+  expect(sessions).toHaveBeenCalledWith([theirs]);
+});
+
+test('if the clock of a box is not what it was taken for, its sessions are told', () => {
+  const [a, b] = [logs.writer('a'), logs.writer('b')];
+  logs.give(store, a.text('msg.agent', { turn: 't', text: 'x' }, { ...at, time: 5000 }));
+  logs.give(store, b.text('note', { text: 'x' }, { ...at, session: other }));
+  logs.give(store, a.text('setting', { name: 'send', value: 'queue' }));
+  seen.length = 0;
+  store.met(logs.boxId('a'), now + 3000);
+  expect(store.activity(session).active).toBe(2000);
+  expect(seen).toEqual([{ sessions: [session], kinds: [] }]);
+  // As at each new connection.
+  store.met(logs.boxId('a'), now + 3010);
+  expect(seen).toHaveLength(1);
+});
+
 test('what was worked out at the start is not told, nor is a step without entries', () => {
   store.append([{ kind: 'note', session: logs.session('me'), term: 1, body: { text: 'x' } }]);
   store.close();
