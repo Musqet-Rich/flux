@@ -66,7 +66,12 @@ test('a limited member counts for itself and the sessions opened on it, and for 
     expect(store.values(kind)).toEqual([]);
   // Nor is it seen in a session that is not its own.
   logs.give(store, l.text('note', { text: 'hello' }, inSession), l.text('poll', {}, inSession));
-  expect(store.page({ session, seen: {} })).toEqual({ entries: [], seen: {}, older: false });
+  expect(store.page({ session, seen: {} })).toEqual({
+    entries: [],
+    queue: [],
+    seen: {},
+    older: false,
+  });
 });
 
 test('a limited member opens no session in the name of another box', () => {

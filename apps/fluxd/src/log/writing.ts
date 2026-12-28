@@ -1,0 +1,108 @@
+import type { Entry, Hole } from '@flux/protocol';
+import { carryOver, entry, entryKinds, stamps } from '@flux/protocol';
+
+import { damage } from './damage.ts';
+import { EntryRefusedError } from './entry-refused-error.ts';
+import type { Facts } from './facts.ts';
+import { holding } from './holding.ts';
+import type { LogFile } from './log-file.ts';
+import type { Draft, LogStore, Taken } from './log-store.ts';
+
+// How entries get into the log: those this box writes, and those of others as they came.
+
+interface Place {
+  file: LogFile;
+  known: Facts;
+  // The log this fluxd writes.
+  log: string;
+  version: string;
+  now: () => number;
+}
+
+const store = ({ sql }: LogFile, { log, seq, text }: Entry | Hole): void => {
+  sql('INSERT INTO entries (log, seq, text) VALUES (?, ?, ?)').run(log, seq, text);
+};
+
+// Read back before it is stored: an entry that a reader refuses would stop every other box at that
+// number of this log for good.
+const makeEntry = (fields: Omit<Entry, 'type' | 'text'>): Entry => {
+  const { log, seq, stamp, time, kind, session, term, body } = fields;
+  const reading = entry.read(JSON.stringify({ log, seq, stamp, time, kind, session, term, body }));
+  if (!reading.ok) throw new EntryRefusedError(kind, reading.refusal);
+  if (reading.value.type === 'hole') throw new EntryRefusedError(kind, 'bad_shape');
+  return reading.value;
+};
+
+// The body to write in place of `first`, with what the version before it has and it lacks.
+const carried = (before: unknown, { body, understands }: Draft): unknown =>
+  understands === undefined
+    ? carryOver.intoChanged(before, body)
+    : carryOver.intoNew(before, body, understands);
+
+const write = (file: LogFile, known: Facts, draft: Draft, log: string, time: number): Entry => {
+  const { kind, session, term, body } = draft;
+  const seq = holding(file).last(log) + 1;
+  const stamp = stamps.next(time, known.highestStamp());
+  const first = makeEntry({ log, seq, stamp, time, kind, session, term, body });
+  // A box writes its own `box.info` afresh (2-messages-versions, 2.1 item 11).
+  const before = kind === 'box.info' ? undefined : known.replacedBy(first);
+  const whole =
+    before === undefined ? first : makeEntry({ ...first, body: carried(before.body, draft) });
+  if (!entryKinds.understands(whole)) throw new EntryRefusedError(kind, 'senseless');
+  store(file, whole);
+  known.add(whole);
+  return whole;
+};
+
+const take = (
+  file: LogFile,
+  known: Facts,
+  text: unknown,
+  ownLog: string,
+  isAllowed: (log: string) => boolean,
+): Taken | 'healed' => {
+  const reading = entry.read(text);
+  if (!reading.ok) return reading.refusal;
+  const { value } = reading;
+  if (!isAllowed(value.log)) return 'not_allowed';
+  if (value.log === ownLog) return 'own';
+  const last = holding(file).last(value.log);
+  if (damage(file).isAt(value)) {
+    file
+      .sql('UPDATE entries SET text = ? WHERE log = ? AND seq = ?')
+      .run(value.text, value.log, value.seq);
+    return 'healed';
+  }
+  if (value.seq <= last) return 'held';
+  if (value.seq > last + 1) return 'gap';
+  store(file, value);
+  if (value.type === 'entry') known.add(value);
+  return 'taken';
+};
+
+const takeAll = (
+  file: LogFile,
+  known: Facts,
+  version: string,
+  takeOne: (text: unknown) => Taken | 'healed',
+  texts: readonly unknown[],
+): Taken[] =>
+  file.inOneStep(() => {
+    const taken = texts.map((text) => takeOne(text));
+    // So rare that it may take its time: what hangs on an entry in the middle of a log can be a lot.
+    if (taken.includes('healed')) known.rebuild(version);
+    return taken.map((one) => (one === 'healed' ? 'taken' : one));
+  });
+
+export const writing = ({
+  file,
+  known,
+  log,
+  version,
+  now,
+}: Place): Pick<LogStore, 'append' | 'take'> => ({
+  append: (drafts) =>
+    file.inOneStep(() => drafts.map((draft) => write(file, known, draft, log, now()))),
+  take: (texts, isAllowed = () => true) =>
+    takeAll(file, known, version, (text) => take(file, known, text, log, isAllowed), texts),
+});
