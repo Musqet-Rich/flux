@@ -1,5 +1,4 @@
 // What the tests need of the made-up network of the pretend fluxd. Not a test itself.
-import type { Requests } from '@flux/protocol';
 import { commands } from '@flux/protocol';
 
 import type { Connection } from '../src/connection/connection.ts';
@@ -14,11 +13,8 @@ export const long = ({ sessions }: SessionsView): string => {
 };
 
 // Opens a session on the first box that is awake. Gives back how to learn its id once it is open.
-export const newSession = (
-  connection: Connection,
-  { boxes }: Requests['values.list']['result'],
-): (() => string) => {
-  const home = boxes.find(({ awake }) => awake);
+export const newSession = (connection: Connection): (() => string) => {
+  const home = connection.boxes.now().boxes.find(({ awake }) => awake);
   if (home === undefined) throw new Error('every box is asleep');
   const message = { text: 'Hello there' };
   const args = { agent: 'claude', title: 'New', message };

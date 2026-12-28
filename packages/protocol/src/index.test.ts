@@ -27,6 +27,7 @@ test('exports exactly the public names', () => {
     'openPairing',
     'pairingLink',
     'protocolVersion',
+    'rcFormat',
     'readJson',
     'relayMessage',
     'requests',

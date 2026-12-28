@@ -30,11 +30,13 @@ export interface Requests {
   'log.page': { params: { log: string; after: number }; result: { entries: string[] } };
   // Always whole, in parts. Asked on every new connection, and once a day on one that stays, as
   // nothing tells of a row that has left the list. Changed rows come by the topic `session`, and no
-  // app works a row out from entries. One that came before the answer is older than the answer.
+  // app works a row out from entries. One that came before the answer is older than the answer. A row
+  // that makes no sense is left out by whoever reads it, and does not spoil the rest (`readResult`).
   'sessions.list': { params: Record<string, unknown>; result: { sessions: SessionRow[] } };
   // What is in force and not about a session: settings, accounts and how they stand, and what each
   // box is and can do. Each is the exact entry, so it has the stamp that `value.set` asks for. Then
-  // new ones come by the topic `entries`, and changes in `boxes` by the topic of that name.
+  // new ones come by the topic `entries`, and changes in `boxes` by the topic of that name. One of
+  // `boxes` that makes no sense is left out like a row of `sessions.list`.
   'values.list': {
     params: Record<string, unknown>;
     result: { entries: string[]; boxes: BoxPresence[] };
@@ -232,9 +234,39 @@ const isParams = <M extends Method>(method: M, value: unknown): value is Request
 const isResult = <M extends Method>(method: M, value: unknown): value is Requests[M]['result'] =>
   results[method](value);
 
+export interface ReadResult<M extends Method> {
+  result: Requests[M]['result'];
+  // The rows that were left out, as they made no sense.
+  leftOut: readonly unknown[];
+}
+
+// The lists of rows in which a bad one is left out.
+const rowsOf = new Map<Method, { field: string; isRow: (row: unknown) => boolean }>([
+  ['sessions.list', { field: 'sessions', isRow: sessionRow }],
+  ['values.list', { field: 'boxes', isRow: boxPresence }],
+]);
+
+const withoutBadRows = (method: Method, value: unknown): { value: unknown; leftOut: unknown[] } => {
+  const rows = rowsOf.get(method);
+  if (rows === undefined || !isRecord(value)) return { value, leftOut: [] };
+  const all = value[rows.field];
+  if (!Array.isArray(all)) return { value, leftOut: [] };
+  const good = all.filter((row) => rows.isRow(row));
+  const leftOut = all.filter((row) => !rows.isRow(row));
+  return { value: { ...value, [rows.field]: good }, leftOut };
+};
+
+// An answer as an app takes it: the same as `isResult`, but one bad row does not cost it the whole
+// list of sessions, or all values because of one of `boxes`. Nothing if the answer makes no sense.
+const readResult = <M extends Method>(method: M, value: unknown): ReadResult<M> | undefined => {
+  const { value: result, leftOut } = withoutBadRows(method, value);
+  return isResult(method, result) ? { result, leftOut } : undefined;
+};
+
 export const requests: {
   all: readonly string[];
   has: typeof has;
   isParams: typeof isParams;
   isResult: typeof isResult;
-} = { all: Object.keys(params), has, isParams, isResult };
+  readResult: typeof readResult;
+} = { all: Object.keys(params), has, isParams, isResult, readResult };

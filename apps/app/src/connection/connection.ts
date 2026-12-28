@@ -1,5 +1,5 @@
 import type { Frame, Requests, Topic, TopicData } from '@flux/protocol';
-import { entryKinds, topics } from '@flux/protocol';
+import { entryKinds, rcFormat, topics } from '@flux/protocol';
 
 import { Asker } from './asker.ts';
 import type { ListedCommand } from './commander.ts';
@@ -12,7 +12,7 @@ import { readEntries } from './read-entries.ts';
 import type { Line, LineEvents, Member, MemberAction, Seam } from './seam.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
-import type { ValuesView } from './value-list.ts';
+import type { BoxesView, ValuesView } from './value-list.ts';
 import { ValueList } from './value-list.ts';
 import { wholeDetail } from './whole-detail.ts';
 
@@ -33,11 +33,9 @@ export type LineState =
 
 export interface ConnectionOptions {
   version: string;
-  // Only before 3.0.0.
-  rcFormat?: number | undefined;
 }
 
-type Read = 'values.list' | 'search';
+type Read = 'search';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
 const patience = 15_000;
@@ -69,7 +67,7 @@ export class Connection implements Watched<LineState> {
   readonly members: Watched<readonly Member[]> | undefined;
   readonly changeMembers: ((action: MemberAction) => Promise<void>) | undefined;
 
-  constructor(seam: Seam, { version, rcFormat }: ConnectionOptions) {
+  constructor(seam: Seam, { version }: ConnectionOptions) {
     this.#seam = seam;
     this.members = seam.members;
     this.changeMembers = seam.changeMembers;
@@ -78,7 +76,7 @@ export class Connection implements Watched<LineState> {
       version,
       features: [],
       clock: Date.now(),
-      ...(rcFormat === undefined ? {} : { rcFormat }),
+      rcFormat,
     });
     this.#open();
   }
@@ -91,6 +89,9 @@ export class Connection implements Watched<LineState> {
 
   // The settings, accounts and boxes' own words in force, kept up to date.
   readonly values: Watched<ValuesView> = this.#values.view;
+
+  // Which boxes are awake, kept up to date.
+  readonly boxes: Watched<BoxesView> = this.#values.boxes;
 
   // Every command that is not done, from whichever screen it was given, until it is dismissed.
   readonly commands: Watched<readonly ListedCommand[]> = this.#commander.list.view;
@@ -146,8 +147,7 @@ export class Connection implements Watched<LineState> {
     };
   };
 
-  // What a box says unasked. Some is missed while there is no line, so whoever keeps the
-  // boxes asks for them again each time the state becomes `ready`.
+  // What a box says unasked. Some is missed while there is no line.
   readonly hear = <K extends Topic>(
     topic: K,
     heard: (data: TopicData[K]) => void,
@@ -221,8 +221,8 @@ export class Connection implements Watched<LineState> {
     }
   }
 
-  #greeted(line: Line, { version, features, clock, rcFormat }: Of<'hello'>): void {
-    if (rcFormat !== this.#hello().rcFormat) {
+  #greeted(line: Line, { version, features, clock, rcFormat: theirs }: Of<'hello'>): void {
+    if (theirs !== rcFormat) {
       this.#line = undefined;
       line.close();
       const box = line.box();
@@ -266,7 +266,8 @@ export class Connection implements Watched<LineState> {
   // What nobody here understands is ignored (2-messages-versions, 2.6).
   #live({ topic, data }: Of<'live'>): void {
     if (topic === 'entries' && topics.understands(topic, data)) this.#entries(data.entries);
-    if (topic === 'session' && topics.understands(topic, data)) this.#list.row(data);
+    if (topic === 'session') this.#list.live(data);
+    if (topic === 'boxes') this.#values.box(data);
     if (topic === 'queue' && topics.understands(topic, data)) {
       for (const session of this.#sessions) session.queue(data);
     }

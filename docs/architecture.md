@@ -37,9 +37,9 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 `apps/app/src/connection/` has two layers (document 2, section 2.3):
 
 - **`seam.ts`** is all the app knows of how it reaches a box: open (with the boxes to avoid), send a frame, a frame arrived, closed, and one member action. It also says who is in the network. Below it is the real way or `packages/pretend-fluxd`.
-- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result and listed until they are done or dismissed, the list of sessions, the values in force, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
+- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result and listed until they are done or dismissed, the list of sessions, the values in force, which boxes are awake, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
 
-`packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions. It is never in a release.
+`packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions, and lines that break, go silent or slow down on request. It is never in a release. Its `sharedChecks` say, frame by frame, what the design promises an app; they run against it now and against the real fluxd once there is one.
 
 ## The app's screens
 
@@ -58,7 +58,8 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 - the frozen shapes (document 2, section 2.1): `relay-message`, `guest-frame`, `handshake-hello`, `pairing-link`, `door-message`, `member-record`, `entry`, `features`, `carry-over`;
 - the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
-- the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
+- the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`;
+- `rc-format`: the number both ends of a release candidate send, and refuse each other over if it differs (document 2, section 3.5).
 
 An entry that a box does not understand is kept as its text and passed on.
 

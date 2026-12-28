@@ -64,6 +64,16 @@ export class PretendTurn {
     return !this.#isStopping;
   }
 
+  // While its box sleeps.
+  pause(): void {
+    this.#callOff();
+  }
+
+  resume(): void {
+    if (this.#isStopping) return;
+    this.#callOff = this.#parts.clock.after(this.#parts.pace, this.#next);
+  }
+
   // The agent reads it when it is done with what it is doing (4-session-life, 3.3).
   steer(item: QueueItem): void {
     this.#unread.push(item);
@@ -103,7 +113,7 @@ export class PretendTurn {
     }
     if (step.do === 'tool') this.#useTool(step);
     else this.#say(step.text);
-    this.#callOff = this.#parts.clock.after(this.#parts.pace, this.#next);
+    this.resume();
   };
 
   #useTool({ name, title }: Extract<Step, { do: 'tool' }>): void {

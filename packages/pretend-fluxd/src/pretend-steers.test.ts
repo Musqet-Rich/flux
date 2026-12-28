@@ -17,7 +17,7 @@ test('a steer is read once, whenever in the turn it comes', () => {
     say(app, 'First');
     app.clock.pass(at * 25);
     const steer = say(app, 'And this');
-    app.clock.pass(20_000);
+    app.clock.pass(4000);
     const read = app.bodies('turn.ended').flatMap((one) => one.read);
     expect(read.filter((id) => id === steer)).toHaveLength(1);
     expect(app.row(director).queued).toBe(0);

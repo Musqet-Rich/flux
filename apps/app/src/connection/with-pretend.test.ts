@@ -21,9 +21,7 @@ const start = async (): Promise<{ connection: Connection; cut: () => void }> => 
 };
 
 const opened = async (connection: Connection): Promise<string> => {
-  const values = connection.ask('values.list', {});
-  await vi.advanceTimersByTimeAsync(20);
-  const open = newSession(connection, await values);
+  const open = newSession(connection);
   await vi.advanceTimersByTimeAsync(50);
   return open();
 };

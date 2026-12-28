@@ -10,10 +10,11 @@ import type {
   Topic,
   TopicData,
 } from '@flux/protocol';
-import { entry, entryKinds, requests, topics } from '@flux/protocol';
+import { entry, entryKinds, rcFormat, requests, topics } from '@flux/protocol';
 
 import type { ManualClock, OpenLine, PretendFluxd, PretendOptions } from '../src/index.ts';
 import { clocks, pretendFluxd } from '../src/index.ts';
+import { network } from '../src/network.ts';
 
 type Answer = Extract<Frame, { type: 'res' }>;
 
@@ -33,6 +34,10 @@ export const readAll = (texts: readonly string[]): KnownEntry[] =>
     return reading.value;
   });
 
+// The session that is at work from the start. What comes live of it is left out here, so that a test
+// sees what it did itself.
+const atWork = `${network.harbour}-search`;
+
 export class TestApp {
   readonly clock: ManualClock = clocks.manual(1_800_000_000_000);
   readonly box: PretendFluxd;
@@ -45,13 +50,20 @@ export class TestApp {
     this.box = pretendFluxd({ clock: this.clock, pace: 10, ...options });
     this.line = this.box.open({
       frame: (frame) => {
-        this.frames.push(frame);
+        if (frame.type !== 'live' || !JSON.stringify(frame).includes(atWork))
+          this.frames.push(frame);
       },
       closed: () => {
         this.closed += 1;
       },
     });
-    this.line.send({ type: 'hello', version: '3.0.0', features: [], clock: this.clock.now() });
+    this.line.send({
+      type: 'hello',
+      version: '3.0.0',
+      features: [],
+      clock: this.clock.now(),
+      rcFormat,
+    });
     this.clock.pass(0);
   }
 
