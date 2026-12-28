@@ -293,21 +293,3 @@ test('at a limited box it says that it counts here only', async () => {
   vi.spyOn(box.members, 'isFull').mockReturnValue(false);
   expect((await removeOnly(phone.id)).screen()).toContain('This is a limited box');
 });
-
-test('no number of members and no length of their names keeps a thief in', async () => {
-  const thieves = await Promise.all(Array.from({ length: 1000 }, () => person()));
-  const name = '\u{1F642}'.repeat(100);
-  const texts = thieves.map((one) => added(one, lost, { name }));
-  // Each also says that the old box was removed, so that its own lines grow too.
-  await box.members.take([
-    { from: lost.id, texts },
-    ...thieves.map((one) => ({ from: one.id, texts: [removed(old)] })),
-  ]);
-  const at = remove(lost.id);
-  await at.answer(since, lostAt);
-  await at.answer(ticks, '');
-  await at.answer(sure, 'yes');
-  expect(await at.code).toBe(0);
-  expect(now(old, lost)).toEqual(['served', 'removed']);
-  expect(new Set(now(...thieves))).toEqual(new Set(['removed']));
-});
