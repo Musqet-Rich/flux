@@ -10,27 +10,32 @@ import { inboxPlaces } from '../list/inbox-places.ts';
 import type { BoxClock } from './box-clock.ts';
 import { boxClock } from './box-clock.ts';
 import type { Screen } from './screen-of.ts';
+import { sendMode } from './send-mode.ts';
 
 // All that lives as long as the page does and not as long as a screen.
-export interface AppParts extends Screen {
+export interface AppParts extends Omit<Screen, 'lastMode'> {
   connection: Connection;
   clock: BoxClock;
   places: InboxPlaces;
   chat: Chat;
   drafts: Drafts;
+  // What a normal send does.
+  mode: ReturnType<typeof sendMode>;
   actions: ChatActions;
 }
 
-export const appParts = (connection: Connection, screen: Screen): AppParts => {
+export const appParts = (connection: Connection, { lastMode, ...screen }: Screen): AppParts => {
   const clock = boxClock(connection);
   const written = drafts();
+  const chat = openChat(connection, screen.navigation);
   return {
     ...screen,
     connection,
     clock,
     places: inboxPlaces(connection, clock),
-    chat: openChat(connection, screen.navigation),
+    chat,
     drafts: written,
+    mode: sendMode(connection.values, lastMode),
     actions: chatActions(connection, written),
   };
 };

@@ -15,6 +15,9 @@ interface Options {
   open?: string | undefined;
   isPhone?: boolean;
   isTouch?: boolean;
+  isVisible?: boolean;
+  // What this device has kept of the setting for a send.
+  lastMode?: string | null;
 }
 
 const none = (): undefined => undefined;
@@ -29,7 +32,7 @@ export interface DrawnPage {
 
 export const drawPage = (
   sessions: SessionRow[],
-  { open, isPhone = false, isTouch = isPhone }: Options = {},
+  { open, isPhone = false, isTouch = isPhone, isVisible = true, lastMode = null }: Options = {},
 ): DrawnPage => {
   const seam = new HandSeam();
   seam.leaves = 'sessions.list';
@@ -47,8 +50,9 @@ export const drawPage = (
     },
     isPhone: fixed(isPhone),
     isTouch: fixed(isTouch),
-    isVisible: fixed(true),
+    isVisible: fixed(isVisible),
     visible: fixed(null),
+    lastMode: { now: () => lastMode, set: none },
   });
   seam.line.hello();
   seam.line.answer(seam.line.last('sessions.list'), { sessions });

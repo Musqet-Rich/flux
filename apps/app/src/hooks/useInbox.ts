@@ -22,8 +22,6 @@ export interface InboxView {
   found: FoundSession | undefined;
   // Said in its place if it is not.
   missing: string | undefined;
-  // What a normal send does.
-  mode: 'steer' | 'queue';
   release: () => void;
 }
 
@@ -52,7 +50,6 @@ export const useInbox = (
     text: lineText(line, view),
     found,
     missing: missingText(line, view),
-    mode: valuesNow.setting(values, 'send') ?? 'steer',
     release,
   };
 };
