@@ -121,7 +121,7 @@ test('a damaged log is put aside, and the operator hears it before and after', a
   box = await openBox(folder, () => 5, warn);
   expect(warn.mock.calls.map(([sentence]) => sentence)).toEqual([
     expect.stringContaining(`the log ${file} is damaged`),
-    expect.stringContaining(`kept as ${file}.damaged-1`),
+    `what was damaged of the log is kept: ${file}.damaged-1. Delete all of it once you miss nothing.`,
   ]);
   expect(existsSync(`${file}.damaged-1`)).toBe(true);
   // Again at the next start, as the one before may have been killed first.

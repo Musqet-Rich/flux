@@ -35,7 +35,7 @@ const hasNoRoom = (path: string, write: typeof writeSome): boolean => {
 // SQLITE_FULL says so itself. If there is no room for a side file, SQLite only says SQLITE_IOERR or
 // SQLITE_CANTOPEN, depending on the file system.
 const full = 13;
-// SQLITE_IOERR. It may pass, as when a drive went away, so it is no damage.
+// SQLITE_IOERR. It may pass, as when a drive went away.
 const unread = 10;
 const perhapsFull = new Set([unread, 14]);
 // SQLITE_CORRUPT and SQLITE_NOTADB.
@@ -60,4 +60,19 @@ const run = <T>(path: string, step: () => T, write = writeSome): T => {
 
 const isUnread = (error: unknown): boolean => codeOf(error) === unread;
 
-export const explaining = { codeOf, isUnread, writeSome, run };
+// SQLITE_ERROR: a table is not there. In a file of ours that is damage.
+const lacksTable = 1;
+
+// As Node says it of a number that is too large for it. Flux never wrote one.
+const isWildNumber = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ERR_OUT_OF_RANGE';
+
+// For whoever goes on without what is damaged. Everything else may pass, such as a drive that went
+// away, a lock or a lack of memory, and then the file must stay in its place.
+const mustBeDamage = (error: unknown): void => {
+  const code = codeOf(error);
+  if (damaged.has(code) || code === lacksTable || isWildNumber(error)) return;
+  throw error;
+};
+
+export const explaining = { codeOf, isUnread, mustBeDamage, writeSome, run };

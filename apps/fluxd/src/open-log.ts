@@ -41,8 +41,9 @@ export const openLog = (folder: string, { box, version, members, warn }: Needs):
   const isFull = (id: string): boolean => members.isFull(id);
   const store = open(join(folder, 'log.db'), { box, version, isFull, say: warn });
   // At every start, so that it is not missed.
-  for (const file of store.putAside) {
-    warn(`a damaged log is kept as ${file}. Delete it once you miss nothing.`);
+  if (store.putAside.length > 0) {
+    const files = store.putAside.join(', ');
+    warn(`what was damaged of the log is kept: ${files}. Delete all of it once you miss nothing.`);
   }
   // On a full disk too, in memory (1-log, 3.5).
   members.watch(store.membersChanged);

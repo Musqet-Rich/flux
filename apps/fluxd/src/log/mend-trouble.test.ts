@@ -60,17 +60,22 @@ test('without room to move what was saved into the new file, the damaged one sta
   isOpenedWhole();
 });
 
+// SQLITE_IOERR_READ, SQLITE_CANTOPEN, SQLITE_BUSY and SQLITE_NOMEM: each may pass.
+const mayPass = [266, 14, 5, 7];
 test.each([
-  ['the list of tables', () => faults.inStatement('SELECT (SELECT', 266)],
-  ['the entries', () => faults.inRows(266)],
-])('if the disk cannot be read for a while, the damaged one stays (%s)', (_name, begin) => {
-  const end = begin();
-  onTestFinished(end);
-  expect(() => world.open()).toThrow('it fails');
-  end();
-  expect(names().filter((name) => /new|damaged/u.test(name))).toEqual([]);
-  isOpenedWhole();
-});
+  ...mayPass.map((code) => [code, 'the list', () => faults.inStatement('SELECT (SELECT', code)]),
+  ...mayPass.map((code) => [code, 'the entries', () => faults.inRows(code)]),
+] as [number, string, () => () => void][])(
+  'after error %i in %s, the damaged one stays',
+  (...given) => {
+    const end = given[2]();
+    onTestFinished(end);
+    expect(() => world.open()).toThrow('it fails');
+    end();
+    expect(names().filter((name) => /new|damaged/u.test(name))).toEqual([]);
+    isOpenedWhole();
+  },
+);
 
 test.each([1, 2, 3, 4])('stopped before change of name %i, it goes on from there', (last) => {
   for (const side of ['-wal', '-shm']) writeFileSync(path + side, '');
@@ -81,4 +86,23 @@ test.each([1, 2, 3, 4])('stopped before change of name %i, it goes on from there
   // SQLite would read the side files of the old one into the new one.
   expect([existsSync(path), existsSync(`${path}-wal`)]).not.toEqual([false, true]);
   isOpenedWhole();
+});
+
+// Flux never wrote such a number, and Node does not read one.
+test('a number that the disk has made too large for Node does not stop the start', () => {
+  const large = '9007199254740993';
+  logs.edit(
+    world.folder,
+    `UPDATE entries SET seq = ${large} WHERE seq = 5;
+     INSERT INTO lost VALUES ('${by}', ${large}); INSERT INTO clocks VALUES ('${by}', ${large})`,
+  );
+  const store = world.open();
+  expect(store.damaged()).toEqual([{ log: by, seq: 5 }]);
+  expect(store.last(by)).toBe(texts.length);
+  expect(store.odd()).toEqual({ senseless: 0, damaged: 1, lost: 0 });
+});
+
+test('a table that is not there is damage too, and does not stop the start', () => {
+  logs.edit(world.folder, 'DROP TABLE lost');
+  expect(world.open().putAside).toContain(`${path}.damaged-1`);
 });

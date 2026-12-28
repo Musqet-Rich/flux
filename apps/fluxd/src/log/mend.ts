@@ -6,6 +6,7 @@ import { DamagedFileError } from './damaged-file-error.ts';
 import { explaining } from './explaining.ts';
 import type { LogFile } from './log-file.ts';
 import { logFile } from './log-file.ts';
+import { saveReadable } from './save-readable.ts';
 
 // Opens the log also if the disk has damaged its file. What can still be read of it goes into a new
 // file, the other boxes have the rest, and the damaged one is put aside and never deleted.
@@ -14,48 +15,6 @@ const sides = ['-wal', '-shm'];
 
 const removeAll = (path: string): void => {
   for (const end of ['', ...sides]) rmSync(path + end, { force: true });
-};
-
-type Row = Record<string, unknown>;
-
-// A drive that cannot be read now may be read later. Then the file must stay in its place.
-const mustBeDamage = (error: unknown): void => {
-  if (explaining.isUnread(error)) throw error;
-};
-
-// Up to where the damage begins. In the order in which they came, so each log is unbroken up to
-// some number.
-const readRows = (db: DatabaseSync, table: string, take: (row: Row) => void): void => {
-  const rows = db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).iterate();
-  const next = (): Row | undefined => {
-    try {
-      const { done, value } = rows.next();
-      return done === true ? undefined : value;
-    } catch (error) {
-      mustBeDamage(error);
-      return undefined;
-    }
-  };
-  for (let row = next(); row !== undefined; row = next()) take(row);
-};
-
-const save = (db: DatabaseSync, { sql }: LogFile): void => {
-  const last = new Map<string, number>();
-  readRows(db, 'entries', ({ log, seq, text }) => {
-    if (typeof log !== 'string' || typeof seq !== 'number' || typeof text !== 'string') return;
-    // The number may be damaged too, and everything below the last one counts as held.
-    if (seq !== (last.get(log) ?? 0) + 1) return;
-    sql('INSERT INTO entries (log, seq, text) VALUES (?, ?, ?)').run(log, seq, text);
-    last.set(log, seq);
-  });
-  readRows(db, 'lost', ({ log, seq }) => {
-    if (typeof log !== 'string' || typeof seq !== 'number') return;
-    sql('INSERT OR IGNORE INTO lost VALUES (?, ?)').run(log, seq);
-  });
-  readRows(db, 'clocks', ({ box, ahead }) => {
-    if (typeof box !== 'string' || typeof ahead !== 'number') return;
-    sql('INSERT OR IGNORE INTO clocks VALUES (?, ?)').run(box, ahead);
-  });
 };
 
 const openToRead = (path: string): DatabaseSync | undefined => {
@@ -68,7 +27,7 @@ const openToRead = (path: string): DatabaseSync | undefined => {
     );
     return db;
   } catch (error) {
-    mustBeDamage(error);
+    explaining.mustBeDamage(error);
     return undefined;
   }
 };
@@ -79,7 +38,7 @@ const makeFresh = (path: string, fresh: string): void => {
   try {
     if (old !== undefined) {
       file.inOneStep(() => {
-        save(old, file);
+        saveReadable(old, file);
       });
       // Closing would say nothing if there is no room to move it there, and only the file itself is
       // to be renamed.
@@ -104,13 +63,12 @@ const putAside = (path: string): void => {
 
 const allAside = (path: string): string[] => {
   const files = readdirSync(dirname(path)).filter((file) => file.startsWith(basename(path) + mark));
-  const names = files.map((file) => file.replace(/-(?:wal|shm)$/u, ''));
-  return [...new Set(names)].toSorted().map((name) => join(dirname(path), name));
+  return files.toSorted().map((file) => join(dirname(path), file));
 };
 
 export interface Opened {
   file: LogFile;
-  // All the damaged files that were ever put aside and are still there.
+  // All the damaged files that were ever put aside and are still there, with their side files.
   aside: string[];
 }
 
