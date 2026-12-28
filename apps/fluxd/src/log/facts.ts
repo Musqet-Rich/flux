@@ -13,6 +13,13 @@ import { owners } from './owners.ts';
 import type { Versions } from './versions.ts';
 import { versions } from './versions.ts';
 
+// What may read differently than before.
+export interface Change {
+  sessions: Set<string>;
+  // Of the entries that came.
+  kinds: Set<string>;
+}
+
 // What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
 // in force. It depends on the entries alone, not on the order in which they came: an entry that
 // changes how others count judges those again. So a rebuild gives what was there before.
@@ -31,11 +38,16 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   bringUpToDate: (version: string) => void;
   // The same whatever was there, for a step that is already open.
   rebuild: (version: string) => void;
+  // The clock of a box is not what it was taken for, so when its sessions were active is not either.
+  clockChanged: (box: string) => void;
+  // Since the last call. After a step that was undone it names what did not change too.
+  changes: () => Change;
 }
 
 interface Desk extends Court {
   versions: Versions;
   about: About;
+  changed: Change;
 }
 
 type CommandEntry = Extract<KnownEntry, { kind: 'command' }>;
@@ -43,7 +55,8 @@ type CommandEntry = Extract<KnownEntry, { kind: 'command' }>;
 const bit = (yes: boolean): 0 | 1 => (yes ? 1 : 0);
 
 // After something about the owners of a session became known.
-const judgeSession = ({ file, box, isFull, owned, versions: values }: Desk, session: string) => {
+const judgeSession = (desk: Desk, session: string): void => {
+  const { file, box, isFull, owned, changed, versions: values } = desk;
   const groups = file
     .sql(
       `SELECT term, log, min(stamp) AS stamp FROM d_facts
@@ -55,38 +68,47 @@ const judgeSession = ({ file, box, isFull, owned, versions: values }: Desk, sess
     const [term, log] = [Number(row['term']), String(row['log'])];
     const writer = ids.boxOf(log);
     const upTo = owned.countsUpTo(session, term, log, Number(row['stamp']));
-    const changed = file
+    const judged = file
       .sql(
         `UPDATE d_facts SET counts = seq <= ?1, raises = ?2 OR (?3 AND seq <= ?1)
          WHERE session = ?4 AND owned = 1 AND term = ?5 AND log = ?6 AND counts <> (seq <= ?1)
          RETURNING key`,
       )
       .all(upTo, bit(writer === box), bit(isFull(writer)), session, term, log);
-    for (const { key } of changed) if (typeof key === 'string') keys.add(key);
+    if (judged.length > 0) changed.sessions.add(session);
+    for (const { key } of judged) if (typeof key === 'string') keys.add(key);
   }
   for (const key of keys) values.choose(key);
 };
 
-// After a command came, as its results may have come first, or when one is gone.
+// After a command came, whose results may be here already, or when one or a result is gone. It goes
+// over all results of the command, of which there may be thousands: never do it for each of them.
 const judgeResults = (file: LogFile, id: string): void => {
   file
     .sql('UPDATE d_facts SET counts = substr(log, 1, 22) IS ? WHERE command = ?')
     .run(commandBox(file, id) ?? null, id);
+  file
+    .sql(
+      `UPDATE d_commands SET ended = EXISTS (
+         SELECT 1 FROM d_about AS a JOIN d_facts USING (log, seq)
+         WHERE a.id = ?1 AND a.ended = 1 AND counts = 1
+       ) WHERE id = ?1`,
+    )
+    .run(id);
 };
 
 const addCommand = (file: LogFile, { stamp, log, seq, body }: CommandEntry): void => {
   file
-    .sql('INSERT INTO d_commands VALUES (?, ?, ?, ?, ?)')
-    .run(body.id, stamp, log, seq, ids.boxOf(body.to));
+    .sql('INSERT INTO d_commands VALUES (?, ?, ?, ?, ?, ?)')
+    .run(body.id, stamp, log, seq, ids.boxOf(body.to), 0);
   judgeResults(file, body.id);
 };
 
-const forgetCommand = (desk: Desk, place: Place): void => {
-  desk.about.forget(place);
-  const row = desk.file
-    .sql('DELETE FROM d_commands WHERE log = ? AND seq = ? RETURNING id')
-    .get(place.log, place.seq);
-  if (row !== undefined) judgeResults(desk.file, String(row['id']));
+// Gives the id of the command that the entry was, or was a result of.
+const forgetCommand = (desk: Desk, place: Place): string | undefined => {
+  const id = desk.about.forget(place);
+  desk.file.sql('DELETE FROM d_commands WHERE log = ? AND seq = ?').run(place.log, place.seq);
+  return id;
 };
 
 const add = (desk: Desk, one: Entry): void => {
@@ -98,7 +120,8 @@ const add = (desk: Desk, one: Entry): void => {
   file
     .sql(
       `INSERT INTO d_facts (log, seq, stamp, term, session, kind, key, known, understood, owned,
-         counts, raises, chat, message, command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         counts, raises, chat, message, command, waits)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       log,
@@ -111,13 +134,21 @@ const add = (desk: Desk, one: Entry): void => {
       ...[entryKinds.has(kind), is.understood, is.onlyOwner].map((yes) => bit(yes)),
       ...[is.counts, is.raises, is.chat, is.message].map((yes) => bit(yes)),
       is.command,
+      bit(is.waits),
     );
+  desk.changed.kinds.add(kind);
+  if (is.session !== null) desk.changed.sessions.add(is.session);
   if (isFirst) {
     const writer = ids.boxOf(log);
     file.sql('INSERT OR IGNORE INTO d_writers VALUES (?, ?)').run(writer, bit(isFull(writer)));
     for (const session of owned.cutOffIn(log)) judgeSession(desk, session);
   }
-  if (entryKinds.understands(one)) desk.about.add(one);
+  if (entryKinds.understands(one)) {
+    desk.about.add(one);
+    if (one.kind === 'command.result' && is.counts && one.body.state !== 'started') {
+      file.sql('UPDATE d_commands SET ended = 1 WHERE id = ?').run(one.body.id);
+    }
+  }
   if (!is.counts || !entryKinds.understands(one)) return;
   if (key !== null) values.choose(key);
   if (one.kind === 'command') addCommand(file, one);
@@ -133,15 +164,19 @@ const beginning = ({ sql }: LogFile, log: string): unknown =>
 const forget = (desk: Desk, session: string, places: readonly Place[]): void => {
   const { file, owned, versions: values } = desk;
   const { sql } = file;
+  desk.changed.sessions.add(session);
   const begins = new Map(
     [...new Set(places.map(({ log }) => log))].map((log) => [log, beginning(file, log)]),
   );
   const keys = new Set<string>();
+  const commands = new Set<string>();
   for (const { log, seq } of places) {
     const row = sql('DELETE FROM d_facts WHERE log = ? AND seq = ? RETURNING key').get(log, seq);
     if (typeof row?.['key'] === 'string') keys.add(row['key']);
-    forgetCommand(desk, { log, seq });
+    const id = forgetCommand(desk, { log, seq });
+    if (id !== undefined) commands.add(id);
   }
+  for (const id of commands) judgeResults(file, id);
   sql('DELETE FROM d_owners WHERE session = ?').run(session);
   for (const key of keys) values.choose(key);
 
@@ -164,15 +199,36 @@ const forget = (desk: Desk, session: string, places: readonly Place[]): void => 
   }
 };
 
-const isUpToDate = ({ file: { sql }, isFull }: Desk, version: string): boolean =>
+const isMadeBy = ({ file: { sql } }: Desk, version: string): boolean =>
   sql("SELECT 1 FROM sqlite_schema WHERE name = 'd_made_by'").get() !== undefined &&
-  sql('SELECT version FROM d_made_by').get()?.['version'] === version &&
-  sql('SELECT box, is_full FROM d_writers')
+  sql('SELECT version FROM d_made_by').get()?.['version'] === version;
+
+const isUpToDate = (desk: Desk, version: string): boolean =>
+  isMadeBy(desk, version) &&
+  desk.file
+    .sql('SELECT box, is_full FROM d_writers')
     .all()
-    .every((row) => bit(isFull(String(row['box']))) === row['is_full']);
+    .every((row) => bit(desk.isFull(String(row['box']))) === row['is_full']);
+
+// It may not come back, as if its writer is a limited member now.
+const nameSessions = ({ file: { sql }, changed }: Desk): void => {
+  const rows = sql('SELECT DISTINCT session FROM d_facts WHERE session IS NOT NULL').all();
+  for (const { session } of rows) changed.sessions.add(String(session));
+};
+
+const nameSessionsOf = ({ file: { sql }, changed }: Desk, writer: string): void => {
+  // `/` is the sign after `.`, so this is every log of the box.
+  const rows = sql(
+    `SELECT DISTINCT session FROM d_facts
+     WHERE log > ?1 || '.' AND log < ?1 || '/' AND session IS NOT NULL`,
+  ).all(writer);
+  for (const { session } of rows) changed.sessions.add(String(session));
+};
 
 const rebuild = (desk: Desk, version: string): void => {
   const { db, sql } = desk.file;
+  // Another version may have had other tables, and then nobody listens yet.
+  if (isMadeBy(desk, version)) nameSessions(desk);
   // By name, as another version of fluxd may have had other tables.
   const old = sql(
     "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'd!_%' ESCAPE '!'",
@@ -205,6 +261,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     owned: owners(file),
     versions: values,
     about: about(file),
+    changed: { sessions: new Set(), kinds: new Set() },
   };
   return {
     replacedBy: values.replacedBy,
@@ -218,6 +275,14 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     },
     rebuild: (version) => {
       rebuild(desk, version);
+    },
+    clockChanged: (writer) => {
+      nameSessionsOf(desk, writer);
+    },
+    changes: () => {
+      const { changed } = desk;
+      desk.changed = { sessions: new Set(), kinds: new Set() };
+      return changed;
     },
     highestStamp: () => {
       const row = file.sql('SELECT max(stamp) AS stamp FROM d_facts WHERE raises = 1').get();

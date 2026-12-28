@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { DiskFullError } from './disk-full-error.ts';
+import { holding } from './holding.ts';
 import type { LogFile } from './log-file.ts';
 import { logFile } from './log-file.ts';
-import { logPage } from './log-page.ts';
+
 import type { LogWorld } from './test/logs.ts';
 import { logs } from './test/logs.ts';
 
@@ -31,10 +32,10 @@ test('a page is given though the disk has no room to note the damage in it', () 
   logs.give(store, first, by.text('later', {}));
   logs.edit(world.folder, "UPDATE entries SET text = '{' WHERE seq = 2");
   file = logFile(`${world.folder}/log.db`);
-  expect(logPage(failWith(new DiskFullError('test')), by.log, 0)).toEqual([first]);
+  expect(holding(failWith(new DiskFullError('test'))).after(by.log, 0)).toEqual([first]);
   expect(store.whole(by.log)).toBe(2);
   // Anything else is not hidden.
-  expect(() => logPage(failWith(new TypeError('test')), by.log, 0)).toThrow(TypeError);
-  expect(logPage(file, by.log, 0)).toEqual([first]);
+  expect(() => holding(failWith(new TypeError('test'))).after(by.log, 0)).toThrow(TypeError);
+  expect(holding(file).after(by.log, 0)).toEqual([first]);
   expect(store.whole(by.log)).toBe(1);
 });

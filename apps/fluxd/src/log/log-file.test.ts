@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { DiskFullError } from './disk-full-error.ts';
 import { ForeignFileError } from './foreign-file-error.ts';
@@ -223,5 +223,43 @@ test('what was still in the side file when fluxd was killed is moved out of it a
   using(logFile(copy, steps), () => {
     expect(statSync(`${copy}-wal`).size).toBe(0);
     expect(readFileSync(copy).includes('secret')).toBe(false);
+  });
+});
+
+const sideFileSize = (): number => statSync(`${path}-wal`).size;
+
+test('while somebody else reads the file it is not wiped, but after a later step it is', () => {
+  using(logFile(path, steps), (file) => {
+    file.db.exec('INSERT INTO a VALUES (1, 1)');
+    const other = new DatabaseSync(path, { readOnly: true });
+    other.exec('BEGIN; SELECT * FROM a');
+    file.wipe();
+    file.inOneStep(() => null);
+    expect(sideFileSize()).toBeGreaterThan(0);
+    other.close();
+    file.inOneStep(() => null);
+    expect(sideFileSize()).toBe(0);
+    // Only then: it would make every step slower.
+    file.inOneStep(() => {
+      file.db.exec('INSERT INTO a VALUES (2, 2)');
+    });
+    expect(sideFileSize()).toBeGreaterThan(0);
+  });
+});
+
+test('a full disk while wiping is said as such, and later steps are not refused for it', () => {
+  using(logFile(path, steps), (file) => {
+    file.db.exec('INSERT INTO a VALUES (1, 1)');
+    const prepare = vi.spyOn(file.db, 'prepare').mockImplementation(() => {
+      throw Object.assign(new Error('database or disk is full'), { errcode: 13 });
+    });
+    expect(() => {
+      file.wipe();
+    }).toThrow(DiskFullError);
+    expect(file.inOneStep(() => 'stored')).toBe('stored');
+    expect(sideFileSize()).toBeGreaterThan(0);
+    prepare.mockRestore();
+    file.inOneStep(() => null);
+    expect(sideFileSize()).toBe(0);
   });
 });

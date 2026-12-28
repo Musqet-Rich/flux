@@ -16,6 +16,7 @@ export interface Judged {
   chat: boolean;
   message: boolean;
   command: string | null;
+  waits: boolean;
 }
 
 export interface Court {
@@ -33,6 +34,11 @@ const isAllowed = (file: LogFile, one: Entry, writer: string): boolean => {
   if (!entryKinds.understands(one) || one.kind !== 'command.result') return true;
   return commandBox(file, one.body.id) === writer;
 };
+
+const isWaiting = (one: Entry): boolean =>
+  entryKinds.understands(one) &&
+  one.kind === 'queue' &&
+  (one.body.status === 'waiting' || one.body.status === 'held');
 
 export const judge = (
   { file, box, isFull, owned }: Court,
@@ -65,5 +71,6 @@ export const judge = (
     chat: entryKinds.has(kind) ? understood && (!isValue || kind === 'session.owner') : true,
     message: understood && (kind === 'msg.user' || kind === 'msg.agent'),
     command: !full && understood && one.kind === 'command.result' ? one.body.id : null,
+    waits: isWaiting(one),
   };
 };

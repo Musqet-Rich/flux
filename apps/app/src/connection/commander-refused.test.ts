@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { result, session } from '../../test/hand-line.ts';
+import { other, result, session } from '../../test/hand-line.ts';
 import { HandSeam } from '../../test/hand-seam.ts';
 import type { SentCommand } from './commander.ts';
 import { Connection } from './connection.ts';
@@ -25,6 +25,10 @@ const reconnect = (seam: HandSeam): void => {
   vi.advanceTimersByTime(500);
   seam.line.hello();
 };
+
+// The ids of the commands that went out on this line.
+const sentOn = (seam: HandSeam): unknown[] =>
+  seam.line.asked('command.send').map(({ params }) => (params as { id: string }).id);
 
 const passing = ['failed', 'away'];
 const week = 7 * 24 * 3_600_000;
@@ -107,6 +111,36 @@ test('one sent again on the same line, as there was no answer, went out more tha
   expect(seam.line.asked('command.send')).toHaveLength(3);
 });
 
+test('a new message to the same session does not pass one that waits', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  connection.command('session.stop', other, { turn: 't1' });
+  expect(seam.line.asked('command.send')).toHaveLength(2);
+  const next = say();
+  const ids = seam.line.asked('command.send').map(({ params }) => params);
+  expect(ids.slice(2)).toMatchObject([{ id: sent.id }, { id: next.id }]);
+  // From here on it is as any other: once more if there is no result, and not after the 30 seconds.
+  const answerAll = (): void => {
+    for (const question of seam.line.asked('command.send')) seam.line.answer(question, {});
+  };
+  answerAll();
+  vi.advanceTimersByTime(10_000);
+  answerAll();
+  vi.advanceTimersByTime(60_000);
+  const again = seam.line.asked('command.send').map(({ params }) => params);
+  expect(again.filter((params) => JSON.stringify(params).includes(sent.id))).toHaveLength(3);
+});
+
+test('one that is with a box already is not sent again for a new one', () => {
+  const { seam, say } = start();
+  seam.line.hello();
+  say();
+  say();
+  seam.line.answer(seam.line.first('command.send'), {});
+  say();
+  expect(seam.line.asked('command.send')).toHaveLength(3);
+});
+
 test('a result ends the tries', () => {
   const { seam, sent } = sentTwice();
   seam.line.refuse(seam.line.last('command.send'), 'failed');
@@ -170,12 +204,57 @@ test('any other refusal is for good, however often it went out, but a result sti
 test('one that is still being sent can be cancelled', () => {
   const { seam, connection, sent } = sentTwice();
   seam.line.refuse(seam.line.last('command.send'), 'failed');
-  connection.command('cancel', session, { command: sent.id });
-  expect(seam.line.last('command.send').params).toMatchObject({ args: { command: sent.id } });
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  // Only that goes out, or the box would do the message first.
+  expect(sentOn(seam)).toEqual([sent.id, cancel.id]);
   seam.line.answer(seam.line.last('command.send'), {});
   seam.line.entries(result(1, { id: sent.id, state: 'refused', code: 'cancelled' }));
   expect(sent.now()).toEqual({ state: 'refused', code: 'cancelled' });
   reconnect(seam);
-  const again = seam.line.asked('command.send').map(({ params }) => params);
-  expect(again).not.toContainEqual(expect.objectContaining({ id: sent.id }));
+  expect(sentOn(seam)).toEqual([cancel.id]);
+});
+
+test('on a new line a cancel goes out before the command it names, and once', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  const next = say();
+  reconnect(seam);
+  expect(sentOn(seam)).toEqual([cancel.id, sent.id, next.id]);
+  // The same if a box had taken the cancel: the one of this line may not know it yet.
+  seam.line.answer(seam.line.first('command.send'), {});
+  reconnect(seam);
+  expect(sentOn(seam)).toEqual([cancel.id, sent.id, next.id]);
+});
+
+test('a cancel that waits out a full disk still goes before the command it names', () => {
+  const { seam, connection, sent } = sentTwice();
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  reconnect(seam);
+  // The message is refused first, so its 30 seconds are over first.
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  vi.advanceTimersByTime(1000);
+  seam.line.refuse(seam.line.first('command.send'), 'failed');
+  vi.advanceTimersByTime(29_000);
+  expect(sentOn(seam).slice(2)).toEqual([cancel.id, sent.id]);
+  seam.line.answer(seam.line.last('command.send'), {});
+  vi.advanceTimersByTime(1000);
+  expect(sentOn(seam)).toHaveLength(4);
+});
+
+test('a cancel that is on its way does not go again with its message', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  const next = say();
+  expect(sentOn(seam)).toEqual([sent.id, cancel.id, sent.id, next.id]);
+});
+
+test('nor does one that was refused for good', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  seam.line.refuse(seam.line.last('command.send'), 'not_found');
+  const next = say();
+  expect(cancel.now()).toEqual({ state: 'refused', code: 'not_found' });
+  expect(sentOn(seam)).toEqual([sent.id, cancel.id, sent.id, next.id]);
 });

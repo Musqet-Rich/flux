@@ -42,7 +42,7 @@ const reconnect = (seam: HandSeam): void => {
 
 test('asks for the list, then puts each changed row in its place and new ones at the end', () => {
   const { seam, connection, titles } = start();
-  expect(connection.sessions.now()).toEqual({ state: 'loading', sessions: [] });
+  expect(connection.sessions.now()).toEqual({ state: 'loading', sessions: [], leftOut: 0 });
   // From before the list was put together.
   seam.line.live('session', row(session, 'Too early'));
   expect(titles()).toEqual([]);
@@ -52,6 +52,57 @@ test('asks for the list, then puts each changed row in its place and new ones at
   seam.line.live('session', row(`${box}-three`, 'Three'));
   seam.line.live('session', { session, title: 7 });
   expect(titles()).toEqual(['Better', 'Two', 'Three']);
+});
+
+test('leaves out only the rows that make no sense, and says how many', () => {
+  const { seam, connection, titles } = start();
+  answer(seam, row(session, 'One'), { session, title: 7 }, row(other, 'Two'));
+  expect(titles()).toEqual(['One', 'Two']);
+  expect(connection.sessions.now()).toMatchObject({ state: 'ready', leftOut: 1 });
+  reconnect(seam);
+  expect(connection.sessions.now()).toMatchObject({ state: 'catching_up', leftOut: 1 });
+  answer(seam, row(session, 'One'));
+  expect(connection.sessions.now()).toMatchObject({ state: 'ready', leftOut: 0 });
+});
+
+test('a good row takes its session off those left out, and a bad one leaves what there was', () => {
+  const { seam, connection, titles } = start();
+  const leftOut = (): number => connection.sessions.now().leftOut;
+  // Of one of them nobody can say which it is.
+  answer(seam, row(session, 'One'), { session: other, title: 7 }, { title: 7 }, { session: 7 });
+  expect(leftOut()).toBe(3);
+  seam.line.live('session', row(other, 'Two'));
+  expect(titles()).toEqual(['One', 'Two']);
+  expect(leftOut()).toBe(2);
+  const bad = { ...row(session, 'Better'), owner: 7 };
+  seam.line.live('session', bad);
+  seam.line.live('session', bad);
+  expect(titles()).toEqual(['One', 'Two']);
+  expect(leftOut()).toBe(3);
+  seam.line.live('session', row(session, 'Better'));
+  expect(titles()).toEqual(['Better', 'Two']);
+  expect(leftOut()).toBe(2);
+  // It asks for no new list, or a box that keeps sending a bad row would send it each time.
+  expect(seam.line.asked('sessions.list')).toHaveLength(1);
+  // What is in the answer is newer.
+  reconnect(seam);
+  seam.line.live('session', bad);
+  answer(seam, row(session, 'One'));
+  expect(leftOut()).toBe(0);
+});
+
+test('what is no row of any session changes nothing', () => {
+  const { seam, connection } = start();
+  answer(seam, row(session, 'One'));
+  const before = connection.sessions.now();
+  for (const data of [null, 'row', { session: 7 }]) seam.line.live('session', data);
+  expect(connection.sessions.now()).toBe(before);
+});
+
+test('an answer that is no list is a bad one', () => {
+  const { seam, connection } = start();
+  seam.line.answer(seam.line.last('sessions.list'), { sessions: 'none' });
+  expect(connection.sessions.now()).toMatchObject({ state: 'failed', code: 'bad_answer' });
 });
 
 test('after a break it asks again, shows the old one meanwhile, and takes no rows into that', () => {

@@ -121,12 +121,16 @@ const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> =
 export const sessionPage = (
   file: LogFile,
   lastOf: (log: string) => number,
+  queueOf: (session: string) => { text: string }[],
   { session, seen, before, newer = false }: Asked,
 ): Page | 'behind' | 'unknown_place' => {
   const desk: Desk = { file, session, lastOf };
   if (Object.entries(seen).some(([log, last]) => lastOf(log) < last)) return 'behind';
-  if (newer) return sinceSeen(desk, seen);
-  if (before === undefined) return { ...pageBefore(desk, end), seen: heldNow(desk) };
+  if (before === undefined) {
+    const page = newer ? sinceSeen(desk, seen) : { ...pageBefore(desk, end), seen: heldNow(desk) };
+    // However old they are, as they may lie before the page.
+    return { ...page, queue: queueOf(session).map(({ text }) => text) };
+  }
   const row = file
     .sql('SELECT term, stamp, log, seq FROM d_facts WHERE log = ? AND seq = ? AND session = ?')
     .get(before.log, before.seq, session);

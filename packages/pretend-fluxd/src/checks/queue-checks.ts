@@ -1,0 +1,106 @@
+import type { CheckApp } from './check-app.ts';
+import { must } from './must.ts';
+import type { SharedCheck } from './shared-check.ts';
+import { sharedCheck } from './shared-check.ts';
+
+const section = '4-session-life, 3.3';
+const needs = 'turns';
+
+const given = (app: CheckApp, session: string): string[] =>
+  app.bodies('msg.user', session).map(({ text }) => text);
+
+const stop = async (app: CheckApp, session: string, turn: string): Promise<void> => {
+  const id = await app.done(session, 'session.stop', { turn });
+  const states = app.bodies('command.result').flatMap((one) => (one.id === id ? [one.state] : []));
+  must(states.join() === 'started,done', 'a stop has started, and is done with the turn');
+  await app.rest(session, 1);
+};
+
+const refused = async (app: CheckApp, id: string): Promise<boolean> => {
+  const { state, code } = await app.result(id);
+  return state === 'refused' && code === 'not_possible';
+};
+
+export const queueChecks: readonly SharedCheck[] = [
+  sharedCheck(
+    { section, name: 'what is queued is given in order, one a turn, each once', needs },
+    async ({ connect }) => {
+      const app = await connect();
+      const session = await app.begin('One');
+      await app.say(session, 'Two');
+      await app.say(session, 'Three');
+      await app.rest(session, 3);
+      must(given(app, session).join() === 'One,Two,Three', 'each comes once, in order');
+      const turns = new Set(app.bodies('msg.user', session).map(({ turn }) => turn));
+      must(turns.size === 3, 'each has a turn of its own');
+      must((await app.row(session)).queued === 0, 'nothing is left in the queue');
+    },
+  ),
+
+  sharedCheck(
+    { section, name: 'a steer goes into the turn that runs', needs },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      const turn = await app.running(session);
+      const id = await app.say(session, 'This as well', 'steer');
+      const message = await app.wait('the steer', () =>
+        app.bodies('msg.user', session).find((one) => one.id === id),
+      );
+      must(message.turn === turn, 'it does not wait for another turn');
+    },
+  ),
+
+  sharedCheck(
+    { section, name: 'what waits can be edited, removed or sent now', needs },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      const turn = await app.running(session);
+      const edited = await app.say(session, 'Edited');
+      const removed = await app.say(session, 'Removed');
+      const now = await app.say(session, 'Now');
+      const better = { message: edited, edited: { text: 'Better' } };
+      await app.done(session, 'queue.edit', better);
+      await app.done(session, 'queue.remove', { message: removed });
+      await app.done(session, 'queue.now', { message: now });
+      must(given(app, session).join() === `${bench.long},Now`, 'sent now, it is a steer');
+      await stop(app, session, turn);
+      await app.done(session, 'queue.now', { message: edited });
+      await app.rest(session, 2);
+      // The agent may not have read "Now" before the stop. Then it comes again.
+      const after = given(app, session).slice(2);
+      must(after.filter((text) => text !== 'Now').join() === 'Better', 'the edit is what is given');
+      const late = await app.command(session, 'queue.edit', better);
+      must(await refused(app, late), 'once it is given, an edit is refused');
+    },
+  ),
+
+  sharedCheck(
+    {
+      section: '4-session-life, 3.4',
+      name: 'stop ends the turn it names and no other, and holds the queue',
+      needs,
+    },
+    async ({ bench, connect }) => {
+      const app = await connect();
+      const session = await app.begin(bench.long);
+      const turn = await app.running(session);
+      const other = await app.command(session, 'session.stop', { turn: 'an-earlier-turn' });
+      must(await refused(app, other), 'a stop for another turn is refused');
+      must((await app.row(session)).state?.run === 'working', 'and stops nothing');
+      const waiting = await app.say(session, 'Wait');
+      await stop(app, session, turn);
+      const [ended] = app.bodies('turn.ended', session);
+      must(ended?.turn === turn && ended.how === 'stopped', 'the turn is written as stopped');
+      const item = app.bodies('queue', session).findLast(({ id }) => id === waiting);
+      must(item?.status === 'held', 'what waits is held');
+      await app.say(session, 'Go on', 'steer');
+      await app.rest(session, 3);
+      must(
+        given(app, session).join() === `${bench.long},Go on,Wait`,
+        'the next message goes first and lets go of the queue',
+      );
+    },
+  ),
+];

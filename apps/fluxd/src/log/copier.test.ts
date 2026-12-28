@@ -35,22 +35,27 @@ test('two boxes end with the same entries, and each knows when it has caught up'
   expect(one.copier.isCaughtUp(c)).toBe(false);
 });
 
-test('a long log comes in pages, one at a time, and goes on after a break from what is held', () => {
-  const [one, two] = [boxes.start(a), boxes.start(b)];
-  for (let at = 1; at <= 12; at += 1) boxes.write(one, at, 100_000);
-  lines.join(a, b);
-  while (two.store.last(one.store.log) < 6) lines.step();
-  expect(boxes.asked('log.page', b)).toEqual(
-    [0, 2, 4, 6].map((after) => ({ log: one.store.log, after })),
-  );
-  expect(two.copier.isCaughtUp(a)).toBe(false);
-  lines.cut(a, b);
-  lines.sent.length = 0;
-  lines.join(a, b);
-  lines.settle();
-  expect(boxes.asked('log.page', b)[0]).toEqual({ log: one.store.log, after: 6 });
-  expect(two.store.last(one.store.log)).toBe(12);
-});
+// Many writes, and each waits for the drive.
+test(
+  'a long log comes in pages, one at a time, and goes on after a break from what is held',
+  { timeout: 30_000 },
+  () => {
+    const [one, two] = [boxes.start(a), boxes.start(b)];
+    for (let at = 1; at <= 12; at += 1) boxes.write(one, at, 100_000);
+    lines.join(a, b);
+    while (two.store.last(one.store.log) < 6) lines.step();
+    expect(boxes.asked('log.page', b)).toEqual(
+      [0, 2, 4, 6].map((after) => ({ log: one.store.log, after })),
+    );
+    expect(two.copier.isCaughtUp(a)).toBe(false);
+    lines.cut(a, b);
+    lines.sent.length = 0;
+    lines.join(a, b);
+    lines.settle();
+    expect(boxes.asked('log.page', b)[0]).toEqual({ log: one.store.log, after: 6 });
+    expect(two.store.last(one.store.log)).toBe(12);
+  },
+);
 
 test('of many logs only a few are asked for at once', () => {
   const [one] = [boxes.start(a), boxes.start(b)];
