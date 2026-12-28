@@ -14,8 +14,14 @@ export type DoorMessage =
   | { type: 'refused'; see: string }
   // From a new member: its name, and the HMAC made with the secret of the link. Its keys are in
   // its opening hello. Once it is approved it gets `members`. `as` is what it is, so that whoever
-  // approves is warned if the link was made for the other sort. Left out, nobody knows.
-  | { type: 'pair'; name: string; proof: string; as?: 'app' | 'box' | undefined }
+  // approves is warned if the link was made for the other sort. A name or `as` that is missing or
+  // cannot be used is left out, and never keeps a member out (3-security, 2.4).
+  | {
+      type: 'pair';
+      name?: string | undefined;
+      proof: string;
+      as?: 'app' | 'box' | undefined;
+    }
   // The box said no: a wrong or used-up secret, too late, or not approved.
   | { type: 'not_paired'; error: string };
 
@@ -31,9 +37,10 @@ const isMembers = isShape<Of<'members'>>({
 const isRemoved = isShape<Of<'removed'>>({ type: isOneOf(['removed']) });
 const isRefused = isShape<Of<'refused'>>({ type: isOneOf(['refused']), see: ids.isMember });
 const isSort = isOneOf(['app', 'box']);
+const isName = isText(200);
 const isPair = isShape<Of<'pair'>>({
   type: isOneOf(['pair']),
-  name: isText(200),
+  name: isOptional(isName),
   proof: ids.isKey,
   as: isOptional(isSort),
 });
@@ -56,13 +63,13 @@ const claims = (type: unknown): boolean => types.has(type);
 const is = (value: unknown): value is DoorMessage =>
   isMembers(value) || isRemoved(value) || isRefused(value) || isPair(value) || isNotPaired(value);
 
-// Nothing if it is none of these. An `as` that 3.0 does not know is left out: it is only there for
-// the warning, and must not keep a member out.
+// Nothing if it is none of these.
 const read = (value: unknown): DoorMessage | undefined => {
   if (is(value)) return value;
-  if (!isRecord(value) || isSort(value['as'])) return undefined;
-  const { as: _as, ...rest } = value;
-  return isPair(rest) ? rest : undefined;
+  if (!isRecord(value)) return undefined;
+  const { name, as, ...rest } = value;
+  const pair = { ...rest, ...(isName(name) && { name }), ...(isSort(as) && { as }) };
+  return isPair(pair) ? pair : undefined;
 };
 
 export const doorMessage: { claims: typeof claims; read: typeof read } = { claims, read };

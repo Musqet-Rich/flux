@@ -1258,7 +1258,6 @@
       },
       "bad": {
         "type": ["odd", null],
-        "name": ["", null],
         "proof": ["x", null]
       }
     },
