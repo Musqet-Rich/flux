@@ -103,7 +103,8 @@ test('the link lets one through, and nobody after it', async () => {
     pairing.check(one.atBox, first.text),
     pairing.check(two.atBox, second.text),
   ]);
-  expect(results).toMatchObject([{ key: one.own.publicKey }, undefined]);
+  // Either may be the first to be read.
+  expect(results.filter((found) => found !== undefined)).toHaveLength(1);
   expect(await pairing.check(one.atBox, first.text)).toBeUndefined();
   expect(await pairing.answer((await callTo(box)).caller)).toBeUndefined();
 });
@@ -270,20 +271,51 @@ test('a fourth try is refused while three are looked at, and a late one changes 
   expect(pairing.ended()).toBe('too_many_connections');
 });
 
-test('a pairing that ends while a message is checked gives no digits', async () => {
+test.each(['too_many_connections', 'too_late'] as const)(
+  'what is under way when a pairing ends as %s comes to nothing',
+  async (end) => {
+    const { now, set } = clock();
+    const { box, pairing } = await make(now);
+    const ends = await connect(box, pairing);
+    const { text } = await send(ends, pairing);
+    const { caller } = await callTo(box);
+    const underWay = [pairing.check(ends.atBox, text), pairing.answer(caller)];
+    const finish = {
+      too_many_connections: () =>
+        Promise.all(Array.from({ length: 19 }, () => pairing.answer(caller))),
+      too_late: () => {
+        set(now() + 10 * minute);
+      },
+    };
+    await finish[end]();
+    expect(await Promise.all(underWay)).toEqual([undefined, undefined]);
+    expect(pairing.ended()).toBe(end);
+  },
+);
+
+test('wrong tries that come too late are not the reason', async () => {
+  const { now, set } = clock();
+  const { box, pairing } = await make(now);
+  const ends = await connect(box, pairing);
+  set(now() + 10 * minute);
+  await Promise.all([1, 2, 3].map(() => pairing.check(ends.atBox, '')));
+  expect(pairing.ended()).toBe('too_late');
+});
+
+test('two wrong tries do not end it while a right one is looked at', async () => {
   const { box, pairing } = await make();
   const ends = await connect(box, pairing);
   const { text } = await send(ends, pairing);
-  const { caller } = await callTo(box);
-  const checking = pairing.check(ends.atBox, text);
-  const knocks = Array.from({ length: 20 }, () => pairing.answer(caller));
-  expect(await checking).toBeUndefined();
-  await Promise.all(knocks);
-  expect(pairing.ended()).toBe('too_many_connections');
+  const tries = ['', '', text].map((one) => pairing.check(ends.atBox, one));
+  expect(await Promise.all(tries)).toMatchObject([
+    undefined,
+    undefined,
+    { key: ends.own.publicKey },
+  ]);
 });
 
 test.each([
-  ['just before ten minutes', 10 * minute - 1, undefined],
+  ['just before ten minutes', 10 * minute - 1, 'used'],
   ['at ten minutes', 10 * minute, 'too_late'],
   ['on a clock that was put back', -1, 'too_late'],
 ])('%s', async (_, after, end) => {
@@ -292,7 +324,8 @@ test.each([
   const ends = await connect(box, pairing);
   const { text } = await send(ends, pairing);
   set(now() + after);
-  expect(pairing.ended()).toBe(end);
+  // Nobody has asked whether it has ended.
   const candidate = await pairing.check(ends.atBox, text);
-  expect(candidate === undefined).toBe(end !== undefined);
+  expect(candidate !== undefined).toBe(end === 'used');
+  expect(pairing.ended()).toBe(end);
 });
