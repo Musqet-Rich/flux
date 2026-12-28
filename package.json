@@ -9,7 +9,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint",
-    "typecheck": "tsc --noEmit -p . && pnpm -r exec tsc --noEmit && pnpm --filter @flux/protocol exec tsc --noEmit false --emitDeclarationOnly --outDir node_modules/.tsc-dts",
+    "typecheck": "tsc --noEmit -p . && pnpm -r exec tsc --noEmit && tsc --noEmit -p apps/app/test/relay && pnpm --filter @flux/protocol exec tsc --noEmit false --emitDeclarationOnly --outDir node_modules/.tsc-dts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "build": "pnpm -r run build",

@@ -1,5 +1,6 @@
 import type { Frame, MemberType } from '@flux/protocol';
 
+import type { Trouble } from '../line/trouble.ts';
 import type { Watched } from './watched.ts';
 
 // All that the app above knows of how it reaches a box (2-messages-versions, 2.3). Below it is
@@ -21,6 +22,8 @@ export interface Seam {
   // Everyone in the network, by the member records, which are kept below. Missing in the pretend
   // one, like the next.
   members?: Watched<readonly Member[]> | undefined;
+  // Why no box can be reached, if it is more than one that is away.
+  trouble?: Watched<Trouble> | undefined;
   // Missing if there is nothing to add or remove. Pairing and its screens are below.
   changeMembers?: ((action: MemberAction) => Promise<void>) | undefined;
 }
@@ -30,6 +33,9 @@ export interface Line {
   close: () => void;
   // The id of the box it has reached, known once there is a hello.
   box: () => string | undefined;
+  // The page is looked at again, or has a new network. A line that can only be dead is `closed` at
+  // once, and not after 75 seconds.
+  check?: ((hasNewNetwork: boolean) => void) | undefined;
 }
 
 export interface LineEvents {

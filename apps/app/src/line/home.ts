@@ -1,0 +1,183 @@
+import type { KeyPair } from '@flux/protocol';
+import { ids, keyPair, memberId } from '@flux/protocol';
+
+import type { Member } from '../connection/seam.ts';
+import type { Watched } from '../connection/watched.ts';
+import { watched } from '../connection/watched.ts';
+import { KeepError } from './keep-error.ts';
+import type { Box, HeldRecord } from './member-list.ts';
+import { memberList } from './member-list.ts';
+import { readRecords } from './read-records.ts';
+import type { Shelf } from './shelf.ts';
+
+// What this browser profile is in the network. A new key means a new one of all of it.
+export interface Own {
+  pair: KeyPair;
+  // Scheme, host and port of the relay.
+  relay: string;
+  // The box it was paired at.
+  box: Box;
+}
+
+interface Kept extends Own {
+  records: readonly HeldRecord[];
+  // The box used last.
+  last: string;
+  // The boxes that said that this app was removed.
+  removedBy: readonly string[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+const isStrings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((one) => typeof one === 'string');
+
+// A key that can be copied out, or that cannot be used, is none.
+const isPair = (value: unknown): value is KeyPair =>
+  isRecord(value) &&
+  ids.isKey(value['publicKey']) &&
+  value['privateKey'] instanceof CryptoKey &&
+  !value['privateKey'].extractable &&
+  value['privateKey'].usages.includes('deriveBits');
+
+const isBox = (value: unknown): value is Box =>
+  isRecord(value) && ids.isMember(value['id']) && ids.isKey(value['key']);
+
+const isHeld = (value: unknown): value is HeldRecord =>
+  isRecord(value) && typeof value['text'] === 'string' && isStrings(value['by']);
+
+const isKept = (value: unknown): value is Kept =>
+  isRecord(value) &&
+  isPair(value['pair']) &&
+  typeof value['relay'] === 'string' &&
+  isBox(value['box']) &&
+  Array.isArray(value['records']) &&
+  value['records'].every((one) => isHeld(one)) &&
+  typeof value['last'] === 'string' &&
+  isStrings(value['removedBy']);
+
+// This app's key, and what it knows of the network, kept from one visit to the next. Two tabs have
+// one key. Each keeps to what it read at its start and adds what it learns, so neither undoes what
+// the other wrote.
+export class Home {
+  readonly #shelf: Shelf;
+  readonly #members = watched<readonly Member[]>([]);
+  #kept: Kept;
+  #heard: Readonly<Record<string, number>> = {};
+  // The app's own member id.
+  readonly id: string;
+
+  private constructor(shelf: Shelf, kept: Kept, id: string) {
+    this.#shelf = shelf;
+    this.#kept = kept;
+    this.id = id;
+    this.#show();
+  }
+
+  // Nothing if this browser has never been paired. Fails with a `KeepError`.
+  static async open(shelf: Shelf): Promise<Home | undefined> {
+    const kept = await shelf.read();
+    if (kept === undefined) return undefined;
+    if (!isKept(kept)) throw new KeepError('damaged');
+    return new Home(shelf, kept, await memberId.of(kept.pair.publicKey));
+  }
+
+  // A key that cannot be copied out of this browser.
+  static async makeKey(): Promise<KeyPair> {
+    try {
+      return await keyPair.make();
+    } catch {
+      throw new KeepError('no_key');
+    }
+  }
+
+  // Keeps what a pairing brought, in place of `before`, which is the public key that was there when
+  // it began. If another tab was quicker, what that one kept is given back. What is given back was
+  // read from the browser again: some take a key and lose it.
+  static async keep(shelf: Shelf, own: Own, before?: string): Promise<Home> {
+    const { pair, relay, box } = own;
+    const fresh: Kept = { pair, relay, box, records: [], last: box.id, removedBy: [] };
+    if (!isKept(fresh)) throw new KeepError('no_key');
+    await shelf.change((now) => (isKept(now) && now.pair.publicKey !== before ? now : fresh));
+    const back = await shelf.read();
+    if (!isKept(back)) throw new KeepError('loses_key');
+    return new Home(shelf, back, await memberId.of(back.pair.publicKey));
+  }
+
+  get own(): Own {
+    return this.#kept;
+  }
+
+  // Everyone in the network, as far as it is believed.
+  get members(): Watched<readonly Member[]> {
+    return this.#members;
+  }
+
+  // The boxes to try, the one used last first. None that is named as removed, and none that has said
+  // that this app was.
+  boxes(): Box[] {
+    const { records, box, last, removedBy } = this.#kept;
+    const listed = memberList.fullBoxes(records);
+    // Until there is a list with the box of the pairing in it, that box is known from the link.
+    return (memberList.names(records, box.id) ? listed : [box, ...listed])
+      .filter(({ id }) => !removedBy.includes(id))
+      .toSorted((a, b) => Number(b.id === last) - Number(a.id === last));
+  }
+
+  // Whether a box has said that this app was removed, and there is no other to ask.
+  isRemoved(): boolean {
+    return this.#kept.removedBy.length > 0 && this.boxes().length === 0;
+  }
+
+  // The list for a box, each record as it came.
+  toPassOn(): string[] {
+    return memberList.toPassOn(this.#kept.records);
+  }
+
+  // Records from a box. They count at once, and are kept as soon as the browser has done it.
+  async take(texts: readonly string[], from: string): Promise<void> {
+    if (texts.length === 0) return;
+    const brought = await readRecords(texts);
+    this.#change((kept) => ({ ...kept, records: memberList.take(kept.records, brought, from) }));
+  }
+
+  // When the box in reach first heard of each member, by its own clock.
+  heard(times: Readonly<Record<string, number>>): void {
+    this.#heard = times;
+    this.#show();
+  }
+
+  used(box: string): void {
+    if (this.#kept.last !== box) this.#change((kept) => ({ ...kept, last: box }));
+  }
+
+  // The box said that this app was removed. That is for good: whoever comes back has a new key.
+  removed(by: string): void {
+    this.#change((kept) => ({
+      ...kept,
+      removedBy: [...new Set([...kept.removedBy, by])],
+    }));
+  }
+
+  #change(next: (kept: Kept) => Kept): void {
+    this.#kept = next(this.#kept);
+    this.#show();
+    void this.#store(next);
+  }
+
+  async #store(next: (kept: Kept) => Kept): Promise<void> {
+    const mine = this.#kept.pair.publicKey;
+    try {
+      // Another tab may have been paired anew. What was learnt with the old key is not for that one.
+      await this.#shelf.change((now) =>
+        isKept(now) && now.pair.publicKey === mine ? next(now) : now,
+      );
+    } catch {
+      // A full disk, say. It is known until the page is closed, and any box tells it again.
+    }
+  }
+
+  #show(): void {
+    this.#members.set(memberList.members(this.#kept.records, this.#heard));
+  }
+}
