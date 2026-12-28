@@ -13,7 +13,7 @@ afterEach(() => {
 
 const start = (): { seam: HandSeam; connection: Connection; titles: () => string[] } => {
   const seam = new HandSeam();
-  seam.givesList = false;
+  seam.leaves = 'sessions.list';
   const connection = new Connection(seam, { version: '3.0.0' });
   const titles = (): string[] => connection.sessions.now().sessions.map(({ title }) => title);
   seam.line.hello();

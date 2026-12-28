@@ -89,6 +89,17 @@ export class Asker {
     };
   }
 
+  // The same as a promise, for what is only read.
+  read<M extends Method>(
+    method: M,
+    params: Requests[M]['params'],
+    to?: string,
+  ): Promise<Requests[M]['result']> {
+    const { promise, resolve, reject } = Promise.withResolvers<Requests[M]['result']>();
+    this.ask({ method, params, to, answered: resolve, failed: reject });
+    return promise;
+  }
+
   // An answer to nothing that is open is left alone: to a question dropped, or a second one.
   answer(frame: Extract<Frame, { type: 'res' }>): void {
     const open = this.#open.get(frame.id);

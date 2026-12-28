@@ -22,7 +22,9 @@ In React, `useSyncExternalStore(chat.watch, chat.now)` does for `connection`, `c
 
 - **The list of sessions** is `connection.sessions`. The connection keeps it up to date, with each row as the box worked it out. `row.stamps` has what `set` asks for.
 - **What waits in a session** is `chat.now().queue`, in the order it will run. It may be older than the first of `entries`.
-- **The values and the boxes** are asked for with `ask('values.list', {})` each time `connection.now().state` becomes `ready`.
+- **Settings, accounts and what each box is** are the entries in `connection.values`, one of each and always the one in force. Its `stamp` is what `set` asks for.
+- **Commands that are not done** are in `connection.commands`, whichever screen gave them, until `connection.dismiss(id)`.
+- **Which boxes are awake** is asked for with `ask('values.list', {})` each time `connection.now().state` becomes `ready`.
 
 ## What it does
 

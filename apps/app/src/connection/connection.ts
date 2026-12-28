@@ -2,6 +2,7 @@ import type { Frame, Requests, Topic, TopicData } from '@flux/protocol';
 import { entryKinds, topics } from '@flux/protocol';
 
 import { Asker } from './asker.ts';
+import type { ListedCommand } from './commander.ts';
 import { Commander } from './commander.ts';
 import { LiveSession } from './live-session.ts';
 import type { SessionFeed } from './live-session.ts';
@@ -11,6 +12,8 @@ import { readEntries } from './read-entries.ts';
 import type { Line, LineEvents, Member, MemberAction, Seam } from './seam.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
+import type { ValuesView } from './value-list.ts';
+import { ValueList } from './value-list.ts';
 import { wholeDetail } from './whole-detail.ts';
 
 // `away`: no box can be reached. It goes on trying, and what is on screen stays. `refused`: a
@@ -51,6 +54,7 @@ export class Connection implements Watched<LineState> {
   readonly #asker = new Asker(patience);
   readonly #commander = new Commander(this.#asker);
   readonly #list = new SessionList(this.#asker);
+  readonly #values = new ValueList(this.#asker);
   readonly #sessions = new Set<LiveSession>();
   readonly #listeners = new Map<string, Set<(data: unknown) => void>>();
   // Boxes of another format. Another is asked for as long as there may be one.
@@ -85,19 +89,28 @@ export class Connection implements Watched<LineState> {
   // The list of all sessions, kept up to date.
   readonly sessions: Watched<SessionsView> = this.#list.view;
 
+  // The settings, accounts and boxes' own words in force, kept up to date.
+  readonly values: Watched<ValuesView> = this.#values.view;
+
+  // Every command that is not done, from whichever screen it was given, until it is dismissed.
+  readonly commands: Watched<readonly ListedCommand[]> = this.#commander.list.view;
+  readonly dismiss = (id: string): void => {
+    this.#commander.dismiss(id);
+  };
+
   // Reads something. Asked again by itself if the line breaks. Fails with an `AskError`.
   readonly ask = <M extends Read>(
     method: M,
     params: Requests[M]['params'],
     to?: string,
-  ): Promise<Requests[M]['result']> => this.#read(method, params, to);
+  ): Promise<Requests[M]['result']> => this.#asker.read(method, params, to);
 
   // The whole of a detail, such as a text that was too long for an entry.
   readonly detail = (
     { sort, id }: Pick<Requests['detail.get']['params'], 'sort' | 'id'>,
     to?: string,
   ): Promise<Uint8Array<ArrayBuffer>> =>
-    wholeDetail((params) => this.#read('detail.get', params, to), { sort, id });
+    wholeDetail((params) => this.#asker.read('detail.get', params, to), { sort, id });
 
   // Changes a value, and insists until a box has answered. Fails with `newer` and the entry in
   // force if it has changed since.
@@ -133,8 +146,8 @@ export class Connection implements Watched<LineState> {
     };
   };
 
-  // What a box says unasked. Some is missed while there is no line, so whoever keeps the values or
-  // the boxes asks for them again each time the state becomes `ready`.
+  // What a box says unasked. Some is missed while there is no line, so whoever keeps the
+  // boxes asks for them again each time the state becomes `ready`.
   readonly hear = <K extends Topic>(
     topic: K,
     heard: (data: TopicData[K]) => void,
@@ -164,7 +177,8 @@ export class Connection implements Watched<LineState> {
     this.#isUp = false;
     this.#commander.close();
     this.#asker.close();
-    this.#list.end();
+    this.#list.keptUp.end();
+    this.#values.keptUp.end();
     for (const session of this.#sessions) session.end();
     this.#sessions.clear();
     this.#state.set({ state: 'closed' });
@@ -176,16 +190,6 @@ export class Connection implements Watched<LineState> {
     const params = { session: id };
     const method = 'session.leave';
     this.#asker.ask({ method, params, answered: nothing, failed: nothing });
-  }
-
-  #read<M extends Read | 'detail.get'>(
-    method: M,
-    params: Requests[M]['params'],
-    to?: string,
-  ): Promise<Requests[M]['result']> {
-    const { promise, resolve, reject } = Promise.withResolvers<Requests[M]['result']>();
-    this.#asker.ask({ method, params, to, answered: resolve, failed: reject });
-    return promise;
   }
 
   #open(): void {
@@ -234,7 +238,8 @@ export class Connection implements Watched<LineState> {
     const ahead = clock - Date.now();
     this.#asker.ready(line.send);
     this.#commander.ready(ahead);
-    this.#list.load();
+    this.#list.keptUp.load();
+    this.#values.keptUp.load();
     for (const session of this.#sessions) session.load();
     this.#state.set({ state: 'ready', box: line.box(), version, features, ahead });
   }
@@ -244,7 +249,8 @@ export class Connection implements Watched<LineState> {
     this.#isUp = false;
     this.#asker.lost();
     this.#commander.lost();
-    this.#list.lost();
+    this.#list.keptUp.lost();
+    this.#values.keptUp.lost();
     for (const session of this.#sessions) session.lost();
     this.#retryIn(this.#delay);
     this.#delay = Math.min(this.#delay * 2, lastRetry);
@@ -280,6 +286,7 @@ export class Connection implements Watched<LineState> {
         this.#commander.result(one.body);
       }
     }
+    this.#values.entries(entries);
     for (const session of this.#sessions) session.entries(entries);
   }
 }

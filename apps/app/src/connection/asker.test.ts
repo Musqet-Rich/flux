@@ -18,6 +18,7 @@ const start = (): { seam: HandSeam; connection: Connection } => {
 
 test('puts an answer in parts together, and asks each question by its own id', async () => {
   const { seam, connection } = start();
+  seam.leaves = 'values.list';
   seam.line.hello();
   const values = connection.ask('values.list', {});
   const list = connection.ask('search', { text: 'x' });
@@ -70,6 +71,7 @@ test('a slow answer in parts is waited for as long as parts keep coming', async 
 
 test('asks again on the next line, and forgets the parts of the last one', async () => {
   const { seam, connection } = start();
+  seam.leaves = 'values.list';
   seam.line.hello();
   const values = connection.ask('values.list', {});
   seam.line.answer(seam.line.last('values.list'), { entries: ['a'], boxes: [] }, true);
@@ -120,6 +122,7 @@ test('what no box could read is refused here, and not asked for ever', async () 
   await expect(connection.ask('search', { text })).rejects.toMatchObject({ code: 'too_big' });
   expect(seam.line.sent.filter(({ type }) => type === 'req')).toMatchObject([
     { method: 'sessions.list' },
+    { method: 'values.list' },
   ]);
 });
 
