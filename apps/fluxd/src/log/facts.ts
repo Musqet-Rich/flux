@@ -1,5 +1,5 @@
 import type { Entry, KnownEntry } from '@flux/protocol';
-import { entry, entryKinds, ids } from '@flux/protocol';
+import { entryKinds, ids } from '@flux/protocol';
 
 import type { About, Place } from './about.ts';
 import { about } from './about.ts';
@@ -10,6 +10,7 @@ import type { Court } from './judge.ts';
 import { judge } from './judge.ts';
 import type { LogFile } from './log-file.ts';
 import { owners } from './owners.ts';
+import { stored } from './stored.ts';
 import type { Versions } from './versions.ts';
 import { versions } from './versions.ts';
 
@@ -33,8 +34,9 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   // is about it.
   forget: (session: string, places: readonly Place[]) => void;
   highestStamp: () => number;
-  // Entries of known kinds that make no sense here, and stored ones that cannot be read any more.
-  odd: () => { senseless: number; damaged: number };
+  // Entries of known kinds that make no sense here, stored ones that cannot be read any more, and
+  // those of them that were given up, as nobody has them.
+  odd: () => { senseless: number; damaged: number; lost: number };
   // Throws all of it away and works it out again, if another version of fluxd did it or if a box
   // that wrote some of it was not then what it is now.
   bringUpToDate: (version: string) => void;
@@ -42,6 +44,8 @@ export interface Facts extends Pick<Versions, 'replacedBy' | 'inForce'> {
   rebuild: (version: string) => void;
   // The clock of a box is not what it was taken for, so when its sessions were active is not either.
   clockChanged: (box: string) => void;
+  // The same as a step of its own, after an entry turned out to be damaged.
+  leaveOutDamaged: (version: string) => void;
   // Since the last call. After a step that was undone it names what did not change too.
   changes: () => Change;
 }
@@ -228,32 +232,51 @@ const nameSessionsOf = ({ file: { sql }, changed }: Desk, writer: string): void 
   for (const { session } of rows) changed.sessions.add(String(session));
 };
 
-const rebuild = (desk: Desk, version: string): void => {
+// By name, as another version of fluxd may have had other tables.
+const dropTables = ({ db, sql }: LogFile, schema: 'main' | 'temp'): void => {
+  const old = sql(
+    `SELECT name FROM ${schema}.sqlite_schema WHERE type = 'table' AND name LIKE 'd!_%' ESCAPE '!'`,
+  ).all();
+  // One for searching takes tables of its own with it, which are in the list too.
+  for (const { name } of old) db.exec(`DROP TABLE IF EXISTS ${schema}."${String(name)}"`);
+};
+
+// In memory, a table goes before the one of the same name in the file.
+const rebuild = (desk: Desk, version: string, where: 'file' | 'memory' = 'file'): void => {
   const { db, sql } = desk.file;
   // Another version may have had other tables, and then nobody listens yet.
   if (isMadeBy(desk, version)) nameSessions(desk);
-  // By name, as another version of fluxd may have had other tables.
-  const old = sql(
-    "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'd!_%' ESCAPE '!'",
-  ).all();
-  // One for searching takes tables of its own with it, which are in the list too.
-  for (const { name } of old) db.exec(`DROP TABLE IF EXISTS "${String(name)}"`);
-  db.exec(factTables);
+  dropTables(desk.file, 'temp');
+  if (where === 'file') dropTables(desk.file, 'main');
+  db.exec(
+    where === 'file' ? factTables : factTables.replaceAll('CREATE TABLE', 'CREATE TEMP TABLE'),
+  );
   for (const row of sql('SELECT log, seq, text FROM entries ORDER BY log, seq').iterate()) {
-    const reading = entry.read(row['text']);
-    const { log = null, seq = null } = row;
-    if (!reading.ok || reading.value.log !== log || reading.value.seq !== seq) {
+    const value = stored.read(row);
+    if (value === undefined) {
       // Damaged on the disk. It is left out, and nothing else.
-      damage(desk.file).mark({ log: String(log), seq: Number(seq) });
-    } else if (reading.value.type === 'entry') {
-      add(desk, reading.value);
+      damage(desk.file).mark({ log: String(row['log']), seq: Number(row['seq']) });
+    } else if (value.type === 'entry') {
+      add(desk, value);
     }
   }
   sql('INSERT INTO d_made_by VALUES (?)').run(version);
 };
 
+const workOut = (desk: Desk, version: string): void => {
+  desk.file.workOut((where) => {
+    rebuild(desk, version, where);
+  });
+};
+
 const count = ({ sql }: LogFile, from: string): number =>
   Number(sql(`SELECT count(*) AS n FROM ${from}`).get()?.['n']);
+
+const odd = (file: LogFile): ReturnType<Facts['odd']> => ({
+  senseless: count(file, 'd_facts WHERE known = 1 AND understood = 0'),
+  damaged: count(file, 'd_damaged'),
+  lost: count(file, 'lost'),
+});
 
 export const facts = (file: LogFile, box: string, isFull: (box: string) => boolean): Facts => {
   const values = versions(file);
@@ -282,6 +305,9 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     clockChanged: (writer) => {
       nameSessionsOf(desk, writer);
     },
+    leaveOutDamaged: (version) => {
+      workOut(desk, version);
+    },
     changes: () => {
       const { changed } = desk;
       desk.changed = { sessions: new Set(), kinds: new Set(), logs: new Set() };
@@ -291,16 +317,9 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
       const row = file.sql('SELECT max(stamp) AS stamp FROM d_facts WHERE raises = 1').get();
       return Number(row?.['stamp'] ?? 0);
     },
-    odd: () => ({
-      senseless: count(file, 'd_facts WHERE known = 1 AND understood = 0'),
-      damaged: count(file, 'd_damaged'),
-    }),
+    odd: () => odd(file),
     bringUpToDate: (version) => {
-      if (!isUpToDate(desk, version)) {
-        file.inOneStep(() => {
-          rebuild(desk, version);
-        });
-      }
+      if (!isUpToDate(desk, version)) workOut(desk, version);
     },
   };
 };

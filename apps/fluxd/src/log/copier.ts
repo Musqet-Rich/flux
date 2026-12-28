@@ -4,6 +4,8 @@ import { entry, ids, limits, requests } from '@flux/protocol';
 import type { Ask, Asking, Boxes, Line, Peer } from './asking.ts';
 import { asking } from './asking.ts';
 import type { LogStore, Taken } from './log-store.ts';
+import type { Repairing } from './repairing.ts';
+import { repairing } from './repairing.ts';
 
 // Copying between this box and every box it is connected to (1-log, 3.2). It is an exchange of
 // messages only: `Line` sends them, and whoever holds the connections calls in with what arrives.
@@ -31,14 +33,26 @@ export interface Copier {
   wrote: (entries: readonly { log: string; seq: number; text: string }[]) => void;
   // Whether this box holds, for every log, at least what the peer held when they connected.
   isCaughtUp: (peer: string) => boolean;
-  // After a full disk: asks again for what is lacking.
+  // Asks again for what is lacking. To be called when the disk has room again, and whenever a read of
+  // the log has found something damaged (`damaged` of the store): nothing else asks for that until
+  // the next message comes.
   resume: () => void;
 }
 
-interface Desk extends Boxes {
+// Who is in the network, as this box knows it now.
+export interface Members {
   // The id of this box.
   box: string;
+  isFull: (box: string) => boolean;
+  // The ids of all the others, away or not, limited ones too. What the disk has damaged is given up
+  // once none of them has it.
+  others: () => readonly string[];
+}
+
+interface Desk extends Boxes {
+  box: string;
   asking: Asking;
+  repairing: Repairing;
 }
 
 // The first thing a peer says of what it holds is what this box has to catch up with.
@@ -108,6 +122,13 @@ const announce = ({ line, peers }: Desk, log: string, last: number): void => {
   }
 };
 
+const goOn = (desk: Desk): void => {
+  desk.repairing.next((log) => {
+    announce(desk, log, desk.store.whole(log));
+  });
+  desk.asking.next();
+};
+
 const isRefusal = (one: Taken): boolean =>
   !['taken', 'held', 'gap', 'own', 'not_allowed'].includes(one);
 
@@ -115,15 +136,19 @@ const readPage = (desk: Desk, peer: Peer, log: string, after: number, result: un
   const { store } = desk;
   peer.asking.delete(log);
   if (!requests.isResult('log.page', result)) {
+    desk.repairing.failed(peer, log, after);
     desk.asking.giveUpOn(peer, log, after);
     return;
   }
   const taken = store.take(result.entries, (of) => of === log);
+  desk.repairing.answered(peer, log, after);
   const last = store.whole(log);
+  // No more than it gave. This box may hold more, if what came took the place of a damaged entry.
+  const shown = Math.min(last, after + result.entries.length);
   if (taken.some((one) => isRefusal(one))) peer.spoilt.add(log);
   // Without the second it would be asked the same for ever.
-  if (peer.spoilt.has(log) || last <= after) desk.asking.giveUpOn(peer, log, last);
-  desk.asking.learn(peer, log, last);
+  if (peer.spoilt.has(log) || last <= after) desk.asking.giveUpOn(peer, log, shown);
+  desk.asking.learn(peer, log, shown);
   if (taken.includes('taken')) announce(desk, log, last);
 };
 
@@ -182,35 +207,36 @@ const pageFor = (desk: Desk, peer: Peer | undefined, log: string, after: number)
   if (peer?.isFull !== true) return null;
   const isShown = desk.isFull || ids.boxOf(log) === desk.box;
   const entries = isShown ? readAfter(desk, log, after) : [];
-  desk.asking.next();
+  goOn(desk);
   return { entries };
 };
 
 const haveFor = (desk: Desk, peer: Peer | undefined, theirs: Record<string, number>): Have => {
   if (peer?.isFull !== true) return null;
   hear(desk, peer, theirs);
-  desk.asking.next();
+  goOn(desk);
   return { logs: heldFor(desk) };
 };
 
-export const copier = (
-  store: LogStore,
-  box: string,
-  isFull: (box: string) => boolean,
-  line: Line,
-): Copier => {
+export const copier = (store: LogStore, { box, isFull, others }: Members, line: Line): Copier => {
   const peers = new Map<string, Peer>();
-  const boxes = { store, isFull: isFull(box), line, peers };
-  const desk: Desk = { ...boxes, box, asking: asking(boxes) };
+  const boxes = { store, isFull: isFull(box), isFullBox: isFull, line, peers };
+  const desk: Desk = {
+    ...boxes,
+    box,
+    asking: asking(boxes),
+    repairing: repairing(boxes, others),
+  };
   return {
     met: (id) => {
       peers.set(id, newPeer(id, isFull(id)));
+      desk.repairing.met(id);
       // A limited member may not ask.
       if (desk.isFull) line.ask(id, { method: 'log.have', params: { logs: heldFor(desk) } });
     },
     left: (id) => {
       // What it was asked for is asked of the others.
-      if (peers.delete(id)) desk.asking.next();
+      if (peers.delete(id)) goOn(desk);
     },
     have: (id, { logs }) => haveFor(desk, peers.get(id), logs),
     page: (id, { log, after }) => pageFor(desk, peers.get(id), log, after),
@@ -218,13 +244,13 @@ export const copier = (
       const peer = peers.get(id);
       if (peer === undefined) return;
       hearAnswer(desk, peer, ask, result);
-      desk.asking.next();
+      goOn(desk);
     },
     told: (id, texts) => {
       const peer = peers.get(id);
       if (peer === undefined) return;
       takeTold(desk, peer, texts);
-      desk.asking.next();
+      goOn(desk);
     },
     wrote: (entries) => {
       tellOthers(desk, entries);
@@ -234,7 +260,7 @@ export const copier = (
       return goal !== undefined && [...goal].every(([log, last]) => store.whole(log) >= last);
     },
     resume: () => {
-      desk.asking.next();
+      goOn(desk);
     },
   };
 };

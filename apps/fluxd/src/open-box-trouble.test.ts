@@ -6,8 +6,8 @@ import { troubledStart } from '../test/troubled-start.ts';
 // Every step on the disk of a first start, the log too, of adding a member and of removing one. In one file, so
 // that only a few programs run at a time.
 const upTo = (last: number): number[] => Array.from({ length: last }, (_, at) => at + 1);
-const kills = upTo(38);
-const fulls = upTo(32);
+const kills = upTo(39);
+const fulls = upTo(33);
 
 test.concurrent.for(kills)(
   'killed at step %i on the disk, it starts again',
