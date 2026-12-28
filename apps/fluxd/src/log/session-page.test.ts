@@ -76,6 +76,17 @@ test('what the operator sent is a message too', () => {
   expect(page()).toMatchObject({ shown: texts(2, 51), older: true });
 });
 
+test('a senseless message is not one of the 50', () => {
+  const a = logs.writer('a');
+  const m1 = say(a, 'm1', 1);
+  const senseless = Array.from({ length: 50 }, () =>
+    a.text('msg.agent', { text: 'no turn' }, { session, term: 1, stamp: 9 }),
+  );
+  logs.give(store, m1, ...senseless);
+  expect(page()).toMatchObject({ shown: ['m1'], older: false });
+  expect(page({ newer: true }).shown).toEqual(['m1']);
+});
+
 test('the order is by term, stamp, log and number, whatever came first', () => {
   const [b, a, a2] = [logs.writer('b'), logs.writer('a', 'x'), logs.writer('a', 'y')];
   logs.give(store, say(b, '6', 1, 2), say(a2, '4', 7), say(a2, '5', 7), say(a, '1', 6));

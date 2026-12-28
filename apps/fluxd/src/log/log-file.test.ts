@@ -113,6 +113,37 @@ test('nor is what is still in its side file moved', () => {
   expect(now()).toEqual(before);
 });
 
+// A database and its journal as a kill in the middle of a write leaves them.
+const cutOff = (first: string): string => {
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA cache_size = 1; ${first}; BEGIN; CREATE TABLE half (x)`);
+  // More than its memory may hold, so it writes some of it before the end.
+  db.exec('INSERT INTO half VALUES (zeroblob(100000)), (zeroblob(100000))');
+  const copy = join(folder, 'cut.db');
+  for (const end of ['', '-journal']) copyFileSync(path + end, copy + end);
+  db.close();
+  expect(() =>
+    new DatabaseSync(copy, { readOnly: true }).prepare('SELECT * FROM sqlite_schema').get(),
+  ).toThrow('readonly');
+  return copy;
+};
+
+test('a first start that was cut off does not keep it from opening', () => {
+  using(logFile(cutOff(''), steps), (file) => {
+    expect(pragma(file, 'user_version')).toBe(3);
+    expect(() => file.db.prepare('SELECT * FROM half')).toThrow('no such table');
+  });
+});
+
+test('a database of something else is refused also if it was cut off in a write', () => {
+  const copy = cutOff('CREATE TABLE theirs (x)');
+  expect(() => logFile(copy)).toThrow(ForeignFileError);
+  const db = new DatabaseSync(copy);
+  expect(db.prepare('SELECT name FROM sqlite_schema').all()).toEqual([{ name: 'theirs' }]);
+  expect(db.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'delete' });
+  db.close();
+});
+
 test('a step that throws leaves nothing, and the next one works', () => {
   using(logFile(path, steps), (file) => {
     expect(() =>
@@ -160,6 +191,18 @@ test.each([
   expect(() => logFile(path, steps, failing('EACCES'))).toThrow(says);
   expect(() => logFile(path)).toThrow(says);
   expect(readdirSync(folder)).not.toContain('log.db-room');
+});
+
+test('a full disk that Node reports is one too, and hides no other reason', () => {
+  const other = join(folder, 'other.db');
+  const db = new DatabaseSync(other);
+  db.exec('CREATE TABLE theirs (x)');
+  db.close();
+  expect(() => logFile(other, steps, failing('ENOSPC'))).toThrow(ForeignFileError);
+  using(logFile(path, steps), (file) => {
+    expect(() => file.inOneStep(failing('ENOSPC'))).toThrow(DiskFullError);
+    expect(() => file.inOneStep(failing('EACCES'))).toThrow('EACCES');
+  });
 });
 
 test('any other error is passed on as it is', () => {

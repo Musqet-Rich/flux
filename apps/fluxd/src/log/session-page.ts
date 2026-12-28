@@ -7,9 +7,9 @@ type Asked = Requests['session.page']['params'];
 type Page = Requests['session.page']['result'];
 
 // A session as the app loads it: its end first, then further back (1-log, 3.3). A page is so many
-// messages, all that the chat shows between them, and the values whose version in force was written among
-// them. Versions that were replaced are left out. The entries of a page are in the order of the
-// session, oldest first.
+// messages, all that the chat shows between them, and the values whose version in force was written
+// among them. Versions that were replaced are left out. The entries of a page are in the order of
+// the session, oldest first.
 //
 // `behind`: this box holds less than the app has seen, and what it would give has gaps.
 // `unknown_place`: there is nothing at `before`, so nothing can be before it.

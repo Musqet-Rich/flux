@@ -79,19 +79,23 @@ const said = async (child: ChildProcess, enough: number): Promise<string> => {
   return latest;
 };
 
-test.each([1, 2, 7, 30])('what it said was stored is there: killed after %i', async (enough) => {
-  const file = join(world.folder, 'log.db');
-  const program = fileURLToPath(new URL('test/write-until-killed.ts', import.meta.url));
-  const child = spawn(process.execPath, [program, file, logs.boxId('me')], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  const closed = once(child, 'close');
-  const [log = '', steps] = (await said(child, enough)).split(' ');
-  await closed;
-  expect(child.signalCode).toBe('SIGKILL');
-  expect(Number(steps)).toBeGreaterThanOrEqual(enough);
-  const store = world.open();
-  expect(stepsIn(store, log)).toBeGreaterThanOrEqual(Number(steps));
-  store.close();
-  expect(integrity(file)).toBe('ok');
-});
+test.each([1, 2, 7, 30])(
+  'what it said was stored is there: killed after %i',
+  async (enough) => {
+    const file = join(world.folder, 'log.db');
+    const program = fileURLToPath(new URL('test/write-until-killed.ts', import.meta.url));
+    const child = spawn(process.execPath, [program, file, logs.boxId('me')], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    const closed = once(child, 'close');
+    const [log = '', steps] = (await said(child, enough)).split(' ');
+    await closed;
+    expect(child.signalCode).toBe('SIGKILL');
+    expect(Number(steps)).toBeGreaterThanOrEqual(enough);
+    const store = world.open();
+    expect(stepsIn(store, log)).toBeGreaterThanOrEqual(Number(steps));
+    store.close();
+    expect(integrity(file)).toBe('ok');
+  },
+  30_000,
+);

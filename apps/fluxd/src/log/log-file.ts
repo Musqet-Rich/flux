@@ -38,9 +38,14 @@ const codeOf = (error: unknown): number =>
     ? error.errcode % 256
     : 0;
 
+// As much as this, since a little may still fit where SQLite has failed already.
 const writeSome = (path: string): void => {
-  writeFileSync(path, Buffer.alloc(65_536), { mode: 0o600 });
+  writeFileSync(path, Buffer.alloc(1_048_576));
 };
+
+// As Node says it.
+const saysNoRoom = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ENOSPC';
 
 const hasNoRoom = (path: string, write: typeof writeSome): boolean => {
   const probe = `${path}-room`;
@@ -48,7 +53,7 @@ const hasNoRoom = (path: string, write: typeof writeSome): boolean => {
     write(probe);
     return false;
   } catch (error) {
-    return error instanceof Error && 'code' in error && error.code === 'ENOSPC';
+    return saysNoRoom(error);
   } finally {
     rmSync(probe, { force: true });
   }
@@ -61,7 +66,7 @@ const perhapsFull = new Set([10, 14]);
 
 const explain = (error: unknown, path: string, write = writeSome): unknown => {
   const code = codeOf(error);
-  return code === full || (perhapsFull.has(code) && hasNoRoom(path, write))
+  return code === full || saysNoRoom(error) || (perhapsFull.has(code) && hasNoRoom(path, write))
     ? new DiskFullError(error)
     : error;
 };
@@ -75,12 +80,18 @@ const isOurs = (db: DatabaseSync): boolean => {
   return numberOf(db.prepare('SELECT count(*) AS n FROM sqlite_schema').get(), 'n') === 0;
 };
 
+// SQLITE_READONLY: something was cut off in the middle of a write, such as the first start of fluxd,
+// and only a connection that can write may put that right.
+const readOnly = 8;
+
 // By a connection that cannot write: closing any other would move what is in the side file of a
-// database into it.
+// database into it. If that is not enough to tell, the ordinary connection looks again.
 const refuseForeign = (path: string): void => {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     if (!isOurs(db)) throw new ForeignFileError(path);
+  } catch (error) {
+    if (codeOf(error) !== readOnly) throw error;
   } finally {
     db.close();
   }
@@ -122,6 +133,7 @@ const open = (path: string, all: readonly string[]): LogFile => {
     },
   };
   try {
+    if (!isOurs(db)) throw new ForeignFileError(path);
     // Every commit waits until the drive has it. On a Mac an ordinary fsync does not (1-log, 3.1).
     db.exec(
       `PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;

@@ -91,10 +91,10 @@ const understands = (entry: Entry): entry is Entry & KnownEntry => {
   );
 };
 
-// What an entry is a version of, or nothing if it is not a value or does not say which. Only the newest that counts is
-// in force (`stamps.byForce`). It follows from the kind, the session, the body and whose log it is
-// in, so an entry cannot claim to be something else. Two keys are equal or not; nothing in one is
-// for reading.
+// What an entry is a version of, or nothing if it is not a value or does not say which. Only the
+// newest that counts is in force (`stamps.byForce`). It follows from the kind, the session, the body
+// and whose log it is in, so an entry cannot claim to be something else. Two keys are equal or not;
+// nothing in one is for reading.
 const valueKey = (entry: KnownEntry): string | undefined => {
   const parts = rules[entry.kind].value?.(entry);
   return parts && JSON.stringify([entry.kind, entry.session ?? '', ...parts]);
