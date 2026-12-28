@@ -196,7 +196,7 @@ No 3.x release may remove or rename a kind, field, method or state, change what 
 1. The app makes the `id` and sends `command.send`.
 2. The connected box writes the `command` and answers "accepted".
 3. The entry reaches the owner like any other, at once if it is awake. For a limited member, a full box first checks `by` (is the sender still this session's manager, and did the sender's owner write it), because a limited member cannot know. It then hands over the command with `give`, and repeats this until there is a result.
-4. The owner checks, in this order: was it accepted by a box that is a member, and, if an app sent it, has that app not been removed; am I the owner; is there a result for this `id`; `needs`; cancelled; past `until`; allowed for `by`.
+4. The owner checks, in this order: was it accepted by a box that is a member, and, if an app sent it, has that app not been removed; am I the owner; is there a result for this `id`; `needs`; cancelled; past `until`; is the session it acts on deleted (`refused`, code `not_possible`, unless it brings the session back); allowed for `by`.
 5. **If the whole effect is entries,** they are written in one go with `done`. **If it touches files or processes,** `started` is written first, then `done` or `failed`.
 6. The result is copied back. The app shows it.
 

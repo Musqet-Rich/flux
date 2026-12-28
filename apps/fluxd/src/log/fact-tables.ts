@@ -34,7 +34,15 @@ export const factTables = `
     box TEXT NOT NULL, PRIMARY KEY (id, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE d_writers (box TEXT PRIMARY KEY, is_full INTEGER NOT NULL) STRICT, WITHOUT ROWID;
-  CREATE TABLE d_damaged (log TEXT NOT NULL, seq INTEGER NOT NULL) STRICT;
+  CREATE TABLE d_about (
+    log TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, session TEXT,
+    result INTEGER NOT NULL, PRIMARY KEY (log, seq)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX d_about_id ON d_about (id);
+  CREATE INDEX d_about_session ON d_about (session) WHERE session IS NOT NULL;
+  CREATE TABLE d_damaged (
+    log TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (log, seq)
+  ) STRICT, WITHOUT ROWID;
   CREATE TABLE d_made_by (version TEXT NOT NULL) STRICT;
   CREATE TABLE d_owners (
     session TEXT NOT NULL, term INTEGER NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL,

@@ -212,3 +212,16 @@ test('any other error is passed on as it is', () => {
     );
   });
 });
+
+test('what was still in the side file when fluxd was killed is moved out of it at the next start', () => {
+  const copy = join(folder, 'copy.db');
+  using(logFile(path, steps), (file) => {
+    file.db.exec("INSERT INTO a VALUES ('secret', 1); DELETE FROM a");
+    for (const end of ['', '-wal']) copyFileSync(path + end, copy + end);
+  });
+  expect(readFileSync(`${copy}-wal`).includes('secret')).toBe(true);
+  using(logFile(copy, steps), () => {
+    expect(statSync(`${copy}-wal`).size).toBe(0);
+    expect(readFileSync(copy).includes('secret')).toBe(false);
+  });
+});

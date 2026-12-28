@@ -57,6 +57,8 @@ One number: `last`, the highest `seq` it holds. It holds everything below. The n
 
 A **hole** is a `seq` whose entry is gone on purpose. It is stored and passed on as "gone" and counts as held.
 
+An entry **damaged** on the disk is never passed on, and to its peers the box says that its copy ends before it. So it asks for the rest again, and a good copy from another box takes its place.
+
 A box is **caught up** with a peer when it holds, for every log, at least what that peer held when they connected.
 
 The session list, the values in force and the search index are worked out from the entries. They can be thrown away, and are rebuilt after every change of fluxd version **[assumed: seconds for 200 MB]**.
@@ -167,16 +169,17 @@ A fast clock pulls every box's `stamp` ahead, which only makes a change by a box
 
 ### 3.7 Deleting and clean-up
 
-**Deleting a session** writes `session.deleted`. Every box hides the session at once, and "Recently deleted" lists it for 7 days with "Bring back", which writes the opposite value. The owner stops the agent and holds the queue, and bringing it back does not start it. After 7 days each box, a limited member too, turns the session's entries into holes and deletes its details, its attachments **and the agent's history, also from before a clear, on every box that has a copy**. A box that was off does so when it next runs, and again whenever more arrives. Its worktree is handled as in 4-session-life, 2.3.
+**Deleting a session** writes `session.deleted`. Every box hides the session at once, and "Recently deleted" lists it for 7 days with "Bring back", which writes the opposite value. The owner stops the agent and holds the queue, and bringing it back does not start it. After 7 days each box, a limited member too, turns the session's entries into holes, so that their text is in no file of the log any more, and deletes its details, its attachments **and the agent's history, also from before a clear, on every box that has a copy**. A box that was off does so when it next runs, and again whenever more arrives. Its worktree is handled as in 4-session-life, 2.3.
 
 - `turn.ended` stays. It has an account and its usage but no words, so a month's spending still adds up. `session.deleted` stays too.
+- **The commands go as well:** those to the session, one that takes it over, the one that opened it, and the results that are here by then, since messages and titles stand in them. No command may be started after 7 days (2-messages-versions, 2.5), so none that came before the deletion is still open, and one that comes after it is refused (2-messages-versions, 3.2). A result that arrives when its command is already gone stays: in 3.0 no result has words in it. Only the result that names the session a command opened stays. It has no words, and a second copy of that command, accepted by another box, is known by it.
 - A box away for months reads `session.deleted` while catching up, before it shows anything.
 - The Director's session cannot be deleted until another is chosen.
 - The 7 days are fixed, not a setting: they only have to be long enough to notice a mistake, and boxes that disagreed on them would erase at different times.
 
 **Details** are deleted by their box 90 days after the session was settled, by hand or by itself. "Keep tool details" sets another number of days, or for ever, since they take most of the disk. The app then says "details no longer kept". With "settle after" off, only sessions settled by hand lose theirs.
 
-**Nothing else is cleaned up in 3.0.** Values that lost and old commands are small, and V2's rate gives some hundreds of MB a year. Every 3.x box understands holes, so a later release can clean up more without a break.
+**Nothing else is cleaned up in 3.0.** Values that lost and the commands of other sessions are small, and V2's rate gives some hundreds of MB a year. Every 3.x box understands holes, so a later release can clean up more without a break.
 
 ### 3.8 Joining and removal
 
@@ -206,6 +209,7 @@ A fast clock pulls every box's `stamp` ahead, which only makes a change by a box
 | After a box has rejoined with a new id, the details of its old turns are asked of its old id, which is removed                                        | Rare                               | The app says they are not available, though the box has them                                                              | Details only (2.1); the messages themselves are there          |
 | A restored box repeats a command whose result is only on a box out of reach                                                                           | Very rare                          | A message may be given twice                                                                                              | The end time keeps the window short                            |
 | A damaged disk flips a bit inside a message, and it still reads as an entry                                                                           | Very rare                          | One box shows a wrong letter                                                                                              | A checksum for each entry; the other boxes have it right       |
+| A damaged disk spoils an entry of which no other box has a good copy                                                                                  | Very rare                          | That box passes on nothing after it in that log, such as a deletion. Words of a deleted session may stay in it            | Not built yet: made a hole once every box was asked            |
 | A damaged disk makes the whole file unreadable                                                                                                        | Very rare                          | That box cannot open its log and has to start empty and copy from the others                                              | It is what the other boxes are for; a box alone needs a backup |
 
 ## 5. Left out on purpose
