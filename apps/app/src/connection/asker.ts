@@ -13,6 +13,8 @@ export interface Question<M extends Method> {
   to?: string | undefined;
   // For what must not get lost, commands and changed values: silence means ask again, not give up.
   insist?: boolean | undefined;
+  // Each time it goes out, the first time too.
+  sent?: (() => void) | undefined;
   answered: (result: Requests[M]['result']) => void;
   failed: (error: AskError) => void;
 }
@@ -20,6 +22,7 @@ export interface Question<M extends Method> {
 interface Open {
   frame: Frame;
   insist: boolean;
+  sent: (() => void) | undefined;
   parts: unknown[];
   timer?: ReturnType<typeof setTimeout> | undefined;
   finish: (parts: unknown[]) => void;
@@ -48,7 +51,7 @@ export class Asker {
 
   // Gives back how to stop asking. Then neither `answered` nor `failed` is called.
   ask<M extends Method>(question: Question<M>): () => void {
-    const { method, params, to, insist = false, answered, failed } = question;
+    const { method, params, to, insist = false, sent, answered, failed } = question;
     if (this.#isClosed) {
       failed(closed());
       return () => {};
@@ -68,6 +71,7 @@ export class Asker {
     const open: Open = {
       frame,
       insist,
+      sent,
       parts: [],
       finish: (parts) => {
         // A detail has one part for each question: put together, these would be a piece of it.
@@ -132,6 +136,7 @@ export class Asker {
     open.parts = [];
     this.#wait(open);
     this.#send(open.frame);
+    open.sent?.();
   }
 
   #wait(open: Open): void {

@@ -8,12 +8,13 @@ import { watched } from './watched.ts';
 export interface SessionsView {
   // `loading`: nothing to show yet. `ready`: as the box has it. `catching_up`: the line broke, and
   // what is shown may be old. `failed`: the box refused, with this code, or the connection is
-  // `closed`; it is asked again when a line next comes up.
+  // `closed`; it is asked again after 30 seconds.
   state: 'loading' | 'ready' | 'catching_up' | 'failed';
   code?: string | undefined;
   sessions: readonly SessionRow[];
 }
 
+const afterRefusal = 30_000;
 const aDay = 24 * 60 * 60 * 1000;
 
 // Every session there is, a row each (1-log, 3.3). The box works the rows out and sends a changed
@@ -43,7 +44,7 @@ export class SessionList {
       answered: ({ sessions }) => {
         this.#isAsked = false;
         this.view.set({ state: 'ready', sessions });
-        this.#askTomorrow();
+        this.#loadIn(aDay);
       },
       failed: (error) => {
         this.#isAsked = false;
@@ -84,12 +85,12 @@ export class SessionList {
       return;
     }
     this.view.set({ state: 'failed', code, sessions: this.view.now().sessions });
-    this.#askTomorrow();
+    this.#loadIn(afterRefusal);
   }
 
-  #askTomorrow(): void {
+  #loadIn(delay: number): void {
     this.#again = setTimeout(() => {
       this.load();
-    }, aDay);
+    }, delay);
   }
 }

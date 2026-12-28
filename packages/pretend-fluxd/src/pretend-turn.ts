@@ -81,6 +81,10 @@ export class PretendTurn {
 
   #stepOver(): void {
     this.#steps.shift();
+    this.#takeIn();
+  }
+
+  #takeIn(): void {
     for (const { id, message } of this.#unread) {
       this.read.push(id);
       const text = `I have taken this in as well: “${message?.text ?? ''}”`;
@@ -90,6 +94,8 @@ export class PretendTurn {
   }
 
   readonly #next = (): void => {
+    // One that came after the last step is still read in this turn (4-session-life, 3.3).
+    if (this.#steps.length === 0) this.#takeIn();
     const [step] = this.#steps;
     if (step === undefined) {
       this.#parts.events.over();

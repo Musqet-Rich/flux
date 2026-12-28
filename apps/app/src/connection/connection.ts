@@ -1,5 +1,5 @@
 import type { Frame, Requests, Topic, TopicData } from '@flux/protocol';
-import { entry, entryKinds, topics } from '@flux/protocol';
+import { entryKinds, topics } from '@flux/protocol';
 
 import { Asker } from './asker.ts';
 import { Commander } from './commander.ts';
@@ -7,6 +7,7 @@ import { LiveSession } from './live-session.ts';
 import type { SessionFeed } from './live-session.ts';
 import type { SessionsView } from './session-list.ts';
 import { SessionList } from './session-list.ts';
+import { readEntries } from './read-entries.ts';
 import type { Line, LineEvents, Member, MemberAction, Seam } from './seam.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
@@ -273,10 +274,7 @@ export class Connection implements Watched<LineState> {
   }
 
   #entries(texts: readonly string[]): void {
-    const entries = texts.flatMap((text) => {
-      const reading = entry.read(text);
-      return reading.ok ? [reading.value] : [];
-    });
+    const entries = readEntries(texts);
     for (const one of entries) {
       if (one.type === 'entry' && entryKinds.understands(one) && one.kind === 'command.result') {
         this.#commander.result(one.body);

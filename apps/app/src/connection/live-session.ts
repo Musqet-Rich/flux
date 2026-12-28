@@ -1,10 +1,11 @@
 import type { Entry, Hole, QueueItem, Requests, TopicData } from '@flux/protocol';
-import { entry, entryKinds } from '@flux/protocol';
+import { entryKinds } from '@flux/protocol';
 
 import { AskError } from './ask-error.ts';
 import type { Asker } from './asker.ts';
 import type { LiveTurn, ToolCall } from './live-turn.ts';
 import { liveTurn } from './live-turn.ts';
+import { readEntries } from './read-entries.ts';
 import type { SessionEntries } from './session-entries.ts';
 import { sessionEntries } from './session-entries.ts';
 import type { SessionQueue } from './session-queue.ts';
@@ -15,7 +16,7 @@ import { watched } from './watched.ts';
 export interface SessionView extends LiveTurn {
   // `loading`: nothing to show yet. `ready`: all there is. `catching_up`: the line broke, the box
   // holds less than we have seen, or a queued message has to be fetched; what is shown is right but may lack the newest. `failed`: the
-  // box refused, with this code; it is asked again when a line next comes up. Also with `closed`,
+  // box refused, with this code; it is asked again after 30 seconds. Also with `closed`,
   // once the whole connection is.
   state: 'loading' | 'ready' | 'catching_up' | 'failed';
   code?: string | undefined;
@@ -38,13 +39,9 @@ export interface SessionFeed extends Watched<SessionView> {
 type Page = Requests['session.page']['result'];
 
 const askAgain = 2000;
+// After a refusal on a line that is up, such as a disk that was busy.
+const afterRefusal = 30_000;
 const waitForOthers = 10_000;
-
-const readAll = (texts: readonly string[]): (Entry | Hole)[] =>
-  texts.flatMap((text) => {
-    const reading = entry.read(text);
-    return reading.ok ? [reading.value] : [];
-  });
 
 // One session as the app follows it (1-log, 3.3): its end first, then live, older pages on demand,
 // and after a break everything since what was seen. The app's copy is only a cache.
@@ -130,7 +127,7 @@ export class LiveSession {
       answered: ({ entries, older }) => {
         this.#dropOlder = undefined;
         this.#olderPage = undefined;
-        this.#held?.addBefore(this.#mine(readAll(entries)), older);
+        this.#held?.addBefore(this.#mine(readEntries(entries)), older);
         this.#show(this.view.now().state);
       },
       failed: ({ code }) => {
@@ -185,8 +182,8 @@ export class LiveSession {
       this.load();
       return;
     }
-    const entries = this.#mine(readAll(texts));
-    this.#queue = sessionQueue(this.#mine(readAll(queue)));
+    const entries = this.#mine(readEntries(texts));
+    this.#queue = sessionQueue(this.#mine(readEntries(queue)));
     // Those that are over are in it too, so that nothing older brings them back.
     this.#queue.add(entries);
     if (this.#held === undefined) this.#held = sessionEntries(entries, older);
@@ -206,6 +203,7 @@ export class LiveSession {
       this.load();
     } else {
       this.#show('failed', code);
+      this.#loadIn(afterRefusal);
     }
   }
 
@@ -217,10 +215,14 @@ export class LiveSession {
       this.load();
       return;
     }
+    this.#loadIn(askAgain);
+    if (this.#held !== undefined) this.#show('catching_up');
+  }
+
+  #loadIn(delay: number): void {
     this.#again = setTimeout(() => {
       this.load();
-    }, askAgain);
-    if (this.#held !== undefined) this.#show('catching_up');
+    }, delay);
   }
 
   #whenLoaded(use: () => void): void {
