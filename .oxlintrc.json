@@ -115,6 +115,7 @@
     // Dependencies (engineering.md § Dependencies): the explicitly rejected list, plus `ws` is
     // server-side only, so its client class is banned everywhere (the type is fine for typing
     // server-side connections; `WebSocketServer` stays importable in fluxd and relay).
+    // One file may use it all the same, and says why: fluxd's line to the relay.
     "eslint/no-restricted-imports": [
       "error",
       {

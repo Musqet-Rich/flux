@@ -1,0 +1,19 @@
+import type { Frame } from '@flux/protocol';
+
+// The line of a member that is served, once both lists of members are exchanged.
+export interface MemberLine {
+  id: string;
+  type: 'app' | 'full';
+  // Nothing more goes out once the member is not served any more, or the line is gone.
+  send: (frame: Frame) => void;
+  close: () => void;
+}
+
+// Whoever answers a member.
+export interface Answering {
+  frame: (frame: Frame) => void;
+  // The line is gone, whoever ended it. Last, and once.
+  gone: () => void;
+}
+
+export type Serve = (line: MemberLine) => Answering;

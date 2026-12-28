@@ -66,6 +66,9 @@ importers:
       '@flux/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      ws:
+        specifier: 8.23.4
+        version: 8.23.4
 
   apps/relay:
     dependencies:

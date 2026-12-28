@@ -10,7 +10,8 @@
     "build": "tsdown"
   },
   "dependencies": {
-    "@flux/protocol": "workspace:*"
+    "@flux/protocol": "workspace:*",
+    "ws": "8.23.4"
   },
   "engines": {
     "node": ">=24.11"

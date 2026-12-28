@@ -114,7 +114,7 @@ Rejected, so nobody proposes them again:
 - `dotenv`: `node --env-file`.
 - `lodash`, `date-fns`, `uuid`: the platform has it.
 
-`ws` is for the server side only; clients use the native `WebSocket`.
+`ws` is for the server side, and for fluxd's line to the relay: Node's own `WebSocket` shows no pings and cannot send one, so a relay that has gone would never be noticed, and it can neither stop reading nor cut a connection off. Every other client uses the native `WebSocket`.
 
 ## Git
 
