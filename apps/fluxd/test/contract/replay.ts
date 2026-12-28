@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+// Plays a recording back in place of the real program. It says a line only once it was sent all
+// that came before that line, and ends at once when it is sent something else than was recorded.
+import { copyFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { isDeepStrictEqual } from 'node:util';
+
+import { record } from '../../src/agent/claude/record.ts';
+import { readRows, type Row } from './read-rows.ts';
+import { recordingFiles } from './recording-files.ts';
+
+const session = process.argv.map((arg) => /^--(session-id|resume)=(.*)$/u.exec(arg)).find(Boolean);
+const files = recordingFiles(process.env['REPLAY_FILE'] ?? '', session?.[1] === 'resume');
+const rows = readRows(files.said);
+
+// What the real one had written down by the time it was gone.
+const folder = join(process.env['CLAUDE_CONFIG_DIR'] ?? '', 'projects', 'work');
+mkdirSync(folder, { recursive: true });
+copyFileSync(files.history, join(folder, `${session?.[2] ?? ''}.jsonl`));
+
+// Ids that fluxd makes up anew each time, from the recorded one to the one of now.
+const ids = new Map<string, string>();
+const ofNow = (line: Row['line']): Row['line'] => {
+  let text = JSON.stringify(line);
+  for (const [then, now] of ids) text = text.replaceAll(then, now);
+  return JSON.parse(text) as Row['line'];
+};
+
+const goOn = (): void => {
+  while (rows[0]?.dir === 'out') {
+    process.stdout.write(`${JSON.stringify(ofNow(rows[0].line))}\n`);
+    rows.shift();
+  }
+};
+
+createInterface({ input: process.stdin }).on('line', (text) => {
+  const line = record(JSON.parse(text));
+  const expected = rows.shift()?.line ?? {};
+  for (const name of ['request_id', 'uuid']) {
+    const [then, now] = [expected[name], line[name]];
+    if (typeof then === 'string' && typeof now === 'string') ids.set(then, now);
+  }
+  if (!isDeepStrictEqual(line, ofNow(expected))) process.exit(9);
+  goOn();
+});

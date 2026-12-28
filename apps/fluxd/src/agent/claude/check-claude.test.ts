@@ -1,0 +1,157 @@
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { expect, onTestFinished, test, vi } from 'vitest';
+
+import { filesIn, tempFolder } from '../../../test/temp-folder.ts';
+import type { AgentCheck, AgentSession, AgentStart } from '../agent.ts';
+import { AgentGoneError } from '../agent-gone-error.ts';
+import { AgentRefusedError } from '../agent-refused-error.ts';
+import { scriptedAgent } from '../scripted-agent.ts';
+import { checkClaude } from './check-claude.ts';
+
+interface Checked {
+  readonly check: AgentCheck;
+  readonly started: readonly AgentStart[];
+  // Those that were ended.
+  readonly ended: readonly string[];
+  // What the check left in fluxd's private folder.
+  readonly left: readonly string[];
+  readonly logged: readonly string[];
+  // The environment it was asked its version with.
+  readonly env: string;
+}
+
+const checked = async (
+  says: string,
+  change: (session: AgentSession, folder: string) => Partial<AgentSession> = () => ({}),
+  privateName = 'private',
+): Promise<Checked> => {
+  const folder = await tempFolder();
+  const program = join(folder, 'claude');
+  await writeFile(program, `#!/bin/sh\nenv > '${folder}/env'\necho '${says}'\n`, { mode: 0o755 });
+  const privateFolder = join(folder, 'private');
+  await mkdir(privateFolder);
+  const [started, ended, logged]: [AgentStart[], string[], string[]] = [[], [], []];
+  const agent = scriptedAgent(() => []);
+  const check = await checkClaude({
+    program,
+    privateFolder: join(folder, privateName),
+    env: { PATH: process.env['PATH'] ?? '', ANTHROPIC_API_KEY: 'hidden' }, // secrets-allow: made up
+    start: async (start) => {
+      started.push(start);
+      const session = await agent.start({
+        ...start,
+        onEvent: ({ kind }) => {
+          ended.push(kind);
+        },
+      });
+      const usual = {
+        takeUsage: () => session.takeUsage(),
+        contextSize: () => session.contextSize(),
+        cancel: () => Promise.resolve(false),
+        setModel: () => Promise.resolve(),
+        setEffort: () => Promise.resolve(),
+        stopBackground: () => Promise.resolve(),
+        compact: () => Promise.resolve({ ok: false, reason: 'nothing to compact' }),
+        end: () => session.end(),
+      };
+      return { ...usual, ...change(session, start.folder) } as AgentSession;
+    },
+    withinMs: 50,
+    log: (text) => {
+      logged.push(text);
+    },
+  });
+  const env = await readFile(join(folder, 'env'), 'utf8');
+  return { check, started, ended, logged, env, left: await filesIn(privateFolder) };
+};
+
+test('one that does all is usable, and it is said whether it was tested', async () => {
+  const { check, ended, left } = await checked('2.1.358 (Claude Code)');
+  expect(ended).toEqual(['exited']);
+  expect(check).toEqual({ usable: true, version: '2.1.358', tested: true });
+  expect(left).toEqual([]);
+  const later = await checked('9.0.0 (Claude Code)');
+  expect(later.check).toEqual({ usable: true, version: '9.0.0', tested: false });
+});
+
+test('it is tried as nobody: no sign-in, no folder of the person, and nothing is contacted', async () => {
+  // What fluxd itself was started with is not handed on either.
+  vi.stubEnv('OF_FLUXD', 'hidden');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const { started, env } = await checked('2.1.358 (Claude Code)');
+  expect(env).toContain('PATH=');
+  expect(env).not.toContain('hidden');
+  const [start] = started;
+  const folder = String(start?.folder);
+  expect(folder).toContain('private/check-');
+  expect(start).toMatchObject({ accountFolder: join(folder, 'account'), agreed: { beside: [] } });
+  expect(start?.env).toEqual({
+    PATH: process.env['PATH'],
+    HOME: folder,
+    TMPDIR: folder,
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    DISABLE_AUTOUPDATER: '1',
+  });
+});
+
+test.each(['', 'claude 7', '2.1.358 (Something Else)', 'not 2.1.358 (Claude Code)'])(
+  'a program that says %j is not Claude Code, and is not started',
+  async (says) => {
+    const { check, started } = await checked(says);
+    expect(check).toEqual({ usable: false, reason: 'Claude Code was not found on this box.' });
+    expect(started).toEqual([]);
+  },
+);
+
+test.each([
+  'takeUsage',
+  'contextSize',
+  'cancel',
+  'setModel',
+  'setEffort',
+  'stopBackground',
+  'compact',
+] as const)('one that refuses %s cannot be used, and it is said why', async (name) => {
+  const { check, left } = await checked('2.1.358 (Claude Code)', () => ({
+    [name]: () => Promise.reject(new AgentRefusedError('a part')),
+  }));
+  const reason = 'Claude Code 2.1.358 does not do all that Flux needs: the agent refused: a part.';
+  expect(check).toEqual({ usable: false, reason });
+  expect(left).toEqual([]);
+});
+
+test('one that never answers cannot be used, and is ended', async () => {
+  const ended = Promise.withResolvers<void>();
+  const { check } = await checked('2.1.358 (Claude Code)', (session) => ({
+    compact: async () => {
+      await ended.promise;
+      throw new AgentGoneError();
+    },
+    end: async () => {
+      ended.resolve();
+      await session.end();
+    },
+  }));
+  const reason = 'Claude Code 2.1.358 does not do all that Flux needs.';
+  expect(check).toEqual({ usable: false, reason });
+});
+
+test('it answers without its private folder, and when it cannot tidy up', async () => {
+  const none = await checked('2.1.358 (Claude Code)', undefined, 'not there');
+  expect(none.check).toMatchObject({ usable: false });
+  expect(none.started).toEqual([]);
+  let locked = '';
+  const kept = await checked('2.1.358 (Claude Code)', (_, folder) => ({
+    setModel: async () => {
+      locked = join(folder, 'locked');
+      await mkdir(join(locked, 'in it'), { recursive: true });
+      await chmod(locked, 0o500);
+    },
+  }));
+  await chmod(locked, 0o700);
+  expect(kept.check).toMatchObject({ usable: true });
+  expect(kept.logged).toEqual(['the folder of a check could not be removed']);
+});

@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test } from 'vitest';
 
-import { fakeProgram as program } from '../../../test/fake-program.ts';
+import { fakeProgram } from '../../../test/fake-program.ts';
 import { historyOf } from '../../../test/history-of.ts';
 import { kinds, open, type Running } from '../../../test/running-agent.ts';
 import { filesIn, tempFolder } from '../../../test/temp-folder.ts';
@@ -16,7 +16,7 @@ const nobody = '00000000-0000-4000-8000-000000000002';
 const agentWith = async (more: Partial<ClaudeAgentOptions> = {}): Promise<Agent> => ({
   signIn: () => Promise.resolve({ pays: 'nobody', others: [] }),
   ...claudeAgent({
-    program,
+    program: fakeProgram,
     boxKey: Buffer.from('a made-up key'),
     privateFolder: await tempFolder(),
     log: () => {},

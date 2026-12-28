@@ -11,6 +11,10 @@ const say = (message: object): void => {
 };
 
 const args = process.argv.slice(2);
+if (args[0] === '--version') {
+  console.log('2.1.358 (Claude Code)');
+  process.exit(0);
+}
 const path = args.find((arg) => arg.startsWith('--settings='))?.slice('--settings='.length);
 say({
   type: 'started',
@@ -76,9 +80,11 @@ interface Line {
 
 // The least of what the real one does, for the tests that run it as a session.
 const session = args.find((arg) => /^--(?:session-id|resume)=/u.test(arg))?.replace(/^.*?=/u, '');
+let answersLeft = Number(process.env['FAKE_ANSWERS'] ?? Infinity);
 const asSession = ({ type, uuid, request_id, request }: Line): void => {
   if (process.env['FAKE_SILENT'] !== undefined) return;
-  if (type === 'control_request') {
+  if (type === 'control_request' && answersLeft > 0) {
+    answersLeft -= 1;
     if (process.env['FAKE_EARLY'] !== undefined && request?.subtype === 'initialize')
       say({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
     const subtype = process.env['FAKE_ANSWER'] ?? 'success';

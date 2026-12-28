@@ -8,8 +8,19 @@ export interface AgentFeatures {
   readonly permissionQuestions: boolean;
 }
 
+// `tested`: this release of Flux was tested with that version. One that was not can still work.
+// `reason` is for the person.
+export type AgentCheck =
+  | { readonly usable: true; readonly version: string; readonly tested: boolean }
+  | { readonly usable: false; readonly reason: string };
+
 export interface Agent {
   readonly features: AgentFeatures;
+  // Whether the agent that is installed here does what Flux needs. It is really started for this,
+  // but in an empty folder and as nobody: no sign-in is looked at and nothing is sent. To be
+  // asked at fluxd's start and now and then after it, as an agent may update itself. Of `env`
+  // only the PATH is used.
+  readonly check: (env: Readonly<Record<string, string>>) => Promise<AgentCheck>;
   // What the agent would sign in with there, found without starting it, sending anything as the
   // person, or running anything a repo brings. To be asked before every turn: a repo's settings
   // can change at any time, and so can the login, by hand. Rejects with NoSignInAnswerError when
