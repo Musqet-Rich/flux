@@ -44,7 +44,7 @@ Many kinds are **values**: only the newest matters. The table in 2.5 says "one p
 1. leaves out what does not count: entries a limited member may not write (3-security, 3.5), and owner's entries that did not come from that term's owner or are late (4-session-life, 2.4);
 2. takes the highest `term` (0 if there is none), then `stamp`, then `log`.
 
-What does not count also does not raise anyone's `stamp`. What an entry is a value of follows from its kind, its session and its body, never from a separate label, so it cannot claim to be something else. Whoever writes a new version keeps the fields it does not know (2-messages-versions, 2.1, item 11).
+What does not count also does not raise anyone's `stamp`. What an entry is a value of follows from its kind, its session and its body, never from a separate label, so it cannot claim to be something else. Whoever writes a new version keeps the fields it does not know (2-messages-versions, 2.1, item 11). When two old items of a list share an id or a name, the first is used.
 
 - A change made by someone who could see the old value always wins, even if a clock is hours wrong **[proved]**.
 - Only when two boxes change the same value while apart do the clocks decide. The older change may then win. It shows in the app, and changing it again fixes it.

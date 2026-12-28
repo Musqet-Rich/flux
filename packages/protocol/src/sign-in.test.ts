@@ -77,7 +77,7 @@ test('what was found has an id, a name and a place', () => {
 });
 
 test('it says where it was found, also in a way that only a later 3.x knows', () => {
-  for (const from of ['environment', 'person', 'repo', 'managed', 'a_later_one']) {
+  for (const from of ['environment', 'person', 'repo', 'managed', 'a_later_one', 'x'.repeat(64)]) {
     expect(signIn.isFoundList([{ ...found, from }])).toBe(true);
     expect(signIn.isAnswer({ ...answer, from })).toBe(true);
   }
