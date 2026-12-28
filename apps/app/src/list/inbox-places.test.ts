@@ -14,9 +14,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const start = (givesList = true): { seam: HandSeam; places: InboxPlaces } => {
+const start = (leaves?: string): { seam: HandSeam; places: InboxPlaces } => {
   const seam = new HandSeam();
-  seam.givesList = givesList;
+  seam.leaves = leaves;
   const connection = new Connection(seam, { version: '3.0.0' });
   return { seam, places: inboxPlaces(connection, { ahead: () => 500 }) };
 };
@@ -128,7 +128,7 @@ test.each([
 });
 
 test('puts away the session as it is now, and says if that waits for its turn to end', async () => {
-  const one = start(false);
+  const one = start('sessions.list');
   const { seam, places } = one;
   seam.line.hello();
   const old = madeRow('one');
