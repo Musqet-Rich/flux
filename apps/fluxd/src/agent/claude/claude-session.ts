@@ -76,7 +76,9 @@ export class ClaudeSession implements AgentSession {
     await this.#control.ask(requests.initialize(), nothing);
     await settingsRead();
     // A resumed session goes on with the totals of its last process.
-    await this.takeUsage();
+    await this.#control.ask(requests.usage(), (answer) => {
+      this.#stream.meter.take(undocumented.totalsIn(answer));
+    });
   }
 
   // Takes every message of the process, in order.
@@ -103,7 +105,9 @@ export class ClaudeSession implements AgentSession {
 
   cancel(messageId: string): Promise<boolean> {
     return this.#control.ask(requests.cancel(messageId), ({ cancelled }) => {
-      if (cancelled !== true) return false;
+      if (typeof cancelled !== 'boolean')
+        throw new AgentRefusedError('no word on what was dropped');
+      if (!cancelled) return false;
       this.#stream.drop(messageId);
       return true;
     });
@@ -164,9 +168,11 @@ export class ClaudeSession implements AgentSession {
   }
 
   takeUsage(): Promise<readonly ModelUsage[]> {
-    return this.#control.ask(requests.usage(), (answer) =>
-      this.#stream.meter.take(undocumented.totalsIn(answer)),
-    );
+    return this.#control.ask(requests.usage(), (answer) => {
+      const totals = undocumented.totalsIn(answer);
+      if (totals === undefined) throw new AgentRefusedError('no usage given');
+      return this.#stream.meter.take(totals);
+    });
   }
 
   stopBackground(workId: string): Promise<void> {

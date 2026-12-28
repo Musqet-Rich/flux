@@ -2,6 +2,7 @@ import type { Agent, AgentEvent, AgentStart } from '../agent.ts';
 import { AgentGoneError } from '../agent-gone-error.ts';
 import { NoHistoryError } from '../no-history-error.ts';
 import { SessionRunningError } from '../session-running-error.ts';
+import { checkClaude } from './check-claude.ts';
 import { claudeHistory } from './claude-history.ts';
 import { ClaudeSession } from './claude-session.ts';
 import { startClaude } from './start-claude.ts';
@@ -96,6 +97,15 @@ export const claudeAgent = (options: ClaudeAgentOptions): Omit<Agent, 'signIn'> 
 
   return {
     features: { steer: true, compact: true, permissionQuestions: true },
+    check: (env) =>
+      checkClaude({
+        program: options.program,
+        privateFolder: options.privateFolder,
+        env,
+        start: (start) => run(start, options),
+        withinMs: options.readyWithinMs ?? 30_000,
+        log: options.log,
+      }),
     start: async (start) => {
       const id = start.session;
       if (running.has(id)) throw new SessionRunningError(id);
