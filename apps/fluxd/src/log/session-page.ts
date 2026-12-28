@@ -7,7 +7,7 @@ type Asked = Requests['session.page']['params'];
 type Page = Requests['session.page']['result'];
 
 // A session as the app loads it: its end first, then further back (1-log, 3.3). A page is so many
-// things that the chat shows, and with them the values whose version in force was written among
+// messages, all that the chat shows between them, and the values whose version in force was written among
 // them. Versions that were replaced are left out. The entries of a page are in the order of the
 // session, oldest first.
 //
@@ -61,18 +61,18 @@ const heldNow = (desk: Desk): Page['seen'] =>
 const sinceSeen = (desk: Desk, seen: Page['seen']): Page => {
   const { file, session } = desk;
   const places = logsOf(desk).map((log): [string, number] => [log, seen[log] ?? 0]);
-  const shown = places.map(([log, last]) =>
+  const messages = places.map(([log, last]) =>
     Number(
       file
         .sql(
           `SELECT count(*) AS n FROM (SELECT 1 FROM d_facts
-           WHERE session = ? AND log = ? AND seq > ? AND chat = 1 LIMIT ?)`,
+           WHERE session = ? AND log = ? AND seq > ? AND message = 1 LIMIT ?)`,
         )
         .get(session, log, last, pageLength + 1)?.['n'],
     ),
   );
   // More than a page: the app drops what it has and loads the end.
-  if (shown.reduce((sum, one) => sum + one, 0) > pageLength) {
+  if (messages.reduce((sum, one) => sum + one, 0) > pageLength) {
     return { entries: [], seen, older: true };
   }
   const entries = places
@@ -97,7 +97,7 @@ const pageBefore = ({ file, session }: Desk, bound: Bound): Omit<Page, 'seen'> =
   const rows = file
     .sql(
       `SELECT term, stamp, log, seq FROM d_facts
-       WHERE session = ? AND chat = 1 AND (term, stamp, log, seq) < (?, ?, ?, ?)
+       WHERE session = ? AND message = 1 AND (term, stamp, log, seq) < (?, ?, ?, ?)
        ORDER BY term DESC, stamp DESC, log DESC, seq DESC LIMIT ?`,
     )
     .all(session, ...bound, pageLength + 1);

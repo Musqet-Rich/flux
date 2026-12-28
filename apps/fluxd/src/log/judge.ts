@@ -14,6 +14,7 @@ export interface Judged {
   counts: boolean;
   raises: boolean;
   chat: boolean;
+  message: boolean;
   command: string | null;
 }
 
@@ -62,6 +63,7 @@ export const judge = (
     // one log must not have the same stamp.
     raises: writer === box || (full && counts),
     chat: entryKinds.has(kind) ? understood && (!isValue || kind === 'session.owner') : true,
+    message: understood && (kind === 'msg.user' || kind === 'msg.agent'),
     command: !full && understood && one.kind === 'command.result' ? one.body.id : null,
   };
 };

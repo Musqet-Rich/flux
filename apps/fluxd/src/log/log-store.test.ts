@@ -224,6 +224,17 @@ test('another version of fluxd works everything out again, the same one does not
   expect(() => logs.table(world.folder, 'd_from_later')).toThrow('no such table');
 });
 
+test('after going back, a later one’s table for searching is thrown away whole', () => {
+  world.open().close();
+  inFile((db) => {
+    db.exec('CREATE VIRTUAL TABLE d_search USING fts5 (text)');
+  });
+  world.open({ version: '2.9.9' });
+  expect(logs.table(world.folder, "sqlite_schema WHERE name LIKE 'd!_search%' ESCAPE '!'")).toEqual(
+    [],
+  );
+});
+
 test('one damaged on the disk is left out and counted, and the rest is there', () => {
   const store = world.open();
   store.append([

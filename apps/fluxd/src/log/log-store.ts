@@ -22,7 +22,9 @@ export interface LogOptions {
   version: string;
   // Whether this member is, or was, a full box. One of a type that is not known here is not
   // (3-security, 2.1), nor is one without a record. The answer for a member must not change while
-  // the store is open without a call of `membersChanged`.
+  // the store is open without a call of `membersChanged`. Load the members before opening the store:
+  // a change for a box that wrote something works everything out again, which takes seconds for a
+  // large log, and fluxd answers nobody meanwhile.
   isFull: (box: string) => boolean;
   now?: () => number;
 }

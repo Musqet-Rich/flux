@@ -6,17 +6,20 @@
 // - `owned`: only the owner of its term may write it.
 // - `raises`: later stamps have to be higher.
 // - `chat`: shown in the session in its place, whether or not it counts.
+// - `message`: one of the messages that a page is so many of.
 // - `command`: of a result that a limited member gave, the command.
 export const factTables = `
   CREATE TABLE d_facts (
     log TEXT NOT NULL, seq INTEGER NOT NULL, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
     session TEXT, kind TEXT NOT NULL, key TEXT, known INTEGER NOT NULL,
     understood INTEGER NOT NULL, owned INTEGER NOT NULL, counts INTEGER NOT NULL,
-    raises INTEGER NOT NULL, chat INTEGER NOT NULL, command TEXT,
+    raises INTEGER NOT NULL, chat INTEGER NOT NULL, message INTEGER NOT NULL,
+    command TEXT,
     PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_facts_order ON d_facts (session, chat, term, stamp, log, seq)
     WHERE session IS NOT NULL;
+  CREATE INDEX d_facts_messages ON d_facts (session, term, stamp, log, seq) WHERE message = 1;
   CREATE INDEX d_facts_places ON d_facts (session, log, seq) WHERE session IS NOT NULL;
   CREATE INDEX d_facts_versions ON d_facts (key, term, stamp, log, seq) WHERE key IS NOT NULL;
   CREATE INDEX d_facts_stamps ON d_facts (stamp) WHERE raises = 1;

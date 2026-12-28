@@ -1,4 +1,4 @@
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import type { StatementSync } from 'node:sqlite';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -32,12 +32,39 @@ const steps: readonly string[] = [
 const numberOf = (row: Record<string, unknown> | undefined, name: string): number =>
   Number(row?.[name] ?? 0);
 
-const isDiskFull = (error: unknown): boolean =>
-  // The low byte is SQLite's own code, whatever it adds above. 13 is SQLITE_FULL.
-  error instanceof Error &&
-  'errcode' in error &&
-  typeof error.errcode === 'number' &&
-  error.errcode % 256 === 13;
+// SQLite's own code, whatever it adds above the low byte.
+const codeOf = (error: unknown): number =>
+  error instanceof Error && 'errcode' in error && typeof error.errcode === 'number'
+    ? error.errcode % 256
+    : 0;
+
+const writeSome = (path: string): void => {
+  writeFileSync(path, Buffer.alloc(65_536), { mode: 0o600 });
+};
+
+const hasNoRoom = (path: string, write: typeof writeSome): boolean => {
+  const probe = `${path}-room`;
+  try {
+    write(probe);
+    return false;
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOSPC';
+  } finally {
+    rmSync(probe, { force: true });
+  }
+};
+
+// SQLITE_FULL says so itself. If there is no room for a side file, SQLite only says SQLITE_IOERR or
+// SQLITE_CANTOPEN, depending on the file system.
+const full = 13;
+const perhapsFull = new Set([10, 14]);
+
+const explain = (error: unknown, path: string, write = writeSome): unknown => {
+  const code = codeOf(error);
+  return code === full || (perhapsFull.has(code) && hasNoRoom(path, write))
+    ? new DiskFullError(error)
+    : error;
+};
 
 const read = (db: DatabaseSync, name: string): number =>
   numberOf(db.prepare(`PRAGMA ${name}`).get(), name);
@@ -46,6 +73,17 @@ const isOurs = (db: DatabaseSync): boolean => {
   const id = read(db, 'application_id');
   if (id !== 0) return id === applicationId;
   return numberOf(db.prepare('SELECT count(*) AS n FROM sqlite_schema').get(), 'n') === 0;
+};
+
+// By a connection that cannot write: closing any other would move what is in the side file of a
+// database into it.
+const refuseForeign = (path: string): void => {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    if (!isOurs(db)) throw new ForeignFileError(path);
+  } finally {
+    db.close();
+  }
 };
 
 const upgrade = (file: LogFile, all: readonly string[]): void => {
@@ -57,9 +95,10 @@ const upgrade = (file: LogFile, all: readonly string[]): void => {
   });
 };
 
-export const logFile = (path: string, all: readonly string[] = steps): LogFile => {
+const open = (path: string, all: readonly string[]): LogFile => {
   // It holds the chats and the key for notifications. SQLite gives its side files the same mode.
   closeSync(openSync(path, 'a', 0o600));
+  refuseForeign(path);
   const db = new DatabaseSync(path);
   const statements = new Map<string, StatementSync>();
   const file: LogFile = {
@@ -78,12 +117,11 @@ export const logFile = (path: string, all: readonly string[] = steps): LogFile =
       } catch (error) {
         // SQLite has already undone it after some errors, a full disk among them.
         if (db.isTransaction) db.exec('ROLLBACK');
-        throw isDiskFull(error) ? new DiskFullError(error) : error;
+        throw explain(error, path);
       }
     },
   };
   try {
-    if (!isOurs(db)) throw new ForeignFileError(path);
     // Every commit waits until the drive has it. On a Mac an ordinary fsync does not (1-log, 3.1).
     db.exec(
       `PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;
@@ -95,4 +133,13 @@ export const logFile = (path: string, all: readonly string[] = steps): LogFile =
     throw error;
   }
   return file;
+};
+
+// `write` is what tells whether the disk is full, for tests.
+export const logFile = (path: string, all = steps, write = writeSome): LogFile => {
+  try {
+    return open(path, all);
+  } catch (error) {
+    throw explain(error, path, write);
+  }
 };

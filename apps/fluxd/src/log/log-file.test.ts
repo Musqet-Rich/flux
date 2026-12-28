@@ -1,4 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -99,6 +100,19 @@ test.each(['CREATE TABLE theirs (x)', 'PRAGMA application_id = 5'])(
   },
 );
 
+test('nor is what is still in its side file moved', () => {
+  const other = new DatabaseSync(path);
+  other.exec('PRAGMA journal_mode = WAL; CREATE TABLE theirs (x)');
+  // As after a kill: the side file is there, and nobody has it open.
+  const copy = join(folder, 'copy.db');
+  for (const end of ['', '-wal']) copyFileSync(path + end, copy + end);
+  other.close();
+  const now = (): Buffer[] => ['', '-wal'].map((end) => readFileSync(copy + end));
+  const before = now();
+  expect(() => logFile(copy)).toThrow(ForeignFileError);
+  expect(now()).toEqual(before);
+});
+
 test('a step that throws leaves nothing, and the next one works', () => {
   using(logFile(path, steps), (file) => {
     expect(() =>
@@ -129,6 +143,23 @@ test('a full disk says so and leaves nothing of the step; reading and later writ
     fill();
     expect(file.db.prepare('SELECT count(*) AS n FROM a').get()).toEqual({ n: 100 });
   });
+});
+
+const failing = (code: string) => () => {
+  throw Object.assign(new TypeError(code), { code });
+};
+
+// SQLite then says no more than it does with something else in the place of that file.
+test.each([
+  ['disk I/O error', 'mkfifo', '-shm'],
+  ['unable to open', 'mkdir', '-wal'],
+])('with no room for a side file it says that the disk is full, not "%s"', (says, make, end) => {
+  logFile(path).db.close();
+  execFileSync(make, [path + end]);
+  expect(() => logFile(path, steps, failing('ENOSPC'))).toThrow(DiskFullError);
+  expect(() => logFile(path, steps, failing('EACCES'))).toThrow(says);
+  expect(() => logFile(path)).toThrow(says);
+  expect(readdirSync(folder)).not.toContain('log.db-room');
 });
 
 test('any other error is passed on as it is', () => {

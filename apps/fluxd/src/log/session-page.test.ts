@@ -48,6 +48,34 @@ test('a session of exactly one page has nothing older', () => {
   expect(page()).toMatchObject({ shown: texts(1, 50), older: false });
 });
 
+test('a page is 50 messages, and all that stands between them comes with them', () => {
+  const a = logs.writer('a');
+  const turn = { turn: 't', how: 'finished', read: [] };
+  const rest = (at: number): string[] => [
+    a.text('note', { text: `note ${at}` }, { session, term: 1, stamp: 10 * at + 1 }),
+    a.text('poll', { text: `poll ${at}` }, { session, term: 1, stamp: 10 * at + 2 }),
+    a.text('turn.ended', turn, { session, term: 1, stamp: 10 * at + 3 }),
+  ];
+  const turns = Array.from({ length: 51 }, (_one, at) => [say(a, `m${at}`, 10 * at), ...rest(at)]);
+  logs.give(store, ...turns.flat());
+  const end = page();
+  expect(end.shown).toHaveLength(200);
+  expect(end).toMatchObject({ older: true, shown: { 0: 'm1', 1: 'note 1', 2: 'poll 1' } });
+  expect(page({ before: { log: a.log, seq: 5 } })).toMatchObject({
+    shown: ['m0', 'note 0', 'poll 0', undefined],
+    older: false,
+  });
+  expect(page({ newer: true, seen: { [a.log]: 4 } }).shown).toHaveLength(200);
+  expect(page({ newer: true })).toMatchObject({ entries: [], older: true });
+});
+
+test('what the operator sent is a message too', () => {
+  const a = logs.writer('a');
+  const asked = { id: 'q', from: 'operator', turn: 't', text: 'asked' };
+  logs.give(store, a.text('msg.user', asked, { session, term: 1 }), ...many(a, 50, 2));
+  expect(page()).toMatchObject({ shown: texts(2, 51), older: true });
+});
+
 test('the order is by term, stamp, log and number, whatever came first', () => {
   const [b, a, a2] = [logs.writer('b'), logs.writer('a', 'x'), logs.writer('a', 'y')];
   logs.give(store, say(b, '6', 1, 2), say(a2, '4', 7), say(a2, '5', 7), say(a, '1', 6));

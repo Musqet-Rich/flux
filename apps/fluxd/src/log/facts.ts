@@ -76,7 +76,7 @@ const add = (desk: Desk, one: Entry): void => {
   file
     .sql(
       `INSERT INTO d_facts (log, seq, stamp, term, session, kind, key, known, understood, owned,
-         counts, raises, chat, command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         counts, raises, chat, message, command) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       log,
@@ -87,7 +87,7 @@ const add = (desk: Desk, one: Entry): void => {
       kind,
       key,
       ...[entryKinds.has(kind), is.understood, is.onlyOwner].map((yes) => bit(yes)),
-      ...[is.counts, is.raises, is.chat].map((yes) => bit(yes)),
+      ...[is.counts, is.raises, is.chat, is.message].map((yes) => bit(yes)),
       is.command,
     );
   if (isFirst) {
@@ -117,7 +117,8 @@ const rebuild = (desk: Desk, version: string): void => {
   const old = sql(
     "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE 'd!_%' ESCAPE '!'",
   ).all();
-  for (const { name } of old) db.exec(`DROP TABLE "${String(name)}"`);
+  // One for searching takes tables of its own with it, which are in the list too.
+  for (const { name } of old) db.exec(`DROP TABLE IF EXISTS "${String(name)}"`);
   db.exec(factTables);
   for (const row of sql('SELECT log, seq, text FROM entries ORDER BY log, seq').iterate()) {
     const reading = entry.read(row['text']);
