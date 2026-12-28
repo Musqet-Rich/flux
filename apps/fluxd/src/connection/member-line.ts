@@ -6,7 +6,7 @@ export interface MemberLine {
   type: 'app' | 'full';
   // Nothing more goes out once the member is not served any more, or the line is gone. A frame has at
   // most `longestMessage` bytes as JSON, and whoever has more to say splits it: a longer one throws a
-  // `MessageTooLongError`, and the line goes on. `left` is called once, when it does not wait here
+  // `MessageTooLongError`, and the line goes on, unless that gets out of `frame`. `left` is called once, when it does not wait here
   // any more. Never if the line ends before.
   send: (frame: Frame, left?: () => void) => void;
   close: () => void;
@@ -14,6 +14,7 @@ export interface MemberLine {
 
 // Whoever answers a member.
 export interface Answering {
+  // What it throws ends the line, and the operator hears that something went wrong.
   frame: (frame: Frame) => void;
   // The line is gone, whoever ended it. Last, and once.
   gone: () => void;

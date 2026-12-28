@@ -74,3 +74,40 @@ test('whoever sends hears once that a message has left, and not of one that wait
   expect(second).not.toHaveBeenCalled();
   expect(first).toHaveBeenCalledOnce();
 });
+
+test('an answer that is too long ends the line, and the operator hears that it did', async () => {
+  const { member, visit, warnings } = await doorWorld({
+    serve: (line) => ({
+      frame: () => {
+        line.send({ type: 'live', topic: 'weather', data: 'private'.repeat(200_000) });
+      },
+      gone: () => {},
+    }),
+  });
+  const app = visit(await member());
+  await app.greet();
+  await app.say(ask('1'));
+  await app.dropped;
+  expect(warnings).toEqual(['a device or box could not be answered, and has to connect again.']);
+});
+
+test('what is being sealed when a member leaves does not go out', async () => {
+  const { member, visit, served, events } = await doorWorld();
+  const [who, other] = [await member(), await member()];
+  const app = visit(who);
+  await app.greet();
+  const { line } = await served.next();
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation((...given) => {
+    events.left(app.number);
+    return encrypt(...given);
+  });
+  line.send(ask('1'));
+  await vi.waitFor(() => {
+    expect(spy).toHaveBeenCalledOnce();
+  });
+  spy.mockRestore();
+  // By then it would have gone out: its number may be somebody else's.
+  await visit(other).greet();
+  expect(app.got.size()).toBe(0);
+});

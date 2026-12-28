@@ -138,7 +138,6 @@ export class RelaySocket {
   #join(): void {
     if (this.#room !== undefined) return;
     this.#joined = this.#seconds;
-    this.#heardAt = this.#seconds;
     this.#room = this.#options.hosting(this.#asRoom());
   }
 

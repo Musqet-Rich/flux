@@ -1,4 +1,4 @@
-import type { Answered, ChannelMessage, KeyPair } from '@flux/protocol';
+import type { Answered, ChannelMessage, Frame, KeyPair } from '@flux/protocol';
 import { channelMessage, handshake } from '@flux/protocol';
 
 import { listMessages } from '../members/list-messages.ts';
@@ -207,7 +207,7 @@ export class GuestLine {
       case 'live':
         // The list comes first.
         if (this.#answering === undefined) this.end();
-        else this.#answering.frame(message);
+        else this.#answer(this.#answering, message);
         break;
       // From a newcomer, or a box: a member has no use for them.
       case 'pair':
@@ -215,6 +215,17 @@ export class GuestLine {
       case 'removed':
       case 'refused':
       case 'unknown':
+    }
+  }
+
+  // A fault in it is ours and not the guest's, also a message too long to be sent. It ends the line,
+  // and the operator hears of it.
+  #answer(answering: Answering, frame: Frame): void {
+    try {
+      answering.frame(frame);
+    } catch {
+      this.#options.warn('a device or box could not be answered, and has to connect again.');
+      this.end();
     }
   }
 
