@@ -11,8 +11,8 @@ export interface ServerAddress {
   // Scheme, host and port, as `URL.origin` writes them: `https://gateway.example.com:8443`.
   origin: string;
   hasPath: boolean;
-  // 32 bytes in base64url, of the whole address. Only the box that found it compares it, so it
-  // can be an HMAC with a key of that box, which nobody else can test guesses against.
+  // 32 bytes in base64url: an HMAC of the whole address, with a secret of the box that found it, so
+  // that nobody else can test guesses against it. Only that box compares it.
   hash: string;
 }
 
