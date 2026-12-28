@@ -4,6 +4,8 @@ import type { Place } from './about.ts';
 import { damage } from './damage.ts';
 import { DiskFullError } from './disk-full-error.ts';
 import type { LogFile } from './log-file.ts';
+import type { Shown } from './shown.ts';
+import { shown } from './shown.ts';
 
 // What this box has of each log, and reading it for another box.
 export interface Holding {
@@ -17,6 +19,8 @@ export interface Holding {
   // What follows a number in a log, oldest first and holes too: up to 256 KB, and none that is
   // damaged. Nothing if there is no more to give.
   after: (log: string, seq: number) => string[];
+  // What follows a number in a log that an app may see.
+  shown: (log: string, seq: number) => Shown[];
 }
 
 const lastOf = ({ sql }: LogFile, log: string): number =>
@@ -72,4 +76,5 @@ export const holding = (file: LogFile): Holding => ({
   whole: (log) => wholeUpTo(file, log),
   held: () => heldIn(file),
   after: (log, seq) => logPage(file, log, seq),
+  shown: (log, seq) => shown(file, log, seq),
 });

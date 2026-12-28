@@ -18,6 +18,8 @@ export interface Change {
   sessions: Set<string>;
   // Of the entries that came.
   kinds: Set<string>;
+  // That have more entries than before.
+  logs: Set<string>;
 }
 
 // What is worked out from the entries: which count (1-log, 2.3), and which version of each value is
@@ -137,6 +139,7 @@ const add = (desk: Desk, one: Entry): void => {
       bit(is.waits),
     );
   desk.changed.kinds.add(kind);
+  desk.changed.logs.add(log);
   if (is.session !== null) desk.changed.sessions.add(is.session);
   if (isFirst) {
     const writer = ids.boxOf(log);
@@ -261,7 +264,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     owned: owners(file),
     versions: values,
     about: about(file),
-    changed: { sessions: new Set(), kinds: new Set() },
+    changed: { sessions: new Set(), kinds: new Set(), logs: new Set() },
   };
   return {
     replacedBy: values.replacedBy,
@@ -281,7 +284,7 @@ export const facts = (file: LogFile, box: string, isFull: (box: string) => boole
     },
     changes: () => {
       const { changed } = desk;
-      desk.changed = { sessions: new Set(), kinds: new Set() };
+      desk.changed = { sessions: new Set(), kinds: new Set(), logs: new Set() };
       return changed;
     },
     highestStamp: () => {
