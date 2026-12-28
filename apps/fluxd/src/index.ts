@@ -15,6 +15,7 @@ fluxd pair                  let in another device
 fluxd pair box              let in another machine that holds everything
 fluxd pair limited          let in another machine that gets only what it works on
 fluxd members               show all members
+fluxd members <id>          show one, with all who let it in or say that it was removed
 fluxd members remove <id>   remove one for good`;
 
 const warn = (sentence: string): void => {

@@ -10,6 +10,7 @@ test.each([
   [['pair', 'box'], { type: 'pair', member: 'full' }],
   [['pair', 'limited'], { type: 'pair', member: 'limited' }],
   [['members'], { type: 'members' }],
+  [['members', id], { type: 'members', id }],
   [['members', 'remove', id], { type: 'remove', id }],
 ])('%j is a command', (args, command) => {
   expect(terminalCommand(args)).toEqual(command);
@@ -24,7 +25,8 @@ test.each([
   [['members', 'remove']],
   [['members', 'remove', id.slice(1)]],
   [['members', 'remove', id, id]],
-  [['members', id]],
+  [['members', id.slice(1)]],
+  [['members', id, id]],
 ])('%j is none', (args) => {
   expect(terminalCommand(args)).toBeUndefined();
 });
