@@ -16,6 +16,8 @@ export interface RelayLineOptions {
 
 // How long a second box is waited for (2-messages-versions, 3.1).
 const mostWait = 5000;
+// Of the boxes in dispute, those known longest. A box that lies can name any number.
+const mostInDispute = 8;
 
 // What gives a box work or changes something. A box that was removed must not get it.
 const givesWork = (frame: Frame): boolean =>
@@ -30,10 +32,15 @@ export class RelayLine implements Line {
   #line: BoxLine | undefined;
   #box: string | undefined;
   #isUp = false;
-  // To another box, only for its list of members.
-  #second: BoxLine | undefined;
-  readonly #asked = new Set<string>();
+  // To other boxes, only for their lists of members, by box.
+  readonly #others = new Map<string, BoxLine>();
+  // Those of them that have not answered yet.
+  readonly #waitedFor = new Set<string>();
+  // The second box, while it is asked and once it has answered.
+  #second: string | undefined;
   #isSure = false;
+  // This line has said what is wrong.
+  #hasTrouble = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isOver = false;
 
@@ -55,10 +62,9 @@ export class RelayLine implements Line {
 
   readonly close = (): void => {
     this.#isOver = true;
-    this.#held = [];
     clearTimeout(this.#timer);
     this.#line?.close();
-    this.#second?.close();
+    for (const other of this.#others.values()) other.close();
   };
 
   readonly check = (hasNewNetwork: boolean): void => {
@@ -68,15 +74,22 @@ export class RelayLine implements Line {
   #end(): void {
     if (this.#isOver) return;
     this.close();
+    // What an earlier line said is no news any more.
+    if (!this.#hasTrouble) this.#options.trouble({ state: 'none' });
     this.#options.events.closed();
+  }
+
+  #say(trouble: Trouble): void {
+    this.#hasTrouble = true;
+    this.#options.trouble(trouble);
   }
 
   // The next box that was not tried on this line. Those to avoid come last.
   #next(): void {
     if (this.#isOver) return;
-    const { home, avoid, trouble, events } = this.#options;
+    const { home, avoid, events } = this.#options;
     const all = home.boxes();
-    if (all.length === 0) trouble({ state: home.isRemoved() ? 'removed' : 'no_box' });
+    if (all.length === 0) this.#say({ state: home.isRemoved() ? 'removed' : 'no_box' });
     const [box] = all
       .filter(({ id }) => !this.#tried.has(id))
       .toSorted((a, b) => Number(avoid.includes(a.id)) - Number(avoid.includes(b.id)));
@@ -116,7 +129,8 @@ export class RelayLine implements Line {
       relay,
       own,
       box,
-      records: () => home.toPassOn(),
+      // One that may have been removed learns nothing.
+      records: () => (this.#isUsable(box.id) ? home.toPassOn() : []),
       brought: async (records, heard) => {
         await home.take(records, box.id);
         parts.heard(heard ?? {});
@@ -141,6 +155,8 @@ export class RelayLine implements Line {
     // Its own list may say that it was removed.
     if (!this.#isUsable(box)) {
       this.#line?.close();
+      // It has brought what it knows, and is not asked again.
+      if (this.#line !== undefined) this.#others.set(box, this.#line);
       this.#next();
       return;
     }
@@ -149,55 +165,72 @@ export class RelayLine implements Line {
     this.#isUp = true;
     home.used(box);
     trouble({ state: 'none' });
-    this.#asked.add(box);
     this.#timer = setTimeout(() => {
       this.#sure();
     }, mostWait);
-    this.#askSecond();
+    this.#askOthers();
     this.#flush();
   }
 
   #over(box: string, end: WhyOver): void {
-    const { home, trouble } = this.#options;
+    const { home } = this.#options;
     if (end.why === 'removed') home.removed(box);
-    if (end.why === 'refused') trouble({ state: 'refused', see: end.see });
-    if (end.why === 'other_version') trouble({ state: 'other_version' });
+    if (end.why === 'refused') this.#say({ state: 'refused', see: end.see });
+    if (end.why === 'other_version') this.#say({ state: 'other_version' });
     // Without the relay no box is reached. And above, a line has one box from its start to its end.
     if (this.#isUp || end.why === 'unreachable') {
-      if (home.isRemoved()) trouble({ state: 'removed' });
+      if (home.isRemoved()) this.#say({ state: 'removed' });
       this.#end();
     } else this.#next();
   }
 
-  // Before work is given, one more full box has to say who is a member, if there is one that can.
-  #askSecond(): void {
-    if (this.#isOver || this.#isSure) return;
-    const box = this.#options.home.boxes().find(({ id }) => !this.#asked.has(id));
-    if (box === undefined) {
-      this.#sure();
-      return;
+  // Before work is given, one more full box has to say who is a member, if there is one that can. So
+  // do all that are named as removed: the box in reach may have been removed itself, and name those
+  // that know. They are asked side by side, or one that is silent would hide the others.
+  #askOthers(): void {
+    if (this.#isOver) return;
+    const { home } = this.#options;
+    for (const box of home.inDispute().slice(0, mostInDispute)) this.#ask(box);
+    // The word of one that is named itself is none.
+    if (this.#second === undefined || !this.#isUsable(this.#second)) {
+      const box = home.boxes().find(({ id }) => id !== this.#box && !this.#others.has(id));
+      this.#second = box?.id;
+      if (box !== undefined) this.#ask(box);
     }
-    this.#asked.add(box.id);
-    this.#second = this.#dial(box, {
+    if (this.#waitedFor.size === 0) this.#sure();
+  }
+
+  #ask(box: Box): void {
+    if (this.#others.has(box.id)) return;
+    const answered = (): void => {
+      this.#waitedFor.delete(box.id);
+      // What it brought may name others.
+      this.#askOthers();
+    };
+    this.#waitedFor.add(box.id);
+    const line = this.#dial(box, {
       // Only the box in reach says when: another has a clock of its own.
       heard: () => {},
       frame: () => {},
       up: () => {
-        this.#sure();
+        // It is to have our list as well.
+        void line.leave();
+        answered();
       },
       over: ({ why }) => {
         if (why === 'removed') this.#options.home.removed(box.id);
-        this.#askSecond();
+        if (this.#second === box.id) this.#second = undefined;
+        answered();
       },
     });
+    this.#others.set(box.id, line);
   }
 
+  // Also after five seconds. Those that have not answered by then are still listened to: they may
+  // say that the box in reach was removed.
   #sure(): void {
     if (this.#isOver || this.#isSure) return;
     this.#isSure = true;
-    clearTimeout(this.#timer);
-    // It is to have our list as well.
-    void this.#second?.leave();
     this.#flush();
   }
 

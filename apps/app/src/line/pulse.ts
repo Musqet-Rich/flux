@@ -61,6 +61,9 @@ export class Pulse {
   }
 
   #look(): void {
+    // A clock that was set back would hide the silence for as long.
+    this.#heardAt = Math.min(this.#heardAt, Date.now());
+    this.#saidAt = Math.min(this.#saidAt, Date.now());
     if (Date.now() - this.#heardAt >= this.#most) this.#parts.over();
     else this.#speak();
   }

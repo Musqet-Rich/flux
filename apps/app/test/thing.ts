@@ -25,9 +25,6 @@ export class Thing {
     const bottom = 100 - below - this.box.scrollTop;
     return { top: bottom - this.height, bottom };
   }
-  get previousElementSibling(): Thing | null {
-    return this.all[this.all.indexOf(this) - 1] ?? null;
-  }
   hasChildNodes(): boolean {
     return this.height > 0;
   }

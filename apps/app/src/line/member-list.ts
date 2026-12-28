@@ -84,6 +84,16 @@ const believed = (all: readonly Read[]): Read[] => {
   return all.filter(({ by }) => by.some((box) => !removed.has(box)));
 };
 
+// Every box that said that this member was removed, but for those that are named themselves: the word
+// of a removed box is none.
+const tellersOf = (all: readonly Read[], id: string): Set<string> => {
+  const removed = removedIn(all);
+  const by = all.flatMap((one) =>
+    one.record.kind === 'remove' && one.record.id === id ? one.by : [],
+  );
+  return new Set(by.filter((box) => !removed.has(box)));
+};
+
 // The records of each member that is in, the first one first.
 const addsOf = (held: readonly HeldRecord[]): Added[][] => {
   const all = read(held);
@@ -99,6 +109,19 @@ const fullBoxes = (held: readonly HeldRecord[]): Box[] =>
   addsOf(held).flatMap(([first]) =>
     first?.type === 'full' ? [{ id: first.id, key: first.key }] : [],
   );
+
+// Full boxes that are named as removed, and not by two that count, the one known longest first. The
+// operator has not been asked, and it may be whoever names them that was removed.
+const inDispute = (held: readonly HeldRecord[]): Box[] => {
+  const all = read(held);
+  const removed = removedIn(all);
+  const boxes = all.flatMap(({ record }): [string, Box][] =>
+    record.kind === 'add' && record.type === 'full' && removed.has(record.id)
+      ? [[record.id, { id: record.id, key: record.key }]]
+      : [],
+  );
+  return [...new Map(boxes).values()].filter(({ id }) => tellersOf(all, id).size < 2);
+};
 
 // Whether any record is about this member.
 const names = (held: readonly HeldRecord[], id: string): boolean =>
@@ -117,15 +140,18 @@ const members = (held: readonly HeldRecord[], heard: Readonly<Record<string, num
 
 // What a box is given. A removal that only one box told of is not passed on: that box may lie, and
 // the operator has not been asked.
-const toPassOn = (held: readonly HeldRecord[]): string[] =>
-  believed(read(held))
-    .filter(({ record, by }) => record.kind !== 'remove' || by.length > 1)
+const toPassOn = (held: readonly HeldRecord[]): string[] => {
+  const all = read(held);
+  return believed(all)
+    .filter(({ record }) => record.kind !== 'remove' || tellersOf(all, record.id).size > 1)
     .map(({ text }) => text);
+};
 
 export const memberList: {
   take: typeof take;
   fullBoxes: typeof fullBoxes;
+  inDispute: typeof inDispute;
   names: typeof names;
   members: typeof members;
   toPassOn: typeof toPassOn;
-} = { take, fullBoxes, names, members, toPassOn };
+} = { take, fullBoxes, inDispute, names, members, toPassOn };

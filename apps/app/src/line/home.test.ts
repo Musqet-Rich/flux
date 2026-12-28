@@ -90,6 +90,21 @@ test('a browser that takes the key and loses it says so', async () => {
   await expect(Home.keep(shelf, ownOf(app, box))).rejects.toMatchObject({ code: 'loses_key' });
 });
 
+test('asks the browser to keep the key for good, at the pairing only, and does not wait', async () => {
+  const persist = vi.fn<() => Promise<boolean>>(() => new Promise(() => {}));
+  vi.stubGlobal('navigator', { storage: { persist } });
+  const { shelf } = await paired();
+  await Home.open(shelf);
+  expect(persist).toHaveBeenCalledTimes(1);
+
+  // Whatever comes of it.
+  persist.mockRejectedValue(new Error('no'));
+  await paired();
+  vi.stubGlobal('navigator', {});
+  await paired();
+  expect(persist).toHaveBeenCalledTimes(2);
+});
+
 test('of two tabs that pair at one moment the first one counts, for both', async () => {
   const [one, two, box] = await Promise.all([person(), person(), person()]);
   const shelf = new MemoryShelf();

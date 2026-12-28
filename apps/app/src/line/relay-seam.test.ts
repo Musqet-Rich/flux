@@ -1,4 +1,5 @@
 import type { ChannelMessage, Frame } from '@flux/protocol';
+import { limits } from '@flux/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { BoxEnd } from '../../test/box-end.ts';
@@ -239,6 +240,42 @@ test('an app in dispute says where that is settled, and goes on trying', async (
   box.welcome = welcome;
   await open();
   expect(seam.trouble?.now()).toEqual({ state: 'none' });
+});
+
+test('what was wrong at an earlier try is forgotten once that is not it any more', async () => {
+  const { seam, box, relay } = await world();
+  const tried = async (): Promise<unknown> => {
+    const { ends, ...events } = listen();
+    seam.open(events);
+    await ends.count(1);
+    return seam.trouble?.now();
+  };
+  box.welcome = (end) => end.say({ type: 'refused', see: box.id });
+  expect(await tried()).toEqual({ state: 'refused', see: box.id });
+  box.isAwake = false;
+  expect(await tried()).toEqual({ state: 'none' });
+
+  relay.answers = false;
+  const { ends, ...events } = listen();
+  seam.open(events);
+  const [, , socket] = await relay.sockets.count(3);
+  socket?.say({ ok: false, error: 'bad_version' });
+  await ends.count(1);
+  expect(seam.trouble?.now()).toEqual({ state: 'other_version' });
+  relay.answers = true;
+  expect(await tried()).toEqual({ state: 'none' });
+});
+
+test('a frame that no box would take is dropped, and the line stays', async () => {
+  const { box, open } = await world();
+  const { line, ends } = await open();
+  // Longer than any message may be.
+  const text = 'x'.repeat(limits.message);
+  line.send({ type: 'req', id: 'long', method: 'x', params: { text } });
+  line.send(ask('next'));
+  await box.end.got.wait(isReq('next'));
+  expect(idsOf(box.end.got.all)).toEqual(['next']);
+  expect(ends.all).toEqual([]);
 });
 
 test('two tabs with one key have a line each', async () => {

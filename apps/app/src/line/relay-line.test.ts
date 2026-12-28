@@ -137,9 +137,22 @@ test('work waits five seconds for a second box, and no longer', async () => {
   expect(idsOf(one.end.got.all)).toEqual(['read']);
   vi.advanceTimersByTime(1);
   await one.end.got.wait(isReq('work'));
-  await vi.waitFor(() => {
-    expect(second?.isOver).toBe(true);
-  });
+  expect(second?.isOver).toBe(false);
+});
+
+test('a second box that is slow is still listened to, and may end the line', async () => {
+  const { one, two, open } = await three();
+  two.records.push(remove(one));
+  two.welcome = () => Promise.resolve();
+  const { line, ends } = await open();
+  line.send(ask('work', 'command.send'));
+  const [second] = (await two.calls.count(1)) as [BoxEnd];
+  await second.got.count(1);
+  vi.advanceTimersByTime(5000);
+  await one.end.got.wait(isReq('work'));
+  await second.list();
+  await ends.count(1);
+  expect(one.end.isOver).toBe(true);
 });
 
 test('a box that the second one names as removed gets no work, and is not used again', async () => {
@@ -155,7 +168,8 @@ test('a box that the second one names as removed gets no work, and is not used a
   const next = await open();
   next.line.send(ask('work', 'command.send'));
   await two.end.got.wait(isReq('work'));
-  expect(relay.called().slice(before)).not.toContain(one.id);
+  expect(relay.called()[before]).toBe(two.id);
+  expect(next.line.box()).toBe(two.id);
 });
 
 test('a box that says in its own list that it was removed is left for the next', async () => {

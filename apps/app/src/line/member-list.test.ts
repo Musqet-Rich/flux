@@ -95,6 +95,29 @@ test('a removal is passed on once a second box has told of it', async () => {
   expect(memberList.toPassOn(both)).toContain(remove(c));
 });
 
+test('the word of a removed box is not a second one', async () => {
+  const { a, b, c } = await people();
+  const gone = await person();
+  const list = [a, b, c, gone].map((one) => add(one, 'full', a));
+  const held = await after([a, ...list, remove(b)], [b, remove(gone)], [c, remove(gone)]);
+  expect(memberList.toPassOn(held)).not.toContain(remove(gone));
+  expect(memberList.inDispute(held).map(({ id }) => id)).toEqual([b.id, gone.id]);
+});
+
+test('two boxes that tell of one removal in other words are two', async () => {
+  const { a, b, c } = await people();
+  const timed = JSON.stringify({ kind: 'remove', id: c.id, time: 5 });
+  const held = await after([a, add(c, 'full', a), remove(c)], [b, timed]);
+  expect(memberList.toPassOn(held)).toEqual([add(c, 'full', a), remove(c), timed]);
+  expect(memberList.inDispute(held)).toEqual([]);
+});
+
+test('only a full box can be in dispute', async () => {
+  const { a, b, c } = await people();
+  const held = await after([a, add(b, 'limited', a), add(c, 'app', a), remove(b), remove(c)]);
+  expect(memberList.inDispute(held)).toEqual([]);
+});
+
 test('the newest name is shown, cleaned, with the first of all else', async () => {
   const { a, b } = await people();
   const held = await after(

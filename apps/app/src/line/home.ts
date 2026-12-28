@@ -4,6 +4,7 @@ import { ids, keyPair, memberId } from '@flux/protocol';
 import type { Member } from '../connection/seam.ts';
 import type { Watched } from '../connection/watched.ts';
 import { watched } from '../connection/watched.ts';
+import { askToStay } from './ask-to-stay.ts';
 import { KeepError } from './keep-error.ts';
 import type { Box, HeldRecord } from './member-list.ts';
 import { memberList } from './member-list.ts';
@@ -101,6 +102,8 @@ export class Home {
     await shelf.change((now) => (isKept(now) && now.pair.publicKey !== before ? now : fresh));
     const back = await shelf.read();
     if (!isKept(back)) throw new KeepError('loses_key');
+    // Not waited for: a browser may ask the person first, and the key is kept either way.
+    void askToStay();
     return new Home(shelf, back, await memberId.of(back.pair.publicKey));
   }
 
@@ -122,6 +125,13 @@ export class Home {
     return (memberList.names(records, box.id) ? listed : [box, ...listed])
       .filter(({ id }) => !removedBy.includes(id))
       .toSorted((a, b) => Number(b.id === last) - Number(a.id === last));
+  }
+
+  // Boxes that are named as removed, though it may be a lie. To be asked for their list, and for
+  // nothing else.
+  inDispute(): Box[] {
+    const { records, removedBy } = this.#kept;
+    return memberList.inDispute(records).filter(({ id }) => !removedBy.includes(id));
   }
 
   // Whether a box has said that this app was removed, and there is no other to ask.

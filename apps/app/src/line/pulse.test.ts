@@ -99,6 +99,19 @@ test('after a short look away the line stays, but has to show soon that it lives
   expect(frames.all).toEqual([]);
 });
 
+test('a clock that is set back does not hide a dead line', async () => {
+  const { box, open } = await world();
+  const { ends } = await open();
+  vi.setSystemTime(start - 3_600_000);
+  vi.advanceTimersByTime(30_000);
+  await vi.waitFor(() => {
+    expect(waits(box)).toBe(1);
+  });
+  expect(ends.all).toEqual([]);
+  vi.advanceTimersByTime(50_000);
+  expect(ends.all).toHaveLength(1);
+});
+
 test('on a new network the line is made again at once', async () => {
   const { open } = await world();
   const { line, ends } = await open();
