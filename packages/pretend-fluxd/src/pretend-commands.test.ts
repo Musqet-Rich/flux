@@ -65,6 +65,19 @@ test('only an app that opened the session gets its text as it is written', () =>
   expect(app.live('tool')).toEqual([]);
 });
 
+test('an app that has left a session gets no more of what is written there', () => {
+  const app = new TestApp();
+  app.ask('session.page', { session: director, seen: {} });
+  say(app, 'Ship it');
+  app.clock.pass(15);
+  expect(app.live('stream')).toHaveLength(1);
+  app.ask('session.leave', { session: director });
+  app.ask('session.leave', { session: asleep });
+  app.clock.pass(10_000);
+  expect(app.live('stream')).toHaveLength(1);
+  expect(app.live('tool')).toEqual([]);
+});
+
 test('an app that opens it in mid-turn is first sent the piece so far and the running tool', () => {
   const app = new TestApp();
   say(app, 'Ship it');

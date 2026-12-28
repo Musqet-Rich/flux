@@ -51,3 +51,25 @@ test('one that does not fit in the log at all is refused, and stops nothing', ()
   expect(app.code('command.send', order)).toBe('bad_request');
   expect(app.entries()).toEqual([]);
 });
+
+test.each([
+  ['plain letters', 'x'.repeat(280_000)],
+  ['signs of three bytes', '\u20AC'.repeat(100_000)],
+  ['signs of two halves', '\u{1F33B}'.repeat(80_000)],
+  ['signs of two halves after a letter', `a${'\u{1F33B}'.repeat(80_000)}`],
+])('cuts a long text of %s to what an entry holds', (_name, text) => {
+  const app = new TestApp();
+  say(app, text);
+  const message = first(app.bodies('msg.user'));
+  expect(new TextEncoder().encode(message.text).length).toBeLessThanOrEqual(200_000);
+  expect(message.text.length).toBeGreaterThan(40_000);
+  expect(message.text.isWellFormed()).toBe(true);
+  expect(message.whole).toBeTypeOf('string');
+});
+
+test('a short text is not cut, and one that nobody knows is not found', () => {
+  const app = new TestApp();
+  say(app, 'Short');
+  expect(app.bodies('msg.user')).toMatchObject([{ text: 'Short', whole: null }]);
+  expect(app.code('detail.get', { sort: 'text', id: 'nobody', from: 0 })).toBe('not_found');
+});

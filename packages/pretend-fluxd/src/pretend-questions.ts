@@ -19,8 +19,8 @@ interface QuestionParts {
   commands: PretendCommands;
   clock: Clock;
   partSize: number;
-  // Tells every app of new entries.
-  toAll: (entries: string[]) => void;
+  // Tells every app of new entries, and of the row of the session they are about.
+  toAll: (entries: string[], session?: string) => void;
 }
 
 interface Asking {
@@ -43,8 +43,9 @@ export class PretendQuestions {
     this.#parts = parts;
   }
 
-  ask(app: Asking, { id, method, params }: Request): void {
-    const answered = this.#read(method, params) ?? this.#write(app, method, params);
+  ask(app: Asking, { id, method, params, to }: Request): void {
+    const answered =
+      this.#away(to) ?? this.#read(method, params) ?? this.#write(app, method, params);
     if ('error' in answered) {
       app.line.tell({ type: 'res', id, ok: false, error: answered.error });
       return;
@@ -55,6 +56,15 @@ export class PretendQuestions {
       app.line.tell({ type: 'res', id, ok: true, result, ...more });
     }
     this.#answered(app, method, params);
+  }
+
+  // One that is not for this box is passed on, if the other can be reached.
+  #away(to: string | undefined): Answered | undefined {
+    const { sessions, clock } = this.#parts;
+    if (to === undefined) return undefined;
+    const box = sessions.has(to) ? sessions.owner(to).box : to;
+    const isAwake = network.boxes(clock.now()).some((one) => one.box === box && one.awake);
+    return isAwake ? undefined : no('away', 'that box is asleep or cannot be reached');
   }
 
   #read(method: string, params: unknown): Answered | undefined {
@@ -76,8 +86,12 @@ export class PretendQuestions {
     return undefined;
   }
 
-  #write({ line }: Asking, method: string, params: unknown): Answered {
+  #write({ line, opened }: Asking, method: string, params: unknown): Answered {
     const { log, runner, commands, clock, toAll } = this.#parts;
+    if (method === 'session.leave' && requests.isParams(method, params)) {
+      opened.delete(params.session);
+      return { parts: [{}] };
+    }
     if (method === 'command.send' && requests.isParams(method, params)) {
       const order = commands.long.shorten(params);
       if (!commands.takes(order)) return no('bad_request', 'this does not fit in the log');
@@ -92,7 +106,7 @@ export class PretendQuestions {
       const changed = pretendChange(log, params, clock.now());
       if ('error' in changed) return changed;
       if (changed.written !== undefined) {
-        toAll([changed.written]);
+        toAll([changed.written], params.session);
         if (params.kind === 'session.deleted') runner.deleted(params.session ?? '');
       }
       return { parts: [{ stamp: changed.stamp }] };

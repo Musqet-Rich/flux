@@ -60,12 +60,13 @@ export class PretendRunner {
     ];
   }
 
-  // "Send now". On a held message it lets go of all that was held, with this one in front (3.4).
+  // "Send now". It becomes a steer and keeps its place, so an older steer still goes before it (3.3).
+  // On a held message it lets go of all that was held (3.4).
   sendNow(session: string, item: QueueItem): Draft[] {
-    return [...this.#freed(session, item.id), ...this.now(session, item)];
+    return [...this.#freed(session), ...this.now(session, item)];
   }
 
-  // As a steer: into the turn that runs, or first in the queue for the next one.
+  // As a steer: into the turn that runs, or among the steers for the next one.
   now(session: string, item: QueueItem): Draft[] {
     const turn = this.#turns.get(session);
     if (turn?.takesSteers() !== true) {
@@ -81,9 +82,9 @@ export class PretendRunner {
 
   // Starts a turn with the first message that waits, if none runs.
   next(session: string): void {
-    const { sessions, clock, pace, stream, tool, write } = this.#parts;
+    const { clock, pace, stream, tool, write } = this.#parts;
     const [first] = this.#queued(session, 'waiting');
-    if (first === undefined || this.#turns.has(session) || sessions.isDeleted(session)) return;
+    if (first === undefined || this.#turns.has(session)) return;
     const id = crypto.randomUUID();
     const reply = pretendReply(first.message?.text ?? '');
     write([
@@ -145,10 +146,10 @@ export class PretendRunner {
     if (this.#parts.sessions.isDeleted(session)) this.#parts.write(this.stop(session));
   }
 
-  #freed(session: string, but?: string): Draft[] {
-    return this.#queued(session, 'held')
-      .filter(({ id }) => id !== but)
-      .map((item) => this.item(session, { ...item, status: 'waiting' }));
+  #freed(session: string): Draft[] {
+    return this.#queued(session, 'held').map((item) =>
+      this.item(session, { ...item, status: 'waiting' }),
+    );
   }
 
   #queued(session: string, status: QueueItem['status']): QueueItem[] {

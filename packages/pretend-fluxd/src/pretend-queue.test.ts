@@ -150,7 +150,7 @@ test('one that is held can be removed or edited, and stays held', () => {
   ]);
 });
 
-test('"send now" on a held one lets go of all of them, with that one first', () => {
+test('"send now" on a held one lets go of all of them, and that one is a steer', () => {
   const { app, ids } = heldWith(['One', 'Two', 'Three']);
   app.command(director, 'queue.now', { message: ids[1] });
   app.clock.pass(20_000);
@@ -158,11 +158,83 @@ test('"send now" on a held one lets go of all of them, with that one first', () 
   expect(app.row(director).queued).toBe(0);
 });
 
+test('an app that has the session open is told the order whenever it changes, and then only', () => {
+  const app = new TestApp();
+  const orders = (): string[][] => app.live('queue').map(({ ids }) => ids);
+  say(app, 'First');
+  const one = say(app, 'One', 'queue');
+  expect(orders()).toEqual([]);
+  app.ask('session.page', { session: director, seen: {} });
+  const two = say(app, 'Two', 'queue');
+  const [entries, row, order] = app.frames.filter(({ type }) => type === 'live').slice(-3);
+  expect([entries, row, order]).toMatchObject([
+    { topic: 'entries' },
+    { topic: 'session' },
+    { topic: 'queue', data: { session: director, ids: [one, two] } },
+  ]);
+  app.command(director, 'queue.edit', { message: one, edited: { text: 'Better' } });
+  expect(orders()).toEqual([[one, two]]);
+  app.command(director, 'queue.remove', { message: one });
+  app.clock.pass(20_000);
+  expect(orders()).toEqual([[one, two], [two], []]);
+  app.ask('session.leave', { session: director });
+  say(app, 'Last', 'queue');
+  expect(orders()).toHaveLength(3);
+});
+
+test('"send now" keeps its place, so a steer that is older still goes before it', () => {
+  const app = new TestApp();
+  say(app, 'First');
+  const queued = ['One', 'Two'].map((text) => say(app, text, 'queue'));
+  const [, two] = queued;
+  say(app, 'Unread');
+  app.command(director, 'session.stop', { turn: turnOf(app) });
+  app.clock.pass(100);
+  app.command(director, 'queue.now', { message: two });
+  app.clock.pass(30_000);
+  expect(app.bodies('msg.user').map(({ text }) => text)).toEqual([
+    'First',
+    'Unread',
+    'Two',
+    'Unread',
+    'One',
+  ]);
+});
+
+test('a stop sent again after its turn has ended brings that it is done', () => {
+  const app = new TestApp();
+  say(app, 'First');
+  const turn = turnOf(app);
+  const id = app.command(director, 'session.stop', { turn });
+  app.clock.pass(10_000);
+  const until = app.clock.now() + 1000;
+  app.ask('command.send', { id, to: director, name: 'session.stop', args: { turn }, until });
+  expect(results(app, id).map(({ state }) => state)).toEqual(['started', 'done', 'done']);
+});
+
+const mark = { kind: 'session.deleted', session: director } as const;
+
+test('deleted while it stops, its turn ends once', () => {
+  const app = new TestApp();
+  say(app, 'First');
+  app.command(director, 'session.stop', { turn: turnOf(app) });
+  app.ask('value.set', { ...mark, body: { deleted: true }, stamp: null });
+  app.clock.pass(10_000);
+  expect(app.bodies('turn.ended')).toHaveLength(1);
+});
+
+test('one that is told it is not deleted goes on with its turn', () => {
+  const app = new TestApp();
+  say(app, 'First');
+  app.ask('value.set', { ...mark, body: { deleted: false }, stamp: null });
+  app.clock.pass(20_000);
+  expect(app.bodies('turn.ended')).toMatchObject([{ how: 'finished' }]);
+});
+
 test('a deleted session is stopped, takes nothing new, and brought back it stays at rest', () => {
   const app = new TestApp();
   say(app, 'First');
   const queued = say(app, 'Wait', 'queue');
-  const mark = { kind: 'session.deleted', session: director } as const;
   const { stamp } = app.ask('value.set', { ...mark, body: { deleted: true }, stamp: null });
   app.clock.pass(10_000);
   expect(app.bodies('turn.ended')).toMatchObject([{ how: 'stopped' }]);

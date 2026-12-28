@@ -33,7 +33,8 @@ export interface PretendFluxd {
 interface Connected {
   line: PretendLine;
   isGreeted: boolean;
-  // The sessions this app has opened. What is being written in others is not sent to it.
+  // The sessions this app has opened. The queue's order and what is being written in
+  // others is not sent to it.
   opened: Set<string>;
 }
 
@@ -43,6 +44,7 @@ class Box {
   readonly #clock: Clock;
   readonly #options: PretendOptions;
   readonly #log: PretendLog;
+  readonly #sessions: PretendSessions;
   readonly #questions: PretendQuestions;
   readonly #apps = new Set<Connected>();
 
@@ -54,6 +56,7 @@ class Box {
     this.#log.write([...network.values(clock.now()), ...madeUpSessions(clock.now())]);
     const log = this.#log;
     const sessions = new PretendSessions(log);
+    this.#sessions = sessions;
     const { write } = this;
     const runner = new PretendRunner({
       sessions,
@@ -77,8 +80,8 @@ class Box {
       commands,
       clock,
       partSize: options.partSize ?? 200_000,
-      toAll: (entries) => {
-        this.#toAll(entries);
+      toAll: (entries, session) => {
+        this.#toAll(entries, session === undefined ? [] : [session]);
       },
     });
   }
@@ -112,18 +115,36 @@ class Box {
     for (const { line } of this.#apps) line.cut();
   };
 
-  // First the log, then every app that is connected (1-log, 3.1).
+  // First the log, then every app that is connected (1-log, 3.1). A queue whose order or set has
+  // changed goes after the entries that changed it, to those that have the session open.
   readonly write = (drafts: readonly Draft[]): void => {
-    this.#toAll(this.#log.write(drafts));
+    const about = drafts.flatMap(({ session }) => (session === undefined ? [] : [session]));
+    const sessions = [...new Set(about)];
+    const before = new Map(sessions.map((session) => [session, this.#queueOf(session).join(' ')]));
+    this.#toAll(this.#log.write(drafts), sessions);
+    for (const session of sessions) {
+      const queued = this.#queueOf(session);
+      if (queued.join(' ') !== before.get(session)) {
+        this.#show('queue', { session, ids: queued });
+      }
+    }
   };
 
-  #toAll(entries: string[]): void {
+  #queueOf(session: string): string[] {
+    return this.#sessions.waiting(session).map(({ body }) => body.id);
+  }
+
+  // The entries, and the new row of each session they are about.
+  #toAll(entries: string[], about: readonly string[]): void {
+    const rows = about.flatMap((session) => this.#sessions.row(session));
     for (const { line, isGreeted } of this.#apps) {
-      if (isGreeted) line.tell({ type: 'live', topic: 'entries', data: { entries } });
+      if (!isGreeted) continue;
+      line.tell({ type: 'live', topic: 'entries', data: { entries } });
+      for (const data of rows) line.tell({ type: 'live', topic: 'session', data });
     }
   }
 
-  #show<K extends 'stream' | 'tool'>(topic: K, data: TopicData[K]): void {
+  #show<K extends 'queue' | 'stream' | 'tool'>(topic: K, data: TopicData[K]): void {
     for (const { line, opened } of this.#apps) {
       if (opened.has(data.session)) line.tell({ type: 'live', topic, data });
     }

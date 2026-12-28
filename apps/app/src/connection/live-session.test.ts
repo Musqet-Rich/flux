@@ -31,7 +31,7 @@ const pages = (seam: HandSeam): unknown[] =>
 test('loads the end, then adds what comes live, each once and in order', () => {
   const { seam, feed, held } = start();
   expect(pages(seam)).toEqual([{ session, seen: {} }]);
-  expect(feed.now()).toEqual({ state: 'loading', entries: [], older: false, tools: [] });
+  expect(feed.now()).toEqual({ state: 'loading', entries: [], queue: [], older: false, tools: [] });
   seam.line.page([made({ seq: 1 }), made({ seq: 2 })], 2);
   expect(feed.now().state).toBe('ready');
   seam.line.entries(made({ seq: 2 }), made({ seq: 5 }), made({ seq: 4, session: other }));
@@ -174,4 +174,21 @@ test('one of an earlier turn that is copied late leaves the text being written a
   seam.line.entries(made({ seq: 3, kind: 'turn.ended', body: { ...body, turn: 't2' } }));
   expect(feed.now().writing).toBeUndefined();
   expect(feed.now().tools).toEqual([]);
+});
+
+test('tells the box when it is closed, once nobody else follows the session', () => {
+  const seam = new HandSeam();
+  const connection = new Connection(seam, { version: '3.0.0' });
+  const feeds = [connection.follow(session), connection.follow(session), connection.follow(other)];
+  seam.line.hello();
+  feeds[0]?.close();
+  expect(seam.line.asked('session.leave')).toHaveLength(0);
+  feeds[1]?.close();
+  expect(seam.line.asked('session.leave').map(({ params }) => params)).toEqual([{ session }]);
+  // Without a line the box has forgotten it by itself.
+  seam.line.events.closed();
+  feeds[2]?.close();
+  vi.advanceTimersByTime(500);
+  seam.line.hello();
+  expect(seam.line.asked('session.leave').map(({ params }) => params)).toEqual([{ session }]);
 });

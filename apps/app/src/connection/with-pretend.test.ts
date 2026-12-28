@@ -78,9 +78,7 @@ test('a result that came while the line was down is learned after it', async () 
 
 test('goes back through a long session page by page to its start', async () => {
   const { connection } = await start();
-  const list = connection.ask('sessions.list', {});
-  await vi.advanceTimersByTimeAsync(20);
-  const feed = connection.follow(long(await list));
+  const feed = connection.follow(long(connection.sessions.now()));
   await vi.advanceTimersByTimeAsync(20);
   for (let page = 0; page < 3; page += 1) {
     expect(feed.now().older).toBe(true);
@@ -91,5 +89,26 @@ test('goes back through a long session page by page to its start', async () => {
   expect(older).toBe(false);
   expect(entries[0]?.kind).toBe('session.created');
   expect(entries.filter(({ kind }) => kind.startsWith('msg.'))).toHaveLength(180);
+  connection.close();
+});
+
+test('a message queued long ago is there when the session is opened again, and can be changed', async () => {
+  const { connection } = await start();
+  const session = await opened(connection);
+  const say = (text: string, mode: 'steer' | 'queue'): string =>
+    connection.command('session.send', session, { message: { text }, mode }).id;
+  const queued = say('Wait', 'queue');
+  for (let at = 0; at < 60; at += 1) say(`Steer ${String(at)}`, 'steer');
+  await vi.advanceTimersByTimeAsync(50);
+  const feed = connection.follow(session);
+  await vi.advanceTimersByTimeAsync(20);
+  const waiting = (): unknown[] => feed.now().queue.map(({ id, message }) => [id, message?.text]);
+  expect(feed.now().older).toBe(true);
+  expect(waiting()).toEqual([[queued, 'Wait']]);
+  connection.command('queue.edit', session, { message: queued, edited: { text: 'Better' } });
+  await vi.advanceTimersByTimeAsync(20);
+  expect(waiting()).toEqual([[queued, 'Better']]);
+  const row = connection.sessions.now().sessions.find((one) => one.session === session);
+  expect(row?.queued).toBe(1);
   connection.close();
 });

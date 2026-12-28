@@ -62,6 +62,24 @@ const pageStart = (entries: readonly KnownEntry[]): number => {
   return messages.length <= pageSize ? 0 : (messages.at(-pageSize) ?? 0);
 };
 
+// The queue as it stands goes beside the entries, unless this is an older page. The two share the
+// size of a part.
+const withQueue = (
+  entries: readonly string[],
+  queue: readonly string[] | undefined,
+  size: number,
+): { entries: string[]; queue?: string[] }[] => {
+  const all = [
+    ...(queue ?? []).map((text) => ({ text, isQueue: true })),
+    ...entries.map((text) => ({ text, isQueue: false })),
+  ];
+  return inParts(all, size).map((part) => {
+    const waiting = part.filter(({ isQueue }) => isQueue).map(({ text }) => text);
+    const rest = part.filter(({ isQueue }) => !isQueue).map(({ text }) => text);
+    return queue === undefined ? { entries: rest } : { entries: rest, queue: waiting };
+  });
+};
+
 const page = (
   { log, sessions, partSize }: AnswersFrom,
   { session, seen: has, before, newer = false }: Requests['session.page']['params'],
@@ -81,11 +99,14 @@ const page = (
   const texts = wanted.slice(start).map((one) => textOf(one));
   const logs = new Set(all.map((one) => one.log));
   const ofSession = Object.fromEntries(Object.entries(seen).filter(([name]) => logs.has(name)));
+  const queue = before ? undefined : sessions.waiting(session).map((one) => textOf(one));
   return {
-    parts: inParts(texts, partSize).map((entries) => ({
+    parts: withQueue(texts, queue, partSize).map(({ entries, queue: part }) => ({
       entries,
       seen: ofSession,
       older: start > 0,
+      // Left out as JSON leaves it out.
+      queue: part,
     })),
   };
 };

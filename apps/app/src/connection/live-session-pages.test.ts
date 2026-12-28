@@ -201,3 +201,24 @@ test('closed while older ones are on their way, it changes no more', () => {
   reconnect(seam);
   expect(seam.line.asked('session.page')).toHaveLength(0);
 });
+
+test('takes no page of the end without its queue', () => {
+  const { seam, feed } = start();
+  seam.line.answer(seam.line.last('session.page'), { entries: [], seen: {}, older: false });
+  expect(feed.now()).toMatchObject({ state: 'failed', code: 'bad_answer' });
+});
+
+test('an older page asked for before it started again at the end is not used', () => {
+  const { seam, feed, held } = start();
+  seam.line.page([made({ seq: 5 })], 5, true);
+  feed.loadOlder();
+  reconnect(seam);
+  const older = seam.line.first('session.page');
+  expect(older.params).toHaveProperty('before');
+  seam.line.page([made({ seq: 80 })], 80, true);
+  seam.line.page([made({ seq: 79 })], 80, true);
+  seam.line.answer(older, { entries: [made({ seq: 4 })], seen: seen(80), older: false });
+  expect(held()).toEqual([79]);
+  expect(feed.now()).toMatchObject({ older: true });
+  expect(feed.now()).not.toHaveProperty('olderPage');
+});

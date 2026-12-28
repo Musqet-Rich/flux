@@ -225,7 +225,8 @@ test('a refusal is not sent again, and stands when its time is over', () => {
   // Nobody waits for a result any more.
   seam.line.entries(result(1, { id: sent.id, state: 'done' }));
   expect(sent.now()).toEqual({ state: 'refused', code: 'failed' });
-  expect(vi.getTimerCount()).toBe(0);
+  // The daily question for the list is the only one left.
+  expect(vi.getTimerCount()).toBe(1);
 });
 
 test('one with a result is let go, so a second result finds nothing', () => {
@@ -233,7 +234,8 @@ test('one with a result is let go, so a second result finds nothing', () => {
   seam.line.hello();
   const sent = say();
   seam.line.entries(result(1, { id: sent.id, state: 'done' }));
-  expect(vi.getTimerCount()).toBe(0);
+  // The daily question for the list is the only one left.
+  expect(vi.getTimerCount()).toBe(1);
   seam.line.entries(result(2, { id: sent.id, state: 'failed' }));
   expect(sent.now()).toEqual({ state: 'done' });
 });

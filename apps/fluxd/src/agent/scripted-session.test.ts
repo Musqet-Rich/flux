@@ -12,9 +12,11 @@ import { SessionRunningError } from './session-running-error.ts';
 test('a session cannot be started twice, only again after its end', async () => {
   const agent = scriptedAgent(() => []);
   const { session } = await open(agent);
-  await expect(open(agent, { resume: session.id })).rejects.toThrow(SessionRunningError);
+  await expect(open(agent, { session: session.id, resume: true })).rejects.toThrow(
+    SessionRunningError,
+  );
   await session.end();
-  await expect(open(agent, { resume: session.id })).resolves.toBeDefined();
+  await expect(open(agent, { session: session.id, resume: true })).resolves.toBeDefined();
 });
 
 test('while a stop takes its time the turn is open, and a message sent then is kept', async () => {
@@ -53,6 +55,8 @@ test('a stop that is waiting resolves when the process ends', async () => {
   session.send({ id: 'a', text: '' });
   await next('turn-opened');
   const stop = session.stop();
+  // By now the stop waits for the turn.
+  await session.contextSize();
   await session.end();
   await expect(stop).resolves.toBeUndefined();
 });

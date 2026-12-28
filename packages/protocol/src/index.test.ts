@@ -15,6 +15,7 @@ test('exports exactly the public names', () => {
     'entryKinds',
     'features',
     'guestFrame',
+    'handshake',
     'handshakeHello',
     'handshakeVersion',
     'hostProof',
@@ -23,6 +24,7 @@ test('exports exactly the public names', () => {
     'limits',
     'memberId',
     'memberRecord',
+    'openPairing',
     'pairingLink',
     'protocolVersion',
     'readJson',
@@ -96,5 +98,7 @@ test('there are such examples of every kind, topic and method, and every command
   expect([...named('params'), 'sessions.list', 'values.list'].toSorted()).toEqual(
     requests.all.toSorted(),
   );
-  expect([...named('result'), 'command.send', 'give'].toSorted()).toEqual(requests.all.toSorted());
+  expect([...named('result'), 'command.send', 'session.leave', 'give'].toSorted()).toEqual(
+    requests.all.toSorted(),
+  );
 });

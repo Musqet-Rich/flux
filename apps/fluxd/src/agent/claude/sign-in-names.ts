@@ -1,0 +1,96 @@
+// The names that decide who pays and where a session's messages go, as Claude knows them. The
+// contract check compares them with the installed program. Names no release had so far are caught
+// by `signInKind`.
+export const signInNames = {
+  // A key, a token, or a way to get one, that pays by itself.
+  key: [
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_AUTH_TOKEN',
+    'ANTHROPIC_CONFIG_DIR',
+    'ANTHROPIC_FEDERATION_RULE_ID',
+    'ANTHROPIC_IDENTITY_TOKEN',
+    'ANTHROPIC_IDENTITY_TOKEN_FILE',
+    'ANTHROPIC_PROFILE',
+    'CLAUDE_CODE_OAUTH_TOKEN',
+  ],
+  cloud: [
+    'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+    'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
+    'CLAUDE_CODE_USE_BEDROCK',
+    'CLAUDE_CODE_USE_FOUNDRY',
+    'CLAUDE_CODE_USE_GATEWAY',
+    'CLAUDE_CODE_USE_GATEWAY_AUTH',
+    'CLAUDE_CODE_USE_MANTLE',
+    'CLAUDE_CODE_USE_VERTEX',
+  ],
+  headers: ['ANTHROPIC_CUSTOM_HEADERS'],
+  address: [
+    'ANTHROPIC_AWS_BASE_URL',
+    'ANTHROPIC_BASE_URL',
+    'ANTHROPIC_BEDROCK_BASE_URL',
+    'ANTHROPIC_BEDROCK_MANTLE_BASE_URL',
+    'ANTHROPIC_FOUNDRY_BASE_URL',
+    'ANTHROPIC_GOOGLE_CLOUD_BASE_URL',
+    'ANTHROPIC_VERTEX_BASE_URL',
+    'AWS_ENDPOINT_URL_BEDROCK_RUNTIME',
+    'CLAUDE_CODE_API_BASE_URL',
+    'CLAUDE_CODE_CUSTOM_OAUTH_URL',
+  ],
+  // What belongs to one of the above and does nothing alone, such as the key or the project of a
+  // cloud, and what Claude's own launchers use. Not known who pays.
+  other: [
+    'ANTHROPIC_AWS_API_KEY',
+    'ANTHROPIC_AWS_WORKSPACE_ID',
+    'ANTHROPIC_BEDROCK_REGION_PREFIX',
+    'ANTHROPIC_BEDROCK_SERVICE_TIER',
+    'ANTHROPIC_FOUNDRY_API_KEY',
+    'ANTHROPIC_FOUNDRY_AUTH_TOKEN',
+    'ANTHROPIC_FOUNDRY_RESOURCE',
+    'ANTHROPIC_GOOGLE_CLOUD_LOCATION',
+    'ANTHROPIC_GOOGLE_CLOUD_PROJECT',
+    'ANTHROPIC_GOOGLE_CLOUD_WORKSPACE_ID',
+    'ANTHROPIC_ORGANIZATION_ID',
+    'ANTHROPIC_SMALL_FAST_MODEL_AWS_REGION',
+    'ANTHROPIC_UNIX_SOCKET',
+    'ANTHROPIC_VERTEX_PROJECT_ID',
+    'ANTHROPIC_WORKSPACE_ID',
+    'AWS_BEARER_TOKEN_BEDROCK',
+    'CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR',
+    'CLAUDE_CODE_GATEWAY_TOKEN_FILE_DESCRIPTOR',
+    'CLAUDE_CODE_HFI_BEARER_TOKEN',
+    'CLAUDE_CODE_HOST_CREDS_FILE',
+    'CLAUDE_CODE_HOST_GATEWAY_KEY_HELPER',
+    'CLAUDE_CODE_OAUTH_REFRESH_TOKEN',
+    'CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR',
+    'CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST',
+    'CLAUDE_CODE_RUNNER_MODEL_SOCKET',
+    'CLAUDE_CODE_SESSIONS_OAUTH_TOKEN',
+    'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
+    'CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH',
+    'CLAUDE_CODE_SKIP_ANTHROPIC_GOOGLE_CLOUD_AUTH',
+    'CLAUDE_CODE_SKIP_BEDROCK_AUTH',
+    'CLAUDE_CODE_SKIP_FOUNDRY_AUTH',
+    'CLAUDE_CODE_SKIP_MANTLE_AUTH',
+    'CLAUDE_CODE_SKIP_VERTEX_AUTH',
+  ],
+  // Which login is read. fluxd sets this itself, so one found anywhere is never used.
+  folder: ['CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'],
+  // The person's own are used without a question.
+  proxy: [
+    'ALL_PROXY',
+    'HTTPS_PROXY',
+    'HTTP_PROXY',
+    'NO_PROXY',
+    'all_proxy',
+    'http_proxy',
+    'https_proxy',
+    'no_proxy',
+  ],
+  // Whom to trust as the server at the other end, and whether a proxy gets a sign-in from
+  // `proxyAuthHelper`. As for a proxy.
+  trust: [
+    'CLAUDE_CODE_ENABLE_PROXY_AUTH_HELPER',
+    'NODE_EXTRA_CA_CERTS',
+    'NODE_TLS_REJECT_UNAUTHORIZED',
+  ],
+} as const;

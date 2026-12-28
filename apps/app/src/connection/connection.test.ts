@@ -20,7 +20,7 @@ const start = (rcFormat?: number): { seam: HandSeam; connection: Connection } =>
 
 test('greets first, asks nothing before the box has greeted, and then says how it stands', () => {
   const { seam, connection } = start();
-  void connection.ask('sessions.list', {});
+  void connection.ask('search', { text: 'x' });
   expect(seam.line.sent).toEqual([
     { type: 'hello', version: '3.0.0', features: [], clock: 1_000_000 },
   ]);
@@ -34,9 +34,9 @@ test('greets first, asks nothing before the box has greeted, and then says how i
     features: ['glow'],
     ahead: 500,
   });
-  expect(seam.line.asked('sessions.list')).toHaveLength(1);
+  expect(seam.line.asked('search')).toHaveLength(1);
   seam.line.hello();
-  expect(seam.line.asked('sessions.list')).toHaveLength(1);
+  expect(seam.line.asked('search')).toHaveLength(1);
 });
 
 test('says when the state changes, until told to stop', () => {
@@ -114,14 +114,14 @@ test('tells a box that asks it something that it answers no questions', () => {
 test('once closed, nothing is open any more', async () => {
   const { seam, connection } = start();
   seam.line.hello();
-  const open = connection.ask('sessions.list', {});
+  const open = connection.ask('search', { text: 'x' });
   const feed = connection.follow(other);
   const sent = connection.command('session.stop', other, { turn: 't1' });
   connection.close();
   expect(feed.now()).toMatchObject({ state: 'failed', code: 'closed' });
   expect(sent.now()).toEqual({ state: 'no_answer' });
   await expect(open).rejects.toMatchObject({ code: 'closed' });
-  await expect(connection.ask('sessions.list', {})).rejects.toMatchObject({ code: 'closed' });
+  await expect(connection.ask('search', { text: 'x' })).rejects.toMatchObject({ code: 'closed' });
   expect(connection.now()).toEqual({ state: 'closed' });
   const stop = connection.command('session.stop', other, { turn: 't1' });
   expect(stop.now()).toEqual({ state: 'refused', code: 'closed' });

@@ -5,6 +5,8 @@ import { Asker } from './asker.ts';
 import { Commander } from './commander.ts';
 import { LiveSession } from './live-session.ts';
 import type { SessionFeed } from './live-session.ts';
+import type { SessionsView } from './session-list.ts';
+import { SessionList } from './session-list.ts';
 import type { Line, LineEvents, Member, MemberAction, Seam } from './seam.ts';
 import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
@@ -31,11 +33,12 @@ export interface ConnectionOptions {
   rcFormat?: number | undefined;
 }
 
-type Read = 'sessions.list' | 'values.list' | 'search';
+type Read = 'values.list' | 'search';
 type Of<T extends Frame['type']> = Extract<Frame, { type: T }>;
 
 const patience = 15_000;
 const firstRetry = 500;
+const nothing = (): void => {};
 const lastRetry = 15_000;
 
 // The app's side of a connection, the same over the real way to a box and over a pretend one. Its
@@ -46,6 +49,7 @@ export class Connection implements Watched<LineState> {
   readonly #state: Watchable<LineState> = watched<LineState>({ state: 'connecting' });
   readonly #asker = new Asker(patience);
   readonly #commander = new Commander(this.#asker);
+  readonly #list = new SessionList(this.#asker);
   readonly #sessions = new Set<LiveSession>();
   readonly #listeners = new Map<string, Set<(data: unknown) => void>>();
   // Boxes of another format. Another is asked for as long as there may be one.
@@ -76,6 +80,9 @@ export class Connection implements Watched<LineState> {
 
   readonly now = this.#state.now;
   readonly watch = this.#state.watch;
+
+  // The list of all sessions, kept up to date.
+  readonly sessions: Watched<SessionsView> = this.#list.view;
 
   // Reads something. Asked again by itself if the line breaks. Fails with an `AskError`.
   readonly ask = <M extends Read>(
@@ -120,12 +127,13 @@ export class Connection implements Watched<LineState> {
       close: () => {
         this.#sessions.delete(session);
         session.close();
+        this.#leave(id);
       },
     };
   };
 
-  // What a box says unasked. Some is missed while there is no line, so whoever keeps a list asks
-  // for it again each time the state becomes `ready`.
+  // What a box says unasked. Some is missed while there is no line, so whoever keeps the values or
+  // the boxes asks for them again each time the state becomes `ready`.
   readonly hear = <K extends Topic>(
     topic: K,
     heard: (data: TopicData[K]) => void,
@@ -155,10 +163,19 @@ export class Connection implements Watched<LineState> {
     this.#isUp = false;
     this.#commander.close();
     this.#asker.close();
+    this.#list.end();
     for (const session of this.#sessions) session.end();
     this.#sessions.clear();
     this.#state.set({ state: 'closed' });
   };
+
+  // The box need not send what is being written there any more, unless another screen shows it too.
+  #leave(id: string): void {
+    if (!this.#isUp || [...this.#sessions].some(({ session }) => session === id)) return;
+    const params = { session: id };
+    const method = 'session.leave';
+    this.#asker.ask({ method, params, answered: nothing, failed: nothing });
+  }
 
   #read<M extends Read | 'detail.get'>(
     method: M,
@@ -216,6 +233,7 @@ export class Connection implements Watched<LineState> {
     const ahead = clock - Date.now();
     this.#asker.ready(line.send);
     this.#commander.ready(ahead);
+    this.#list.load();
     for (const session of this.#sessions) session.load();
     this.#state.set({ state: 'ready', box: line.box(), version, features, ahead });
   }
@@ -225,6 +243,7 @@ export class Connection implements Watched<LineState> {
     this.#isUp = false;
     this.#asker.lost();
     this.#commander.lost();
+    this.#list.lost();
     for (const session of this.#sessions) session.lost();
     this.#retryIn(this.#delay);
     this.#delay = Math.min(this.#delay * 2, lastRetry);
@@ -240,6 +259,10 @@ export class Connection implements Watched<LineState> {
   // What nobody here understands is ignored (2-messages-versions, 2.6).
   #live({ topic, data }: Of<'live'>): void {
     if (topic === 'entries' && topics.understands(topic, data)) this.#entries(data.entries);
+    if (topic === 'session' && topics.understands(topic, data)) this.#list.row(data);
+    if (topic === 'queue' && topics.understands(topic, data)) {
+      for (const session of this.#sessions) session.queue(data);
+    }
     if (topic === 'stream' && topics.understands(topic, data)) {
       for (const session of this.#sessions) session.stream(data);
     }

@@ -20,12 +20,12 @@ test('puts an answer in parts together, and asks each question by its own id', a
   const { seam, connection } = start();
   seam.line.hello();
   const values = connection.ask('values.list', {});
-  const list = connection.ask('sessions.list', {});
+  const list = connection.ask('search', { text: 'x' });
   const question = seam.line.last('values.list');
   seam.line.answer(question, { entries: ['a'], boxes: [{ box, awake: true }] }, true);
-  seam.line.answer(seam.line.last('sessions.list'), { sessions: [] });
+  seam.line.answer(seam.line.last('search'), { hits: [] });
   seam.line.answer(question, { entries: ['b'], boxes: [] });
-  await expect(list).resolves.toEqual({ sessions: [] });
+  await expect(list).resolves.toEqual({ hits: [] });
   await expect(values).resolves.toEqual({
     entries: ['a', 'b'],
     boxes: [{ box, awake: true }],
@@ -43,13 +43,13 @@ test('one that is refused, senseless or unanswered leaves the others alone', asy
   seam.line.answer(seam.line.last('search'), null, true);
   seam.line.answer(seam.line.last('search'), { hits: [] });
   const silent = connection.ask('search', { text: 'c' });
-  const fine = connection.ask('sessions.list', {});
-  seam.line.answer(seam.line.last('sessions.list'), { sessions: [] });
+  const fine = connection.ask('search', { text: 'x' });
+  seam.line.answer(seam.line.last('search'), { hits: [] });
 
   await expect(refused).rejects.toMatchObject({ name: 'AskError', code: 'failed' });
   await expect(senseless).rejects.toMatchObject({ code: 'bad_answer' });
   await expect(empty).rejects.toMatchObject({ code: 'bad_answer' });
-  await expect(fine).resolves.toEqual({ sessions: [] });
+  await expect(fine).resolves.toEqual({ hits: [] });
   vi.advanceTimersByTime(15_000);
   await expect(silent).rejects.toMatchObject({ code: 'no_answer' });
 });
@@ -57,15 +57,15 @@ test('one that is refused, senseless or unanswered leaves the others alone', asy
 test('a slow answer in parts is waited for as long as parts keep coming', async () => {
   const { seam, connection } = start();
   seam.line.hello();
-  const list = connection.ask('sessions.list', {});
-  const question = seam.line.last('sessions.list');
+  const list = connection.ask('search', { text: 'x' });
+  const question = seam.line.last('search');
   for (let part = 0; part < 3; part += 1) {
     vi.advanceTimersByTime(14_000);
-    seam.line.answer(question, { sessions: [] }, true);
+    seam.line.answer(question, { hits: [] }, true);
   }
   vi.advanceTimersByTime(14_000);
-  seam.line.answer(question, { sessions: [] });
-  await expect(list).resolves.toEqual({ sessions: [] });
+  seam.line.answer(question, { hits: [] });
+  await expect(list).resolves.toEqual({ hits: [] });
 });
 
 test('asks again on the next line, and forgets the parts of the last one', async () => {
@@ -118,7 +118,9 @@ test('what no box could read is refused here, and not asked for ever', async () 
   const sent = connection.command('session.send', other, { message: { text }, mode: 'queue' });
   expect(sent.now()).toEqual({ state: 'refused', code: 'too_big' });
   await expect(connection.ask('search', { text })).rejects.toMatchObject({ code: 'too_big' });
-  expect(seam.line.sent).toHaveLength(1);
+  expect(seam.line.sent.filter(({ type }) => type === 'req')).toMatchObject([
+    { method: 'sessions.list' },
+  ]);
 });
 
 test('a question that got no answer is not asked again on the next line', async () => {
@@ -161,4 +163,51 @@ test.each([
   seam.line.answer(question, piece, more);
   seam.line.answer(question, piece);
   await expect(detail).rejects.toMatchObject({ code: 'bad_answer' });
+});
+
+// Answers the newest question for a piece with one of three bytes, and says where it began.
+const piece = async (seam: HandSeam, data: string, size: number): Promise<unknown> => {
+  const question = seam.line.last('detail.get');
+  seam.line.answer(question, { data, size });
+  await vi.advanceTimersByTimeAsync(0);
+  return question.params;
+};
+
+test('starts a detail again if its size changes on the way', async () => {
+  const { seam, connection } = start();
+  seam.line.hello();
+  const detail = connection.detail({ sort: 'text', id: 'long' });
+  await piece(seam, 'AQID', 6);
+  expect(await piece(seam, 'BAUG', 7)).toMatchObject({ from: 3 });
+  expect(await piece(seam, 'AQID', 6)).toMatchObject({ from: 0 });
+  expect(await piece(seam, 'BAUG', 6)).toMatchObject({ from: 3 });
+  await expect(detail).resolves.toEqual(new Uint8Array([1, 2, 3, 4, 5, 6]));
+});
+
+test('gives a detail up that changes for the fourth time', async () => {
+  const { seam, connection } = start();
+  seam.line.hello();
+  const gaveUp = vi.fn<(error: unknown) => void>();
+  connection.detail({ sort: 'text', id: 'long' }).catch(gaveUp);
+  // From 0 and then a changed one, each time.
+  await piece(seam, 'AQID', 6);
+  await piece(seam, 'BAUG', 7);
+  await piece(seam, 'AQID', 6);
+  await piece(seam, 'BAUG', 7);
+  await piece(seam, 'AQID', 6);
+  await piece(seam, 'BAUG', 7);
+  await piece(seam, 'AQID', 6);
+  expect(gaveUp).not.toHaveBeenCalled();
+  await piece(seam, 'BAUG', 7);
+  expect(gaveUp.mock.calls).toMatchObject([[{ code: 'bad_answer' }]]);
+});
+
+test('a detail that is gone part-way fails as a whole', async () => {
+  const { seam, connection } = start();
+  seam.line.hello();
+  const detail = connection.detail({ sort: 'text', id: 'long' });
+  seam.line.answer(seam.line.last('detail.get'), { data: 'AQID', size: 6 });
+  await vi.advanceTimersByTimeAsync(0);
+  seam.line.refuse(seam.line.last('detail.get'), 'not_found');
+  await expect(detail).rejects.toMatchObject({ code: 'not_found' });
 });

@@ -31,7 +31,10 @@ export class ScriptedSession implements AgentSession {
   constructor(parts: ScriptedParts) {
     this.id = parts.id;
     this.#parts = parts;
-    this.#meter = scriptedMeter(parts.start.compactAt);
+    this.#meter = scriptedMeter(
+      // One that cannot compact does not do it by itself either.
+      parts.features.compact ? parts.start.compactAt : undefined,
+    );
   }
 
   send(message: AgentMessage): 'given' | 'repeat' {

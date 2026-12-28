@@ -36,8 +36,8 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 `apps/app/src/connection/` has two layers (document 2, section 2.3):
 
-- **`seam.ts`** is all the app knows of how it reaches a box: open, send a frame, a frame arrived, closed, and one member action. Below it is the real way or `packages/pretend-fluxd`.
-- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result, and a session followed live without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
+- **`seam.ts`** is all the app knows of how it reaches a box: open (with the boxes to avoid), send a frame, a frame arrived, closed, and one member action. It also says who is in the network. Below it is the real way or `packages/pretend-fluxd`.
+- **`connection.ts`** is above it and the same for both: questions with a time limit, changed values, commands that are sent until there is a result, the list of sessions, and a session followed live with its queue, without gaps or doubles. What changes is a `Watched`: `now` and `watch`, as React's `useSyncExternalStore` takes them.
 
 `packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions. It is never in a release.
 
@@ -49,10 +49,12 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 - the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
 - the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
 
-An entry that a box does not understand is kept as its text and passed on. Encryption and the store are not there yet.
+An entry that a box does not understand is kept as its text and passed on. The store is not there yet.
 
-Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members and a host's proof to the relay.
+Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
 The three apps have one small file each, with its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
+
+`src/agent/claude/` is the only place that knows Claude Code. It runs the person's own installed `claude` and exchanges JSON lines with it. `start-claude.ts` is the one way to start it, always with the sign-in, server address and proxy that were agreed to held against a repo's settings. What it relies on that Anthropic does not document is in `undocumented.ts`. `claude-history.ts` reads which messages it has read, and keeps its histories from being cleaned up. `find-sign-ins.ts` lists all that would change who pays or where messages go; whatever is held back unasked is in that list. What Claude is started with can hold a proxy's password, so it goes through `starting/` in the data folder, open to the user only and emptied at fluxd's start. `test/contract/sign-in-names.ts` compares the names Flux knows with those in the installed program.
