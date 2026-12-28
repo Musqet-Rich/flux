@@ -1,13 +1,8 @@
-import type { SessionRow } from '@flux/protocol';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { HandSeam } from '../../test/hand-seam.ts';
+import { drawPage } from '../../test/DrawPage.tsx';
 import { idOf, madeRow, madeState, noon } from '../../test/made-row.ts';
-import { Connection } from '../connection/connection.ts';
-import { inboxPlaces } from '../list/inbox-places.ts';
-import { boxClock } from '../page/box-clock.ts';
-import { App } from './App.tsx';
+import { madeValue } from '../../test/made-value.ts';
 
 beforeEach(() => {
   vi.useFakeTimers({ now: noon });
@@ -16,30 +11,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const none = (): undefined => undefined;
-
-const fixed = <T,>(value: T): { now: () => T; watch: () => () => void } => ({
-  now: () => value,
-  watch: () => none,
-});
-
-// The page as it is first drawn, with these rows and this session open.
-const draw = (
-  sessions: SessionRow[],
-  { open, isPhone = false }: { open?: string; isPhone?: boolean } = {},
-): string => {
-  const seam = new HandSeam();
-  seam.leaves = 'sessions.list';
-  const connection = new Connection(seam, { version: '3.0.0' });
-  seam.line.hello();
-  seam.line.answer(seam.line.last('sessions.list'), { sessions });
-  const clock = boxClock(connection);
-  const place = { session: open, isChat: open !== undefined };
-  const navigation = { ...fixed(place), open: none, back: none };
-  const places = inboxPlaces(connection, clock);
-  const parts = { connection, clock, navigation, places, isPhone: fixed(isPhone) };
-  return renderToStaticMarkup(<App parts={parts} />);
-};
+const draw = (...page: Parameters<typeof drawPage>): string => drawPage(...page).draw();
 
 test('text from a box is shown as text, never as part of the page', () => {
   const title = '<img src=x onerror=alert(1)>';
@@ -61,7 +33,7 @@ test('marks the open session, and shows it with its standing and repo', () => {
   const repo = { remote: 'example.invalid/team/lantern' };
   const page = draw([madeRow('one', { repo }), madeRow('two')], { open: idOf('one') });
   expect(page.match(/aria-current="true"/gu)).toHaveLength(1);
-  expect(page).toMatch(/<h2[^>]*>one<\/h2><p[^>]*>Finished<span[^>]*> · lantern/u);
+  expect(page).toMatch(/<h2[^>]*>one<\/h2><output[^>]*>Finished<span[^>]*> · lantern/u);
   expect(draw([], { open: idOf('one') })).toContain('This session is not in your list.');
 });
 
@@ -101,11 +73,16 @@ test('a team is folded to a line that says who needs the operator', () => {
   expect(draw(rows, { open: idOf('builder') })).toContain('>builder</b>');
 });
 
-test('only a session of the operator can be put away', () => {
-  const rows = [madeRow('boss'), madeRow('lead', { reportsTo: idOf('boss') }), madeRow('alone')];
-  expect(draw(rows, { open: idOf('lead') }).match(/Snooze or settle \w+/gu)).toEqual([
-    'Snooze or settle alone',
-  ]);
+test('only a session of the operator can be put away, and not the Director', () => {
+  const rows = [madeRow('boss'), madeRow('lead', { reportsTo: 'director' }), madeRow('alone')];
+  const page = drawPage(rows, { open: idOf('lead') });
+  const withMenu = (): string[] =>
+    [...page.draw().matchAll(/Snooze or settle \w+/gu)].map(([label]) => label);
+  // Somebody is the Director, and nobody has said who.
+  expect(withMenu()).toEqual([]);
+  page.seam.line.entries(madeValue(1, 'setting', { name: 'director', value: idOf('boss') }));
+  expect(withMenu()).toEqual(['Snooze or settle alone']);
+  expect(page.draw()).toContain('Team of 1');
 });
 
 test('every button that shows only a drawing has a label', () => {

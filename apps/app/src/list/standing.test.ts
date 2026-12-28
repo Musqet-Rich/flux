@@ -71,4 +71,5 @@ test('one with a team may be the Director, so it does not settle while that is n
   const leads = new Set([idOf('one')]);
   expect(of({ active: old }, { leads })).toBe('finished');
   expect(of({ active: old }, { leads, director: idOf('boss') })).toBe('settled');
+  expect(of({ active: old }, { leads: new Set(['director']) })).toBe('finished');
 });

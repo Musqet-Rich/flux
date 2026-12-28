@@ -1,30 +1,46 @@
+import type { ChatActions } from '../chat/chat-actions.ts';
+import { chatActions } from '../chat/chat-actions.ts';
+import type { Deliveries } from '../chat/deliveries.ts';
+import { deliveries } from '../chat/deliveries.ts';
+import type { Drafts } from '../chat/drafts.ts';
+import { drafts } from '../chat/drafts.ts';
+import type { Chat } from '../chat/open-chat.ts';
+import { openChat } from '../chat/open-chat.ts';
 import type { Connection } from '../connection/connection.ts';
-import type { Watched } from '../connection/watched.ts';
 import type { InboxPlaces } from '../list/inbox-places.ts';
 import { inboxPlaces } from '../list/inbox-places.ts';
 import type { BoxClock } from './box-clock.ts';
 import { boxClock } from './box-clock.ts';
-import { media } from './media.ts';
-import type { Navigation } from './navigation.ts';
-import { navigation } from './navigation.ts';
+import type { Screen } from './screen-of.ts';
+import { sendMode } from './send-mode.ts';
 
 // All that lives as long as the page does and not as long as a screen.
-export interface AppParts {
+export interface AppParts extends Omit<Screen, 'lastMode'> {
   connection: Connection;
   clock: BoxClock;
-  navigation: Navigation;
   places: InboxPlaces;
-  // Whether there is room for one screen only. The same width as in `styles/phone.css`.
-  isPhone: Watched<boolean>;
+  chat: Chat;
+  drafts: Drafts;
+  deliveries: Deliveries;
+  // What a normal send does.
+  mode: ReturnType<typeof sendMode>;
+  actions: ChatActions;
 }
 
-export const appParts = (connection: Connection): AppParts => {
+export const appParts = (connection: Connection, { lastMode, ...screen }: Screen): AppParts => {
   const clock = boxClock(connection);
+  const written = drafts();
+  const chat = openChat(connection, screen.navigation);
+  const sent = deliveries(connection, chat);
   return {
+    ...screen,
     connection,
     clock,
-    navigation: navigation(window),
     places: inboxPlaces(connection, clock),
-    isPhone: media('(max-width: 760px)'),
+    chat,
+    drafts: written,
+    deliveries: sent,
+    mode: sendMode(connection.values, lastMode),
+    actions: chatActions(connection, written, sent),
   };
 };
