@@ -11,6 +11,7 @@ import { NotAMemberError } from './not-a-member-error.ts';
 import { readRecord } from './read-record.ts';
 import type { Member, MemberList, Standing, Standings } from './standings.ts';
 import { standings } from './standings.ts';
+import type { Brought } from './weigh.ts';
 import { weigh } from './weigh.ts';
 
 // The members of the network as this box knows them (3-security, 2.4). Whoever has this list open
@@ -38,6 +39,8 @@ export interface Members {
   add: (member: NewMember) => Promise<string>;
   // The operator removed it at this box. That settles what it claimed about others.
   remove: (id: string) => string;
+  // Calls this after every change, also of one that is not on the disk yet.
+  watch: (changed: () => void) => void;
   close: () => void;
 }
 
@@ -53,10 +56,13 @@ const load = async (file: MembersFile, path: string): Promise<MemberList> => {
   return { records, claims: stored.claims };
 };
 
-const readBrought = async (texts: readonly unknown[]): Promise<KeptMemberRecord[]> => {
-  const records = await Promise.all(texts.map((text) => readRecord(text)));
-  return records.filter((one) => one !== undefined);
-};
+const readBrought = (brought: Parameters<Members['take']>[0]): Promise<Brought[]> =>
+  Promise.all(
+    brought.map(async ({ from, texts }) => {
+      const records = await Promise.all(texts.map((text) => readRecord(text)));
+      return { from, records: records.filter((one) => one !== undefined) };
+    }),
+  );
 
 // A limited member gets the full boxes and what was removed, and no more (3-security, 2.4).
 const isForLimited = ({ record }: KeptMemberRecord, who: Standings): boolean =>
@@ -87,11 +93,13 @@ export const members = async (
 ): Promise<Members> => {
   const { list, change } = listKeeper(file, await load(file, path));
   let who = standings(self, list());
+  const watchers: (() => void)[] = [];
   const store = (more: Kept): void => {
     try {
       change(more);
     } finally {
       who = standings(self, list());
+      for (const changed of watchers) changed();
     }
   };
   return {
@@ -100,9 +108,7 @@ export const members = async (
     isFull: (id) => who.isFull(id),
     listFor: (id) => partFor(id, list(), who),
     take: async (brought) => {
-      const read = await Promise.all(
-        brought.map(async ({ from, texts }) => ({ from, records: await readBrought(texts) })),
-      );
+      const read = await readBrought(brought);
       // From here on nothing is waited for, so it is judged by the list as it is now.
       const heard = now();
       const { records, claims } = weigh(self, list(), read);
@@ -122,8 +128,9 @@ export const members = async (
       store({ records: [{ ...record, heard: now() }], claims: [], settled: id });
       return record.text;
     },
-    close: () => {
-      file.close();
+    watch: (changed) => {
+      watchers.push(changed);
     },
+    close: file.close,
   };
 };

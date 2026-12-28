@@ -1,43 +1,47 @@
 import type { KeyPair } from '@flux/protocol';
 import { join } from 'node:path';
 
-import { errorCode } from './error-code.ts';
 import { findKey } from './find-key.ts';
 import { holdFolder } from './hold-folder.ts';
 import type { Members } from './members/members.ts';
 import { members } from './members/members.ts';
 import type { MembersFile } from './members/members-file.ts';
 import { membersFile } from './members/members-file.ts';
-import { NotStoredError } from './members/not-stored-error.ts';
-import { StartError } from './start-error.ts';
+import type { BoxLog } from './open-log.ts';
+import { openLog } from './open-log.ts';
+import { startTrouble } from './start-trouble.ts';
+import { version } from './version.ts';
 
 export interface Box {
   id: string;
   pair: KeyPair;
   members: Members;
-  // Lets another fluxd have the folder.
+  log: BoxLog;
+  // Lets another fluxd have the folder. Twice is as good as once.
   close: () => void;
 }
 
-// This box, with its key and its members. The folder is one from `openDataFolder`.
+// This box, with its key, its members and its log, in this order. The folder is one from `openDataFolder`.
 export const openBox = async (folder: string, now: () => number = Date.now): Promise<Box> => {
   const release = holdFolder(folder);
   let file: MembersFile | undefined;
+  let log: BoxLog | undefined;
   const close = (): void => {
+    log?.store.close();
+    log = undefined;
     file?.close();
+    file = undefined;
     release();
   };
   try {
     const path = join(folder, 'members.db');
     file = membersFile(path);
     const { id, pair } = await findKey(folder, file, now());
-    return { id, pair, members: await members(file, id, path, now), close };
+    const list = await members(file, id, path, now);
+    log = openLog(folder, { box: id, version, members: list });
+    return { id, pair, members: list, log, close };
   } catch (error) {
     close();
-    if (error instanceof StartError) throw error;
-    if (error instanceof NotStoredError) throw new StartError(error.message);
-    const code = errorCode(error);
-    if (code === undefined) throw error;
-    throw new StartError(`the data folder ${folder} cannot be used: ${code}`);
+    throw startTrouble(error, folder);
   }
 };

@@ -54,7 +54,7 @@ In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/ope
 - `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
 - `fluxd.lock`, always empty.
 
-`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network. Whoever opens the log opens the members first, since the log asks them who is a full box.
+`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 
@@ -65,4 +65,4 @@ In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: st
 - `entries`, the exact texts, and `clocks`, how far each box's clock is off. A step in `log-file.ts` may only add to these, so an older 3.x can go on with the file of a newer one;
 - `d_...`, everything worked out from the entries: which count, what is in force. It is thrown away and made again after every change of fluxd's version. Change these tables freely.
 
-Copying between boxes is not there yet, and fluxd does not open the log yet.
+`src/open-log.ts` opens it after the members, in `log.db`, and has it work itself out again when somebody turns out to be a full box or not. Copying between boxes is not there yet.
