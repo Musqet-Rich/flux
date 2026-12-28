@@ -41,6 +41,17 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 
 `packages/pretend-fluxd` (ADR 0067) is a small fluxd in memory with invented boxes and sessions. It is never in a release.
 
+## The app's screens
+
+`apps/app/src/` beside `connection/`:
+
+- **`list/`** and **`page/`** are plain TypeScript: where a session stands in the inbox (4-session-life, 2.3), the groups and teams, the words on a row, the address, the clock of the box. They hold what outlives a screen, as a `Watched`.
+- **`hooks/useWatched.ts`** is the only way a component listens to a `Watched`.
+- **`ui/`** has the components. They show what they are given. Each session of the list is in an `ItemGuard`, so a fault in one leaves the rest.
+- **`styles/theme.css`** has every colour. Nothing is written into the page itself, as the relay's Content-Security-Policy lets only our own files run.
+
+`choose-seam.ts` picks the way to a box when the app is built. `e2e/app-build.test.ts` searches the build of a release for the pretend fluxd and fails if any of it is there.
+
 ## What exists today
 
 `packages/protocol` has every message definition of 3.0, one reader per message, from untrusted text to a typed value or a named refusal:
@@ -53,7 +64,9 @@ An entry that a box does not understand is kept as its text and passed on. The s
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The three apps have one small file each, with its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
+fluxd itself prints its data folder and exits.
+
+The app shows the session list and the title of the session that is open. It runs on the pretend fluxd with `pnpm --filter @flux/app run dev`, or built with `--mode demo`. A release has no way to a box yet, so it shows one line.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 

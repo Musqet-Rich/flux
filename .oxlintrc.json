@@ -10,7 +10,17 @@
   // no-restricted-imports, no-restricted-properties, import/extensions, no-require-imports,
   // no-const-enum, no-var, eqeqeq, no-eval.
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "oxc", "typescript", "unicorn", "import", "promise", "vitest"],
+  "plugins": [
+    "eslint",
+    "oxc",
+    "typescript",
+    "unicorn",
+    "import",
+    "promise",
+    "vitest",
+    "react",
+    "jsx-a11y"
+  ],
   "options": {
     "typeAware": true
   },
@@ -169,6 +179,10 @@
     "import/no-webpack-loader-syntax": "error",
     "import/first": "error",
     "import/export": "error",
+    // Bringing in a style sheet is its whole effect.
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    // The JSX of React 17 and later brings what it needs itself (tsconfig `jsx: react-jsx`).
+    "react/react-in-jsx-scope": "off",
     // Promises
     "promise/catch-or-return": "error",
     "promise/always-return": "error",
@@ -185,6 +199,13 @@
     "promise/spec-only": "error"
   },
   "overrides": [
+    {
+      // No React in there. The rule takes any call of a function named `use` for the hook.
+      "files": ["apps/app/src/connection/**"],
+      "rules": {
+        "react/rules-of-hooks": "off"
+      }
+    },
     {
       // React components are `PascalCase.tsx` (engineering.md § React).
       "files": ["**/*.tsx"],

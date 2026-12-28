@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+
+// The pretend fluxd is in no release of the app (ADR 0067). `pnpm run e2e` builds the app as a
+// release does before this runs.
+
+const app = fileURLToPath(new URL('../apps/app/', import.meta.url));
+
+// Its package, its first call, and names of the boxes, accounts and sessions it makes up.
+const marks = [
+  'pretend-fluxd',
+  'pretendFluxd',
+  'attic-laptop',
+  'made-up-org',
+  'example.invalid',
+  'Check the guide',
+];
+
+const found = async (folder: string): Promise<string[]> => {
+  const files = await readdir(folder, { recursive: true, withFileTypes: true });
+  const texts = await Promise.all(
+    files
+      .filter((file) => file.isFile())
+      .map(async (file) => {
+        const path = join(file.parentPath, file.name);
+        return `${path}\n${await readFile(path, 'utf8')}`;
+      }),
+  );
+  assert.ok(texts.length > 1, `there is no build in ${folder}`);
+  return marks.filter((mark) => texts.some((text) => text.includes(mark)));
+};
+
+await test('the build of a release holds nothing of the pretend fluxd', async () => {
+  assert.deepEqual(await found(join(app, 'dist')), []);
+});
+
+// Without this the test above would pass for ever once those names are changed.
+await test('the build of the demo is caught by the same search', { timeout: 60_000 }, async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), 'flux-demo-'));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  await build({
+    root: app,
+    mode: 'demo',
+    logLevel: 'error',
+    build: { outDir: folder, emptyOutDir: true },
+  });
+  const caught = await found(folder);
+  for (const mark of ['attic-laptop', 'made-up-org', 'example.invalid', 'Check the guide']) {
+    assert.ok(caught.includes(mark), `${mark} is not in the demo any more: choose another name`);
+  }
+});
+
+// The relay lets the page run its own files only.
+await test('the page has no script or style written into it', async () => {
+  const page = await readFile(join(app, 'dist', 'index.html'), 'utf8');
+  assert.doesNotMatch(page, /<style|\sstyle=|\son\w+=|<script(?![^>]*\ssrc="\/)[^>]*>/u);
+});

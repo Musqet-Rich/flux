@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "build": "pnpm -r run build",
-    "e2e": "pnpm run build && node --test e2e/start-built.test.ts"
+    "e2e": "pnpm run build && node --test e2e/start-built.test.ts e2e/app-build.test.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

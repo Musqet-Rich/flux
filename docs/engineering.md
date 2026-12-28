@@ -79,7 +79,7 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - Logic lives in plain TypeScript that a test can call without a page. A component shows what it is given.
 - Colours come from CSS custom properties.
 - An icon-only button has a label.
-- The pull request that adds React also turns on Oxlint's React and accessibility rules.
+- Oxlint's React and accessibility rules are on.
 
 ## Testing
 
@@ -91,7 +91,7 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - What `packages/protocol` has frozen is held by golden files, `src/golden/*.json`: a message and how it reads. They are written by hand from the design, so the rule on captured output does not apply to them. An example may be added, also an invented future one. One that is there never changes.
 - No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
-- `pnpm run e2e` builds everything and starts the built relay and fluxd. The browser flow joins it in slice S12.
+- `pnpm run e2e` builds everything, starts the built relay and fluxd, and searches the built app for the pretend fluxd. The browser flow joins it in slice S12.
 
 ## Dependencies
 
