@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +40,7 @@ await test('the built relay starts, answers and stops', { timeout: 30_000 }, asy
 });
 
 await test('the built fluxd starts on the folder it is given', () => {
-  const folder = fileURLToPath(new URL('no-such-folder', import.meta.url));
+  const folder = join(tmpdir(), 'fluxd-e2e-no-such-folder');
   const stdout = execFileSync(process.execPath, [built('fluxd')], {
     encoding: 'utf8',
     env: { ...process.env, FLUXD_DATA: folder },

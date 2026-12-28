@@ -19,13 +19,16 @@ test('an empty FLUXD_DATA is the default, not the current directory', () => {
   expect(dataFolder({ FLUXD_DATA: '' }, home)).toBe(join(home, '.fluxd'));
 });
 
-test.each(['.flux', '.flux/', '.flux/../.flux', './/.flux/.'])(
+test.each(['.flux', '.flux/', '.flux/../.flux', './/.flux/.', '.FLUX', '.flux/inner', '.Flux/a/b'])(
   "refuses V2's folder, written as ~/%s",
   (written) => {
     expect(() => dataFolder({ FLUXD_DATA: `${home}/${written}` }, home)).toThrow(V2FolderError);
   },
 );
 
-test("a folder whose name only starts like V2's is fine", () => {
-  expect(dataFolder({ FLUXD_DATA: join(home, '.flux3') }, home)).toBe(join(home, '.flux3'));
-});
+test.each(['.fluxd', '.flux-other', '.flux3', 'work/.flux'])(
+  "takes ~/%s, which is not V2's folder",
+  (written) => {
+    expect(dataFolder({ FLUXD_DATA: join(home, written) }, home)).toBe(join(home, written));
+  },
+);
