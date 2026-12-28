@@ -30,10 +30,11 @@ export interface Members {
   // who was removed (`RemovedMemberError`, or `DisputedMemberError` if that is not believed) and
   // changes no type (`OtherTypeError`). If it throws, nothing is stored.
   add: (member: NewMember) => Promise<News>;
-  // The operator said "keep". Gives the record, to be passed on.
-  keep: (id: string) => News;
-  // The operator removed it at this box. That settles what it claimed about others.
-  remove: (id: string) => News;
+  // The operator said "keep" of this one, or of all these. Gives the records, to be passed on.
+  keep: (ids: string | readonly string[]) => News;
+  // The operator removed this one, or all these, at this box. That settles what they claimed about others. In one
+  // step on the disk, however many they are.
+  remove: (ids: string | readonly string[]) => News;
   // Calls this after every change, also of one that is not on the disk yet. The change stands
   // whatever goes wrong in there.
   watch: (changed: () => void) => void;
@@ -52,7 +53,7 @@ export const members = async (
   let who = standings(self, list());
   const { watch, tellAll } = watchers(warn);
   const say = otherTypeWarner(warn);
-  const store = (more: NewChange): void => {
+  const save = (more: NewChange): void => {
     try {
       change(more);
     } finally {
@@ -60,11 +61,13 @@ export const members = async (
       tellAll();
     }
   };
-  const news = (records: readonly NewRecord[]): News => memberNews.news(records, () => who);
-  const write = (record: NewRecord, settled: readonly string[] = []): News => {
-    store({ records: [record], claims: [], settled });
-    return news([record]);
+  // Gives those that are new, to be passed on.
+  const store = (more: NewChange): News => {
+    save(more);
+    return memberNews.news(more.records, () => who);
   };
+  const write = (records: readonly NewRecord[], settled: readonly string[] = []): News =>
+    store({ records, claims: [], settled });
   return {
     standing: (id) => who.of(id),
     all: () => who.members,
@@ -76,16 +79,15 @@ export const members = async (
       const { records, claims, ignored } = weigh(self, list(), read);
       say(ignored);
       // Also if nothing is new: a removal that did not fit on the disk before is tried again.
-      store({ records, claims, settled: [] });
-      return news(records);
+      return store({ records, claims, settled: [] });
     },
     add: async (member) => {
       const record = await ownRecords.add(member, self, now());
       ownRecords.refuseUnserved(record, list(), self);
-      return write(record);
+      return write([record]);
     },
-    keep: (id) => write(ownRecords.keep(id, list(), self, now())),
-    remove: (id) => write(ownRecords.remove(id, self, now()), [id]),
+    keep: (ids) => write(ownRecords.keep([ids].flat(), list(), self, now())),
+    remove: (ids) => write(ownRecords.remove([ids].flat(), self, now()), [ids].flat()),
     watch,
     close: file.close,
   };
