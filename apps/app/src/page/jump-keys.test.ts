@@ -28,6 +28,9 @@ test.each([
   ['ArrowDown', true, 0],
   ['PageUp', false, -1050],
   ['PageDown', false, -350],
+  [' ', false, -350],
+  ['ArrowUp', false, -740],
+  ['ArrowDown', false, -660],
 ])('%s goes all the way in one go', (key, metaKey, place) => {
   const { box, press } = start();
   expect(press(key, { metaKey })).toBe(false);
@@ -35,7 +38,7 @@ test.each([
 });
 
 test.each([
-  ['ArrowUp', {}],
+  ['ArrowUp', { shiftKey: true }],
   ['a', {}],
   ['Home', { shiftKey: true }],
   ['End', { ctrlKey: true }],
@@ -46,11 +49,25 @@ test.each([
   expect(box.scrollTop).toBe(-700);
 });
 
-test('at the end a page further down is the end', () => {
+test('Space with Shift goes a page up', () => {
   const { box, press } = start();
-  box.scrollTop = -100;
-  press('PageDown');
+  expect(press(' ', { shiftKey: true })).toBe(false);
+  expect(box.scrollTop).toBe(-1050);
+});
+
+test.each(['PageDown', ' ', 'ArrowDown'])('near the end "%s" goes to the end', (key) => {
+  const { box, press } = start();
+  box.scrollTop = -30;
+  press(key);
   expect(box.scrollTop).toBe(0);
+});
+
+test('Space presses a button in it, and does not scroll', () => {
+  const { box } = start();
+  box.innerHTML = '<button></button>';
+  const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+  expect(box.querySelector('button')?.dispatchEvent(space)).toBe(true);
+  expect(box.scrollTop).toBe(-700);
 });
 
 test('a button in it passes the key on, a block of code that scrolls keeps it', () => {
