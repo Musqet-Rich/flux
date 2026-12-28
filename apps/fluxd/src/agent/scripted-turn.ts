@@ -7,4 +7,6 @@ export interface ScriptedTurn {
   readonly over: PromiseWithResolvers<void>;
   open: boolean;
   announced: boolean;
+  // Opened by the agent itself.
+  readonly own: boolean;
 }

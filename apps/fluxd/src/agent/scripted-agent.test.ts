@@ -1,55 +1,10 @@
 import { expect, test } from 'vitest';
 
-import type { Agent, AgentEvent, AgentSession, AgentStart } from './agent.ts';
+import { byId, kinds, never, open, say } from '../../test/running-agent.ts';
 import { AgentGoneError } from './agent-gone-error.ts';
 import { NoHistoryError } from './no-history-error.ts';
-import type { Script, Step } from './script.ts';
+import type { Step } from './script.ts';
 import { scriptedAgent } from './scripted-agent.ts';
-
-interface Running {
-  readonly session: AgentSession;
-  readonly events: AgentEvent[];
-  // Resolves with the first event of this kind that nobody has waited for yet.
-  readonly next: <K extends AgentEvent['kind']>(kind: K) => Promise<AgentEvent & { kind: K }>;
-}
-
-const open = async (agent: Agent, more: Partial<AgentStart> = {}): Promise<Running> => {
-  const events: AgentEvent[] = [];
-  const taken = new Set<AgentEvent>();
-  let wake = Promise.withResolvers<void>();
-  const next = async (kind: AgentEvent['kind']): Promise<AgentEvent> => {
-    const found = events.find((event) => event.kind === kind && !taken.has(event));
-    if (found) {
-      taken.add(found);
-      return found;
-    }
-    await wake.promise;
-    return next(kind);
-  };
-  const session = await agent.start({
-    folder: '/work',
-    model: 'large',
-    permission: 'allow-all',
-    env: {},
-    onEvent: (event) => {
-      events.push(event);
-      wake.resolve();
-      wake = Promise.withResolvers();
-    },
-    ...more,
-  });
-  return { session, events, next: next as Running['next'] };
-};
-
-const never = new Promise<never>(() => {});
-const say = (text: string): Step => ({ do: 'say', text });
-// Steps by message id; a message not named here ends its turn at once.
-const byId =
-  (steps: Readonly<Record<string, readonly Step[]>>): Script =>
-  ([message]) =>
-    steps[message?.id ?? ''] ?? [];
-const kinds = (events: readonly AgentEvent[]): string[] =>
-  events.map((event) => (event.kind === 'message' ? `${event.id} ${event.state}` : event.kind));
 
 test('a message opens a turn that ends by naming it, with what it used', async () => {
   const usage = { model: 'large', input: 7 };
@@ -91,7 +46,7 @@ test('without steering it waits for a turn of its own', async () => {
   const tool = Promise.withResolvers<void>();
   const agent = scriptedAgent(
     byId({ a: [{ do: 'tool', tool: 'run', output: '', until: tool.promise }] }),
-    { steer: false },
+    { features: { steer: false } },
   );
   const { session, next } = await open(agent);
   session.send({ id: 'a', text: '' });
@@ -192,7 +147,7 @@ test('a stop while a question is open ends the turn, and no tool result follows'
   expect(kinds(events).at(-1)).toBe('turn-ended');
 });
 
-test('a crash gives no turn-ended, and the history tells what was read', async () => {
+test('an end gives no turn-ended, and the history tells what was read', async () => {
   const agent = scriptedAgent(byId({ a: [{ do: 'wait', until: never }] }));
   const first = await open(agent);
   first.session.send({ id: 'a', text: '' });
@@ -227,16 +182,16 @@ test('resuming a session it does not know fails', async () => {
 });
 
 test('running out and failing end the turn as what they are', async () => {
+  const out = { how: 'out', why: 'limit', reason: 'no more', resetsAt: 5 } as const;
   const agent = scriptedAgent(
     byId({
-      a: [{ do: 'run-out', resetsAt: 5 }, say('no')],
-      b: [{ do: 'fail', reason: 'broken' }],
+      a: [{ do: 'end-turn', as: out }, say('no')],
+      b: [{ do: 'end-turn', as: { how: 'failed', why: 'other', reason: 'broken' } }],
     }),
   );
   const { session, next } = await open(agent);
   session.send({ id: 'a', text: '' });
-  expect(await next('account-out')).toEqual({ kind: 'account-out', resetsAt: 5 });
-  expect(await next('turn-ended')).toMatchObject({ how: 'out' });
+  expect(await next('turn-ended')).toMatchObject(out);
   session.send({ id: 'b', text: '' });
   expect(await next('turn-ended')).toMatchObject({ how: 'failed', reason: 'broken' });
 });
@@ -268,4 +223,15 @@ test('a changed model is reported', async () => {
   await session.setModel('small');
   await session.setEffort('low');
   expect(events).toEqual([{ kind: 'model', model: 'small' }]);
+});
+
+test('a crash right after a read can leave a history that lacks the message', async () => {
+  const agent = scriptedAgent(byId({ a: [{ do: 'crash', unsaved: true }] }));
+  const first = await open(agent);
+  first.session.send({ id: 'a', text: '' });
+  await first.next('exited');
+  expect(kinds(first.events)).toEqual(['a waiting', 'turn-opened', 'a read', 'exited']);
+  expect(await agent.history({ session: first.session.id })).toEqual({ read: new Set() });
+  const second = await open(agent, { resume: first.session.id });
+  expect(second.session.send({ id: 'a', text: '' })).toBe('given');
 });

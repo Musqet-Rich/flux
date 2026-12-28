@@ -10,11 +10,50 @@ export interface AgentFeatures {
 
 export interface Agent {
   readonly features: AgentFeatures;
-  // Resolves when the agent is ready for a message. No event comes before that.
-  // With `resume` it reads the history first, so the old process must be gone by then.
+  // What the agent would sign in with there, found without starting it, sending anything as the
+  // person, or running anything a repo brings. To be asked before a session's first turn, and
+  // before each later one, as a repo's settings can change at any time.
+  readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
+  // Resolves when the agent is ready for a message. No event comes before that. Rejects with
+  // NoHistoryError when it has no history of `resume`, with SessionRunningError when an earlier
+  // process of that session is not gone yet, and with AgentGoneError when the process ends, or
+  // has to be ended, before it was ready. After a rejection nothing is left running.
   readonly start: (options: AgentStart) => Promise<AgentSession>;
-  // What the agent itself has kept of a session, or undefined when it has nothing.
+  // What the agent itself has kept of a session, or undefined when it has nothing. Only true once
+  // the process is gone: until then the agent may not have written down what it has read.
   readonly history: (place: HistoryPlace) => Promise<AgentHistory | undefined>;
+  // Marks a history as in use, so that the agent's own clean-up of old ones leaves it alone. To
+  // be called at fluxd's start and every few hours. Does nothing when there is no history.
+  readonly renewHistory: (place: HistoryPlace) => Promise<void>;
+}
+
+export interface SignInPlace {
+  readonly folder: string;
+  readonly accountFolder?: string;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+export interface SignInFound {
+  // What a start would use if nothing were held back.
+  readonly pays: 'subscription' | 'api' | 'cloud' | 'nobody' | 'unknown';
+  // The signed-in account of the account folder, as far as the agent tells.
+  readonly account?: {
+    readonly email?: string;
+    readonly organisation?: string;
+    // In milliseconds since 1970.
+    readonly signedInUntil?: number;
+  };
+  // Everything found that would take the place of that account, or send its sign-in elsewhere.
+  readonly others: readonly OtherSignIn[];
+}
+
+// A name and a place, for the person to look at. Never a value, nor anything made from one.
+export interface OtherSignIn {
+  readonly kind: 'key' | 'cloud' | 'address';
+  readonly name: string;
+  readonly from: 'environment' | 'person' | 'repo' | 'managed';
+  // The settings file, when it is in one.
+  readonly file?: string;
 }
 
 export interface HistoryPlace {
@@ -38,7 +77,12 @@ export interface AgentStart {
   // The context size at which the agent compacts by itself inside a long turn.
   readonly compactAt?: number;
   readonly permission: 'ask' | 'allow-all';
-  // The whole environment of the process. Nothing is added from fluxd's own.
+  // Which of `SignInFound.others` the person said yes to. Empty: only the account of the account
+  // folder. All that is not named here is held back for as long as the process runs, whether it
+  // is there now or turns up later.
+  readonly agreed: readonly OtherSignIn[];
+  // The environment for the process, given as it is: the agent takes out what was not agreed to.
+  // Nothing is added from fluxd's own.
   readonly env: Readonly<Record<string, string>>;
   // Called in order, one event at a time.
   readonly onEvent: (event: AgentEvent) => void;
@@ -51,16 +95,18 @@ export interface AgentMessage {
 }
 
 // Once the process is gone, `send` and `answer` throw AgentGoneError and the rest rejects with
-// it. Only `end` still resolves.
+// it, calls still waiting for an answer included. Only `end` still resolves, and a `stop` that was
+// waiting for its turn, as no turn is open any more.
 export interface AgentSession {
   readonly id: string;
   // `repeat`: the agent has read this message or still holds it, and nothing was sent.
   readonly send: (message: AgentMessage) => 'given' | 'repeat';
   // True only when the agent says it dropped the message unread.
   readonly cancel: (messageId: string) => Promise<boolean>;
-  // Drops every unread message, then ends the turn. Background work goes on. Resolves after
-  // that turn's `turn-ended`, or after `exited` if the agent had to be killed for it. The agent
-  // may then open a turn of its own, which takes a stop of its own.
+  // Drops every unread message, then ends the turn. Background work goes on. It can take
+  // seconds. Resolves after that turn's `turn-ended`, or after `exited` with `died` if the agent
+  // had to be killed for it: then no `turn-ended` comes. The agent may next open a turn of its
+  // own, which takes a stop of its own.
   readonly stop: () => Promise<void>;
   readonly answer: (questionId: string, answer: PermissionAnswer) => void;
   readonly setModel: (model: string) => Promise<void>;
@@ -112,15 +158,9 @@ export interface BackgroundWork {
 export type AgentEvent =
   // `agent`: it opened the turn by itself, as when background work ended.
   | { readonly kind: 'turn-opened'; readonly by: 'message' | 'agent' }
-  | {
-      readonly kind: 'turn-ended';
-      readonly how: 'finished' | 'stopped' | 'failed' | 'out';
-      // The messages read in this turn. Empty for a turn of the agent's own.
-      readonly answered: readonly string[];
-      readonly usage: readonly ModelUsage[];
-      // Only with `failed` and `out`.
-      readonly reason?: string;
-    }
+  | TurnEnded
+  // `read` is not proof after a crash: the agent says it before the message is in its history.
+  // Once `exited` has come, only `history` decides what was read.
   // `read` comes after the `turn-opened` of the turn it was read in.
   | {
       readonly kind: 'message';
@@ -155,7 +195,37 @@ export type AgentEvent =
   // Always the full list.
   | { readonly kind: 'background'; readonly work: readonly BackgroundWork[] }
   | { readonly kind: 'compacted'; readonly before: number; readonly after: number }
-  // The account can do no more. `resetsAt` is in milliseconds since 1970, if the agent knows it.
-  | { readonly kind: 'account-out'; readonly resetsAt?: number }
   // The last event. `ended`: fluxd asked for it. `died`: anything else.
   | { readonly kind: 'exited'; readonly how: 'ended' | 'died'; readonly reason: string };
+
+export type TurnEnded = {
+  readonly kind: 'turn-ended';
+  // The messages read in this turn. Empty for a turn of the agent's own, unless one was read
+  // while it ran.
+  readonly answered: readonly string[];
+  readonly usage: readonly ModelUsage[];
+  // How many files the agent's own tools changed, and whether any answer came in fast mode. Left
+  // out when the agent does not say.
+  readonly files?: number;
+  readonly fast?: boolean;
+} & TurnEnd;
+
+// `reason` is the agent's own text, to be shown. Only `why` may decide anything.
+export type TurnEnd =
+  | { readonly how: 'finished' | 'stopped' }
+  | {
+      // The account can do no more.
+      readonly how: 'out';
+      readonly why: 'limit' | 'signed-out' | 'billing';
+      readonly reason: string;
+      // In milliseconds since 1970, if the agent knows it.
+      readonly resetsAt?: number;
+    }
+  // Overloaded, broken or out of reach. Nothing is wrong with the account.
+  | { readonly how: 'out'; readonly why: 'service'; readonly reason: string }
+  // `other-sign-in`: the agent was about to use another one than agreed. `other`: none of these.
+  | {
+      readonly how: 'failed';
+      readonly why: 'other-sign-in' | 'other';
+      readonly reason: string;
+    };

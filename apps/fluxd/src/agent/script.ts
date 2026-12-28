@@ -1,7 +1,15 @@
-import type { AgentMessage, ModelUsage } from './agent.ts';
+import type { AgentFeatures, AgentMessage, ModelUsage, SignInFound, TurnEnd } from './agent.ts';
+
+export interface ScriptedOptions {
+  readonly features?: Partial<AgentFeatures>;
+  readonly signIn?: () => SignInFound;
+  // How long the agent takes over each stop, and what comes of it. `killed`: it did not stop, and
+  // its process had to be ended. Left out, every stop works at once.
+  readonly stop?: () => Promise<'stopped' | 'killed'>;
+}
 
 // What the scripted agent does with the messages it reads. `until` is how a test holds it at a
-// step without a sleep.
+// step without a sleep; one that rejects ends the turn as failed.
 export type Script = (messages: readonly AgentMessage[]) => readonly Step[];
 
 export type Step =
@@ -16,6 +24,8 @@ export type Step =
       readonly until?: Promise<unknown>;
       // Asks for permission first, if the session was started with `ask`.
       readonly ask?: boolean;
+      // The files it changed.
+      readonly files?: readonly string[];
     }
   // Work that outlives the turn. When it ends, the agent opens a turn of its own with `reply`.
   | {
@@ -24,8 +34,9 @@ export type Step =
       readonly until: Promise<unknown>;
       readonly reply: readonly Step[];
     }
-  | { readonly do: 'use'; readonly usage: ModelUsage }
+  | { readonly do: 'use'; readonly usage: ModelUsage; readonly fast?: boolean }
   | { readonly do: 'compact'; readonly before: number; readonly after: number }
-  | { readonly do: 'fail'; readonly reason: string }
-  | { readonly do: 'run-out'; readonly resetsAt?: number }
-  | { readonly do: 'crash' };
+  | { readonly do: 'end-turn'; readonly as: TurnEnd }
+  // `unsaved`: before the history had what was read in this turn, though `read` was given for it.
+  // A real agent has such a moment in every turn, right at its start.
+  | { readonly do: 'crash'; readonly unsaved?: boolean };

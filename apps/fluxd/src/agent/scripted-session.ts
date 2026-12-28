@@ -1,49 +1,37 @@
 import type {
   AgentEvent,
-  AgentFeatures,
   AgentMessage,
   AgentSession,
-  AgentStart,
   BackgroundWork,
   CompactResult,
   ContextSize,
   ModelUsage,
   PermissionAnswer,
+  TurnEnd,
 } from './agent.ts';
 import { AgentGoneError } from './agent-gone-error.ts';
-import type { Script, Step } from './script.ts';
+import type { Step } from './script.ts';
+import { type ScriptedMeter, scriptedMeter } from './scripted-meter.ts';
+import type { ScriptedParts } from './scripted-parts.ts';
 import type { ScriptedTurn } from './scripted-turn.ts';
-
-interface Parts {
-  readonly id: string;
-  readonly script: Script;
-  // Shared with the agent, so it outlives this process.
-  readonly read: Set<string>;
-  readonly features: AgentFeatures;
-  readonly options: AgentStart;
-}
-
-type EndOfTurn = Pick<Extract<AgentEvent, { kind: 'turn-ended' }>, 'how' | 'reason'>;
 
 export class ScriptedSession implements AgentSession {
   readonly id: string;
-  readonly #parts: Parts;
+  readonly #parts: ScriptedParts;
   readonly #held: AgentMessage[] = [];
   readonly #background = new Map<string, BackgroundWork>();
   readonly #questions = new Map<string, (answer: PermissionAnswer) => void>();
   // Turns the agent will open by itself, once idle.
   readonly #own: (readonly Step[])[] = [];
-  #used: ModelUsage[] = [];
-  #size: ContextSize;
+  readonly #meter: ScriptedMeter;
   #turn: ScriptedTurn | undefined;
   #gone = false;
   #calls = 0;
 
-  constructor(parts: Parts) {
+  constructor(parts: ScriptedParts) {
     this.id = parts.id;
     this.#parts = parts;
-    const { compactAt: compactsAt } = parts.options;
-    this.#size = { size: 0, window: 1_000_000, ...(compactsAt !== undefined && { compactsAt }) };
+    this.#meter = scriptedMeter(parts.start.compactAt);
   }
 
   send(message: AgentMessage): 'given' | 'repeat' {
@@ -66,13 +54,21 @@ export class ScriptedSession implements AgentSession {
     });
   }
 
-  stop(): Promise<void> {
-    return this.#call(() => {
+  async stop(): Promise<void> {
+    const turn = await this.#call(() => {
       for (const { id } of this.#held.splice(0)) {
         this.#emit({ kind: 'message', id, state: 'dropped' });
       }
-      if (this.#turn) this.#close(this.#turn, { how: 'stopped' });
+      const open = this.#turn;
+      if (open && !this.#parts.stop) this.#close(open, { how: 'stopped' });
+      return open;
     });
+    if (turn?.open !== true || !this.#parts.stop) return;
+    // The turn goes on meanwhile, and may end by itself or with the process.
+    const end = await Promise.race([this.#parts.stop(), turn.over.promise]);
+    if (!turn.open) return;
+    if (end === 'killed') this.#exit('died', 'it did not stop');
+    else this.#close(turn, { how: 'stopped' });
   }
 
   answer(questionId: string, answer: PermissionAnswer): void {
@@ -92,9 +88,10 @@ export class ScriptedSession implements AgentSession {
 
   compact(): Promise<CompactResult> {
     return this.#call(() => {
+      if (!this.#parts.features.compact) return { ok: false, reason: 'it cannot compact' };
       if (this.#turn) return { ok: false, reason: 'a turn is running' };
-      if (this.#size.size === 0) return { ok: false, reason: 'nothing to compact' };
-      const before = this.#size.size;
+      const before = this.#meter.size().size;
+      if (before === 0) return { ok: false, reason: 'nothing to compact' };
       const after = Math.floor(before / 10);
       this.#compacted(before, after);
       return { ok: true, before, after };
@@ -102,11 +99,11 @@ export class ScriptedSession implements AgentSession {
   }
 
   contextSize(): Promise<ContextSize> {
-    return this.#call(() => this.#size);
+    return this.#call(() => this.#meter.size());
   }
 
   takeUsage(): Promise<readonly ModelUsage[]> {
-    return this.#call(() => this.#take());
+    return this.#call(() => this.#meter.takeUsage());
   }
 
   stopBackground(workId: string): Promise<void> {
@@ -130,13 +127,7 @@ export class ScriptedSession implements AgentSession {
   }
 
   #emit(event: AgentEvent): void {
-    this.#parts.options.onEvent(event);
-  }
-
-  #take(): readonly ModelUsage[] {
-    const used = this.#used;
-    this.#used = [];
-    return used;
+    this.#parts.start.onEvent(event);
   }
 
   // Opens the next turn if none is open: everything held goes into one, as with a real agent.
@@ -150,6 +141,7 @@ export class ScriptedSession implements AgentSession {
       over: Promise.withResolvers(),
       open: true,
       announced: false,
+      own: own !== undefined,
     };
     this.#turn = turn;
     // Later than `send`, which must have returned before the turn is seen.
@@ -179,7 +171,11 @@ export class ScriptedSession implements AgentSession {
       this.#close(turn, { how: 'finished' });
       return;
     }
-    await this.#do(step, turn);
+    try {
+      await this.#do(step, turn);
+    } catch (error) {
+      if (turn.open) this.#close(turn, { how: 'failed', why: 'other', reason: String(error) });
+    }
     await this.#run(turn);
   }
 
@@ -199,20 +195,16 @@ export class ScriptedSession implements AgentSession {
         this.#startBackground(step);
         return;
       case 'use':
-        this.#used.push(step.usage);
-        this.#size = { ...this.#size, size: this.#size.size + (step.usage.input ?? 0) };
+        this.#meter.use(step);
         return;
       case 'compact':
-        this.#compacted(step.before, step.after);
+        if (this.#parts.features.compact) this.#compacted(step.before, step.after);
         return;
-      case 'fail':
-        this.#close(turn, { how: 'failed', reason: step.reason });
-        return;
-      case 'run-out':
-        this.#runOut(step.resetsAt);
-        this.#close(turn, { how: 'out', reason: 'the account ran out' });
+      case 'end-turn':
+        this.#close(turn, step.as);
         return;
       case 'crash':
+        if (step.unsaved === true) for (const id of turn.answered) this.#parts.read.delete(id);
         this.#exit('died', 'scripted crash');
     }
   }
@@ -222,10 +214,14 @@ export class ScriptedSession implements AgentSession {
     this.#calls += 1;
     const id = `tool-${String(this.#calls)}`;
     this.#emit({ kind: 'tool-started', id, tool, input });
-    const asks = step.ask === true && this.#parts.options.permission === 'ask';
+    const asks =
+      step.ask === true &&
+      this.#parts.features.permissionQuestions &&
+      this.#parts.start.permission === 'ask';
     const answer = asks ? await this.#askFor(id, { tool, input }, turn) : { allow: true as const };
     if (answer.allow && step.until) await Promise.race([step.until, turn.over.promise]);
     if (!turn.open) return;
+    if (answer.allow) this.#meter.changed(step.files);
     this.#emit({
       kind: 'tool-ended',
       id,
@@ -253,7 +249,8 @@ export class ScriptedSession implements AgentSession {
     this.#background.set(step.id, work);
     this.#showBackground();
     void (async () => {
-      await step.until;
+      // Work that failed has ended too.
+      await Promise.allSettled([step.until]);
       // Stopped by hand, or the process is gone: nobody hears of it.
       if (this.#gone || this.#background.get(step.id) !== work) return;
       this.#background.delete(step.id);
@@ -263,24 +260,24 @@ export class ScriptedSession implements AgentSession {
     })();
   }
 
-  #runOut(resetsAt: number | undefined): void {
-    this.#emit({ kind: 'account-out', ...(resetsAt !== undefined && { resetsAt }) });
-  }
-
   #showBackground(): void {
     this.#emit({ kind: 'background', work: [...this.#background.values()] });
   }
 
   #compacted(before: number, after: number): void {
-    this.#size = { ...this.#size, size: after };
+    this.#meter.compactTo(after);
     this.#emit({ kind: 'compacted', before, after });
   }
 
-  #close(turn: ScriptedTurn, end: EndOfTurn): void {
+  #close(turn: ScriptedTurn, end: TurnEnd): void {
     this.#over(turn);
     // Stopped before anybody saw it open: there is nothing to report.
     if (turn.announced) {
-      this.#emit({ kind: 'turn-ended', answered: turn.answered, usage: this.#take(), ...end });
+      const { answered } = turn;
+      this.#emit({ kind: 'turn-ended', answered, ...this.#meter.takeTurn(), ...end });
+    } else if (turn.own) {
+      // What it was about to tell is kept, as a real agent keeps the notice.
+      this.#own.unshift(turn.steps);
     }
     this.#next();
   }
@@ -294,6 +291,7 @@ export class ScriptedSession implements AgentSession {
   #exit(how: 'ended' | 'died', reason: string): void {
     this.#gone = true;
     if (this.#turn) this.#over(this.#turn);
+    this.#parts.gone();
     this.#emit({ kind: 'exited', how, reason });
   }
 }
