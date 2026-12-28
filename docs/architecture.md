@@ -44,9 +44,17 @@ An entry that a box does not understand is kept as its text and passed on. The s
 
 Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
-The relay is complete. fluxd prints its data folder and exits. The app is a page with one line on it.
+The relay is complete. fluxd opens its data folder, says where it is and exits. The app is a page with one line on it.
 
 In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. `create-relay-app.ts` serves the built app from `apps/app/dist`, or the folder in `FLUX3_APP_DIR`, with its security headers. It never serves a path with a part that begins with a dot. It does follow symbolic links, so keep links that lead out of that folder out of it.
+
+In fluxd, `src/open-data-folder.ts` finds and makes the data folder and `src/open-box.ts` opens this box in it. One fluxd at a time has the folder, by a lock that ends with the process. In it are:
+
+- `key`, the permanent key of this box with its id. Made at the first start only. If it is lost or damaged fluxd stops and says so;
+- `members.db`, the member list: the records as the exact texts that came, and who claims what about whom;
+- `fluxd.lock`, always empty.
+
+`src/members/members.ts` is the only way to the member list. Who is served is worked out in `standings.ts`, and what counts of the lists that others bring in `weigh.ts`, both without a clock, a disk or a network. Whoever opens the log opens the members first, since the log asks them who is a full box.
 
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
 

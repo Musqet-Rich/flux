@@ -1,6 +1,17 @@
 import { protocolVersion } from '@flux/protocol';
 
-import { dataFolder } from './data-folder.ts';
+import { openBox } from './open-box.ts';
+import { openDataFolder } from './open-data-folder.ts';
+import { StartError } from './start-error.ts';
 
-// Entry point. There is nothing to run yet: it says where its data would be, and leaves.
-console.log(`fluxd, protocol ${protocolVersion}, data folder ${dataFolder(process.env)}`);
+// Entry point. There is nothing to run yet: it opens this box, says where its data is, and leaves.
+try {
+  const folder = openDataFolder(process.env);
+  const box = await openBox(folder);
+  console.log(`fluxd, protocol ${protocolVersion}, data folder ${folder}`);
+  box.close();
+} catch (error) {
+  if (!(error instanceof StartError)) throw error;
+  console.error(`fluxd: ${error.message}`);
+  process.exitCode = 1;
+}
