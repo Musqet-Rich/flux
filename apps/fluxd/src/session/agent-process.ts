@@ -43,8 +43,9 @@ export class AgentProcess {
     return this.#run?.session;
   }
 
-  get isRunning(): boolean {
-    return this.#run !== undefined;
+  // What it was started with. Nothing if none runs.
+  get agreed(): AgreedSignIn | undefined {
+    return this.#run?.agreed;
   }
 
   // Until the one before is gone. Nothing if none is being ended.

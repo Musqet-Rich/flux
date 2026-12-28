@@ -1,4 +1,4 @@
-import type { SignInAnswer } from '@flux/protocol';
+import type { FoundSignIn, SignInAnswer } from '@flux/protocol';
 import { settings } from '@flux/protocol';
 
 import type { SignInFound } from '../src/agent/agent.ts';
@@ -31,6 +31,13 @@ export const signIns = {
   key: { kind: 'key', name: 'A_KEY', from: 'environment' } as Found,
   repoKey: { kind: 'key', name: 'A_KEY', from: 'repo', file } as Found,
   cloud: { kind: 'cloud', name: 'A_CLOUD', from: 'person', file } as Found,
+  headers: {
+    kind: 'headers',
+    name: 'HEADERS',
+    from: 'repo',
+    file,
+    carriesSignIn: false,
+  } as Extract<Found, { kind: 'headers' }>,
   address: {
     kind: 'address',
     name: 'AN_ADDRESS',
@@ -45,13 +52,14 @@ export const signIns = {
   and: (...others: Found[]): SignInFound => ({ ...subscription, others }),
   idOf: ({ account }: typeof subscription | typeof api): string =>
     [account.organisation, account.email, account.pays].join('/'),
-  // As an app writes what the person chose for all that this session asks about.
+  // As an app writes what the person chose for all that this session asks about, or asked before.
+  // Gives that back.
   answer: (
     { store, state }: RunningBox,
     session: string,
     answer: SignInAnswer['answer'] | null,
-  ): void => {
-    const asked = state(session)?.foundSignIns ?? [];
+    asked: readonly FoundSignIn[] = state(session)?.foundSignIns ?? [],
+  ): readonly FoundSignIn[] => {
     store.append(
       asked.map(({ id, name, place, from, address }) => ({
         kind: 'setting',
@@ -61,6 +69,7 @@ export const signIns = {
         },
       })),
     );
+    return asked;
   },
   pick: ({ store }: RunningBox, account: string | null): void => {
     const name = settings.writeName({ sort: 'current', box: BOX });

@@ -1,9 +1,10 @@
 import type { SessionState } from '@flux/protocol';
 
-import type { SignInFound, TurnEnded } from '../agent/agent.ts';
+import type { AgreedSignIn, SignInFound, TurnEnded } from '../agent/agent.ts';
 import { NoSignInAnswerError } from '../agent/no-sign-in-answer-error.ts';
 import type { Draft } from '../log/log-store.ts';
 import { type BoxAccounts, boxAccounts } from './box-accounts.ts';
+import { isStillAgreed } from './is-still-agreed.ts';
 import { judgeSignIn, type Payer, type SignInVerdict } from './judge-sign-in.ts';
 import type { SessionLog } from './session-log.ts';
 import type { AgentHere, SessionParts } from './session-parts.ts';
@@ -62,8 +63,19 @@ export class SignInGate {
     const { log, box } = this.#parts;
     const verdict = judgeSignIn({ log, box, accounts: this.#accounts }, found);
     this.#shut = undefined;
-    if (!verdict.go) this.#shutNow();
     return verdict;
+  }
+
+  // Whether what a process was started with, and who paid for its last turn, is still what the
+  // person wants. By the log alone.
+  isStillAgreed(agreed: AgreedSignIn, payer: Payer): boolean {
+    const { log, box } = this.#parts;
+    return isStillAgreed({ log, box, accounts: this.#accounts }, agreed, payer);
+  }
+
+  // It let no turn start, and why is written down.
+  shut(): void {
+    this.#shut = { answers: this.#answers(), until: this.#parts.now() + pause };
   }
 
   // What the agent says of a setting that changed before it was ready has only its name. This adds
@@ -81,7 +93,7 @@ export class SignInGate {
     { account, found }: Payer,
   ): { state?: Partial<SessionState>; entries: Draft[] } {
     if (event.how !== 'out' || event.why === 'service') return { entries: [] };
-    this.#shutNow();
+    this.shut();
     const now = this.#parts.now();
     const until = Math.max(event.resetsAt ?? now + outWithoutReset, now + pause);
     const refused = (id: string): Draft[] =>
@@ -93,10 +105,6 @@ export class SignInGate {
       // Nobody but the person can say what is to pay in its place.
       ...(found && { state: { run: 'needs_you', why: 'sign_in', foundSignIns: [found] } }),
     };
-  }
-
-  #shutNow(): void {
-    this.#shut = { answers: this.#answers(), until: this.#parts.now() + pause };
   }
 
   // Grows with each choice the operator makes for this box.

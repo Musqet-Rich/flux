@@ -21,6 +21,7 @@ const withAccounts = async (): Promise<Parameters<typeof changeValue>[0]> => {
       body: { id: type, name: type, type },
     })),
   );
+  store.append([{ kind: 'setting', body: { name: 'director', value: `${BOX}-1` } }]);
   return { log: store, now };
 };
 
@@ -58,9 +59,7 @@ test.each([
   ['a subscription as current', ofBox('current', 'subscription')],
   ['a subscription as next', ofBox('next', 'subscription')],
   ['no account', ofBox('current', null)],
-  ['a title', mark('title', 'A title')],
-  ['a setting of all boxes', setting('settle-after', 5)],
-])('a session may set %s', async (_, change) => {
+])('the Director may set %s', async (_, change) => {
   expect(changeValue(await withAccounts(), change, DIRECTOR)).toEqual({ body: change.body });
 });
 
@@ -75,6 +74,27 @@ test.each<[string, Change]>([
   ['no name', { kind: 'setting', body: {}, stamp: null }],
   ['an account', { kind: 'account', body: { id: 'a' }, stamp: null }],
   ['a deletion', { kind: 'session.deleted', session: `${BOX}-1`, body: {}, stamp: 1 }],
-])('a session may not set %s', async (_, change) => {
+  ['another account, by its name', { kind: 'account', body: { name: 'current' }, stamp: null }],
+  ['a title', mark('title', 'A title')],
+  ['a mark by the name of a setting', mark(`box/${BOX}/current`, null)],
+  ['a setting of all boxes', setting('settle-after', 5)],
+  ['what every box must understand', setting('required/anything', true)],
+  ['the relays', setting('relays', ['https://relay.invalid'])],
+])('the Director may not set %s', async (_, change) => {
   expect(changeValue(await withAccounts(), change, DIRECTOR)).toEqual({ refused: 'not_allowed' });
+});
+
+test('no other session may set anything', async () => {
+  const change = ofBox('current', 'subscription');
+  expect(changeValue(await withAccounts(), change, `session:${BOX}-2`)).toEqual({
+    refused: 'not_allowed',
+  });
+});
+
+test('without a Director no session is taken for it', async () => {
+  const { log } = await withAccounts();
+  log.append([{ kind: 'setting', body: { name: 'director', value: null } }]);
+  expect(changeValue({ log, now }, ofBox('current', null), 'session:null')).toEqual({
+    refused: 'not_allowed',
+  });
 });

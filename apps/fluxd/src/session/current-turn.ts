@@ -1,6 +1,6 @@
 import type { QueueItem } from '@flux/protocol';
 
-import type { AgentEvent, AgentHistory, TurnEnded } from '../agent/agent.ts';
+import type { AgentEvent, AgentHistory, AgreedSignIn, TurnEnded } from '../agent/agent.ts';
 import type { Draft } from '../log/log-store.ts';
 import type { SignInVerdict } from './judge-sign-in.ts';
 import type { SessionLog } from './session-log.ts';
@@ -55,6 +55,11 @@ export class CurrentTurn {
 
   get turn(): Turn | undefined {
     return this.#turn;
+  }
+
+  // Whether an agent that was started with this may open turns by itself.
+  mayGoOn(agreed: AgreedSignIn): boolean {
+    return this.gate.isStillAgreed(agreed, this.#payer);
   }
 
   // A message the agent still holds opens a turn by itself.
@@ -167,7 +172,8 @@ export class CurrentTurn {
 
   // Its background work went with the process.
   noBackground(): void {
-    if (this.#log.state()?.background) this.write([turnEntries.background(this.#log, [])]);
+    if (!this.#log.state()?.background) return;
+    this.write([...turnEntries.lost(this.#log), turnEntries.background(this.#log, [])]);
   }
 
   write(drafts: readonly Draft[]): void {

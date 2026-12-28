@@ -23,12 +23,15 @@ const addressOf = (one: Found): FoundSignIn['address'] => {
   };
 };
 
+const paysByHeaders = (one: Found): boolean => one.kind === 'headers' && one.carriesSignIn;
+
 const describe = (one: Found): FoundSignIn => {
   const place = one.file ?? one.from;
   const address = addressOf(one);
   return {
+    // Headers that come to carry a sign-in are another thing to be asked about.
     id: createHash('sha256')
-      .update(JSON.stringify([one.name, place]))
+      .update(JSON.stringify([one.name, place, ...(paysByHeaders(one) ? ['pays'] : [])]))
       .digest('base64url'),
     // A repo can name anything, and one that is too long would keep the question from being asked.
     name: one.name.slice(0, longestName),

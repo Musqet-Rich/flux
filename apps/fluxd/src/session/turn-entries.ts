@@ -173,11 +173,11 @@ const waits = (log: SessionLog, change: Partial<SessionState>, trouble?: string)
   return [...(trouble === undefined ? [] : [noteText(log, trouble)]), log.change(change)];
 };
 
-// The agent has to be started again, with what its process had left running.
+// What an agent had left running, and that ended with it.
 const lost = (log: SessionLog): Draft[] => {
   const titles = (log.state()?.background ?? []).map(({ title }) => title);
   if (titles.length === 0) return [];
-  const text = 'The agent had to be started again. What it had left running ended:';
+  const text = 'The agent was ended, and with it what it had left running:';
   return [noteText(log, `${text} ${titles.join(', ')}`)];
 };
 

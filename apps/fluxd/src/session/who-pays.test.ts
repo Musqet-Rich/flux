@@ -1,14 +1,15 @@
 import { expect, test } from 'vitest';
 
 import { BOX } from '../../test/box-log.ts';
+import { fullDisk } from '../../test/full-disk.ts';
 import { payingBox, waits } from '../../test/paying-box.ts';
 import { runningBox } from '../../test/running-box.ts';
 import { signIns } from '../../test/sign-ins.ts';
 import type { RunningBox } from '../../test/start-box.ts';
 import { scriptedAgent } from '../agent/scripted-agent.ts';
 
-const { subscription, api, nobody, key, repoKey, cloud, address, managed, and, answer, pick } =
-  signIns;
+const { subscription, api, nobody, key, repoKey, cloud, address, headers, managed } = signIns;
+const { and, answer, pick } = signIns;
 const MINUTE = 60_000;
 
 test('who would pay is looked at before every turn, and written with it', async () => {
@@ -91,6 +92,38 @@ test('an answer holds for that name, place and address, and for nothing else', a
   box.command('session.continue', {}, { to: session });
   await box.turns(session, 2);
   expect(starts).toHaveLength(1);
+});
+
+test('headers that come to carry a sign-in are asked about again, and then pay', async () => {
+  const { box, finds } = await payingBox(and(headers));
+  const { session } = box.open('one');
+  await waits(box, session, 'sign_in');
+  answer(box, session, 'use');
+  box.sessions.look();
+  await box.turns(session, 1);
+  finds(and({ ...headers, carriesSignIn: true }));
+  box.send(session, 'two');
+  await waits(box, session, 'sign_in');
+  const [asked] = answer(box, session, 'use');
+  expect(asked).toMatchObject({ name: headers.name, carriesSignIn: true });
+  box.sessions.look();
+  await box.turns(session, 2);
+  expect(box.bodies('turn.ended', session).map(({ account }) => account)).toEqual([
+    signIns.idOf(subscription),
+    `${BOX}.${asked?.id}`,
+  ]);
+});
+
+test('why a session waits is told as soon as it can be written', async () => {
+  const disk = fullDisk((kinds) => kinds.join() === 'session.state');
+  const agent = scriptedAgent(() => [], { signIn: () => and(key) });
+  const box = await runningBox(agent, { around: disk.around });
+  const { session } = box.open('hello');
+  await box.until(() => box.troubles.length > 0);
+  disk.full = false;
+  box.sessions.look();
+  await waits(box, session, 'sign_in');
+  expect(box.state(session)?.run).toBe('needs_you');
 });
 
 test('an address that nobody could tell from another one cannot be agreed to', async () => {

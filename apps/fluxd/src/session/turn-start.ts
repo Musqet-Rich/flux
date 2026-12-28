@@ -107,13 +107,15 @@ export class TurnStart {
     const change = { ...state, ...(isManaged && { background: null }) };
     const drafts = [...entries, ...turnEntries.waits(log, change, trouble)];
     if (drafts.length > 0) current.write(drafts);
+    // Only now, or nobody would hear of it for a while if it could not be written.
+    current.gate.shut();
   }
 
   async #begin(item: QueueItem, verdict: MayGo, looked: Looked): Promise<void> {
     const { log, current, process } = this.#parts;
     const { agreed } = verdict;
     const isStart = !process.isFor(agreed);
-    const lost = process.isRunning && isStart ? turnEntries.lost(log) : [];
+    const lost = process.agreed && isStart ? turnEntries.lost(log) : [];
     process.expectHistory();
     const entries = [...verdict.entries, ...lost];
     const given = current.begin({ ...verdict, item, entries, isStart });
@@ -159,7 +161,12 @@ export class TurnStart {
   }
 
   async #notGiven(error: unknown, looked: Looked): Promise<void> {
-    const { fail } = this.#parts;
+    const { current, fail, stopped } = this.#parts;
+    // Whoever stopped it does not want it tried again, and need not hear why it did not start.
+    if (current.isStopping) {
+      await stopped();
+      return;
+    }
     if (!(error instanceof SignInChangedError)) {
       await fail(textOf(error));
       return;

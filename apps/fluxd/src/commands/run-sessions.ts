@@ -4,7 +4,8 @@ import { actOnCommands } from './act-on-commands.ts';
 import type { CommandParts } from './may-do.ts';
 
 export interface RunningSessions {
-  // To be called when something new is in the log, such as a command. Does what is due and returns;
+  // To be called when something new is in the log, such as a command or an answer, and also every
+  // minute or so and after a wake: some sessions wait only for a time. Does what is due and returns;
   // what takes time goes on by itself.
   look: () => void;
   // Ends every agent, and resolves when they are gone.

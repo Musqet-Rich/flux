@@ -65,8 +65,12 @@ export class SessionRunner {
     if (this.#isOver) return;
     if (this.#broken) this.#mend(this.#broken);
     if (!this.#current.isBusy && this.#log.isOurs()) this.#log.renewTerm();
-    if (this.#log.isDeleted()) this.#leave();
-    else this.#alsoWait(this.#start.next(again));
+    if (this.#log.isDeleted()) {
+      this.#leave();
+      return;
+    }
+    this.#dropUnagreed();
+    this.#alsoWait(this.#start.next(again));
   }
 
   // What it takes to stop this turn. Nothing if it does not run any more.
@@ -95,7 +99,10 @@ export class SessionRunner {
     this.#broken = undefined;
     if (this.#current.isBusy) {
       const text = 'Something of this session could not be stored, so the agent was ended.';
-      this.#alsoWait(this.#cut(this.#current.isStopping ? 'stopped' : 'cut', { text, waited }));
+      const { isStopping } = this.#current;
+      this.#alsoWait(
+        this.#cut(isStopping ? 'stopped' : 'cut', { text, ...(!isStopping && { waited }) }),
+      );
       return;
     }
     try {
@@ -103,6 +110,25 @@ export class SessionRunner {
     } catch (error) {
       this.#broken = waited;
       this.#parts.trouble(error);
+    }
+  }
+
+  // Between turns, an agent is ended that was started with something the person has taken back, or
+  // on an account that is not picked any more. Otherwise its own turns would go on with it.
+  #dropUnagreed(): void {
+    const { agreed } = this.#process;
+    if (!agreed || this.#current.turn || this.#isCutting || this.#current.mayGoOn(agreed)) return;
+    if (this.#current.holdsMessages) {
+      // It would open a turn with them by itself.
+      const text = 'Who pays was changed, so the agent was ended.';
+      this.#alsoWait(this.#cut('cut', { text }));
+      return;
+    }
+    try {
+      this.#current.noBackground();
+      this.#end();
+    } catch (error) {
+      this.#giveUp(error);
     }
   }
 
