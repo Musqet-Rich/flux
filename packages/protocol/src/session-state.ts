@@ -73,8 +73,9 @@ export interface SessionState {
   repo?: Repo | null | undefined;
   branch?: string | null | undefined;
   pullRequests?: PullRequest[] | null | undefined;
-  // Found, and nobody has answered for it yet (5-accounts, 3.6). Nothing is sent until then.
-  signIn?: FoundSignIn | null | undefined;
+  // Found together, and one question to the person (5-accounts, 3.6). Nothing is sent until it is
+  // answered.
+  foundSignIns?: FoundSignIn[] | null | undefined;
   // Only if chosen for this session.
   model?: string | null | undefined;
   effort?: string | null | undefined;
@@ -126,7 +127,7 @@ export const sessionState: Guard<SessionState> = isShape<SessionState>({
   repo: isMaybe(isRepo),
   branch: isMaybe(isName),
   pullRequests: isMaybe(isList(isPullRequest)),
-  signIn: isMaybe(signIn.isFound),
+  foundSignIns: isMaybe(signIn.isFoundList),
   model: isMaybe(isName),
   effort: isMaybe(isName),
 });

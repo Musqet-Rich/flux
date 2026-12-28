@@ -173,7 +173,7 @@
     },
     {
       "name": "yes to an address that was found",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":\"https://gateway.example.com/v1\"}}}",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":85,\"stamp\":1085,\"time\":1798000000085,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}}}}",
       "key": "[\"setting\",\"\",\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\"]"
     },
     {
@@ -202,8 +202,13 @@
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     },
     {
-      "name": "it asks about a sign-in that was found",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":88,\"stamp\":1088,\"time\":1798000000088,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"signIn\":{\"id\":\"h1\",\"name\":\"ANTHROPIC_API_KEY\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":null}}}",
+      "name": "it asks about an address and a token that were found together",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":88,\"stamp\":1088,\"time\":1798000000088,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":true,\"hash\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}},{\"id\":\"h2\",\"name\":\"ANTHROPIC_AUTH_TOKEN\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":null}]}}",
+      "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
+    },
+    {
+      "name": "it found an address that cannot be agreed to",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":89,\"stamp\":1089,\"time\":1798000000089,\"kind\":\"session.state\",\"session\":\"boxA-boxA_boxA-boxA_01-s1\",\"term\":2,\"body\":{\"run\":\"needs_you\",\"why\":\"sign_in\",\"doing\":\"none\",\"foundSignIns\":[{\"id\":\"h1\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"environment\",\"address\":{\"origin\":\"https://gateway.example.com\",\"hasPath\":false,\"hash\":null}}]}}",
       "key": "[\"session.state\",\"boxA-boxA_boxA-boxA_01-s1\"]"
     },
     {
@@ -293,8 +298,8 @@
       "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":53,\"stamp\":1053,\"time\":1798000000053,\"kind\":\"setting\",\"body\":{\"name\":\"send\",\"value\":\"whisper\"}}"
     },
     {
-      "name": "an answer with a password in the address",
-      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":87,\"stamp\":1087,\"time\":1798000000087,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":\"https://user:word@gateway.example.com\"}}}"
+      "name": "an answer with an address as text, which could hold a secret",
+      "text": "{\"log\":\"boxA-boxA_boxA-boxA_01.run1\",\"seq\":87,\"stamp\":1087,\"time\":1798000000087,\"kind\":\"setting\",\"body\":{\"name\":\"box/boxB-boxB_boxB-boxB_02/sign-in/h1\",\"value\":{\"answer\":\"use\",\"name\":\"ANTHROPIC_BASE_URL\",\"place\":\"example.com/team/web .claude/settings.json\",\"address\":\"https://gateway.example.com/v1\"}}}"
     },
     {
       "name": "a setting without a value",

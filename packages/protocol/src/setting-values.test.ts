@@ -46,14 +46,19 @@ const cases: Record<SettingSort, { good: unknown[]; bad: unknown[] }> = {
     good: [
       { answer: 'use', name: 'ANTHROPIC_API_KEY', place: 'environment' },
       { answer: 'picked', name: 'ANTHROPIC_API_KEY', place: 'environment', address: null },
-      { answer: 'use', name: 'x', place: 'y', address: 'https://gateway.example.com/v1' },
+      {
+        answer: 'use',
+        name: 'x',
+        place: 'y',
+        address: { origin: 'https://gateway.example.com', hasPath: true, hash: 'A'.repeat(43) },
+      },
     ],
     bad: [
       'use',
       { answer: 'ask', name: 'x', place: 'y' },
       { answer: 'use', place: 'y' },
       { answer: 'use', name: 'x' },
-      { answer: 'use', name: 'x', place: 'y', address: 'https://a:b@gateway.example.com' },
+      { answer: 'use', name: 'x', place: 'y', address: 'https://gateway.example.com' },
     ],
   },
 };

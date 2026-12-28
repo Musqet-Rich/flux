@@ -65,7 +65,7 @@ export type {
 export type { Notifications, Price, SettingValues, Theme } from './setting-values.ts';
 export type { SettingName, SettingSort } from './settings.ts';
 export { settings } from './settings.ts';
-export type { FoundSignIn, SignInAnswer } from './sign-in.ts';
+export type { FoundAddress, FoundSignIn, ServerAddress, SignInAnswer } from './sign-in.ts';
 export { signIn } from './sign-in.ts';
 export { stamps } from './stamps.ts';
 export type { Topic, TopicData } from './topics.ts';

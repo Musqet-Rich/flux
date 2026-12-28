@@ -7,47 +7,75 @@ const found = {
   name: 'ANTHROPIC_BASE_URL',
   place: 'example.com/team/web .claude/settings.json',
 };
+const answer = { answer: 'use', name: found.name, place: found.place };
+const address = { origin: 'https://gateway.example.com', hasPath: true, hash: 'A'.repeat(43) };
 
 test.each([
   'https://gateway.example.com',
-  'https://gateway.example.com/',
-  'https://gateway.example.com:8443/team/@web/v1',
+  'https://gateway.example.com:8443',
   'http://127.0.0.1:4000',
-  'http://[2001:db8::1]:4000/v1',
-])('an address: %s', (address) => {
-  expect(signIn.isAddress(address)).toBe(true);
+  'http://[2001:db8::1]:4000',
+  'https://xn--exmple-4nf.com',
+])('an origin: %s', (origin) => {
+  expect(signIn.isFoundList([{ ...found, address: { ...address, origin } }])).toBe(true);
+  expect(signIn.isAnswer({ ...answer, address: { ...address, origin } })).toBe(true);
 });
 
 test.each([
+  'https://gateway.example.com/',
+  'https://gateway.example.com/v1',
   'https://user@example.com',
-  'https://user:word@example.com/v1',
-  'https://:word@example.com',
+  'https://user:word@example.com',
   'https:///user:word@example.com',
-  'https://example.com\\@other.example.com',
   'https://example.com?token=1',
-  'https://example.com/v1?token=1',
-  'https://example.com/v1?',
-  'https://example.com/v1#token',
-  'https://example.com/v 1',
-  'https://example.com/v1\n',
+  'https://example.com?',
+  'https://example.com#token',
+  'https://example.com\n',
+  'https://example.com:443',
   'https://ex\u0430mple.com',
   'https://example.com:99999',
   'https://',
   'example.com',
+  'ws://example.com',
   'file:///etc/hosts',
-  'https://example.com/'.padEnd(2049, 'x'),
   '',
   5,
-])('no address: %j', (address) => {
-  expect(signIn.isAddress(address)).toBe(false);
-  expect(signIn.isFound({ ...found, address })).toBe(false);
-  expect(signIn.isAnswer({ ...found, answer: 'use', address })).toBe(false);
+])('no origin: %j', (origin) => {
+  expect(signIn.isFoundList([{ ...found, address: { ...address, origin } }])).toBe(false);
+  expect(signIn.isAnswer({ ...answer, address: { ...address, origin } })).toBe(false);
+});
+
+test('an address that cannot be agreed to is found without a hash, and no answer takes it', () => {
+  for (const barred of [
+    { ...address, hash: null },
+    { origin: null, hasPath: false, hash: null },
+  ]) {
+    expect(signIn.isFoundList([{ ...found, address: barred }])).toBe(true);
+    expect(signIn.isAnswer({ ...answer, address: barred })).toBe(false);
+  }
+});
+
+test('an address says all three, and never comes as text', () => {
+  for (const wrong of [
+    'https://gateway.example.com',
+    { origin: address.origin, hasPath: true },
+    { origin: address.origin, hash: address.hash },
+    { hasPath: true, hash: address.hash },
+    { ...address, hash: 'short' },
+  ]) {
+    expect(signIn.isFoundList([{ ...found, address: wrong }])).toBe(false);
+    expect(signIn.isAnswer({ ...answer, address: wrong })).toBe(false);
+  }
 });
 
 test('what was found has an id, a name and a place', () => {
-  expect(signIn.isFound(found)).toBe(true);
-  expect(signIn.isFound({ ...found, address: null })).toBe(true);
-  expect(signIn.isFound({ ...found, id: 'a/b' })).toBe(false);
-  expect(signIn.isFound({ ...found, name: '' })).toBe(false);
-  expect(signIn.isFound({ ...found, place: null })).toBe(false);
+  expect(signIn.isFoundList([found, { ...found, id: 'h2', address: null }])).toBe(true);
+  expect(signIn.isFoundList([{ ...found, id: 'a/b' }])).toBe(false);
+  expect(signIn.isFoundList([{ ...found, name: '' }])).toBe(false);
+  expect(signIn.isFoundList([{ ...found, place: null }])).toBe(false);
+});
+
+test('at most 20 are asked about at once', () => {
+  expect(signIn.isFoundList(Array.from({ length: 20 }, () => found))).toBe(true);
+  expect(signIn.isFoundList(Array.from({ length: 21 }, () => found))).toBe(false);
 });

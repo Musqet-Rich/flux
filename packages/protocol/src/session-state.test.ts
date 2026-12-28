@@ -24,13 +24,10 @@ test('any short code says why', () => {
   expect(sessionState({ ...state, why: 'x'.repeat(65) })).toBe(false);
 });
 
-test('a sign-in that waits for an answer, without anything secret', () => {
+test('the sign-ins that wait for an answer are a list', () => {
   const state = { run: 'needs_you', why: 'sign_in', doing: 'none' };
-  const found = { id: 'h1', name: 'ANTHROPIC_BASE_URL', place: 'environment' };
-  expect(sessionState({ ...state, signIn: found })).toBe(true);
-  expect(sessionState({ ...state, signIn: null })).toBe(true);
-  expect(sessionState({ ...state, signIn: 'h1' })).toBe(false);
-  expect(
-    sessionState({ ...state, signIn: { ...found, address: 'https://a:b@gateway.example.com' } }),
-  ).toBe(false);
+  const found = { id: 'h1', name: 'ANTHROPIC_API_KEY', place: 'environment' };
+  expect(sessionState({ ...state, foundSignIns: [found, { ...found, id: 'h2' }] })).toBe(true);
+  expect(sessionState({ ...state, foundSignIns: null })).toBe(true);
+  expect(sessionState({ ...state, foundSignIns: found })).toBe(false);
 });
