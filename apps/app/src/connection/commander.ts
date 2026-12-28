@@ -211,7 +211,7 @@ export class Commander {
       const { state } = open.state.now();
       if (open.cancels !== id || open.drop || state === 'refused') continue;
       Commander.#rest(open);
-      this.#put(open, state !== 'no_answer');
+      this.#put(open, true);
     }
   }
 

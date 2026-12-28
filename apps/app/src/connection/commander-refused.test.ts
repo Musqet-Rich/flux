@@ -240,3 +240,21 @@ test('a cancel that waits out a full disk still goes before the command it names
   vi.advanceTimersByTime(1000);
   expect(sentOn(seam)).toHaveLength(4);
 });
+
+test('a cancel that is on its way does not go again with its message', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  const next = say();
+  expect(sentOn(seam)).toEqual([sent.id, cancel.id, sent.id, next.id]);
+});
+
+test('nor does one that was refused for good', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  const cancel = connection.command('cancel', session, { command: sent.id });
+  seam.line.refuse(seam.line.last('command.send'), 'not_found');
+  const next = say();
+  expect(cancel.now()).toEqual({ state: 'refused', code: 'not_found' });
+  expect(sentOn(seam)).toEqual([sent.id, cancel.id, sent.id, next.id]);
+});
