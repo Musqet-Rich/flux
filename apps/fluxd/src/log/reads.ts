@@ -9,13 +9,8 @@ import type { LogFile } from './log-file.ts';
 
 type OfKind<K extends KnownEntry['kind']> = Extract<KnownEntry, { kind: K }>;
 
-export interface CommandRead {
-  // The first with its id, which is the one that counts. Whether it is for this box, and may be
-  // done, is for the caller (2-messages-versions, 3.2).
-  command: OfKind<'command'>;
-  // Those that count, oldest first.
-  results: OfKind<'command.result'>[];
-}
+type Command = OfKind<'command'>;
+type Result = OfKind<'command.result'>;
 
 export interface Reads {
   // The versions in force of the messages that wait or are held, in the order they will run
@@ -25,11 +20,15 @@ export interface Reads {
   // last thing happened that the chat shows, or when the session was opened: what the operator
   // marks does not count, nor what the owner tidies up. Nothing if neither is here.
   activity: (session: string) => { queued: number; active: number | undefined };
-  // Every command of any box without an end, oldest first, so that those of one log are in order:
-  // not started and still in time, or started, however long ago.
-  openCommands: () => CommandRead[];
-  // Nothing if no command with this id is here.
-  command: (id: string) => CommandRead | undefined;
+  // Every command that has no result yet, or only `started`, oldest first, so that those of one log
+  // are in order. Only a result takes one off this list: whoever is to act on it answers one that
+  // came too late with `expired` (2-messages-versions, 3.2). So those for other boxes are in it too,
+  // however old.
+  openCommands: () => Command[];
+  // The first with this id, which is the one that counts.
+  command: (id: string) => Command | undefined;
+  // Those that count, oldest first. Also if the command itself is not here (yet).
+  results: (id: string) => Result[];
 }
 
 const isOf =
@@ -82,47 +81,30 @@ const lastIn = ({ sql }: LogFile, session: string): KnownEntry | undefined => {
   return known([...chat.all(session), ...created.all(session)])[0];
 };
 
-const read = ({ sql }: LogFile, id: string): CommandRead | undefined => {
-  const commands = sql(
+const command = ({ sql }: LogFile, id: string): Command | undefined => {
+  const first = sql(
     `SELECT text FROM d_commands JOIN entries USING (log, seq)
      WHERE id = ? ORDER BY stamp, log, seq LIMIT 1`,
   );
-  const results = sql(
+  return known(first.all(id)).find(isOf('command'));
+};
+
+const results = ({ sql }: LogFile, id: string): Result[] => {
+  const all = sql(
     `SELECT text FROM d_about JOIN d_facts USING (log, seq) JOIN entries USING (log, seq)
      WHERE id = ? AND counts = 1 ORDER BY stamp, log, seq`,
   );
-  const [first] = known(commands.all(id));
-  return first?.kind === 'command'
-    ? { command: first, results: known(results.all(id)).filter(isOf('command.result')) }
-    : undefined;
+  return known(all.all(id)).filter(isOf('command.result'));
 };
 
-const openCommands = (
-  file: LogFile,
-  toOurs: Clocks['toOurs'],
-  now: () => number,
-): CommandRead[] => {
-  // A clock may be behind this one, and then so is the time it wrote.
-  const behind = file.sql('SELECT min(ahead) AS ahead FROM clocks').get()?.['ahead'];
-  const isInTime = ({ log, body }: OfKind<'command'>): boolean =>
-    toOurs(ids.boxOf(log), body.until) >= now();
-  return file
-    .sql(
-      `SELECT id FROM (
-         SELECT id FROM d_commands WHERE until >= ?
-         UNION SELECT id FROM d_about WHERE result = 1 AND ended = 0
-       ) AS one WHERE NOT EXISTS (
-         SELECT 1 FROM d_about JOIN d_facts USING (log, seq)
-         WHERE id = one.id AND ended = 1 AND counts = 1
-       )`,
-    )
-    .all(now() + Math.min(0, Number(behind ?? 0)))
-    .flatMap(({ id }) => read(file, String(id)) ?? [])
-    .filter(({ command, results }) => results.length > 0 || isInTime(command))
-    .toSorted((a, b) => stamps.inSession(a.command, b.command));
-};
+const openCommands = (file: LogFile): Command[] =>
+  file
+    .sql('SELECT DISTINCT id FROM d_commands WHERE ended = 0')
+    .all()
+    .flatMap(({ id }) => command(file, String(id)) ?? [])
+    .toSorted(stamps.inSession);
 
-export const reads = (file: LogFile, toOurs: Clocks['toOurs'], now: () => number): Reads => ({
+export const reads = (file: LogFile, toOurs: Clocks['toOurs']): Reads => ({
   queue: (session) => queue(file, session),
 
   activity: (session) => {
@@ -136,7 +118,9 @@ export const reads = (file: LogFile, toOurs: Clocks['toOurs'], now: () => number
     };
   },
 
-  openCommands: () => openCommands(file, toOurs, now),
+  openCommands: () => openCommands(file),
 
-  command: (id) => read(file, id),
+  command: (id) => command(file, id),
+
+  results: (id) => results(file, id),
 });

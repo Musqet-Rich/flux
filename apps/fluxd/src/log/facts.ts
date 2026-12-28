@@ -79,26 +79,32 @@ const judgeSession = (desk: Desk, session: string): void => {
   for (const key of keys) values.choose(key);
 };
 
-// After a command came, as its results may have come first, or when one is gone.
+// After a command or a result of it came, in whichever order, or when one is gone.
 const judgeResults = (file: LogFile, id: string): void => {
   file
     .sql('UPDATE d_facts SET counts = substr(log, 1, 22) IS ? WHERE command = ?')
     .run(commandBox(file, id) ?? null, id);
+  file
+    .sql(
+      `UPDATE d_commands SET ended = EXISTS (
+         SELECT 1 FROM d_about AS a JOIN d_facts USING (log, seq)
+         WHERE a.id = ?1 AND a.ended = 1 AND counts = 1
+       ) WHERE id = ?1`,
+    )
+    .run(id);
 };
 
 const addCommand = (file: LogFile, { stamp, log, seq, body }: CommandEntry): void => {
   file
     .sql('INSERT INTO d_commands VALUES (?, ?, ?, ?, ?, ?)')
-    .run(body.id, stamp, log, seq, ids.boxOf(body.to), body.until);
+    .run(body.id, stamp, log, seq, ids.boxOf(body.to), 0);
   judgeResults(file, body.id);
 };
 
 const forgetCommand = (desk: Desk, place: Place): void => {
-  desk.about.forget(place);
-  const row = desk.file
-    .sql('DELETE FROM d_commands WHERE log = ? AND seq = ? RETURNING id')
-    .get(place.log, place.seq);
-  if (row !== undefined) judgeResults(desk.file, String(row['id']));
+  const id = desk.about.forget(place);
+  desk.file.sql('DELETE FROM d_commands WHERE log = ? AND seq = ?').run(place.log, place.seq);
+  if (id !== undefined) judgeResults(desk.file, id);
 };
 
 const add = (desk: Desk, one: Entry): void => {
@@ -133,7 +139,10 @@ const add = (desk: Desk, one: Entry): void => {
     file.sql('INSERT OR IGNORE INTO d_writers VALUES (?, ?)').run(writer, bit(isFull(writer)));
     for (const session of owned.cutOffIn(log)) judgeSession(desk, session);
   }
-  if (entryKinds.understands(one)) desk.about.add(one);
+  if (entryKinds.understands(one)) {
+    desk.about.add(one);
+    if (one.kind === 'command.result') judgeResults(file, one.body.id);
+  }
   if (!is.counts || !entryKinds.understands(one)) return;
   if (key !== null) values.choose(key);
   if (one.kind === 'command') addCommand(file, one);

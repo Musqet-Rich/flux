@@ -9,7 +9,7 @@
 // - `message`: one of the messages that a page is so many of.
 // - `command`: of a result that a limited member gave, the command.
 // - `waits`: a message that waits in the queue or is held.
-// - `until`: as its writer wrote it. - `ended`: a result other than `started`.
+// - `ended`: of a result, any but `started`; of a command, that it has such a one that counts.
 export const factTables = `
   CREATE TABLE d_facts (
     log TEXT NOT NULL, seq INTEGER NOT NULL, stamp INTEGER NOT NULL, term INTEGER NOT NULL,
@@ -35,16 +35,15 @@ export const factTables = `
   CREATE INDEX d_in_force_waits ON d_in_force (session) WHERE waits = 1;
   CREATE TABLE d_commands (
     id TEXT NOT NULL, stamp INTEGER NOT NULL, log TEXT NOT NULL, seq INTEGER NOT NULL,
-    box TEXT NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)
+    box TEXT NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (id, stamp, log, seq)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX d_commands_until ON d_commands (until, id);
+  CREATE INDEX d_commands_open ON d_commands (id) WHERE ended = 0;
   CREATE TABLE d_writers (box TEXT PRIMARY KEY, is_full INTEGER NOT NULL) STRICT, WITHOUT ROWID;
   CREATE TABLE d_about (
     log TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, session TEXT,
     result INTEGER NOT NULL, ended INTEGER NOT NULL, PRIMARY KEY (log, seq)
   ) STRICT, WITHOUT ROWID;
   CREATE INDEX d_about_id ON d_about (id);
-  CREATE INDEX d_about_started ON d_about (id) WHERE result = 1 AND ended = 0;
   CREATE INDEX d_about_session ON d_about (session) WHERE session IS NOT NULL;
   CREATE TABLE d_damaged (
     log TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (log, seq)

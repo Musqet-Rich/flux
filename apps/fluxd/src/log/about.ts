@@ -12,7 +12,8 @@ export interface Place {
 // one has to go with it all the same (1-log, 3.7).
 export interface About {
   add: (entry: KnownEntry) => void;
-  forget: (place: Place) => void;
+  // Gives the id of the command, if there was something.
+  forget: (place: Place) => string | undefined;
   // Commands to the session, that take it over or that opened it, and their results. Not the result
   // that says which session a command opened: it has no words, and a copy of that command which
   // comes later is known by it.
@@ -48,7 +49,8 @@ export const about = ({ sql }: LogFile): About => ({
   },
 
   forget: ({ log, seq }) => {
-    sql('DELETE FROM d_about WHERE log = ? AND seq = ?').run(log, seq);
+    const row = sql('DELETE FROM d_about WHERE log = ? AND seq = ? RETURNING id').get(log, seq);
+    return row === undefined ? undefined : String(row['id']);
   },
 
   // What else goes with a command or a result is only found by one that counts, or a limited member

@@ -131,7 +131,7 @@ export const logStore = (options: LogOptions): LogStore => {
   }
   const clock = clocks(file, box, now);
   const holds = holding(file);
-  const read = reads(file, clock.toOurs, now);
+  const read = reads(file, clock.toOurs);
   const clean = cleanUp(file, known, clock.toOurs, now, version);
   const { append, take } = writing({ file, known, log, version, now });
   const { telling, add } = watch(known);

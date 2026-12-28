@@ -121,26 +121,23 @@ const command = (by: Writer, id: string, until = 2000, more: object = {}): strin
 };
 const result = (by: Writer, id: string, state = 'done'): string =>
   by.text('command.result', { id, state });
-const open = (): string[] => store.openCommands().map(({ command: { body } }) => body.id);
+const open = (): string[] => store.openCommands().map(({ body }) => body.id);
 
-test('a command is open until it has a result, or may not be started any more', () => {
+test('a command is open until it has a result that is an end, however late it is', () => {
   const a = logs.writer('a');
   const ids = ['done', 'failed', 'refused', 'started', 'waiting'];
   logs.give(store, ...ids.map((id) => command(a, id)));
   expect(open()).toEqual(ids);
-  const [mine, other] = [logs.writer('me', 'before'), logs.writer('b')];
+  const mine = logs.writer('me', 'before');
   logs.give(store, ...ids.slice(0, 4).map((id) => result(mine, id, id)));
   expect(open()).toEqual(['started', 'waiting']);
-  now = 2000;
+  // Whoever is to do it has to say that it expired.
+  now = 9e12;
   expect(open()).toEqual(['started', 'waiting']);
-  now = 2001;
-  // It was begun in time, so it has to come to an end.
-  expect(open()).toEqual(['started']);
-  expect(store.openCommands()[0]?.results.map(({ body }) => body.state)).toEqual(['started']);
-  logs.give(store, result(mine, 'started', 'failed'));
+  logs.give(store, result(mine, 'started', 'failed'), result(mine, 'waiting', 'refused'));
   expect(open()).toEqual([]);
   // The result can be here first.
-  logs.give(store, result(mine, 'early'), command(other, 'early', 9000));
+  logs.give(store, result(mine, 'early'), command(logs.writer('b'), 'early'));
   expect(open()).toEqual([]);
 });
 
@@ -155,38 +152,46 @@ test('the oldest is first, and of two with one id only the first counts', () => 
   );
   logs.give(store, command(b, 'y'), command(b, 'x', 1500));
   expect(open()).toEqual(['y', 'x', 'z']);
-  expect(store.command('x')?.command).toMatchObject({ log: b.log, body: { until: 1500 } });
-});
-
-test('the end of a command is corrected by the clock of the box that wrote it', () => {
-  const [fast, slow] = [logs.writer('a'), logs.writer('b')];
-  store.met(logs.boxId('a'), now + 300);
-  store.met(logs.boxId('b'), now - 300);
-  logs.give(store, command(fast, 'f', 1300), command(slow, 's', 700));
-  expect(open()).toEqual(['f', 's']);
-  now += 1;
-  expect(open()).toEqual([]);
+  expect(store.command('x')).toMatchObject({ log: b.log, body: { until: 1500 } });
+  logs.give(store, result(a, 'x'));
+  expect(open()).toEqual(['y', 'z']);
 });
 
 test('what a limited member says of a command for others is no result', () => {
   const [a, limited] = [logs.writer('a'), logs.writer('limited')];
-  logs.give(store, command(a, 'its', 2000, { to: logs.limited }), command(a, 'mine', 1100));
-  logs.give(store, result(limited, 'mine'), result(limited, 'its'));
+  logs.give(store, result(limited, 'its'));
+  logs.give(store, command(a, 'its', 2000, { to: logs.limited }), command(a, 'mine'));
+  logs.give(store, result(limited, 'mine'));
   expect(open()).toEqual(['mine']);
-  expect(store.command('mine')?.results).toEqual([]);
-  expect(store.command('its')?.results).toHaveLength(1);
-  logs.give(store, command(a, 'gone', 1100), result(limited, 'gone', 'started'));
-  now = 1200;
-  expect(open()).toEqual([]);
+  expect(store.results('mine')).toEqual([]);
+  expect(store.results('its')).toHaveLength(1);
 });
 
 test('all the results of a command are found by its id, oldest first', () => {
   const [a, b] = [logs.writer('a'), logs.writer('b')];
-  expect(store.command('x')).toBeUndefined();
-  logs.give(store, result(b, 'x', 'started'));
-  // Nothing is known of what it was to do.
-  expect(store.command('x')).toBeUndefined();
-  logs.give(store, command(a, 'x', 10), result(b, 'x'), result(b, 'y'));
+  logs.give(store, result(b, 'x', 'started'), result(b, 'x'), result(b, 'y'));
   const [first, second] = store.after(b.log, 0);
-  expect(store.command('x')?.results.map(({ text }) => text)).toEqual([first, second]);
+  // A cancel can come before what it withdraws.
+  expect(store.command('x')).toBeUndefined();
+  expect(store.results('x').map(({ text }) => text)).toEqual([first, second]);
+  const text = command(a, 'x', 10, { to: logs.boxId('b') });
+  logs.give(store, text);
+  expect(store.command('x')?.text).toBe(text);
+  expect(store.results('x')).toHaveLength(2);
+  expect(store.results('z')).toEqual([]);
+});
+
+test('a command whose result was erased with a session is not open again', () => {
+  const a = logs.writer('a');
+  const opened = { id: 'open', state: 'done', answer: { session } };
+  const older = command(logs.writer('b'), 'open');
+  logs.give(store, command(a, 'sent', 9, { to: session }), result(a, 'sent'));
+  logs.give(store, command(a, 'open'), a.text('command.result', opened));
+  logs.give(store, a.text('session.deleted', { deleted: true }, { session, time: 1 }));
+  now = 1e12;
+  store.erase(session);
+  expect(open()).toEqual([]);
+  // A second copy, from a box that was away.
+  logs.give(store, older);
+  expect(open()).toEqual([]);
 });
