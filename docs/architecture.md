@@ -40,9 +40,9 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 - the entries: `entry-kinds` with the bodies, `settings`, `stamps` for order and for which version is in force;
 - the traffic: `channel-message` with `frame`, then `requests`, `topics` and `commands`.
 
-An entry that a box does not understand is kept as its text and passed on. Encryption and the store are not there yet.
+An entry that a box does not understand is kept as its text and passed on. The store is not there yet.
 
-Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members and a host's proof to the relay.
+Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, so one code runs in Node and in the browser: the keys and ids of members, a host's proof to the relay, the handshake, the sealed channel, and the digits and proof of pairing. The exact bytes are written down beside the code there and held by `src/golden/`.
 
 The three apps have one small file each, with its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
 

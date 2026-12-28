@@ -1,0 +1,125 @@
+{
+  "about": "Frozen at 3.0: the keys, the sealed frame, the six digits and the pairing proof. Worked out by a separate program on node:crypto from docs/design, not by the code under test. An example may be added. One that is here never changes: if a test fails on one, the code is wrong. The permanent keys are the published examples of RFC 7748, section 6.1, and the rest is hashes of made-up text, so nothing here is a secret.",
+  "handshakes": [
+    {
+      "name": "a new member and a box",
+      "callerSaved": "MC4CAQAwBQYDK2VuBCIEIHcHbQpzGKV9PBbBclGyZkXfTC-H68CZKrF3-6UduSwq",
+      "callerOnceSaved": "MC4CAQAwBQYDK2VuBCIEIA-IkSTq-BrNbgHqs3GTrbqpIp5TqVYdfQIQ5fmaJ6xa",
+      "callerNonce": "s5QJ1E2ATp0KU8yDICr4sg",
+      "boxSaved": "MC4CAQAwBQYDK2VuBCIEIF2rCH5iSopLeeF_i4OADuZvO7EpJhi2_Rwviyf_iODr",
+      "boxKey": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08",
+      "boxOnceSaved, secrets-allow": "MC4CAQAwBQYDK2VuBCIEIFjl5IHpVXOYTpQTHW5JVxX7DMLY7A5LpFNyacIqd4pg",
+      "boxNonce": "lG1n4u4eOIjyIJwCkt8jrQ",
+      "opening, secrets-allow": "{\"v\":3,\"key\":\"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo\",\"once\":\"64Qr9CmfqYXBsEMcX7LDOIJRuRP8BeiNYgvETzeVdDg\",\"nonce\":\"s5QJ1E2ATp0KU8yDICr4sg\"}",
+      "answering, secrets-allow": "{\"v\":3,\"once\":\"DPr03MmfBseSyNgjwFmfvXu1a39oO1hHMS5T1YdzqC0\",\"nonce\":\"lG1n4u4eOIjyIJwCkt8jrQ\"}",
+      "digits": "852142",
+      "fromCaller": [
+        {
+          "message": "{\"type\":\"hello\"}",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAAAGPSH9HdilyuXu34eH4jrfyYs5jViNUyPuTSXXLUG7bg"
+        },
+        {
+          "message": "Größe, 大きさ, 🙂",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAABlxQt8VTyemjcppQ5ZWkj_5Fxo3tK8lK44cj_Qgeoh1plXjuwA1qkMg"
+        },
+        {
+          "message": "again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and ",
+          "deflated": true,
+          "frame, secrets-allow": "AgAAAAAAAAACBJTsqxyVeHzPHdc6Qpxs_GgGZ_zvR7I0t1RaPlBdVwoMOOULZaOs"
+        },
+        {
+          "message": "",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAADHFvY_jvSdPTgODG0z5cSAQ"
+        }
+      ],
+      "fromBox": [
+        {
+          "message": "{\"type\":\"hello\"}",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAAAJhlAq5_ygR_FP-09mBt6oMY1ErDUMu0ZBWpsOGDYoKY"
+        },
+        {
+          "message": "Größe, 大きさ, 🙂",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAABBccGPk8tBAkFtiBWsJZY6Frui0BzPhjxXA9KODWC3ryZlZgh1G09pg"
+        },
+        {
+          "message": "again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and ",
+          "deflated": true,
+          "frame, secrets-allow": "AgAAAAAAAAACXz2MeV0YNI3nPCktHJeEO3YiFnOT58Z31W5KlKG2nJZDHEkkvNrl"
+        },
+        {
+          "message": "",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAADJ8dTSm0MoIIDPF8HHj4uAQ"
+        }
+      ]
+    },
+    {
+      "name": "digits that begin with a zero",
+      "callerSaved": "MC4CAQAwBQYDK2VuBCIEIHcHbQpzGKV9PBbBclGyZkXfTC-H68CZKrF3-6UduSwq",
+      "callerOnceSaved": "MC4CAQAwBQYDK2VuBCIEIGP8k025CXfmZUFA4zlTpEcuQs-VhaptX9_RFywVJI33",
+      "callerNonce": "pcxPpwlq73URaSYYnXMqTw",
+      "boxSaved": "MC4CAQAwBQYDK2VuBCIEIF2rCH5iSopLeeF_i4OADuZvO7EpJhi2_Rwviyf_iODr",
+      "boxKey": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08",
+      "boxOnceSaved, secrets-allow": "MC4CAQAwBQYDK2VuBCIEIPr9TAWL2qT53DIz6tS1XyZMJRJW0BzDXyXsREe9WaAS",
+      "boxNonce": "cfsKGA8Bw4kuiv8XFyFphA",
+      "opening, secrets-allow": "{\"v\":3,\"key\":\"hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo\",\"once\":\"s3xePUNRxnsfaFrS9AStHcs8RN-9GEhnzCSEUZVBGj0\",\"nonce\":\"pcxPpwlq73URaSYYnXMqTw\"}",
+      "answering, secrets-allow": "{\"v\":3,\"once\":\"3b0tHxh2F-MT8inpAed7oWjnI4AOSxM4cuxycKSH6y0\",\"nonce\":\"cfsKGA8Bw4kuiv8XFyFphA\"}",
+      "digits": "013287",
+      "fromCaller": [
+        {
+          "message": "{\"type\":\"hello\"}",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAAAbNqd3CzZLc146i2DdItHA0TsF1lsRQpRlSI22rV00jc"
+        },
+        {
+          "message": "Größe, 大きさ, 🙂",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAABwKJ4wtg6Zwq3q3HL7d4wBl4JhzLNoQDMoKSpYrIqInaeJTelLEddsQ"
+        },
+        {
+          "message": "again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and ",
+          "deflated": true,
+          "frame, secrets-allow": "AgAAAAAAAAAC0C703v-Hb4T8Tue1kKOTmZoGZa1kNq4SwTVEXKg3gPjarkYLw7oW"
+        },
+        {
+          "message": "",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAADZgyupb40axku9hdolE52rQ"
+        }
+      ],
+      "fromBox": [
+        {
+          "message": "{\"type\":\"hello\"}",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAAAN5l52yE3UAaGNHzBqEClAPCHCepSeg9VWFrwpurNSJY"
+        },
+        {
+          "message": "Größe, 大きさ, 🙂",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAABYvKTeSzOEUQ9c7LkjCByoPSSd04uZ5e7KsR5gXLVzUJQy_tmDxVpZQ"
+        },
+        {
+          "message": "again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and again and ",
+          "deflated": true,
+          "frame, secrets-allow": "AgAAAAAAAAACyAUqSK5HyaGv5AqkQroaplIbWR2GcFgWSSsc4eskUzhaTNuO5s0u"
+        },
+        {
+          "message": "",
+          "deflated": false,
+          "frame, secrets-allow": "AQAAAAAAAAADJ9ydQWppBifrb-pOTztyFg"
+        }
+      ]
+    }
+  ],
+  "pairing": {
+    "memberKey": "hSDwCYkwp1R0i33ctD73Wg2_Og0mOBr066SpjqqbTmo",
+    "boxKey": "3p7bfXt9wbTTW2HC7OQ1Nz-DQ8hbeGdNrfx-FG-IK08",
+    "secret, secrets-allow": "kdO3dBKXfAnYp4fpaPp__Q",
+    "proof, secrets-allow": "pHPmLLrul4FLtmahdwqIXCicvfeYjM2BMWcKzDe7qkI"
+  }
+}
