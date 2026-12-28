@@ -44,6 +44,10 @@ importers:
       '@flux/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+    devDependencies:
+      '@flux/pretend-fluxd':
+        specifier: workspace:*
+        version: link:../../packages/pretend-fluxd
 
   apps/fluxd:
     dependencies:
@@ -65,6 +69,12 @@ importers:
       ws:
         specifier: 8.23.4
         version: 8.23.4
+
+  packages/pretend-fluxd:
+    dependencies:
+      '@flux/protocol':
+        specifier: workspace:*
+        version: link:../protocol
 
   packages/protocol: {}
 
