@@ -28,8 +28,9 @@ export interface ListedCommand {
   readonly name: CommandName;
   readonly to: string;
   readonly args: CommandArgs[CommandName];
-  // When it was given, by our clock.
+  // When it was given, and when its time is over, by our clock.
   readonly made: number;
+  readonly ends: number;
   readonly state: CommandState;
 }
 
@@ -80,7 +81,7 @@ export class Commander {
       this.#isClosed ? { state: 'refused', code: 'closed' } : { state: 'sending' },
     );
     const sent = { id, now: state.now, watch: state.watch };
-    this.list.add({ id, name, to, args, made }, state);
+    this.list.add({ id, name, to, args, made, ends: made + lifetime }, state);
     if (this.#isClosed) return sent;
     const order = { id, to, name, args };
     const open: Open = { state, made, lifetime, order, times: 0 };
@@ -106,11 +107,15 @@ export class Commander {
     open.state.set(state === 'done' ? { state, answer } : { state, code: code ?? 'unknown' });
   }
 
-  // Takes one off the list that failed, was refused or got no answer. It is let go as well, so
-  // nobody learns of a result that comes after all. One that is on its way stays.
+  // Takes one off the list that failed, was refused or got no answer, or that started and has no
+  // result though its time is over: its box may never come back. It is let go as well, so nobody
+  // learns of a result that comes after all. One that is on its way stays.
   dismiss(id: string): void {
-    const state = this.list.view.now().find((one) => one.id === id)?.state.state;
-    if (state !== 'failed' && state !== 'refused' && state !== 'no_answer') return;
+    const listed = this.list.view.now().find((one) => one.id === id);
+    if (listed === undefined) return;
+    const { state, ends } = listed;
+    if (state.state === 'sending' || state.state === 'accepted') return;
+    if (state.state === 'started' && Date.now() < ends) return;
     this.list.remove(id);
     const open = this.#all.get(id);
     if (open === undefined) return;

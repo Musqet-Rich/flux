@@ -1,5 +1,5 @@
 import type { Entry, Hole, KnownEntry } from '@flux/protocol';
-import { entryKinds, stamps } from '@flux/protocol';
+import { entryKinds, ids, stamps } from '@flux/protocol';
 
 import type { Asker } from './asker.ts';
 import type { Standing } from './kept-up.ts';
@@ -8,11 +8,14 @@ import { readEntries } from './read-entries.ts';
 import type { Watchable } from './watched.ts';
 import { watched } from './watched.ts';
 
-// `log` says whose `box.info` or `account.using` it is, and `stamp` is what `set` asks for.
-export type Value = Extract<
+type ValueEntry = Extract<
   KnownEntry,
   { kind: 'setting' | 'account' | 'account.state' | 'account.using' | 'box.info' }
 >;
+
+// `box` wrote it: whose `box.info`, `account.state` or `account.using` it is. `stamp` is what `set`
+// asks for.
+export type Value = ValueEntry & { box: string };
 
 export interface ValuesView extends Standing {
   // Those in force, one of each. A setting that nobody has changed is not among them.
@@ -20,7 +23,7 @@ export interface ValuesView extends Standing {
 }
 
 // None of these is ever about a session.
-const isValue = (one: Entry | Hole): one is Value =>
+const isValue = (one: Entry | Hole): one is ValueEntry =>
   one.type === 'entry' &&
   entryKinds.understands(one) &&
   ['setting', 'account', 'account.state', 'account.using', 'box.info'].includes(one.kind);
@@ -33,7 +36,9 @@ const withNew = (held: Held, entries: readonly (Entry | Hole)[]): Held => {
   for (const one of entries.filter((entry) => isValue(entry))) {
     const key = entryKinds.valueKey(one);
     const before = next.get(key);
-    if (before === undefined || stamps.byForce(one, before) > 0) next.set(key, one);
+    if (before === undefined || stamps.byForce(one, before) > 0) {
+      next.set(key, { ...one, box: ids.boxOf(one.log) });
+    }
   }
   return next;
 };
@@ -44,7 +49,7 @@ export class ValueList {
   readonly view: Watchable<ValuesView> = watched<ValuesView>({ state: 'loading', values: [] });
   readonly keptUp: KeptUp<'values.list'>;
   #held: Held = new Map();
-  // What came live while the answer was on its way: it may be newer, or be in there.
+  // What came live on this line while the answer was on its way: it may be newer, or be in there.
   #early: (Entry | Hole)[] = [];
 
   constructor(asker: Asker) {
@@ -59,6 +64,12 @@ export class ValueList {
         this.view.set({ ...standing, values: [...this.#held.values()] });
       },
     });
+  }
+
+  // The next box may not have what this one said, and then it is not in force there.
+  lost(): void {
+    this.#early = [];
+    this.keptUp.lost();
   }
 
   // Entries of every kind come by, as they arrive.

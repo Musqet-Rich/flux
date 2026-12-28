@@ -250,7 +250,7 @@ export class Connection implements Watched<LineState> {
     this.#asker.lost();
     this.#commander.lost();
     this.#list.keptUp.lost();
-    this.#values.keptUp.lost();
+    this.#values.lost();
     for (const session of this.#sessions) session.lost();
     this.#retryIn(this.#delay);
     this.#delay = Math.min(this.#delay * 2, lastRetry);

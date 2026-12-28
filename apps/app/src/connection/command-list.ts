@@ -3,7 +3,7 @@ import type { Watchable, Watched } from './watched.ts';
 import { watched } from './watched.ts';
 
 // The commands that are not done, in the order they were given, so that a screen that closes loses
-// nothing. One that is done goes by itself, any other when it is dismissed.
+// nothing. One that is done or was withdrawn goes by itself, any other when it is dismissed.
 export class CommandList {
   readonly view: Watchable<readonly ListedCommand[]> = watched<readonly ListedCommand[]>([]);
 
@@ -12,7 +12,8 @@ export class CommandList {
     this.view.set([...this.view.now(), { ...command, state: state.now() }]);
     state.watch(() => {
       const now = state.now();
-      if (now.state === 'done') this.remove(id);
+      const isWithdrawn = now.state === 'refused' && now.code === 'cancelled';
+      if (now.state === 'done' || isWithdrawn) this.remove(id);
       else this.#replace(id, now);
     });
   }
