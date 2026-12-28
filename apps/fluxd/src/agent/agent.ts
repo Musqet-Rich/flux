@@ -8,19 +8,32 @@ export interface AgentFeatures {
   readonly permissionQuestions: boolean;
 }
 
+// `tested`: this release of Flux was tested with that version. One that was not can still work.
+// `reason` is for the person.
+export type AgentCheck =
+  | { readonly usable: true; readonly version: string; readonly tested: boolean }
+  | { readonly usable: false; readonly reason: string };
+
 export interface Agent {
   readonly features: AgentFeatures;
+  // Whether the agent that is installed here does what Flux needs. It is really started for this,
+  // but in an empty folder and as nobody: no sign-in is looked at and nothing is sent. To be
+  // asked at fluxd's start and now and then after it, as an agent may update itself. Of `env`
+  // only the PATH is used.
+  readonly check: (env: Readonly<Record<string, string>>) => Promise<AgentCheck>;
   // What the agent would sign in with there, found without starting it, sending anything as the
-  // person, or running anything a repo brings. To be asked before every turn: a repo's settings
-  // can change at any time, and so can the login, by hand. Rejects with NoSignInAnswerError when
-  // the agent does not answer; then nothing may be sent.
+  // person, or running anything a repo brings. Of a repo it reads the settings where the agent
+  // starts, and the local ones also at its root and in the main checkout. To be asked before every
+  // turn, as all this can change at any time. Rejects with NoSignInAnswerError when the agent does
+  // not answer, and with SettingsUnreadableError as `start` does; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
   // Resolves when the agent is ready for a message. No event comes before that. Rejects with
   // NoHistoryError when it has no history to resume, with SessionRunningError when an earlier
-  // process of that session is not gone yet, with SignInChangedError when something in `agreed`
-  // is gone or is another one by now, with SettingsUnreadableError when it cannot be told what
-  // the person or the repo has set, and with AgentGoneError when the process ends, or
-  // has to be ended, before it was ready. After a rejection nothing is left running.
+  // process of that session is not gone yet, with SettingsUnreadableError when it cannot be told
+  // what the person or the repo has set, and with AgentGoneError when the process ends, or has to
+  // be ended, before it was ready. With SignInChangedError when something in `agreed` is gone or
+  // is another one by now, or is also set in a place that was not agreed to, or when managed
+  // settings hold more than was agreed to. After a rejection nothing is left running.
   readonly start: (options: AgentStart) => Promise<AgentSession>;
   // What the agent itself has kept of a session, or undefined when it has nothing. Rejects when it
   // cannot be looked at: nothing may be given again on that. Only true once
@@ -40,9 +53,8 @@ export interface SignInPlace {
 export interface SignInFound {
   // Who would pay if nothing below were held back, for everything found taken together.
   readonly pays: 'subscription' | 'api' | 'cloud' | 'nobody' | 'unknown';
-  // The account signed in to in the account folder. Left out when there is none, or when what was
-  // found hides it: with a key in the environment the agent names that key instead. So this
-  // missing does not mean signed out.
+  // The account signed in to in the account folder, whatever else was found. Left out when there
+  // is none, or when managed settings hide it.
   readonly account?: {
     readonly pays: 'subscription' | 'api';
     readonly email?: string;
@@ -145,11 +157,16 @@ export interface AgentMessage {
 
 // Once the process is gone, `send` and `answer` throw AgentGoneError and the rest rejects with
 // it, calls still waiting for an answer included. Only `end` still resolves, and a `stop` that was
-// waiting for its turn, as no turn is open any more.
+// waiting for its turn, as no turn is open any more. What the agent will not do, as with a model it
+// does not know, rejects with AgentRefusedError.
 export interface AgentSession {
   readonly id: string;
   // `repeat`: the agent has read this message or still holds it, and nothing was sent.
-  readonly send: (message: AgentMessage) => 'given' | 'repeat';
+  // `given` is no proof that it was never read, after a `doubtful` history.
+  // `resume-first`: this process dropped it before, and would now ignore it without a word. Nothing
+  // was sent. End the session and start it again, with `resume` if it has a history, and give the
+  // message there.
+  readonly send: (message: AgentMessage) => 'given' | 'repeat' | 'resume-first';
   // True only when the agent says it dropped the message unread.
   readonly cancel: (messageId: string) => Promise<boolean>;
   // Drops every unread message, then ends the turn. Background work goes on. It can take
@@ -206,6 +223,7 @@ export interface BackgroundWork {
 
 export type AgentEvent =
   // `agent`: it opened the turn by itself, as when background work ended.
+  // Such a turn can end with nothing said or used, as after a resume that cut background work.
   | { readonly kind: 'turn-opened'; readonly by: 'message' | 'agent' }
   | TurnEnded
   // `read` is not proof after a crash: the agent says it before the message is in its history.
@@ -272,7 +290,9 @@ export type TurnEnd =
     }
   // Overloaded, broken or out of reach. Nothing is wrong with the account.
   | { readonly how: 'out'; readonly why: 'service'; readonly reason: string }
-  // `other-sign-in`: the agent was about to use another one than agreed. `other`: none of these.
+  // `other-sign-in`: the agent was about to use another one than agreed. Something may have been
+  // sent with it already. Of a compaction this is told as well, whatever `compact` gives.
+  // `other`: none of these.
   | {
       readonly how: 'failed';
       readonly why: 'other-sign-in' | 'other';

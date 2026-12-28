@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { result, session } from '../../test/hand-line.ts';
+import { other, result, session } from '../../test/hand-line.ts';
 import { HandSeam } from '../../test/hand-seam.ts';
 import type { SentCommand } from './commander.ts';
 import { Connection } from './connection.ts';
@@ -104,6 +104,36 @@ test('one sent again on the same line, as there was no answer, went out more tha
   seam.line.refuse(seam.line.last('command.send'), 'failed');
   expect(sent.now()).toEqual({ state: 'sending' });
   vi.advanceTimersByTime(30_000);
+  expect(seam.line.asked('command.send')).toHaveLength(3);
+});
+
+test('a new message to the same session does not pass one that waits', () => {
+  const { seam, connection, sent, say } = sentTwice();
+  seam.line.refuse(seam.line.last('command.send'), 'failed');
+  connection.command('session.stop', other, { turn: 't1' });
+  expect(seam.line.asked('command.send')).toHaveLength(2);
+  const next = say();
+  const ids = seam.line.asked('command.send').map(({ params }) => params);
+  expect(ids.slice(2)).toMatchObject([{ id: sent.id }, { id: next.id }]);
+  // From here on it is as any other: once more if there is no result, and not after the 30 seconds.
+  const answerAll = (): void => {
+    for (const question of seam.line.asked('command.send')) seam.line.answer(question, {});
+  };
+  answerAll();
+  vi.advanceTimersByTime(10_000);
+  answerAll();
+  vi.advanceTimersByTime(60_000);
+  const again = seam.line.asked('command.send').map(({ params }) => params);
+  expect(again.filter((params) => JSON.stringify(params).includes(sent.id))).toHaveLength(3);
+});
+
+test('one that is with a box already is not sent again for a new one', () => {
+  const { seam, say } = start();
+  seam.line.hello();
+  say();
+  say();
+  seam.line.answer(seam.line.first('command.send'), {});
+  say();
   expect(seam.line.asked('command.send')).toHaveLength(3);
 });
 

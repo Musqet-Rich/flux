@@ -83,6 +83,7 @@ export class Commander {
     const sent = { id, now: state.now, watch: state.watch };
     this.list.add({ id, name, to, args, made, ends: made + lifetime }, state);
     if (this.#isClosed) return sent;
+    this.#hurry(to);
     const order = { id, to, name, args };
     const open: Open = { state, made, lifetime, order, times: 0 };
     this.#all.set(id, open);
@@ -193,6 +194,17 @@ export class Commander {
     if (open.times > 1 && passing.has(code)) this.#putIn(open, afterPassing, true);
     // Once a box has it, only its result counts.
     else if (state === 'sending') open.state.set({ state: 'refused', code });
+  }
+
+  // Those that wait out a full disk go again before a new one to the same session, or the agent would
+  // read them the wrong way round.
+  #hurry(to: string): void {
+    for (const open of this.#all.values()) {
+      const isWaiting = open.state.now().state === 'sending' && open.drop === undefined;
+      if (!isWaiting || open.order.to !== to) continue;
+      Commander.#rest(open);
+      this.#put(open, true);
+    }
   }
 
   #putIn(open: Open, delay: number, again: boolean): void {

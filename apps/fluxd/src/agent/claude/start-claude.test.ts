@@ -3,7 +3,7 @@ import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 
-import { fakeProgram as program } from '../../../test/fake-program.ts';
+import { boxOf, fakeProgram as program } from '../../../test/fake-program.ts';
 import { type Messages, messages } from '../../../test/messages.ts';
 import { tempFolder } from '../../../test/temp-folder.ts';
 import type { AgentStart } from '../agent.ts';
@@ -33,7 +33,7 @@ const startWith = async (
     log: (text) => {
       logged.push(text);
     },
-    boxKey: Buffer.from('a made-up key'),
+    box: boxOf(),
     start: {
       session: 'the-id',
       folder: '/',
@@ -99,6 +99,7 @@ test('a value that looks like an option stays a value', async () => {
   expect(args).toEqual(
     expect.arrayContaining(['--model=--resume', '--effort=low', '--resume=the-id']),
   );
+  expect((await start()).args).toContain('--session-id=the-id');
 });
 
 test('it asks for permission on the stream only when told to ask', async () => {

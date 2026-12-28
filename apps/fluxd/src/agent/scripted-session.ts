@@ -19,6 +19,7 @@ export class ScriptedSession implements AgentSession {
   readonly id: string;
   readonly #parts: ScriptedParts;
   readonly #held: AgentMessage[] = [];
+  readonly #dropped = new Set<string>();
   readonly #background = new Map<string, BackgroundWork>();
   readonly #questions = new Map<string, (answer: PermissionAnswer) => void>();
   // Turns the agent will open by itself, once idle.
@@ -31,16 +32,14 @@ export class ScriptedSession implements AgentSession {
   constructor(parts: ScriptedParts) {
     this.id = parts.id;
     this.#parts = parts;
-    this.#meter = scriptedMeter(
-      // One that cannot compact does not do it by itself either.
-      parts.features.compact ? parts.start.compactAt : undefined,
-    );
+    this.#meter = scriptedMeter(parts.features.compact ? parts.start.compactAt : undefined);
   }
 
-  send(message: AgentMessage): 'given' | 'repeat' {
+  send(message: AgentMessage): 'given' | 'repeat' | 'resume-first' {
     this.#mustLive();
     const { id } = message;
     if (this.#parts.read.has(id) || this.#held.some((held) => held.id === id)) return 'repeat';
+    if (this.#dropped.has(id)) return 'resume-first';
     this.#held.push(message);
     this.#emit({ kind: 'message', id, state: 'waiting' });
     this.#next();
@@ -48,20 +47,12 @@ export class ScriptedSession implements AgentSession {
   }
 
   cancel(messageId: string): Promise<boolean> {
-    return this.#call(() => {
-      const at = this.#held.findIndex((held) => held.id === messageId);
-      if (at === -1) return false;
-      this.#held.splice(at, 1);
-      this.#emit({ kind: 'message', id: messageId, state: 'dropped' });
-      return true;
-    });
+    return this.#call(() => this.#drop(messageId));
   }
 
   async stop(): Promise<void> {
     const turn = await this.#call(() => {
-      for (const { id } of this.#held.splice(0)) {
-        this.#emit({ kind: 'message', id, state: 'dropped' });
-      }
+      for (const id of this.#held.map((held) => held.id)) this.#drop(id);
       const open = this.#turn;
       if (open && !this.#parts.stop) this.#close(open, { how: 'stopped' });
       return open;
@@ -124,13 +115,22 @@ export class ScriptedSession implements AgentSession {
     if (this.#gone) throw new AgentGoneError();
   }
 
-  // Done at once, not a tick later. Once the process is gone it rejects instead of throwing.
+  // Done at once. Once the process is gone it rejects instead of throwing.
   #call<T>(work: () => T): Promise<T> {
     return this.#gone ? Promise.reject(new AgentGoneError()) : Promise.resolve(work());
   }
 
   #emit(event: AgentEvent): void {
     this.#parts.start.onEvent(event);
+  }
+
+  #drop(id: string): boolean {
+    const at = this.#held.findIndex((held) => held.id === id);
+    if (at === -1) return false;
+    this.#held.splice(at, 1);
+    this.#dropped.add(id);
+    this.#emit({ kind: 'message', id, state: 'dropped' });
+    return true;
   }
 
   // Opens the next turn if none is open: everything held goes into one, as with a real agent.

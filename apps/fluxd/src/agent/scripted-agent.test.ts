@@ -69,9 +69,8 @@ test('a stop drops what is unread, ends the turn, and the next message runs', as
   await session.stop();
   expect(await next('turn-ended')).toMatchObject({ how: 'stopped', answered: ['a'] });
   expect(kinds(events).slice(-3)).toEqual(['b dropped', 'c dropped', 'turn-ended']);
-  // Dropped is not read, so the same message can be given again.
-  expect(session.send({ id: 'b', text: '' })).toBe('given');
-  expect(await next('turn-ended')).toMatchObject({ how: 'finished', answered: ['b'] });
+  session.send({ id: 'd', text: '' });
+  expect(await next('turn-ended')).toMatchObject({ how: 'finished', answered: ['d'] });
 });
 
 test('a stop before the turn was seen to open leaves no trace of a turn', async () => {
@@ -253,4 +252,23 @@ test('a session that is there already is not begun again', async () => {
   const { session } = await open(agent);
   await session.end();
   await expect(open(agent, { session: session.id })).rejects.toThrow(AgentGoneError);
+});
+
+test('what a process dropped is read only by the next one', async () => {
+  const agent = scriptedAgent(byId({ a: [{ do: 'wait', until: never }] }));
+  const { session, events, next } = await open(agent);
+  session.send({ id: 'a', text: '' });
+  await next('turn-opened');
+  session.send({ id: 'b', text: '' });
+  session.send({ id: 'c', text: '' });
+  await session.cancel('b');
+  await session.stop();
+  expect(session.send({ id: 'b', text: '' })).toBe('resume-first');
+  expect(session.send({ id: 'c', text: '' })).toBe('resume-first');
+  expect(kinds(events).at(-1)).toBe('turn-ended');
+  await session.end();
+  const again = await open(agent, { session: session.id, resume: true });
+  expect(again.session.send({ id: 'a', text: '' })).toBe('repeat');
+  expect(again.session.send({ id: 'b', text: '' })).toBe('given');
+  expect(await again.next('turn-ended')).toMatchObject({ answered: ['b'] });
 });

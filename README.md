@@ -14,7 +14,7 @@ corepack pnpm run check                    # format, lint, types, tests: the pre
 corepack pnpm run e2e                      # builds everything and starts the built relay and fluxd
 corepack pnpm exec vitest run --project @flux/fluxd   # one package's tests
 corepack pnpm --filter @flux/app dev       # the app on http://localhost:5183
-node apps/relay/src/index.ts               # the relay on http://127.0.0.1:8797
+node apps/relay/src/index.ts               # the relay, and the app if it is built, on http://127.0.0.1:8797
 FLUXD_DATA=/tmp/fluxd-dev node apps/fluxd/src/index.ts
 ```
 
