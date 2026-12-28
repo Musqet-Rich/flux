@@ -1,3 +1,4 @@
+import type { SessionRow } from '@flux/protocol';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { HandSeam } from '../../test/hand-seam.ts';
@@ -127,22 +128,49 @@ test.each([
   expect(asked(seam)).toMatchObject({ body: { value: expected } });
 });
 
-test('puts away the session as it is now, and says if that waits for its turn to end', async () => {
+// The list has a newer row than the menu that was opened.
+const withNewer = (more: Partial<SessionRow>): ReturnType<typeof start> => {
   const one = start('sessions.list');
+  one.seam.line.hello();
+  const sessions = [madeRow('one', { stamps: { place: 4 }, ...more })];
+  one.seam.line.answer(one.seam.line.last('sessions.list'), { sessions });
+  return one;
+};
+const working = madeState({
+  run: 'working',
+  doing: 'turn',
+  turn: { id: 't2', openedBy: 'message' },
+});
+
+test('puts away the session as it is now, and says if that waits for its turn to end', async () => {
+  const one = withNewer({ state: working });
   const { seam, places } = one;
-  seam.line.hello();
-  const old = madeRow('one');
-  const state = madeState({
-    run: 'working',
-    doing: 'turn',
-    turn: { id: 't2', openedBy: 'message' },
-  });
-  const sessions = [madeRow('one', { state, stamps: { place: 4 } })];
-  seam.line.answer(seam.line.last('sessions.list'), { sessions });
-  places.settle(old);
+  places.settle(madeRow('one'));
   expect(asked(seam)).toMatchObject({ stamp: 4, body: { value: { turn: 't2' } } });
   await settle(one, () => {
     seam.line.answer(seam.line.last('value.set'), { stamp: 8 });
   });
   expect(places.notices.now()[0]?.text).toBe('Settles when it is done');
+});
+
+test('snoozes and brings back the session as it is now', () => {
+  const { seam, places } = withNewer({ state: working });
+  places.snooze(madeRow('one'), noon + 1000);
+  const value = { place: 'snoozed', turn: 't2' };
+  expect(asked(seam)).toMatchObject({ stamp: 4, body: { value } });
+  places.bringBack(madeRow('one'));
+  expect(asked(seam)).toMatchObject({ stamp: 4, body: { value: { place: 'normal', turn: 't2' } } });
+});
+
+test('undo looks at the session again: it may have come to need someone since', async () => {
+  const place = { place: 'snoozed', until, at: noon - 2000 } as const;
+  const one = withNewer({ place });
+  const { seam, places } = one;
+  places.bringBack(madeRow('one'));
+  await settle(one, () => {
+    seam.line.answer(seam.line.last('value.set'), { stamp: 8 });
+  });
+  seam.line.live('session', madeRow('one', { state: needsYou }));
+  places.notices.now()[0]?.undo?.();
+  expect(asked(seam)).toMatchObject({ stamp: 8, body: { value: null } });
 });

@@ -89,6 +89,7 @@ What two apps share lives in `packages/protocol` or does not exist; `packages/pr
 - fluxd and relay: unit tests for logic, and tests that run the real thing in-process, with real SQLite in a temp folder and a real WebSocket on a free port. Never mock our own modules; replace only the agent process.
 - Agents are tested against captured output under `test/fixtures/`. It is captured again when an agent changes, never edited by hand. The repository is public, so capturing includes removing names, addresses, paths and credentials.
 - What `packages/protocol` has frozen is held by golden files, `src/golden/*.json`: a message and how it reads. They are written by hand from the design, so the rule on captured output does not apply to them. An example may be added, also an invented future one. One that is there never changes.
+- An app test draws with `react-dom/server`. One that needs a real document (clicks, focus, an error inside React) starts with `// @vitest-environment happy-dom`.
 - No sleeps: await the thing. No snapshots. No `.only`, `.skip` or `.todo`.
 - Tests use a temp folder and a free port, never a real data folder, login or running Flux.
 - `pnpm run e2e` builds everything, starts the built relay and fluxd, and searches the built app for the pretend fluxd. The browser flow joins it in slice S12.

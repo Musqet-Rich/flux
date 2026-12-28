@@ -1,0 +1,65 @@
+import type { EntryBodies, QueueItem, SessionCreated, SessionState } from '@flux/protocol';
+import { ids } from '@flux/protocol';
+
+import type { Draft } from '../log/log-store.ts';
+import type { SessionParts } from './session-parts.ts';
+
+type OwnersKind = 'queue' | 'msg.user' | 'msg.agent' | 'turn.ended' | 'note' | 'session.state';
+
+// One session as the log has it now.
+export interface SessionLog {
+  readonly session: string;
+  readonly now: () => number;
+  readonly created: () => SessionCreated | undefined;
+  readonly state: () => SessionState | undefined;
+  readonly queue: () => QueueItem[];
+  // The part of the queue that need not wait for the person.
+  readonly waiting: () => QueueItem[];
+  readonly isDeleted: () => boolean;
+  // Whether this box is its owner, so that what it writes counts (4-session-life, 2.4).
+  readonly isOurs: () => boolean;
+  // Entries are of the term this box had when this was called last, or at first. So what is left of
+  // a turn never counts as written by a later owner, not even if that is this box again.
+  readonly renewTerm: () => void;
+  readonly entry: <K extends OwnersKind>(kind: K, body: EntryBodies[K]) => Draft;
+  // The fields of its state that change. The others stay.
+  readonly change: (change: Partial<SessionState>) => Draft;
+}
+
+export const sessionLog = (
+  { box, log, reads, now }: Pick<SessionParts, 'box' | 'log' | 'reads' | 'now'>,
+  session: string,
+): SessionLog => {
+  const owner = (): { box: string; term: number } => {
+    const [last] = log.values('session.owner', session);
+    return { box: last?.body.box ?? ids.boxOf(session), term: last?.term ?? 1 };
+  };
+  let { term } = owner();
+  const state = (): SessionState | undefined => log.values('session.state', session)[0]?.body;
+  return {
+    session,
+    now,
+    created: () => log.values('session.created', session)[0]?.body,
+    state,
+    queue: () => reads.queue(session),
+    waiting: () => reads.queue(session).filter(({ status }) => status === 'waiting'),
+    isDeleted: () => log.values('session.deleted', session)[0]?.body.deleted === true,
+    isOurs: () => owner().box === box,
+    renewTerm: () => {
+      ({ term } = owner());
+    },
+    entry: (kind, body) => ({ kind, session, term, body }),
+    change: (change) => ({
+      kind: 'session.state',
+      session,
+      term,
+      // `since` is when it entered `run`, so only a new one moves it.
+      body: {
+        ...change,
+        ...(change.run !== undefined && change.run !== state()?.run && { since: now() }),
+      },
+      // The owner holds the whole state: of a list, what is not in it any more is gone.
+      understands: () => true,
+    }),
+  };
+};

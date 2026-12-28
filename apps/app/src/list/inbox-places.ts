@@ -72,16 +72,22 @@ export const inboxPlaces = (
 
   const put = putter(connection, board);
 
+  const boxNow = (): number => Date.now() + clock.ahead();
+
+  // A menu may have been open for a while, and what is put away is the session as it is now.
+  const latest = (row: SessionRow): SessionRow =>
+    connection.sessions.now().sessions.find(({ session }) => session === row.session) ?? row;
+
   const change = (row: SessionRow, place: InboxPlace, text: string): void => {
-    // The box writes a new time with it, so being put away would begin again if it was over.
-    const isOver = row.place?.place !== 'normal' && !placeHolds(row, Date.now() + clock.ahead());
-    const before = isOver ? null : (row.place ?? null);
     const done = (stamp: number): Notice => {
       const notice: Notice = {
         text,
         undo: () => {
           board.take(notice);
-          void put(row, before, stamp, () => ({ text: 'Undone' }));
+          // The box writes a new time with it, so being put away would begin again if it is over.
+          const was = { ...latest(row), place: row.place };
+          const isOver = was.place?.place !== 'normal' && !placeHolds(was, boxNow());
+          void put(row, isOver ? null : (was.place ?? null), stamp, () => ({ text: 'Undone' }));
         },
       };
       return notice;
@@ -89,14 +95,10 @@ export const inboxPlaces = (
     void put(row, place, row.stamps?.place ?? null, done);
   };
 
-  // A menu may have been open for a while, and what is put away is the session as it is now.
-  const latest = (row: SessionRow): SessionRow =>
-    connection.sessions.now().sessions.find(({ session }) => session === row.session) ?? row;
-
   return {
     settle: (from) => {
       const row = latest(from);
-      const isLater = isAtWork(row, Date.now() + clock.ahead());
+      const isLater = isAtWork(row, boxNow());
       change(row, placeOf(row, 'settled'), isLater ? 'Settles when it is done' : 'Settled');
     },
     snooze: (from, until) => {

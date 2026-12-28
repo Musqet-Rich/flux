@@ -1,0 +1,86 @@
+import type { ReactElement } from 'react';
+
+import type { ChatView } from '../hooks/useChat.ts';
+import type { FoundSession } from '../list/find-session.ts';
+import type { ReadWhole } from '../hooks/useWholeText.ts';
+import type { AppParts } from '../page/app-parts.ts';
+import { ChatEnd } from './ChatEnd.tsx';
+import { ChatHistory } from './ChatHistory.tsx';
+import { QueueList } from './QueueList.tsx';
+import { RunningTurn } from './RunningTurn.tsx';
+import { SendList } from './SendList.tsx';
+
+interface Props {
+  parts: AppParts;
+  shown: ChatView;
+  found: FoundSession;
+  released: () => void;
+  read: ReadWhole;
+  send: (text: string) => boolean;
+  toBox: () => void;
+}
+
+const Older = ({ shown, parts }: Pick<Props, 'shown' | 'parts'>): ReactElement | null => {
+  const { older, olderPage } = shown.view;
+  if (!older) return null;
+  const isFailed = olderPage === 'failed';
+  return (
+    <div className="older small muted">
+      <output>{isFailed ? 'Older messages could not be loaded.' : null}</output>
+      <button
+        type="button"
+        className="btn"
+        aria-disabled={olderPage === 'loading'}
+        onClick={parts.chat.loadOlder}
+      >
+        {isFailed ? 'Try again' : 'Older messages'}
+      </button>
+    </div>
+  );
+};
+
+// All that scrolls in a chat, from the oldest to what has not been read yet.
+export const ChatColumn = (props: Props): ReactElement => {
+  const { parts, shown, found, released, read, send, toBox } = props;
+  const { actions, places } = parts;
+  const { view, text, items, running, out, late, choices } = shown;
+  const { row, line } = found;
+  const { session } = row;
+  const turn = running?.stops;
+  return (
+    <>
+      <Older shown={shown} parts={parts} />
+      <ChatHistory {...{ items, late, read }} />
+      <output className={text === undefined ? undefined : 'fact muted'}>{text}</output>
+      <RunningTurn
+        {...{ view, running, line }}
+        isStopping={turn !== undefined && out.isStopping(turn)}
+        stop={(id) => {
+          actions.stop(session, id);
+        }}
+      />
+      {choices.length === 0 ? null : (
+        <fieldset className="choices" aria-label="Answers to choose from">
+          {choices.map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              className="btn"
+              dir="auto"
+              onClick={() => {
+                send(choice);
+              }}
+            >
+              {choice}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      {view.queue.length === 0 ? null : (
+        <QueueList {...{ session, out, late, actions }} queue={view.queue} />
+      )}
+      <SendList {...{ session, out, actions, toBox }} />
+      <ChatEnd {...{ found, places, released }} />
+    </>
+  );
+};

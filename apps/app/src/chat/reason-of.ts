@@ -1,0 +1,20 @@
+const reasons: ReadonlyMap<string, string> = new Map([
+  ['unsupported', 'its box is too old for this'],
+  ['expired', 'its box was away for too long'],
+  ['away', 'its box could not be reached'],
+  ['no_answer', 'there was no answer in time'],
+  ['bad_answer', 'its box gave an answer that makes no sense'],
+  ['bad_request', 'its box did not understand it'],
+  ['not_found', 'its box does not have it'],
+  ['not_allowed', 'it is not allowed'],
+  ['not_possible', 'it is not possible any more'],
+  ['interrupted', 'Flux stopped part-way'],
+  ['closed', 'the connection was closed'],
+  ['too_big', 'it is too long'],
+  ['failed', 'its box had a fault'],
+]);
+
+// Why something did not work, in words, for after a colon. Of a code that a later box sends there
+// is only to say that it is not known here.
+export const reasonOf = (code: string | undefined): string =>
+  reasons.get(code ?? '') ?? 'for a reason this app does not know';

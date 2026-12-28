@@ -1,5 +1,6 @@
 import type { SessionRow } from '@flux/protocol';
 
+import { canPutAway } from './can-put-away.ts';
 import type { GroupName } from './group-of.ts';
 import { groupOf } from './group-of.ts';
 import { sinceOf } from './since-of.ts';
@@ -9,6 +10,8 @@ import { standing } from './standing.ts';
 export interface InboxItem {
   row: SessionRow;
   standing: Standing;
+  // By the operator, with its menu.
+  canPutAway: boolean;
   // Those that report to it, each with its own.
   team: readonly InboxItem[];
 }
@@ -27,6 +30,7 @@ interface Placed {
   // Where it is put, which differs for the one that is held.
   put: Standing;
   since: number;
+  canPutAway: boolean;
 }
 
 const rank = ({ put }: Placed): number => (put === 'finished' ? 1 : 0);
@@ -46,7 +50,12 @@ const inOrder = (a: Placed, b: Placed): number => {
 
 const isSettled = ({ put }: Placed): boolean => put === 'settled';
 
-const alone = ({ row, standing: now }: Placed): InboxItem => ({ row, standing: now, team: [] });
+const item = (one: Placed, team: InboxItem[]): InboxItem => ({
+  row: one.row,
+  standing: one.standing,
+  canPutAway: one.canPutAway,
+  team,
+});
 
 const teamsOf = (placed: readonly Placed[], director: string | undefined): InboxItem[] => {
   const known = new Set(placed.map(({ row }) => row.session));
@@ -63,7 +72,10 @@ const teamsOf = (placed: readonly Placed[], director: string | undefined): Inbox
   const withTeam = (one: Placed): InboxItem => {
     shown.add(one.row.session);
     const team = (members.get(one.row.session) ?? []).filter(({ row }) => !shown.has(row.session));
-    return { row: one.row, standing: one.standing, team: team.map((member) => withTeam(member)) };
+    return item(
+      one,
+      team.map((member) => withTeam(member)),
+    );
   };
   const items = heads.map((head) => withTeam(head));
   // What is left reports to itself in a circle, which only a mistake can bring about.
@@ -77,7 +89,13 @@ export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): I
   const placed = sessions
     .map((row): Placed => {
       const now = standing(row, options);
-      const own = { row, standing: now, put: now, since: sinceOf(row) };
+      const own = {
+        row,
+        standing: now,
+        put: now,
+        since: sinceOf(row),
+        canPutAway: canPutAway(row, options),
+      };
       return hold?.session === row.session
         ? { ...own, put: hold.standing, since: hold.since }
         : own;
@@ -88,9 +106,9 @@ export const inbox = (sessions: readonly SessionRow[], options: InboxOptions): I
   const items = [
     ...teamsOf(
       placed.filter((one) => !isSettled(one)),
-      director,
+      director ?? undefined,
     ),
-    ...placed.filter((one) => isSettled(one)).map((one) => alone(one)),
+    ...placed.filter((one) => isSettled(one)).map((one) => item(one, [])),
   ];
   const of = (name: GroupName): InboxItem[] =>
     items.filter(({ row }) => groupOf(puts.get(row.session) ?? 'finished') === name);

@@ -1,5 +1,6 @@
 import type { SessionRow } from '@flux/protocol';
 
+import { mayBeDirector } from './may-be-director.ts';
 import { placeHolds } from './place-holds.ts';
 
 // Where a session stands in the inbox (4-session-life, 2.3). `starting`: its box has not said yet.
@@ -18,9 +19,9 @@ export interface Judge {
   now: number;
   // Days, as the setting has it.
   settleAfter: number | 'off';
-  // The Director's session, if it is known.
-  director?: string | undefined;
-  // Those that others report to. While the Director is not known, it may be any of them.
+  // The Director's session. `null`: there is none. Missing while that is not known.
+  director?: string | null | undefined;
+  // Those that others report to, as the box gives it: `director` for the Director.
   leads: ReadonlySet<string>;
 }
 
@@ -31,8 +32,9 @@ const needsYou = ({ state }: SessionRow): boolean => state?.run === 'needs_you';
 const isUnseen = ({ seen, state }: SessionRow): boolean =>
   state?.turn !== undefined && state.turn !== null && state.turn.id !== seen;
 
-const isQuiet = (row: SessionRow, { now, settleAfter, director, leads }: Judge): boolean => {
-  if (settleAfter === 'off' || (director === undefined && leads.has(row.session))) return false;
+const isQuiet = (row: SessionRow, judge: Judge): boolean => {
+  const { now, settleAfter } = judge;
+  if (settleAfter === 'off' || mayBeDirector(row, judge)) return false;
   if ((row.reportsTo ?? undefined) !== undefined || needsYou(row) || isUnseen(row)) return false;
   if (row.queued > 0 || (row.state?.background ?? []).length > 0) return false;
   // One that was brought back stays for as long as one in which something happened.
