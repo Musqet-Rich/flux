@@ -1,6 +1,6 @@
 # Flux V3: architecture
 
-How the parts fit. The six documents in [`design/`](design/) say how each works and why; where this page and they differ, they win. Slice S1 adds them.
+How the parts fit. The six documents in [`design/`](design/) say how each works and why; where this page and they differ, they win.
 
 ## Parts
 

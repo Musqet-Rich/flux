@@ -1,0 +1,262 @@
+# 3. Security
+
+Status: settled design, 28 December 2026. Marked points are still untested where the mark says so. Marks: **[proved]** tested here, **[V2]** read in V2's code or records, **[docs]** read in a product's documentation, **[assumed]** none of these.
+
+## 1. What this settles
+
+**A full box is fully trusted. If one is taken over, treat every full box as taken over,** because each can run code on all the others. Nothing here tries to limit a full box while it is a member. What must hold is:
+
+- **(a)** a limited member cannot harm or read other boxes. An account that is signed in on it is only as safe as that box (3.4);
+- **(b)** a removed member gets nothing new and gives no orders, also not to a box that was asleep;
+- **(c)** the relay cannot read or forge messages;
+- **(d)** a stranger cannot join.
+
+V2's encryption stays. Full boxes and apps share a plain member list, with no signatures. One command at one full box's terminal is enough to get back in.
+
+## 2. Records and states
+
+### 2.1 Members
+
+| Type               | Is                                               | May                                                                                 |
+| ------------------ | ------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| **App**            | one browser profile on one device                | everything                                                                          |
+| **Full member**    | a box                                            | everything: hold all logs, command any box, change settings, add and remove members |
+| **Limited member** | a box that runs code we do not trust, such as CI | run sessions it is told to run, and report on them                                  |
+
+A member added with two types counts as the less powerful one. A type a box does not know counts as Limited. **(a)** To change a type, remove and add again.
+
+### 2.2 Keys
+
+| Key                        | Held by                         | For                                                              |
+| -------------------------- | ------------------------------- | ---------------------------------------------------------------- |
+| X25519, permanent          | every box and app               | proving who it is **[V2]**                                       |
+| X25519, one per connection | both ends, in memory            | old recordings stay unreadable if a permanent key leaks **[V2]** |
+| Push key                   | full boxes, in an entry         | notifications                                                    |
+| Release keys               | offline; public halves in fluxd | checking updates **[V2: ADR 0022]**                              |
+
+A member's id is the first 22 characters of the base64url SHA-256 of its permanent key. A box's id is also its room at the relay.
+
+### 2.3 The encrypted channel
+
+As in V2, section 3 of its protocol document: both permanent and both one-time keys and a hash of both opening messages go into HKDF-SHA-256, giving one AES-256-GCM key per direction. The nonce is a counter. Compression comes before encryption.
+
+| Change                                                                   | Needed for                                                                                        |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Label `flux-v3`                                                          | None of the four; keeps V2 and V3 apart                                                           |
+| A frame must carry exactly the next counter, or the connection is closed | (c): in V2 the relay could drop single frames unnoticed                                           |
+| The host proves its key to the relay (2-messages-versions, 2.2)          | (a), (b): else such a member could take a sleeping box's room                                     |
+| Between boxes, plain `ws://` on direct routes                            | None: a private address has no certificate. Someone on that network sees what the relay would see |
+| Apps' private keys can be used but not copied out                        | (d)                                                                                               |
+
+A box answers only members, and tells a removed one that it was removed. A stranger gets no answer unless pairing is open, as in V2. **(d)**
+
+### 2.4 Member records
+
+Each box and app keeps its own list, outside the log:
+
+| Record   | Fields                                                       |
+| -------- | ------------------------------------------------------------ |
+| `add`    | id, type, public key, time, and **added through**: which box |
+| `remove` | id, time                                                     |
+
+1. Both are taken from apps and full boxes, never from a limited member. **(a)**
+2. **A `remove` is final and wins over every `add` of that id, in any order.** One that comes back has a new key and id. So any two lists merge to one answer. **(b)**
+3. The whole lists are exchanged first on every connection. A new record goes out at once. Apps carry them too, until each box has them. **(b)**
+4. Records are kept and passed on as the exact text received, and what a box does not know is ignored.
+5. A limited member is given only the full boxes and what was removed. It serves nobody else. **(a)**
+
+**During the wait** (1-log, 3.2) a box exchanges only records. A removed box can stand at the door and would often be first. **(b)** When the wait ends, there is one rule, applied once:
+
+> **Whoever is named as removed, by anyone, is not served, and nothing it brought is taken. Whoever nobody names is believed.**
+
+- Someone named, but not by a member that is believed, is **in dispute** and is told "refused, see (box)". That box's page and terminal show who named whom.
+- **Only `fluxd members remove` at that box settles it.** It counts above everything, and frees those whom only the removed one had named. At a limited member the command settles only that box's own dispute.
+- A `remove` from a member nobody has named counts at any time, but frees nobody, as that member may have been lied to.
+- Until it is settled it is stored, also when the box sleeps again. Otherwise a thief would win by being alone there at the next wake.
+
+_Example._ T was removed while B slept. A tells B so. T says that A was removed, and brings a machine of its own. B serves neither, and takes nothing from either. If C, whom nobody names, also says that T was removed, T is out for good at once, but A stays refused until `fluxd members remove T` is run at B. A's entries still reach B through C.
+
+**What an app does with a removal it heard from only one box:** it asks the operator before it believes it or passes it on. **Until that is answered, the app uses neither the box named nor anything it brought.**
+
+**New members are shown.** Every app shows each member it newly learns of, whenever that is: "New member U, added through X. Keep or remove?" **An app that has just been paired shows the whole list once, in the same way.** **If its only "added through" is a removed member, no box serves U until this is answered.** Keep writes a new `add` through the connected box. **(b)**
+
+**Tried on a model, not in code** (a small script, not kept in this repository): 3 honest members, 2 thieves, every false removal, every choice of who arrives during the wait. That nobody named is served follows from the rule and needs no test. What the model found:
+
+- **Honest boxes are often refused** when thieves lie: at least one in 1,548 of 1,792 cases, even if all honest members know of the removals. These count every lie equally, so they are not likelihoods.
+- **A thief that nobody in the wait knows of can have honest members removed for good,** also with honest ones there: 31,059 of 114,688 cases in which they know different removals.
+- A member that was lied to earlier can do the same: 3,888 of 21,504.
+- If the one who knows comes after the wait, the thief is served until then, or longer if it lied.
+
+_Not in the model:_ false `add` records, apps, limited members, and all that follows the wait.
+
+### 2.5 The relay, treated as hostile
+
+**As the carrier of messages**
+
+| It can                                                                  | Effect                                                                                                          |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| See addresses, times, sizes and public keys                             | It knows how many boxes and apps there are, and when and how much they are used. Not content, names or sessions |
+| Refuse to serve                                                         | The phone is cut off. Boxes that reach each other directly go on                                                |
+| Drop, repeat, change or reorder frames, or send them to the wrong guest | The connection closes and is made again. Nothing wrong is accepted                                              |
+| Delay                                                                   | A connection is given up after 75 seconds of silence. Commands have an end time                                 |
+| Keep one box apart from the others                                      | It may miss a removal (section 4)                                                                               |
+
+**As the server of the app's code.** Whoever controls it can serve a changed app that reads everything and acts as the operator. **Encryption does not help against that,** here or in any web app. So _the relay's operator must be trusted for the app, not for the messages._
+
+### 2.6 What each party holds if stolen or taken over
+
+| Party                                    | Can read                                                                                                                                                                                                                                                                  | Can do until removed                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Full box**, unlocked or its key copied | **Count every full box as taken over.** All messages of all sessions, including any secret typed into a chat. Settings, account names and email addresses, repo names. Its own details, worktrees, agents' logins and git keys. Files and details on boxes that are awake | **Run code on every other box**, and there copy that box's key, logins and git keys. Change settings, delete sessions (7 days to undo), add and remove members |
+| **Phone or browser**, unlocked           | Everything the app shows                                                                                                                                                                                                                                                  | Everything                                                                                                                                                     |
+| **Limited member**, wholly controlled    | Its own sessions, the settings it was sent, public keys of full boxes, its own logins and git keys                                                                                                                                                                        | Lie about its own sessions, or stop. Use the logins it holds, also outside Flux (3.4). Nothing on another box                                                  |
+
+- After removal a member gets nothing new. **What it has copied it keeps,** also a chat that is deleted later, since it does not hear of that. There is no remote wipe.
+- An agent runs as the same user as fluxd, so on a full box it can do whatever that box can.
+
+## 3. Flows
+
+### 3.1 Adding a member
+
+One flow for the first app, another device, another box, and after losing all apps.
+
+1. **Open.** Run `fluxd pair` at any full box's terminal, or tap "Add a device" or "Add a box" (Full or Limited) in an app, which asks the box it is connected to. That box makes a secret that works once, for 10 minutes; three wrong tries end it **[V2]**. **(d)**
+2. **Show.** A QR code for a device, or a line for the new machine's terminal, `fluxd join <link>`. Both are `https://<relay>/#<box public key>.<secret>`. The part after `#` never reaches a server's logs. **(c), (d)**
+3. **Prove.** The new member connects to that box and sends its keys and name, with an HMAC over both sides' keys made with the secret **[V2]**. **(c), (d)**
+4. **Approve.** The new member's screen and the one from step 1 show the same six digits, made from the new member's keys. The operator compares them and approves. **(d)**: otherwise whoever scans the code first is in, with every power.
+5. The box writes the `add`, tells the others, and gives the new member the list. A box then joins the log (1-log, 3.8).
+
+If it fails here: before 5 nothing is stored. After it, the new member connects again and is known by its key.
+
+### 3.2 Getting back in
+
+- **All apps lost:** `fluxd pair` at one full box's terminal.
+- **Two apps removed each other:** both are out. The same command.
+- **A thief is removing the operator's apps and boxes:** `fluxd members remove <the thief's>` at one full box, then `fluxd pair` there. Honest boxes now held as removed join again and keep their log, history and worktrees (1-log, 3.8).
+
+### 3.3 Removing a member, and a lost box
+
+1. In the app: Remove, or `fluxd members remove` at a full box's terminal. **It is always done through another full box than the one being removed,** because what is kept is written there. If none can be reached, the app stops using that box at once, says "not removed yet", and finishes the removal, list included, with the first other full box it reaches. If there is no other full box, there is nothing to remove it from: start a new network on another box, and let a limited member join it with `fluxd join --fresh`. To replace a box that still works, add the new one first. The operator says whether the member was lost, and since when.
+2. The app lists **all** members, newest first, each with what it was added through and when this box first heard of it. **`fluxd members remove` shows the same list and asks the same question, and keeps what is not chosen.** **(b)**
+   - **Only members first heard of since the loss are ticked. The app in hand and the box it is connected to never are,** nor the box at whose terminal it is run.
+   - "First heard of" is when the connected box first received the record, not the record's own time, which a thief can write. What a box got on joining counts as older.
+   - What is ticked is removed too. **What is left unticked is kept.** If it was added only through the removed member, it gets its new `add` (2.4) in the same step.
+3. Each box that hears of it, at once: closes connections to that member, takes nothing more from it, and starts none of its commands (1-log, 3.8). "3 of 4 boxes know" stays on screen until all do.
+4. The removed member is told so and shows it. It stops nothing by itself.
+5. The connected box makes a new push key. The app doing the removal signs up at once, every other one when next opened. After a removal at a terminal, that prints "open Flux on each device". **Until then only the removed box can write to that one's lock screen** (section 4). **(b)**
+
+**After a theft** the app says that removal does not undo what was done before it, and shows what is left to do:
+
+- **boxes on which that member ran something** in the last 30 days, or since it was lost. Code may still run there and keys may be copied. Remove them and add them again with `--fresh`;
+- **settings changed, sessions deleted and sessions taken over in its logs** since then, also ones that arrive later, each with a way back;
+- sign that machine out of each agent account (names shown), remove its git keys, change secrets that were typed into chats;
+- take over its sessions (not those of a limited member).
+
+### 3.4 Settings in a repo that steal the account
+
+**Threat.** A repo's own `.claude/settings.json`, and so any pull request, can send the account's token to any address or put in another key, as soon as a session starts there. Nothing asks first **[proved on a stand-in]**.
+
+**The guard,** on every box, is in 5-accounts, 3.6.
+
+**What is left:**
+
+- The guard is not proved for an API account, nor tested with the normal browser sign-in.
+- **Hooks and MCP servers in the repo still run commands,** as the user, and can read that box's logins. So code that is not trusted, such as that of pull requests, belongs on limited members only, with a git key that can do no more than their work needs.
+- **Any account can be added to a limited member, and each one there is a login that such code can take.** The app advises keeping few and says why (5-accounts, 3.1). It never blocks. A login that was taken works outside Flux, past any limit set in Flux, until it is signed out or its key is withdrawn at Anthropic. It can use up an account that other boxes share, so that their work stops too, and an API key costs money up to the limit in the Anthropic Console. Nothing in (a) to (d) depends on how many accounts there are.
+
+### 3.5 How a limited member is held to its limits
+
+Full boxes enforce all of it.
+
+**What it is given** (`give`, 2-messages-versions, 2.4): commands for it with their attachments; its own lost entries; the list of full boxes **and what was removed**; names, limits **and this month's spending by other boxes** of the accounts it holds; that one of its sessions was deleted or brought back; the marks `place` and `seen` of its own sessions, without which it could not tell that one is settled; settings for it by name, and the shared settings marked with an asterisk in 4-session-life, 3.8. Model, effort and agent instructions are among them, since it runs agents on its own box; notifications and theme are not. Changes follow at once. Never an unmarked setting, a log, the session list, or anything else about another box.
+
+**What it may send:** answers, and entries of its own logs. If it sends a request, the connection is closed.
+
+**What counts in its logs.** Everything else is stored and has no effect:
+
+| Kind                                                                                                           | Only if                                                                                                                                                            |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `box.info`, `account.state`, `account.using`                                                                   | about itself. They act on itself only                                                                                                                              |
+| `command.result`                                                                                               | the command was for it                                                                                                                                             |
+| `session.created`, `session.state`, `queue`, `msg.user`, `msg.agent`, `turn.ended`, `note`, `visual`, `report` | the session's id starts with its box id. Each count and cost in `usage` counts only if it is not below zero and the account is one the operator chose for that box |
+
+All of this serves (a). So it cannot claim another session, take part in ownership, delete, or change a setting.
+
+1. **Sessions never move to or from it and cannot be taken over from it,** also after its removal. An attacker may have written their history, and an agent would take it for its own past.
+2. **None of its words go into an agent's prompt by themselves.** They could steer the Director, which can command every box. A wake is built only from:
+   - fixed words: a report's kind and needs, a result's state and a code from the known list;
+   - the title and "reports to" from the **manager's own command** that opened the session. A session that no such command opened reports to nobody;
+   - account names from the shared `account` entries. An unknown one is "an account".
+
+   A manager that reads its text on purpose gets it marked as untrusted.
+
+3. At most 50 new logs and 100 MB of entries a day. Above that, full boxes stop copying from it and say so. Otherwise it could fill every box's disk, or make the list of logs that boxes exchange endless.
+4. Its stamps raise nobody's.
+
+### 3.6 Who may ask for what
+
+| Asked by                                              | Allowed                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| App                                                   | everything                                                                                                    |
+| Session on a full box                                 | its Flux tools as 4 and 6 define them: on any box if it is the Director, on its own team if a Lead            |
+| Session on a limited member                           | reporting, and the tools that act only on itself: `flux_worktree`, `flux_pr`, `flux_choices`, `flux_show`     |
+| Only an app (members also from a full box's terminal) | members, the Director (`setting/director`), taking over a session, deleting one, updating a box, API accounts |
+
+The accepting box fills in who asked, and other full boxes believe it. Between full boxes this guards only against agents' mistakes.
+
+### 3.7 Visuals in the chat
+
+A `visual` entry is an agent's page of at most 200 KB, with a text version.
+
+1. The app puts it in a frame inside a frame. The outer is a fixed page whose policy allows nothing to be loaded and no other page to be opened. The inner holds the agent's page with `sandbox="allow-scripts"` only: no access to the app, its storage or keys, no pop-ups or forms. Images and fonts must be in the page.
+2. Two messages from it are accepted: its height, within a range, and a choice of up to 2,000 characters. A choice fills the message box and never sends.
+3. It has a border and the label "Made by the agent". One from a limited member loads only on tap.
+
+Why two frames: a page can send data out by going to another address. Only the policy of the page around it should stop that **[assumed]**, and the app's own must allow `https:` frames for the Preview tab **[V2: ADR 0044]**. To be tested in three browsers, with WebRTC and early name lookups, before visuals ship.
+
+**Messages** are Markdown, with no HTML and no pictures from the internet.
+
+### 3.8 Notifications
+
+A full box sends straight to the browser maker's push service, encrypted for that phone **[V2: ADR 0013]**. **The session's owner sends,** or the box whose account it is about. Another full box sends only for a limited member, which has no push key, or for something about a box that is away, including what that box wrote in its last minute before it went. Nobody sends about a turn already seen, or about anything more than 10 minutes old that it learnt while catching up, except a limited member's session that is still in Needs you. The rings of 6-director, 3.5 and 3.7 have their own rule. What several may send carries one tag, so the phone shows one: session and turn, a waiting report's id, or an account and its reset time. The push service sees when, not what.
+
+### 3.9 The public demo
+
+`demo.fluxagent.me` is the app built with the pretend fluxd (2-messages-versions, 2.3): plain files on an address of their own.
+
+| Must hold                          | Enforced by                                                                                                                                                                                                                                         |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| It cannot reach a real box         | **Left out:** nothing from the real side of the seam is in the build. The release fails if the list of files that went in names any of it. **Blocked:** `connect-src 'none'`, in the page as well as from the server                                |
+| What is typed stays in the browser | The same, with `form-action 'none'`, pictures and frames only from the page itself, and no Preview tab, notifications, service worker or statistics                                                                                                 |
+| The data is made up                | Written by hand, with names from a fixed list. No tool exports real data. A check fails on addresses outside `example.com`, home folder paths and anything shaped like a key. **No check finds every real detail, so a person reviews each change** |
+
+At each release a check clicks through the demo. It fails if anything but the page's own files is asked for, the page moves away, or a WebRTC connection is opened.
+
+## 4. Known limits
+
+| Limit                                                                                                                                                                                                            | How likely                  | Effect                                                                                                                                                                                                                                                                   | Why not fixed                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Whoever controls the app's address can serve a hostile app                                                                                                                                                       | Low if the operator runs it | Total                                                                                                                                                                                                                                                                    | Not possible in a browser. Said openly in the README                                                                                                  |
+| A stolen, unlocked full box is used before it is removed                                                                                                                                                         | Low                         | Every full box counts as taken over, and removal does not undo it (3.3)                                                                                                                                                                                                  | "Every box can command every box" is the design. Use Limited for anything exposed                                                                     |
+| **During the wait a box reaches only the thief's box before the others are back, or only members that have not heard.** One that is reconnecting at that moment counts as away. A hostile relay can arrange this | Low with one box always on  | It obeys the thief, who can take it over, and the others through it. If told that the honest ones are removed, it refuses them until `fluxd members remove` is run at its terminal. If the lie has already spread to other boxes, the honest box has to join again (3.2) | Needs a judge everybody trusts                                                                                                                        |
+| A removed box with a changed program waits at the door and names everyone                                                                                                                                        | Very low                    | Each box that wakes is safe but works alone until the operator settles it at its terminal                                                                                                                                                                                | Signed records would avoid it, for another kind of key and its rules                                                                                  |
+| An app that has not heard is opened while only the removed box is awake                                                                                                                                          | Rare                        | Messages sent then are read there. The screen says "only (T) is awake"                                                                                                                                                                                                   | Nobody else is there to say so                                                                                                                        |
+| A thief's box writes another box as "added through", or an app it brought in through a deceived box approves more or taps Keep for itself                                                                        | Very low                    | They are served until the operator answers "Keep or remove?". Every app shows them, and a Keep on one app does not take the question off the others                                                                                                                      | As the line on the wait                                                                                                                               |
+| A removed box keeps the old push key                                                                                                                                                                             | Rare                        | It can show false notifications on a device whose app has not been opened since; opening one leads to the real app. That device gets no real ones until then. After a removal at a terminal this holds for every device                                                  | Only that app can sign up again                                                                                                                       |
+| A stolen, unlocked phone or box removes the operator's apps first                                                                                                                                                | Low                         | 3.2                                                                                                                                                                                                                                                                      | Equal rights cannot be told apart                                                                                                                     |
+| Text from a limited member, such as a pull request, persuades the Director after it chose to read it                                                                                                             | Low                         | Severe                                                                                                                                                                                                                                                                   | Marking it as untrusted helps but does not guarantee                                                                                                  |
+| If two members approved minutes apart are the only ones awake, they do not know each other yet                                                                                                                   | Occasional                  | They connect once an older member or the app has met both                                                                                                                                                                                                                | Letting strangers bring their own proof opens a door for removed ones                                                                                 |
+| A box that is offline but not asleep reaches a removed limited member a moment before it hears of the removal                                                                                                    | Very rare                   | It may give it one waiting command or setting. A limited member cannot give orders                                                                                                                                                                                       | A wait on every connection of a limited member would cost more                                                                                        |
+| A limited member overstates its cost, on an account that others use too                                                                                                                                          | Rare                        | That account reaches its monthly limit early, on every box                                                                                                                                                                                                               | Give it accounts of its own                                                                                                                           |
+| Untrusted code on a limited member takes the logins there                                                                                                                                                        | Real if it runs such code   | Every account signed in there can be used, and used up, by someone else until it is signed out                                                                                                                                                                           | An agent must be able to use its login, so anything that runs as the same user can too. Few accounts, and ones that no other box needs, keep it small |
+| A limited member names a private address in `box.info`, and full boxes try it                                                                                                                                    | Rare                        | A failed handshake                                                                                                                                                                                                                                                       | Tiny                                                                                                                                                  |
+| Compressed size hints at content; a visual can keep the processor busy                                                                                                                                           | Low                         | "A big diff"; the app stutters                                                                                                                                                                                                                                           | Accepted in V2; browsers give no limit                                                                                                                |
+
+## 5. Left out on purpose
+
+- Signatures on member records, a chain of trust from the first app, a state for boxes that disagree for good. Their main use was to limit a full box that is still a member. The price is in section 4.
+- Remote wipe, encrypted logs (the disk's encryption does that; accepted on 28 December), a password on the app, finer rights than Full and Limited, approvals that run out.
+
+## 6. Open questions for the operator
+
+None. Two things to know: losing every device means one command at one full box's terminal; and keep one full box always on, because a limited member cannot be reached while every full box sleeps, and because an awake full box tells waking ones about removals.
