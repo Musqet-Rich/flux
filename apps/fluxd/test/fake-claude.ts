@@ -65,7 +65,31 @@ const acts: Record<string, (text: string) => void> = {
   },
 };
 
+interface Line {
+  readonly act: string;
+  readonly text: string;
+  readonly type?: string;
+  readonly uuid?: string;
+  readonly request_id?: string;
+}
+
+// The least of what the real one does, for the tests that run it as a session.
+const session = args.find((arg) => /^--(?:session-id|resume)=/u.test(arg))?.replace(/^.*?=/u, '');
+const asSession = ({ type, uuid, request_id }: Line): void => {
+  if (process.env['FAKE_SILENT'] !== undefined) return;
+  if (type === 'control_request') {
+    const subtype = process.env['FAKE_ANSWER'] ?? 'success';
+    say({ type: 'control_response', response: { subtype, request_id, response: {} } });
+  }
+  if (type === 'user') {
+    say({ type: 'command_lifecycle', command_uuid: uuid, state: 'started' });
+    say({ type: 'system', subtype: 'init', session_id: session, model: 'large' });
+    say({ type: 'result', is_error: false });
+  }
+};
+
 createInterface({ input: process.stdin }).on('line', (line) => {
-  const { act, text } = JSON.parse(line) as { act: string; text: string };
-  acts[act]?.(text);
+  const read = JSON.parse(line) as Line;
+  acts[read.act]?.(read.text);
+  asSession(read);
 });
