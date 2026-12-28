@@ -1,0 +1,69 @@
+import { limits } from '@flux/protocol';
+import { getRequestListener } from '@hono/node-server';
+import { once } from 'node:events';
+import type { Server } from 'node:http';
+import { createServer } from 'node:http';
+import { WebSocketServer } from 'ws';
+
+import { createRelayApp } from './create-relay-app.ts';
+import type { AskHost } from './ask-host.ts';
+import { onUpgrade } from './on-upgrade.ts';
+import type { RelayNumbers } from './relay-numbers.ts';
+import { relayNumbers } from './relay-numbers.ts';
+
+export interface RelayServerOptions {
+  askHost: AskHost;
+  // Believe X-Forwarded-For. Only behind a reverse proxy.
+  trustProxy: boolean;
+  // For tests.
+  numbers?: Partial<RelayNumbers>;
+}
+
+export interface RelayServer {
+  // Gives the port, which matters when it is asked for 0.
+  listen: (port: number) => Promise<number>;
+  close: () => Promise<void>;
+}
+
+const loopback = '127.0.0.1';
+
+const stop = async (server: Server, sockets: WebSocketServer, goodbyeMs: number): Promise<void> => {
+  const closed = once(server, 'close');
+  // Neither takes anybody new from here on.
+  server.close();
+  sockets.close();
+  for (const socket of sockets.clients) {
+    socket.close(1001, 'relay_stopping');
+  }
+  const late = setTimeout(() => {
+    for (const socket of sockets.clients) socket.terminate();
+    server.closeAllConnections();
+  }, goodbyeMs);
+  await closed;
+  clearTimeout(late);
+};
+
+// The relay: plain HTTP, and a WebSocket at each room's path. It writes nothing to any log about
+// rooms, keys, frames or addresses, not even when something fails.
+export const createRelayServer = (options: RelayServerOptions): RelayServer => {
+  const numbers = { ...relayNumbers, ...options.numbers };
+  const respond = getRequestListener(createRelayApp().fetch);
+  const server = createServer((request, response) => {
+    void respond(request, response);
+  });
+  const sockets = new WebSocketServer({
+    noServer: true,
+    // Four bytes more than a frame, for the guest number that a host puts before it.
+    maxPayload: limits.frame + 4,
+  });
+  server.on('upgrade', onUpgrade(sockets, { ...options, numbers }));
+
+  const listen = async (port: number): Promise<number> => {
+    server.listen(port, loopback);
+    await once(server, 'listening');
+    const bound = server.address();
+    return typeof bound === 'object' && bound !== null ? bound.port : port;
+  };
+
+  return { listen, close: () => stop(server, sockets, numbers.goodbyeMs) };
+};

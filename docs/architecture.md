@@ -46,4 +46,6 @@ Its folder `src/secure/` holds everything that uses a key, on WebCrypto alone, s
 
 The three apps have one small file each, with its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
 
+In the relay, `create-relay-server.ts` is the whole of it on a port of 127.0.0.1, and its tests run that. `relay-connection.ts` takes one connection from its join to its end, `relay-room.ts` says who gets what, and `relay-numbers.ts` holds the limits. How a host proves its key is passed in. The program does not start it yet: it still answers only `/healthz`, until the proof in `packages/protocol` is there.
+
 In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
