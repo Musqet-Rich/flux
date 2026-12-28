@@ -1,29 +1,30 @@
 # 5. Accounts
 
-Status: settled design, 28 December 2026. Marked points are still untested where the mark says so. Marks: **[proved]** tested (P1, P2, P4 and P7 to P9; "on a stand-in" means with made-up tokens and a pretend server), **[docs]** read in Anthropic's documentation, **[V2]** read in V2's code, **[assumed]** none of these.
+Status: settled design, 28 December 2026. Marked points are still untested where the mark says so. Marks: **[proved]** tested (P1, P2, P4, P7 to P9 and P12 to P15; "on a stand-in" means with made-up tokens and a pretend server), **[docs]** read in Anthropic's documentation, **[V2]** read in V2's code, **[assumed]** none of these.
 
 ## 1. What this settles
 
-1. Each box keeps one login folder per account and asks Claude who is signed in there. Flux never reads a login.
+1. Each box keeps one login folder per account and asks Claude who is signed in there. The person signs in through Claude's own login, in a terminal on the box. Flux never collects, reads, stores, shows or passes on a sign-in or a key.
 2. The operator picks **current** and **next** for each box. What the box is **using** is the box's own state, so an automatic switch never overwrites a choice.
 3. When an account runs out in the middle of a turn, the box switches once and every stopped session carries on by itself. If nothing is usable, work waits and starts again at the reset.
 4. API accounts cost money, so nothing uses one unless the operator picked it for that box, and the box goes back from it by itself unless told not to. A limit stops new work.
-5. Neither the environment nor a repo's settings can swap the account or send its token elsewhere.
+5. A key, token, server address or cloud switch found in the environment or in settings is shown, with who pays, and used only if the person says so. Flux never starts silently on a paid key.
 
 This covers Claude. Pi keeps its own sign-in, and its sessions show no account.
 
 ## 2. Records and states
 
-| Entry (all values; 1-log)                                                      | Written by   | Fields                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account`, one per account                                                     | any full box | id, name (the email until changed), type, monthly limit in dollars (API only, or none)                                                                                                                                                                                                                                                                                                                      |
-| `setting/box/<box>/current`, `.../next`, `.../go-back`, `.../go-back-from-api` | any full box | four settings: an account; an account or none; on or off; on or off. **Go back when it resets** is on for limited members and off for full boxes until someone changes it. Not written means the default for this kind of box. **Go back from API** is on for every box until someone changes it. `next` not written, or `null`, means none; `current` not written, or `null`, means "No current set" below |
-| `account.state`, one per account and box                                       | that box     | signed in or out; confirmed by Claude or stated by the operator; 5-hour and weekly percentages; out until; when read                                                                                                                                                                                                                                                                                        |
-| `account.using`, one per box                                                   | that box     | account                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Entry (all values; 1-log)                                                      | Written by                    | Fields                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `account`, one per account                                                     | any full box                  | id, name (the email until changed), type, monthly limit in dollars (API only, or none)                                                                                                                                                                                                                                                                                                                      |
+| `setting/box/<box>/current`, `.../next`, `.../go-back`, `.../go-back-from-api` | any full box                  | four settings: an account; an account or none; on or off; on or off. **Go back when it resets** is on for limited members and off for full boxes until someone changes it. Not written means the default for this kind of box. **Go back from API** is on for every box until someone changes it. `next` not written, or `null`, means none; `current` not written, or `null`, means "No current set" below |
+| `account.state`, one per account and box                                       | that box                      | signed in or out; when the sign-in ends, or `null` if it has no end (3.1); 5-hour and weekly percentages; out until; when read                                                                                                                                                                                                                                                                              |
+| `account.using`, one per box                                                   | that box                      | account                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `setting/box/<box>/sign-in/<id>`, one per sign-in found                        | any full box, for an app only | the answer, `use` or `picked` (3.6); the name found; the place; for a server address its scheme, host and port, whether it has a path, and a hash of the whole. Not written, or `null`, means ask. `<id>` is a hash of the name and the place                                                                                                                                                               |
 
-The first two rows are the operator's choices. The four settings are apart so that changing one of the others does not count as picking current again. The Director may change a box's current and next, but only between subscriptions. The last two are facts the box writes about itself: after a check, at fluxd start, when a login fails, when it runs out (`out until` at once), and when a percentage has moved, every 15 minutes at most.
+The first two rows and the last are the operator's choices. The four settings are apart so that changing one of the others does not count as picking current again. The Director may change a box's current and next, but only between subscriptions. `account.state` and `account.using` are facts the box writes about itself: after a check, at fluxd start, when a login fails, when it runs out (`out until` at once), and when a percentage has moved, every 15 minutes at most.
 
-**The id** is Claude's `orgId`, the email and the type (subscription or API) together. A team shares one `orgId`, and one email can be in several organisations. `claude auth status` gives all three without giving out the login **[proved on one box]**. That `orgId` is the same on two boxes is **[assumed]**.
+**The id** is Claude's `orgId`, the email and the type (subscription or API) together. A team shares one `orgId`, and one email can be in several organisations. `claude auth status` gives all three, for an API account too, without giving out the login **[proved on one box; API on a stand-in]**. An account made from a key that was found (3.6) has no such id, so its id is a hash of the box, the name and the place. Who pays follows from the name of what was found; for a name the app does not know it says "not known who pays". That `orgId` is the same on two boxes is **[assumed]**.
 
 **`out until`** is set when an account is refused and stands until that time. Other readings change only the percentages, because each speaks of one limit out of several. Only one thing overrides it: once the operator picks that account again on a box, an `out until` written before the pick no longer counts on that box. A new refusal does.
 
@@ -36,9 +37,9 @@ A box that joins adds an `account` entry for each account the network lacks. For
 **On disk, on each box:**
 
 - The first account is Claude Code's normal folder, as it is. Each further one has its own, passed as `CLAUDE_CONFIG_DIR` **[docs]**.
-- In it, `projects/`, settings, CLAUDE.md, skills, agents, commands and plugins are links to the normal folder. So there is one history per session, whichever account runs it **[proved for `projects/`; assumed for the rest]**. Because the folders are linked, a Claude started by hand in any of them can delete old histories for all of them **[proved]**; 4-session-life, 3.2 says what fluxd does about it.
+- In it, `projects/`, `settings.json`, `CLAUDE.md`, `skills/`, `agents/`, `commands/`, `plugins/`, `rules/` and `output-styles/` are links to the normal folder. So there is one history per session, whichever account runs it, and the person's own rules and tools are there too **[proved]**. Flux makes an empty `plugins/` in the normal folder if there is none, or adding a plugin source fails **[proved]**. The others may be missing: the link finds them once they exist. Because the folders are linked, a Claude started by hand in any of them can delete old histories for all of them **[proved]**; 4-session-life, 3.2 says what fluxd does about it.
 - MCP servers the operator added sit in a file that also holds sign-in details, so it is not linked. Flux passes those servers when it starts the agent.
-- For a `setup-token` or an API key, one **login file** in that folder, readable only by that user. The operator puts the value in; Flux's code never reads it.
+- The sign-in itself is where Claude puts it: the keychain on a Mac, or a file in that folder that only that user can read.
 
 ## 3. Flows
 
@@ -48,15 +49,17 @@ A box that joins adds an `account` entry for each account the network lacks. For
 
 The operator runs these in a terminal on that box. The app shows the lines and waits for the check.
 
-1. `flux account add <email>` (`--api` for API) makes the folder and links. For a subscription, with a browser, it then runs Claude's own `claude auth login`.
-2. Without a browser it runs Claude's own `claude setup-token` instead, then opens the login file in the operator's editor to paste the result. API always uses a key: it opens the same file for that.
+1. `flux account add <email>` (`--api` for API) makes the folder and links, and prints the command for step 2.
+2. The operator runs it: `claude auth login` for a subscription, `claude auth login --console` for API, with `CLAUDE_CONFIG_DIR` set to that folder. For API, Claude makes the key in the Console and keeps it itself. Two subscriptions and two API accounts side by side each used their own **[proved on a stand-in]**.
 3. `flux account check <email>` runs `claude auth status` in that folder, and fluxd writes `account.state`.
 
-If it fails here: nothing is offered in the app until `account.state` says signed in, and any step can be run again. At 3, a different email from the one named is refused, with both shown.
+**Without a browser on the box** it is the same command. Claude prints an address. The operator opens it on any device, signs in, and pastes the whole code back into the same terminal **[proved on a stand-in]**. Flux sees neither.
 
-**When Claude does not say who it is.** With a made-up `setup-token` neither email nor `orgId` appears **[proved]**; a real one is the operator's test. An API key is treated the same. Then the operator says which account it is: one Flux already knows, or a new email. The app marks it "as you told us". If the real token does show them, it is confirmed and nothing else changes.
+**On a Mac over ssh** the keychain is locked. For API the operator unlocks it first (`security unlock-keychain`), or Claude makes the key, cannot save it, and leaves it over in the Console **[proved on a stand-in]**. The app says so beside the command. It never suggests `/login` inside Claude: one of its ways keeps the sign-in outside the folder and signs the subscription out **[read, not tested]**.
 
-**How the login file is used.** For a `setup-token`, a one-line launcher loads the file and becomes Claude. For an API key, Claude's own `apiKeyHelper`, set by Flux, reads the file. The value never enters fluxd, a log or a message.
+If it fails here: nothing is offered in the app until `account.state` says signed in, and any step can be run again. At 3, an email or type other than the one asked for is refused, with both shown.
+
+**When a sign-in ends.** Claude tells the end date from the moment of signing in, in `claude auth status` and on every result **[proved on a stand-in]**. The real end can be up to 3 days earlier **[read, not tested]**, so `account.state` holds that earlier date. Using Claude does not move it; only a new sign-in does **[read, not tested]**. The operator gets a notice 7 days before it, then one a day, with the command to run. A Console key has no end. After the end the account is signed out, as in 3.3.
 
 ### 3.2 Changing account by choice
 
@@ -66,11 +69,13 @@ If it fails here: nothing is offered in the app until `account.state` says signe
 
 A sleeping box changes when it wakes. If the restart fails, the turn ends `failed`.
 
-Carrying on under a second token with the full history is **[proved on a stand-in]**. Under a second real account it is **not proved**: that is P3, and needs the operator. Claude may refuse without `--allow-account-switch` **[docs]**, so Flux passes it. If P3 fails, a session that changes account starts a new agent with a written summary (as in 4-session-life, 3.7 step 5), and the rest stands.
+Carrying on under a second token with the full history is **[proved on a stand-in]**. Under a second real account it is **not proved**. Claude may refuse without `--allow-account-switch` **[docs]**, so Flux passes it. If that fails, a session that changes account starts a new agent with a written summary (as in 4-session-life, 3.7 step 5), and the rest stands.
 
 ### 3.3 Running out in the middle of a turn
 
 **The sign** is a `rate_limit_event` with status `rejected`, and a result with `is_error` **[proved on a stand-in]**. Never the result's `subtype`, which says success, and never the text. A billing error or failed sign-in is treated the same, without a reset. Overload, server errors and no network are not running out; see 3.4.
+
+A session on an account made from a found key (3.6) does step 1 only, then goes to Needs you with the question of 3.6. No other account is picked for it.
 
 1. The owner writes `turn.ended: out`. Work done so far stays in the chat and the history.
 2. The box writes `out until`: the reset time given, or 30 minutes from now. Never less than 5 minutes from now by its own clock, so a fast clock cannot make a loop. After a failed sign-in it writes "signed out".
@@ -79,7 +84,7 @@ Carrying on under a second token with the full history is **[proved on a stand-i
 5. **None is usable:** the stopped sessions become Waiting for account. New messages are queued.
 6. The operator gets one notice per account and reset time, however many boxes send it: "(Account) ran out. (Box) now uses (other)", or "Work on (box) stopped until 14:05".
 
-If fluxd dies here: after 1, restart sees `out` and does 2 and 3, looking at `account.using` first. After 3, it sees sessions ended `out` with a usable account and does 4.
+If fluxd dies here: after 1, restart sees `out` and does 2 and 3 (for a found key, the question), looking at `account.using` first. After 3, it sees sessions ended `out` with a usable account and does 4.
 
 ### 3.4 Resets, and going back
 
@@ -99,10 +104,10 @@ If fluxd dies here: after 1, restart sees `out` and does 2 and 3, looking at `ac
 
 ### 3.5 Usage, spend and the limit
 
-1. The SDK gives running totals per model, subagents included: the counts of 4-session-life, 2.1, and a cost that is an estimate and not a bill (`modelUsage` on a result, `model_usage` on the usage call) **[docs]**. A turn's `usage` is the growth of each since the last reading. Cache write 5m is the overall cache write count less the 1h ones, so writes with no lifetime reported are in it, as in Claude's own cost **[docs]**. The guess mark comes from the turn's own result, or from the reading that closes a cut turn, never from the first reading, which lacks `costBasis`. Fast mode shows only as `usage.speed` on each answer. **fluxd takes the first reading from the agent itself (the usage call) each time it starts one, before the first message.** At a clear nothing restarts, so fluxd sets the last reading to zero itself; the sign is a new session id.
+1. Claude gives running totals per model, subagents included: the counts of 4-session-life, 2.1, and a cost that is an estimate and not a bill (`modelUsage` on a result, `model_usage` on the usage call) **[docs]**. A turn's `usage` is the growth of each since the last reading. Cache write 5m is the overall cache write count less the 1h ones, so writes with no lifetime reported are in it, as in Claude's own cost **[docs]**. The guess mark comes from the turn's own result, or from the reading that closes a cut turn, never from the first reading, which lacks `costBasis`. Fast mode shows only as `usage.speed` on each answer. **fluxd takes the first reading from the agent itself (the usage call) each time it starts one, before the first message.** At a clear nothing restarts, so fluxd sets the last reading to zero itself; the sign is a new session id.
    A resumed agent goes back to the total saved when its process last ended normally, or to zero if it never did. The first reading shows that number, so growth is counted right in both cases **[proved on a stand-in, total cost and counts per model; not proved: real figures and prices, background subagents]**. A total below the last reading counts as nothing, since a crash can report zero **[docs]**.
-   Because the total is saved only at a normal end, fluxd ends agents with `close()` or SIGTERM, and uses SIGKILL only on one that does not stop. Before ending one in mid-turn it takes a reading and puts the growth on `turn.ended`.
-   The usage call is marked experimental. If it goes away: after a normal end, start from the last `result`; after a hard kill, from the total at the last normal end, or zero if there was none.
+   Because the total is saved only at a normal end, fluxd ends agents with SIGTERM, and uses SIGKILL only on one that does not stop. Exit code 143 is then normal, and the total is saved **[proved]**. It does not end them by closing their input, which does nothing while a background command runs **[proved]**. Before ending one in mid-turn it takes a reading and puts the growth on `turn.ended`.
+   The usage call is not documented. If it goes away: after a normal end, start from the last `result`; after a hard kill, from the total at the last normal end, or zero if there was none.
 2. **A turn's total** is, for each model, the agent's own cost where it had a real price (`costBasis` is not `unknown`), else our price list times the counts, else "price unknown", never 0. The agent's own cost is stored as given and never worked out again from the counts. **The split by kind** (fresh, cache read, cache write, output) is worked out from our list when it is shown, so a corrected price needs no change in the log. What is left between the split and the total, such as web searches, long prompts at another rate, fast mode or US-only processing, is shown as "other". On a subscription the figures say "at API prices".
 3. **Our price list** ships with each release. A price per model can be set in Settings. It fills in a missing price and the split, and never beats the agent's own total. Nothing is fetched at run time.
 4. Spend for the month is the sum of every box's `turn.ended` for that account, in calendar months, UTC. Every one counts, late or not, whoever owned the session. For a limited member's see 3-security, 3.5.
@@ -111,30 +116,64 @@ If fluxd dies here: after 1, restart sees `out` and does 2 and 3, looking at `ac
 
 The app says beside the limit that the firm one is set in the Anthropic Console.
 
-### 3.6 Stray keys, and settings in a repo
+### 3.6 Which sign-in will be used, and settings in a repo
 
-A key in the environment wins over the signed-in account without a word. So does a key or `apiKeyHelper` in a **repo's own** settings, and a repo can send the account's token to an address of its choice **[all proved on a stand-in]**.
+A key or token in the environment wins over the signed-in account without a word. So does a key, token or `apiKeyHelper` in a **repo's own** settings, and a repo can send the account's token to an address of its choice **[all proved on a stand-in]**. Flux does not blank these silently and does not block a way of signing in. It shows what was found, and the person chooses.
 
-**The guard:**
+**Looking.** Before a session's first turn, before every later one, and when the person taps "Look again", fluxd works out what Claude would use where the session runs:
 
-1. fluxd builds the agent's environment itself and drops every variable that chooses a login, address or provider: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR` and the cloud switches. Also `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which was shown to beat the command-line option **[proved]** and may beat the setting that Flux uses **[assumed]**, and the variables that turn compacting off (`DISABLE_COMPACT`, `DISABLE_AUTO_COMPACT`). Then it sets the folder. A line in the fluxd log names what was dropped, never a value.
-2. It passes settings that outrank the repo's: `ANTHROPIC_BASE_URL` as the real address, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` empty, `apiKeyHelper` empty.
+1. It runs `claude auth status --json` in the account's folder, with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` so that a key it finds is not used for calls. It does this before every turn, with the environment that Claude would be started with. If the answer names another account than the one this folder is for, or there is no answer, nothing is sent: the session shows Needs you and says why. A key that was found or agreed to is the exception, as the answer then names that key. Never `initialize`: that contacts servers with the key it finds and runs a repo's helper **[proved]**.
+2. That misses a repo's key or token, and any address or header **[proved]**. So fluxd also looks for the names below in the session's environment, the person's `settings.json`, the repo's `settings.json` and `settings.local.json` in the folder where Claude starts, and managed settings.
+3. **It keeps names and places, never a value,** also not in a log or an error. The one exception is a server address, a proxy set by a repo included. Only its scheme, host and port are shown and stored, with "and a path" if it has one, and a hash of the whole, made with a key that only this box has, so that nobody else can test guesses against it. fluxd reads the whole address from its place when it starts Claude, and asks again if the hash differs. One with a user name, password, query or fragment gets no hash and cannot be agreed to. The person's own proxy is read only to be held, and is never logged, shown or sent.
 
-With both, the token went only to the right place, and the repo's CLAUDE.md still loaded **[proved on a stand-in, with a token]**. The normal browser sign-in was not tested with it.
+| Found                | Names                                                                                                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Key, token or helper | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `apiKeyHelper`                                                                                                             |
+| Where requests go    | `ANTHROPIC_BASE_URL`, `ANTHROPIC_CUSTOM_HEADERS`, and a proxy (`HTTPS_PROXY` and the like) if a repo sets it                                                                                       |
+| Cloud provider       | everything that starts `CLAUDE_CODE_USE_`                                                                                                                                                          |
+| Which login is read  | `CLAUDE_CONFIG_DIR`, `CLAUDE_SECURESTORAGE_CONFIG_DIR`. Never offered for use: fluxd sets the first itself and removes the second, says so in its log, and holds both against a repo **[assumed]** |
+| Anything else        | every other name that starts `ANTHROPIC_` and is not known to be harmless, such as one that names a model                                                                                          |
 
-**For an API account** the settings in 2 are the same, except that `apiKeyHelper` is Flux's own (3.1). **Not proved.** It must be tested against a repo that sets a key, a helper and an address before API accounts ship. If it fails, the repo's settings are left out, which does block all three **[proved]**, and its CLAUDE.md is sent as a message.
+**It is the account the box is using, and nothing else was found:** the turn starts.
 
-**The alarm.** At the start of each turn fluxd reads `apiKeySource` (`none` for a subscription, the helper for API) and the SDK's `tokenSource`, because the first does not show a stray `ANTHROPIC_AUTH_TOKEN` **[proved]**. If either is wrong it stops the turn as `failed`: "Claude would have used a different account". It cannot take back a token already sent.
+**Something else was found, and there is no answer for it yet:** nothing is sent. The session shows Needs you, with what was found, where, and who pays, or "not known who pays". The person chooses:
 
-Hooks and MCP servers in a repo still run commands on the box, so a box that runs code you do not trust, such as a CI box, needs the limits of 3-security as well.
+| Choice                     | Then                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Use it**                 | It becomes an account of this box that they picked, of type API, with a name and, if they like, a monthly limit. Sessions that meet it in that place run on it, and the app says so on each. `current`, `next` and `account.using` do not change, so it is used nowhere else. Before the person confirms, the app says how far it reaches: "every session on (box)" for the environment or their own settings, "every session in (repo) on (box)" for a repo's file. An address or a proxy makes no account: see below |
+| **Use the picked account** | Claude is started without it, because the person said so                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| **Fix it themselves**      | They change the file or the environment and tap "Look again"                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+
+Everything found is shown in one question, with who pays for the combination. At most one key, token, helper or cloud switch can be agreed to at a time; an address, headers or a proxy can be agreed to beside it. Only a key, token, helper, cloud switch, or headers that carry the sign-in make an account. An address or a proxy alone makes none: the account in use stays and is what is sent there, and the app says so.
+
+- The answers are kept one for each thing found, per box, name and place (2), so each is asked about once. The place of a repo's file is the repo's name (4-session-life, 2.1) and the file, not the worktree. Something new, or another address, is asked again. The box's page lists the answers, and each can be changed there. If a yes is withdrawn, fluxd restarts the agent when the running turn ends, also if background work runs, and the chat says what was lost.
+- **Only the person answers, in an app.** Not the Director, and Flux never does. A managed session's `stopped` report therefore has needs `operator` (6-director, 2).
+- If an account made this way is refused or reaches its limit, its sessions go to Needs you and the question is put again, although an answer is stored: nothing is sent until the person answers anew. They are not switched.
+- **A server address from a repo is never followed without the person's yes,** because it receives their sign-in. The app says that. A proxy set by a repo is treated the same. The person's own address is asked about like a key. Their own proxy keeps working and is not asked about.
+
+**Holding.** Looking before each turn is not enough, because a repo's file that changes takes effect inside the running turn **[proved]**. So every Claude process, from the first, is started with `--settings`, which outranks the repo's:
+
+1. Every sign-in name in the table is held empty, except one that the person agreed to use, which is left free. The address is always held: at the real one, or at the one agreed. Headers and a helper are held empty, or left free if the person agreed to them, because fluxd does not keep their value. One found in the environment and not agreed to is also left out of the environment that Claude is started with. Names are held one by one, so this covers those that this release of Flux knows. An unknown one that a repo adds in mid-turn is found before the next turn. Holding them empty worked for keys, tokens, helpers, addresses, headers and cloud switches, and also for a key and an address that were added to a repo's file in mid-turn **[proved on a stand-in]**.
+2. An agreed address is held at the agreed value, so a repo cannot change it later. An agreed proxy is held the same way.
+3. No value that may be secret goes on a command line, where other programs can read it.
+4. This is not silent: fluxd still looks before each turn, and anything new is shown and asked about. The one gap is a name that was agreed to and left free (section 4, limit 5).
+5. Managed settings may outrank all of this **[not tested]**. So if something is found there, "Use the picked account" is not offered. The person agrees to it or has it removed, and until then nothing is sent.
+
+**Proxies.** All proxy names, in capitals and small letters, and `NO_PROXY` are held at the person's own values, or empty if they have none. Because such a value can hold a password, everything held is passed in a file that only the user can read, and fluxd deletes it once `initialize` has answered **[proved on a stand-in; not on Linux, nor with a proxy that needs a password]**.
+
+**The second check.** At the start of each turn fluxd compares `apiKeySource` with the sign-in that was agreed. It is only one check among these: it does not show a token, an address or a header **[proved]**, and it can name a Console key that is saved beside a subscription although the subscription is used **[proved]**. If Claude reports another sign-in than the one agreed, the turn is stopped as `failed`: "Claude would have used a different account". `/login managed key` with a subscription picked is not a difference if `claude auth status` has just named that subscription. Stopping cannot take back a token already sent.
+
+**Variables that change compacting are not sign-ins,** so fluxd drops them from the agent's environment and names them in its log: `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, which beats the setting that Flux uses, and `DISABLE_COMPACT` and `DISABLE_AUTO_COMPACT`, which turn compacting off **[proved for the first and the last]**.
+
+**What this does not do.** Hooks and MCP servers in a repo still run commands on the box, so none of this makes an untrusted repo safe. A box that runs code you do not trust, such as a CI box, needs the limits of 3-security as well.
 
 ## 4. Known limits
 
 1. **A limit for one model only** marks the whole account as out, so boxes switch sooner than they must. Likely for heavy users of the largest model. The operator can change the model and pick the account again.
 2. **Spend can pass the limit** by the turns already running, and by what a sleeping box has not yet told. A turn whose agent dies before fluxd can take a reading loses its counts and its cost. With "Go back from API" off, or an API account as current, and no monthly limit, nothing in Flux stops the spending.
 3. **A subscription with paid extra usage turned on** never reports running out; Anthropic charges instead.
-4. **Figures may be missing for a `setup-token` [docs]**, so the box learns that it is out only when refused.
-5. **A stated account can be wrong,** which mixes two accounts' figures. And one stated as new on one box but confirmed on another shows as two rows.
+4. **An account that nobody signs in again stops** when its sign-in ends. The box then uses the other one picked for it, if usable; if not, its work waits. The notices of 3.1 come first.
+5. **A key, headers or a helper replaced by another under the same name, in the same place, is not noticed,** because fluxd keeps no values. If the person agreed to a repo's key, a later change to that repo can put in another one. The same goes for another branch or another clone of that repo. While a turn runs, the same name in another place can also take over: a repo's file changed in mid-turn can replace a key that the person agreed to in their environment. fluxd sees the new place before the next turn and asks then. Headers or a helper that were agreed to are left free in the same way, and have the same gaps. An address or a proxy is held, so it cannot change this way.
 6. **The first turn after a change costs more,** as the prompt cache is not shared **[docs]**.
 7. **An agent can read the logins on its own box,** as any program of that user can. On a limited member that may be code nobody trusts, so the app advises keeping few accounts there (3.1). What is at risk is in 3-security, 3.4.
 8. **Each try while the service is down adds a short "carry on" to the session's history,** up to 12 an hour.
@@ -144,9 +183,9 @@ Hooks and MCP servers in a repo still run commands on the box, so a box that run
 
 - Switching at a percentage, schedules, and spreading sessions over accounts. An account per session.
 - More than one "next". With both out, work waits, or someone picks a third. A list could be added later without a break.
-- Sharing or moving logins between boxes. Cloud providers and gateways.
-- The SDK's own spend cap. It belongs to a process, not to a month or a limit.
-- API by Console sign-in. It is kept outside the folder, so two would collide **[docs]**.
+- Sharing or moving logins between boxes. Setting up cloud providers and gateways: one that is found is shown and asked about (3.6).
+- Claude's own spend cap. It belongs to a process, not to a month or a limit.
+- Any other way of signing in through Flux. The person uses Claude's own (3.1).
 
 ## 6. Open questions for the operator
 

@@ -8,7 +8,7 @@ Six documents settle how V3 works. Each thing is defined in one of them, and the
 | [2. Messages and versions](2-messages-versions.md) | what is frozen at 3.0, the relay's messages, frames, requests, commands, features and unknown things, updating                                         |
 | [3. Security](3-security.md)                       | members and keys, member records, the encrypted channel, pairing, removal, what a limited member is held to, visuals, notifications, the demo          |
 | [4. Session life](4-session-life.md)               | what a session's entries hold, its states, who owns it, turns, steer and queue, stop, worktrees, moving and taking over, **every setting**, compacting |
-| [5. Accounts](5-accounts.md)                       | accounts on each box, current and next, running out and going back, usage and spend, stray keys                                                        |
+| [5. Accounts](5-accounts.md)                       | accounts on each box, current and next, running out and going back, usage and spend, which sign-in is used                                             |
 | [6. The Director and its team](6-director.md)      | roles, the agent's tools, orders, reports and wakes, what happens while the Director's box sleeps                                                      |
 
 ## Reading them

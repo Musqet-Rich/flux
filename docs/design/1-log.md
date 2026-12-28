@@ -14,9 +14,9 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 
 ### 2.1 What goes in the log
 
-| Copied to every full box (an **entry**)                                                                                                      | Kept only by the box that ran it (a **detail**)                            |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Messages, turn ends with a count of tools used and files changed, session state and ownership, visuals, settings, commands and their results | Tool calls and output, raw agent events, attachments, diffs, terminal text |
+| Copied to every full box (an **entry**)                                                                                                                    | Kept only by the box that ran it (a **detail**)                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Messages, turn ends with a count of tools used and files changed, session state and ownership, visuals, settings, commands and their results, option cards | Tool calls and output, raw agent events, attachments, diffs, terminal text |
 
 - The V2 database measured for this design holds 6.9 GB, of which about 200 MB is messages and status. Only that is copied.
 - Even one short line per tool call would be most of the log, so tool calls are details: shown live during a turn, later as "24 tools, 3 files" and fetched, when opened, from the box that ran that turn (the owner of its `term`).
@@ -34,7 +34,7 @@ Status: settled design, 28 December 2026. Marked points are still untested where
 | `session`      | if about one                             | `<id of the box it was opened on>-<random>`                                                                                   |
 | `term`         | if only the session's owner may write it | the ownership number. On `session.owner` it is the new one (4-session-life, 2.4)                                              |
 
-An entry is at most 256 KB. Longer text is cut there, with the whole of it kept as a detail.
+An entry is at most 256 KB. Longer text is cut there, with the whole of it kept as a detail, and `whole` on the message says so, in a command and in the queue too. **The owner never gives the agent a cut message:** it fetches the whole one first, and until then the message waits. A `report` status or `notes` that are too long are refused, never cut.
 **Order** inside a session, the same on every box: `term`, `stamp`, `log`, `seq`. A `note` by a box that has lost the session carries the term it now knows, so it lands where it was written.
 
 ### 2.3 Which entries count, and "newest wins"
@@ -76,6 +76,7 @@ The session list, the values in force and the search index are worked out from t
 | `session.state`                       | one per session                      | owner, L                                 | 4          |
 | `queue`                               | one per message                      | owner, L                                 | 4          |
 | `msg.user`, `msg.agent`, `turn.ended` | no                                   | owner, L                                 | 4          |
+| `choices`                             | one per session and turn             | owner, L                                 | 4          |
 | `note`                                | no                                   | owner, L; or a box that lost the session | 4          |
 | `visual`                              | no                                   | owner, L                                 | 3, 3.7     |
 | `session.mark`                        | one per session and mark             | any                                      | 4          |
