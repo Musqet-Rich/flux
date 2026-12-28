@@ -8,7 +8,7 @@ Read in this order before changing anything:
 
 1. `docs/engineering.md`: the rules. Toolchain, TypeScript settings, style, testing, the dependency policy, definition of done.
 2. `docs/architecture.md`: the parts, how they connect, the default folder and ports.
-3. `docs/design/`: holds the six design documents, which settle how V3 works. Slice S1 adds them.
+3. `docs/design/`: the six design documents, which settle how V3 works. Its README says which one holds what.
 4. `docs/adr/`: why things are the way they are. Start at 0065; the ones before it are V2's. Do not re-open a decision without a new ADR.
 
 Hard rules, repeated here because they are the ones most often broken:

@@ -1,6 +1,6 @@
 # Flux V3: architecture
 
-How the parts fit. The six documents in [`design/`](design/) say how each works and why; where this page and they differ, they win. Slice S1 adds them.
+How the parts fit. The six documents in [`design/`](design/) say how each works and why; where this page and they differ, they win.
 
 ## Parts
 
@@ -35,3 +35,5 @@ The relay listens on 127.0.0.1 only; a reverse proxy in front of it terminates T
 ## What exists today
 
 `packages/protocol` has the shapes that are frozen at 3.0 (document 2, section 2.1): one reader per message, from untrusted text to a typed value or a named refusal. The three apps have one small file each and its test. The relay answers `/healthz`. fluxd prints its data folder and exits. The app is a page with one line on it.
+
+In fluxd, `src/agent/agent.ts` is all the rest of fluxd may know of an agent: start, messages with ids, stop, questions, usage, events. Nothing in it names one. `scripted-agent.ts` is an agent that follows a script, for the tests of everything above it.
