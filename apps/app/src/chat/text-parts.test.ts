@@ -52,3 +52,32 @@ test('nothing else is ever a link', () => {
   }
   expect(links('```\nhttps://example.invalid\n```')).toEqual([]);
 });
+
+test('a bracket that the address does not open is left out, however many there are', () => {
+  const at = 'https://example.invalid/a';
+  expect(textParts(`${at}))`)[0]).toEqual({
+    kind: 'words',
+    spans: [{ text: at, link: at }, { text: '))' }],
+  });
+  expect(textParts(`${at}(b)).`)[0]).toEqual({
+    kind: 'words',
+    spans: [{ text: `${at}(b)`, link: `${at}(b)` }, { text: ').' }],
+  });
+});
+
+// Each of these took a pattern or a call of itself seconds, or the whole stack.
+test.each([
+  ['blanks inside', `a${' '.repeat(200_000)}b`],
+  ['empty lines inside', `a${'\n'.repeat(200_000)}b`],
+  ['blank lines first', `${' \n'.repeat(100_000)}b`],
+  ['brackets', `https://example.invalid/${')'.repeat(200_000)}`],
+  ['opened brackets', `https://example.invalid/${'('.repeat(100_000)}${')'.repeat(100_000)}`],
+  ['marks', `https://example.invalid/${'!'.repeat(200_000)}a`],
+  ['marks at the end', `https://example.invalid/${'!)'.repeat(100_000)}`],
+  ['addresses', 'https://'.repeat(25_000)],
+  ['fences', '`'.repeat(200_000)],
+])('200,000 characters take no time: %s', { timeout: 1000 }, (_name, text) => {
+  const start = performance.now();
+  textParts(text);
+  expect(performance.now() - start).toBeLessThan(500);
+});

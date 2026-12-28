@@ -1,3 +1,5 @@
+import { cutEnds } from './cut-ends.ts';
+
 export interface Span {
   text: string;
   // Where it leads, if it is a link.
@@ -9,11 +11,21 @@ export type TextPart = { kind: 'words'; spans: readonly Span[] } | { kind: 'code
 const fence = /^ {0,3}(`{3,}|~{3,})/u;
 const address = /https?:\/\/[^\s<>"'`]+/giu;
 
+const marks = new Set('.,;:!?*_]}');
+
+const count = (text: string, letter: string): number => text.split(letter).length - 1;
+
 // A full stop after an address belongs to the sentence, and so does a bracket it does not open.
+// Goes from the end, a letter at a time, as an address can be as long as a whole text.
 const trimmed = (found: string): string => {
-  const text = found.replace(/[.,;:!?*_\]}]+$/u, '');
-  if (text.endsWith(')') && !text.includes('(')) return trimmed(text.slice(0, -1));
-  return text;
+  let toClose = count(found, ')') - count(found, '(');
+  let end = found.length;
+  for (; end > 0; end -= 1) {
+    const last = found.charAt(end - 1);
+    if (last === ')' && toClose > 0) toClose -= 1;
+    else if (!marks.has(last)) break;
+  }
+  return found.slice(0, end);
 };
 
 // Only an address of the web. Anything else, such as `javascript:`, stays text.
@@ -51,7 +63,7 @@ export const textParts = (text: string): readonly TextPart[] => {
   let open: string | undefined;
 
   const endWords = (): void => {
-    const words = lines.join('\n').replaceAll(/^\n+|\s+$/gu, '');
+    const words = cutEnds(lines.join('\n'));
     if (words !== '') parts.push({ kind: 'words', spans: spansOf(words) });
     lines = [];
   };

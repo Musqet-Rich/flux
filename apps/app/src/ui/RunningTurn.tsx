@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { RunningTurn as Running } from '../chat/running-turn.ts';
 import type { SessionView } from '../connection/live-session.ts';
 import { Icon } from './Icon.tsx';
+import { ItemGuard } from './ItemGuard.tsx';
 import { PlainText } from './PlainText.tsx';
 
 interface Props {
@@ -45,8 +46,13 @@ const ToolLines = ({ tools }: Pick<SessionView, 'tools'>): ReactElement => {
   );
 };
 
-// What the agent is doing before it is in the log, and the button that stops it.
-export const RunningTurn = (props: Props): ReactElement => {
+const Written = ({ writing }: { writing: NonNullable<SessionView['writing']> }): ReactElement => (
+  <div className="ag">
+    <PlainText text={writing.text} />
+  </div>
+);
+
+const Turn = (props: Props): ReactElement => {
   const { view, running, line, isStopping, stop } = props;
   const { tools, writing } = view;
   const turn = running?.stops;
@@ -54,9 +60,12 @@ export const RunningTurn = (props: Props): ReactElement => {
     <>
       {tools.length === 0 ? null : <ToolLines tools={tools} />}
       {writing === undefined ? null : (
-        <div className="ag">
-          <PlainText text={writing.text} />
-        </div>
+        <ItemGuard
+          of={writing}
+          instead={<p className="fact muted">What the agent is writing cannot be shown.</p>}
+        >
+          <Written writing={writing} />
+        </ItemGuard>
       )}
       {running === undefined ? null : (
         <div className="live">
@@ -81,3 +90,14 @@ export const RunningTurn = (props: Props): ReactElement => {
     </>
   );
 };
+
+// What the agent is doing before it is in the log, and the button that stops it. What cannot be
+// drawn of it leaves the messages and the message box.
+export const RunningTurn = (props: Props): ReactElement => (
+  <ItemGuard
+    of={props.view}
+    instead={<p className="fact muted">What the agent is doing cannot be shown.</p>}
+  >
+    <Turn {...props} />
+  </ItemGuard>
+);
