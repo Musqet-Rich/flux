@@ -102,8 +102,11 @@ test('ticks what this box first heard of since the loss, and removes what is tic
     '\nTo be removed:\n    "Lost"\n    "Late"\n\nRemove 2 for good? It cannot be undone.',
   );
   expect(now(lost, late)).toEqual(['served', 'served']);
+  const removal = vi.spyOn(box.members, 'remove');
   at.type('yes');
   expect(await at.code).toBe(0);
+  // In one step, or many of them would keep the disk and all of fluxd busy.
+  expect(removal.mock.calls).toEqual([[[lost.id, late.id]]]);
   expect(now(old, lost, late, phone)).toEqual(['served', 'removed', 'removed', 'served']);
   expect(said()).toEqual([`remove ${lost.id}`, `remove ${late.id}`]);
 });
