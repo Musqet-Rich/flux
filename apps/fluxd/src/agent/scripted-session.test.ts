@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { byId, kinds, never, open, say } from '../../test/running-agent.ts';
 import type { AgentEvent, SignInFound } from './agent.ts';
 import { AgentGoneError } from './agent-gone-error.ts';
+import { NoSignInAnswerError } from './no-sign-in-answer-error.ts';
 import type { Step } from './script.ts';
 import { scriptedAgent } from './scripted-agent.ts';
 import { SessionRunningError } from './session-running-error.ts';
@@ -167,12 +168,16 @@ test('a message still held is refused, and nothing is said after exited', async 
   expect(kinds(events).at(-1)).toBe('exited');
 });
 
-test('the sign-in it finds is what the test says', async () => {
+test('the sign-in it finds is what the test says, or no answer', async () => {
   const found: SignInFound = {
     pays: 'api',
     others: [{ kind: 'key', name: 'SOME_KEY', from: 'repo', file: '/work/settings.json' }],
   };
   const place = { folder: '/work', env: {} };
-  expect(await scriptedAgent(() => [], { signIn: () => found }).signIn(place)).toEqual(found);
-  expect(await scriptedAgent(() => []).signIn(place)).toEqual({ pays: 'subscription', others: [] });
+  const asking = (answer: SignInFound | 'no answer'): Promise<SignInFound> =>
+    scriptedAgent(() => [], { signIn: () => answer }).signIn(place);
+  await expect(asking(found)).resolves.toEqual(found);
+  await expect(asking('no answer')).rejects.toThrow(NoSignInAnswerError);
+  const ordinary = await scriptedAgent(() => []).signIn(place);
+  expect(ordinary).toMatchObject({ pays: 'subscription', others: [] });
 });

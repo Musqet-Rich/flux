@@ -31,7 +31,7 @@ export const open = async (
     folder: '/work',
     model: 'large',
     permission: 'allow-all',
-    agreed: [],
+    agreed: { beside: [] },
     env: {},
     onEvent: (event) => {
       events.push(event);

@@ -11,8 +11,9 @@ export interface AgentFeatures {
 export interface Agent {
   readonly features: AgentFeatures;
   // What the agent would sign in with there, found without starting it, sending anything as the
-  // person, or running anything a repo brings. To be asked before a session's first turn, and
-  // before each later one, as a repo's settings can change at any time.
+  // person, or running anything a repo brings. To be asked before every turn: a repo's settings
+  // can change at any time, and so can the login, by hand. Rejects with NoSignInAnswerError when
+  // the agent does not answer; then nothing may be sent.
   readonly signIn: (place: SignInPlace) => Promise<SignInFound>;
   // Resolves when the agent is ready for a message. No event comes before that. Rejects with
   // NoHistoryError when it has no history of `resume`, with SessionRunningError when an earlier
@@ -34,26 +35,56 @@ export interface SignInPlace {
 }
 
 export interface SignInFound {
-  // What a start would use if nothing were held back.
+  // Who would pay if nothing below were held back, for everything found taken together.
   readonly pays: 'subscription' | 'api' | 'cloud' | 'nobody' | 'unknown';
-  // The signed-in account of the account folder, as far as the agent tells.
+  // The account signed in to in the account folder. Left out when there is none.
   readonly account?: {
+    readonly pays: 'subscription' | 'api';
     readonly email?: string;
     readonly organisation?: string;
     // In milliseconds since 1970.
     readonly signedInUntil?: number;
   };
-  // Everything found that would take the place of that account, or send its sign-in elsewhere.
-  readonly others: readonly OtherSignIn[];
+  // All that would take the place of that account, or lead its sign-in elsewhere. One question
+  // to the person, however many there are.
+  readonly others: readonly (PayingSignIn | RoutingSignIn)[];
 }
 
-// A name and a place, for the person to look at. Never a value, nor anything made from one.
-export interface OtherSignIn {
-  readonly kind: 'key' | 'cloud' | 'address';
+// Where something was found: names and places, never a value.
+export interface SettingPlace {
   readonly name: string;
   readonly from: 'environment' | 'person' | 'repo' | 'managed';
   // The settings file, when it is in one.
   readonly file?: string;
+}
+
+// Pays in place of the account. `key`: a key, a token, or a command that gives one.
+export interface PayingSignIn extends SettingPlace {
+  readonly kind: 'key' | 'cloud';
+}
+
+// Leads the same sign-in elsewhere, or adds to it. The account still pays, unless the headers
+// carry a sign-in of their own.
+export type RoutingSignIn = SettingPlace &
+  (
+    | { readonly kind: 'headers' }
+    | {
+        readonly kind: 'address' | 'proxy';
+        // Scheme, host and port. The rest can hold a secret, so of that only this much is told.
+        readonly origin: string;
+        readonly hasPath: boolean;
+        // Of the whole address. Another hash is another address, and has to be asked again.
+        readonly hash: string;
+        // False for one with a user name, password, query or fragment.
+        readonly canBeAgreed: boolean;
+      }
+  );
+
+// What the person said yes to. With nothing in it, only the account of the account folder.
+export interface AgreedSignIn {
+  // At most one can pay.
+  readonly pays?: PayingSignIn;
+  readonly beside: readonly RoutingSignIn[];
 }
 
 export interface HistoryPlace {
@@ -77,10 +108,9 @@ export interface AgentStart {
   // The context size at which the agent compacts by itself inside a long turn.
   readonly compactAt?: number;
   readonly permission: 'ask' | 'allow-all';
-  // Which of `SignInFound.others` the person said yes to. Empty: only the account of the account
-  // folder. All that is not named here is held back for as long as the process runs, whether it
-  // is there now or turns up later.
-  readonly agreed: readonly OtherSignIn[];
+  // Of `SignInFound.others`, what the person said yes to. All else is held back for as long as
+  // the process runs, whether it is there now or turns up later.
+  readonly agreed: AgreedSignIn;
   // The environment for the process, given as it is: the agent takes out what was not agreed to.
   // Nothing is added from fluxd's own.
   readonly env: Readonly<Record<string, string>>;

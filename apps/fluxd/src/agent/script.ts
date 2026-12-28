@@ -2,7 +2,7 @@ import type { AgentFeatures, AgentMessage, ModelUsage, SignInFound, TurnEnd } fr
 
 export interface ScriptedOptions {
   readonly features?: Partial<AgentFeatures>;
-  readonly signIn?: () => SignInFound;
+  readonly signIn?: () => SignInFound | 'no answer';
   // How long the agent takes over each stop, and what comes of it. `killed`: it did not stop, and
   // its process had to be ended. Left out, every stop works at once.
   readonly stop?: () => Promise<'stopped' | 'killed'>;
